@@ -30,10 +30,12 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: "npm run start -- --port 3100 --hostname 127.0.0.1",
-    url: "http://127.0.0.1:3100/login",
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  webServer: process.env.E2E_SKIP_WEBSERVER
+    ? undefined
+    : {
+        command: "npm run start -- --port 3100 --hostname 127.0.0.1",
+        url: "http://127.0.0.1:3100/login",
+        reuseExistingServer: false,
+        timeout: 120_000,
+      },
 });
