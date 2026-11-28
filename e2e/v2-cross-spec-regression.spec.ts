@@ -393,13 +393,12 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     const addDialog = page.getByRole("dialog", { name: "Add Expense", exact: true });
     await expect(addDialog).toBeVisible();
 
-    await addDialog
-      .getByLabel("Merchant / Description", { exact: true })
-      .fill("Shared Ski Chalet");
-    await addDialog.getByLabel("Amount", { exact: true }).fill("120.00");
-    await addDialog.getByRole("radio", { name: "Shares", exact: true }).click();
+    await addDialog.getByLabel(/Merchant \/ Description/i).fill("Shared Ski Chalet");
+    await addDialog.getByLabel(/^Amount/i).fill("120.00");
+    await addDialog.getByRole("tab", { name: "Shares", exact: true }).click();
 
     // Receipt policy gate blocks submit until receipt is uploaded for > $100
+    await expect(addDialog.getByTestId("required-receipt-section")).toBeVisible();
     const submitExpenseBtn = addDialog.getByRole("button", {
       name: "Add Expense ($120.00)",
       exact: true,
