@@ -332,7 +332,12 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
 
     // Multi-Handle RecordSettlementModal from Peer Balances "Settle now"
     const peerCard = page.getByTestId("peer-balances-card");
-    await expect(peerCard.getByRole("button", { name: "Remind", exact: true })).toBeVisible();
+    const remindBtn = peerCard.getByRole("button", {
+      name: "Remind Marcus Kim",
+      exact: true,
+    });
+    await expect(remindBtn).toBeVisible();
+    await expect(remindBtn).toHaveText("Remind");
     await peerCard.getByRole("button", { name: "Settle now", exact: true }).click();
     const settleDialog = page.getByRole("dialog", { name: "Record Settlement" });
     await expect(settleDialog).toBeVisible();
@@ -390,9 +395,11 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     await addDialog.getByRole("radio", { name: "Shares", exact: true }).click();
 
     // Receipt policy gate blocks submit until receipt is uploaded for > $100
-    await expect(
-      addDialog.getByRole("button", { name: "Add Expense", exact: true }),
-    ).toBeDisabled();
+    const submitExpenseBtn = addDialog.getByRole("button", {
+      name: "Add Expense ($120.00)",
+      exact: true,
+    });
+    await expect(submitExpenseBtn).toBeDisabled();
 
     await addDialog
       .getByLabel("Upload receipt file")
@@ -402,10 +409,8 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
         buffer: ONE_PIXEL_PNG,
       });
 
-    await expect(
-      addDialog.getByRole("button", { name: "Add Expense", exact: true }),
-    ).toBeEnabled({ timeout: 10_000 });
-    await addDialog.getByRole("button", { name: "Add Expense", exact: true }).click();
+    await expect(submitExpenseBtn).toBeEnabled({ timeout: 10_000 });
+    await submitExpenseBtn.click();
     await expect(addDialog).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByText("Shared Ski Chalet")).toBeVisible({ timeout: 10_000 });
 
@@ -472,8 +477,7 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     const deleteConfirm = page.getByRole("dialog", { name: /Delete/i });
     await expect(deleteConfirm).toBeVisible();
     await deleteConfirm
-      .getByRole("button", { name: /Delete/i })
-      .last()
+      .getByRole("button", { name: "Delete Group", exact: true })
       .click();
     await expect(deleteConfirm).toHaveCount(0);
     await expect(
