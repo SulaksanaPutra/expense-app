@@ -416,7 +416,7 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     await expect(submitExpenseBtn).toBeEnabled({ timeout: 10_000 });
     await submitExpenseBtn.click();
     await expect(addDialog).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.getByText("Shared Ski Chalet")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Shared Ski Chalet", { exact: true })).toBeVisible({ timeout: 10_000 });
 
     // -------------------------------------------------------------------------
     // 3. Auto-settle Cycle Close + Split Groups Archive / Restore / Delete
