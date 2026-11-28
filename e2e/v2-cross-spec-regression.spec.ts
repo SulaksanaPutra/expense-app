@@ -385,13 +385,18 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     await expect(page.getByRole("tab", { name: "Recurring" })).toHaveCount(0);
     await assertNoHorizontalOverflow(page, "expenses-ledger");
 
-    // Open TopBar + Add Expense modal
-    await page.getByRole("button", { name: "Add Expense", exact: true }).click();
-    const addDialog = page.getByRole("dialog", { name: /Add Expense/i });
+    // Open TopBar + Add Expense modal (scoped to banner to avoid empty-table CTA collision)
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: "Add Expense", exact: true })
+      .click();
+    const addDialog = page.getByRole("dialog", { name: "Add Expense", exact: true });
     await expect(addDialog).toBeVisible();
 
-    await addDialog.getByLabel(/Merchant \/ Description/i).fill("Shared Ski Chalet");
-    await addDialog.getByLabel(/Amount/i).fill("120.00");
+    await addDialog
+      .getByLabel("Merchant / Description", { exact: true })
+      .fill("Shared Ski Chalet");
+    await addDialog.getByLabel("Amount", { exact: true }).fill("120.00");
     await addDialog.getByRole("radio", { name: "Shares", exact: true }).click();
 
     // Receipt policy gate blocks submit until receipt is uploaded for > $100
@@ -402,7 +407,7 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     await expect(submitExpenseBtn).toBeDisabled();
 
     await addDialog
-      .getByLabel("Upload receipt file")
+      .getByLabel("Upload receipt file", { exact: true })
       .setInputFiles({
         name: "chalet-receipt.png",
         mimeType: "image/png",
@@ -436,9 +441,17 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     // Archive -> Restore -> Archive -> Delete $0.00 group
     const archiveCard = page.getByTestId(`group-card-${archiveGroupId}`);
     await expect(archiveCard).toBeVisible();
-    await archiveCard.getByRole("button", { name: /Actions for/i }).click();
+    await archiveCard
+      .getByRole("button", {
+        name: "Actions for [E2E] Archive Lifecycle Group",
+        exact: true,
+      })
+      .click();
     await page.getByRole("menuitem", { name: "Archive Group", exact: true }).click();
-    const archiveConfirm = page.getByRole("dialog", { name: /Archive/i });
+    const archiveConfirm = page.getByRole("dialog", {
+      name: "Archive [E2E] Archive Lifecycle Group?",
+      exact: true,
+    });
     await expect(archiveConfirm).toBeVisible();
     await archiveConfirm
       .getByRole("button", { name: "Archive Group", exact: true })
@@ -446,7 +459,7 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     await expect(archiveConfirm).toHaveCount(0);
 
     // Switch to Archived view and Restore
-    await page.getByRole("tab", { name: /Archived/i }).click();
+    await page.getByRole("tab", { name: /^Archived \(/ }).click();
     const archivedCard = page.getByTestId(`archived-group-card-${archiveGroupId}`);
     await expect(archivedCard).toBeVisible();
     await assertNoHorizontalOverflow(page, "split-groups-archived");
@@ -454,27 +467,36 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
       .getByRole("button", { name: "Restore Group", exact: true })
       .click();
 
-    await page.getByRole("tab", { name: /Active/i }).click();
+    await page.getByRole("tab", { name: /^Active \(/ }).click();
     await expect(page.getByTestId(`group-card-${archiveGroupId}`)).toBeVisible();
 
     // Archive again & Permanently Delete ($0.00 balance)
     await page
       .getByTestId(`group-card-${archiveGroupId}`)
-      .getByRole("button", { name: /Actions for/i })
+      .getByRole("button", {
+        name: "Actions for [E2E] Archive Lifecycle Group",
+        exact: true,
+      })
       .click();
     await page.getByRole("menuitem", { name: "Archive Group", exact: true }).click();
-    const archiveConfirm2 = page.getByRole("dialog", { name: /Archive/i });
+    const archiveConfirm2 = page.getByRole("dialog", {
+      name: "Archive [E2E] Archive Lifecycle Group?",
+      exact: true,
+    });
     await archiveConfirm2
       .getByRole("button", { name: "Archive Group", exact: true })
       .click();
     await expect(archiveConfirm2).toHaveCount(0);
 
-    await page.getByRole("tab", { name: /Archived/i }).click();
+    await page.getByRole("tab", { name: /^Archived \(/ }).click();
     await page
       .getByTestId(`archived-group-card-${archiveGroupId}`)
       .getByRole("button", { name: "Delete", exact: true })
       .click();
-    const deleteConfirm = page.getByRole("dialog", { name: /Delete/i });
+    const deleteConfirm = page.getByRole("dialog", {
+      name: "Delete [E2E] Archive Lifecycle Group?",
+      exact: true,
+    });
     await expect(deleteConfirm).toBeVisible();
     await deleteConfirm
       .getByRole("button", { name: "Delete Group", exact: true })
