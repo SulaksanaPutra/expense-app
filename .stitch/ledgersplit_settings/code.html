@@ -146,6 +146,9 @@
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
         <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-semantic-danger ring-2 ring-white"></span>
       </button>
+      <button type="button" aria-label="Page Guide" title="Page Guide" class="h-9 w-9 rounded-full border border-[#e0e0e0] bg-white hover:bg-surface-pearl text-[#727784] hover:text-ink flex items-center justify-center transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+      </button>
       <button type="button" class="h-10 px-4 rounded-pill bg-brand hover:bg-brand-focus text-white text-xs font-semibold shadow-none flex items-center gap-1.5 transition-colors">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
         <span>Add Expense</span>
@@ -264,7 +267,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <!-- Display Currency Select -->
               <div class="space-y-1.5">
-                <label class="block text-[12px] font-medium text-[#1d1d1f]">Display Currency</label>
+                <div class="inline-flex items-center gap-1.5"><label class="block text-[12px] font-medium text-[#1d1d1f]">Display Currency</label><button type="button" aria-label="Display Currency info" title="Display Currency info" class="inline-flex items-center justify-center text-[#7a7a7a] hover:text-[#1d1d1f] transition-colors"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-[14px] h-[14px]"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button></div>
                 <div class="relative">
                   <select class="w-full h-11 px-4 pr-10 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-xs text-[#1d1d1f] appearance-none focus:outline-none focus:border-[#0066cc] transition-colors cursor-pointer">
                     <option selected>USD ($) — US Dollar</option>
@@ -279,7 +282,7 @@
 
               <!-- Personal Monthly Share Cap -->
               <div class="space-y-1.5">
-                <label class="block text-[12px] font-medium text-[#1d1d1f]">Personal Monthly Share Cap</label>
+                <div class="inline-flex items-center gap-1.5"><label class="block text-[12px] font-medium text-[#1d1d1f]">Personal Monthly Share Cap</label><button type="button" aria-label="Personal Monthly Share Cap info" title="Personal Monthly Share Cap info" class="inline-flex items-center justify-center text-[#7a7a7a] hover:text-[#1d1d1f] transition-colors"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-[14px] h-[14px]"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button></div>
                 <div class="relative">
                   <input type="text" value="$1,600.00 USD" class="w-full h-11 px-4 pr-16 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-xs text-[#1d1d1f] tabular-nums focus:outline-none focus:border-[#0066cc] transition-colors"/>
                   <span class="absolute right-4 top-3 text-[12px] text-[#7a7a7a]">/ month</span>
@@ -391,6 +394,11 @@
               </button>
             </div>
             <p class="text-[12px] text-[#7a7a7a] leading-relaxed">Shown to peers on Settle Up links. LedgerSplit never stores card numbers or processes payouts.</p>
+
+            <div class="rounded-[14px] border border-[#d0e5fc] bg-[#f0f7ff]/75 px-3.5 py-2.5 text-[12.5px] text-[#1d1d1f] flex items-start gap-2.5">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#0066cc] shrink-0 mt-0.5"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+              <span>Your payment handles are visible only to members of your shared groups so they can settle up faster.</span>
+            </div>
 
             <!-- 3 Clean Handle Row Cards with ONLY a single ⋮ button on right -->
             <div class="space-y-3 pt-1">

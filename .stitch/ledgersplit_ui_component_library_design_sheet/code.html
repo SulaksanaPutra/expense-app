@@ -1267,6 +1267,191 @@
     </div>
   </section>
 
+  <!-- ==================== SECTION 06: CONTEXTUAL ONBOARDING, MICRO-HELP & MOTION TOKENS ==================== -->
+  <section class="space-y-4">
+    <div class="flex items-center justify-between px-1">
+      <h2 class="text-xs font-semibold uppercase tracking-wider text-ink-muted48">
+        SECTION 06 · CONTEXTUAL ONBOARDING, MICRO-HELP &amp; MOTION TOKENS
+      </h2>
+      <span class="text-xs text-ink-muted48 font-mono">Guidance &amp; Kinetic Standards</span>
+    </div>
+
+    <!-- 2-Col: Contextual Spotlight & Micro-Help -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- 1. Contextual Spotlight Popover & Replay Triggers -->
+      <div class="bg-white rounded-card border border-borderLine-hairline p-6 space-y-5">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h3 class="text-sm font-semibold text-ink">Contextual Spotlight Popover</h3>
+            <p class="text-xs text-ink-muted48">TourSpotlightOverlay &amp; ModalSpotlightOverlay with calm top-layer focus (zero confetti or pulsing glow)</p>
+          </div>
+          <span class="text-[11px] font-mono text-ink-muted48 shrink-0">18px Card</span>
+        </div>
+
+        <!-- Spotlight Popover Specimen -->
+        <div class="p-5 rounded-card bg-surface-canvas border border-borderLine-hairline flex items-center justify-center">
+          <div class="w-full max-w-sm bg-white rounded-card border border-borderLine-hairline p-5 shadow-overlay space-y-4">
+            <div class="flex items-start gap-3">
+              <div class="w-9 h-9 rounded-xl bg-[#f0f7ff] border border-[#d0e5fc] flex items-center justify-center text-brand shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" data-lucide="compass" class="lucide lucide-compass w-4 h-4"><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"></path><circle cx="12" cy="12" r="10"></circle></svg>
+              </div>
+              <div class="space-y-1 min-w-0">
+                <span class="block text-[11px] font-semibold uppercase tracking-wider text-brand">DASHBOARD · 1 OF 3</span>
+                <h4 class="text-sm font-semibold text-ink leading-snug">Track real-time group balances</h4>
+                <p class="text-xs text-ink-muted48 leading-relaxed">
+                  Switch billing cycles or filter by group to inspect net settlements across active members.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t border-borderLine-divider">
+              <!-- Progress Dots -->
+              <div class="flex items-center gap-1.5" aria-label="Step 1 of 3">
+                <span class="w-4 h-1.5 rounded-pill bg-brand"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-[#e0e0e0]"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-[#e0e0e0]"></span>
+              </div>
+              <!-- Pill Actions -->
+              <div class="flex items-center gap-2">
+                <button class="px-3 h-8 rounded-pill text-xs font-medium text-ink-muted80 hover:bg-surface-pearl transition-colors">
+                  Skip
+                </button>
+                <button class="inline-flex items-center gap-1 px-3.5 h-8 rounded-pill bg-brand text-white text-xs font-semibold hover:bg-brand-focus transition-colors">
+                  Next →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ? Replay Trigger Buttons -->
+        <div class="pt-3 border-t border-borderLine-divider flex flex-wrap items-center justify-between gap-4">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-ink-muted48">? Replay Triggers</span>
+          <div class="flex items-center gap-4">
+            <div class="flex items-center gap-2">
+              <button class="w-9 h-9 rounded-full bg-white border border-borderLine-hairline flex items-center justify-center text-ink-muted80 hover:bg-surface-pearl transition-colors" title="Page Tour Replay">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" data-lucide="help-circle" class="lucide lucide-help-circle w-4 h-4"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><path d="M12 17h.01"></path></svg>
+              </button>
+              <span class="text-[11px] font-mono text-ink-muted48">TopBar · 36px</span>
+            </div>
+            <div class="flex items-center gap-2 pl-3 border-l border-borderLine-divider">
+              <div class="flex items-center gap-1.5">
+                <button class="w-8 h-8 rounded-full bg-surface-pearl border border-borderLine-hairline flex items-center justify-center text-ink-muted48 hover:text-ink transition-colors" title="Modal Tour Replay">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" data-lucide="help-circle" class="lucide lucide-help-circle w-3.5 h-3.5"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><path d="M12 17h.01"></path></svg>
+                </button>
+                <button class="w-8 h-8 rounded-full bg-surface-pearl flex items-center justify-center text-ink-muted48 hover:text-ink transition-colors" title="Close Modal">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" data-lucide="x" class="lucide lucide-x w-3.5 h-3.5"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+                </button>
+              </div>
+              <span class="text-[11px] font-mono text-ink-muted48">Modal Header · 32px</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Micro-Help Primitives (InfoTooltip & InfoNote) -->
+      <div class="bg-white rounded-card border border-borderLine-hairline p-6 space-y-5 flex flex-col justify-between">
+        <div class="space-y-5">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <h3 class="text-sm font-semibold text-ink">Micro-Help Primitives</h3>
+              <p class="text-xs text-ink-muted48">On-demand hover explanations (InfoTooltip) vs. sparse persistent banners (InfoNote)</p>
+            </div>
+            <span class="text-[11px] font-mono text-ink-muted48 shrink-0">Inline Guidance</span>
+          </div>
+
+          <!-- InfoTooltip Specimen -->
+          <div class="space-y-2">
+            <span class="text-[11px] font-medium uppercase tracking-wider text-ink-muted48">InfoTooltip (Hover Popover)</span>
+            <div class="p-4 rounded-xl bg-surface-pearl border border-borderLine-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-medium text-ink">Equal Consensus Split</span>
+                <button class="w-4 h-4 rounded-full bg-white border border-borderLine-hairline flex items-center justify-center text-ink-muted48 hover:text-brand transition-colors" aria-label="Split formula info">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="info" class="lucide lucide-info w-2.5 h-2.5"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+                </button>
+              </div>
+              <!-- Popover Specimen -->
+              <div class="max-w-[260px] bg-white rounded-xl border border-[#e0e0e0] p-3 shadow-overlay text-xs space-y-1">
+                <span class="block font-semibold text-ink">Rounding Remainder Rule</span>
+                <p class="text-[11px] text-ink-muted48 leading-relaxed">
+                  Odd cents are assigned to the payer so member shares always sum to the exact receipt total.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- InfoNote Specimen -->
+          <div class="space-y-2">
+            <span class="text-[11px] font-medium uppercase tracking-wider text-ink-muted48">InfoNote (Persistent Banner)</span>
+            <div class="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#f0f7ff] border border-[#d0e5fc] text-xs">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" data-lucide="info" class="lucide lucide-info w-4 h-4 text-[#0066cc] shrink-0 mt-0.5"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+              <div class="space-y-0.5">
+                <span class="block font-semibold text-ink">Split rules apply to future expenses only</span>
+                <p class="text-[11px] text-ink-muted80 leading-relaxed">
+                  Updating group ratios or member weights preserves all previously settled billing cycles.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-borderLine-divider flex items-center justify-between text-[11px] font-mono text-ink-muted48">
+          <span>Tooltip: #ffffff / #e0e0e0</span>
+          <span>Note: #f0f7ff / #d0e5fc / #0066cc</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-width Compact Card: Motion Tokens Summary -->
+    <div class="bg-white rounded-card border border-borderLine-hairline p-6 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-borderLine-divider gap-2">
+        <div>
+          <h3 class="text-sm font-semibold text-ink">Motion Tokens Summary</h3>
+          <p class="text-xs text-ink-muted48">Two-tier kinetic language: tactile spring-glide on selection controls, calm ease-out on surfaces</p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-[#f0f7ff] text-brand border border-[#d0e5fc]">
+          prefers-reduced-motion: reduce
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <!-- Spring-Glide Controls -->
+        <div class="p-4 rounded-xl bg-surface-pearl border border-borderLine-hairline space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-ink">Spring-Glide Controls</span>
+            <span class="font-mono text-brand font-semibold text-[11px]">260ms</span>
+          </div>
+          <p class="font-mono text-[11px] text-ink-muted80 bg-white px-2.5 py-1.5 rounded-lg border border-borderLine-hairline">
+            cubic-bezier(0.34, 1.32–1.56, 0.64, 1)
+          </p>
+          <p class="text-[11px] text-ink-muted48 leading-relaxed">
+            Used on tactile selection controls: <strong class="text-ink-muted80 font-medium">Switch</strong>, <strong class="text-ink-muted80 font-medium">SegmentedControl</strong>, <strong class="text-ink-muted80 font-medium">Sidebar sliding pill</strong>, and <strong class="text-ink-muted80 font-medium">Selection pills</strong>.
+          </p>
+        </div>
+
+        <!-- Calm Ease-Out Surfaces -->
+        <div class="p-4 rounded-xl bg-surface-pearl border border-borderLine-hairline space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-ink">Calm Ease-Out Surfaces</span>
+            <span class="font-mono text-brand font-semibold text-[11px]">140ms–220ms</span>
+          </div>
+          <p class="font-mono text-[11px] text-ink-muted80 bg-white px-2.5 py-1.5 rounded-lg border border-borderLine-hairline">
+            cubic-bezier(0.22, 1, 0.36, 1)
+          </p>
+          <p class="text-[11px] text-ink-muted48 leading-relaxed">
+            Used on transient &amp; layout surfaces: <strong class="text-ink-muted80 font-medium">Popovers</strong>, <strong class="text-ink-muted80 font-medium">Modals</strong>, <strong class="text-ink-muted80 font-medium">Page Reveals</strong>, and <strong class="text-ink-muted80 font-medium">Opacity-only Table Swaps</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-ink-muted48">
+        <span><strong class="text-ink-muted80 font-medium">Reduced Motion:</strong> <code class="font-mono text-ink-muted80">prefers-reduced-motion: reduce</code> disables spring overshoot and collapses surface transitions to instant or opacity-only fades.</span>
+        <span class="font-mono">animation-fill-mode: backwards</span>
+      </div>
+    </div>
+  </section>
+
   <!-- Lucide Script Initialization -->
   <script>
     lucide.createIcons();
