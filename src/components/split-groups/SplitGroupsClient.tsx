@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
   ToastContainer,
+  useRetainedModalValue,
 } from "@/components/ui";
 import type { SegmentedOption, ToastItem } from "@/components/ui";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
@@ -181,6 +182,11 @@ export function SplitGroupsClient({
     group: SplitGroupDetail;
     member: SplitGroupMemberDetail;
   } | null>(null);
+  const retainedArchiveGroup = useRetainedModalValue(archiveTargetGroup);
+  const retainedDeleteGroup = useRetainedModalValue(deleteTargetGroup);
+  const retainedLeaveGroup = useRetainedModalValue(leaveTargetGroup);
+  const retainedRemoveTarget = useRetainedModalValue(removeTarget);
+  const retainedCloseCycleGroup = useRetainedModalValue(closeCycleTargetGroup);
 
   const [actionLoading, setActionLoading] = React.useState(false);
   const [savingRules, setSavingRules] = React.useState(false);
@@ -1291,16 +1297,17 @@ export function SplitGroupsClient({
       {/* Page Header */}
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex flex-col gap-0.5">
-          <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight text-on-surface sm:text-[30px]">
+          <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-on-surface sm:text-3xl">
             Split Groups
           </h1>
-          <p className="text-[14px] text-outline">
+          <p className="text-sm text-outline">
             Shared groups, member splits, and group balances.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <SegmentedControl
+            id="split-groups-view-tabs"
             variant="pill-tabs"
             ariaLabel="Group status view"
             options={viewOptions}
@@ -1313,6 +1320,7 @@ export function SplitGroupsClient({
             }}
           />
           <Button
+            id="split-groups-create-btn"
             type="button"
             variant="primary"
             size="md"
@@ -1332,6 +1340,7 @@ export function SplitGroupsClient({
           description={initialData.loadError}
           action={
             <Button
+              id="split-groups-retry-btn"
               type="button"
               variant="secondary"
               size="sm"
@@ -1357,15 +1366,16 @@ export function SplitGroupsClient({
                 <Users className="h-6 w-6" aria-hidden="true" />
               </div>
               <div className="max-w-md space-y-1">
-                <h2 className="font-display text-[19px] font-semibold text-on-surface">
+                <h2 className="font-display text-lg font-semibold text-on-surface">
                   No active split groups yet
                 </h2>
-                <p className="text-[14px] leading-relaxed text-outline">
+                <p className="text-sm leading-relaxed text-outline">
                   Create your first group to track shared expenses, assign split
                   ratios, and keep balances isolated per household or trip.
                 </p>
               </div>
               <Button
+                id="split-groups-empty-create-btn"
                 type="button"
                 variant="primary"
                 size="md"
@@ -1414,10 +1424,10 @@ export function SplitGroupsClient({
               className="flex flex-col items-center justify-center gap-2 py-12 text-center"
             >
               <Archive className="h-6 w-6 text-outline" aria-hidden="true" />
-              <p className="text-[14px] font-medium text-on-surface">
+              <p className="text-sm font-medium text-on-surface">
                 No archived groups
               </p>
-              <p className="text-[13px] text-outline">
+              <p className="text-body-sm text-outline">
                 Groups you archive from the active view will appear here.
               </p>
             </Card>
@@ -1453,14 +1463,14 @@ export function SplitGroupsClient({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-display text-[17px] font-semibold text-on-surface">
+                    <h3 className="font-display text-headline-md font-semibold text-on-surface">
                       Final Settlement History
                     </h3>
-                    <p className="text-[12px] text-outline">
+                    <p className="text-xs text-outline">
                       Historical ledger closures and reconciled group totals.
                     </p>
                   </div>
-                  <span className="text-[12px] font-medium text-outline">
+                  <span className="text-xs font-medium text-outline">
                     {archivedGroups.length}{" "}
                     {archivedGroups.length === 1 ? "record" : "records"}
                   </span>
@@ -1495,7 +1505,7 @@ export function SplitGroupsClient({
                         <TableRow key={archived.id}>
                           <TableCell>
                             <div className="flex items-center gap-2.5">
-                              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-container-low text-outline">
+                              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border border-hairline bg-surface-container-low text-outline">
                                 <Archive
                                   className="h-3.5 w-3.5"
                                   aria-hidden="true"
@@ -1505,14 +1515,14 @@ export function SplitGroupsClient({
                                 <div className="truncate font-semibold text-on-surface">
                                   {archived.name}
                                 </div>
-                                <div className="truncate text-[11px] text-outline">
+                                <div className="truncate text-label-sm text-outline">
                                   {formatSplitRuleLabel(archived)} ·{" "}
                                   {isSettled ? "Event Locked" : "Open Balances"}
                                 </div>
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell className="whitespace-nowrap text-[13px] text-outline">
+                          <TableCell className="whitespace-nowrap text-body-sm text-outline">
                             {archivedDateLabel ?? "—"}
                           </TableCell>
                           <TableCell>
@@ -1542,6 +1552,7 @@ export function SplitGroupsClient({
                           <TableCell className="text-right">
                             <div className="inline-flex items-center gap-1.5">
                               <Button
+                                id={`archived-table-ledger-${archived.id}`}
                                 type="button"
                                 variant="secondary"
                                 size="sm"
@@ -1553,6 +1564,7 @@ export function SplitGroupsClient({
                               </Button>
                               {isArchivedAdmin && (
                                 <Button
+                                  id={`archived-table-restore-${archived.id}`}
                                   type="button"
                                   variant="primary"
                                   size="sm"
@@ -1605,6 +1617,7 @@ export function SplitGroupsClient({
               action={
                 selectedGroup.currentUserRole === "ADMIN" ? (
                   <Button
+                    id="spotlight-edit-ratios-btn"
                     type="button"
                     variant="secondary"
                     size="sm"
@@ -1621,7 +1634,7 @@ export function SplitGroupsClient({
           <div className="flex flex-col justify-between gap-4 border-b border-outline-variant/40 pb-4 lg:flex-row lg:items-center">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="truncate font-display text-[20px] font-semibold tracking-tight text-on-surface">
+                <h2 className="truncate font-display text-xl font-semibold tracking-tight text-on-surface">
                   {selectedGroup.name}
                 </h2>
                 <Badge
@@ -1637,7 +1650,7 @@ export function SplitGroupsClient({
                   </Badge>
                 )}
               </div>
-              <p className="mt-1 text-[13px] text-outline tabular-nums">
+              <p className="mt-1 text-body-sm text-outline tabular-nums">
                 {formatMinorUnits(
                   selectedGroup.cycleTurnoverCents,
                   selectedGroup.baseCurrency,
@@ -1650,26 +1663,29 @@ export function SplitGroupsClient({
 
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <SegmentedControl
+                id="spotlight-detail-tabs"
                 variant="pill-tabs"
                 ariaLabel="Group detail tabs"
                 options={spotlightTabOptions}
                 value={spotlightTab}
                 onChange={setSpotlightTab}
-                className="w-full sm:w-auto [&>button]:flex-1 [&>button]:px-2.5 [&>button]:text-[12px] sm:[&>button]:flex-initial sm:[&>button]:px-4 sm:[&>button]:text-[13px]"
+                className="w-full sm:w-auto [&>button]:flex-1 [&>button]:px-2.5 [&>button]:text-xs sm:[&>button]:flex-initial sm:[&>button]:px-4 sm:[&>button]:text-body-sm"
               />
               <Button
+                id="spotlight-audit-log-btn"
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="md"
                 onClick={() => setAuditDrawerOpen(true)}
               >
                 Audit Log
               </Button>
               {selectedGroup.status !== "ARCHIVED" && (
                 <Button
+                  id="spotlight-edit-group-btn"
                   type="button"
                   variant="secondary"
-                  size="sm"
+                  size="md"
                   disabled={selectedGroup.currentUserRole !== "ADMIN"}
                   onClick={() => openEditModal(selectedGroup)}
                 >
@@ -1680,10 +1696,11 @@ export function SplitGroupsClient({
                 selectedGroup.currentUserRole === "ADMIN" &&
                 selectedGroup.status !== "ARCHIVED" && (
                   <Button
+                    id="spotlight-save-rules-btn"
                     type="submit"
                     form="split-rules-form"
                     variant="primary"
-                    size="sm"
+                    size="md"
                     loading={savingRules}
                     leftIcon={
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1699,7 +1716,7 @@ export function SplitGroupsClient({
           {spotlightTab === "members" && (
             <>
               <div>
-                <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-outline tabular-nums">
+                <div className="mb-3 text-label-sm font-semibold uppercase tracking-wider text-outline tabular-nums">
                   GROUP MEMBERS ({selectedGroup.members.length})
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3 tabular-nums">
@@ -1748,11 +1765,11 @@ export function SplitGroupsClient({
                             <div className="flex min-w-0 items-center gap-2.5">
                               <Avatar name={member.name} size="md" />
                               <div className="min-w-0">
-                                <h3 className="truncate text-[14px] font-semibold text-on-surface">
+                                <h3 className="truncate text-sm font-semibold text-on-surface">
                                   {member.name}
                                   {member.isCurrentUser ? " (You)" : ""}
                                 </h3>
-                                <p className="truncate text-[12px] text-outline">
+                                <p className="truncate text-xs text-outline">
                                   {roleSubtitle}
                                 </p>
                               </div>
@@ -1776,7 +1793,7 @@ export function SplitGroupsClient({
                             )}
                           </div>
 
-                          <div className="mt-3 space-y-1 border-t border-outline-variant/50 pt-3 text-[13px]">
+                          <div className="mt-3 space-y-1 border-t border-outline-variant/50 pt-3 text-body-sm">
                             <div className="flex justify-between gap-2">
                               <span className="text-outline">Paid:</span>
                               <span className="font-medium text-on-surface">
@@ -1800,12 +1817,12 @@ export function SplitGroupsClient({
 
                         <div className="flex flex-wrap items-end justify-between gap-2 border-t border-outline-variant/50 pt-3">
                           <div>
-                            <span className="block text-[11px] text-outline">
+                            <span className="block text-label-sm text-outline">
                               Net Position
                             </span>
                             <span
                               className={cn(
-                                "text-[15px] font-semibold tabular-nums",
+                                "text-headline-sm font-semibold tabular-nums",
                                 member.netBalanceCents > 0
                                   ? "text-emerald-700"
                                   : member.netBalanceCents < 0
@@ -1841,7 +1858,7 @@ export function SplitGroupsClient({
                                     member,
                                   )
                                 }
-                                className="h-7 px-3 text-[11px]"
+                                className="h-7 px-3 text-label-sm"
                               >
                                 {cooldown
                                   ? formatCooldownLabel(cooldown.remainingHours)
@@ -1853,6 +1870,7 @@ export function SplitGroupsClient({
                               !member.isCurrentUser &&
                               member.status === "ACTIVE" && (
                                 <Button
+                                  id={`spotlight-remove-member-${member.userId}`}
                                   type="button"
                                   variant="ghost"
                                   size="sm"
@@ -1869,7 +1887,7 @@ export function SplitGroupsClient({
                                       member,
                                     })
                                   }
-                                  className="h-7 px-2 text-[11px] text-red-600 hover:bg-red-50"
+                                  className="h-7 px-2 text-label-sm text-red-600 hover:bg-red-50"
                                 >
                                   Remove
                                 </Button>
@@ -1878,7 +1896,7 @@ export function SplitGroupsClient({
                         </div>
 
                         {member.status === "FORMER_MEMBER" && (
-                          <span className="text-[11px] text-outline">
+                          <span className="text-label-sm text-outline">
                             Excluded from new splits
                           </span>
                         )}
@@ -1891,10 +1909,10 @@ export function SplitGroupsClient({
               {/* WHO OWES WHOM */}
               <div>
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-outline">
+                  <span className="text-label-sm font-semibold uppercase tracking-wider text-outline">
                     WHO OWES WHOM
                   </span>
-                  <span className="text-[12px] text-outline tabular-nums">
+                  <span className="text-xs text-outline tabular-nums">
                     {simplifiedTransfers.length === 0
                       ? "All balances settled"
                       : `${simplifiedTransfers.length} ${simplifiedTransfers.length === 1 ? "transfer" : "transfers"} to zero balances`}
@@ -1905,7 +1923,7 @@ export function SplitGroupsClient({
                   <Card
                     variant="sub-card"
                     padding="sm"
-                    className="text-center text-[13px] text-outline"
+                    className="text-center text-body-sm text-outline"
                   >
                     Everyone in {selectedGroup.name} is currently settled up.
                   </Card>
@@ -1926,11 +1944,11 @@ export function SplitGroupsClient({
                       return (
                         <div
                           key={`${transfer.payer.userId}-${transfer.recipient.userId}`}
-                          className="flex flex-col justify-between gap-3 rounded-[14px] border border-outline-variant/60 bg-surface-container-lowest px-4 py-3 sm:flex-row sm:items-center"
+                          className="flex flex-col justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-lowest px-4 py-3 sm:flex-row sm:items-center"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <Avatar name={transfer.payer.name} size="sm" />
-                            <span className="truncate text-[13px] font-medium text-on-surface">
+                            <span className="truncate text-body-sm font-medium text-on-surface">
                               {transfer.payer.isCurrentUser
                                 ? "You"
                                 : transfer.payer.name}
@@ -1939,14 +1957,14 @@ export function SplitGroupsClient({
                               className="h-3.5 w-3.5 shrink-0 text-outline"
                               aria-hidden="true"
                             />
-                            <span className="truncate text-[13px] font-medium text-on-surface">
+                            <span className="truncate text-body-sm font-medium text-on-surface">
                               {transfer.recipient.isCurrentUser
                                 ? "You"
                                 : transfer.recipient.name}
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
-                            <span className="text-[14px] font-semibold text-on-surface tabular-nums">
+                            <span className="text-sm font-semibold text-on-surface tabular-nums">
                               {formatMinorUnits(
                                 transfer.amountCents,
                                 selectedGroup.baseCurrency,
@@ -1955,6 +1973,7 @@ export function SplitGroupsClient({
                             {selectedGroup.status !== "ARCHIVED" &&
                               !transfer.payer.isCurrentUser && (
                                 <Button
+                                  id={`spotlight-remind-transfer-${transfer.payer.userId}-${transfer.recipient.userId}`}
                                   type="button"
                                   variant="secondary"
                                   size="sm"
@@ -1966,7 +1985,7 @@ export function SplitGroupsClient({
                                       transfer.payer,
                                     )
                                   }
-                                  className="h-8 px-3 text-[12px]"
+                                  className="h-8 px-3 text-xs"
                                 >
                                   {cooldown
                                     ? formatCooldownLabel(
@@ -1990,7 +2009,7 @@ export function SplitGroupsClient({
                                     }),
                                   )
                                 }
-                                className="h-8 px-3.5 text-[12px]"
+                                className="h-8 px-3.5 text-xs"
                               >
                                 Mark Settled
                               </Button>
@@ -2072,32 +2091,32 @@ export function SplitGroupsClient({
         />
       )}
 
-      {archiveTargetGroup && (
+      {retainedArchiveGroup && (
         <ConfirmDialog
           open={Boolean(archiveTargetGroup)}
           onClose={() => {
             if (!actionLoading) setArchiveTargetGroup(null);
           }}
           onConfirm={handleArchiveGroupConfirm}
-          title={`Archive ${archiveTargetGroup.name}?`}
+          title={`Archive ${retainedArchiveGroup.name}?`}
           variant="danger"
           loading={actionLoading}
           confirmLabel="Archive Group"
           description="This group will move to Archived (read-only) and stop accepting new expenses. Existing transactions and settlement history remain in your ledger."
         >
           {(() => {
-            const unsettledCount = archiveTargetGroup.members.filter(
+            const unsettledCount = retainedArchiveGroup.members.filter(
               (m) => m.netBalanceCents !== 0,
             ).length;
             return (
-              <div className="flex items-center justify-between gap-3 rounded-[14px] border border-hairline bg-surface-container-low p-3.5 text-[13px] tabular-nums">
+              <div className="flex items-center justify-between gap-3 rounded-panel border border-hairline bg-surface-container-low p-3.5 text-body-sm tabular-nums">
                 <span className="font-medium text-outline">
                   Current Net Ledger
                 </span>
                 <span className="font-semibold text-on-surface">
                   {formatMinorUnits(
-                    archiveTargetGroup.userNetLedgerCents,
-                    archiveTargetGroup.baseCurrency,
+                    retainedArchiveGroup.userNetLedgerCents,
+                    retainedArchiveGroup.baseCurrency,
                     { showPlus: true },
                   )}{" "}
                   ({unsettledCount}{" "}
@@ -2112,106 +2131,106 @@ export function SplitGroupsClient({
         </ConfirmDialog>
       )}
 
-      {deleteTargetGroup && (
+      {retainedDeleteGroup && (
         <ConfirmDialog
           open={Boolean(deleteTargetGroup)}
           onClose={() => {
             if (!actionLoading) setDeleteTargetGroup(null);
           }}
           onConfirm={handleDeleteGroupConfirm}
-          title={`Delete ${deleteTargetGroup.name}?`}
+          title={`Delete ${retainedDeleteGroup.name}?`}
           variant="danger"
           loading={actionLoading}
           confirmLabel="Delete Group"
           blockedReason={(() => {
-            const unsettledCount = deleteTargetGroup.members.filter(
+            const unsettledCount = retainedDeleteGroup.members.filter(
               (m) => m.netBalanceCents !== 0,
             ).length;
-            if (unsettledCount === 0 && deleteTargetGroup.isFullySettled) {
+            if (unsettledCount === 0 && retainedDeleteGroup.isFullySettled) {
               return undefined;
             }
-            return `Cannot permanently delete ${deleteTargetGroup.name} while ${
+            return `Cannot permanently delete ${retainedDeleteGroup.name} while ${
               unsettledCount > 0 ? unsettledCount : "some"
             } ${
               unsettledCount === 1 ? "member has" : "members have"
-            } an unsettled balance. Restore the group and settle all balances to ${formatMinorUnits(0, deleteTargetGroup.baseCurrency)} first.`;
+            } an unsettled balance. Restore the group and settle all balances to ${formatMinorUnits(0, retainedDeleteGroup.baseCurrency)} first.`;
           })()}
           description={(() => {
-            const unsettledCount = deleteTargetGroup.members.filter(
+            const unsettledCount = retainedDeleteGroup.members.filter(
               (m) => m.netBalanceCents !== 0,
             ).length;
-            if (unsettledCount > 0 || !deleteTargetGroup.isFullySettled) {
-              return `All member balances must equal ${formatMinorUnits(0, deleteTargetGroup.baseCurrency)} before ${deleteTargetGroup.name} can be permanently deleted.`;
+            if (unsettledCount > 0 || !retainedDeleteGroup.isFullySettled) {
+              return `All member balances must equal ${formatMinorUnits(0, retainedDeleteGroup.baseCurrency)} before ${retainedDeleteGroup.name} can be permanently deleted.`;
             }
-            return `All member balances are ${formatMinorUnits(0, deleteTargetGroup.baseCurrency)}. Permanently deleting ${deleteTargetGroup.name} removes the group, its expenses, settlements, and audit history. This action cannot be undone.`;
+            return `All member balances are ${formatMinorUnits(0, retainedDeleteGroup.baseCurrency)}. Permanently deleting ${retainedDeleteGroup.name} removes the group, its expenses, settlements, and audit history. This action cannot be undone.`;
           })()}
         />
       )}
 
-      {leaveTargetGroup && (
+      {retainedLeaveGroup && (
         <ConfirmDialog
           open={Boolean(leaveTargetGroup)}
           onClose={() => {
             if (!actionLoading) setLeaveTargetGroup(null);
           }}
           onConfirm={handleLeaveGroupConfirm}
-          title={`Leave ${leaveTargetGroup.name}`}
+          title={`Leave ${retainedLeaveGroup.name}`}
           variant="danger"
           loading={actionLoading}
           confirmLabel="Leave Group"
           blockedReason={(() => {
-            const selfMember = leaveTargetGroup.members.find(
+            const selfMember = retainedLeaveGroup.members.find(
               (m) => m.isCurrentUser,
             );
             const balance =
               selfMember?.netBalanceCents ??
-              leaveTargetGroup.userNetLedgerCents;
+              retainedLeaveGroup.userNetLedgerCents;
             if (balance === 0) return undefined;
             const formattedAbs = formatMinorUnits(
               Math.abs(balance),
-              leaveTargetGroup.baseCurrency,
+              retainedLeaveGroup.baseCurrency,
             );
-            return `Unpaid balance of ${formattedAbs} (${balance > 0 ? "owed to you" : "you owe"}) prevents leaving ${leaveTargetGroup.name}. Settle to ${formatMinorUnits(0, leaveTargetGroup.baseCurrency)} first.`;
+            return `Unpaid balance of ${formattedAbs} (${balance > 0 ? "owed to you" : "you owe"}) prevents leaving ${retainedLeaveGroup.name}. Settle to ${formatMinorUnits(0, retainedLeaveGroup.baseCurrency)} first.`;
           })()}
           description={(() => {
-            const selfMember = leaveTargetGroup.members.find(
+            const selfMember = retainedLeaveGroup.members.find(
               (m) => m.isCurrentUser,
             );
             const balance =
               selfMember?.netBalanceCents ??
-              leaveTargetGroup.userNetLedgerCents;
+              retainedLeaveGroup.userNetLedgerCents;
             if (balance !== 0) {
-              return `Your current net balance in ${leaveTargetGroup.name} is ${formatMinorUnits(balance, leaveTargetGroup.baseCurrency, { showPlus: true })}.`;
+              return `Your current net balance in ${retainedLeaveGroup.name} is ${formatMinorUnits(balance, retainedLeaveGroup.baseCurrency, { showPlus: true })}.`;
             }
-            return `Your net balance in ${leaveTargetGroup.name} is ${formatMinorUnits(0, leaveTargetGroup.baseCurrency)}. Confirming will remove you from this group and update active split shares.`;
+            return `Your net balance in ${retainedLeaveGroup.name} is ${formatMinorUnits(0, retainedLeaveGroup.baseCurrency)}. Confirming will remove you from this group and update active split shares.`;
           })()}
         />
       )}
 
-      {removeTarget && (
+      {retainedRemoveTarget && (
         <ConfirmDialog
           open={Boolean(removeTarget)}
           onClose={() => {
             if (!actionLoading) setRemoveTarget(null);
           }}
           onConfirm={handleRemoveMemberConfirm}
-          title={`Remove ${removeTarget.member.name}?`}
+          title={`Remove ${retainedRemoveTarget.member.name}?`}
           variant="danger"
           loading={actionLoading}
           confirmLabel={
-            removeTarget.member.netBalanceCents !== 0
+            retainedRemoveTarget.member.netBalanceCents !== 0
               ? "Mark as Former Member"
               : "Remove Member"
           }
           description={
-            removeTarget.member.netBalanceCents !== 0
-              ? `${removeTarget.member.name} has an unsettled balance of ${formatMinorUnits(removeTarget.member.netBalanceCents, removeTarget.group.baseCurrency, { showPlus: true })}. Removing them transitions their membership to FORMER_MEMBER: they are excluded from all future default splits while retaining settlement access until cleared.`
-              : `${removeTarget.member.name} has a ${formatMinorUnits(0, removeTarget.group.baseCurrency)} balance and will be removed from ${removeTarget.group.name}.`
+            retainedRemoveTarget.member.netBalanceCents !== 0
+              ? `${retainedRemoveTarget.member.name} has an unsettled balance of ${formatMinorUnits(retainedRemoveTarget.member.netBalanceCents, retainedRemoveTarget.group.baseCurrency, { showPlus: true })}. Removing them transitions their membership to FORMER_MEMBER: they are excluded from all future default splits while retaining settlement access until cleared.`
+              : `${retainedRemoveTarget.member.name} has a ${formatMinorUnits(0, retainedRemoveTarget.group.baseCurrency)} balance and will be removed from ${retainedRemoveTarget.group.name}.`
           }
         />
       )}
 
-      {closeCycleTargetGroup && (
+      {retainedCloseCycleGroup && (
         <ConfirmDialog
           open={Boolean(closeCycleTargetGroup)}
           onClose={() => {
@@ -2222,7 +2241,7 @@ export function SplitGroupsClient({
           variant="danger"
           loading={actionLoading}
           confirmLabel="Close & Lock Cycle"
-          description={`Closing ${cycleLabel} for ${closeCycleTargetGroup.name} permanently locks all expenses in this billing period. Future corrections will require logging an Offsetting Adjustment.`}
+          description={`Closing ${cycleLabel} for ${retainedCloseCycleGroup.name} permanently locks all expenses in this billing period. Future corrections will require logging an Offsetting Adjustment.`}
         />
       )}
 

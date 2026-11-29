@@ -4,8 +4,13 @@ import * as React from "react";
 import {
   Archive,
   Clock,
+  Home,
+  MoreHorizontal,
   Pencil,
+  Send,
   SlidersHorizontal,
+  Utensils,
+  Zap,
 } from "lucide-react";
 import {
   AvatarStack,
@@ -26,6 +31,17 @@ export const GROUP_CATEGORY_LABELS: Record<GroupCategory, string> = {
   DINING: "Dining",
   UTILITIES: "Utilities",
   OTHER: "Other",
+};
+
+const GROUP_CATEGORY_ICONS: Record<
+  GroupCategory,
+  React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
+> = {
+  HOME: Home,
+  TRIP: Send,
+  DINING: Utensils,
+  UTILITIES: Zap,
+  OTHER: MoreHorizontal,
 };
 
 export function formatSplitRuleLabel(group: SplitGroupDetail): string {
@@ -75,6 +91,7 @@ export function SplitGroupCard({
 }: SplitGroupCardProps) {
   const category = resolveGroupCategory(group);
   const categoryLabel = GROUP_CATEGORY_LABELS[category];
+  const CategoryIcon = GROUP_CATEGORY_ICONS[category];
   const isArchived = group.status === "ARCHIVED";
 
   const activeMembers = React.useMemo(
@@ -177,7 +194,8 @@ export function SplitGroupCard({
               data-group-category={category}
               className="border-outline-variant/60 bg-surface-container-low text-on-surface-variant"
             >
-              {categoryLabel}
+              <CategoryIcon className="h-3 w-3 shrink-0 text-outline" aria-hidden={true} />
+              <span>{categoryLabel}</span>
             </Badge>
             {group.status === "NEEDS_RATIO_UPDATE" && (
               <Badge tone="warning" size="sm">
@@ -190,6 +208,7 @@ export function SplitGroupCard({
             onKeyDown={(e) => e.stopPropagation()}
           >
             <Dropdown
+              id={`split-group-card-menu-${group.id}`}
               variant="action-menu"
               triggerAriaLabel={`Actions for ${group.name}`}
               items={menuItems}
@@ -197,10 +216,10 @@ export function SplitGroupCard({
           </div>
         </div>
 
-        <h3 className="truncate font-display text-[17px] font-semibold tracking-tight text-on-surface">
+        <h3 className="truncate font-display text-headline-md font-semibold tracking-tight text-on-surface">
           {group.name}
         </h3>
-        <p className="mt-0.5 truncate text-[13px] text-outline">
+        <p className="mt-0.5 truncate text-body-sm text-outline">
           {splitRuleLabel}
         </p>
 
@@ -218,13 +237,13 @@ export function SplitGroupCard({
 
       <div className="flex items-end justify-between gap-2 border-t border-outline-variant/40 pt-3 tabular-nums">
         <div className="min-w-0">
-          <span className="block text-[11px] text-outline">Cycle Spend</span>
-          <span className="mt-0.5 block truncate text-[14px] font-semibold text-on-surface">
+          <span className="block text-label-sm text-outline">Cycle Spend</span>
+          <span className="mt-0.5 block truncate text-sm font-semibold text-on-surface">
             {formattedTurnover}
           </span>
         </div>
         <div className="shrink-0 text-right">
-          <span className="block text-[11px] text-outline">Your Net</span>
+          <span className="block text-label-sm text-outline">Your Net</span>
           {netLedger === 0 ? (
             <Badge
               tone="neutral"
@@ -236,7 +255,7 @@ export function SplitGroupCard({
           ) : (
             <span
               className={cn(
-                "mt-0.5 block text-[14px] font-semibold",
+                "mt-0.5 block text-sm font-semibold",
                 netLedger > 0 ? "text-emerald-700" : "text-red-600",
               )}
             >

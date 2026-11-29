@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { CurrentUserAvatarProvider } from "@/components/ui";
 import { ActiveGroupProvider } from "./ActiveGroupContext";
 import { MobileDrawer, Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -40,6 +41,18 @@ export function AppShell({
       initialNotifications={initialNotifications}
       onAddExpense={onAddExpense}
     >
+      <CurrentUserAvatarProvider
+        user={
+          user
+            ? {
+                id: user.id,
+                name: user.fullName,
+                email: user.email,
+                avatarUrl: user.avatarUrl,
+              }
+            : null
+        }
+      >
       <div className="flex min-h-screen w-full overflow-x-clip bg-surface text-on-surface">
         <Sidebar />
         <MobileDrawer returnFocusRef={mobileMenuButtonRef} />
@@ -53,6 +66,7 @@ export function AppShell({
           </main>
         </div>
       </div>
+      </CurrentUserAvatarProvider>
     </ActiveGroupProvider>
   );
 }

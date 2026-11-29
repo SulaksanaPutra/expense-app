@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown, MoreVertical, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -31,6 +32,7 @@ export interface SelectProps {
   className?: string;
   containerClassName?: string;
   "aria-label"?: string;
+  "data-testid"?: string;
 }
 
 export function Select({
@@ -50,8 +52,12 @@ export function Select({
   className,
   containerClassName,
   "aria-label": ariaLabel,
+  "data-testid": dataTestId,
 }: SelectProps) {
   const [open, setOpen] = React.useState(false);
+  const [menuStyle, setMenuStyle] = React.useState<React.CSSProperties | null>(
+    null,
+  );
   const [searchQuery, setSearchQuery] = React.useState("");
   const [activeIndex, setActiveIndex] = React.useState<number>(-1);
 
@@ -62,8 +68,10 @@ export function Select({
   const errorId = `${selectId}-error`;
 
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const [portalTarget, setPortalTarget] = React.useState<Element | null>(null);
 
   const isSearchable = searchable ?? variant === "searchable-select";
   const selectedOption = options.find((o) => o.value === value);
@@ -78,14 +86,50 @@ export function Select({
     );
   }, [isSearchable, options, searchQuery]);
 
+  const computeMenuPosition = React.useCallback((): React.CSSProperties | null => {
+    const triggerEl = triggerRef.current;
+    if (!triggerEl) return null;
+    const rect = triggerEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return null;
+
+    const viewportHeight = window.innerHeight || 800;
+    const viewportWidth = window.innerWidth || 1280;
+    const spaceBelow = viewportHeight - rect.bottom;
+    const openUpward =
+      menuPlacement === "top" || (spaceBelow < 260 && rect.top > spaceBelow);
+
+    const width = Math.max(rect.width, 200);
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, viewportWidth - width - 8));
+
+    const nextStyle: React.CSSProperties = {
+      position: "fixed",
+      zIndex: 60,
+      left,
+      width,
+    };
+    if (openUpward) {
+      nextStyle.bottom = Math.max(8, viewportHeight - rect.top + 6);
+    } else {
+      nextStyle.top = Math.min(viewportHeight - 16, rect.bottom + 6);
+    }
+    return nextStyle;
+  }, [menuPlacement]);
+
   const openMenu = React.useCallback(() => {
     const selectedIdx = options.findIndex(
       (opt) => opt.value === value && !opt.disabled,
     );
     const firstEnabled = options.findIndex((opt) => !opt.disabled);
     setActiveIndex(selectedIdx >= 0 ? selectedIdx : firstEnabled);
+    const pos = computeMenuPosition();
+    setMenuStyle(pos);
+    if (pos && typeof document !== "undefined") {
+      setPortalTarget(triggerRef.current?.closest("dialog") ?? document.body);
+    } else {
+      setPortalTarget(null);
+    }
     setOpen(true);
-  }, [options, value]);
+  }, [computeMenuPosition, options, value]);
 
   React.useEffect(() => {
     if (open && isSearchable) {
@@ -97,21 +141,35 @@ export function Select({
     if (!open) return;
 
     const handleOutsideClick = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
+      const target = e.target as Node;
+      const inContainer = containerRef.current?.contains(target) ?? false;
+      const inMenu = menuRef.current?.contains(target) ?? false;
+      if (!inContainer && !inMenu) {
         setOpen(false);
+        setMenuStyle(null);
+        setPortalTarget(null);
         setSearchQuery("");
       }
     };
 
+    const handleReposition = () => {
+      setMenuStyle(computeMenuPosition());
+    };
+
     document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [open]);
+    window.addEventListener("scroll", handleReposition, true);
+    window.addEventListener("resize", handleReposition);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("scroll", handleReposition, true);
+      window.removeEventListener("resize", handleReposition);
+    };
+  }, [computeMenuPosition, open]);
 
   const closeMenu = (restoreFocus = false) => {
     setOpen(false);
+    setMenuStyle(null);
+    setPortalTarget(null);
     setSearchQuery("");
     if (restoreFocus) {
       triggerRef.current?.focus();
@@ -198,6 +256,98 @@ export function Select({
       ? `${selectId}-opt-${filteredOptions[clampedActiveIndex].value}`
       : undefined;
 
+  const menuNode = open ? (
+    <div
+              ref={menuRef}
+              onKeyDown={handleKeyDown}
+              style={menuStyle ?? undefined}
+              className={cn(
+                "z-50 min-w-50 overflow-hidden rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
+                !menuStyle && "absolute left-0 w-full",
+                !menuStyle &&
+                  (menuPlacement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"),
+              )}
+            >
+          {isSearchable && (
+            <div className="mb-1.5 flex items-center gap-2 rounded-pill border border-hairline bg-surface-container-low px-3 py-1.5">
+              <Search className="h-3.5 w-3.5 shrink-0 text-outline" aria-hidden="true" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                aria-controls={listboxId}
+                aria-activedescendant={activeOptionId}
+                className="w-full min-w-0 bg-transparent text-body-sm text-on-surface placeholder:text-outline focus:outline-none"
+              />
+            </div>
+          )}
+          <ul
+            id={listboxId}
+            role="listbox"
+            aria-labelledby={label ? labelId : undefined}
+            aria-label={!label ? ariaLabel ?? placeholder : undefined}
+            aria-activedescendant={activeOptionId}
+            className="max-h-60 overflow-y-auto"
+          >
+            {filteredOptions.length === 0 ? (
+              <li className="px-3 py-2 text-body-sm text-outline">
+                No matching options
+              </li>
+            ) : (
+              filteredOptions.map((option, idx) => {
+                const isSelected = option.value === value;
+                const isActive = idx === clampedActiveIndex;
+                const optId = `${selectId}-opt-${option.value}`;
+
+                return (
+                  <li
+                    key={option.value}
+                    id={optId}
+                    role="option"
+                    aria-selected={isSelected}
+                    aria-disabled={option.disabled || undefined}
+                    onMouseEnter={() => {
+                      if (!option.disabled) setActiveIndex(idx);
+                    }}
+                    onClick={() => commitOption(option)}
+                    className={cn(
+                      "flex items-center justify-between gap-2 rounded-sm px-3 py-2 text-body-sm transition-colors",
+                      option.disabled
+                        ? "opacity-45 cursor-not-allowed"
+                        : "cursor-pointer",
+                      isActive && !option.disabled && "bg-surface-container-low",
+                      isSelected && "font-semibold text-primary",
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      {option.icon && (
+                        <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+                          {option.icon}
+                        </span>
+                      )}
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">{option.label}</span>
+                        {option.description && (
+                          <span className="truncate text-label-sm font-normal text-outline">
+                            {option.description}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    {isSelected && (
+                      <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    )}
+                  </li>
+                );
+              })
+            )}
+          </ul>
+            </div>
+  ) : null;
+
   return (
     <div
       ref={containerRef}
@@ -208,7 +358,7 @@ export function Select({
         <label
           id={labelId}
           htmlFor={selectId}
-          className="text-[12px] font-semibold tracking-wide text-on-surface-variant"
+          className="text-xs font-semibold tracking-wide text-on-surface-variant"
         >
           {label}
         </label>
@@ -216,6 +366,7 @@ export function Select({
       <button
         ref={triggerRef}
         id={selectId}
+        data-testid={dataTestId}
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
@@ -233,11 +384,11 @@ export function Select({
           }
         }}
         className={cn(
-          "inline-flex items-center justify-between gap-2 border bg-canvas text-left text-[14px] text-on-surface transition-colors",
+          "inline-flex items-center justify-between gap-2 border bg-canvas text-left text-sm text-on-surface transition-colors",
           "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
           variant === "pill-select"
             ? "h-10 rounded-pill px-4"
-            : "h-11 rounded-md px-3.5",
+            : "h-11 rounded-pill px-4",
           error ? "border-danger" : "border-hairline hover:bg-surface-pearl",
           disabled ? "bg-surface-container-low opacity-60 cursor-not-allowed" : "cursor-pointer",
           className,
@@ -267,97 +418,10 @@ export function Select({
         />
       </button>
 
-      {open && (
-        <div
-          className={cn(
-            "absolute left-0 z-40 w-full min-w-[200px] overflow-hidden rounded-[14px] border border-hairline bg-canvas p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.08)]",
-            menuPlacement === "top"
-              ? "bottom-full mb-1.5"
-              : "top-full mt-1.5",
-          )}
-        >
-          {isSearchable && (
-            <div className="mb-1.5 flex items-center gap-2 rounded-sm border border-hairline bg-surface-container-low px-2.5 py-1.5">
-              <Search className="h-3.5 w-3.5 shrink-0 text-outline" aria-hidden="true" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={searchPlaceholder}
-                aria-label={searchPlaceholder}
-                aria-controls={listboxId}
-                aria-activedescendant={activeOptionId}
-                className="w-full min-w-0 bg-transparent text-[13px] text-on-surface placeholder:text-outline focus:outline-none"
-              />
-            </div>
-          )}
-          <ul
-            id={listboxId}
-            role="listbox"
-            aria-labelledby={label ? labelId : undefined}
-            aria-label={!label ? ariaLabel ?? placeholder : undefined}
-            aria-activedescendant={activeOptionId}
-            className="max-h-60 overflow-y-auto"
-          >
-            {filteredOptions.length === 0 ? (
-              <li className="px-3 py-2 text-[13px] text-outline">
-                No matching options
-              </li>
-            ) : (
-              filteredOptions.map((option, idx) => {
-                const isSelected = option.value === value;
-                const isActive = idx === clampedActiveIndex;
-                const optId = `${selectId}-opt-${option.value}`;
-
-                return (
-                  <li
-                    key={option.value}
-                    id={optId}
-                    role="option"
-                    aria-selected={isSelected}
-                    aria-disabled={option.disabled || undefined}
-                    onMouseEnter={() => {
-                      if (!option.disabled) setActiveIndex(idx);
-                    }}
-                    onClick={() => commitOption(option)}
-                    className={cn(
-                      "flex items-center justify-between gap-2 rounded-sm px-3 py-2 text-[13px] transition-colors",
-                      option.disabled
-                        ? "opacity-45 cursor-not-allowed"
-                        : "cursor-pointer",
-                      isActive && !option.disabled && "bg-surface-container-low",
-                      isSelected && "font-semibold text-primary",
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      {option.icon && (
-                        <span className="inline-flex shrink-0 items-center" aria-hidden="true">
-                          {option.icon}
-                        </span>
-                      )}
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate">{option.label}</span>
-                        {option.description && (
-                          <span className="truncate text-[11px] font-normal text-outline">
-                            {option.description}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    {isSelected && (
-                      <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    )}
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </div>
-      )}
+      {portalTarget && menuNode ? createPortal(menuNode, portalTarget) : menuNode}
 
       {error && (
-        <p id={errorId} role="alert" className="text-[12px] font-medium text-danger">
+        <p id={errorId} role="alert" className="text-xs font-medium text-danger">
           {error}
         </p>
       )}
@@ -376,6 +440,8 @@ export interface DropdownItem {
 }
 
 export interface DropdownProps {
+  id?: string;
+  "data-testid"?: string;
   items: DropdownItem[];
   trigger?: React.ReactNode;
   triggerAriaLabel?: string;
@@ -386,6 +452,8 @@ export interface DropdownProps {
 }
 
 export function Dropdown({
+  id,
+  "data-testid": dataTestId,
   items,
   trigger,
   triggerAriaLabel = "Open actions menu",
@@ -399,7 +467,7 @@ export function Dropdown({
     null,
   );
   const generatedId = React.useId();
-  const triggerId = `${generatedId}-trigger`;
+  const triggerId = id ?? `${generatedId}-trigger`;
   const menuId = `${generatedId}-menu`;
 
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -570,6 +638,7 @@ export function Dropdown({
       <button
         ref={triggerRef}
         id={triggerId}
+        data-testid={dataTestId}
         type="button"
         disabled={disabled}
         aria-haspopup="menu"
@@ -590,7 +659,7 @@ export function Dropdown({
           "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
           variant === "action-menu" && !trigger
             ? "h-8 w-8 rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface"
-            : "h-10 rounded-pill border border-hairline bg-canvas px-4 text-[14px] font-medium text-on-surface hover:bg-surface-pearl",
+            : "h-10 rounded-pill border border-hairline bg-canvas px-4 text-sm font-medium text-on-surface hover:bg-surface-pearl",
           disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer",
         )}
       >
@@ -604,7 +673,7 @@ export function Dropdown({
           aria-labelledby={triggerId}
           style={menuStyle ?? undefined}
           className={cn(
-            "z-40 min-w-[180px] rounded-[14px] border border-hairline bg-canvas p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.08)]",
+            "z-40 min-w-45 rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
             !menuStyle && "absolute top-full mt-1.5",
             !menuStyle && (align === "right" ? "right-0" : "left-0"),
           )}
@@ -638,8 +707,8 @@ export function Dropdown({
                 }}
                 onKeyDown={(e) => handleMenuKeyDown(e, currentIdx)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-[13px] font-medium transition-colors",
-                  "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-[-2px]",
+                  "flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-body-sm font-medium transition-colors",
+                  "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:-outline-offset-2",
                   item.danger
                     ? "text-danger hover:bg-red-50 focus:bg-red-50"
                     : "text-on-surface hover:bg-surface-container-low focus:bg-surface-container-low",

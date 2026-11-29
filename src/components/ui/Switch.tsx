@@ -19,6 +19,7 @@ export interface SwitchProps {
   name?: string;
   className?: string;
   "aria-label"?: string;
+  "data-testid"?: string;
 }
 
 export function Switch({
@@ -33,6 +34,7 @@ export function Switch({
   id,
   className,
   "aria-label": ariaLabel,
+  "data-testid": dataTestId,
 }: SwitchProps) {
   const generatedId = React.useId();
   const switchId = id ?? generatedId;
@@ -84,7 +86,7 @@ export function Switch({
               id={labelId}
               htmlFor={switchId}
               className={cn(
-                "text-[14px] font-medium text-on-surface select-none",
+                "text-sm font-medium text-on-surface select-none",
                 disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer",
               )}
             >
@@ -92,12 +94,12 @@ export function Switch({
             </label>
           )}
           {description && (
-            <span id={descId} className="text-[12px] text-outline">
+            <span id={descId} className="text-xs text-outline">
               {description}
             </span>
           )}
           {disabled && disabledReason && (
-            <span id={reasonId} className="text-[11px] text-outline">
+            <span id={reasonId} className="text-label-sm text-outline">
               {disabledReason}
             </span>
           )}
@@ -105,6 +107,7 @@ export function Switch({
       )}
       <button
         id={switchId}
+        data-testid={dataTestId}
         type="button"
         role="switch"
         aria-checked={checked}

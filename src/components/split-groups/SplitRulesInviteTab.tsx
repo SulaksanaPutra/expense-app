@@ -420,10 +420,10 @@ export function SplitRulesInviteTab({
       {/* LEFT COLUMN: DEFAULT SPLIT RULES */}
       <div className="min-w-0 space-y-6">
         <div>
-          <h3 className="text-[14px] font-semibold text-on-surface">
+          <h3 className="text-sm font-semibold text-on-surface">
             Default Split Rules
           </h3>
-          <p className="mt-0.5 text-[12px] text-outline">
+          <p className="mt-0.5 text-xs text-outline">
             Applied automatically to new expenses logged in this group.
           </p>
         </div>
@@ -438,10 +438,11 @@ export function SplitRulesInviteTab({
 
         {/* SPLIT CALCULATION METHOD */}
         <div className="space-y-2">
-          <span className="block text-[11px] font-semibold uppercase tracking-wider text-outline">
+          <span className="block text-xs font-semibold tracking-wide text-on-surface-variant">
             Split Calculation Method
           </span>
           <SegmentedControl
+            id={`split-rules-method-${group.id}`}
             variant="split-method"
             role="radiogroup"
             ariaLabel="Split calculation method"
@@ -456,7 +457,7 @@ export function SplitRulesInviteTab({
               setSplitMethod(next);
               setValidationError(null);
             }}
-            className="[&>button]:flex-1 [&>button]:px-2 [&>button]:text-[11px] sm:[&>button]:text-[12px]"
+            className="[&>button]:flex-1 [&>button]:px-2 [&>button]:text-label-sm sm:[&>button]:text-xs"
           />
         </div>
 
@@ -475,23 +476,23 @@ export function SplitRulesInviteTab({
             return (
               <div
                 key={member.userId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-outline-variant/60 bg-surface-container-low p-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-low p-3"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={member.name} size="md" />
                   <div className="min-w-0">
-                    <div className="truncate text-[13px] font-semibold text-on-surface">
+                    <div className="truncate text-body-sm font-semibold text-on-surface">
                       {member.name}
                       {member.isCurrentUser ? " (You)" : ""}
                     </div>
-                    <div className="truncate text-[11px] text-outline">
+                    <div className="truncate text-label-sm text-outline">
                       {member.role === "ADMIN" ? "Primary Organizer" : "Member"}
                     </div>
                   </div>
                 </div>
 
                 {splitMethod === "EQUAL" && (
-                  <span className="pr-1 text-[13px] font-semibold text-on-surface tabular-nums">
+                  <span className="pr-1 text-body-sm font-semibold text-on-surface tabular-nums">
                     {equalPct.toFixed(1)}%
                   </span>
                 )}
@@ -499,6 +500,7 @@ export function SplitRulesInviteTab({
                 {(splitMethod === "PERCENTAGE" || splitMethod === "CUSTOM") && (
                   <div className="w-28 shrink-0">
                     <Input
+                      id={`split-rules-pct-${group.id}-${member.userId}`}
                       type="number"
                       step="0.01"
                       min="0"
@@ -514,18 +516,19 @@ export function SplitRulesInviteTab({
                         setValidationError(null);
                       }}
                       suffix="%"
-                      className="h-9 text-right text-[13px] tabular-nums"
+                      className="h-9 text-right text-body-sm tabular-nums"
                     />
                   </div>
                 )}
 
                 {splitMethod === "SHARES" && (
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-outline tabular-nums">
+                    <span className="text-label-sm text-outline tabular-nums">
                       {sharePctPreview}%
                     </span>
                     <div className="w-28 shrink-0">
                       <Input
+                        id={`split-rules-shares-${group.id}-${member.userId}`}
                         type="number"
                         step="0.5"
                         min="0"
@@ -540,7 +543,7 @@ export function SplitRulesInviteTab({
                           setValidationError(null);
                         }}
                         suffix="x"
-                        className="h-9 text-right text-[13px] tabular-nums"
+                        className="h-9 text-right text-body-sm tabular-nums"
                       />
                     </div>
                   </div>
@@ -550,7 +553,7 @@ export function SplitRulesInviteTab({
           })}
 
           {(splitMethod === "PERCENTAGE" || splitMethod === "CUSTOM") && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-0.5 text-[12px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-0.5 text-xs">
               <span
                 className={cn(
                   "font-semibold tabular-nums",
@@ -562,11 +565,12 @@ export function SplitRulesInviteTab({
               </span>
               {canEdit && (
                 <Button
+                  id={`split-rules-distribute-equally-${group.id}`}
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={handleDistributeEqually}
-                  className="h-7 px-2 text-[11px] text-primary"
+                  className="h-7 px-2 text-label-sm text-primary"
                 >
                   Distribute equally
                 </Button>
@@ -575,7 +579,7 @@ export function SplitRulesInviteTab({
           )}
 
           {splitMethod === "SHARES" && (
-            <div className="flex items-center justify-between px-1 pt-0.5 text-[12px]">
+            <div className="flex items-center justify-between px-1 pt-0.5 text-xs">
               <span
                 className={cn(
                   "font-semibold tabular-nums",
@@ -590,12 +594,12 @@ export function SplitRulesInviteTab({
         </div>
 
         {/* GROUP CURRENCY & CYCLE RESET DAY */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
           <div className="min-w-0">
             <Select
-              label="GROUP CURRENCY"
+              id={`split-rules-currency-${group.id}`}
+              label="Group Currency"
               aria-label="Group currency"
-              variant="pill-select"
               options={CURRENCY_OPTIONS}
               value={currency}
               onChange={setCurrency}
@@ -604,9 +608,9 @@ export function SplitRulesInviteTab({
           </div>
           <div className="min-w-0">
             <Select
-              label="CYCLE RESET DAY"
+              id={`split-rules-cycle-reset-${group.id}`}
+              label="Cycle Reset Day"
               aria-label="Cycle reset day"
-              variant="pill-select"
               options={cycleResetOptions}
               value={cycleResetOption}
               onChange={setCycleResetOption}
@@ -617,11 +621,11 @@ export function SplitRulesInviteTab({
 
         {/* AUTOMATION & POLICIES */}
         <div className="space-y-3 pt-1">
-          <span className="block text-[11px] font-semibold uppercase tracking-wider text-outline">
+          <span className="block text-label-sm font-semibold uppercase tracking-wider text-outline">
             Automation &amp; Policies
           </span>
 
-          <div className="rounded-[14px] border border-outline-variant/60 bg-surface-container-low p-3.5">
+          <div className="rounded-panel border border-outline-variant/60 bg-surface-container-low p-3.5">
             <Switch
               id={`policy-add-expense-${group.id}`}
               label="Allow any member to add expenses"
@@ -635,7 +639,7 @@ export function SplitRulesInviteTab({
             />
           </div>
 
-          <div className="rounded-[14px] border border-outline-variant/60 bg-surface-container-low p-3.5">
+          <div className="rounded-panel border border-outline-variant/60 bg-surface-container-low p-3.5">
             <Switch
               id={`policy-receipt-100-${group.id}`}
               label="Require receipt for expenses over $100"
@@ -649,7 +653,7 @@ export function SplitRulesInviteTab({
             />
           </div>
 
-          <div className="rounded-[14px] border border-outline-variant/60 bg-surface-container-low p-3.5">
+          <div className="rounded-panel border border-outline-variant/60 bg-surface-container-low p-3.5">
             <Switch
               id={`policy-cycle-reminders-${group.id}`}
               label="Send reminders when cycle closes"
@@ -668,10 +672,10 @@ export function SplitRulesInviteTab({
       {/* RIGHT COLUMN: INVITE & MEMBER ACCESS */}
       <div className="min-w-0 space-y-6">
         <div>
-          <h3 className="text-[14px] font-semibold text-on-surface">
+          <h3 className="text-sm font-semibold text-on-surface">
             Invite &amp; Member Access
           </h3>
-          <p className="mt-0.5 text-[12px] text-outline">
+          <p className="mt-0.5 text-xs text-outline">
             Manage invites, passkeys, and tenant permissions.
           </p>
         </div>
@@ -681,7 +685,7 @@ export function SplitRulesInviteTab({
           data-testid="member-invitation-gateway"
           className="space-y-2"
         >
-          <span className="block text-[11px] font-semibold uppercase tracking-wider text-outline">
+          <span className="block text-xs font-semibold tracking-wide text-on-surface-variant">
             Shareable Invite Link
           </span>
           <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
@@ -698,11 +702,12 @@ export function SplitRulesInviteTab({
                   />
                 }
                 value={inviteLinkUrl}
-                className="rounded-full font-mono text-[12px]"
+                className="rounded-full font-mono text-xs"
               />
             </div>
             <div className="flex items-center gap-2">
               <Button
+                id={`split-rules-copy-invite-${group.id}`}
                 type="button"
                 variant="secondary"
                 size="md"
@@ -719,6 +724,7 @@ export function SplitRulesInviteTab({
               </Button>
               {canEdit && (
                 <Button
+                  id={`split-rules-regenerate-invite-${group.id}`}
                   type="button"
                   variant="secondary"
                   size="md"
@@ -736,7 +742,7 @@ export function SplitRulesInviteTab({
               {copyStatusText}
             </span>
           </div>
-          <p className="pl-1 text-[11px] text-outline tabular-nums">
+          <p className="pl-1 text-label-sm text-outline tabular-nums">
             Expires in 14 days · Single passkey registration
             {!canEdit && " · Member view · Copy only"}
           </p>
@@ -744,7 +750,7 @@ export function SplitRulesInviteTab({
 
         {/* INVITE BY EMAIL */}
         <div className="space-y-2">
-          <span className="block text-[11px] font-semibold uppercase tracking-wider text-outline">
+          <span className="block text-xs font-semibold tracking-wide text-on-surface-variant">
             Invite by Email
           </span>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -762,10 +768,11 @@ export function SplitRulesInviteTab({
                   setInviteSuccess(null);
                 }}
                 error={inviteError ?? undefined}
-                className="rounded-full text-[13px]"
+                className="rounded-full text-body-sm"
               />
             </div>
             <Button
+              id={`split-rules-send-invite-${group.id}`}
               type="button"
               variant="primary"
               size="md"
@@ -779,12 +786,12 @@ export function SplitRulesInviteTab({
             </Button>
           </div>
           {inviteSuccess && (
-            <p className="pl-1 text-[12px] font-medium text-emerald-700">
+            <p className="pl-1 text-xs font-medium text-emerald-700">
               {inviteSuccess}
             </p>
           )}
           {!canEdit && (
-            <p className="pl-1 text-[11px] text-outline">
+            <p className="pl-1 text-label-sm text-outline">
               Only Group Owners/Admins can send email invitations.
             </p>
           )}
@@ -792,23 +799,23 @@ export function SplitRulesInviteTab({
 
         {/* GROUP MEMBERS (N) */}
         <div className="space-y-2.5 pt-1">
-          <span className="block px-1 text-[11px] font-semibold uppercase tracking-wider text-outline tabular-nums">
+          <span className="block px-1 text-label-sm font-semibold uppercase tracking-wider text-outline tabular-nums">
             Group Members ({group.members.length})
           </span>
 
           {group.members.map((member) => (
             <div
               key={member.userId}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-outline-variant/60 bg-surface-container-lowest p-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-lowest p-3"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <Avatar name={member.name} size="md" />
                 <div className="min-w-0">
-                  <div className="truncate text-[13px] font-semibold text-on-surface">
+                  <div className="truncate text-body-sm font-semibold text-on-surface">
                     {member.name}
                     {member.isCurrentUser ? " (You)" : ""}
                   </div>
-                  <div className="truncate text-[11px] text-outline">
+                  <div className="truncate text-label-sm text-outline">
                     {member.email}
                   </div>
                 </div>
@@ -833,12 +840,13 @@ export function SplitRulesInviteTab({
                   !member.isCurrentUser &&
                   member.status === "ACTIVE" && (
                     <Button
+                      id={`split-rules-remove-member-${group.id}-${member.userId}`}
                       type="button"
                       variant="ghost"
                       size="sm"
                       aria-label={`Remove ${member.name}`}
                       onClick={() => onRemoveMember(group, member)}
-                      className="h-7 px-2 text-[12px] text-red-600 hover:bg-red-50"
+                      className="h-7 px-2 text-xs text-red-600 hover:bg-red-50"
                     >
                       Remove
                     </Button>
@@ -851,21 +859,22 @@ export function SplitRulesInviteTab({
         {/* GROUP MAINTENANCE */}
         {!isArchived && (
           <div className="space-y-3 border-t border-outline-variant/40 pt-4">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-outline">
+            <span className="block text-label-sm font-semibold uppercase tracking-wider text-outline">
               Group Maintenance
             </span>
-            <div className="flex flex-col justify-between gap-3 rounded-[14px] border border-outline-variant/60 bg-surface-container-low p-3.5 sm:flex-row sm:items-center">
+            <div className="flex flex-col justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-low p-3.5 sm:flex-row sm:items-center">
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-on-surface">
+                <div className="text-body-sm font-semibold text-on-surface">
                   Archive or Leave Group
                 </div>
-                <div className="text-[11px] text-outline">
+                <div className="text-label-sm text-outline">
                   Archive to read-only or leave this split entity
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {isAdmin && (
                   <Button
+                    id={`split-rules-archive-group-${group.id}`}
                     type="button"
                     variant="danger-soft"
                     size="sm"
@@ -875,6 +884,7 @@ export function SplitRulesInviteTab({
                   </Button>
                 )}
                 <Button
+                  id={`split-rules-leave-group-${group.id}`}
                   type="button"
                   variant="secondary"
                   size="sm"

@@ -79,7 +79,7 @@ function renderEntryIcon(entry: GroupAuditLogEntry) {
     entry.eventType === "EXPENSE_REVISION"
   ) {
     return (
-      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#e8f1fb] text-[#0066cc]">
+      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
         <PlusSquare className="h-4 w-4" aria-hidden="true" />
       </span>
     );
@@ -103,7 +103,7 @@ function renderEntryIcon(entry: GroupAuditLogEntry) {
     );
   }
   return (
-    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#e8f1fb] text-[#0066cc]">
+    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
       <Settings className="h-4 w-4" aria-hidden="true" />
     </span>
   );
@@ -140,9 +140,10 @@ function mergeAuditEntries(
 export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
   const [filter, setFilter] = React.useState<AuditLogUiFilter>("ALL");
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [fetchedEntries, setFetchedEntries] = React.useState<
-    GroupAuditLogEntry[] | null
-  >(null);
+  const [fetchedState, setFetchedState] = React.useState<{
+    groupId: string;
+    entries: GroupAuditLogEntry[];
+  } | null>(null);
   const [isLoading, setIsLoading] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [refreshTick, setRefreshTick] = React.useState(0);
@@ -152,8 +153,6 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
     let cancelled = false;
 
     const load = async () => {
-      await Promise.resolve();
-      if (cancelled) return;
       setIsLoading(true);
       setLoadError(null);
 
@@ -171,9 +170,10 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
           entries?: GroupAuditLogEntry[];
         };
         if (!cancelled) {
-          setFetchedEntries(
-            Array.isArray(payload.entries) ? payload.entries : [],
-          );
+          setFetchedState({
+            groupId: group.id,
+            entries: Array.isArray(payload.entries) ? payload.entries : [],
+          });
         }
       } catch (err) {
         if (!cancelled) {
@@ -201,13 +201,16 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
     setRefreshTick((prev) => prev + 1);
   }, []);
 
+  const hasFetchedCurrentGroup = fetchedState?.groupId === group.id;
+  const showInitialSkeleton = open && (isLoading || !hasFetchedCurrentGroup) && !loadError;
+
   const entries = React.useMemo(() => {
     const localEntries = group.auditLogs ?? [];
-    if (fetchedEntries === null) {
+    if (!hasFetchedCurrentGroup) {
       return localEntries;
     }
-    return mergeAuditEntries(localEntries, fetchedEntries);
-  }, [fetchedEntries, group.auditLogs]);
+    return mergeAuditEntries(localEntries, fetchedState.entries);
+  }, [fetchedState, group.auditLogs, hasFetchedCurrentGroup]);
 
   const filteredEntries = React.useMemo(
     () => filterAuditLogEntries(entries, filter, searchQuery),
@@ -239,12 +242,13 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
       size="lg"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
-          <span className="text-[12px] text-outline tabular-nums">
+          <span className="text-xs text-outline tabular-nums">
             Showing {filteredEntries.length} of {entries.length}{" "}
             {entries.length === 1 ? "event" : "events"}
           </span>
           <div className="flex items-center gap-2">
             <Button
+              id="audit-log-export-btn"
               type="button"
               variant="secondary"
               size="sm"
@@ -255,6 +259,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
               Export Log
             </Button>
             <Button
+              id="audit-log-close-btn"
               type="button"
               variant="primary"
               size="sm"
@@ -269,6 +274,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
       <div data-testid="audit-log-drawer" className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <SegmentedControl
+            id="audit-log-filter-tabs"
             ariaLabel="Filter audit log events"
             variant="pill-tabs"
             options={FILTER_OPTIONS}
@@ -277,6 +283,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
             className="w-full sm:w-auto"
           />
           <SearchInput
+            id="audit-log-search-input"
             size="sm"
             aria-label="Filter log"
             placeholder="Filter log..."
@@ -287,13 +294,32 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
           />
         </div>
 
-        {isLoading && entries.length === 0 && (
-          <p
+        {showInitialSkeleton && entries.length === 0 && (
+          <div
+            id="audit-log-loading-skeleton"
+            data-testid="audit-log-loading-skeleton"
             role="status"
-            className="py-10 text-center text-[13px] text-outline"
+            aria-busy="true"
+            aria-label="Loading audit history"
+            className="flex min-h-64 flex-col divide-y divide-outline-variant/40"
           >
-            Loading audit history...
-          </p>
+            {[0, 1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="flex items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-1"
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-surface-container-low" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
+                    <div className="h-3.5 w-3/4 animate-pulse rounded-sm bg-hairline" />
+                    <div className="h-3 w-1/2 animate-pulse rounded-sm bg-hairline/70" />
+                  </div>
+                </div>
+                <div className="h-5 w-24 shrink-0 animate-pulse rounded-pill bg-surface-container-low" />
+              </div>
+            ))}
+            <span className="sr-only">Loading audit history...</span>
+          </div>
         )}
 
         {loadError && entries.length === 0 && (
@@ -303,6 +329,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
             description={loadError}
             action={
               <Button
+                id="audit-log-retry-btn"
                 type="button"
                 variant="secondary"
                 size="sm"
@@ -317,7 +344,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
           />
         )}
 
-        {!isLoading && !loadError && filteredEntries.length === 0 && (
+        {!showInitialSkeleton && !loadError && filteredEntries.length === 0 && (
           <Card
             variant="sub-card"
             padding="md"
@@ -327,10 +354,10 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
               className="h-6 w-6 text-outline"
               aria-hidden="true"
             />
-            <p className="text-[14px] font-semibold text-on-surface">
+            <p className="text-sm font-semibold text-on-surface">
               No matching audit events
             </p>
-            <p className="max-w-xs text-[12px] leading-relaxed text-outline">
+            <p className="max-w-xs text-xs leading-relaxed text-outline">
               {searchQuery.trim()
                 ? "Try clearing your search text or switching event filters."
                 : filter === "ALL"
@@ -356,17 +383,17 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
                   <div className="flex min-w-0 items-start gap-3">
                     {renderEntryIcon(entry)}
                     <div className="min-w-0 flex-1">
-                      <p className="text-[13px] font-medium leading-snug text-on-surface">
+                      <p className="text-body-sm font-medium leading-snug text-on-surface">
                         {entry.summary}
                       </p>
-                      <p className="mt-0.5 text-[12px] text-outline tabular-nums">
+                      <p className="mt-0.5 text-xs text-outline tabular-nums">
                         {primaryDetail ? `${primaryDetail} · ` : ""}
                         <time dateTime={entry.createdAt}>
                           {formatAuditTimestamp(entry.createdAt)}
                         </time>
                       </p>
                       {entry.details.length > 1 && (
-                        <ul className="mt-1 space-y-0.5 text-[11px] text-on-surface-variant">
+                        <ul className="mt-1 space-y-0.5 text-label-sm text-on-surface-variant">
                           {entry.details.slice(1).map((detail, idx) => (
                             <li key={`${entry.id}-detail-${idx}`}>{detail}</li>
                           ))}

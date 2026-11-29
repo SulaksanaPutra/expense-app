@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 export interface PaginationProps {
@@ -68,7 +69,7 @@ export function Pagination({
       )}
     >
       {showSummary ? (
-        <p className="text-[13px] text-outline tabular-nums">
+        <p className="text-body-sm text-outline tabular-nums">
           Showing <span className="font-medium text-on-surface">{startItem}</span> to{" "}
           <span className="font-medium text-on-surface">{endItem}</span> of{" "}
           <span className="font-medium text-on-surface">{totalItems}</span> {itemLabel}
@@ -80,17 +81,18 @@ export function Pagination({
       <nav aria-label="Pagination" className="flex items-center gap-1.5">
         <button
           type="button"
+          aria-label="Previous"
           disabled={safeCurrent <= 1}
           onClick={() => onPageChange(safeCurrent - 1)}
           className={cn(
-            "inline-flex h-8 items-center justify-center rounded-pill border border-hairline bg-canvas px-3 text-[13px] font-medium text-on-surface-variant transition-colors",
+            "inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors",
             "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
             safeCurrent <= 1
               ? "opacity-45 cursor-not-allowed"
               : "hover:bg-surface-container-low hover:text-on-surface cursor-pointer",
           )}
         >
-          Previous
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </button>
 
         <div className="flex items-center gap-1">
@@ -100,7 +102,7 @@ export function Pagination({
                 <span
                   key={`ellipsis-${index}`}
                   aria-hidden="true"
-                  className="px-1.5 text-[13px] text-outline"
+                  className="px-1.5 text-body-sm text-outline"
                 >
                   ...
                 </span>
@@ -116,7 +118,7 @@ export function Pagination({
                 aria-label={`Page ${page}`}
                 onClick={() => onPageChange(page)}
                 className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-medium tabular-nums transition-colors cursor-pointer",
+                  "inline-flex h-8 w-8 items-center justify-center rounded-full text-body-sm font-medium tabular-nums transition-colors cursor-pointer",
                   "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
                   isCurrent
                     ? "bg-primary text-on-primary"
@@ -131,17 +133,18 @@ export function Pagination({
 
         <button
           type="button"
+          aria-label="Next"
           disabled={safeCurrent >= safeTotalPages}
           onClick={() => onPageChange(safeCurrent + 1)}
           className={cn(
-            "inline-flex h-8 items-center justify-center rounded-pill border border-hairline bg-canvas px-3 text-[13px] font-medium text-on-surface-variant transition-colors",
+            "inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors",
             "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
             safeCurrent >= safeTotalPages
               ? "opacity-45 cursor-not-allowed"
               : "hover:bg-surface-container-low hover:text-on-surface cursor-pointer",
           )}
         >
-          Next
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </nav>
     </div>

@@ -126,18 +126,19 @@ export function ArchivedGroupCard({
                 Archived
               </Badge>
             </div>
-            <h3 className="truncate font-display text-[17px] font-semibold tracking-tight text-on-surface">
+            <h3 className="truncate font-display text-headline-md font-semibold tracking-tight text-on-surface">
               {group.name}
             </h3>
           </div>
           <Dropdown
+            id={`archived-group-card-menu-${group.id}`}
             variant="action-menu"
             triggerAriaLabel={`Actions for ${group.name}`}
             items={menuItems}
           />
         </div>
 
-        <div className="flex items-end justify-between gap-2 text-[12px] text-outline">
+        <div className="flex items-end justify-between gap-2 text-xs text-outline">
           <div className="space-y-2">
             <p className="font-medium text-on-surface">
               {formatSplitRuleLabel(group)}
@@ -151,30 +152,30 @@ export function ArchivedGroupCard({
               size="sm"
             />
           </div>
-          <span className="shrink-0 pb-0.5 text-[12px] text-outline">
+          <span className="shrink-0 pb-0.5 text-xs text-outline">
             {archivedDateLabel ? `Archived ${archivedDateLabel}` : "Archived"}
           </span>
         </div>
 
         <div className="grid grid-cols-2 gap-3 border-t border-divider-soft pt-3">
-          <div className="rounded-[14px] border border-hairline bg-surface-pearl p-3">
-            <span className="block text-[11px] font-medium uppercase tracking-wider text-outline">
+          <div className="rounded-panel border border-hairline bg-surface-pearl p-3">
+            <span className="block text-label-sm font-medium uppercase tracking-wider text-outline">
               TOTAL SETTLED
             </span>
-            <span className="mt-1 block text-[16px] font-semibold text-on-surface">
+            <span className="mt-1 block text-base font-semibold text-on-surface">
               {formatMinorUnits(totalSettledCents, group.baseCurrency)}
             </span>
           </div>
-          <div className="rounded-[14px] border border-hairline bg-surface-pearl p-3">
+          <div className="rounded-panel border border-hairline bg-surface-pearl p-3">
             <div className="flex items-center justify-between gap-1.5">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-outline">
+              <span className="text-label-sm font-medium uppercase tracking-wider text-outline">
                 FINAL BALANCE
               </span>
               <Badge tone={isSettled ? "success" : "warning"} size="sm">
                 {isSettled ? "Settled" : "Unsettled"}
               </Badge>
             </div>
-            <span className="mt-1 block text-[16px] font-semibold text-on-surface">
+            <span className="mt-1 block text-base font-semibold text-on-surface">
               {formatMinorUnits(group.userNetLedgerCents, group.baseCurrency, {
                 showPlus: group.userNetLedgerCents !== 0,
               })}
@@ -186,6 +187,7 @@ export function ArchivedGroupCard({
       <div className="flex flex-wrap items-center gap-2 border-t border-divider-soft pt-3">
         {isAdmin && (
           <Button
+            id={`archived-group-restore-${group.id}`}
             type="button"
             variant="secondary"
             size="sm"
@@ -198,6 +200,7 @@ export function ArchivedGroupCard({
           </Button>
         )}
         <Button
+          id={`archived-group-ledger-${group.id}`}
           type="button"
           variant="secondary"
           size="sm"
@@ -208,6 +211,7 @@ export function ArchivedGroupCard({
         </Button>
         {isAdmin && (
           <Button
+            id={`archived-group-delete-${group.id}`}
             type="button"
             variant="danger-soft"
             size="sm"

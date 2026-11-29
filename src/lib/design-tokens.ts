@@ -158,6 +158,7 @@ export const DESIGN_TOKENS = {
     xs: "5px",
     sm: "8px",
     md: "11px",
+    panel: "14px",
     lg: "18px",
     card: "18px",
     xl: "24px",

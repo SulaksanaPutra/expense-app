@@ -5,8 +5,55 @@ import { cn } from "@/lib/cn";
 
 export type AvatarSize = "sm" | "md" | "lg";
 
+export interface CurrentUserAvatarIdentity {
+  id?: string | null;
+  name?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
+}
+
+const CurrentUserAvatarContext =
+  React.createContext<CurrentUserAvatarIdentity | null>(null);
+
+export function CurrentUserAvatarProvider({
+  user,
+  children,
+}: {
+  user: CurrentUserAvatarIdentity | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <CurrentUserAvatarContext.Provider value={user}>
+      {children}
+    </CurrentUserAvatarContext.Provider>
+  );
+}
+
+function matchesCurrentUser(
+  currentUser: CurrentUserAvatarIdentity | null,
+  name: string,
+  userId?: string,
+): boolean {
+  if (!currentUser) return false;
+  if (userId && currentUser.id && userId === currentUser.id) return true;
+  const normalized = name.trim().toLowerCase();
+  if (!normalized) return false;
+  if (currentUser.name && normalized === currentUser.name.trim().toLowerCase()) {
+    return true;
+  }
+  if (currentUser.email) {
+    const emailLower = currentUser.email.trim().toLowerCase();
+    const localPart = emailLower.split("@")[0] ?? "";
+    if (normalized === emailLower || (localPart && normalized === localPart)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export interface AvatarProps extends React.HTMLAttributes<HTMLSpanElement> {
   name: string;
+  userId?: string;
   src?: string | null;
   initials?: string;
   size?: AvatarSize;
@@ -14,9 +61,9 @@ export interface AvatarProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const SIZE_CLASSES: Record<AvatarSize, string> = {
-  sm: "h-6 w-6 text-[10px]",
-  md: "h-8 w-8 text-[12px]",
-  lg: "h-12 w-12 text-[16px]",
+  sm: "h-6 w-6 text-label-sm leading-none tracking-tighter",
+  md: "h-8 w-8 text-xs leading-none tracking-tight",
+  lg: "h-12 w-12 text-base leading-none",
 };
 
 const TONE_PALETTE = [
@@ -45,6 +92,7 @@ function getToneFromName(name: string): string {
 
 export function Avatar({
   name,
+  userId,
   src,
   initials,
   size = "md",
@@ -52,10 +100,17 @@ export function Avatar({
   className,
   ...props
 }: AvatarProps) {
+  const currentUser = React.useContext(CurrentUserAvatarContext);
+  const isCurrentUser = matchesCurrentUser(currentUser, name, userId);
+  const resolvedSrc = src ?? (isCurrentUser ? currentUser?.avatarUrl ?? null : null);
+  const resolvedTone =
+    toneClassName ??
+    (isCurrentUser ? "bg-primary text-on-primary" : getToneFromName(name));
+
   const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
   const displayInitials = initials ?? getInitials(name);
-  const imgFailed = Boolean(src) && failedSrc === src;
-  const showImage = Boolean(src) && !imgFailed;
+  const imgFailed = Boolean(resolvedSrc) && failedSrc === resolvedSrc;
+  const showImage = Boolean(resolvedSrc) && !imgFailed;
 
   return (
     <span
@@ -65,7 +120,7 @@ export function Avatar({
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold select-none",
         SIZE_CLASSES[size],
-        !showImage && (toneClassName ?? getToneFromName(name)),
+        !showImage && resolvedTone,
         className,
       )}
       {...props}
@@ -73,13 +128,18 @@ export function Avatar({
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src!}
+          src={resolvedSrc!}
           alt={name}
-          onError={() => setFailedSrc(src ?? null)}
+          onError={() => setFailedSrc(resolvedSrc ?? null)}
           className="h-full w-full object-cover"
         />
       ) : (
-        <span aria-hidden="true">{displayInitials}</span>
+        <span
+          aria-hidden="true"
+          className={cn(size === "sm" && "scale-85")}
+        >
+          {displayInitials}
+        </span>
       )}
     </span>
   );
@@ -121,6 +181,7 @@ export function AvatarStack({
       {visible.map((member) => (
         <Avatar
           key={member.id}
+          userId={member.id}
           name={member.name}
           src={member.src}
           initials={member.initials}

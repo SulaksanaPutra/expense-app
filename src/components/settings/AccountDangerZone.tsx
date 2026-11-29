@@ -115,13 +115,13 @@ export function AccountDangerZone({
           {unsettledGroups.map((group) => (
             <li
               key={group.groupId}
-              className="flex items-center justify-between gap-3 rounded-sm border border-hairline bg-canvas-parchment px-3 py-2 text-[13px]"
+              className="flex items-center justify-between gap-3 rounded-sm border border-hairline bg-canvas-parchment px-3 py-2 text-body-sm"
             >
               <div className="min-w-0">
                 <p className="truncate font-semibold text-ink">
                   {group.groupName}
                 </p>
-                <p className="text-[11px] text-ink-muted-48">
+                <p className="text-label-sm text-ink-muted-48">
                   {group.netBalanceCents > 0
                     ? "Settlement surplus owed to you"
                     : "Outstanding balance owed"}
@@ -138,8 +138,9 @@ export function AccountDangerZone({
                   {group.formattedBalance}
                 </span>
                 <Link
+                  id={`danger-zone-unsettled-group-${group.groupId}-link`}
                   href={`/split-groups?group=${encodeURIComponent(group.groupId)}`}
-                  className="text-[12px] font-medium text-[#0066cc] hover:underline"
+                  className="text-xs font-medium text-primary hover:underline"
                   onClick={() => setConfirmOpen(false)}
                 >
                   View
@@ -155,15 +156,15 @@ export function AccountDangerZone({
   if (embedded) {
     return (
       <div className="space-y-3 border-t border-divider-soft pt-4">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-danger">
+        <div className="text-label-sm font-bold uppercase tracking-wider text-danger">
           Danger Zone
         </div>
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-on-surface">
+            <div className="text-body-sm font-semibold text-on-surface">
               Delete Account
             </div>
-            <p className="mt-0.5 text-[11px] leading-snug text-outline">
+            <p className="mt-0.5 text-label-sm leading-snug text-outline">
               Permanently delete your account and ledger history. Requires{" "}
               <span className="tabular-nums">$0.00</span> net balance across{" "}
               {resolvedGroupCount > 0 ? (
@@ -179,6 +180,7 @@ export function AccountDangerZone({
             </p>
           </div>
           <Button
+            id="settings-delete-account-button"
             type="button"
             variant="danger-soft"
             size="md"
@@ -210,7 +212,7 @@ export function AccountDangerZone({
       <Card padding="lg" className="w-full">
         <CardHeader className="items-start">
           <div>
-            <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-red-600">
+            <div className="mb-1 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wider text-red-600">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Account Departure</span>
             </div>
@@ -221,6 +223,7 @@ export function AccountDangerZone({
             </CardDescription>
           </div>
           <Button
+            id="danger-zone-delete-account-button"
             type="button"
             variant="danger-soft"
             size="sm"

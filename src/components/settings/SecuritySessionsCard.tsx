@@ -417,14 +417,15 @@ export function SecuritySessionsCard({
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-[17px] font-semibold tracking-tight text-ink">
+          <h2 className="text-headline-md font-semibold tracking-tight text-ink">
             Security &amp; Active Sessions
           </h2>
-          <p className="mt-0.5 text-[12px] text-ink-muted-48">
+          <p className="mt-0.5 text-xs text-ink-muted-48">
             Manage authentication credentials and active browser sessions.
           </p>
         </div>
         <Button
+          id="security-add-passkey-button"
           type="button"
           variant="secondary"
           size="sm"
@@ -457,10 +458,10 @@ export function SecuritySessionsCard({
             <GoogleMark />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[13px] font-semibold text-ink">
+            <div className="truncate text-body-sm font-semibold text-ink">
               {initialData.sso.providerLabel}
             </div>
-            <div className="truncate text-[11px] text-ink-muted-48">
+            <div className="truncate text-label-sm text-ink-muted-48">
               {initialData.sso.googleConnected
                 ? `Connected as ${initialData.sso.email} · 2FA Enforced`
                 : `Signed in as ${initialData.sso.email} · Email & Passkey Auth`}
@@ -479,7 +480,7 @@ export function SecuritySessionsCard({
       {/* Enrolled Passkeys */}
       {passkeys.length > 0 && (
         <div className="flex flex-col gap-2" data-testid="enrolled-passkeys-list">
-          <div className="text-[12px] font-semibold tracking-wider text-ink-muted-48 uppercase">
+          <div className="text-xs font-semibold tracking-wider text-ink-muted-48 uppercase">
             Enrolled Passkeys
           </div>
           {passkeys.map((pk) => (
@@ -490,26 +491,27 @@ export function SecuritySessionsCard({
               className="flex items-center justify-between gap-3 p-3.5"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-canvas text-[#0066cc]">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-hairline bg-canvas text-primary">
                   <KeyRound className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium text-ink">
+                  <div className="truncate text-body-sm font-medium text-ink">
                     {pk.name}
                   </div>
-                  <div className="truncate text-[11px] text-ink-muted-48 tabular-nums">
+                  <div className="truncate text-label-sm text-ink-muted-48 tabular-nums">
                     Added {formatShortDate(pk.createdAt) || "recently"}
                   </div>
                 </div>
               </div>
               <Button
+                id={`security-remove-passkey-${pk.id}-button`}
                 type="button"
                 variant="ghost"
                 size="sm"
                 loading={removingPasskeyId === pk.id}
                 aria-label={`Remove ${pk.name}`}
                 onClick={() => handleRemovePasskey(pk)}
-                className="h-7 shrink-0 px-2 text-[12px] text-[#dc2626] hover:bg-red-50 hover:text-[#b91c1c]"
+                className="h-7 shrink-0 px-2 text-xs text-danger hover:bg-red-50 hover:text-red-700"
                 leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
               >
                 Remove
@@ -521,7 +523,7 @@ export function SecuritySessionsCard({
 
       {/* Active Devices */}
       <div className="flex flex-col gap-2" data-testid="active-devices-list">
-        <div className="text-[12px] font-semibold tracking-wider text-ink-muted-48 uppercase">
+        <div className="text-xs font-semibold tracking-wider text-ink-muted-48 uppercase">
           Active Devices
         </div>
 
@@ -534,7 +536,7 @@ export function SecuritySessionsCard({
             className="flex items-center justify-between gap-4 p-3.5"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-canvas text-ink-muted-48">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-hairline bg-canvas text-ink-muted-48">
                 {session.deviceType === "mobile" ? (
                   <Smartphone className="h-4 w-4" aria-hidden="true" />
                 ) : (
@@ -542,10 +544,10 @@ export function SecuritySessionsCard({
                 )}
               </div>
               <div className="min-w-0">
-                <div className="truncate text-[13px] font-medium text-ink">
+                <div className="truncate text-body-sm font-medium text-ink">
                   {session.deviceLabel}
                 </div>
-                <div className="truncate text-[11px] text-ink-muted-48 tabular-nums">
+                <div className="truncate text-label-sm text-ink-muted-48 tabular-nums">
                   {session.isCurrent
                     ? `${session.location} · IP ${session.ipAddress}`
                     : `${session.location} · ${formatRelativeTime(session.lastActiveAt)}`}
@@ -559,11 +561,12 @@ export function SecuritySessionsCard({
               </Badge>
             ) : (
               <Button
+                id={`security-revoke-session-${session.id}-button`}
                 type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => setRevokeTarget(session)}
-                className="h-7 shrink-0 px-2 text-[12px] font-medium !text-[#dc2626] hover:bg-red-50 hover:!text-[#b91c1c]"
+                className="h-7 shrink-0 px-2 text-xs font-medium !text-danger hover:bg-red-50 hover:!text-red-700"
               >
                 Revoke
               </Button>

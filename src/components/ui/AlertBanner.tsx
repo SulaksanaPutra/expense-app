@@ -64,7 +64,8 @@ export function AlertBanner({
       role={isUrgent ? "alert" : "status"}
       aria-live={isUrgent ? "assertive" : "polite"}
       className={cn(
-        "flex items-start gap-3 rounded-md border px-4 py-3 text-[13px]",
+        "flex items-start gap-3 border px-4 py-3 text-body-sm",
+        title && description ? "rounded-card" : "rounded-pill",
         container,
         className,
       )}

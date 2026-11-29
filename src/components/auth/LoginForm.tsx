@@ -239,15 +239,15 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
   };
 
   return (
-    <Card padding="lg" className="w-full max-w-[440px]">
+    <Card padding="lg" className="w-full max-w-md">
       <div className="mb-6">
-        <p className="font-display text-[13px] font-semibold tracking-tight text-primary">
+        <p className="font-display text-body-sm font-semibold tracking-tight text-primary">
           LedgerSplit
         </p>
-        <h1 className="mt-2 font-display text-[28px] font-semibold leading-tight tracking-[-0.02em] text-ink">
+        <h1 className="mt-2 font-display text-3xl font-semibold leading-tight tracking-tight text-ink">
           Sign in to your ledger
         </h1>
-        <p className="mt-2 text-[15px] leading-[1.47] text-ink-muted-48">
+        <p className="mt-2 text-headline-sm leading-snug text-ink-muted-48">
           {isInviteRedirect
             ? "Sign in with Email, Google, or a Passkey to accept your group invitation."
             : "Track shared household expenses and settle up with your group."}
@@ -301,6 +301,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         />
 
         <Button
+          id="login-magic-link-submit-button"
           type="submit"
           variant="primary"
           size="lg"
@@ -314,7 +315,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       </form>
 
       <div
-        className="my-5 flex items-center gap-3 text-[12px] font-medium text-ink-muted-48"
+        className="my-5 flex items-center gap-3 text-xs font-medium text-ink-muted-48"
         role="separator"
         aria-orientation="horizontal"
       >
@@ -325,6 +326,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
 
       <div className="flex flex-col gap-3">
         <Button
+          id="login-google-signin-button"
           type="button"
           variant="secondary"
           size="lg"
@@ -338,6 +340,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         </Button>
 
         <Button
+          id="login-passkey-signin-button"
           type="button"
           variant="secondary"
           size="lg"
@@ -345,7 +348,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           loading={isSigningInPasskey}
           disabled={isSendingMagicLink || isSendingGoogle}
           onClick={handlePasskeySignIn}
-          leftIcon={<KeyRound className="h-4 w-4 text-[#0066cc]" />}
+          leftIcon={<KeyRound className="h-4 w-4 text-primary" />}
         >
           {isSigningInPasskey ? "Verifying Passkey..." : "Sign in with Passkey"}
         </Button>

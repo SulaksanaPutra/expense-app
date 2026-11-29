@@ -18,13 +18,13 @@ export function Table({
     <div
       className={cn(
         "w-full overflow-x-auto",
-        bordered && "rounded-[14px] border border-hairline",
+        bordered && "rounded-panel border border-hairline",
         wrapperClassName,
       )}
     >
       <table
         className={cn(
-          "w-full border-collapse text-left text-[14px] text-on-surface",
+          "w-full border-collapse text-left text-sm text-on-surface",
           className,
         )}
         {...props}
@@ -42,7 +42,7 @@ export function TableHeader({
   return (
     <thead
       className={cn(
-        "border-b border-hairline bg-surface-pearl text-[11px] font-semibold uppercase tracking-wider text-outline",
+        "border-b border-hairline bg-surface-pearl text-label-sm font-semibold uppercase tracking-wider text-outline",
         className,
       )}
       {...props}
@@ -92,7 +92,7 @@ export function TableRow({
       className={cn(
         "transition-colors hover:bg-surface-pearl/70",
         isClickable &&
-          "cursor-pointer focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-[-2px]",
+          "cursor-pointer focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:-outline-offset-2",
         className,
       )}
       {...props}
@@ -180,9 +180,9 @@ export function TableEmpty({
     <tr>
       <td colSpan={colSpan} className="px-4 py-10 text-center">
         <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
-          <p className="text-[14px] font-semibold text-on-surface">{title}</p>
+          <p className="text-sm font-semibold text-on-surface">{title}</p>
           {description && (
-            <p className="text-[13px] text-outline">{description}</p>
+            <p className="text-body-sm text-outline">{description}</p>
           )}
           {action && <div className="mt-2">{action}</div>}
         </div>

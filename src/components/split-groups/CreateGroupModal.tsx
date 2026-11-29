@@ -13,12 +13,12 @@ import {
 import {
   AlertBanner,
   Avatar,
-  Badge,
   Button,
   Dialog,
   Input,
   SegmentedControl,
   Select,
+  useModalInstanceKey,
 } from "@/components/ui";
 import type { SegmentedOption, SelectOption } from "@/components/ui";
 import type { ShellGroupSummary } from "@/components/shell/types";
@@ -89,9 +89,9 @@ interface FieldErrors {
 }
 
 export function CreateGroupModal(props: CreateGroupModalProps) {
-  if (!props.open) return null;
   const isEdit = props.mode === "edit" && Boolean(props.group);
-  const modalKey = isEdit && props.group ? `edit-${props.group.id}` : "create";
+  const activeKey = isEdit && props.group ? `edit-${props.group.id}` : "create";
+  const modalKey = useModalInstanceKey(props.open, activeKey);
   return <CreateGroupModalInner key={modalKey} {...props} />;
 }
 
@@ -324,6 +324,7 @@ function CreateGroupModalInner({
       footer={
         <>
           <Button
+            id="create-group-cancel-btn"
             type="button"
             variant="secondary"
             onClick={handleClose}
@@ -332,6 +333,7 @@ function CreateGroupModalInner({
             Cancel
           </Button>
           <Button
+            id="create-group-submit-btn"
             type="submit"
             form={formId}
             variant="primary"
@@ -357,6 +359,7 @@ function CreateGroupModalInner({
         )}
 
         <Input
+          id="create-group-name-input"
           ref={nameInputRef}
           label="Group Name"
           name="name"
@@ -378,13 +381,13 @@ function CreateGroupModalInner({
         />
 
         <div className="flex flex-col gap-2">
-          <span className="text-[13px] font-medium text-on-surface">
+          <span className="text-body-sm font-medium text-on-surface">
             Category
           </span>
           <div
             role="radiogroup"
             aria-label="Category"
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap gap-1.5"
           >
             {CATEGORY_OPTIONS.map((option) => {
               const Icon = option.icon;
@@ -392,6 +395,7 @@ function CreateGroupModalInner({
               return (
                 <Button
                   key={option.value}
+                  id={`create-group-category-${option.value.toLowerCase()}`}
                   type="button"
                   role="radio"
                   aria-checked={isActive}
@@ -400,7 +404,7 @@ function CreateGroupModalInner({
                   leftIcon={<Icon className="h-3.5 w-3.5" aria-hidden={true} />}
                   onClick={() => setCategory(option.value)}
                   className={cn(
-                    "px-3.5 text-[12px]",
+                    "px-2.5 text-xs",
                     !isActive &&
                       "border-outline-variant/60 bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high",
                   )}
@@ -412,12 +416,13 @@ function CreateGroupModalInner({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium text-on-surface">
+            <span className="text-body-sm font-medium text-on-surface">
               Default Split Method
             </span>
             <SegmentedControl
+              id="create-group-split-method"
               role="radiogroup"
               ariaLabel="Default Split Method"
               variant="pill-tabs"
@@ -430,6 +435,7 @@ function CreateGroupModalInner({
           </div>
 
           <Select
+            id="create-group-currency-select"
             label="Currency"
             options={CURRENCY_OPTIONS}
             value={baseCurrency}
@@ -438,13 +444,14 @@ function CreateGroupModalInner({
         </div>
 
         <div className="flex flex-col gap-2">
-          <span className="text-[13px] font-medium text-on-surface tabular-nums">
+          <span className="text-body-sm font-medium text-on-surface tabular-nums">
             Members ({visibleMemberCount})
           </span>
 
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <Input
+                id="create-group-member-email-input"
                 type="email"
                 name="member_email"
                 aria-label="Add member by email"
@@ -466,6 +473,7 @@ function CreateGroupModalInner({
               />
             </div>
             <Button
+              id="create-group-add-member-btn"
               type="button"
               variant="secondary"
               size="lg"
@@ -484,20 +492,13 @@ function CreateGroupModalInner({
                 return (
                   <div
                     key={member.userId}
-                    className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-2.5 pl-1.5 text-[12px] text-on-surface"
+                    className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-2.5 pl-1.5 text-xs text-on-surface"
                   >
-                    <Avatar name={member.name} size="sm" className="h-5 w-5 text-[10px]" />
-                    <span className="max-w-[140px] truncate">{member.name}</span>
-                    {isOwner ? (
-                      <Badge
-                        tone="neutral"
-                        size="sm"
-                        className="border-outline-variant/60 bg-surface-container-lowest px-1.5 py-0 text-[10px] uppercase tracking-wide text-outline"
-                      >
-                        Owner
-                      </Badge>
-                    ) : (
+                    <Avatar name={member.name} size="sm" className="h-5 w-5 text-label-sm" />
+                    <span className="max-w-35 truncate">{member.name}</span>
+                    {!isOwner && (
                       <Button
+                        id={`create-group-remove-member-${member.userId}`}
                         type="button"
                         variant="ghost"
                         size="sm"
@@ -512,27 +513,21 @@ function CreateGroupModalInner({
                 );
               })
             ) : (
-              <div className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-3 pl-1.5 text-[12px] text-on-surface">
-                <Avatar name={currentUserName} size="sm" className="h-5 w-5 text-[10px]" />
-                <span className="max-w-[140px] truncate">{currentUserName}</span>
-                <Badge
-                  tone="neutral"
-                  size="sm"
-                  className="border-outline-variant/60 bg-surface-container-lowest px-1.5 py-0 text-[10px] uppercase tracking-wide text-outline"
-                >
-                  Owner
-                </Badge>
+              <div className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-3 pl-1.5 text-xs text-on-surface">
+                <Avatar name={currentUserName} size="sm" className="h-5 w-5 text-label-sm" />
+                <span className="max-w-35 truncate">{currentUserName}</span>
               </div>
             )}
 
             {addedEmails.map((email) => (
               <div
                 key={email}
-                className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-2 pl-1.5 text-[12px] text-on-surface"
+                className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-2 pl-1.5 text-xs text-on-surface"
               >
-                <Avatar name={email} size="sm" className="h-5 w-5 text-[10px]" />
-                <span className="max-w-[180px] truncate">{email}</span>
+                <Avatar name={email} size="sm" className="h-5 w-5 text-label-sm" />
+                <span className="max-w-45 truncate">{email}</span>
                 <Button
+                  id={`create-group-remove-email-${email.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
                   type="button"
                   variant="ghost"
                   size="sm"

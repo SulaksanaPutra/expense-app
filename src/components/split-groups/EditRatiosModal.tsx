@@ -216,6 +216,7 @@ export function EditRatiosModal({
         isAdmin ? (
           <>
             <Button
+              id="edit-ratios-cancel-btn"
               type="button"
               variant="secondary"
               onClick={handleClose}
@@ -224,6 +225,7 @@ export function EditRatiosModal({
               Cancel
             </Button>
             <Button
+              id="edit-ratios-save-btn"
               type="submit"
               form={formId}
               variant="primary"
@@ -234,7 +236,12 @@ export function EditRatiosModal({
             </Button>
           </>
         ) : (
-          <Button type="button" variant="primary" onClick={handleClose}>
+          <Button
+            id="edit-ratios-close-btn"
+            type="button"
+            variant="primary"
+            onClick={handleClose}
+          >
             Close
           </Button>
         )
@@ -267,10 +274,11 @@ export function EditRatiosModal({
         )}
 
         <div className="flex flex-col gap-2">
-          <span className="text-[12px] font-semibold tracking-wide text-ink-muted-80">
+          <span className="text-xs font-semibold tracking-wide text-ink-muted-80">
             Default Split Mode
           </span>
           <SegmentedControl
+            id="edit-ratios-split-mode"
             ariaLabel="Default Split Mode"
             options={modeOptions}
             value={splitMode}
@@ -295,10 +303,10 @@ export function EditRatiosModal({
                 <div className="flex min-w-0 items-center gap-2.5">
                   <Avatar name={member.name} size="sm" />
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-ink">
+                    <p className="truncate text-body-sm font-semibold text-ink">
                       {member.name}
                     </p>
-                    <p className="truncate text-[11px] text-ink-muted-48">
+                    <p className="truncate text-label-sm text-ink-muted-48">
                       {member.role === "ADMIN" ? "Admin" : "Member"}
                     </p>
                   </div>
@@ -315,6 +323,7 @@ export function EditRatiosModal({
                 ) : (
                   <div className="w-28 shrink-0">
                     <Input
+                      id={`edit-ratios-member-share-${member.userId}`}
                       aria-label={`${member.name} share percentage`}
                       type="number"
                       min={0}
@@ -339,7 +348,7 @@ export function EditRatiosModal({
         </div>
 
         {splitMode === "CUSTOM_RATIOS" && (
-          <div className="flex flex-col gap-1 rounded-md border border-hairline bg-canvas-parchment px-3.5 py-2.5 text-[13px]">
+          <div className="flex flex-col gap-1 rounded-panel border border-hairline bg-canvas-parchment px-3.5 py-2.5 text-body-sm">
             <div className="flex items-center justify-between">
               <span className="font-medium text-ink-muted-80">
                 Total Allocation
@@ -355,7 +364,7 @@ export function EditRatiosModal({
               </span>
             </div>
             {!isCustomBalanced && isAdmin && (
-              <p className="text-[12px] font-medium text-amber-700" role="status">
+              <p className="text-xs font-medium text-amber-700" role="status">
                 Custom split ratios must sum to 100.00% before saving.
               </p>
             )}
