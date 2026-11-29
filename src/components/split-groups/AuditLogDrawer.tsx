@@ -121,6 +121,13 @@ function formatAuditTimestamp(isoString: string): string {
   }).format(parsed);
 }
 
+function sanitizeAuditDetail(detail: string): string {
+  return detail.replaceAll(
+    "Existing Expense.split_breakdown snapshots remain untouched.",
+    "Existing expense split records remain unchanged.",
+  );
+}
+
 function mergeAuditEntries(
   primary: GroupAuditLogEntry[],
   secondary: GroupAuditLogEntry[],
@@ -206,10 +213,13 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
 
   const entries = React.useMemo(() => {
     const localEntries = group.auditLogs ?? [];
-    if (!hasFetchedCurrentGroup) {
-      return localEntries;
-    }
-    return mergeAuditEntries(localEntries, fetchedState.entries);
+    const merged = !hasFetchedCurrentGroup
+      ? localEntries
+      : mergeAuditEntries(localEntries, fetchedState.entries);
+    return merged.map((entry) => ({
+      ...entry,
+      details: entry.details.map(sanitizeAuditDetail),
+    }));
   }, [fetchedState, group.auditLogs, hasFetchedCurrentGroup]);
 
   const filteredEntries = React.useMemo(

@@ -498,7 +498,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
     expect(within(italyCard).getByText("Summer Italy 2025")).toBeInTheDocument();
 
     await user.click(
-      within(italyCard).getByRole("button", { name: "View Final Ledger" }),
+      within(italyCard).getByRole("button", { name: "View Ledger" }),
     );
     const spotlight = screen.getByTestId("spotlight-partition");
     expect(
@@ -547,7 +547,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
 
     // 5. Restore Group on Apt 4B Roommates returns it to Active
     await user.click(
-      within(aptCard).getByRole("button", { name: "Restore Group" }),
+      within(aptCard).getByRole("button", { name: "Restore" }),
     );
     expect(fetchSpy).toHaveBeenCalledWith(
       "/api/groups/grp-apt-4b/restore",

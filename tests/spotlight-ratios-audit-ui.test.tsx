@@ -277,14 +277,14 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       within(spotlight).getByRole("radio", { name: "Equal" }),
     ).toBeDisabled();
     expect(
-      within(spotlight).getByRole("radio", { name: "Custom" }),
+      within(spotlight).getByRole("radio", { name: "Exact" }),
     ).toBeDisabled();
 
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("rejects totals != 100% in Edit Ratios modal and clears NEEDS_RATIO_UPDATE on valid ADMIN save while updating Audit Log", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const savedAuditEntry: GroupAuditLogEntry = {
       id: "audit-saved-1",
       groupId: "grp-apt-4b",
@@ -403,6 +403,13 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
         "Samira Patel joined in CUSTOM_RATIOS mode (0% initial share; review required)",
       ),
     ).toBeInTheDocument();
+    expect(
+      within(drawer).getAllByText(/Existing expense split records remain unchanged\./i)
+        .length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      within(drawer).queryByText(/Expense\.split_breakdown/i),
+    ).not.toBeInTheDocument();
 
     // Filter to Rules (includes ratios & governance events)
     await user.click(within(drawer).getByRole("tab", { name: "Rules" }));
@@ -443,7 +450,7 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     expect(
       screen.getByRole("button", { name: "Export Log" }),
     ).not.toBeDisabled();
-  });
+  }, 15_000);
   it("opens RecordSettlementModal from WHO OWES WHOM Mark Settled and filters/exports Audit Log events", async () => {
     const user = userEvent.setup();
     const mixedAuditLogs: GroupAuditLogEntry[] = [

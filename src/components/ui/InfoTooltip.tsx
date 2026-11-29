@@ -1,0 +1,275 @@
+"use client";
+
+import * as React from "react";
+import { Info } from "lucide-react";
+import { cn } from "@/lib/cn";
+
+export interface InfoTooltipProps {
+  content: React.ReactNode;
+  label?: string;
+  side?: "top" | "bottom";
+  align?: "center" | "start" | "end";
+  className?: string;
+}
+
+type OpenReason = "hover" | "focus" | "click" | null;
+
+interface FixedCoords {
+  top: number;
+  left: number;
+}
+
+const VIEWPORT_PADDING = 10;
+const TRIGGER_GAP = 8;
+const HOVER_CLOSE_DELAY_MS = 90;
+
+export function InfoTooltip({
+  content,
+  label = "More information",
+  side = "top",
+  align = "center",
+  className,
+}: InfoTooltipProps) {
+  const [open, setOpen] = React.useState(false);
+  const [fixedCoords, setFixedCoords] = React.useState<FixedCoords | null>(null);
+
+  const tooltipId = React.useId();
+  const wrapperRef = React.useRef<HTMLSpanElement>(null);
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  const tooltipRef = React.useRef<HTMLDivElement>(null);
+  const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openReasonRef = React.useRef<OpenReason>(null);
+
+  const clearCloseTimer = React.useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const closeTooltip = React.useCallback(() => {
+    clearCloseTimer();
+    openReasonRef.current = null;
+    setOpen(false);
+  }, [clearCloseTimer]);
+
+  React.useEffect(() => {
+    return () => {
+      clearCloseTimer();
+    };
+  }, [clearCloseTimer]);
+
+  React.useEffect(() => {
+    if (!open) {
+      setFixedCoords(null);
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeTooltip();
+      }
+    };
+
+    const handlePointerDownOutside = (event: MouseEvent | TouchEvent) => {
+      if (
+        wrapperRef.current &&
+        event.target instanceof Node &&
+        !wrapperRef.current.contains(event.target)
+      ) {
+        closeTooltip();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handlePointerDownOutside);
+    document.addEventListener("touchstart", handlePointerDownOutside);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handlePointerDownOutside);
+      document.removeEventListener("touchstart", handlePointerDownOutside);
+    };
+  }, [open, closeTooltip]);
+
+  const computePosition = React.useCallback(() => {
+    const buttonEl = buttonRef.current;
+    const tooltipEl = tooltipRef.current;
+    if (!buttonEl || !tooltipEl) return;
+
+    const buttonRect = buttonEl.getBoundingClientRect();
+    const tooltipRect = tooltipEl.getBoundingClientRect();
+
+    // Fall back gracefully in jsdom or hidden layouts where rects are 0x0
+    if (
+      (buttonRect.width === 0 && buttonRect.height === 0) ||
+      (tooltipRect.width === 0 && tooltipRect.height === 0)
+    ) {
+      return;
+    }
+
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+
+    let preferredSide = side;
+    if (
+      side === "top" &&
+      buttonRect.top - tooltipRect.height - TRIGGER_GAP < VIEWPORT_PADDING &&
+      viewportHeight - buttonRect.bottom - TRIGGER_GAP >= tooltipRect.height
+    ) {
+      preferredSide = "bottom";
+    } else if (
+      side === "bottom" &&
+      buttonRect.bottom + tooltipRect.height + TRIGGER_GAP >
+        viewportHeight - VIEWPORT_PADDING &&
+      buttonRect.top - TRIGGER_GAP >= tooltipRect.height
+    ) {
+      preferredSide = "top";
+    }
+
+    const rawTop =
+      preferredSide === "top"
+        ? buttonRect.top - tooltipRect.height - TRIGGER_GAP
+        : buttonRect.bottom + TRIGGER_GAP;
+    const top = Math.max(
+      VIEWPORT_PADDING,
+      Math.min(rawTop, viewportHeight - tooltipRect.height - VIEWPORT_PADDING),
+    );
+
+    let rawLeft: number;
+    if (align === "start") {
+      rawLeft = buttonRect.left;
+    } else if (align === "end") {
+      rawLeft = buttonRect.right - tooltipRect.width;
+    } else {
+      rawLeft = buttonRect.left + buttonRect.width / 2 - tooltipRect.width / 2;
+    }
+    const left = Math.max(
+      VIEWPORT_PADDING,
+      Math.min(rawLeft, viewportWidth - tooltipRect.width - VIEWPORT_PADDING),
+    );
+
+    setFixedCoords({ top, left });
+  }, [side, align]);
+
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    computePosition();
+    window.addEventListener("scroll", computePosition, true);
+    window.addEventListener("resize", computePosition);
+    return () => {
+      window.removeEventListener("scroll", computePosition, true);
+      window.removeEventListener("resize", computePosition);
+    };
+  }, [open, computePosition]);
+
+  const handleMouseEnter = () => {
+    clearCloseTimer();
+    if (!open) {
+      openReasonRef.current = "hover";
+      setOpen(true);
+    }
+  };
+
+  const handleMouseLeave = () => {
+    if (openReasonRef.current === "click") return;
+    clearCloseTimer();
+    closeTimerRef.current = setTimeout(() => {
+      openReasonRef.current = null;
+      setOpen(false);
+    }, HOVER_CLOSE_DELAY_MS);
+  };
+
+  const handleFocus = () => {
+    clearCloseTimer();
+    if (!open) {
+      openReasonRef.current = "focus";
+      setOpen(true);
+    }
+  };
+
+  const handleBlur = (event: React.FocusEvent<HTMLButtonElement>) => {
+    const nextFocusTarget = event.relatedTarget;
+    if (
+      nextFocusTarget instanceof Node &&
+      wrapperRef.current?.contains(nextFocusTarget)
+    ) {
+      return;
+    }
+    closeTooltip();
+  };
+
+  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    clearCloseTimer();
+
+    if (!open) {
+      openReasonRef.current = "click";
+      setOpen(true);
+      return;
+    }
+
+    if (openReasonRef.current === "click") {
+      closeTooltip();
+      return;
+    }
+
+    openReasonRef.current = "click";
+  };
+
+  const fallbackSideClasses =
+    side === "top" ? "bottom-full mb-2" : "top-full mt-2";
+  const fallbackAlignClasses =
+    align === "start"
+      ? "left-0"
+      : align === "end"
+        ? "right-0"
+        : "left-1/2 -translate-x-1/2";
+
+  return (
+    <span
+      ref={wrapperRef}
+      className={cn("relative inline-flex items-center", className)}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={label}
+        aria-describedby={open ? tooltipId : undefined}
+        aria-expanded={open}
+        onClick={handleClick}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        className="inline-flex items-center justify-center rounded-full p-0.5 text-outline transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-focus"
+      >
+        <Info className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div
+          ref={tooltipRef}
+          id={tooltipId}
+          role="tooltip"
+          style={
+            fixedCoords
+              ? { top: `${fixedCoords.top}px`, left: `${fixedCoords.left}px` }
+              : undefined
+          }
+          className={cn(
+            "pointer-events-auto z-[90] w-max max-w-[240px] sm:max-w-[260px]",
+            "rounded-panel border border-hairline bg-[#ffffff] px-3 py-2",
+            "text-left text-[12px] leading-[1.45] font-normal normal-case tracking-normal text-[#1d1d1f]",
+            "shadow-[0_14px_32px_rgba(0,0,0,0.10),0_2px_8px_rgba(0,0,0,0.05)]",
+            fixedCoords
+              ? "fixed"
+              : cn("absolute", fallbackSideClasses, fallbackAlignClasses),
+          )}
+        >
+          {content}
+        </div>
+      )}
+    </span>
+  );
+}

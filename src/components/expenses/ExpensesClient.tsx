@@ -8,7 +8,10 @@ import {
   Download,
   Eye,
   FileText,
+  Film,
+  Home,
   Lock,
+  Package,
   Pencil,
   PieChart,
   Plane,
@@ -44,6 +47,7 @@ import {
   TableRow,
   ToastContainer,
 } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import type {
   DropdownItem,
   SelectOption,
@@ -68,6 +72,7 @@ import {
   evaluateExpenseLockAndSettlement,
   filterAndSortExpenses,
   getUserShareCents,
+  matchesExpenseCategory,
   isBillingCycleClosedForWindow,
   stepCycleSlugSafe,
   type ExpenseBillingCycleRecord,
@@ -103,7 +108,10 @@ function getExpenseCategoryVisual(category: string): {
   if (lower.includes("grocer") || lower.includes("food")) {
     return { Icon: ShoppingBag, iconColor: "text-emerald-600" };
   }
-  if (lower.includes("utilit") || lower.includes("hous") || lower.includes("rent")) {
+  if (lower.includes("rent")) {
+    return { Icon: Home, iconColor: "text-teal-600" };
+  }
+  if (lower.includes("utilit") || lower.includes("hous")) {
     return { Icon: Zap, iconColor: "text-primary" };
   }
   if (lower.includes("dining") || lower.includes("restaurant") || lower.includes("coffee")) {
@@ -111,6 +119,12 @@ function getExpenseCategoryVisual(category: string): {
   }
   if (lower.includes("travel") || lower.includes("fuel") || lower.includes("trip")) {
     return { Icon: Plane, iconColor: "text-violet-600" };
+  }
+  if (lower.includes("entertain")) {
+    return { Icon: Film, iconColor: "text-pink-600" };
+  }
+  if (lower.includes("suppl") || lower.includes("misc")) {
+    return { Icon: Package, iconColor: "text-slate-600" };
   }
   return { Icon: Tag, iconColor: "text-outline" };
 }
@@ -1109,9 +1123,55 @@ export function ExpensesClient({
     ownershipFilter !== "all" ||
     statusFilter !== "all";
 
+  const cycleScopedExpenses = React.useMemo(
+    () =>
+      filterAndSortExpenses({
+        expenses,
+        activeGroupId,
+        cycleSlug: cycle,
+        currentUserId,
+        ownership: "all",
+        status: "all",
+        searchQuery: "",
+        category: "all",
+        sortBy: "date-desc",
+      }),
+    [activeGroupId, currentUserId, cycle, expenses],
+  );
+
+  const categoryFilterPills = React.useMemo(() => {
+    const pills: Array<{
+      value: string;
+      label: string;
+      icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+      iconColor: string;
+    }> = [...QUICK_FILTER_CATEGORIES];
+
+    const seenLower = new Set(pills.map((p) => p.value.toLowerCase()));
+    for (const exp of cycleScopedExpenses) {
+      const cat = exp.category.trim();
+      if (!cat) continue;
+      const catLower = cat.toLowerCase();
+      if (seenLower.has(catLower)) continue;
+      const coveredByQuick = QUICK_FILTER_CATEGORIES.some((q) =>
+        matchesExpenseCategory(cat, q.value),
+      );
+      if (coveredByQuick) continue;
+      seenLower.add(catLower);
+      const visual = getExpenseCategoryVisual(cat);
+      pills.push({
+        value: cat,
+        label: cat,
+        icon: visual.Icon,
+        iconColor: visual.iconColor,
+      });
+    }
+    return pills;
+  }, [cycleScopedExpenses]);
+
   const isCustomSelectedCategory =
     selectedCategory !== "all" &&
-    !QUICK_FILTER_CATEGORIES.some(
+    !categoryFilterPills.some(
       (c) => c.value.toLowerCase() === selectedCategory.toLowerCase(),
     );
 
@@ -1183,6 +1243,7 @@ export function ExpensesClient({
       {/* 3-Column KPI Summary Row */}
       <section
         aria-label="Expense ledger metrics"
+        data-tour="expenses-kpis"
         className="grid grid-cols-1 gap-5 md:grid-cols-3"
       >
         {/* KPI 1: TOTAL GROUP EXPENSES */}
@@ -1248,8 +1309,15 @@ export function ExpensesClient({
           className="flex min-w-0 flex-col justify-between gap-4 tabular-nums"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-outline">
-              YOUR PERSONAL SHARE
+            <span className="inline-flex items-center gap-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-outline">
+                YOUR PERSONAL SHARE
+              </span>
+              <InfoTooltip
+                label="About Your Monthly Share Cap"
+                content="Measures only your allocated share of group expenses this month — not the full receipt total paid by the group."
+                side="bottom"
+              />
             </span>
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-pearl text-outline">
               <PieChart className="h-4 w-4" aria-hidden="true" />
@@ -1357,6 +1425,7 @@ export function ExpensesClient({
       <Card
         variant="section"
         padding="sm"
+        data-tour="expenses-filters"
         className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between"
       >
         <div
@@ -1374,14 +1443,14 @@ export function ExpensesClient({
           >
             All ({kpi.transactionCount})
           </Button>
-          {QUICK_FILTER_CATEGORIES.map((cat) => {
+          {categoryFilterPills.map((cat) => {
             const Icon = cat.icon;
             const isSelected =
               selectedCategory.toLowerCase() === cat.value.toLowerCase();
             return (
               <Button
                 key={cat.value}
-                id={`expenses-category-filter-${cat.value.toLowerCase()}`}
+                id={`expenses-category-filter-${cat.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
                 type="button"
                 size="sm"
                 variant={isSelected ? "primary" : "secondary"}
@@ -1394,7 +1463,7 @@ export function ExpensesClient({
                   className={`h-3.5 w-3.5 shrink-0 ${
                     isSelected ? "text-on-primary" : cat.iconColor
                   }`}
-                  aria-hidden="true"
+                  aria-hidden={true}
                 />
                 <span>{cat.label}</span>
               </Button>
@@ -1496,12 +1565,215 @@ export function ExpensesClient({
         </div>
       )}
 
-      {/* 8-Column Expenses Ledger Table + Pagination */}
+      {/* 8-Column Expenses Ledger Table + Mobile Cards + Pagination */}
       <Card
         variant="section"
         padding="none"
+        data-tour="expenses-table"
         className="overflow-hidden tabular-nums"
       >
+        {/* Mobile Stacked Card List (< md) */}
+        <div
+          data-testid="expenses-mobile-list"
+          className="divide-y divide-divider-soft md:hidden"
+        >
+          {paginatedExpenses.length === 0 ? (
+            <div className="px-4 py-10 text-center">
+              <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
+                <p className="text-sm font-semibold text-on-surface">
+                  No matching expenses in this cycle
+                </p>
+                <p className="text-body-sm text-outline">
+                  {initialGroups.length === 0
+                    ? "Create or join a split group first to start logging shared expenses."
+                    : hasActiveFilters
+                      ? "Try clearing your category pill, ownership, status, or search filters."
+                      : `No expenses logged for ${cycleLabel}.`}
+                </p>
+                {hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      syncQueryParams({
+                        q: "",
+                        cat: "all",
+                        ownership: "all",
+                        status: "all",
+                        page: 1,
+                      });
+                    }}
+                    className="mt-2"
+                  >
+                    Reset Filters
+                  </Button>
+                ) : initialGroups.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={openAddExpense}
+                    className="mt-2"
+                  >
+                    Add Expense
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            paginatedExpenses.map((exp) => {
+              const myShareCents = getUserShareCents(exp, currentUserId);
+              const isUserPayer = exp.paidBy === currentUserId;
+              const netOwedToUser = isUserPayer
+                ? exp.amountCents - myShareCents
+                : 0;
+              const expGroup = initialGroups.find((g) => g.id === exp.groupId);
+              const currentMember = expGroup?.members.find(
+                (m) => m.userId === currentUserId,
+              );
+              const isActiveMember = currentMember?.status === "ACTIVE";
+              const isGroupAdmin =
+                isActiveMember && expGroup?.currentUserRole === "ADMIN";
+              const isCreator =
+                isActiveMember && exp.createdBy === currentUserId;
+              const isGroupArchived = expGroup?.status === "ARCHIVED";
+              const canModify =
+                !exp.isLocked &&
+                !isGroupArchived &&
+                (isGroupAdmin || isCreator);
+
+              const shareDisplay = isUserPayer
+                ? netOwedToUser > 0
+                  ? `+${formatMinorUnits(netOwedToUser, exp.currency)}`
+                  : formatMinorUnits(0, exp.currency)
+                : myShareCents > 0
+                  ? `-${formatMinorUnits(myShareCents, exp.currency)}`
+                  : formatMinorUnits(0, exp.currency);
+
+              const shareColorClass = isUserPayer
+                ? netOwedToUser > 0
+                  ? "text-emerald-700"
+                  : "text-outline"
+                : myShareCents > 0
+                  ? "text-red-600"
+                  : "text-outline";
+
+              const { Icon: CatIcon, iconColor } = getExpenseCategoryVisual(
+                exp.category,
+              );
+
+              return (
+                <div
+                  key={exp.id}
+                  data-testid={`expense-mobile-card-${exp.id}`}
+                  className="flex flex-col gap-2.5 p-4"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setInspectExpense(exp)}
+                          className="truncate text-left text-body-sm font-semibold text-ink hover:underline"
+                        >
+                          {exp.description}
+                        </button>
+                        {exp.adjustmentForExpenseId && (
+                          <Badge tone="warning" size="sm" className="shrink-0">
+                            Adjustment
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-outline">
+                        {exp.groupName} · {formatShortDate(exp.expenseDate)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-0.5">
+                      <span className={`text-body-sm font-semibold tabular-nums ${shareColorClass}`}>
+                        {shareDisplay}
+                      </span>
+                      <span className="text-[11px] text-outline tabular-nums">
+                        Total {formatMinorUnits(exp.amountCents, exp.currency)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        tone="neutral"
+                        size="sm"
+                        className="bg-surface-pearl text-on-surface-variant"
+                      >
+                        <CatIcon className={`h-3 w-3 shrink-0 ${iconColor}`} aria-hidden={true} />
+                        <span>{exp.category}</span>
+                      </Badge>
+                      {exp.isLocked ? (
+                        <Badge tone="neutral" size="sm">
+                          <Lock className="h-3 w-3" aria-hidden="true" />
+                          LOCKED
+                        </Badge>
+                      ) : exp.isSettledForUser ? (
+                        <Badge tone="success" size="sm">
+                          Settled
+                        </Badge>
+                      ) : (
+                        <Badge tone="warning" size="sm">
+                          Pending
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {canModify ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            leftIcon={<Pencil className="h-3 w-3" aria-hidden="true" />}
+                            onClick={() => setEditingExpense(exp)}
+                            className="h-7 px-2.5 text-xs"
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="danger-soft"
+                            size="sm"
+                            leftIcon={<Trash2 className="h-3 w-3" aria-hidden="true" />}
+                            onClick={() => {
+                              setDeleteExpenseError(null);
+                              setDeletingExpense(exp);
+                            }}
+                            className="h-7 px-2.5 text-xs"
+                          >
+                            Delete
+                          </Button>
+                        </>
+                      ) : exp.isLocked && !isGroupArchived && isActiveMember ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<RefreshCw className="h-3 w-3" aria-hidden="true" />}
+                          onClick={() => setAdjustingExpense(exp)}
+                          className="h-7 px-2.5 text-xs"
+                        >
+                          Adjust
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block">
         <Table aria-label="Expenses Ledger" bordered={false}>
           <TableHeader>
             <TableRow>
@@ -1586,8 +1858,7 @@ export function ExpensesClient({
                 const netOwedToUser = isUserPayer
                   ? exp.amountCents - myShareCents
                   : 0;
-                const payerFirstName =
-                  exp.payerName.split(" ")[0] || exp.payerName;
+
 
                 const expGroup = initialGroups.find(
                   (g) => g.id === exp.groupId,
@@ -1738,8 +2009,11 @@ export function ExpensesClient({
                     <TableCell className="whitespace-nowrap px-3 py-3.5">
                       <div className="flex items-center gap-2">
                         <Avatar name={exp.payerName} size="sm" />
-                        <span className="font-medium text-ink">
-                          {isUserPayer ? "You" : payerFirstName}
+                        <span
+                          title={isUserPayer ? "You" : exp.payerName}
+                          className="max-w-[160px] truncate font-medium text-ink"
+                        >
+                          {isUserPayer ? "You" : exp.payerName}
                         </span>
                       </div>
                     </TableCell>
@@ -1786,6 +2060,7 @@ export function ExpensesClient({
             )}
           </TableBody>
         </Table>
+        </div>
 
         <div className="border-t border-hairline bg-canvas px-4 py-3.5 md:px-6">
           <Pagination

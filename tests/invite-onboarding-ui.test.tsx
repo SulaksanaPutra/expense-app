@@ -319,8 +319,8 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
 });
 
 describe("JoinGroupClient (/join/[slug]?token=...)", () => {
-  it("renders a clean rejection state for invalid or revoked invite tokens", () => {
-    render(
+  it("renders a clean rejection state without duplicate alert title and prioritizes Sign In when unauthenticated", () => {
+    const { rerender } = render(
       <JoinGroupClient
         state={{
           status: "invalid",
@@ -328,6 +328,7 @@ describe("JoinGroupClient (/join/[slug]?token=...)", () => {
           message:
             "This invite link has been revoked by a group admin. Ask for the latest link.",
           slug: "apt-4b",
+          isAuthenticated: false,
         }}
       />,
     );
@@ -335,9 +336,43 @@ describe("JoinGroupClient (/join/[slug]?token=...)", () => {
     expect(
       screen.getByRole("heading", { name: "Invitation link revoked" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(
       "This invite link has been revoked by a group admin.",
     );
+    expect(
+      within(alert).queryByText("Invitation link revoked"),
+    ).not.toBeInTheDocument();
+
+    const signInLink = screen.getByRole("link", { name: "Sign In" });
+    expect(signInLink).toHaveAttribute("href", "/login");
+    expect(signInLink.className).toContain("bg-primary");
+
+    const splitGroupsLink = screen.getByRole("link", {
+      name: "Go to Split Groups",
+    });
+    expect(splitGroupsLink).toHaveAttribute("href", "/split-groups");
+    expect(splitGroupsLink.className).not.toContain("bg-primary");
+
+    rerender(
+      <JoinGroupClient
+        state={{
+          status: "invalid",
+          code: "EXPIRED",
+          message: "This invite link has expired.",
+          slug: "apt-4b",
+          isAuthenticated: true,
+        }}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("link", { name: "Sign In" }),
+    ).not.toBeInTheDocument();
+    const authedBackLink = screen.getByRole("link", {
+      name: "Go to Split Groups",
+    });
+    expect(authedBackLink.className).toContain("bg-primary");
   });
 
   it("prompts unauthenticated user to sign in while preserving /join/[slug]?token=... redirect", () => {

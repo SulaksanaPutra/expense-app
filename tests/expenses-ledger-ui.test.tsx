@@ -261,14 +261,17 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
         "ACTION",
       ]);
 
+      // Mobile card list is rendered alongside desktop table
+      expect(screen.getByTestId("expenses-mobile-list")).toBeInTheDocument();
+
       // Pagination: 8 rows on page 1, 2 rows on page 2
-      expect(screen.getByText("Groceries Entry #1")).toBeInTheDocument();
-      expect(screen.getByText("Travel Entry #8")).toBeInTheDocument();
-      expect(screen.queryByText("Groceries Entry #9")).not.toBeInTheDocument();
+      expect(within(table).getByText("Groceries Entry #1")).toBeInTheDocument();
+      expect(within(table).getByText("Travel Entry #8")).toBeInTheDocument();
+      expect(within(table).queryByText("Groceries Entry #9")).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Next" }));
-      expect(screen.getByText("Groceries Entry #9")).toBeInTheDocument();
-      expect(screen.queryByText("Groceries Entry #1")).not.toBeInTheDocument();
+      expect(within(table).getByText("Groceries Entry #9")).toBeInTheDocument();
+      expect(within(table).queryByText("Groceries Entry #1")).not.toBeInTheDocument();
 
       // Category quick-filter pills: All (10), Groceries, Utilities, Dining, Travel
       const categoryGroup = screen.getByRole("group", {
@@ -280,10 +283,10 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       await user.click(
         within(categoryGroup).getByRole("button", { name: "Utilities" }),
       );
-      expect(screen.getByText("Utilities Entry #2")).toBeInTheDocument();
-      expect(screen.getByText("Utilities Entry #6")).toBeInTheDocument();
-      expect(screen.getByText("Utilities Entry #10")).toBeInTheDocument();
-      expect(screen.queryByText("Groceries Entry #1")).not.toBeInTheDocument();
+      expect(within(table).getByText("Utilities Entry #2")).toBeInTheDocument();
+      expect(within(table).getByText("Utilities Entry #6")).toBeInTheDocument();
+      expect(within(table).getByText("Utilities Entry #10")).toBeInTheDocument();
+      expect(within(table).queryByText("Groceries Entry #1")).not.toBeInTheDocument();
 
       // Reset to All (10)
       await user.click(
@@ -293,8 +296,8 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       // Ownership dropdown: Paid by Me (odd entries)
       await user.click(screen.getByRole("button", { name: "Ownership" }));
       await user.click(screen.getByRole("option", { name: "Paid by Me" }));
-      expect(screen.getByText("Groceries Entry #1")).toBeInTheDocument();
-      expect(screen.queryByText("Utilities Entry #2")).not.toBeInTheDocument();
+      expect(within(table).getByText("Groceries Entry #1")).toBeInTheDocument();
+      expect(within(table).queryByText("Utilities Entry #2")).not.toBeInTheDocument();
 
       // Ownership back to All Expenses
       await user.click(screen.getByRole("button", { name: "Ownership" }));
@@ -303,13 +306,13 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       // Status dropdown: Pending vs Settled
       await user.click(screen.getByRole("button", { name: "Status" }));
       await user.click(screen.getByRole("option", { name: "Settled" }));
-      expect(screen.getByText("Dining Entry #7")).toBeInTheDocument();
-      expect(screen.queryByText("Groceries Entry #1")).not.toBeInTheDocument();
+      expect(within(table).getByText("Dining Entry #7")).toBeInTheDocument();
+      expect(within(table).queryByText("Groceries Entry #1")).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Status" }));
       await user.click(screen.getByRole("option", { name: "Pending" }));
-      expect(screen.getByText("Groceries Entry #1")).toBeInTheDocument();
-      expect(screen.queryByText("Dining Entry #7")).not.toBeInTheDocument();
+      expect(within(table).getByText("Groceries Entry #1")).toBeInTheDocument();
+      expect(within(table).queryByText("Dining Entry #7")).not.toBeInTheDocument();
 
       // Sort dropdown: Amount (Highest) -> Utilities Entry #6 ($120.00) is first among pending 1..6
       await user.click(screen.getByRole("button", { name: "Sort" }));
@@ -399,4 +402,67 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       );
     },
   );
+
+  it("displays full PAID BY name with max-w-[160px] truncate tooltip and includes Rent, Supplies & Misc, Entertainment, General filter pills", async () => {
+    const user = userEvent.setup();
+    const emojiLongPayer = "🔥🚀 Elena Rostova O'Brien";
+    const extraExpenses: ExpenseLedgerRecord[] = [
+      {
+        ...makeExpenses(1)[0],
+        id: "exp-rent",
+        description: "Monthly Apartment Rent",
+        category: "Rent",
+        paidBy: "u-elena",
+        payerName: emojiLongPayer,
+      },
+      {
+        ...makeExpenses(1)[0],
+        id: "exp-supplies",
+        description: "Paper Towels",
+        category: "Supplies & Misc",
+      },
+      {
+        ...makeExpenses(1)[0],
+        id: "exp-ent",
+        description: "Movie Night",
+        category: "Entertainment",
+      },
+      {
+        ...makeExpenses(1)[0],
+        id: "exp-gen",
+        description: "Misc Fee",
+        category: "General",
+      },
+    ];
+
+    render(
+      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
+        <ExpensesClient
+          currentUserId="u-alex"
+          userBaseCurrency="USD"
+          personalShareCapCents={100000}
+          initialGroups={EXPENSE_GROUPS}
+          initialExpenses={extraExpenses}
+          initialSettlements={[]}
+          initialBillingCycles={[]}
+        />
+      </AppShell>,
+    );
+
+    const table = screen.getByRole("table", { name: "Expenses Ledger" });
+    const payerEl = within(table).getByText(emojiLongPayer);
+    expect(payerEl).toHaveAttribute("title", emojiLongPayer);
+    expect(payerEl).toHaveClass("max-w-[160px]", "truncate");
+
+    const categoryGroup = screen.getByRole("group", { name: "Filter by category" });
+    const rentBtn = within(categoryGroup).getByRole("button", { name: "Rent" });
+    expect(rentBtn).toBeInTheDocument();
+    expect(within(categoryGroup).getByRole("button", { name: "Supplies & Misc" })).toBeInTheDocument();
+    expect(within(categoryGroup).getByRole("button", { name: "Entertainment" })).toBeInTheDocument();
+    expect(within(categoryGroup).getByRole("button", { name: "General" })).toBeInTheDocument();
+
+    await user.click(rentBtn);
+    expect(within(table).getByText("Monthly Apartment Rent")).toBeInTheDocument();
+    expect(within(table).queryByText("Paper Towels")).not.toBeInTheDocument();
+  });
 });

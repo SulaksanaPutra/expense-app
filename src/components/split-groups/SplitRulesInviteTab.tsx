@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, Copy, Link2, RefreshCw, Send } from "lucide-react";
+import { Check, Copy, HelpCircle, Link2, RefreshCw, Send } from "lucide-react";
 import {
   AlertBanner,
   Avatar,
@@ -13,8 +13,11 @@ import {
   Switch,
 } from "@/components/ui";
 import type { SegmentedOption, SelectOption } from "@/components/ui";
+import { InfoNote } from "@/components/ui/InfoNote";
+import { useOnboarding } from "@/components/onboarding";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import { cn } from "@/lib/cn";
+import { getCurrencySymbol } from "@/lib/money";
 import {
   computeEqualSharePercentages,
   validateCustomRatios,
@@ -37,9 +40,9 @@ function toUiSplitMethod(mode: SplitMode): UiSplitMethod {
 
 const SPLIT_METHOD_OPTIONS: Array<SegmentedOption<UiSplitMethod>> = [
   { value: "EQUAL", label: "Equal" },
-  { value: "PERCENTAGE", label: "Percentage (%)" },
+  { value: "PERCENTAGE", label: "Percentage" },
+  { value: "CUSTOM", label: "Exact" },
   { value: "SHARES", label: "Shares" },
-  { value: "CUSTOM", label: "Custom" },
 ];
 
 const CURRENCY_OPTIONS: SelectOption[] = [
@@ -156,6 +159,21 @@ export function SplitRulesInviteTab({
   onSavingChange,
   onNotify,
 }: SplitRulesInviteTabProps) {
+  const { hydrated, isTourOpen, hasSeenScope, startTour } = useOnboarding();
+
+  React.useEffect(() => {
+    if (!hydrated || isTourOpen || hasSeenScope("split-rules")) return;
+    const timer = window.setTimeout(() => {
+      const target = document.querySelector<HTMLElement>('[data-tour="split-rules-method"]');
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        startTour("split-rules");
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, isTourOpen, hasSeenScope, startTour]);
+
   const isAdmin = group.currentUserRole === "ADMIN";
   const isArchived = group.status === "ARCHIVED";
   const canEdit = isAdmin && !isArchived;
@@ -419,14 +437,31 @@ export function SplitRulesInviteTab({
     >
       {/* LEFT COLUMN: DEFAULT SPLIT RULES */}
       <div className="min-w-0 space-y-6">
+        <div data-tour="split-rules-method" className="space-y-6">
         <div>
-          <h3 className="text-sm font-semibold text-on-surface">
-            Default Split Rules
-          </h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold text-on-surface">
+              Default Split Rules
+            </h3>
+            <button
+              type="button"
+              data-testid="split-rules-guide-replay"
+              aria-label="Replay split rules guide"
+              title="Replay split rules guide"
+              onClick={() => startTour("split-rules")}
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:border-primary/40 hover:bg-[#f0f7ff] hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+            >
+              <HelpCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
           <p className="mt-0.5 text-xs text-outline">
             Applied automatically to new expenses logged in this group.
           </p>
         </div>
+
+        <InfoNote tone="info" className="mb-4">
+          Changes to default split rules apply to future expenses only and will not retroactively alter past balances.
+        </InfoNote>
 
         {validationError && (
           <AlertBanner
@@ -476,17 +511,17 @@ export function SplitRulesInviteTab({
             return (
               <div
                 key={member.userId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-low p-3"
+                className="flex items-center justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-low p-3"
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <Avatar name={member.name} size="md" />
-                  <div className="min-w-0">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <Avatar name={member.name} size="md" className="shrink-0" />
+                  <div className="min-w-0 flex-1">
                     <div className="truncate text-body-sm font-semibold text-on-surface">
                       {member.name}
                       {member.isCurrentUser ? " (You)" : ""}
                     </div>
                     <div className="truncate text-label-sm text-outline">
-                      {member.role === "ADMIN" ? "Primary Organizer" : "Member"}
+                      {member.role === "ADMIN" ? "Owner" : "Member"}
                     </div>
                   </div>
                 </div>
@@ -572,7 +607,7 @@ export function SplitRulesInviteTab({
                   onClick={handleDistributeEqually}
                   className="h-7 px-2 text-label-sm text-primary"
                 >
-                  Distribute equally
+                  Distribute evenly
                 </Button>
               )}
             </div>
@@ -593,8 +628,13 @@ export function SplitRulesInviteTab({
           )}
         </div>
 
+        </div>
+
         {/* GROUP CURRENCY & CYCLE RESET DAY */}
-        <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
+        <div
+          data-tour="split-rules-cycle"
+          className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2"
+        >
           <div className="min-w-0">
             <Select
               id={`split-rules-currency-${group.id}`}
@@ -629,7 +669,7 @@ export function SplitRulesInviteTab({
             <Switch
               id={`policy-add-expense-${group.id}`}
               label="Allow any member to add expenses"
-              description="Co-tenants can log receipts directly without prior sign-off"
+              description="Members can log receipts directly without prior sign-off"
               checked={allowAnyMemberAddExpense}
               onCheckedChange={setAllowAnyMemberAddExpense}
               disabled={!canEdit}
@@ -642,7 +682,7 @@ export function SplitRulesInviteTab({
           <div className="rounded-panel border border-outline-variant/60 bg-surface-container-low p-3.5">
             <Switch
               id={`policy-receipt-100-${group.id}`}
-              label="Require receipt for expenses over $100"
+              label={`Require receipt for expenses over ${getCurrencySymbol(currency)}100`}
               description="Enforce image or PDF receipt attachment before splitting"
               checked={requireReceiptOver100}
               onCheckedChange={setRequireReceiptOver100}
@@ -670,13 +710,13 @@ export function SplitRulesInviteTab({
       </div>
 
       {/* RIGHT COLUMN: INVITE & MEMBER ACCESS */}
-      <div className="min-w-0 space-y-6">
+      <div data-tour="split-rules-invite" className="min-w-0 space-y-6">
         <div>
           <h3 className="text-sm font-semibold text-on-surface">
             Invite &amp; Member Access
           </h3>
           <p className="mt-0.5 text-xs text-outline">
-            Manage invites, passkeys, and tenant permissions.
+            Manage invites, passkeys, and member permissions.
           </p>
         </div>
 
@@ -806,11 +846,11 @@ export function SplitRulesInviteTab({
           {group.members.map((member) => (
             <div
               key={member.userId}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-lowest p-3"
+              className="flex items-center justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-lowest p-3"
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <Avatar name={member.name} size="md" />
-                <div className="min-w-0">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <Avatar name={member.name} size="md" className="shrink-0" />
+                <div className="min-w-0 flex-1">
                   <div className="truncate text-body-sm font-semibold text-on-surface">
                     {member.name}
                     {member.isCurrentUser ? " (You)" : ""}
@@ -821,7 +861,7 @@ export function SplitRulesInviteTab({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 {member.status === "FORMER_MEMBER" ? (
                   <Badge tone="warning" size="sm">
                     Former

@@ -538,6 +538,31 @@ describe("Card, Badge, Avatar, and MaterialIcon", () => {
     expect(stack).toHaveTextContent("+2");
   });
 
+  it("extracts Unicode-safe initials for emoji-prefixed names without lone surrogates", () => {
+    render(
+      <div>
+        <Avatar name="🔥🚀 O'Brien" />
+        <Avatar name="🔥🚀" />
+        <Avatar name="🎉" />
+      </div>,
+    );
+
+    const loneSurrogatePattern =
+      /(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])/;
+
+    const twoPart = screen.getByRole("img", { name: "🔥🚀 O'Brien" });
+    expect(twoPart).toHaveTextContent("🔥O");
+    expect(twoPart.textContent).not.toMatch(loneSurrogatePattern);
+
+    const singleEmojiPair = screen.getByRole("img", { name: "🔥🚀" });
+    expect(singleEmojiPair).toHaveTextContent("🔥🚀");
+    expect(singleEmojiPair.textContent).not.toMatch(loneSurrogatePattern);
+
+    const singleEmoji = screen.getByRole("img", { name: "🎉" });
+    expect(singleEmoji).toHaveTextContent("🎉");
+    expect(singleEmoji.textContent).not.toMatch(loneSurrogatePattern);
+  });
+
   it("renders MaterialIcon with material-symbols-outlined class and optional accessible label", () => {
     render(
       <div>

@@ -187,6 +187,11 @@ function SidebarContent({
               <Link
                 key={item.id}
                 id={`${idPrefix}-nav-${item.id}-link`}
+                data-tour={
+                  !isMobile && item.id === "split-groups"
+                    ? "split-groups-nav"
+                    : undefined
+                }
                 href={buildNavHref(item.path)}
                 onClick={onNavigate}
                 aria-current={isActive ? "page" : undefined}
@@ -260,6 +265,7 @@ function SidebarContent({
           <Card
             variant="sub-card"
             padding="none"
+            data-tour={!isMobile ? "active-group-switcher" : undefined}
             className="mb-2 flex flex-col gap-2.5 rounded-panel border-outline-variant/60 bg-surface-container-low p-3"
           >
             <div className="flex items-center justify-between gap-2">

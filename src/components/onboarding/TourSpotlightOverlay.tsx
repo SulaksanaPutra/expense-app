@@ -1,0 +1,614 @@
+"use client";
+
+import * as React from "react";
+import { usePathname } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  Check,
+  Filter,
+  Layers,
+  PieChart,
+  PlusCircle,
+  Receipt,
+  Scale,
+  Search,
+  Shield,
+  Sliders,
+  Sparkles,
+  TrendingUp,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui";
+import { cn } from "@/lib/cn";
+import { useOnboarding } from "./OnboardingContext";
+import {
+  PAGE_TOURS,
+  getRouteTourScope,
+  type TourSemanticTone,
+  type TourStep,
+  type TourStepIconName,
+} from "./tour-steps";
+
+interface SpotlightRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+interface TooltipPosition {
+  top: number;
+  left: number;
+}
+
+const SPOTLIGHT_PADDING = 8;
+const TOOLTIP_WIDTH_DESKTOP = 368;
+const TOOLTIP_EST_HEIGHT = 232;
+const VIEWPORT_MARGIN = 16;
+const AUTO_TRIGGER_DELAY_MS = 350;
+
+const TONE_STYLES: Record<
+  TourSemanticTone,
+  {
+    iconTile: string;
+    eyebrow: string;
+    pillActive: string;
+  }
+> = {
+  primary: {
+    iconTile: "bg-[#f0f7ff] text-primary border border-[#d0e5fc]",
+    eyebrow: "text-primary",
+    pillActive: "bg-primary",
+  },
+  success: {
+    iconTile: "bg-[#edfbf2] text-[#15803d] border border-emerald-200",
+    eyebrow: "text-[#15803d]",
+    pillActive: "bg-[#22c55e]",
+  },
+  warning: {
+    iconTile: "bg-[#fef8ea] text-[#b45309] border border-amber-200",
+    eyebrow: "text-[#b45309]",
+    pillActive: "bg-[#f59e0b]",
+  },
+  neutral: {
+    iconTile: "bg-surface text-on-surface-variant border border-hairline",
+    eyebrow: "text-outline",
+    pillActive: "bg-primary",
+  },
+};
+
+function StepIcon({
+  name,
+  className,
+}: {
+  name: TourStepIconName;
+  className?: string;
+}) {
+  const props = {
+    className: cn("h-4 w-4", className),
+    strokeWidth: 1.75,
+    "aria-hidden": true as const,
+  };
+  switch (name) {
+    case "sparkles":
+      return <Sparkles {...props} />;
+    case "layers":
+      return <Layers {...props} />;
+    case "calendar":
+      return <Calendar {...props} />;
+    case "search":
+      return <Search {...props} />;
+    case "plus-circle":
+      return <PlusCircle {...props} />;
+    case "scale":
+      return <Scale {...props} />;
+    case "users":
+      return <Users {...props} />;
+    case "pie-chart":
+      return <PieChart {...props} />;
+    case "filter":
+      return <Filter {...props} />;
+    case "receipt":
+      return <Receipt {...props} />;
+    case "sliders":
+      return <Sliders {...props} />;
+    case "wallet":
+      return <Wallet {...props} />;
+    case "shield":
+      return <Shield {...props} />;
+    case "trending-up":
+      return <TrendingUp {...props} />;
+  }
+}
+
+function findVisibleTarget(selector: string | null): HTMLElement | null {
+  if (!selector || typeof document === "undefined") return null;
+  const nodes = document.querySelectorAll<HTMLElement>(selector);
+  for (const el of nodes) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const style = window.getComputedStyle(el);
+      if (style.visibility !== "hidden" && style.display !== "none") {
+        return el;
+      }
+    }
+  }
+  return null;
+}
+
+function findNextAvailableStepIndex(
+  steps: readonly TourStep[],
+  fromIndex: number,
+  direction: 1 | -1
+): number | null {
+  let idx = fromIndex + direction;
+  while (idx >= 0 && idx < steps.length) {
+    const step = steps[idx];
+    if (step.target === null || findVisibleTarget(step.target) !== null) {
+      return idx;
+    }
+    idx += direction;
+  }
+  return null;
+}
+
+function computeTooltipPosition(
+  rect: SpotlightRect,
+  preferred: TourStep["preferredPlacement"] = "bottom",
+  vw: number,
+  vh: number
+): TooltipPosition {
+  const gap = 14;
+  const clampX = (x: number) =>
+    Math.max(
+      VIEWPORT_MARGIN,
+      Math.min(x, vw - TOOLTIP_WIDTH_DESKTOP - VIEWPORT_MARGIN)
+    );
+  const clampY = (y: number) =>
+    Math.max(
+      VIEWPORT_MARGIN,
+      Math.min(y, vh - TOOLTIP_EST_HEIGHT - VIEWPORT_MARGIN)
+    );
+
+  const candidates: Array<{
+    side: "top" | "bottom" | "left" | "right";
+    fits: boolean;
+    pos: TooltipPosition;
+  }> = [
+    {
+      side: "bottom",
+      fits: rect.top + rect.height + gap + TOOLTIP_EST_HEIGHT + VIEWPORT_MARGIN <= vh,
+      pos: {
+        top: rect.top + rect.height + gap,
+        left: clampX(rect.left + rect.width / 2 - TOOLTIP_WIDTH_DESKTOP / 2),
+      },
+    },
+    {
+      side: "top",
+      fits: rect.top - gap - TOOLTIP_EST_HEIGHT - VIEWPORT_MARGIN >= 0,
+      pos: {
+        top: rect.top - gap - TOOLTIP_EST_HEIGHT,
+        left: clampX(rect.left + rect.width / 2 - TOOLTIP_WIDTH_DESKTOP / 2),
+      },
+    },
+    {
+      side: "right",
+      fits: rect.left + rect.width + gap + TOOLTIP_WIDTH_DESKTOP + VIEWPORT_MARGIN <= vw,
+      pos: {
+        top: clampY(rect.top + rect.height / 2 - TOOLTIP_EST_HEIGHT / 2),
+        left: rect.left + rect.width + gap,
+      },
+    },
+    {
+      side: "left",
+      fits: rect.left - gap - TOOLTIP_WIDTH_DESKTOP - VIEWPORT_MARGIN >= 0,
+      pos: {
+        top: clampY(rect.top + rect.height / 2 - TOOLTIP_EST_HEIGHT / 2),
+        left: rect.left - gap - TOOLTIP_WIDTH_DESKTOP,
+      },
+    },
+  ];
+
+  const ordered = [
+    ...candidates.filter((c) => c.side === preferred),
+    ...candidates.filter((c) => c.side !== preferred),
+  ];
+
+  const match = ordered.find((c) => c.fits) ?? ordered[0];
+  return {
+    top: clampY(match.pos.top),
+    left: clampX(match.pos.left),
+  };
+}
+
+export function TourSpotlightOverlay() {
+  const pathname = usePathname();
+  const {
+    hydrated,
+    isTourOpen,
+    activeScope,
+    activeStepIndex,
+    startTour,
+    closeTour,
+    goToStep,
+    hasSeenScope,
+  } = useOnboarding();
+
+  const [spotlightRect, setSpotlightRect] = React.useState<SpotlightRect | null>(null);
+  const [viewport, setViewport] = React.useState({ width: 1280, height: 800 });
+
+  // Auto-trigger on first visit per page once hydrated and at least one visible target exists
+  React.useEffect(() => {
+    if (!hydrated || isTourOpen) return;
+    const scope = getRouteTourScope(pathname ?? "");
+    if (!scope || hasSeenScope(scope)) return;
+
+    let cancelled = false;
+    let attempts = 0;
+    const MAX_ATTEMPTS = 6;
+    let timerId: number | undefined;
+
+    const tryTrigger = () => {
+      if (cancelled) return;
+      const steps = PAGE_TOURS[scope];
+      const hasVisibleTarget = steps.some(
+        (s) => s.target !== null && findVisibleTarget(s.target) !== null
+      );
+      if (hasVisibleTarget) {
+        startTour(scope);
+        return;
+      }
+      attempts += 1;
+      if (attempts < MAX_ATTEMPTS) {
+        timerId = window.setTimeout(tryTrigger, AUTO_TRIGGER_DELAY_MS);
+      }
+    };
+
+    timerId = window.setTimeout(tryTrigger, AUTO_TRIGGER_DELAY_MS);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [hydrated, pathname, isTourOpen, hasSeenScope, startTour]);
+
+  const steps = React.useMemo(
+    () => (activeScope ? PAGE_TOURS[activeScope] : []),
+    [activeScope]
+  );
+  const step = steps[activeStepIndex] ?? steps[0];
+
+  const isMobile = viewport.width < 640;
+
+  const measureCurrentTarget = React.useCallback(() => {
+    if (typeof window === "undefined") return;
+    setViewport({ width: window.innerWidth, height: window.innerHeight });
+
+    if (!isTourOpen || !step) {
+      setSpotlightRect(null);
+      return;
+    }
+
+    if (step.target === null) {
+      setSpotlightRect(null);
+      return;
+    }
+
+    const el = findVisibleTarget(step.target);
+    if (!el) {
+      const nextIdx = findNextAvailableStepIndex(steps, activeStepIndex, 1);
+      if (nextIdx !== null) {
+        goToStep(nextIdx);
+      } else {
+        setSpotlightRect(null);
+      }
+      return;
+    }
+
+    const r = el.getBoundingClientRect();
+    setSpotlightRect({
+      top: Math.max(4, r.top - SPOTLIGHT_PADDING),
+      left: Math.max(4, r.left - SPOTLIGHT_PADDING),
+      width: r.width + SPOTLIGHT_PADDING * 2,
+      height: r.height + SPOTLIGHT_PADDING * 2,
+    });
+  }, [isTourOpen, step, steps, activeStepIndex, goToStep]);
+
+  React.useEffect(() => {
+    if (!isTourOpen || !step) return;
+
+    if (step.target) {
+      const el = findVisibleTarget(step.target);
+      if (el && typeof el.scrollIntoView === "function") {
+        const r = el.getBoundingClientRect();
+        const inView = r.top >= 48 && r.bottom <= window.innerHeight - 48;
+        if (!inView) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+    }
+
+    measureCurrentTarget();
+    const rafId = window.requestAnimationFrame(measureCurrentTarget);
+    const settleTimer = window.setTimeout(measureCurrentTarget, 220);
+
+    window.addEventListener("resize", measureCurrentTarget);
+    window.addEventListener("scroll", measureCurrentTarget, true);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && step.target) {
+      const el = findVisibleTarget(step.target);
+      if (el) {
+        observer = new ResizeObserver(measureCurrentTarget);
+        observer.observe(el);
+      }
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimer);
+      window.removeEventListener("resize", measureCurrentTarget);
+      window.removeEventListener("scroll", measureCurrentTarget, true);
+      observer?.disconnect();
+    };
+  }, [isTourOpen, step, measureCurrentTarget]);
+
+  const nextAvailableIndex = React.useMemo(
+    () => (isTourOpen ? findNextAvailableStepIndex(steps, activeStepIndex, 1) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isTourOpen, steps, activeStepIndex, viewport.width]
+  );
+  const prevAvailableIndex = React.useMemo(
+    () => (isTourOpen ? findNextAvailableStepIndex(steps, activeStepIndex, -1) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isTourOpen, steps, activeStepIndex, viewport.width]
+  );
+
+  const isFirstStep = prevAvailableIndex === null;
+  const isLastStep = nextAvailableIndex === null;
+
+  const handleNext = React.useCallback(() => {
+    if (nextAvailableIndex !== null) {
+      goToStep(nextAvailableIndex);
+    } else {
+      closeTour(true);
+    }
+  }, [nextAvailableIndex, goToStep, closeTour]);
+
+  const handlePrev = React.useCallback(() => {
+    if (prevAvailableIndex !== null) {
+      goToStep(prevAvailableIndex);
+    }
+  }, [prevAvailableIndex, goToStep]);
+
+  React.useEffect(() => {
+    if (!isTourOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeTour(true);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleNext();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handlePrev();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isTourOpen, closeTour, handleNext, handlePrev]);
+
+  if (!isTourOpen || !activeScope || !step) {
+    return null;
+  }
+
+  const toneStyle = TONE_STYLES[step.tone];
+
+  const tooltipPos =
+    !isMobile && spotlightRect
+      ? computeTooltipPosition(
+          spotlightRect,
+          step.preferredPlacement,
+          viewport.width,
+          viewport.height
+        )
+      : null;
+
+  return (
+    <div
+      data-testid="tour-spotlight-overlay"
+      data-scope={activeScope}
+      className="fixed inset-0 z-[60]"
+      aria-live="polite"
+    >
+      {/* Dimmed backdrop when centered (no target) */}
+      {!spotlightRect && (
+        <div
+          data-testid="tour-backdrop"
+          onClick={() => closeTour(true)}
+          className="fixed inset-0 bg-[#1d1d1f]/40 backdrop-blur-[2px] transition-opacity duration-200"
+        />
+      )}
+
+      {/* Smooth rounded spotlight cutout with subtle LedgerSplit focus ring */}
+      {spotlightRect && (
+        <>
+          <div
+            onClick={() => closeTour(true)}
+            className="fixed inset-0"
+            aria-hidden="true"
+          />
+          <div
+            data-testid="tour-spotlight-cutout"
+            aria-hidden="true"
+            className="pointer-events-none fixed rounded-[14px] border-2 border-primary-focus"
+            style={{
+              top: spotlightRect.top,
+              left: spotlightRect.left,
+              width: spotlightRect.width,
+              height: spotlightRect.height,
+              boxShadow: "0 0 0 9999px rgba(29, 29, 31, 0.42)",
+              transition:
+                "top 220ms cubic-bezier(0.22, 1, 0.36, 1), left 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          />
+        </>
+      )}
+
+      {/* Tour popover card — strictly LedgerSplit Design Sheet (18px card, hairline, Apple overlay shadow) */}
+      <div
+        key={step.id}
+        role="dialog"
+        aria-modal="true"
+        aria-label={step.title}
+        data-testid="tour-tooltip-card"
+        data-placement={isMobile ? "mobile-dock" : spotlightRect ? "anchored" : "centered"}
+        className={cn(
+          "tour-card-enter fixed overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-[0_16px_40px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.05)]",
+          !spotlightRect &&
+            "left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2",
+          spotlightRect && isMobile && "inset-x-3 bottom-4 max-w-none",
+          spotlightRect && !isMobile && "w-[368px]"
+        )}
+        style={
+          spotlightRect && !isMobile && tooltipPos
+            ? {
+                top: tooltipPos.top,
+                left: tooltipPos.left,
+                transition:
+                  "top 220ms cubic-bezier(0.22, 1, 0.36, 1), left 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+              }
+            : undefined
+        }
+      >
+        <div className="p-5">
+          {/* Top eyebrow + close button */}
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={cn(
+                "text-[11px] font-semibold uppercase tracking-wider",
+                toneStyle.eyebrow
+              )}
+            >
+              {step.eyebrow}
+            </span>
+            <button
+              type="button"
+              onClick={() => closeTour(true)}
+              aria-label="Close product tour"
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface text-outline transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Icon tile + heading + description */}
+          <div className="mt-3 flex items-start gap-3.5">
+            <span
+              className={cn(
+                "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
+                toneStyle.iconTile
+              )}
+            >
+              <StepIcon name={step.icon} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-[16px] font-semibold leading-snug tracking-tight text-on-surface">
+                {step.title}
+              </h3>
+              <p className="mt-1 text-[13px] leading-relaxed text-outline">
+                {step.description}
+              </p>
+            </div>
+          </div>
+
+          {/* Step progress pills */}
+          <div
+            className="mt-4 flex items-center justify-between gap-2"
+            aria-label={`Step ${activeStepIndex + 1} of ${steps.length}`}
+          >
+            <div className="flex items-center gap-1.5">
+              {steps.map((s, idx) => {
+                const isActive = idx === activeStepIndex;
+                return (
+                  <span
+                    key={s.id}
+                    className={cn(
+                      "h-1.5 rounded-full transition-all duration-200 ease-out",
+                      isActive ? cn("w-5", toneStyle.pillActive) : "w-1.5 bg-hairline"
+                    )}
+                  />
+                );
+              })}
+            </div>
+            <span className="text-[11px] font-medium tabular-nums text-outline">
+              {activeStepIndex + 1} / {steps.length}
+            </span>
+          </div>
+
+          {/* Footer actions — LedgerSplit pill buttons */}
+          <div className="mt-4 flex items-center justify-between gap-2 border-t border-divider-soft pt-3.5">
+            {isFirstStep ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => closeTour(true)}
+              >
+                Skip
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handlePrev}
+                disabled={prevAvailableIndex === null}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                Back
+              </Button>
+            )}
+
+            <div className="flex items-center gap-2">
+              {!isFirstStep && !isLastStep && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => closeTour(true)}
+                >
+                  Skip
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleNext}
+              >
+                {isLastStep ? (
+                  <>
+                    Done
+                    <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    Next
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

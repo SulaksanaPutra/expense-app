@@ -380,4 +380,56 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
       "$0.00 all settled",
     );
   });
+
+  it("renders third-party peer transfers with arrow and min-w-0 truncate on both sides", () => {
+    mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+    const thirdPartyGroups: ExpenseGroupInfo[] = [
+      {
+        ...makeInitialGroups("ADMIN")[0],
+        members: [
+          { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE", instantSettlementTag: "@alex" },
+          { userId: "u-sarah", name: "Sarah Longname-Tester", status: "ACTIVE", instantSettlementTag: "@sarah" },
+          { userId: "u-max", name: "Maximilian Von Longname", status: "ACTIVE", instantSettlementTag: "@max" },
+        ],
+      },
+    ];
+    const thirdPartyExpenses: ExpenseLedgerRecord[] = [
+      {
+        ...SAMPLE_EXPENSES[0],
+        id: "exp-tp-1",
+        paidBy: "u-max",
+        payerName: "Maximilian Von Longname",
+        amountCents: 6000,
+        splitBreakdown: [
+          { user_id: "u-sarah", share_cents: 3000 },
+          { user_id: "u-max", share_cents: 3000 },
+        ],
+      },
+    ];
+
+    render(
+      <AppShell
+        groups={[SHELL_GROUPS[0]]}
+        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+      >
+        <DashboardClient
+          initialExpenses={thirdPartyExpenses}
+          currentUserId="u-alex"
+          userBaseCurrency="USD"
+          initialGroups={thirdPartyGroups}
+          initialSettlements={[]}
+          initialBillingCycles={[]}
+        />
+      </AppShell>,
+    );
+
+    const row = screen.getByTestId("peer-balance-row-grp-apt4b-u-sarah-u-max");
+    const payerSpan = within(row).getByText("Sarah Longname-Tester");
+    const recipientSpan = within(row).getByText("Maximilian Von Longname");
+    expect(payerSpan).toHaveAttribute("title", "Sarah Longname-Tester");
+    expect(recipientSpan).toHaveAttribute("title", "Maximilian Von Longname");
+    expect(payerSpan).toHaveClass("min-w-0", "truncate");
+    expect(recipientSpan).toHaveClass("min-w-0", "truncate");
+    expect(row).toHaveTextContent("→");
+  });
 });
