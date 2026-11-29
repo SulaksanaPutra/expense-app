@@ -199,3 +199,23 @@ Every `(app)` screen MUST render the exact static App Shell below without adding
 1. Zero raw `<button>`, `<input>`, `<select>`, or `<dialog>` elements in `(app)` pages or modals.
 2. Replace ad-hoc inline hexes (`#248a3d`, `#ff3b30`, `#22c55e`) with `Badge` tones or semantic Tailwind classes; keep `#0066cc` for primary accent.
 3. All `LiveSyncPill` and `<h1>` headers must follow the unified `<PageHeader />` contract.
+
+## 6. Contextual Onboarding & Modal Top-Layer Spotlight System
+- **Per-Page First-Visit Auto-Trigger:** Each primary `(app)` view automatically launches its contextual onboarding tour once on first visit, persisted per page so returning users are never interrupted.
+- **Spotlight Card Anatomy (`TourSpotlightOverlay` / `ModalSpotlightOverlay`):** Compact `#ffffff` `18px` (`rounded-card`) card with `1px solid #e0e0e0` hairline and `shadow-overlay`, `#0066cc` uppercase eyebrow (`PAGE · N OF M`), `#f0f7ff` / `#d0e5fc` icon tile, progress dots, and `Skip` + `Next →` pill buttons. **Zero** confetti, pulsing rings, or animated glow effects.
+- **Modal Top-Layer Integration:** `ModalSpotlightOverlay` renders inside `Dialog`'s `overlay` slot so spotlights sit cleanly in the top layer above modal backdrops without z-index collisions.
+- **Replay Triggers (`?`):** TopBar provides a `36px` (`w-9 h-9`) `?` icon-circle button to replay the active page tour; `Dialog` accepts `headerActions` to render a `32px` (`w-8 h-8`) `?` replay button directly beside the `X` close button.
+- **`Split Rules & Invite` Dedicated Tour:** Group split configuration and member invitation flows use their own dedicated modal spotlight tour rather than crowding the main page tour.
+
+## 7. Micro-Help Guidelines (`InfoTooltip` vs. `InfoNote`)
+- **`InfoTooltip` (Hover Popover):** Use for on-demand definitions, calculation rules (e.g., rounding remainder assignment), or secondary field context. Renders a compact `#ffffff` popover with `1px solid #e0e0e0` hairline and `shadow-overlay`—keeps dense forms and tables uncluttered.
+- **`InfoNote` (Persistent Banner):** Use sparsely for high-impact, always-visible rules or scope caveats (e.g., changes applying to future expenses only). Renders `#f0f7ff` background, `1px solid #d0e5fc` border, and a `#0066cc` info icon.
+
+## 8. Unified Motion System & Zero-Arbitrary-Class Rule
+- **Tailwind v4 Transition Coverage:** Transition utilities must explicitly include standalone `translate`, `scale`, and `rotate` properties alongside color/opacity transitions so Tailwind v4 transform utilities animate smoothly.
+- **Two-Tier Kinetic Tokens:**
+  - **Spring-Glide Controls (`260ms cubic-bezier(0.34, 1.32–1.56, 0.64, 1)`):** Tactile selection controls (`Switch`, `SegmentedControl`, `Sidebar` sliding pill, Selection pills).
+  - **Calm Ease-Out Surfaces (`140ms–220ms cubic-bezier(0.22, 1, 0.36, 1)`):** Popovers, Modals, Page Reveals, and Opacity-only Table Swaps (never translate table rows on filter changes).
+- **Containing-Block Safety (`animation-fill-mode: backwards`):** Page reveal animations must use `animation-fill-mode: backwards` (never `forwards` / `both` with lingering `transform`) so ancestors do not trap `position: fixed` overlays, drawers, or tooltips.
+- **Reduced Motion:** Honor `prefers-reduced-motion: reduce` by disabling spring overshoot and collapsing transforms to instant or opacity-only transitions.
+- **Zero-Arbitrary-Class Rule:** Maintain `0` arbitrary Tailwind `-[...]` classes in app source, verified by `scripts/audit-arbitrary-classes.mjs`.

@@ -140,6 +140,9 @@
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
         <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-semantic-danger ring-2 ring-white"></span>
       </button>
+      <button type="button" aria-label="Page Guide" title="Page Guide" class="h-9 w-9 rounded-full border border-[#e0e0e0] bg-white hover:bg-surface-pearl text-[#727784] hover:text-ink flex items-center justify-center transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+      </button>
       <button type="button" class="h-10 px-4 rounded-pill bg-brand hover:bg-brand-focus text-white text-xs font-semibold shadow-none flex items-center gap-1.5 transition-colors">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
         <span>Add Expense</span>
@@ -168,7 +171,7 @@
 <section class="grid grid-cols-1 md:grid-cols-3 gap-6"><!-- Card 1: Net Settlement Balance -->
 <div class="bg-white border border-borderLine-hairline rounded-card p-6 shadow-none flex flex-col justify-between gap-4">
 <div class="flex items-center justify-between">
-<span class="text-[11px] font-semibold uppercase font-semibold text-ink-muted48 tracking-wider">NET SETTLEMENT BALANCE</span>
+<div class="inline-flex items-center gap-1.5"><span class="text-[11px] font-semibold uppercase font-semibold text-ink-muted48 tracking-wider">NET SETTLEMENT BALANCE</span><button type="button" aria-label="Net Settlement Balance info" title="Net Settlement Balance info" class="inline-flex items-center justify-center text-[#7a7a7a] hover:text-[#1d1d1f] transition-colors"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-[14px] h-[14px]"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button></div>
 <div class="w-9 h-9 rounded-full bg-semantic-successBg border border-[#bbf7d0] text-[#166534] flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" data-lucide="trending-up" class="w-5 h-5"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></div>
 </div>
 <div class="flex flex-col gap-1">
@@ -217,7 +220,7 @@
 <div>
 <div class="flex items-start justify-between gap-4 mb-1">
 <div>
-<h2 class="text-[17px] font-semibold text-ink">Monthly Category Breakdown</h2>
+<div class="inline-flex items-center gap-1.5"><h2 class="text-[17px] font-semibold text-ink">Monthly Category Breakdown</h2><button type="button" aria-label="Monthly Category Breakdown info" title="Monthly Category Breakdown info" class="inline-flex items-center justify-center text-[#7a7a7a] hover:text-[#1d1d1f] transition-colors"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-[14px] h-[14px]"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button></div>
 <p class="text-[13px] text-ink-muted48 tabular-nums">$3,428.50 spent of $4,000.00 Nov 2026 target (85.7%)</p>
 </div>
 <span class="px-2.5 py-1 rounded-full bg-surface-canvas border border-borderLine-hairline text-ink-muted48 text-xs font-medium font-medium whitespace-nowrap tabular-nums">
@@ -303,7 +306,7 @@
 <div>
 <!-- Header and Simplify Switch -->
 <div class="flex items-start justify-between gap-4 mb-1"><div>
-<h2 class="text-[17px] font-semibold text-ink">Peer Balances</h2>
+<div class="inline-flex items-center gap-1.5"><h2 class="text-[17px] font-semibold text-ink">Peer Balances</h2><button type="button" aria-label="Peer Balances info" title="Peer Balances info" class="inline-flex items-center justify-center text-[#7a7a7a] hover:text-[#1d1d1f] transition-colors"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-[14px] h-[14px]"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button></div>
 <p class="text-[13px] text-ink-muted48">Active settlements across all groups</p>
 </div></div>
 <!-- Peer List -->
