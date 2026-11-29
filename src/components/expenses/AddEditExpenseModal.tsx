@@ -22,6 +22,12 @@ import {
   useModalInstanceKey,
 } from "@/components/ui";
 import type { SegmentedOption, SelectOption } from "@/components/ui";
+import { InfoNote } from "@/components/ui/InfoNote";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import {
+  ModalGuideReplayButton,
+  ModalSpotlightOverlay,
+} from "@/components/onboarding";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
 import { cn } from "@/lib/cn";
 import {
@@ -320,6 +326,7 @@ function AddEditExpenseModalInner({
   const isLockedExpense = isEditMode && Boolean(expense?.isLocked);
 
   const formId = React.useId();
+  const [guideReplayEpoch, setGuideReplayEpoch] = React.useState(0);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const uploadedReceiptRef = React.useRef<{
     file: File;
@@ -1242,6 +1249,16 @@ function AddEditExpenseModalInner({
       size="md"
       closeOnBackdropClick={!isSubmitting}
       closeOnEscape={!isSubmitting}
+      headerActions={
+        <ModalGuideReplayButton onClick={() => setGuideReplayEpoch((n) => n + 1)} />
+      }
+      overlay={
+        <ModalSpotlightOverlay
+          scope="add-expense"
+          open={open}
+          replayEpoch={guideReplayEpoch}
+        />
+      }
       footer={
         <div className="flex w-full flex-col gap-3">
           <input
@@ -1426,6 +1443,14 @@ function AddEditExpenseModalInner({
           />
         )}
 
+        {isEditMode && (
+          <InfoNote tone="info" className="mb-3">
+            Saving changes recalculates member balances and records a revision in the group&apos;s Audit Log.
+          </InfoNote>
+        )}
+
+        {/* 1-4. Basics Section */}
+        <div data-modal-tour="basics" className="flex flex-col gap-4">
         {/* 1. Merchant / Description */}
         <Input
           id="expense-modal-description-input"
@@ -1525,6 +1550,7 @@ function AddEditExpenseModalInner({
             isExpenseCreationBlockedByPolicy
           }
         />
+        </div>
 
         {/* 5. Conditional Receipt Upload when Group.require_receipt_over_100 is active and amount > $100 */}
         {isReceiptRequired && (
@@ -1598,10 +1624,16 @@ function AddEditExpenseModalInner({
         )}
 
         {/* 6. Split Method SegmentedControl */}
-        <div className="flex flex-col gap-1.5 pt-0.5">
+        <div data-modal-tour="split-method" className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-on-surface-variant">
-              Split Method
+            <span className="inline-flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-on-surface-variant">
+                Split Method
+              </span>
+              <InfoTooltip
+                label="About Split Methods"
+                content="Choose Equal, Percentage, Exact amounts, or Shares. Any leftover pennies are assigned automatically using deterministic rounding."
+              />
             </span>
             <span className="text-label-sm font-semibold text-primary tabular-nums">
               {distributionSummary}
@@ -1623,6 +1655,7 @@ function AddEditExpenseModalInner({
         </div>
 
         {/* 7. Split Distribution Sub-Card (Option 3: Participant Chips for Equal + Custom Allocation Grid) */}
+        <div data-modal-tour="allocation">
         <Card variant="sub-card" padding="sm" className="flex flex-col gap-3">
           {groupMembers.length === 0 ? (
             <p className="py-2 text-center text-body-sm text-ink-muted-48">
@@ -1953,6 +1986,7 @@ function AddEditExpenseModalInner({
             </div>
           )}
         </Card>
+        </div>
 
       </form>
     </Dialog>

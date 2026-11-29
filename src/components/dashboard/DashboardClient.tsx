@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Download,
+  Home,
   Paperclip,
   Pencil,
   Receipt,
@@ -39,6 +40,7 @@ import {
   ToastContainer,
 } from "@/components/ui";
 import type { ToastItem } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import {
   AddEditExpenseModal,
   RecordSettlementModal,
@@ -321,6 +323,7 @@ export function DashboardClient({
     user: shellUser,
     updateReceiptStorageUsedBytes,
     buildNavHref,
+    openAddExpense,
   } = useActiveGroup();
 
   const [addedExpenses, setAddedExpenses] = React.useState<ExpenseLedgerRecord[]>(
@@ -1210,11 +1213,7 @@ export function DashboardClient({
         ? edge.payerName
         : edge.payerName;
 
-    const primaryLabel = isYouOwe
-      ? edge.recipientName
-      : isOwedToYou
-        ? edge.payerName
-        : `${edge.payerName} -> ${edge.recipientName}`;
+    const isThirdPartyTransfer = !isYouOwe && !isOwedToYou;
 
     const secondaryLabel = isYouOwe
       ? `You owe · ${edge.groupName}`
@@ -1236,10 +1235,27 @@ export function DashboardClient({
       >
         <div className="flex min-w-35 flex-1 items-center gap-3">
           <Avatar name={avatarName} size="md" />
-          <div className="min-w-0">
-            <span className="block truncate text-body-sm font-semibold text-ink">
-              {primaryLabel}
-            </span>
+          <div className="min-w-0 flex-1">
+            {isThirdPartyTransfer ? (
+              <div className="flex min-w-0 items-center gap-1 text-body-sm font-semibold text-ink">
+                <span className="min-w-0 truncate" title={edge.payerName}>
+                  {edge.payerName}
+                </span>
+                <span className="shrink-0 text-ink-muted-48" aria-hidden="true">
+                  →
+                </span>
+                <span className="min-w-0 truncate" title={edge.recipientName}>
+                  {edge.recipientName}
+                </span>
+              </div>
+            ) : (
+              <span
+                className="block truncate text-body-sm font-semibold text-ink"
+                title={isYouOwe ? edge.recipientName : edge.payerName}
+              >
+                {isYouOwe ? edge.recipientName : edge.payerName}
+              </span>
+            )}
             <span
               className={`block truncate text-xs ${
                 isYouOwe ? "text-danger" : "text-ink-muted-48"
@@ -1372,7 +1388,7 @@ export function DashboardClient({
       </section>
 
       {/* Row 1: 3-Column KPI Row */}
-      <section className="grid grid-cols-1 gap-6 md:grid-cols-3">
+      <section data-tour="dashboard-kpis" className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {/* Card 1: Net Settlement Balance */}
         <Card
           variant="kpi"
@@ -1381,8 +1397,16 @@ export function DashboardClient({
           className="flex flex-col justify-between gap-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
-              NET SETTLEMENT BALANCE
+            <span className="inline-flex items-center gap-1.5">
+              <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
+                NET SETTLEMENT BALANCE
+              </span>
+              <InfoTooltip
+                label="About Net Settlement Balance"
+                content="Your net position across all active groups after recorded settlements. Positive means peers owe you; negative means you owe peers."
+                side="bottom"
+                align="start"
+              />
             </span>
             <span
               className={cn(
@@ -1502,9 +1526,7 @@ export function DashboardClient({
                 kpi.youOweCents > 0 ? "text-danger" : "text-ink",
               )}
             >
-              {kpi.youOweCents > 0
-                ? `-${formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}`
-                : formatMinorUnits(0, kpi.displayCurrency)}
+              {formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}
             </p>
             <p className="text-body-sm text-ink-muted-48 tabular-nums">
               {kpi.youOweCount} pending {kpi.youOweCount === 1 ? "balance" : "balances"} ·{" "}
@@ -1527,14 +1549,21 @@ export function DashboardClient({
           variant="section"
           padding="md"
           data-testid="category-breakdown-card"
+          data-tour="category-breakdown"
           className="flex flex-col justify-between lg:col-span-7"
         >
           <div>
             <div className="mb-1 flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h2 className="text-headline-md font-semibold tracking-tight text-ink">
-                  Monthly Category Breakdown
-                </h2>
+                <div className="inline-flex items-center gap-1.5">
+                  <h2 className="text-headline-md font-semibold tracking-tight text-ink">
+                    Monthly Category Breakdown
+                  </h2>
+                  <InfoTooltip
+                    label="About Monthly Category Breakdown"
+                    content="Tracks your group spend by category in the active billing cycle compared against your configured cap."
+                  />
+                </div>
                 <p className="mt-0.5 text-body-sm text-ink-muted-48 tabular-nums">
                   {kpi.operationalBudgetCents !== null &&
                   kpi.operationalBudgetCents > 0 ? (
@@ -1576,26 +1605,45 @@ export function DashboardClient({
               </Badge>
             </div>
 
-            {/* Multi-segment ProgressBar */}
-            <div className="mt-4 mb-5">
-              <ProgressBar
-                label="Monthly category spending breakdown"
-                value={kpi.totalGroupExpensesCents}
-                max={Math.max(kpi.totalGroupExpensesCents, 1)}
-                size="md"
-                segments={
-                  kpi.totalGroupExpensesCents > 0
-                    ? kpi.categoryTotals.slice(0, 6).map((cat, idx) => ({
-                        id: cat.category,
-                        label: cat.category,
-                        value: cat.amountCents,
-                        color: getCategoryColor(cat.category, idx),
-                      }))
-                    : undefined
-                }
-                tone="primary"
-              />
-            </div>
+            {/* Multi-segment ProgressBar (switches to danger >100% / warning >=85% of budget) */}
+            {(() => {
+              const budgetPct = kpi.budgetUtilizationPercent;
+              const isOverBudget = budgetPct !== null && budgetPct > 100;
+              const isNearBudget = budgetPct !== null && budgetPct >= 85;
+              const useBudgetAlertTone = isOverBudget || isNearBudget;
+              return (
+                <div className="mt-4 mb-5">
+                  <ProgressBar
+                    label="Monthly category spending breakdown"
+                    value={kpi.totalGroupExpensesCents}
+                    max={Math.max(
+                      useBudgetAlertTone && kpi.operationalBudgetCents
+                        ? kpi.operationalBudgetCents
+                        : kpi.totalGroupExpensesCents,
+                      1,
+                    )}
+                    size="md"
+                    segments={
+                      !useBudgetAlertTone && kpi.totalGroupExpensesCents > 0
+                        ? kpi.categoryTotals.slice(0, 6).map((cat, idx) => ({
+                            id: cat.category,
+                            label: cat.category,
+                            value: cat.amountCents,
+                            color: getCategoryColor(cat.category, idx),
+                          }))
+                        : undefined
+                    }
+                    tone={
+                      isOverBudget
+                        ? "danger"
+                        : isNearBudget
+                          ? "warning"
+                          : "primary"
+                    }
+                  />
+                </div>
+              );
+            })()}
 
             {/* 6-Category Ranked List */}
             {kpi.categoryTotals.length === 0 ? (
@@ -1612,13 +1660,17 @@ export function DashboardClient({
                           (cat.amountCents / kpi.totalGroupExpensesCents) * 100,
                         )
                       : 0;
+                  const pctLabel =
+                    cat.amountCents > 0 && kpi.totalGroupExpensesCents > 0 && pct === 0
+                      ? "<1%"
+                      : `${pct}%`;
                   return (
                     <Link
                       key={cat.category}
                       id={`dashboard-category-row-${idx}`}
                       href={buildNavHref("/expenses")}
                       data-testid={`category-row-${idx}`}
-                      aria-label={`${cat.category}: ${formatMinorUnits(cat.amountCents, kpi.displayCurrency)} (${pct}%)`}
+                      aria-label={`${cat.category}: ${formatMinorUnits(cat.amountCents, kpi.displayCurrency)} (${pctLabel})`}
                       className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface-pearl"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
@@ -1637,7 +1689,7 @@ export function DashboardClient({
                           {formatMinorUnits(cat.amountCents, kpi.displayCurrency)}
                         </span>
                         <span className="w-10 text-right text-xs font-medium tabular-nums text-ink-muted-48">
-                          {pct}%
+                          {pctLabel}
                         </span>
                       </div>
                     </Link>
@@ -1653,14 +1705,22 @@ export function DashboardClient({
           variant="section"
           padding="md"
           data-testid="peer-balances-card"
+          data-tour="peer-balances"
           className="flex flex-col justify-between gap-4 lg:col-span-5"
         >
           <div className="flex flex-col gap-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h2 className="text-headline-md font-semibold tracking-tight text-ink">
-                  Peer Balances
-                </h2>
+                <div className="inline-flex items-center gap-1.5">
+                  <h2 className="text-headline-md font-semibold tracking-tight text-ink">
+                    Peer Balances
+                  </h2>
+                  <InfoTooltip
+                    label="About Simplified Peer Balances"
+                    content="LedgerSplit minimizes the number of transfers by netting overlapping balances across shared group members."
+                    align="end"
+                  />
+                </div>
                 <p className="text-body-sm text-ink-muted-48">
                   {activeLedgerGroup
                     ? `Active settlements in ${activeLedgerGroup.name}`
@@ -1777,139 +1837,224 @@ export function DashboardClient({
           </Link>
         </div>
 
-        <Table aria-label="Recent Shared Transactions">
-          <TableHeader>
-            <TableRow>
-              <TableHead>DATE</TableHead>
-              <TableHead>MERCHANT &amp; GROUP</TableHead>
-              <TableHead>CATEGORY</TableHead>
-              <TableHead>PAID BY</TableHead>
-              <TableHead>SPLIT</TableHead>
-              <TableHead className="text-right">YOUR SHARE</TableHead>
-              <TableHead className="text-center">STATUS</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {recentExpenses.length === 0 ? (
-              <TableEmpty
-                colSpan={7}
-                title="No shared transactions in this period"
-                description={
-                  effectiveGroups.length === 0
-                    ? "Create a split group first, then use + Add Expense to log shared bills."
-                    : `No expenses logged for ${cycleLabel}. Use + Add Expense to record your first split.`
-                }
-              />
-            ) : (
-              recentExpenses.map((exp) => {
-                const dateParts = formatDateParts(exp.expenseDate);
-                const myShareCents = getUserShareCents(exp, currentUserId);
-                const isUserPayer = exp.paidBy === currentUserId;
-                const netDeltaCents = isUserPayer
-                  ? exp.amountCents - myShareCents
-                  : -myShareCents;
-                const isSettled = exp.isSettledForUser || exp.isLocked;
+        {/* Mobile Card List (< md) */}
+        <div
+          data-testid="dashboard-tx-mobile-list"
+          className="flex flex-col gap-2.5 md:hidden"
+        >
+          {recentExpenses.length === 0 ? (
+            <div className="rounded-panel border border-hairline bg-surface-pearl px-4 py-8 text-center">
+              <p className="text-sm font-semibold text-on-surface">
+                No shared transactions in this period
+              </p>
+              <p className="mt-1 text-body-sm text-outline">
+                {effectiveGroups.length === 0
+                  ? "Create a split group first, then use + Add Expense to log shared bills."
+                  : `No expenses logged for ${cycleLabel}. Use + Add Expense to record your first split.`}
+              </p>
+            </div>
+          ) : (
+            recentExpenses.map((exp) => {
+              const dateParts = formatDateParts(exp.expenseDate);
+              const myShareCents = getUserShareCents(exp, currentUserId);
+              const isUserPayer = exp.paidBy === currentUserId;
+              const netDeltaCents = isUserPayer
+                ? exp.amountCents - myShareCents
+                : -myShareCents;
+              const isSettled = exp.isSettledForUser || exp.isLocked;
 
-                return (
-                  <TableRow
-                    key={exp.id}
-                    data-testid={`dashboard-tx-row-${exp.id}`}
-                    onClick={() => setInspectExpense(exp)}
-                  >
-                    <TableCell className="whitespace-nowrap text-xs text-ink-muted-48 tabular-nums">
-                      <span>{dateParts.date}</span>
-                      {dateParts.time && (
-                        <span className="ml-1.5 text-ink-muted-48">
-                          {dateParts.time}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="min-w-40 max-w-60">
-                      <div className="flex min-w-0 flex-col">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-body-sm font-semibold text-ink">
-                            {exp.description}
-                          </span>
-                          {exp.adjustmentForExpenseId && (
-                            <Badge tone="warning" size="sm">
-                              Adjustment
-                            </Badge>
-                          )}
-                        </div>
-                        <span className="truncate text-label-sm font-medium text-ink-muted-48">
-                          {exp.groupName}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {(() => {
-                        const lower = exp.category.trim().toLowerCase();
-                        const { Icon, iconColor } = lower.includes("grocer") || lower.includes("food")
-                          ? { Icon: ShoppingBag, iconColor: "text-emerald-600" }
-                          : lower.includes("utilit") || lower.includes("hous") || lower.includes("rent")
-                            ? { Icon: Zap, iconColor: "text-primary" }
-                            : lower.includes("dining") || lower.includes("restaurant") || lower.includes("coffee")
-                              ? { Icon: Utensils, iconColor: "text-amber-600" }
-                              : lower.includes("travel") || lower.includes("fuel") || lower.includes("trip")
-                                ? { Icon: Plane, iconColor: "text-violet-600" }
-                                : { Icon: Tag, iconColor: "text-outline" };
-                        return (
-                          <Badge
-                            tone="neutral"
-                            size="sm"
-                            className="bg-surface-pearl text-on-surface-variant"
-                          >
-                            <Icon className={`h-3 w-3 shrink-0 ${iconColor}`} aria-hidden={true} />
-                            <span>{exp.category}</span>
-                          </Badge>
-                        );
-                      })()}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2">
-                        <Avatar name={exp.payerName} size="sm" />
-                        <span className="text-xs font-medium text-ink-muted-80">
-                          {isUserPayer ? "You" : exp.payerName}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs text-ink-muted-80 tabular-nums">
-                      {formatSplitLabel(
-                        exp.splitMethod,
-                        exp.splitBreakdown,
-                        currentUserId,
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
-                      <span
-                        className={cn(
-                          "text-body-sm font-semibold tabular-nums",
-                          netDeltaCents > 0
-                            ? "text-emerald-800"
-                            : netDeltaCents < 0
-                              ? "text-danger"
-                              : "text-ink-muted-48",
-                        )}
-                      >
-                        {formatMinorUnits(netDeltaCents, exp.currency, {
-                          showPlus: true,
-                        })}
+              return (
+                <button
+                  key={exp.id}
+                  type="button"
+                  data-testid={`dashboard-tx-mobile-card-${exp.id}`}
+                  onClick={() => setInspectExpense(exp)}
+                  className="flex w-full items-center justify-between gap-3 rounded-panel border border-hairline bg-canvas-parchment p-3.5 text-left transition-colors hover:border-outline-variant focus-visible:outline-2 focus-visible:outline-primary-focus"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-body-sm font-semibold text-ink">
+                        {exp.description}
                       </span>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-center">
-                      <Badge
-                        tone={isSettled ? "success" : "warning"}
-                        size="sm"
-                      >
-                        {isSettled ? "Settled" : "Pending"}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
+                      {exp.adjustmentForExpenseId && (
+                        <Badge tone="warning" size="sm" className="shrink-0">
+                          Adjustment
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-ink-muted-48">
+                      {exp.groupName} · {dateParts.date}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <span
+                      className={cn(
+                        "text-body-sm font-semibold tabular-nums",
+                        netDeltaCents > 0
+                          ? "text-emerald-800"
+                          : netDeltaCents < 0
+                            ? "text-danger"
+                            : "text-ink-muted-48",
+                      )}
+                    >
+                      {formatMinorUnits(netDeltaCents, exp.currency, {
+                        showPlus: true,
+                      })}
+                    </span>
+                    <Badge
+                      tone={isSettled ? "success" : "warning"}
+                      size="sm"
+                    >
+                      {isSettled ? "Settled" : "Pending"}
+                    </Badge>
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table (>= md) */}
+        <div className="hidden md:block">
+          <Table aria-label="Recent Shared Transactions">
+            <TableHeader>
+              <TableRow>
+                <TableHead>DATE</TableHead>
+                <TableHead>MERCHANT &amp; GROUP</TableHead>
+                <TableHead>CATEGORY</TableHead>
+                <TableHead>PAID BY</TableHead>
+                <TableHead>SPLIT</TableHead>
+                <TableHead className="text-right">YOUR SHARE</TableHead>
+                <TableHead className="text-center">STATUS</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recentExpenses.length === 0 ? (
+                <TableEmpty
+                  colSpan={7}
+                  title="No shared transactions in this period"
+                  description={
+                    effectiveGroups.length === 0
+                      ? "Create a split group first, then use + Add Expense to log shared bills."
+                      : `No expenses logged for ${cycleLabel}. Use + Add Expense to record your first split.`
+                  }
+                />
+              ) : (
+                recentExpenses.map((exp) => {
+                  const dateParts = formatDateParts(exp.expenseDate);
+                  const myShareCents = getUserShareCents(exp, currentUserId);
+                  const isUserPayer = exp.paidBy === currentUserId;
+                  const netDeltaCents = isUserPayer
+                    ? exp.amountCents - myShareCents
+                    : -myShareCents;
+                  const isSettled = exp.isSettledForUser || exp.isLocked;
+
+                  return (
+                    <TableRow
+                      key={exp.id}
+                      data-testid={`dashboard-tx-row-${exp.id}`}
+                      onClick={() => setInspectExpense(exp)}
+                    >
+                      <TableCell className="whitespace-nowrap text-xs text-ink-muted-48 tabular-nums">
+                        <span>{dateParts.date}</span>
+                        {dateParts.time && (
+                          <span className="ml-1.5 text-ink-muted-48">
+                            {dateParts.time}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="min-w-40 max-w-60">
+                        <div className="flex min-w-0 flex-col">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-body-sm font-semibold text-ink">
+                              {exp.description}
+                            </span>
+                            {exp.adjustmentForExpenseId && (
+                              <Badge tone="warning" size="sm">
+                                Adjustment
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="truncate text-label-sm font-medium text-ink-muted-48">
+                            {exp.groupName}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {(() => {
+                          const lower = exp.category.trim().toLowerCase();
+                          const { Icon, iconColor } = lower.includes("grocer") || lower.includes("food")
+                            ? { Icon: ShoppingBag, iconColor: "text-emerald-600" }
+                            : lower.includes("rent")
+                              ? { Icon: Home, iconColor: "text-teal-600" }
+                              : lower.includes("utilit") || lower.includes("hous")
+                                ? { Icon: Zap, iconColor: "text-primary" }
+                                : lower.includes("dining") || lower.includes("restaurant") || lower.includes("coffee")
+                                  ? { Icon: Utensils, iconColor: "text-amber-600" }
+                                  : lower.includes("travel") || lower.includes("fuel") || lower.includes("trip")
+                                    ? { Icon: Plane, iconColor: "text-violet-600" }
+                                    : { Icon: Tag, iconColor: "text-outline" };
+                          return (
+                            <Badge
+                              tone="neutral"
+                              size="sm"
+                              className="bg-surface-pearl text-on-surface-variant"
+                            >
+                              <Icon className={`h-3 w-3 shrink-0 ${iconColor}`} aria-hidden={true} />
+                              <span>{exp.category}</span>
+                            </Badge>
+                          );
+                        })()}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <Avatar name={exp.payerName} size="sm" />
+                          <span
+                            title={isUserPayer ? "You" : exp.payerName}
+                            className="max-w-[160px] truncate text-xs font-medium text-ink-muted-80"
+                          >
+                            {isUserPayer ? "You" : exp.payerName}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs text-ink-muted-80 tabular-nums">
+                        {formatSplitLabel(
+                          exp.splitMethod,
+                          exp.splitBreakdown,
+                          currentUserId,
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right">
+                        <span
+                          className={cn(
+                            "text-body-sm font-semibold tabular-nums",
+                            netDeltaCents > 0
+                              ? "text-emerald-800"
+                              : netDeltaCents < 0
+                                ? "text-danger"
+                                : "text-ink-muted-48",
+                          )}
+                        >
+                          {formatMinorUnits(netDeltaCents, exp.currency, {
+                            showPlus: true,
+                          })}
+                        </span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-center">
+                        <Badge
+                          tone={isSettled ? "success" : "warning"}
+                          size="sm"
+                        >
+                          {isSettled ? "Settled" : "Pending"}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </Card>
 
       <RecordSettlementModal

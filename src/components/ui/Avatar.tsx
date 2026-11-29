@@ -75,11 +75,23 @@ const TONE_PALETTE = [
   "bg-rose-600 text-white",
 ];
 
+function splitGraphemes(str: string): string[] {
+  if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    return Array.from(segmenter.segment(str), (s) => s.segment);
+  }
+  return Array.from(str);
+}
+
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  if (parts.length === 1) {
+    return splitGraphemes(parts[0]).slice(0, 2).join("").toUpperCase();
+  }
+  const first = splitGraphemes(parts[0])[0] ?? "";
+  const last = splitGraphemes(parts[parts.length - 1])[0] ?? "";
+  return `${first}${last}`.toUpperCase();
 }
 
 function getToneFromName(name: string): string {

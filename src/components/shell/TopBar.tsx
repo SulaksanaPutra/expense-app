@@ -1,19 +1,21 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   Calendar,
   ChevronLeft,
   ChevronRight,
   Download,
+  HelpCircle,
   Keyboard,
   LogOut,
   Menu,
   Plus,
   Search,
   Settings,
+  Sparkles,
   User,
 } from "lucide-react";
 import {
@@ -29,6 +31,7 @@ import {
 } from "@/components/ui";
 import type { SegmentedOption, ToastItem } from "@/components/ui";
 import { AddEditExpenseModal } from "@/components/expenses";
+import { getRouteTourScope, useOnboarding } from "@/components/onboarding";
 import { cn } from "@/lib/cn";
 import { formatMinorUnits } from "@/lib/money";
 import { useActiveGroup } from "./ActiveGroupContext";
@@ -106,6 +109,7 @@ export interface TopBarProps {
 export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
   const router = useRouter();
   const {
+    pathname,
     groups,
     activeGroupId,
     cycle,
@@ -126,6 +130,9 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
     openAddExpense,
     closeAddExpense,
   } = useActiveGroup();
+  const routePathname = usePathname();
+  const { startTour } = useOnboarding();
+  const routeTourScope = getRouteTourScope(routePathname ?? pathname ?? "");
 
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [notifFilter, setNotifFilter] = React.useState<NotificationFilter>("all");
@@ -377,7 +384,12 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             <div
               role="group"
               aria-label="Billing cycle picker"
-              className="flex h-9 min-w-0 flex-1 items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-lowest px-1 shadow-2xs sm:flex-none"
+              data-tour="billing-cycle-picker"
+              className={cn(
+                "flex h-9 min-w-0 flex-1 items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-lowest px-1 shadow-2xs sm:flex-none",
+                (pathname === "/settings" || pathname.startsWith("/settings/")) &&
+                  "opacity-45 transition-opacity hover:opacity-100 focus-within:opacity-100",
+              )}
             >
               <Button
                 id="topbar-prev-cycle-button"
@@ -428,6 +440,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             <Button
               id="topbar-search-trigger-button"
               type="button"
+              data-tour="quick-search"
               variant="secondary"
               size="sm"
               aria-label="Search expenses and groups"
@@ -437,7 +450,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Search className="h-4 w-4 shrink-0 text-outline" aria-hidden="true" />
-                <span className="truncate">Search transactions...</span>
+                <span className="truncate">Search expenses &amp; groups...</span>
               </span>
               <kbd className="rounded border border-outline-variant/60 bg-surface-container-lowest px-1.5 py-0.5 font-sans text-label-sm font-medium text-outline">
                 ⌘K
@@ -456,6 +469,19 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             >
               <Search className="h-4 w-4" aria-hidden="true" />
             </Button>
+
+            {routeTourScope && (
+              <button
+                type="button"
+                aria-label="Replay page guide"
+                title="Page guide"
+                data-testid="topbar-guide-replay"
+                onClick={() => startTour(routeTourScope)}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:border-primary/40 hover:bg-[#f0f7ff] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-focus/40"
+              >
+                <HelpCircle className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            )}
 
             <div ref={notifContainerRef} className="relative">
               <Button
@@ -617,6 +643,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             <Button
               id="topbar-add-expense-button"
               type="button"
+              data-tour="add-expense-btn"
               variant="primary"
               size="sm"
               aria-label="Add Expense"
@@ -685,7 +712,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                     className="mx-3 mt-3 flex items-center justify-between rounded-panel border-hairline bg-surface px-3 py-2.5 text-xs"
                   >
                     <span className="font-medium text-outline">
-                      Default Currency
+                      Display Currency
                     </span>
                     <span className="font-semibold text-on-surface tabular-nums">
                       {defaultCurrencyLabel}
@@ -739,15 +766,19 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                         setAccountMenuOpen(false);
                         setSearchOpen(true);
                       }}
-                      className="h-8 w-full justify-between rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
+                      leftIcon={
                         <Keyboard className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
-                        <span className="truncate">Keyboard Shortcuts</span>
+                      }
+                      rightIcon={
+                        <kbd className="rounded-xs border border-hairline bg-surface-container-lowest px-1.5 py-0.5 font-mono text-label-sm font-medium text-outline">
+                          ⌘K
+                        </kbd>
+                      }
+                      className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-left">
+                        Keyboard Shortcuts
                       </span>
-                      <kbd className="rounded-xs border border-hairline bg-surface-container-lowest px-1.5 py-0.5 font-mono text-label-sm font-medium text-outline">
-                        ⌘K
-                      </kbd>
                     </Button>
 
                     <Button
@@ -763,6 +794,24 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
                       Export Monthly Ledger
+                    </Button>
+
+                    <Button
+                      id="topbar-account-tour-menuitem"
+                      type="button"
+                      role="menuitem"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        startTour(routeTourScope ?? "dashboard");
+                      }}
+                      leftIcon={
+                        <Sparkles className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
+                      }
+                      className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+                    >
+                      Page Guide
                     </Button>
                   </div>
 
@@ -809,7 +858,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
         description="Jump to expenses or switch into an active split group."
         size="md"
       >
-        <form onSubmit={handleSearchSubmit} className="flex flex-col gap-4">
+        <form onSubmit={handleSearchSubmit} className="flex min-w-0 flex-col gap-4">
           <SearchInput
             id="topbar-quick-search-input"
             aria-label="Search expenses, merchants, or split groups"
@@ -827,12 +876,12 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               type="submit"
               variant="secondary"
               size="sm"
-              className="justify-between"
+              className="w-full min-w-0 justify-between gap-2 text-left"
             >
-              <span>
+              <span className="min-w-0 flex-1 truncate">
                 Search expenses for &ldquo;{searchQuery.trim()}&rdquo;
               </span>
-              <Badge tone="info" size="sm">
+              <Badge tone="info" size="sm" className="shrink-0">
                 Expenses
               </Badge>
             </Button>
@@ -855,9 +904,9 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   </p>
                 )
               ) : (
-                <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+                <ul className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto">
                   {visibleSearchExpenses.map((exp) => (
-                    <li key={exp.id}>
+                    <li key={exp.id} className="min-w-0">
                       <Button
                         id={`topbar-search-expense-${exp.id}`}
                         type="button"
@@ -874,9 +923,9 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                             ),
                           );
                         }}
-                        className="h-auto w-full items-center justify-between gap-3 rounded-sm px-3 py-2 text-left text-body-sm font-normal text-on-surface hover:bg-surface-container-low active:scale-100"
+                        className="h-auto w-full min-w-0 items-center justify-between gap-3 rounded-sm px-3 py-2 text-left text-body-sm font-normal text-on-surface hover:bg-surface-container-low active:scale-100"
                       >
-                        <span className="min-w-0 flex-1">
+                        <span className="min-w-0 flex-1 text-left">
                           <span className="block truncate font-medium">
                             {exp.description}
                           </span>
@@ -905,9 +954,9 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 No matching groups found.
               </p>
             ) : (
-              <ul className="flex flex-col gap-1">
+              <ul className="flex min-w-0 flex-col gap-1">
                 {filteredGroups.map((group) => (
-                  <li key={group.id}>
+                  <li key={group.id} className="min-w-0">
                     <Button
                       id={`topbar-search-group-${group.id}`}
                       type="button"
@@ -919,10 +968,12 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                           buildNavHref("/split-groups", { group: group.id }),
                         );
                       }}
-                      className="h-auto w-full items-center justify-between rounded-sm px-3 py-2 text-left text-body-sm font-normal text-on-surface hover:bg-surface-container-low active:scale-100"
+                      className="h-auto w-full min-w-0 items-center justify-between gap-3 rounded-sm px-3 py-2 text-left text-body-sm font-normal text-on-surface hover:bg-surface-container-low active:scale-100"
                     >
-                      <span className="font-medium">{group.name}</span>
-                      <span className="text-xs text-outline tabular-nums">
+                      <span className="min-w-0 flex-1 truncate text-left font-medium">
+                        {group.name}
+                      </span>
+                      <span className="shrink-0 text-xs text-outline tabular-nums">
                         {group.activeSplitCount} splits · {group.baseCurrency}
                       </span>
                     </Button>

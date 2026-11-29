@@ -213,6 +213,75 @@ export function formatMinorUnits(
   return formatted;
 }
 
+const COMPACT_MAJOR_THRESHOLD = BigInt(1_000_000);
+
+/**
+ * Formats integer minor units using `formatMinorUnits` for normal amounts
+ * (< 1,000,000 major units) and compact currency notation (e.g. "$112.4M",
+ * "¥1.0B") for huge amounts (>= 1,000,000 major units) so UI cards never
+ * truncate dollar figures.
+ */
+export function formatCompactMinorUnits(
+  minorUnits: number | bigint,
+  currency = "USD",
+  options: FormatMinorUnitsOptions = {},
+): string {
+  const zero = BigInt(0);
+  const safeUnits = toSafeBigIntMinorUnits(minorUnits);
+  const normalizedCurrency = isValidCurrencyCode(currency.toUpperCase())
+    ? currency.toUpperCase()
+    : "USD";
+  const digits = getCurrencyMinorDigits(normalizedCurrency);
+  const scale = BigInt(10) ** BigInt(digits);
+  const absUnits = safeUnits < zero ? -safeUnits : safeUnits;
+
+  if (absUnits < COMPACT_MAJOR_THRESHOLD * scale) {
+    return formatMinorUnits(minorUnits, currency, options);
+  }
+
+  const isNegative = safeUnits < zero && !options.absolute;
+  const unsignedDecimal = formatMinorUnitsDecimal(safeUnits, normalizedCurrency, {
+    absolute: true,
+  });
+
+  const absMajor = Number(unsignedDecimal);
+  const symbol = getCurrencySymbol(normalizedCurrency);
+  let formatted: string;
+  if (Number.isFinite(absMajor)) {
+    const tiers: Array<[number, string]> = [
+      [1e12, "T"],
+      [1e9, "B"],
+      [1e6, "M"],
+    ];
+    let compactNum = `${absMajor.toFixed(1)}`;
+    for (const [divisor, suffix] of tiers) {
+      if (absMajor >= divisor) {
+        const scaled = absMajor / divisor;
+        // Handle rounding up to the next tier (e.g., 999.99M -> 1.0B)
+        if (scaled >= 999.95 && suffix === "M") {
+          compactNum = `${(absMajor / 1e9).toFixed(1)}B`;
+        } else if (scaled >= 999.95 && suffix === "B") {
+          compactNum = `${(absMajor / 1e12).toFixed(1)}T`;
+        } else {
+          compactNum = `${scaled.toFixed(1)}${suffix}`;
+        }
+        break;
+      }
+    }
+    formatted = `${symbol}${compactNum}`;
+  } else {
+    formatted = `${symbol}${unsignedDecimal}`;
+  }
+
+  if (isNegative) {
+    return `-${formatted}`;
+  }
+  if (options.showPlus && safeUnits > zero) {
+    return `+${formatted}`;
+  }
+  return formatted;
+}
+
 /**
  * Parses a decimal currency string (e.g. "4500.50") into integer minor units
  * using string arithmetic only (no IEEE 754 floating-point drift).

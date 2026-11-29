@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { KeyRound, Monitor, Plus, Smartphone, Trash2 } from "lucide-react";
+import { KeyRound, Mail, Monitor, Plus, Smartphone, Trash2 } from "lucide-react";
 import {
   AlertBanner,
   Badge,
@@ -137,6 +137,14 @@ export function SecuritySessionsCard({
     React.useState<ActiveDeviceSession | null>(null);
   const [revokingSession, setRevokingSession] = React.useState(false);
   const [securityError, setSecurityError] = React.useState<string | null>(null);
+
+  const isGoogleConnected = initialData.sso.googleConnected;
+  const authProviderLabel = isGoogleConnected
+    ? initialData.sso.providerLabel || "Google Workspace SSO"
+    : "Email & Magic Link";
+  const authStatusLabel = isGoogleConnected
+    ? initialData.sso.statusLabel
+    : "Active";
 
   const handleAddPasskey = async () => {
     setSecurityError(null);
@@ -447,7 +455,7 @@ export function SecuritySessionsCard({
         />
       )}
 
-      {/* Google Workspace SSO Status */}
+      {/* Auth Provider Status */}
       <Card
         variant="sub-card"
         padding="sm"
@@ -455,25 +463,25 @@ export function SecuritySessionsCard({
       >
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-canvas">
-            <GoogleMark />
+            {isGoogleConnected ? (
+              <GoogleMark />
+            ) : (
+              <Mail className="h-4 w-4 text-primary" aria-hidden="true" />
+            )}
           </div>
           <div className="min-w-0">
             <div className="truncate text-body-sm font-semibold text-ink">
-              {initialData.sso.providerLabel}
+              {authProviderLabel}
             </div>
             <div className="truncate text-label-sm text-ink-muted-48">
-              {initialData.sso.googleConnected
+              {isGoogleConnected
                 ? `Connected as ${initialData.sso.email} · 2FA Enforced`
                 : `Signed in as ${initialData.sso.email} · Email & Passkey Auth`}
             </div>
           </div>
         </div>
-        <Badge
-          tone={initialData.sso.googleConnected ? "success" : "neutral"}
-          size="sm"
-          className="shrink-0"
-        >
-          {initialData.sso.statusLabel}
+        <Badge tone="success" size="sm" className="shrink-0">
+          {authStatusLabel}
         </Badge>
       </Card>
 

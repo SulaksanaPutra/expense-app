@@ -61,7 +61,7 @@ export function ArchivedGroupCard({
     const items: DropdownItem[] = [
       {
         id: "view-final-ledger",
-        label: "View Final Ledger",
+        label: "View Ledger",
         icon: <Eye className="h-3.5 w-3.5" aria-hidden="true" />,
         onSelect: () => onViewFinalLedger(group),
       },
@@ -77,7 +77,7 @@ export function ArchivedGroupCard({
         { id: "divider", separator: true },
         {
           id: "restore-group",
-          label: "Restore Group",
+          label: "Restore",
           icon: <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />,
           onSelect: () => onRestoreGroup(group),
         },
@@ -196,7 +196,7 @@ export function ArchivedGroupCard({
             onClick={() => onRestoreGroup(group)}
           >
             <RotateCcw className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
-            Restore Group
+            Restore
           </Button>
         )}
         <Button
@@ -207,7 +207,7 @@ export function ArchivedGroupCard({
           className="bg-surface-pearl border-hairline hover:bg-surface-canvas"
           onClick={() => onViewFinalLedger(group)}
         >
-          View Final Ledger
+          View Ledger
         </Button>
         {isAdmin && (
           <Button

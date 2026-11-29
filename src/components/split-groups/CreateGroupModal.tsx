@@ -21,6 +21,11 @@ import {
   useModalInstanceKey,
 } from "@/components/ui";
 import type { SegmentedOption, SelectOption } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import {
+  ModalGuideReplayButton,
+  ModalSpotlightOverlay,
+} from "@/components/onboarding";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import { cn } from "@/lib/cn";
 import { resolveGroupCategory } from "@/lib/groups/service";
@@ -40,24 +45,26 @@ const CATEGORY_OPTIONS: Array<{
   { value: "OTHER", label: "Other", icon: MoreHorizontal },
 ];
 
-type ModalSplitMethod = "EQUAL" | "PERCENTAGE" | "CUSTOM";
+type ModalSplitMethod = "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM";
 
 const SPLIT_METHOD_OPTIONS: Array<SegmentedOption<ModalSplitMethod>> = [
   { value: "EQUAL", label: "Equal" },
   { value: "PERCENTAGE", label: "Percentage" },
+  { value: "SHARES", label: "Shares" },
   { value: "CUSTOM", label: "Custom" },
 ];
 
 const CURRENCY_OPTIONS: SelectOption[] = SUPPORTED_CURRENCIES.map((c) => ({
   value: c.code,
-  label: `${c.code} (${c.symbol}) — ${c.label.replace(/^[^—]+—\s*/, "").replace(/\s*\([^)]+\)$/, "")}`,
+  label: c.label,
 }));
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function normalizeSplitMethod(mode?: SplitMode): ModalSplitMethod {
   if (mode === "PERCENTAGE") return "PERCENTAGE";
-  if (mode === "CUSTOM" || mode === "CUSTOM_RATIOS" || mode === "SHARES") {
+  if (mode === "SHARES") return "SHARES";
+  if (mode === "CUSTOM" || mode === "CUSTOM_RATIOS") {
     return "CUSTOM";
   }
   return "EQUAL";
@@ -107,6 +114,7 @@ function CreateGroupModalInner({
   onUpdated,
 }: CreateGroupModalProps) {
   const formId = React.useId();
+  const [guideReplayEpoch, setGuideReplayEpoch] = React.useState(0);
   const isEdit = mode === "edit" && Boolean(group);
 
   const [name, setName] = React.useState(() =>
@@ -321,6 +329,16 @@ function CreateGroupModalInner({
       size="md"
       closeOnBackdropClick={!isSubmitting}
       closeOnEscape={!isSubmitting}
+      headerActions={
+        <ModalGuideReplayButton onClick={() => setGuideReplayEpoch((n) => n + 1)} />
+      }
+      overlay={
+        <ModalSpotlightOverlay
+          scope="create-group"
+          open={open}
+          replayEpoch={guideReplayEpoch}
+        />
+      }
       footer={
         <>
           <Button
@@ -358,6 +376,7 @@ function CreateGroupModalInner({
           />
         )}
 
+        <div data-modal-tour="basics" className="flex flex-col gap-5">
         <Input
           id="create-group-name-input"
           ref={nameInputRef}
@@ -415,11 +434,18 @@ function CreateGroupModalInner({
             })}
           </div>
         </div>
+        </div>
 
-        <div className="flex flex-col gap-4">
+        <div data-modal-tour="rules" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <span className="text-body-sm font-medium text-on-surface">
-              Default Split Method
+            <span className="inline-flex items-center gap-1.5">
+              <span className="text-body-sm font-medium text-on-surface">
+                Default Split Method
+              </span>
+              <InfoTooltip
+                label="About Default Split Rule"
+                content="Pre-selects the split method for new expenses in this group. You can still override it on any individual expense."
+              />
             </span>
             <SegmentedControl
               id="create-group-split-method"
@@ -443,7 +469,7 @@ function CreateGroupModalInner({
           />
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div data-modal-tour="members" className="flex flex-col gap-2">
           <span className="text-body-sm font-medium text-on-surface tabular-nums">
             Members ({visibleMemberCount})
           </span>

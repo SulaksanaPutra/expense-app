@@ -437,9 +437,20 @@ function RecordSettlementModalInner({
 
             {selectedDebt && (
               <Card variant="sub-card" padding="sm" className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2 text-body-sm">
-                  <div className="flex min-w-0 items-center gap-1.5 font-semibold text-ink">
-                    <span className="truncate">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-ink">
+                    <span
+                      className={
+                        selectedDebt.payerId === currentUserId
+                          ? "shrink-0 whitespace-nowrap"
+                          : "min-w-0 max-w-[45%] truncate"
+                      }
+                      title={
+                        selectedDebt.payerId === currentUserId
+                          ? "You"
+                          : selectedDebt.payerName
+                      }
+                    >
                       {selectedDebt.payerId === currentUserId
                         ? "You"
                         : selectedDebt.payerName}
@@ -448,13 +459,25 @@ function RecordSettlementModalInner({
                       className="h-3.5 w-3.5 shrink-0 text-ink-muted-48"
                       aria-hidden="true"
                     />
-                    <span className="truncate">
+                    <span
+                      className="min-w-0 truncate"
+                      title={
+                        selectedDebt.recipientId === currentUserId
+                          ? "You"
+                          : selectedDebt.recipientName
+                      }
+                    >
                       {selectedDebt.recipientId === currentUserId
                         ? "You"
                         : selectedDebt.recipientName}
                     </span>
                   </div>
-                  <Badge tone="neutral" size="sm" className="shrink-0">
+                  <Badge
+                    tone="neutral"
+                    size="sm"
+                    title={selectedDebt.groupName}
+                    className="max-w-[200px] truncate shrink-0"
+                  >
                     {selectedDebt.groupName}
                   </Badge>
                 </div>

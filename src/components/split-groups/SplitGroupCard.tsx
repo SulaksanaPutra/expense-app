@@ -22,7 +22,7 @@ import type { DropdownItem } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { resolveGroupCategory } from "@/lib/groups/service";
 import type { SplitGroupDetail } from "@/lib/groups/types";
-import { formatMinorUnits } from "@/lib/money";
+import { formatCompactMinorUnits, formatMinorUnits, getCurrencyMinorDigits } from "@/lib/money";
 import type { GroupCategory } from "@/types/database";
 
 export const GROUP_CATEGORY_LABELS: Record<GroupCategory, string> = {
@@ -104,14 +104,26 @@ export function SplitGroupCard({
     [group],
   );
 
-  const netLedger = group.userNetLedgerCents;
-  const formattedTurnover = formatMinorUnits(
-    group.cycleTurnoverCents,
-    group.baseCurrency,
+  const formatCardAmount = React.useCallback(
+    (minorUnits: number, options?: { showPlus?: boolean }) => {
+      const full = formatMinorUnits(minorUnits, group.baseCurrency, options);
+      const digits = getCurrencyMinorDigits(group.baseCurrency);
+      const majorAbs = Math.abs(minorUnits) / 10 ** digits;
+      if (majorAbs < 1_000_000) {
+        return { display: full, full, isCompact: false };
+      }
+      return {
+        display: formatCompactMinorUnits(minorUnits, group.baseCurrency, options),
+        full,
+        isCompact: true,
+      };
+    },
+    [group.baseCurrency],
   );
-  const formattedNetLedger = formatMinorUnits(netLedger, group.baseCurrency, {
-    showPlus: true,
-  });
+
+  const netLedger = group.userNetLedgerCents;
+  const turnoverAmount = formatCardAmount(group.cycleTurnoverCents);
+  const netLedgerAmount = formatCardAmount(netLedger, { showPlus: true });
 
   const menuItems = React.useMemo<DropdownItem[]>(() => {
     const items: DropdownItem[] = [
@@ -235,14 +247,17 @@ export function SplitGroupCard({
         </div>
       </div>
 
-      <div className="flex items-end justify-between gap-2 border-t border-outline-variant/40 pt-3 tabular-nums">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1.5 border-t border-outline-variant/40 pt-3 tabular-nums">
+        <div>
           <span className="block text-label-sm text-outline">Cycle Spend</span>
-          <span className="mt-0.5 block truncate text-sm font-semibold text-on-surface">
-            {formattedTurnover}
+          <span
+            title={turnoverAmount.isCompact ? turnoverAmount.full : undefined}
+            className="mt-0.5 block whitespace-nowrap text-sm font-semibold text-on-surface"
+          >
+            {turnoverAmount.display}
           </span>
         </div>
-        <div className="shrink-0 text-right">
+        <div className="text-right">
           <span className="block text-label-sm text-outline">Your Net</span>
           {netLedger === 0 ? (
             <Badge
@@ -254,12 +269,13 @@ export function SplitGroupCard({
             </Badge>
           ) : (
             <span
+              title={netLedgerAmount.isCompact ? netLedgerAmount.full : undefined}
               className={cn(
-                "mt-0.5 block text-sm font-semibold",
+                "mt-0.5 block whitespace-nowrap text-sm font-semibold",
                 netLedger > 0 ? "text-emerald-700" : "text-red-600",
               )}
             >
-              {formattedNetLedger}
+              {netLedgerAmount.display}
             </span>
           )}
         </div>

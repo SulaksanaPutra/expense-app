@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, Dropdown } from "@/components/ui";
 import type { DropdownItem } from "@/components/ui";
+import { InfoNote } from "@/components/ui/InfoNote";
 import { cn } from "@/lib/cn";
 import {
   PROVIDER_LABELS,
@@ -84,6 +85,10 @@ export function SettlementHandlesCard({
         Shown to peers on Settle Up links. LedgerSplit never stores card numbers
         or processes payouts.
       </p>
+
+      <InfoNote tone="info" className="mb-3">
+        Your payment handles are visible only to members of your shared groups so they can settle up faster.
+      </InfoNote>
 
       {handles.length === 0 ? (
         <Card

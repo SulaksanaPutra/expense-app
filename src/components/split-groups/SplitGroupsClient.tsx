@@ -1391,6 +1391,7 @@ export function SplitGroupsClient({
           {activeGroups.length > 0 && (
             <section
               aria-label="Active split groups"
+              data-tour="split-groups-grid"
               className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4"
             >
               {activeGroups.map((group) => (
@@ -1503,16 +1504,19 @@ export function SplitGroupsClient({
 
                       return (
                         <TableRow key={archived.id}>
-                          <TableCell>
-                            <div className="flex items-center gap-2.5">
+                          <TableCell className="max-w-[260px]">
+                            <div className="flex min-w-0 max-w-[260px] items-center gap-2.5">
                               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border border-hairline bg-surface-container-low text-outline">
                                 <Archive
                                   className="h-3.5 w-3.5"
                                   aria-hidden="true"
                                 />
                               </div>
-                              <div className="min-w-0">
-                                <div className="truncate font-semibold text-on-surface">
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  title={archived.name}
+                                  className="truncate font-semibold text-on-surface"
+                                >
                                   {archived.name}
                                 </div>
                                 <div className="truncate text-label-sm text-outline">
@@ -1546,7 +1550,7 @@ export function SplitGroupsClient({
                               tone={isSettled ? "success" : "warning"}
                               size="sm"
                             >
-                              {isSettled ? "Reconciled" : "Unsettled"}
+                              {isSettled ? "Settled" : "Unsettled"}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">
@@ -1560,7 +1564,7 @@ export function SplitGroupsClient({
                                   setInspectedArchivedId(archived.id)
                                 }
                               >
-                                Ledger
+                                View Ledger
                               </Button>
                               {isArchivedAdmin && (
                                 <Button
@@ -1599,6 +1603,7 @@ export function SplitGroupsClient({
           variant="spotlight"
           padding="lg"
           data-testid="spotlight-partition"
+          data-tour="split-groups-spotlight"
           className="flex flex-col gap-6"
         >
           {selectedGroup.status === "ARCHIVED" && (
@@ -1662,15 +1667,17 @@ export function SplitGroupsClient({
             </div>
 
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-              <SegmentedControl
-                id="spotlight-detail-tabs"
-                variant="pill-tabs"
-                ariaLabel="Group detail tabs"
-                options={spotlightTabOptions}
-                value={spotlightTab}
-                onChange={setSpotlightTab}
-                className="w-full sm:w-auto [&>button]:flex-1 [&>button]:px-2.5 [&>button]:text-xs sm:[&>button]:flex-initial sm:[&>button]:px-4 sm:[&>button]:text-body-sm"
-              />
+              <div data-tour="split-groups-rules-tab" className="w-full sm:w-auto">
+                <SegmentedControl
+                  id="spotlight-detail-tabs"
+                  variant="pill-tabs"
+                  ariaLabel="Group detail tabs"
+                  options={spotlightTabOptions}
+                  value={spotlightTab}
+                  onChange={setSpotlightTab}
+                  className="w-full sm:w-auto [&>button]:flex-1 [&>button]:px-2.5 [&>button]:text-xs sm:[&>button]:flex-initial sm:[&>button]:px-4 sm:[&>button]:text-body-sm"
+                />
+              </div>
               <Button
                 id="spotlight-audit-log-btn"
                 type="button"
@@ -1780,7 +1787,10 @@ export function SplitGroupsClient({
                               </Badge>
                             ) : member.netBalanceCents > 0 ? (
                               <Badge tone="success" size="sm">
-                                Owed to you
+                                {member.userId === currentUser?.id ||
+                                member.isCurrentUser
+                                  ? "Owed to you"
+                                  : "Owed by group"}
                               </Badge>
                             ) : member.netBalanceCents < 0 ? (
                               <Badge tone="danger" size="sm">

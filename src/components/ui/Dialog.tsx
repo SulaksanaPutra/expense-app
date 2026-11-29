@@ -13,6 +13,8 @@ export interface DialogProps {
   description?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  headerActions?: React.ReactNode;
+  overlay?: React.ReactNode;
   size?: DialogSize;
   closeOnBackdropClick?: boolean;
   closeOnEscape?: boolean;
@@ -21,13 +23,13 @@ export interface DialogProps {
 }
 
 let openDialogCount = 0;
-let previousBodyOverflow: string | null = null;
+let previousHtmlOverflow: string | null = null;
 
 function lockBackgroundScroll() {
   if (typeof document === "undefined") return;
   if (openDialogCount === 0) {
-    previousBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    previousHtmlOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
   }
   openDialogCount += 1;
 }
@@ -36,8 +38,8 @@ function unlockBackgroundScroll() {
   if (typeof document === "undefined") return;
   openDialogCount = Math.max(0, openDialogCount - 1);
   if (openDialogCount === 0) {
-    document.body.style.overflow = previousBodyOverflow ?? "";
-    previousBodyOverflow = null;
+    document.documentElement.style.overflow = previousHtmlOverflow ?? "";
+    previousHtmlOverflow = null;
   }
 }
 
@@ -69,6 +71,8 @@ export function Dialog({
   description,
   children,
   footer,
+  headerActions,
+  overlay,
   size = "md",
   closeOnBackdropClick = true,
   closeOnEscape = true,
@@ -249,14 +253,14 @@ export function Dialog({
       onClick={handleBackdropClick}
       {...({ closedby: closedByValue } as Record<string, string>)}
       className={cn(
-        "fixed inset-0 m-auto w-[calc(100%-2rem)] bg-transparent p-0 text-on-surface",
+        "fixed inset-0 m-auto max-h-none w-[calc(100%-2rem)] overflow-visible bg-transparent p-0 text-on-surface",
         SIZE_CLASSES[size],
       )}
     >
       {rendered && (
         <div
           className={cn(
-            "flex max-h-[90vh] w-full flex-col overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-xl",
+            "flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-xl",
             className,
           )}
         >
@@ -277,15 +281,20 @@ export function Dialog({
                 </p>
               )}
             </div>
-            {showCloseButton && (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close dialog"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+            {(headerActions || showCloseButton) && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {headerActions}
+                {showCloseButton && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close dialog"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
@@ -305,6 +314,7 @@ export function Dialog({
           )}
         </div>
       )}
+      {rendered && overlay}
     </dialog>
   );
 }

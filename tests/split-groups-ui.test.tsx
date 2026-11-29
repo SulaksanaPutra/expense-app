@@ -264,6 +264,57 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     expect(within(lunchCard).getByText("Dining")).toBeInTheDocument();
     expect(within(lunchCard).getByText("2-Way (50/50)")).toBeInTheDocument();
     expect(within(lunchCard).getByText("Settled")).toBeInTheDocument();
+
+    const spotlight = screen.getByTestId("spotlight-partition");
+    expect(within(spotlight).getByText("Owed to you")).toBeInTheDocument();
+    expect(within(spotlight).queryByText("Owed by group")).not.toBeInTheDocument();
+  });
+
+  it("formats huge >= $1M Cycle Spend and Your Net in compact notation with full title and shows Owed by group for other positive members", async () => {
+    const user = userEvent.setup({ delay: null });
+    const hugeGroup: SplitGroupDetail = {
+      ...INITIAL_ACTIVE_GROUPS[0],
+      id: "grp-huge",
+      name: "Mega Venture",
+      cycleTurnoverCents: 11_239_000_000,
+      userNetLedgerCents: -4_560_000_000,
+      members: [
+        {
+          ...INITIAL_ACTIVE_GROUPS[0].members[0],
+          netBalanceCents: -4_560_000_000,
+        },
+        {
+          ...INITIAL_ACTIVE_GROUPS[0].members[1],
+          name: "Maximilian",
+          netBalanceCents: 6_600_000_000,
+          isCurrentUser: false,
+        },
+      ],
+    };
+
+    renderSplitGroupsPage({ activeGroups: [hugeGroup] });
+
+    const hugeCard = screen.getByTestId("group-card-grp-huge");
+    const spendEl = within(hugeCard).getByText("$112.4M");
+    expect(spendEl).toHaveAttribute("title", "$112,390,000.00");
+    const netEl = within(hugeCard).getByText("-$45.6M");
+    expect(netEl).toHaveAttribute("title", "-$45,600,000.00");
+
+    const spotlight = screen.getByTestId("spotlight-partition");
+    expect(within(spotlight).getByText("Owed by group")).toBeInTheDocument();
+    expect(within(spotlight).queryByText("Owed to you")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Create Group" }));
+    const createDialog = screen.getByRole("dialog", { name: "Create Group" });
+    expect(
+      within(createDialog).getByRole("radio", { name: "Shares" }),
+    ).toBeInTheDocument();
+    await user.click(
+      within(createDialog).getByRole("button", { name: /Currency/i }),
+    );
+    expect(
+      within(createDialog).getByRole("option", { name: "USD — US Dollar ($)" }),
+    ).toBeInTheDocument();
   });
 
   it("selects a group into Spotlight and syncs Sidebar ACTIVE GROUP when clicking a group card", async () => {

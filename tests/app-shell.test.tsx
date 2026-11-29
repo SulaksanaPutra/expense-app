@@ -420,7 +420,7 @@ describe("AppShell v2", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens User Account menu with user info, Default Currency, navigation links, shortcuts, export, and Sign Out", async () => {
+  it("opens User Account menu with user info, Display Currency, navigation links, shortcuts, export, and Sign Out", async () => {
     const user = userEvent.setup();
     renderShell({
       user: {
@@ -453,7 +453,7 @@ describe("AppShell v2", () => {
     expect(
       within(menu).getByText("jordan.doe@ledgersplit.app"),
     ).toBeInTheDocument();
-    expect(within(menu).getByText("Default Currency")).toBeInTheDocument();
+    expect(within(menu).getByText("Display Currency")).toBeInTheDocument();
     expect(within(menu).getByText("EUR (€)")).toBeInTheDocument();
 
     // Account & Profile navigates to /settings

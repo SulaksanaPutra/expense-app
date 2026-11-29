@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { OnboardingProvider, TourSpotlightOverlay } from "@/components/onboarding";
 import { CurrentUserAvatarProvider } from "@/components/ui";
 import { ActiveGroupProvider } from "./ActiveGroupContext";
 import { MobileDrawer, Sidebar } from "./Sidebar";
@@ -53,6 +54,7 @@ export function AppShell({
             : null
         }
       >
+      <OnboardingProvider userId={user?.id}>
       <div className="flex min-h-screen w-full overflow-x-clip bg-surface text-on-surface">
         <Sidebar />
         <MobileDrawer returnFocusRef={mobileMenuButtonRef} />
@@ -66,6 +68,8 @@ export function AppShell({
           </main>
         </div>
       </div>
+      <TourSpotlightOverlay />
+      </OnboardingProvider>
       </CurrentUserAvatarProvider>
     </ActiveGroupProvider>
   );

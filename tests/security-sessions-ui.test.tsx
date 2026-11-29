@@ -318,4 +318,27 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
       expect(pushMock).toHaveBeenCalledWith("/split-groups?group=grp-pct");
     });
   });
+
+  it("renders Email & Magic Link instead of Google Workspace SSO when googleConnected is false", () => {
+    render(
+      <SecuritySessionsCard
+        initialData={{
+          ...SECURITY_FIXTURE,
+          sso: {
+            googleConnected: false,
+            email: "magic@example.com",
+            providerLabel: "Google Workspace SSO",
+            statusLabel: "Available",
+            twoFactorEnforced: false,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Email & Magic Link")).toBeInTheDocument();
+    expect(screen.queryByText("Google Workspace SSO")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Signed in as magic@example.com · Email & Passkey Auth/i),
+    ).toBeInTheDocument();
+  });
 });

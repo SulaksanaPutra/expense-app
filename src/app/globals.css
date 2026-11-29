@@ -211,8 +211,7 @@
     display: none;
   }
 
-  html:has(dialog[open]),
-  body:has(dialog[open]) {
+  html:has(dialog[open]) {
     overflow: hidden;
     overscroll-behavior: none;
   }
@@ -380,5 +379,28 @@
     font-weight: 600;
     line-height: 14px;
     letter-spacing: 0.04em;
+  }
+}
+
+/* Product Tour & Onboarding Animations */
+@keyframes tour-card-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tour-card-enter {
+  animation: tour-card-enter 160ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-card-enter {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
   }
 }

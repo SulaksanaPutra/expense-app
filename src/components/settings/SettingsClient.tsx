@@ -15,6 +15,7 @@ import {
   ToastContainer,
 } from "@/components/ui";
 import type { SelectOption, ToastItem } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { useActiveGroup } from "@/components/shell";
 import type { UserGroupBalanceSummary } from "@/lib/groups/departure";
 import {
@@ -198,8 +199,8 @@ export function SettingsClient({
         sso: {
           googleConnected: false,
           email: initialProfile.email,
-          providerLabel: "Google Workspace SSO",
-          statusLabel: "Available",
+          providerLabel: "Email & Magic Link",
+          statusLabel: "Active",
           twoFactorEnforced: false,
         },
         passkeys: [],
@@ -673,6 +674,7 @@ export function SettingsClient({
             type="submit"
             variant="primary"
             size="md"
+            disabled={!isDirty || isSaving}
             loading={isSaving}
           >
             Save Changes
@@ -770,7 +772,9 @@ export function SettingsClient({
                     Primary Email
                   </label>
                   <span className="text-label-sm text-outline">
-                    Managed via Google SSO
+                    {resolvedSecurity.sso.googleConnected
+                      ? "Managed via Google SSO"
+                      : "Verified account email"}
                   </span>
                 </div>
                 <Input
@@ -822,7 +826,12 @@ export function SettingsClient({
           </Card>
 
           {/* Card 2: Display Currency & Personal Budget */}
-          <Card variant="section" padding="md" className="space-y-6">
+          <Card
+            variant="section"
+            padding="md"
+            data-tour="settings-currency-cap"
+            className="space-y-6"
+          >
             <div>
               <h2 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
                 Display Currency &amp; Personal Budget
@@ -835,9 +844,21 @@ export function SettingsClient({
 
             <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
+                <div className="inline-flex items-center gap-1.5">
+                  <label
+                    htmlFor="settings-display-currency-select"
+                    className="text-xs font-semibold tracking-wide text-on-surface-variant"
+                  >
+                    Display Currency
+                  </label>
+                  <InfoTooltip
+                    label="About Display Currency"
+                    content="Converts dashboard totals into your preferred currency for display only. Original expense currencies remain unchanged."
+                  />
+                </div>
                 <Select
                   id="settings-display-currency-select"
-                  label="Display Currency"
+                  aria-label="Display Currency"
                   options={CURRENCY_OPTIONS}
                   value={displayCurrency}
                   onChange={setDisplayCurrency}
@@ -848,23 +869,37 @@ export function SettingsClient({
                 </p>
               </div>
 
-              <Input
-                id="settings-personal-share-cap-input"
-                label="Personal Monthly Share Cap"
-                shape="pill"
-                inputMode="decimal"
-                value={personalShareCapInput}
-                onChange={(e) => setPersonalShareCapInput(e.target.value)}
-                onBlur={() =>
-                  setTouched((prev) => ({ ...prev, personalCap: true }))
-                }
-                prefix={currencySymbol}
-                suffix="/ month"
-                error={capError}
-                placeholder="1600.00"
-                className="tabular-nums"
-                hint="Drives the Monthly Cap meter on Expenses Ledger"
-              />
+              <div className="flex flex-col gap-1.5">
+                <div className="inline-flex items-center gap-1.5">
+                  <label
+                    htmlFor="settings-personal-share-cap-input"
+                    className="text-xs font-semibold tracking-wide text-on-surface-variant"
+                  >
+                    Personal Monthly Share Cap
+                  </label>
+                  <InfoTooltip
+                    label="About Monthly Share Cap"
+                    content="Sets a personal alert threshold for your monthly share of expenses. It never blocks you or teammates from logging new expenses."
+                  />
+                </div>
+                <Input
+                  id="settings-personal-share-cap-input"
+                  aria-label="Personal Monthly Share Cap"
+                  shape="pill"
+                  inputMode="decimal"
+                  value={personalShareCapInput}
+                  onChange={(e) => setPersonalShareCapInput(e.target.value)}
+                  onBlur={() =>
+                    setTouched((prev) => ({ ...prev, personalCap: true }))
+                  }
+                  prefix={currencySymbol}
+                  suffix="/ month"
+                  error={capError}
+                  placeholder="1600.00"
+                  className="tabular-nums"
+                  hint="Drives the Monthly Cap meter on Expenses Ledger"
+                />
+              </div>
             </div>
 
             <Card
@@ -894,17 +929,24 @@ export function SettingsClient({
         {/* RIGHT COLUMN (5 cols) */}
         <div className="flex flex-col gap-6 lg:col-span-5">
           {/* Card 3: Settlement Handles */}
-          <SettlementHandlesCard
-            handles={settlementHandles}
-            busyHandleId={busyHandleId}
-            onAddHandle={handleOpenAddHandle}
-            onEditHandle={handleOpenEditHandle}
-            onSetDefault={handleSetDefaultHandle}
-            onDeleteHandle={handleDeleteHandleFromMenu}
-          />
+          <div data-tour="settings-handles">
+            <SettlementHandlesCard
+              handles={settlementHandles}
+              busyHandleId={busyHandleId}
+              onAddHandle={handleOpenAddHandle}
+              onEditHandle={handleOpenEditHandle}
+              onSetDefault={handleSetDefaultHandle}
+              onDeleteHandle={handleDeleteHandleFromMenu}
+            />
+          </div>
 
           {/* Card 4: Notifications */}
-          <Card variant="section" padding="md" className="space-y-4">
+          <Card
+            variant="section"
+            padding="md"
+            data-tour="settings-notifications"
+            className="space-y-4"
+          >
             <div>
               <h2 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
                 Notifications

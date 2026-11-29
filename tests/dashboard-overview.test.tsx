@@ -388,7 +388,8 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     expect(netCard).toHaveTextContent("All settlements verified across 2 groups");
 
     const oweCard = screen.getByTestId("kpi-you-owe");
-    expect(oweCard).toHaveTextContent("-$50.00");
+    expect(oweCard).toHaveTextContent("$50.00");
+    expect(oweCard).not.toHaveTextContent("-$50.00");
     expect(oweCard).toHaveTextContent("1 pending balance · 1 peer");
     expect(oweCard).toHaveTextContent("Next auto-reconciliation:");
 
@@ -408,10 +409,12 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
 
     // Recent Shared Transactions shows 2026-11 rows only
     const txCard = screen.getByTestId("recent-shared-transactions-card");
-    expect(within(txCard).getByText("November Trader Joe's")).toBeInTheDocument();
-    expect(within(txCard).getByText("November House Pizza")).toBeInTheDocument();
-    expect(within(txCard).getByText("November Gondola Tickets")).toBeInTheDocument();
-    expect(within(txCard).queryByText("October ConEd Power")).not.toBeInTheDocument();
+    const txTable = within(txCard).getByRole("table", { name: "Recent Shared Transactions" });
+    expect(within(txTable).getByText("November Trader Joe's")).toBeInTheDocument();
+    expect(within(txTable).getByText("November House Pizza")).toBeInTheDocument();
+    expect(within(txTable).getByText("November Gondola Tickets")).toBeInTheDocument();
+    expect(within(txTable).queryByText("October ConEd Power")).not.toBeInTheDocument();
+    expect(within(txCard).getByTestId("dashboard-tx-mobile-list")).toBeInTheDocument();
 
     // 2. Step back to closed historical cycle (2026-10) via TopBar cycle picker
     await user.click(screen.getByRole("button", { name: "Previous billing cycle" }));
@@ -437,13 +440,13 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     expect(catCard).not.toHaveTextContent("Groceries & Food");
 
     // Recent Shared Transactions updates to 2026-10 rows
-    expect(within(txCard).getByText("October ConEd Power")).toBeInTheDocument();
-    expect(within(txCard).getByText("October Rental Car")).toBeInTheDocument();
-    expect(within(txCard).queryByText("November Trader Joe's")).not.toBeInTheDocument();
+    expect(within(txTable).getByText("October ConEd Power")).toBeInTheDocument();
+    expect(within(txTable).getByText("October Rental Car")).toBeInTheDocument();
+    expect(within(txTable).queryByText("November Trader Joe's")).not.toBeInTheDocument();
 
     // Cumulative Peer Balances, Net Settlement Balance, You Owe, and Overall Net Settlement remain unchanged
     expect(screen.getByTestId("kpi-net-settlement-balance")).toHaveTextContent("+$40.00");
-    expect(screen.getByTestId("kpi-you-owe")).toHaveTextContent("-$50.00");
+    expect(screen.getByTestId("kpi-you-owe")).toHaveTextContent("$50.00");
     expect(screen.getByTestId("overall-net-settlement")).toHaveTextContent(
       "+$40.00 in your favor",
     );
@@ -596,8 +599,73 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     );
 
     expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("€100.00");
-    expect(screen.getByTestId("kpi-you-owe")).toHaveTextContent("-€50.00");
+    expect(screen.getByTestId("kpi-you-owe")).toHaveTextContent("€50.00");
     expect(screen.getByTestId("kpi-net-settlement-balance")).toHaveTextContent("-€50.00");
     expect(screen.getByTestId("category-breakdown-card")).toHaveTextContent("€100.00 spent of €1,000.00");
+  });
+
+  it("styles over-budget progress bar danger (>100%), formats <1% for tiny non-zero categories, and truncates long PAID BY names", () => {
+    const overBudgetGroups: ExpenseGroupInfo[] = [
+      {
+        ...INITIAL_GROUPS[0],
+        operationalBudgetCents: 10000, // $100.00 budget
+      },
+    ];
+    const longPayerName = "Alexandria-Maximilian-Supercalifragilistic-LongName";
+    const overBudgetExpenses: ExpenseLedgerRecord[] = [
+      {
+        ...EXPENSES[2],
+        id: "exp-big",
+        amountCents: 22480, // $224.80 (224.8% of $100 budget)
+        payerName: longPayerName,
+        paidBy: "u-marcus",
+        splitBreakdown: [
+          { user_id: "u-alex", share_cents: 11240 },
+          { user_id: "u-marcus", share_cents: 11240 },
+        ],
+      },
+      {
+        ...EXPENSES[3],
+        id: "exp-tiny",
+        category: "Supplies & Misc",
+        amountCents: 50, // $0.50 -> ~0.22% -> rounds to 0% -> displays <1%
+        splitBreakdown: [
+          { user_id: "u-alex", share_cents: 25 },
+          { user_id: "u-marcus", share_cents: 25 },
+        ],
+      },
+    ];
+
+    mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+    render(
+      <AppShell
+        groups={[SHELL_GROUPS[0]]}
+        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+      >
+        <DashboardClient
+          initialExpenses={overBudgetExpenses}
+          currentUserId="u-alex"
+          userBaseCurrency="USD"
+          initialGroups={overBudgetGroups}
+          initialSettlements={[]}
+          initialBillingCycles={[]}
+        />
+      </AppShell>,
+    );
+
+    const catCard = screen.getByTestId("category-breakdown-card");
+    const progressBar = within(catCard).getByRole("progressbar", {
+      name: "Monthly category spending breakdown",
+    });
+    expect(progressBar.firstElementChild).toHaveClass("bg-danger");
+    expect(within(catCard).getByTestId("category-row-1")).toHaveTextContent("<1%");
+
+    const txTable = within(screen.getByTestId("recent-shared-transactions-card")).getByRole(
+      "table",
+      { name: "Recent Shared Transactions" },
+    );
+    const payerCell = within(txTable).getByText(longPayerName);
+    expect(payerCell).toHaveAttribute("title", longPayerName);
+    expect(payerCell).toHaveClass("max-w-[160px]", "truncate");
   });
 });

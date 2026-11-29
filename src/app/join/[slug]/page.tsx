@@ -28,11 +28,16 @@ export default async function JoinGroupPage({
         ? rawToken[0]
         : "";
 
-  const verifiedToken = verifySignedInviteToken({
-    token,
-    expectedSlug: slug,
-    maxAgeMs: INVITE_TOKEN_TTL_MS,
-  });
+  const [verifiedToken, user] = await Promise.all([
+    Promise.resolve(
+      verifySignedInviteToken({
+        token,
+        expectedSlug: slug,
+        maxAgeMs: INVITE_TOKEN_TTL_MS,
+      }),
+    ),
+    getAuthenticatedUser(),
+  ]);
 
   if (!verifiedToken.ok) {
     return (
@@ -43,6 +48,7 @@ export default async function JoinGroupPage({
             code: verifiedToken.code,
             message: verifiedToken.message,
             slug,
+            isAuthenticated: Boolean(user),
           }}
         />
       </main>
@@ -59,16 +65,14 @@ export default async function JoinGroupPage({
             message:
               "Invite onboarding requires Supabase service configuration on the server.",
             slug,
+            isAuthenticated: Boolean(user),
           }}
         />
       </main>
     );
   }
 
-  const [user, adminSupabase] = await Promise.all([
-    getAuthenticatedUser(),
-    Promise.resolve(createAdminClient()),
-  ]);
+  const adminSupabase = createAdminClient();
 
   const preview = await previewGroupInvite(adminSupabase, {
     slug,
@@ -85,6 +89,7 @@ export default async function JoinGroupPage({
             code: preview.code,
             message: preview.message,
             slug,
+            isAuthenticated: Boolean(user),
           }}
         />
       </main>

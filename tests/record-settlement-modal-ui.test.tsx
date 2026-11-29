@@ -383,7 +383,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       await waitFor(() => {
         expect(within(unsettledCard).getByText("$60.00")).toBeInTheDocument();
       });
-      expect(screen.getByText("LOCKED")).toBeInTheDocument();
+      expect(within(screen.getByRole("table", { name: "Expenses Ledger" })).getByText("LOCKED")).toBeInTheDocument();
     },
   );
 
@@ -523,4 +523,37 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       expect(onSettled).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("truncates long group name badge with max-w-[200px] so payer and recipient names do not collapse", () => {
+    const longGroupDebt: SimplifiedDebtEdge[] = [
+      {
+        groupId: "grp-long",
+        groupName: "Summer Mediterranean Villa & Yacht Charter 2026 Extended",
+        currency: "USD",
+        payerId: "u-sarah",
+        payerName: "Sarah Johnson",
+        recipientId: "u-max",
+        recipientName: "Maximilian Vance",
+        recipientInstantTag: null,
+        amountCents: 25000,
+      },
+    ];
+
+    render(
+      <RecordSettlementModal
+        open={true}
+        onClose={vi.fn()}
+        debts={longGroupDebt}
+        currentUserId="u-alex"
+      />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Record Settlement" });
+    const badge = within(dialog).getByTitle(
+      "Summer Mediterranean Villa & Yacht Charter 2026 Extended",
+    );
+    expect(badge).toHaveClass("max-w-[200px]", "truncate", "shrink-0");
+    expect(within(dialog).getByTitle("Sarah Johnson")).toHaveClass("min-w-0", "truncate");
+    expect(within(dialog).getByTitle("Maximilian Vance")).toHaveClass("min-w-0", "truncate");
+  });
 });

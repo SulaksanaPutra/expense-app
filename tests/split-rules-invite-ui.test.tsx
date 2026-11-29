@@ -217,10 +217,13 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
       within(spotlight).getByRole("tab", { name: "Split Rules & Invite" }),
     );
 
-    // 1. Switch to Percentage (%) and test 100% validation
+    // 1. Switch to Percentage and test 100% validation
     await user.click(
-      within(spotlight).getByRole("radio", { name: "Percentage (%)" }),
+      within(spotlight).getByRole("radio", { name: "Percentage" }),
     );
+    expect(
+      within(spotlight).getByRole("button", { name: "Distribute evenly" }),
+    ).toBeInTheDocument();
     const jordanPct = within(spotlight).getByLabelText(
       "Jordan Doe split percentage",
     );

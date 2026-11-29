@@ -249,7 +249,9 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     );
 
     const discardBtn = screen.getByRole("button", { name: "Discard Changes" });
+    const saveBtn = screen.getByRole("button", { name: "Save Changes" });
     expect(discardBtn).toBeDisabled();
+    expect(saveBtn).toBeDisabled();
 
     const nameInput = screen.getByLabelText(/Full Name/i) as HTMLInputElement;
     await user.clear(nameInput);
@@ -262,11 +264,14 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     await user.click(digestSwitch);
     expect(digestSwitch).toHaveAttribute("aria-checked", "true");
     expect(discardBtn).toBeEnabled();
+    expect(saveBtn).toBeEnabled();
 
     await user.click(discardBtn);
 
     expect(nameInput.value).toBe("Jordan Doe");
     expect(digestSwitch).toHaveAttribute("aria-checked", "false");
+    expect(discardBtn).toBeDisabled();
+    expect(saveBtn).toBeDisabled();
     expect(screen.getByText(/Changes discarded/i)).toBeInTheDocument();
   });
 
@@ -414,5 +419,46 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     expect(
       within(dialog).getByRole("button", { name: "Delete Account" }),
     ).toBeDisabled();
+  });
+
+  it("shows provider-aware auth copy for email/magic-link vs Google SSO users", () => {
+    const { rerender } = render(
+      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
+        <SettingsClient
+          initialProfile={INITIAL_PROFILE}
+          groupCount={1}
+          balances={[]}
+        />
+      </AppShell>,
+    );
+
+    expect(screen.getByText("Verified account email")).toBeInTheDocument();
+    expect(screen.queryByText("Managed via Google SSO")).not.toBeInTheDocument();
+    expect(screen.getByText("Email & Magic Link")).toBeInTheDocument();
+    expect(screen.queryByText("Google Workspace SSO")).not.toBeInTheDocument();
+
+    rerender(
+      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
+        <SettingsClient
+          initialProfile={INITIAL_PROFILE}
+          groupCount={1}
+          balances={[]}
+          initialSecurity={{
+            sso: {
+              googleConnected: true,
+              email: INITIAL_PROFILE.email,
+              providerLabel: "Google Workspace SSO",
+              statusLabel: "Active",
+              twoFactorEnforced: true,
+            },
+            passkeys: [],
+            sessions: [],
+          }}
+        />
+      </AppShell>,
+    );
+
+    expect(screen.getByText("Managed via Google SSO")).toBeInTheDocument();
+    expect(screen.getByText("Google Workspace SSO")).toBeInTheDocument();
   });
 });
