@@ -443,7 +443,7 @@ function RecordSettlementModalInner({
                       className={
                         selectedDebt.payerId === currentUserId
                           ? "shrink-0 whitespace-nowrap"
-                          : "min-w-0 max-w-[45%] truncate"
+                          : "min-w-0 max-w-1/2 truncate"
                       }
                       title={
                         selectedDebt.payerId === currentUserId
@@ -476,7 +476,7 @@ function RecordSettlementModalInner({
                     tone="neutral"
                     size="sm"
                     title={selectedDebt.groupName}
-                    className="max-w-[200px] truncate shrink-0"
+                    className="max-w-50 truncate shrink-0"
                   >
                     {selectedDebt.groupName}
                   </Badge>

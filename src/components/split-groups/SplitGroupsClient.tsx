@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   Archive,
   ArrowRight,
-  Check,
   Plus,
   RefreshCw,
   UserMinus,
@@ -189,7 +188,6 @@ export function SplitGroupsClient({
   const retainedCloseCycleGroup = useRetainedModalValue(closeCycleTargetGroup);
 
   const [actionLoading, setActionLoading] = React.useState(false);
-  const [savingRules, setSavingRules] = React.useState(false);
   const [copiedGroupId, setCopiedGroupId] = React.useState<string | null>(null);
   const [copyStatusText, setCopyStatusText] = React.useState("");
   const [regeneratingGroupId, setRegeneratingGroupId] = React.useState<
@@ -1392,7 +1390,7 @@ export function SplitGroupsClient({
             <section
               aria-label="Active split groups"
               data-tour="split-groups-grid"
-              className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4"
+              className="motion-page-reveal grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4"
             >
               {activeGroups.map((group) => (
                 <SplitGroupCard
@@ -1504,8 +1502,8 @@ export function SplitGroupsClient({
 
                       return (
                         <TableRow key={archived.id}>
-                          <TableCell className="max-w-[260px]">
-                            <div className="flex min-w-0 max-w-[260px] items-center gap-2.5">
+                          <TableCell className="max-w-64">
+                            <div className="flex min-w-0 max-w-64 items-center gap-2.5">
                               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border border-hairline bg-surface-container-low text-outline">
                                 <Archive
                                   className="h-3.5 w-3.5"
@@ -1604,7 +1602,7 @@ export function SplitGroupsClient({
           padding="lg"
           data-testid="spotlight-partition"
           data-tour="split-groups-spotlight"
-          className="flex flex-col gap-6"
+          className="motion-page-reveal motion-stagger-1 flex flex-col gap-6"
         >
           {selectedGroup.status === "ARCHIVED" && (
             <AlertBanner
@@ -1699,26 +1697,13 @@ export function SplitGroupsClient({
                   Edit Group
                 </Button>
               )}
-              {spotlightTab === "rules" &&
-                selectedGroup.currentUserRole === "ADMIN" &&
-                selectedGroup.status !== "ARCHIVED" && (
-                  <Button
-                    id="spotlight-save-rules-btn"
-                    type="submit"
-                    form="split-rules-form"
-                    variant="primary"
-                    size="md"
-                    loading={savingRules}
-                    leftIcon={
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    }
-                  >
-                    Save Rules
-                  </Button>
-                )}
             </div>
           </div>
 
+          <div
+            key={`${selectedGroup.id}-${spotlightTab}`}
+            className="motion-panel-swap flex flex-col gap-6"
+          >
           {/* Tab 1: Members & Balances */}
           {spotlightTab === "members" && (
             <>
@@ -2049,10 +2034,10 @@ export function SplitGroupsClient({
               onLeaveGroup={(g) => setLeaveTargetGroup(g)}
               onRemoveMember={(g, member) => setRemoveTarget({ group: g, member })}
               onRulesSaved={handleRulesSaved}
-              onSavingChange={setSavingRules}
               onNotify={pushToast}
             />
           )}
+          </div>
         </Card>
       )}
 

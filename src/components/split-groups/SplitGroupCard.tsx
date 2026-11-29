@@ -191,7 +191,7 @@ export function SplitGroupCard({
       onClick={() => onSelectGroup(group.id)}
       onKeyDown={handleCardKeyDown}
       className={cn(
-        "flex cursor-pointer flex-col justify-between transition-all focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+        "flex cursor-pointer flex-col justify-between motion-transition-interactive motion-hover-lift active:translate-y-0 focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
         isSelected
           ? "border-primary ring-2 ring-primary/15"
           : "border-outline-variant/60 hover:border-outline",

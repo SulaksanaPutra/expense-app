@@ -258,10 +258,10 @@ export function InfoTooltip({
               : undefined
           }
           className={cn(
-            "pointer-events-auto z-[90] w-max max-w-[240px] sm:max-w-[260px]",
-            "rounded-panel border border-hairline bg-[#ffffff] px-3 py-2",
-            "text-left text-[12px] leading-[1.45] font-normal normal-case tracking-normal text-[#1d1d1f]",
-            "shadow-[0_14px_32px_rgba(0,0,0,0.10),0_2px_8px_rgba(0,0,0,0.05)]",
+            "motion-popover-in pointer-events-auto tooltip-layer w-max max-w-60 sm:max-w-64",
+            "rounded-panel border border-hairline bg-canvas px-3 py-2",
+            "text-left text-xs leading-normal font-normal normal-case tracking-normal text-on-surface",
+            "surface-popover-shadow",
             fixedCoords
               ? "fixed"
               : cn("absolute", fallbackSideClasses, fallbackAlignClasses),

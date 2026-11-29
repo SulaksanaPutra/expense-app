@@ -40,6 +40,20 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const errorId = `${inputId}-error`;
     const hintId = `${inputId}-hint`;
 
+    const [shaking, setShaking] = React.useState(false);
+    const prevErrorRef = React.useRef<string | undefined>(error);
+
+    React.useEffect(() => {
+      const hadError = Boolean(prevErrorRef.current);
+      const hasError = Boolean(error);
+      prevErrorRef.current = error;
+      if (!hadError && hasError) {
+        setShaking(true);
+      } else if (!hasError) {
+        setShaking(false);
+      }
+    }, [error]);
+
     const describedBy = [error ? errorId : null, hint ? hintId : null]
       .filter(Boolean)
       .join(" ");
@@ -60,13 +74,15 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           </label>
         )}
         <div
+          onAnimationEnd={() => setShaking(false)}
           className={cn(
-            "flex h-11 items-center gap-2 border bg-canvas transition-colors",
+            "flex h-11 items-center gap-2 border bg-canvas motion-transition-field",
             shape === "pill" ? "rounded-pill px-4" : "rounded-md px-3.5",
             error
-              ? "border-danger focus-within:outline-2 focus-within:outline-danger focus-within:outline-offset-0"
-              : "border-hairline focus-within:border-primary-focus focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-0",
+              ? "border-danger field-focus-ring-error"
+              : "border-hairline field-focus-ring",
             disabled && "bg-surface-container-low opacity-65 cursor-not-allowed",
+            shaking && "motion-input-shake",
           )}
         >
           {prefix && (
@@ -167,9 +183,9 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         )}
         <div
           className={cn(
-            "flex items-center gap-2.5 rounded-pill border border-hairline bg-surface-container-low px-4 transition-colors",
+            "flex items-center gap-2.5 rounded-pill border border-hairline bg-surface-container-low px-4 motion-transition-field",
             size === "sm" ? "h-9" : "h-11",
-            "focus-within:border-primary-focus focus-within:bg-canvas focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-0",
+            "focus-within:bg-canvas field-focus-ring",
             disabled && "opacity-60 cursor-not-allowed",
           )}
         >

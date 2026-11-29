@@ -60,6 +60,19 @@ export function Select({
   );
   const [searchQuery, setSearchQuery] = React.useState("");
   const [activeIndex, setActiveIndex] = React.useState<number>(-1);
+  const [shaking, setShaking] = React.useState(false);
+  const prevErrorRef = React.useRef<string | undefined>(error);
+
+  React.useEffect(() => {
+    const hadError = Boolean(prevErrorRef.current);
+    const hasError = Boolean(error);
+    prevErrorRef.current = error;
+    if (!hadError && hasError) {
+      setShaking(true);
+    } else if (!hasError) {
+      setShaking(false);
+    }
+  }, [error]);
 
   const generatedId = React.useId();
   const selectId = id ?? generatedId;
@@ -383,14 +396,16 @@ export function Select({
             openMenu();
           }
         }}
+        onAnimationEnd={() => setShaking(false)}
         className={cn(
-          "inline-flex items-center justify-between gap-2 border bg-canvas text-left text-sm text-on-surface transition-colors",
-          "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+          "inline-flex items-center justify-between gap-2 border bg-canvas text-left text-sm text-on-surface motion-transition-field",
+          "field-focus-visible-ring focus-visible:outline-none",
           variant === "pill-select"
             ? "h-10 rounded-pill px-4"
             : "h-11 rounded-pill px-4",
           error ? "border-danger" : "border-hairline hover:bg-surface-pearl",
           disabled ? "bg-surface-container-low opacity-60 cursor-not-allowed" : "cursor-pointer",
+          shaking && "motion-input-shake",
           className,
         )}
       >
@@ -411,7 +426,7 @@ export function Select({
         </span>
         <ChevronDown
           className={cn(
-            "h-4 w-4 shrink-0 text-outline transition-transform duration-150",
+            "h-4 w-4 shrink-0 text-outline motion-chevron-spring",
             open && "rotate-180",
           )}
           aria-hidden="true"

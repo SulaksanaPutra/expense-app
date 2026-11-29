@@ -253,14 +253,14 @@ export function Dialog({
       onClick={handleBackdropClick}
       {...({ closedby: closedByValue } as Record<string, string>)}
       className={cn(
-        "fixed inset-0 m-auto max-h-none w-[calc(100%-2rem)] overflow-visible bg-transparent p-0 text-on-surface",
+        "fixed inset-0 m-auto max-h-none dialog-shell-width overflow-visible bg-transparent p-0 text-on-surface",
         SIZE_CLASSES[size],
       )}
     >
       {rendered && (
         <div
           className={cn(
-            "flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-xl",
+            "flex dialog-panel-max-h w-full flex-col overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-xl",
             className,
           )}
         >

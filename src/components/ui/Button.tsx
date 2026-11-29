@@ -77,9 +77,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={isDisabled}
         aria-busy={loading ? "true" : undefined}
         className={cn(
-          "inline-flex items-center justify-center font-medium leading-none transition-all duration-150 select-none whitespace-nowrap",
+          "inline-flex items-center justify-center font-medium leading-none motion-transition-interactive select-none whitespace-nowrap",
           "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
-          !isDisabled && "active:scale-95 cursor-pointer",
+          "motion-press",
+          !isDisabled && "cursor-pointer",
           isDisabled && "opacity-50 cursor-not-allowed",
           VARIANT_CLASSES[variant],
           variant === "icon-circle"

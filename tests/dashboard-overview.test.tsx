@@ -666,6 +666,6 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     );
     const payerCell = within(txTable).getByText(longPayerName);
     expect(payerCell).toHaveAttribute("title", longPayerName);
-    expect(payerCell).toHaveClass("max-w-[160px]", "truncate");
+    expect(payerCell).toHaveClass("max-w-40", "truncate");
   });
 });

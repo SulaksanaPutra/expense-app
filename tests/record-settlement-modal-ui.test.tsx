@@ -524,7 +524,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
     },
   );
 
-  it("truncates long group name badge with max-w-[200px] so payer and recipient names do not collapse", () => {
+  it("truncates long group name badge with max-w-50 so payer and recipient names do not collapse", () => {
     const longGroupDebt: SimplifiedDebtEdge[] = [
       {
         groupId: "grp-long",
@@ -552,7 +552,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
     const badge = within(dialog).getByTitle(
       "Summer Mediterranean Villa & Yacht Charter 2026 Extended",
     );
-    expect(badge).toHaveClass("max-w-[200px]", "truncate", "shrink-0");
+    expect(badge).toHaveClass("max-w-50", "truncate", "shrink-0");
     expect(within(dialog).getByTitle("Sarah Johnson")).toHaveClass("min-w-0", "truncate");
     expect(within(dialog).getByTitle("Maximilian Vance")).toHaveClass("min-w-0", "truncate");
   });

@@ -97,7 +97,7 @@ export function ProgressBar({
               <div
                 key={seg.id}
                 title={`${seg.label}: ${Math.round(segPercent)}%`}
-                className="h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full"
+                className="h-full motion-transition-width first:rounded-l-full last:rounded-r-full"
                 style={{
                   width: `${segPercent}%`,
                   backgroundColor: seg.color,
@@ -108,7 +108,7 @@ export function ProgressBar({
         ) : (
           <div
             className={cn(
-              "h-full rounded-full transition-all duration-300",
+              "h-full rounded-full motion-transition-width",
               resolveToneColor(tone, percent),
             )}
             style={{ width: `${percent}%` }}
@@ -207,7 +207,7 @@ export function ProgressRing({
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
-          className="transition-all duration-300"
+          className="motion-transition-stroke"
         />
       </svg>
       <div

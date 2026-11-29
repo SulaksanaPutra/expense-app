@@ -85,11 +85,11 @@ export function Pagination({
           disabled={safeCurrent <= 1}
           onClick={() => onPageChange(safeCurrent - 1)}
           className={cn(
-            "inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors",
+            "inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline motion-transition-interactive",
             "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
             safeCurrent <= 1
               ? "opacity-45 cursor-not-allowed"
-              : "hover:bg-surface-container-low hover:text-on-surface cursor-pointer",
+              : "hover:bg-surface-container-low hover:text-on-surface active:-translate-x-0.5 cursor-pointer",
           )}
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -118,10 +118,10 @@ export function Pagination({
                 aria-label={`Page ${page}`}
                 onClick={() => onPageChange(page)}
                 className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-full text-body-sm font-medium tabular-nums transition-colors cursor-pointer",
+                  "inline-flex h-8 w-8 items-center justify-center rounded-full text-body-sm font-medium tabular-nums motion-transition-interactive motion-press-pill cursor-pointer",
                   "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
                   isCurrent
-                    ? "bg-primary text-on-primary"
+                    ? "bg-primary text-on-primary motion-pill-pop"
                     : "border border-hairline bg-canvas text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface",
                 )}
               >
@@ -137,11 +137,11 @@ export function Pagination({
           disabled={safeCurrent >= safeTotalPages}
           onClick={() => onPageChange(safeCurrent + 1)}
           className={cn(
-            "inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors",
+            "inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline motion-transition-interactive",
             "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
             safeCurrent >= safeTotalPages
               ? "opacity-45 cursor-not-allowed"
-              : "hover:bg-surface-container-low hover:text-on-surface cursor-pointer",
+              : "hover:bg-surface-container-low hover:text-on-surface active:translate-x-0.5 cursor-pointer",
           )}
         >
           <ChevronRight className="h-4 w-4" aria-hidden="true" />

@@ -123,7 +123,7 @@ describe("InfoNote", () => {
     expect(note).toHaveTextContent(
       "Settlements lock prior expenses from automatic ratio recalculation.",
     );
-    expect(note).toHaveClass("rounded-panel", "border-[#d0e5fc]");
+    expect(note).toHaveClass("rounded-panel", "surface-info-tint");
   });
 
   it("renders role='note' with neutral tone and accessible text", () => {

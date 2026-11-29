@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import {
   ChevronsLeft,
-  ChevronsRight,
   Layers,
   LayoutGrid,
   ReceiptText,
@@ -134,6 +133,49 @@ function SidebarContent({
     : totalActiveSplits;
   const splitPillText = `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
   const idPrefix = isMobile ? "mobile-sidebar" : "sidebar";
+  const navRef = React.useRef<HTMLElement>(null);
+  const activeLinkRef = React.useRef<HTMLAnchorElement>(null);
+  const [indicator, setIndicator] = React.useState<{
+    top: number;
+    height: number;
+  } | null>(null);
+
+  React.useLayoutEffect(() => {
+    if (isMobile) {
+      setIndicator(null);
+      return;
+    }
+
+    const link = activeLinkRef.current;
+    if (!link || link.offsetHeight === 0) {
+      setIndicator(null);
+      return;
+    }
+
+    const measure = () => {
+      if (!link || link.offsetHeight === 0) {
+        setIndicator(null);
+        return;
+      }
+      setIndicator({
+        top: link.offsetTop,
+        height: link.offsetHeight,
+      });
+    };
+
+    measure();
+
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(link);
+    if (navRef.current) {
+      observer.observe(navRef.current);
+    }
+    return () => observer.disconnect();
+  }, [isMobile, pathname, collapsed]);
 
   return (
     <div className="flex h-full flex-col justify-between gap-6 p-4">
@@ -174,9 +216,20 @@ function SidebarContent({
         </div>
 
         <nav
+          ref={navRef}
           aria-label={isMobile ? "Mobile primary" : "Primary"}
-          className="flex flex-col gap-1"
+          className="relative flex flex-col gap-1"
         >
+          {!isMobile && indicator !== null && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 rounded-full bg-primary-container shadow-sm motion-nav-pill"
+              style={{
+                transform: `translateY(${indicator.top}px)`,
+                height: `${indicator.height}px`,
+              }}
+            />
+          )}
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -186,6 +239,7 @@ function SidebarContent({
             return (
               <Link
                 key={item.id}
+                ref={isActive && !isMobile ? activeLinkRef : undefined}
                 id={`${idPrefix}-nav-${item.id}-link`}
                 data-tour={
                   !isMobile && item.id === "split-groups"
@@ -204,13 +258,15 @@ function SidebarContent({
                 }
                 title={collapsed ? item.label : undefined}
                 className={cn(
-                  "flex h-10 items-center rounded-full transition-colors",
+                  "relative z-10 flex h-10 items-center rounded-full motion-transition-interactive motion-press",
                   "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
                   collapsed
                     ? "w-10 justify-center self-center px-0"
                     : "justify-between px-3.5",
                   isActive
-                    ? "bg-primary-container font-semibold text-on-primary"
+                    ? indicator !== null
+                      ? "font-semibold text-on-primary"
+                      : "bg-primary-container font-semibold text-on-primary shadow-sm"
                     : "font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface",
                 )}
               >
@@ -312,11 +368,13 @@ function SidebarContent({
               collapsed ? "w-10 self-center px-0" : "w-full justify-center",
             )}
             leftIcon={
-              collapsed ? (
-                <ChevronsRight className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <ChevronsLeft className="h-4 w-4" aria-hidden="true" />
-              )
+              <ChevronsLeft
+                className={cn(
+                  "h-4 w-4 transition-transform duration-200",
+                  collapsed && "rotate-180",
+                )}
+                aria-hidden="true"
+              />
             }
           >
             {!collapsed && "Collapse Sidebar"}
@@ -336,7 +394,7 @@ export function Sidebar() {
       data-collapsed={sidebarCollapsed ? "true" : "false"}
       aria-label="Sidebar navigation"
       className={cn(
-        "hidden shrink-0 border-r border-outline-variant/60 bg-surface-container-lowest transition-all duration-200 lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-screen lg:flex-col",
+        "hidden shrink-0 border-r border-outline-variant/60 bg-surface-container-lowest motion-transition-sidebar lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-screen lg:flex-col",
         sidebarCollapsed ? "w-18" : "w-62",
       )}
     >
@@ -411,7 +469,7 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
       onClick={handleBackdropClick}
       className="fixed inset-0 z-50 flex bg-on-surface/45 backdrop-blur-xs lg:hidden"
     >
-      <div className="flex h-full w-[min(288px,85vw)] flex-col border-r border-outline-variant/60 bg-surface-container-lowest text-on-surface shadow-2xl">
+      <div className="flex h-full w-72 max-w-full flex-col border-r border-outline-variant/60 bg-surface-container-lowest text-on-surface shadow-2xl">
         <SidebarContent
           collapsed={false}
           isMobile

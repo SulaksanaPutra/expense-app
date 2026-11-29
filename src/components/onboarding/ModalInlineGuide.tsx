@@ -320,7 +320,7 @@ export function ModalInlineGuide({
   return (
     <div
       data-testid={`modal-spotlight-overlay-${scope}`}
-      className="fixed inset-0 z-[60]"
+      className="fixed inset-0 tour-layer-backdrop"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
@@ -334,7 +334,7 @@ export function ModalInlineGuide({
         }}
         className={cn(
           "fixed inset-0",
-          !spotlightRect && "bg-[#1d1d1f]/36 backdrop-blur-[1px]"
+          !spotlightRect && "bg-on-surface/35 backdrop-blur-xs"
         )}
       />
 
@@ -363,7 +363,7 @@ export function ModalInlineGuide({
         data-testid={`modal-inline-guide-${scope}`}
         data-placement={spotlightRect ? "anchored" : "centered"}
         className={cn(
-          "tour-card-enter fixed z-[62] w-[min(340px,calc(100vw-32px))] rounded-card border border-hairline bg-[#ffffff] p-4 text-on-surface shadow-[0_16px_40px_rgba(0,0,0,0.14),0_4px_12px_rgba(0,0,0,0.06)]",
+          "tour-card-enter fixed tour-layer-card modal-tour-card-width rounded-card border border-hairline bg-canvas p-4 text-on-surface surface-tour-shadow",
           !spotlightRect && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",
           className
         )}
@@ -380,13 +380,13 @@ export function ModalInlineGuide({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+            <p className="text-label-sm font-semibold uppercase tracking-wider text-primary">
               {currentStep.eyebrow}
             </p>
-            <h4 className="mt-1 text-[14px] font-semibold leading-snug text-on-surface">
+            <h4 className="mt-1 text-sm font-semibold leading-snug text-on-surface">
               {currentStep.title}
             </h4>
-            <p className="mt-1 text-[13px] leading-relaxed text-on-surface-variant">
+            <p className="mt-1 text-body-sm leading-relaxed text-on-surface-variant">
               {currentStep.description}
             </p>
           </div>
@@ -401,7 +401,7 @@ export function ModalInlineGuide({
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-divider-soft pt-2.5">
-          <span className="text-[11px] font-medium tabular-nums text-outline">
+          <span className="text-label-sm font-medium tabular-nums text-outline">
             {stepIndex + 1} / {steps.length}
           </span>
 
@@ -412,7 +412,7 @@ export function ModalInlineGuide({
                 variant="secondary"
                 size="sm"
                 onClick={handlePrev}
-                className="h-7 px-2.5 text-[12px]"
+                className="h-7 px-2.5 text-xs"
               >
                 <ArrowLeft className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
                 Back
@@ -423,7 +423,7 @@ export function ModalInlineGuide({
               variant="primary"
               size="sm"
               onClick={handleNext}
-              className="h-7 px-3 text-[12px]"
+              className="h-7 px-3 text-xs"
             >
               {isLast ? (
                 <>
@@ -464,7 +464,7 @@ export function ModalGuideReplayButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover:bg-[#f0f7ff] hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+        "inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover-info-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
         className
       )}
     >

@@ -683,7 +683,7 @@ export function SettingsClient({
       </div>
 
       {/* 12-Column Responsive Grid */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      <div className="motion-page-reveal grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* LEFT COLUMN (7 cols) */}
         <div className="flex flex-col gap-6 lg:col-span-7">
           {/* Card 1: Profile & Identity */}

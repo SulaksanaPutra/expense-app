@@ -135,6 +135,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
   const routeTourScope = getRouteTourScope(routePathname ?? pathname ?? "");
 
   const [notifOpen, setNotifOpen] = React.useState(false);
+  const [bellSwingEpoch, setBellSwingEpoch] = React.useState(0);
   const [notifFilter, setNotifFilter] = React.useState<NotificationFilter>("all");
   const [accountMenuOpen, setAccountMenuOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -398,7 +399,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 size="sm"
                 aria-label="Previous billing cycle"
                 onClick={() => stepCycle(-1)}
-                className="!h-7 !w-6 shrink-0 !px-0 text-on-surface-variant hover:bg-surface-container-low sm:!w-7"
+                className="!h-7 !w-6 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:-translate-x-0.5 sm:!w-7"
               >
                 <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Button>
@@ -409,14 +410,14 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 options={cycleOptions}
                 value={cycle}
                 selectedLabel={
-                  <>
+                  <span key={cycle} className="motion-month-swap inline-flex items-center">
                     <span className="sm:hidden">
                       {formatCycleLabel(cycle, "short")}
                     </span>
                     <span className="hidden sm:inline">
                       {formatCycleLabel(cycle, "long")}
                     </span>
-                  </>
+                  </span>
                 }
                 onChange={setCycle}
                 containerClassName="min-w-0 flex-1 sm:flex-none"
@@ -429,7 +430,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 size="sm"
                 aria-label="Next billing cycle"
                 onClick={() => stepCycle(1)}
-                className="!h-7 !w-6 shrink-0 !px-0 text-on-surface-variant hover:bg-surface-container-low sm:!w-7"
+                className="!h-7 !w-6 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:translate-x-0.5 sm:!w-7"
               >
                 <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Button>
@@ -477,9 +478,9 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 title="Page guide"
                 data-testid="topbar-guide-replay"
                 onClick={() => startTour(routeTourScope)}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:border-primary/40 hover:bg-[#f0f7ff] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-focus/40"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:border-primary/40 hover-info-tint hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-focus/40"
               >
-                <HelpCircle className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                <HelpCircle className="h-4.5 w-4.5" strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
 
@@ -498,11 +499,18 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 aria-controls="topbar-notifications-popover"
                 onClick={() => {
                   setAccountMenuOpen(false);
+                  if (!notifOpen) {
+                    setBellSwingEpoch((e) => e + 1);
+                  }
                   setNotifOpen((prev) => !prev);
                 }}
                 className="relative !h-8 !w-8 border-outline-variant/60 bg-surface-container-lowest sm:!h-9 sm:!w-9"
               >
-                <Bell className="h-4 w-4" aria-hidden="true" />
+                <Bell
+                  key={bellSwingEpoch}
+                  className={cn("h-4 w-4", bellSwingEpoch > 0 && "motion-bell-swing")}
+                  aria-hidden="true"
+                />
                 {unreadNotificationCount > 0 && (
                   <span
                     aria-hidden="true"
@@ -517,7 +525,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   id="topbar-notifications-popover"
                   role="region"
                   aria-label="Notifications"
-                  className="fixed inset-x-3 top-17 z-40 overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
+                  className="motion-popover-in fixed inset-x-3 top-17 z-40 overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-divider-soft px-4 py-3.5">
                     <div className="flex items-center gap-2">
@@ -585,7 +593,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                               aria-label={`${item.title}: ${item.description}`}
                               onClick={handleSelect}
                               className={cn(
-                                "h-auto w-full items-start justify-start gap-3 rounded-none px-4 py-3.5 text-left font-normal whitespace-normal active:scale-100",
+                                "h-auto w-full items-start justify-start gap-3 rounded-none px-4 py-3.5 text-left font-normal whitespace-normal transition-colors duration-200 active:scale-100",
                                 item.unread
                                   ? "bg-surface-pearl hover:bg-surface-container-low/70"
                                   : "bg-surface-container-lowest hover:bg-surface-pearl",
@@ -610,12 +618,15 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                                   <span className="text-xs font-semibold leading-snug text-on-surface">
                                     {item.title}
                                   </span>
-                                  {item.unread && (
-                                    <span
-                                      aria-hidden="true"
-                                      className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary"
-                                    />
-                                  )}
+                                  <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                      "mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary motion-transition-interactive",
+                                      item.unread
+                                        ? "scale-100 opacity-100"
+                                        : "scale-0 opacity-0",
+                                    )}
+                                  />
                                 </div>
                                 <p className="mt-0.5 text-xs leading-snug text-on-surface-variant">
                                   {item.description}
@@ -684,7 +695,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   id="topbar-account-menu"
                   role="menu"
                   aria-label="User account menu"
-                  className="fixed right-3 top-17 z-40 w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-72"
+                  className="motion-popover-in fixed right-3 top-17 z-40 w-72 max-w-full overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-72"
                 >
                   <div className="flex items-center gap-3 border-b border-divider-soft p-4">
                     <Avatar
@@ -731,7 +742,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                         router.push(buildNavHref("/settings"));
                       }}
                       leftIcon={
-                        <User className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
+                        <User className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />
                       }
                       className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
@@ -749,7 +760,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                         router.push(buildNavHref("/settings"));
                       }}
                       leftIcon={
-                        <Settings className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
+                        <Settings className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />
                       }
                       className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
@@ -767,7 +778,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                         setSearchOpen(true);
                       }}
                       leftIcon={
-                        <Keyboard className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
+                        <Keyboard className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />
                       }
                       rightIcon={
                         <kbd className="rounded-xs border border-hairline bg-surface-container-lowest px-1.5 py-0.5 font-mono text-label-sm font-medium text-outline">
@@ -789,7 +800,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       size="sm"
                       onClick={handleExportMonthlyLedger}
                       leftIcon={
-                        <Download className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
+                        <Download className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />
                       }
                       className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
@@ -807,7 +818,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                         startTour(routeTourScope ?? "dashboard");
                       }}
                       leftIcon={
-                        <Sparkles className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
+                        <Sparkles className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />
                       }
                       className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
@@ -826,7 +837,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       size="sm"
                       onClick={handleSignOut}
                       leftIcon={
-                        <LogOut className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
+                        <LogOut className="h-4.5 w-4.5 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
                       }
                       className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-danger hover:bg-red-50 hover:text-danger active:scale-100"
                     >
@@ -888,7 +899,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
           )}
 
           {trimmedSearchQuery.length > 0 && (
-            <div className="flex flex-col gap-1.5">
+            <div className="motion-popover-in flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-label-sm uppercase tracking-wider text-outline">
                   Matching Expenses
@@ -945,7 +956,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             </div>
           )}
 
-          <div className="flex flex-col gap-1.5">
+          <div className="motion-popover-in flex flex-col gap-1.5">
             <span className="text-label-sm uppercase tracking-wider text-outline">
               Split Groups
             </span>
