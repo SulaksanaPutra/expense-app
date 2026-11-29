@@ -648,10 +648,10 @@ export function SettingsClient({
       {/* Page Header */}
       <div className="flex flex-col justify-between gap-4 pt-1 sm:flex-row sm:items-center">
         <div className="min-w-0">
-          <h1 className="font-display text-[30px] font-semibold leading-tight tracking-[-0.02em] text-on-surface">
+          <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-on-surface">
             Settings
           </h1>
-          <p className="mt-1 text-[14px] text-outline">
+          <p className="mt-1 text-sm text-outline">
             Manage your profile, personal currency &amp; budget, settlement
             handles, notifications, and security.
           </p>
@@ -659,6 +659,7 @@ export function SettingsClient({
 
         <div className="flex shrink-0 items-center gap-3">
           <Button
+            id="settings-discard-changes-button"
             type="button"
             variant="secondary"
             size="md"
@@ -668,6 +669,7 @@ export function SettingsClient({
             Discard Changes
           </Button>
           <Button
+            id="settings-save-changes-button"
             type="submit"
             variant="primary"
             size="md"
@@ -685,10 +687,10 @@ export function SettingsClient({
           {/* Card 1: Profile & Identity */}
           <Card variant="section" padding="md" className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-on-surface">
+              <h2 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
                 Profile &amp; Identity
               </h2>
-              <span className="text-[12px] tabular-nums text-outline">
+              <span className="text-xs tabular-nums text-outline">
                 {formatMemberSinceLabel(savedSnapshot.createdAt)}
               </span>
             </div>
@@ -697,7 +699,7 @@ export function SettingsClient({
             <Card
               variant="sub-card"
               padding="sm"
-              className="flex flex-col justify-between gap-4 rounded-[14px] sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-4 rounded-panel sm:flex-row sm:items-center"
             >
               <div className="flex min-w-0 items-center gap-4">
                 <Avatar
@@ -707,14 +709,14 @@ export function SettingsClient({
                 />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-[16px] font-semibold text-on-surface">
+                    <span className="truncate text-base font-semibold text-on-surface">
                       {fullName.trim() || savedSnapshot.fullName}
                     </span>
                     <Badge tone="success" size="sm">
                       Verified User
                     </Badge>
                   </div>
-                  <p className="mt-0.5 truncate text-[12px] text-outline">
+                  <p className="mt-0.5 truncate text-xs text-outline">
                     {savedSnapshot.email}
                     {trimmedPhone ? ` · ${trimmedPhone}` : ""}
                   </p>
@@ -723,6 +725,7 @@ export function SettingsClient({
 
               <div className="shrink-0">
                 <input
+                  id="settings-avatar-file-input"
                   ref={avatarInputRef}
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/gif"
@@ -731,6 +734,7 @@ export function SettingsClient({
                   aria-label="Upload profile photo"
                 />
                 <Button
+                  id="settings-change-photo-button"
                   type="button"
                   variant="secondary"
                   size="md"
@@ -742,8 +746,9 @@ export function SettingsClient({
             </Card>
 
             {/* 2x2 Form Grid */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
               <Input
+                id="settings-full-name-input"
                 label="Full Name"
                 shape="pill"
                 value={fullName}
@@ -760,16 +765,17 @@ export function SettingsClient({
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={emailInputId}
-                    className="text-[12px] font-semibold tracking-wide text-on-surface-variant"
+                    className="text-xs font-semibold tracking-wide text-on-surface-variant"
                   >
                     Primary Email
                   </label>
-                  <span className="text-[11px] text-outline">
+                  <span className="text-label-sm text-outline">
                     Managed via Google SSO
                   </span>
                 </div>
                 <Input
                   id={emailInputId}
+                  aria-label="Primary Email"
                   type="email"
                   shape="pill"
                   value={savedSnapshot.email}
@@ -782,6 +788,7 @@ export function SettingsClient({
               </div>
 
               <Input
+                id="settings-phone-number-input"
                 label="Phone Number"
                 shape="pill"
                 type="tel"
@@ -798,8 +805,8 @@ export function SettingsClient({
 
               <div className="flex flex-col gap-1.5">
                 <Select
+                  id="settings-timezone-select"
                   label="Timezone"
-                  variant="pill-select"
                   searchable
                   searchPlaceholder="Search timezones..."
                   options={timezoneOptions}
@@ -807,7 +814,7 @@ export function SettingsClient({
                   onChange={setTimezone}
                   className="h-11 w-full"
                 />
-                <p className="text-[12px] text-outline">
+                <p className="text-xs text-outline">
                   Syncs timestamps on shared receipt audits
                 </p>
               </div>
@@ -817,31 +824,32 @@ export function SettingsClient({
           {/* Card 2: Display Currency & Personal Budget */}
           <Card variant="section" padding="md" className="space-y-6">
             <div>
-              <h2 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-on-surface">
+              <h2 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
                 Display Currency &amp; Personal Budget
               </h2>
-              <p className="mt-0.5 text-[12px] text-outline">
+              <p className="mt-0.5 text-xs text-outline">
                 Configure your primary conversion currency and individual
                 spending alert threshold.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Select
+                  id="settings-display-currency-select"
                   label="Display Currency"
-                  variant="pill-select"
                   options={CURRENCY_OPTIONS}
                   value={displayCurrency}
                   onChange={setDisplayCurrency}
                   className="h-11 w-full"
                 />
-                <p className="text-[12px] text-outline">
+                <p className="text-xs text-outline">
                   Rollup currency for Dashboard &amp; Expenses totals
                 </p>
               </div>
 
               <Input
+                id="settings-personal-share-cap-input"
                 label="Personal Monthly Share Cap"
                 shape="pill"
                 inputMode="decimal"
@@ -862,9 +870,10 @@ export function SettingsClient({
             <Card
               variant="sub-card"
               padding="sm"
-              className="rounded-[14px]"
+              className="rounded-panel"
             >
               <Switch
+                id="settings-auto-include-expenses-switch"
                 className="w-full"
                 tone="success"
                 checked={autoIncludeInExpenses}
@@ -897,16 +906,17 @@ export function SettingsClient({
           {/* Card 4: Notifications */}
           <Card variant="section" padding="md" className="space-y-4">
             <div>
-              <h2 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-on-surface">
+              <h2 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
                 Notifications
               </h2>
-              <p className="mt-0.5 text-[12px] text-outline">
+              <p className="mt-0.5 text-xs text-outline">
                 Customize real-time push and email alerts for expense activity.
               </p>
             </div>
 
             <div className="flex flex-col gap-4 pt-1">
               <Switch
+                id="settings-notif-new-expense-switch"
                 className="w-full"
                 tone="success"
                 checked={newExpenseAdded}
@@ -915,6 +925,7 @@ export function SettingsClient({
                 description="Push & email when someone splits a bill with you"
               />
               <Switch
+                id="settings-notif-settlement-recorded-switch"
                 className="w-full"
                 tone="success"
                 checked={settlementRecorded}
@@ -923,6 +934,7 @@ export function SettingsClient({
                 description="Push & email when a peer marks a balance paid"
               />
               <Switch
+                id="settings-notif-cycle-close-switch"
                 className="w-full"
                 tone="success"
                 checked={cycleCloseReminder}
@@ -931,6 +943,7 @@ export function SettingsClient({
                 description="Email 48h before your monthly cycle resets"
               />
               <Switch
+                id="settings-notif-monthly-summary-switch"
                 className="w-full"
                 tone="success"
                 checked={monthlySummaryDigest}
@@ -943,25 +956,26 @@ export function SettingsClient({
 
           {/* Card 4: Data & Account */}
           <Card variant="section" padding="md" className="space-y-5">
-            <h2 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-on-surface">
+            <h2 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
               Data &amp; Account
             </h2>
 
             <Card
               variant="sub-card"
               padding="sm"
-              className="flex flex-col justify-between gap-3 rounded-[14px] sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-3 rounded-panel sm:flex-row sm:items-center"
             >
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-on-surface">
+                <div className="text-body-sm font-semibold text-on-surface">
                   Export Ledger Archive
                 </div>
-                <p className="mt-0.5 text-[11px] text-outline">
+                <p className="mt-0.5 text-label-sm text-outline">
                   All groups, expenses, and settlements
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <Button
+                  id="settings-export-csv-button"
                   type="button"
                   variant="secondary"
                   size="sm"
@@ -970,6 +984,7 @@ export function SettingsClient({
                   CSV
                 </Button>
                 <Button
+                  id="settings-export-json-button"
                   type="button"
                   variant="secondary"
                   size="sm"

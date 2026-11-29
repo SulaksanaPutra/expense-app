@@ -63,7 +63,7 @@ function BrandMark() {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-container text-on-primary shadow-sm"
+      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-primary-container text-on-primary shadow-sm"
     >
       <Wallet className="h-4 w-4" aria-hidden="true" />
     </span>
@@ -133,6 +133,7 @@ function SidebarContent({
     ? activeGroup.activeSplitCount
     : totalActiveSplits;
   const splitPillText = `${splitCount} ${splitCount === 1 ? "split" : "splits"}`;
+  const idPrefix = isMobile ? "mobile-sidebar" : "sidebar";
 
   return (
     <div className="flex h-full flex-col justify-between gap-6 p-4">
@@ -144,6 +145,7 @@ function SidebarContent({
           )}
         >
           <Link
+            id={`${idPrefix}-brand-link`}
             href={buildNavHref("/dashboard")}
             onClick={onNavigate}
             aria-label={collapsed ? "LedgerSplit — Dashboard" : undefined}
@@ -158,6 +160,7 @@ function SidebarContent({
           </Link>
           {isMobile && onCloseMobile && (
             <Button
+              id="mobile-sidebar-close-button"
               type="button"
               variant="icon-circle"
               size="sm"
@@ -183,6 +186,7 @@ function SidebarContent({
             return (
               <Link
                 key={item.id}
+                id={`${idPrefix}-nav-${item.id}-link`}
                 href={buildNavHref(item.path)}
                 onClick={onNavigate}
                 aria-current={isActive ? "page" : undefined}
@@ -208,28 +212,26 @@ function SidebarContent({
                 <span className="flex min-w-0 items-center gap-3">
                   <Icon
                     className={cn(
-                      "h-[18px] w-[18px] shrink-0",
+                      "h-4.5 w-4.5 shrink-0",
                       isActive ? "text-on-primary" : "text-outline",
                     )}
                     aria-hidden={true}
                   />
                   {!collapsed && (
-                    <span className="truncate text-[14px]">{item.label}</span>
+                    <span className="truncate text-sm">{item.label}</span>
                   )}
                 </span>
                 {!collapsed && showGroupCount && (
-                  <Badge
-                    tone={isActive ? "info" : "neutral"}
-                    size="sm"
+                  <span
                     className={cn(
-                      "px-2 py-0.5 text-[11px] tabular-nums",
+                      "inline-flex items-center justify-center rounded-pill border px-2 py-0.5 text-label-sm font-semibold leading-none tabular-nums",
                       isActive
-                        ? "border-white/25 bg-white/20 text-on-primary"
+                        ? "border-white/30 bg-white/20 text-on-primary"
                         : "border-outline-variant/60 bg-surface-container-low text-on-surface-variant",
                     )}
                   >
                     {activeGroupCount}
-                  </Badge>
+                  </span>
                 )}
               </Link>
             );
@@ -240,6 +242,7 @@ function SidebarContent({
       <div className="flex flex-col">
         {collapsed ? (
           <Button
+            id={`${idPrefix}-active-group-expand-button`}
             type="button"
             variant="icon-circle"
             size="md"
@@ -257,7 +260,7 @@ function SidebarContent({
           <Card
             variant="sub-card"
             padding="none"
-            className="mb-2 flex flex-col gap-2.5 rounded-[14px] border-outline-variant/60 bg-surface-container-low p-3"
+            className="mb-2 flex flex-col gap-2.5 rounded-panel border-outline-variant/60 bg-surface-container-low p-3"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-label-sm uppercase tracking-wider text-outline">
@@ -266,19 +269,20 @@ function SidebarContent({
               <Badge
                 tone="info"
                 size="sm"
-                className="border-outline-variant/60 bg-surface-container-lowest px-2 py-0.5 text-[11px] font-semibold text-primary-container tabular-nums"
+                className="border-outline-variant/60 bg-surface-container-lowest px-2 py-0.5 text-label-sm font-semibold text-primary-container tabular-nums"
               >
                 {splitPillText}
               </Badge>
             </div>
             <Select
+              id={`${idPrefix}-active-group-select`}
               aria-label="Active Group"
               variant="pill-select"
               menuPlacement="top"
               options={groupOptions}
               value={activeGroupId}
               onChange={setActiveGroup}
-              className="h-9 bg-surface-container-lowest px-3 text-[13px] font-semibold text-on-surface"
+              className="h-9 bg-surface-container-lowest px-3 text-body-sm font-semibold text-on-surface"
             />
             {displayMembers.length > 0 && (
               <div className="flex items-center pt-0.5">
@@ -290,6 +294,7 @@ function SidebarContent({
 
         {!isMobile && (
           <Button
+            id="sidebar-collapse-toggle-button"
             type="button"
             variant="ghost"
             size="sm"
@@ -325,8 +330,8 @@ export function Sidebar() {
       data-collapsed={sidebarCollapsed ? "true" : "false"}
       aria-label="Sidebar navigation"
       className={cn(
-        "hidden shrink-0 border-r border-outline-variant/60 bg-surface-container-lowest transition-[width] duration-200 lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-screen lg:flex-col",
-        sidebarCollapsed ? "w-[72px]" : "w-[248px]",
+        "hidden shrink-0 border-r border-outline-variant/60 bg-surface-container-lowest transition-all duration-200 lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-screen lg:flex-col",
+        sidebarCollapsed ? "w-18" : "w-62",
       )}
     >
       <SidebarContent collapsed={sidebarCollapsed} />
@@ -398,9 +403,9 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
       aria-label="Mobile navigation"
       onKeyDown={handleKeyDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 flex bg-on-surface/45 backdrop-blur-[2px] lg:hidden"
+      className="fixed inset-0 z-50 flex bg-on-surface/45 backdrop-blur-xs lg:hidden"
     >
-      <div className="flex h-full w-[min(288px,85vw)] flex-col border-r border-outline-variant/60 bg-surface-container-lowest text-on-surface shadow-[0_16px_40px_rgba(0,0,0,0.16)]">
+      <div className="flex h-full w-[min(288px,85vw)] flex-col border-r border-outline-variant/60 bg-surface-container-lowest text-on-surface shadow-2xl">
         <SidebarContent
           collapsed={false}
           isMobile

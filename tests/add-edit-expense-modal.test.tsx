@@ -198,7 +198,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       "Whole Foods Market",
     );
     expect(submitBtn).toBeEnabled();
-    expect(submitBtn).toHaveTextContent("Add Expense ($100.00)");
+    expect(submitBtn).toHaveTextContent("Add Expense");
 
     await user.click(submitBtn);
 

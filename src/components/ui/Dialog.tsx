@@ -20,6 +20,27 @@ export interface DialogProps {
   className?: string;
 }
 
+let openDialogCount = 0;
+let previousBodyOverflow: string | null = null;
+
+function lockBackgroundScroll() {
+  if (typeof document === "undefined") return;
+  if (openDialogCount === 0) {
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+  openDialogCount += 1;
+}
+
+function unlockBackgroundScroll() {
+  if (typeof document === "undefined") return;
+  openDialogCount = Math.max(0, openDialogCount - 1);
+  if (openDialogCount === 0) {
+    document.body.style.overflow = previousBodyOverflow ?? "";
+    previousBodyOverflow = null;
+  }
+}
+
 const SIZE_CLASSES: Record<DialogSize, string> = {
   sm: "max-w-md",
   md: "max-w-lg",
@@ -55,10 +76,27 @@ export function Dialog({
   className,
 }: DialogProps) {
   const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const contentInnerRef = React.useRef<HTMLDivElement>(null);
   const pointerDownTargetRef = React.useRef<EventTarget | null>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
+  const [contentHeight, setContentHeight] = React.useState<number | undefined>(
+    undefined,
+  );
   const titleId = React.useId();
   const descriptionId = React.useId();
+  const [rendered, setRendered] = React.useState(open);
+
+  if (open && !rendered) {
+    setRendered(true);
+  }
+
+  React.useEffect(() => {
+    if (!open) return;
+    lockBackgroundScroll();
+    return () => {
+      unlockBackgroundScroll();
+    };
+  }, [open]);
 
   React.useEffect(() => {
     const dialog = dialogRef.current;
@@ -89,24 +127,57 @@ export function Dialog({
         const focusables = getFocusableElements(dialog);
         focusables[0]?.focus();
       }
-    } else {
-      if (typeof dialog.close === "function") {
-        try {
-          if (dialog.open) dialog.close();
-        } catch {
-          dialog.removeAttribute("open");
-        }
-      } else {
+      return;
+    }
+
+    const supportsNativeModal = typeof dialog.showModal === "function";
+
+    if (typeof dialog.close === "function") {
+      try {
+        if (dialog.open) dialog.close();
+      } catch {
         dialog.removeAttribute("open");
       }
-
-      const prev = previousFocusRef.current;
-      if (prev && prev.isConnected) {
-        prev.focus();
-      }
-      previousFocusRef.current = null;
+    } else {
+      dialog.removeAttribute("open");
     }
+
+    const prev = previousFocusRef.current;
+    if (prev && prev.isConnected) {
+      prev.focus();
+    }
+    previousFocusRef.current = null;
+
+    if (!supportsNativeModal) {
+      setRendered(false);
+      return;
+    }
+
+    // Keep inner panel mounted briefly so the native <dialog> exit transition plays cleanly
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      setContentHeight(undefined);
+    }, 180);
+    return () => window.clearTimeout(timer);
   }, [open]);
+
+  React.useEffect(() => {
+    if (!rendered || typeof ResizeObserver === "undefined") return;
+    const innerEl = contentInnerRef.current;
+    if (!innerEl) return;
+
+    const updateHeight = () => {
+      const next = Math.ceil(innerEl.getBoundingClientRect().height);
+      if (next > 0) {
+        setContentHeight((prev) => (prev === next ? prev : next));
+      }
+    };
+
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(innerEl);
+    return () => observer.disconnect();
+  }, [rendered]);
 
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement>) => {
     e.preventDefault();
@@ -178,15 +249,14 @@ export function Dialog({
       onClick={handleBackdropClick}
       {...({ closedby: closedByValue } as Record<string, string>)}
       className={cn(
-        "fixed inset-0 m-auto w-[calc(100%-2rem)] bg-transparent p-0 text-on-surface backdrop:bg-on-surface/45",
+        "fixed inset-0 m-auto w-[calc(100%-2rem)] bg-transparent p-0 text-on-surface",
         SIZE_CLASSES[size],
-        !open && "hidden",
       )}
     >
-      {open && (
+      {rendered && (
         <div
           className={cn(
-            "flex max-h-[90vh] w-full flex-col overflow-hidden rounded-[18px] border border-hairline bg-canvas text-on-surface shadow-[0_16px_40px_rgba(0,0,0,0.08)]",
+            "flex max-h-[90vh] w-full flex-col overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-xl",
             className,
           )}
         >
@@ -194,14 +264,14 @@ export function Dialog({
             <div className="min-w-0">
               <h2
                 id={titleId}
-                className="font-display text-[17px] font-semibold leading-snug tracking-[-0.015em] text-on-surface"
+                className="font-display text-headline-md font-semibold leading-snug tracking-tight text-on-surface"
               >
                 {title}
               </h2>
               {description && (
                 <p
                   id={descriptionId}
-                  className="mt-1 text-[13px] leading-relaxed text-outline"
+                  className="mt-1 text-body-sm leading-relaxed text-outline"
                 >
                   {description}
                 </p>
@@ -212,14 +282,21 @@ export function Dialog({
                 type="button"
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-canvas text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+          <div className="dialog-body-scroll flex-1 overflow-y-auto px-6 py-5">
+            <div
+              className="dialog-height-shell"
+              style={contentHeight !== undefined ? { height: contentHeight } : undefined}
+            >
+              <div ref={contentInnerRef}>{children}</div>
+            </div>
+          </div>
 
           {footer && (
             <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-divider-soft bg-canvas px-6 py-4">
@@ -230,6 +307,50 @@ export function Dialog({
       )}
     </dialog>
   );
+}
+
+/**
+ * Keeps a modal's last non-null target/key alive during its exit animation
+ * so `<Dialog>` stays mounted and plays its smooth close transition cleanly.
+ */
+export function useRetainedModalValue<T>(value: T | null): T | null {
+  const [retained, setRetained] = React.useState<T | null>(value);
+  if (value !== null && value !== retained) {
+    setRetained(value);
+  }
+  React.useEffect(() => {
+    if (value !== null) return;
+    const timer = window.setTimeout(() => {
+      setRetained(null);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [value]);
+  return value ?? retained;
+}
+
+/**
+ * Generates a fresh React key only when `open` transitions from `false -> true`,
+ * keeping the same key across `true -> false` so `<Dialog>` plays its exit animation.
+ */
+export function useModalInstanceKey(open: boolean, baseKey: string): string {
+  const [state, setState] = React.useState({
+    prevOpen: open,
+    epoch: 0,
+    key: `${baseKey}-0`,
+  });
+  if (open !== state.prevOpen) {
+    if (open) {
+      const nextEpoch = state.epoch + 1;
+      setState({
+        prevOpen: true,
+        epoch: nextEpoch,
+        key: `${baseKey}-${nextEpoch}`,
+      });
+    } else {
+      setState({ ...state, prevOpen: false });
+    }
+  }
+  return state.key;
 }
 
 export const Modal = Dialog;

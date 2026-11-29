@@ -33,17 +33,17 @@ const PROVIDER_ICON_STYLE: Record<
   { container: string; icon: React.ReactNode; handleClassName: string }
 > = {
   VENMO: {
-    container: "bg-[#e6f0fa] text-[#0066cc]",
+    container: "bg-primary/10 text-primary",
     icon: <Send className="h-5 w-5" aria-hidden="true" />,
     handleClassName: "font-mono",
   },
   ZELLE: {
-    container: "bg-[#f3e8ff] text-[#6d28d9]",
+    container: "bg-purple-100 text-violet-700",
     icon: <Zap className="h-5 w-5" aria-hidden="true" />,
     handleClassName: "tabular-nums",
   },
   CASH_APP: {
-    container: "bg-[#edfbf2] text-[#166534]",
+    container: "bg-emerald-50 text-emerald-800",
     icon: <DollarSign className="h-5 w-5" aria-hidden="true" />,
     handleClassName: "font-mono",
   },
@@ -65,10 +65,11 @@ export function SettlementHandlesCard({
       data-testid="settlement-handles-card"
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-on-surface">
+        <h2 className="font-display text-headline-md font-semibold tracking-tight text-on-surface">
           Settlement Handles
         </h2>
         <Button
+          id="settlement-handles-add-button"
           type="button"
           variant="secondary"
           size="sm"
@@ -79,7 +80,7 @@ export function SettlementHandlesCard({
         </Button>
       </div>
 
-      <p className="text-[12px] leading-relaxed text-outline">
+      <p className="text-xs leading-relaxed text-outline">
         Shown to peers on Settle Up links. LedgerSplit never stores card numbers
         or processes payouts.
       </p>
@@ -88,9 +89,9 @@ export function SettlementHandlesCard({
         <Card
           variant="sub-card"
           padding="sm"
-          className="flex flex-col items-start gap-3 rounded-[14px]"
+          className="flex flex-col items-start gap-3 rounded-panel"
         >
-          <p className="text-[13px] text-on-surface-variant">
+          <p className="text-body-sm text-on-surface-variant">
             No settlement handles configured yet. Add Venmo, Zelle, or Cash App
             so peers can settle up easily.
           </p>
@@ -137,9 +138,9 @@ export function SettlementHandlesCard({
                 data-testid={`settlement-handle-row-${item.id}`}
                 data-default={item.isDefault ? "true" : "false"}
                 className={cn(
-                  "flex items-center justify-between gap-3 rounded-[14px] border p-4 transition-colors",
+                  "flex items-center justify-between gap-3 rounded-panel border p-4 transition-colors",
                   item.isDefault
-                    ? "border-[#d0e5fc] bg-[#f0f7ff]"
+                    ? "border-primary/20 bg-primary/10"
                     : "border-hairline bg-surface-pearl",
                 )}
               >
@@ -154,7 +155,7 @@ export function SettlementHandlesCard({
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[14px] font-semibold text-on-surface">
+                      <span className="text-sm font-semibold text-on-surface">
                         {providerLabel}
                       </span>
                       {item.isDefault && (
@@ -165,14 +166,14 @@ export function SettlementHandlesCard({
                     </div>
                     <p
                       className={cn(
-                        "mt-0.5 truncate text-[13px] text-on-surface-variant",
+                        "mt-0.5 truncate text-body-sm text-on-surface-variant",
                         style.handleClassName,
                       )}
                     >
                       {item.handle}
                     </p>
                     {item.displayNote && (
-                      <p className="mt-0.5 truncate text-[11px] text-outline">
+                      <p className="mt-0.5 truncate text-label-sm text-outline">
                         {item.displayNote}
                       </p>
                     )}
@@ -180,6 +181,7 @@ export function SettlementHandlesCard({
                 </div>
 
                 <Dropdown
+                  id={`settlement-handle-actions-${item.id}`}
                   items={menuItems}
                   variant="action-menu"
                   align="right"

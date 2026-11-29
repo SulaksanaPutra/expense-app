@@ -10,6 +10,7 @@ import {
   Input,
   Select,
   Switch,
+  useModalInstanceKey,
 } from "@/components/ui";
 import type { SelectOption } from "@/components/ui";
 import type { SettlementHandleProvider } from "@/types/database";
@@ -190,6 +191,7 @@ function SettlementHandleModalContent({
           <div>
             {mode === "edit" && initialHandle && (
               <Button
+                id="settlement-handle-delete-button"
                 type="button"
                 variant="danger-soft"
                 size="md"
@@ -204,6 +206,7 @@ function SettlementHandleModalContent({
           </div>
           <div className="flex items-center gap-2.5">
             <Button
+              id="settlement-handle-cancel-button"
               type="button"
               variant="secondary"
               size="md"
@@ -213,6 +216,7 @@ function SettlementHandleModalContent({
               Cancel
             </Button>
             <Button
+              id="settlement-handle-save-button"
               type="submit"
               form={formId}
               variant="primary"
@@ -241,8 +245,8 @@ function SettlementHandleModalContent({
         )}
 
         <Select
+          id="settlement-handle-provider-select"
           label="Provider"
-          variant="pill-select"
           options={PROVIDER_OPTIONS}
           value={provider}
           onChange={(val) => setProvider(val as SettlementHandleProvider)}
@@ -251,6 +255,7 @@ function SettlementHandleModalContent({
         />
 
         <Input
+          id="settlement-handle-tag-input"
           label="Handle / Account Tag"
           shape="pill"
           value={handleTag}
@@ -264,6 +269,7 @@ function SettlementHandleModalContent({
         />
 
         <Input
+          id="settlement-handle-note-input"
           label="Display Note (Optional)"
           shape="pill"
           value={displayNote}
@@ -272,8 +278,9 @@ function SettlementHandleModalContent({
           disabled={isBusy}
         />
 
-        <Card variant="sub-card" padding="sm" className="rounded-[14px]">
+        <Card variant="sub-card" padding="sm" className="rounded-panel">
           <Switch
+            id="settlement-handle-default-switch"
             className="w-full"
             tone="success"
             checked={isDefault}
@@ -289,8 +296,7 @@ function SettlementHandleModalContent({
 }
 
 export function SettlementHandleModal(props: SettlementHandleModalProps) {
-  const instanceKey = props.open
-    ? `${props.mode}-${props.initialHandle?.id ?? "new"}-${props.defaultIsDefault ? "def" : "nodef"}`
-    : "closed";
+  const activeKey = `${props.mode}-${props.initialHandle?.id ?? "new"}-${props.defaultIsDefault ? "def" : "nodef"}`;
+  const instanceKey = useModalInstanceKey(props.open, activeKey);
   return <SettlementHandleModalContent key={instanceKey} {...props} />;
 }

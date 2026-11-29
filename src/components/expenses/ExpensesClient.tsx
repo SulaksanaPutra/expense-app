@@ -11,12 +11,17 @@ import {
   Lock,
   Pencil,
   PieChart,
+  Plane,
   Plus,
   RefreshCw,
+  ShoppingBag,
+  Tag,
   Trash2,
   TrendingDown,
   TrendingUp,
+  Utensils,
   X,
+  Zap,
 } from "lucide-react";
 import {
   AlertBanner,
@@ -84,11 +89,31 @@ import {
 const PAGE_SIZE = 8;
 
 const QUICK_FILTER_CATEGORIES = [
-  { value: "Groceries", label: "Groceries", dotColor: "#22c55e" },
-  { value: "Utilities", label: "Utilities", dotColor: "#0066cc" },
-  { value: "Dining", label: "Dining", dotColor: "#f59e0b" },
-  { value: "Travel", label: "Travel", dotColor: "#a855f7" },
+  { value: "Groceries", label: "Groceries", icon: ShoppingBag, iconColor: "text-emerald-600" },
+  { value: "Utilities", label: "Utilities", icon: Zap, iconColor: "text-primary" },
+  { value: "Dining", label: "Dining", icon: Utensils, iconColor: "text-amber-600" },
+  { value: "Travel", label: "Travel", icon: Plane, iconColor: "text-violet-600" },
 ] as const;
+
+function getExpenseCategoryVisual(category: string): {
+  Icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  iconColor: string;
+} {
+  const lower = category.trim().toLowerCase();
+  if (lower.includes("grocer") || lower.includes("food")) {
+    return { Icon: ShoppingBag, iconColor: "text-emerald-600" };
+  }
+  if (lower.includes("utilit") || lower.includes("hous") || lower.includes("rent")) {
+    return { Icon: Zap, iconColor: "text-primary" };
+  }
+  if (lower.includes("dining") || lower.includes("restaurant") || lower.includes("coffee")) {
+    return { Icon: Utensils, iconColor: "text-amber-600" };
+  }
+  if (lower.includes("travel") || lower.includes("fuel") || lower.includes("trip")) {
+    return { Icon: Plane, iconColor: "text-violet-600" };
+  }
+  return { Icon: Tag, iconColor: "text-outline" };
+}
 
 const OWNERSHIP_OPTIONS: SelectOption[] = [
   { value: "all", label: "All Expenses" },
@@ -131,16 +156,6 @@ const CATEGORY_COLORS: Record<string, string> = {
   General: "#7a7a7a",
 };
 
-function getCategoryColor(category: string): string {
-  if (CATEGORY_COLORS[category]) return CATEGORY_COLORS[category];
-  const lower = category.toLowerCase();
-  if (lower.includes("grocer")) return "#22c55e";
-  if (lower.includes("utilit") || lower.includes("hous")) return "#0066cc";
-  if (lower.includes("dining") || lower.includes("food")) return "#f59e0b";
-  if (lower.includes("travel") || lower.includes("transit")) return "#a855f7";
-  if (lower.includes("entertain")) return "#ec4899";
-  return "#7a7a7a";
-}
 
 function formatSplitLabel(
   method: ExpenseSplitMethod,
@@ -1121,10 +1136,10 @@ export function ExpensesClient({
       {/* Page Header */}
       <section className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-[30px]">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             Expenses Ledger
           </h1>
-          <p className="mt-0.5 text-[14px] text-outline tabular-nums">
+          <p className="mt-0.5 text-sm text-outline tabular-nums">
             {kpi.transactionCount} shared{" "}
             {kpi.transactionCount === 1 ? "expense" : "expenses"} ·{" "}
             {activeGroup ? activeGroup.name : "All active groups"} · {cycleLabel}
@@ -1137,10 +1152,11 @@ export function ExpensesClient({
             activeLedgerGroup.status !== "ARCHIVED" &&
             !isCycleClosed && (
               <Button
+                id="expenses-close-lock-cycle-btn"
                 type="button"
                 variant="secondary"
-                size="sm"
-                leftIcon={<Lock className="h-3.5 w-3.5" aria-hidden="true" />}
+                size="md"
+                leftIcon={<Lock className="h-4 w-4 text-outline" aria-hidden="true" />}
                 onClick={() => {
                   setCloseCycleError(null);
                   setCloseCycleConfirmOpen(true);
@@ -1150,6 +1166,7 @@ export function ExpensesClient({
               </Button>
             )}
           <Button
+            id="expenses-export-csv-btn"
             type="button"
             variant="secondary"
             size="md"
@@ -1176,7 +1193,7 @@ export function ExpensesClient({
           className="flex min-w-0 flex-col justify-between gap-4 tabular-nums"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-semibold uppercase tracking-wider text-outline">
+            <span className="text-xs font-semibold uppercase tracking-wider text-outline">
               TOTAL GROUP EXPENSES
             </span>
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-pearl text-outline">
@@ -1184,7 +1201,7 @@ export function ExpensesClient({
             </span>
           </div>
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-[32px] font-semibold leading-tight tracking-tight text-ink">
+            <span className="text-3xl font-semibold leading-tight tracking-tight text-ink">
               {formatMinorUnits(kpi.totalGroupExpensesCents, kpi.displayCurrency)}
             </span>
             {kpi.hasMixedCurrencies && (
@@ -1194,7 +1211,7 @@ export function ExpensesClient({
             )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[13px] text-outline">
+            <span className="text-body-sm text-outline">
               {filteredExpenses.length} filtered{" "}
               {filteredExpenses.length === 1 ? "expense" : "expenses"} ·{" "}
               {cycleShortLabel}
@@ -1231,7 +1248,7 @@ export function ExpensesClient({
           className="flex min-w-0 flex-col justify-between gap-4 tabular-nums"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-semibold uppercase tracking-wider text-outline">
+            <span className="text-xs font-semibold uppercase tracking-wider text-outline">
               YOUR PERSONAL SHARE
             </span>
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-pearl text-outline">
@@ -1239,7 +1256,7 @@ export function ExpensesClient({
             </span>
           </div>
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-[32px] font-semibold leading-tight tracking-tight text-ink">
+            <span className="text-3xl font-semibold leading-tight tracking-tight text-ink">
               {formatMinorUnits(kpi.personalShareCents, kpi.displayCurrency)}
             </span>
             <Badge tone="neutral" size="sm" className="tabular-nums">
@@ -1247,7 +1264,7 @@ export function ExpensesClient({
             </Badge>
           </div>
           <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between gap-2 text-[12px]">
+            <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-outline">
                 {kpi.personalShareCapCents !== null &&
                 kpi.personalShareCapCents > 0
@@ -1278,7 +1295,7 @@ export function ExpensesClient({
           className="flex min-w-0 flex-col justify-between gap-4 tabular-nums"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-semibold uppercase tracking-wider text-outline">
+            <span className="text-xs font-semibold uppercase tracking-wider text-outline">
               UNSETTLED / PENDING
             </span>
             <span
@@ -1295,14 +1312,15 @@ export function ExpensesClient({
             <span
               className={
                 kpi.unsettledTotalCents > 0
-                  ? "text-[32px] font-semibold leading-tight tracking-tight text-red-600"
-                  : "text-[32px] font-semibold leading-tight tracking-tight text-ink"
+                  ? "text-3xl font-semibold leading-tight tracking-tight text-red-600"
+                  : "text-3xl font-semibold leading-tight tracking-tight text-ink"
               }
             >
               {formatMinorUnits(kpi.unsettledTotalCents, kpi.displayCurrency)}
             </span>
             {settleableDebts.length > 0 && (
               <Button
+                id="expenses-settle-now-btn"
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -1310,14 +1328,14 @@ export function ExpensesClient({
                   setSettleInitialDebtKey(null);
                   setSettleModalOpen(true);
                 }}
-                className="h-7 px-2.5 text-[12px] text-[#0066cc]"
+                className="h-7 px-2.5 text-xs text-primary"
               >
                 Settle now
               </Button>
             )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[13px] text-outline">
+            <span className="text-body-sm text-outline">
               {kpi.unsettledTotalCents > 0 || kpi.pendingItemsCount > 0
                 ? `${kpi.pendingItemsCount} pending ${kpi.pendingItemsCount === 1 ? "item" : "items"} · ${kpi.pendingPeerCount} ${kpi.pendingPeerCount === 1 ? "peer" : "peers"}`
                 : "All balances settled"}
@@ -1327,7 +1345,7 @@ export function ExpensesClient({
                 Action needed
               </Badge>
             ) : (
-              <Badge tone="success" size="sm" dot>
+              <Badge tone="success" size="sm">
                 Settled
               </Badge>
             )}
@@ -1347,34 +1365,36 @@ export function ExpensesClient({
           className="flex flex-wrap items-center gap-2"
         >
           <Button
+            id="expenses-category-filter-all"
             type="button"
             size="sm"
             variant={selectedCategory === "all" ? "primary" : "secondary"}
             onClick={() => handleCategoryChange("all")}
-            className="h-8 whitespace-nowrap px-2.5 text-[12px] tabular-nums"
+            className="h-8 whitespace-nowrap px-2.5 text-xs tabular-nums"
           >
             All ({kpi.transactionCount})
           </Button>
           {QUICK_FILTER_CATEGORIES.map((cat) => {
+            const Icon = cat.icon;
             const isSelected =
               selectedCategory.toLowerCase() === cat.value.toLowerCase();
             return (
               <Button
                 key={cat.value}
+                id={`expenses-category-filter-${cat.value.toLowerCase()}`}
                 type="button"
                 size="sm"
                 variant={isSelected ? "primary" : "secondary"}
                 onClick={() =>
                   handleCategoryChange(isSelected ? "all" : cat.value)
                 }
-                className="h-8 gap-1.5 whitespace-nowrap px-2.5 text-[12px]"
+                className="h-8 gap-1.5 whitespace-nowrap px-3 text-xs"
               >
-                <span
+                <Icon
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isSelected ? "text-on-primary" : cat.iconColor
+                  }`}
                   aria-hidden="true"
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{
-                    backgroundColor: isSelected ? "#ffffff" : cat.dotColor,
-                  }}
                 />
                 <span>{cat.label}</span>
               </Button>
@@ -1382,11 +1402,12 @@ export function ExpensesClient({
           })}
           {isCustomSelectedCategory && (
             <Button
+              id="expenses-category-filter-custom"
               type="button"
               size="sm"
               variant="primary"
               onClick={() => handleCategoryChange("all")}
-              className="h-8 gap-1.5 whitespace-nowrap px-2.5 text-[12px]"
+              className="h-8 gap-1.5 whitespace-nowrap px-2.5 text-xs"
             >
               <span>{selectedCategory}</span>
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1399,6 +1420,7 @@ export function ExpensesClient({
           className="flex flex-wrap items-center gap-2"
         >
           <Select
+            id="expenses-ownership-filter-select"
             aria-label="Ownership"
             variant="pill-select"
             options={OWNERSHIP_OPTIONS}
@@ -1412,11 +1434,12 @@ export function ExpensesClient({
                 </span>
               </span>
             }
-            className="!h-8 whitespace-nowrap !px-3 text-[12px]"
+            className="!h-8 whitespace-nowrap !px-3 text-xs"
             containerClassName="w-full sm:w-auto"
           />
 
           <Select
+            id="expenses-status-filter-select"
             aria-label="Status"
             variant="pill-select"
             options={STATUS_OPTIONS}
@@ -1430,11 +1453,12 @@ export function ExpensesClient({
                 </span>
               </span>
             }
-            className="!h-8 whitespace-nowrap !px-3 text-[12px]"
+            className="!h-8 whitespace-nowrap !px-3 text-xs"
             containerClassName="w-full sm:w-auto"
           />
 
           <Select
+            id="expenses-sort-filter-select"
             aria-label="Sort"
             variant="pill-select"
             options={SORT_OPTIONS}
@@ -1448,7 +1472,7 @@ export function ExpensesClient({
                 </span>
               </span>
             }
-            className="!h-8 whitespace-nowrap !px-3 text-[12px]"
+            className="!h-8 whitespace-nowrap !px-3 text-xs"
             containerClassName="w-full sm:w-auto"
           />
         </div>
@@ -1460,6 +1484,7 @@ export function ExpensesClient({
             Search: &ldquo;{searchQuery.trim()}&rdquo;
           </Badge>
           <Button
+            id="expenses-clear-search-btn"
             type="button"
             variant="ghost"
             size="sm"
@@ -1509,7 +1534,7 @@ export function ExpensesClient({
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody className="text-[13px]">
+          <TableBody className="text-body-sm">
             {paginatedExpenses.length === 0 ? (
               <TableEmpty
                 colSpan={8}
@@ -1524,6 +1549,7 @@ export function ExpensesClient({
                 action={
                   hasActiveFilters ? (
                     <Button
+                      id="expenses-empty-reset-filters-btn"
                       type="button"
                       variant="secondary"
                       size="sm"
@@ -1541,6 +1567,7 @@ export function ExpensesClient({
                     </Button>
                   ) : initialGroups.length > 0 ? (
                     <Button
+                      id="expenses-empty-add-expense-btn"
                       type="button"
                       variant="primary"
                       size="sm"
@@ -1678,7 +1705,7 @@ export function ExpensesClient({
                     <TableCell className="whitespace-nowrap py-3.5 pl-4 pr-3 font-medium text-outline">
                       {formatShortDate(exp.expenseDate)}
                     </TableCell>
-                    <TableCell className="min-w-[140px] max-w-[200px] px-3 py-3.5">
+                    <TableCell className="min-w-35 max-w-50 px-3 py-3.5">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate font-semibold text-ink">
                           {exp.description}
@@ -1689,18 +1716,24 @@ export function ExpensesClient({
                           </Badge>
                         )}
                       </div>
-                      <div className="truncate text-[12px] text-outline">
+                      <div className="truncate text-xs text-outline">
                         {exp.groupName}
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-3 py-3.5">
-                      <Badge
-                        tone="category"
-                        size="sm"
-                        dotColor={getCategoryColor(exp.category)}
-                      >
-                        {exp.category}
-                      </Badge>
+                      {(() => {
+                        const { Icon, iconColor } = getExpenseCategoryVisual(exp.category);
+                        return (
+                          <Badge
+                            tone="neutral"
+                            size="sm"
+                            className="bg-surface-pearl text-on-surface-variant"
+                          >
+                            <Icon className={`h-3 w-3 shrink-0 ${iconColor}`} aria-hidden={true} />
+                            <span>{exp.category}</span>
+                          </Badge>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-3 py-3.5">
                       <div className="flex items-center gap-2">
@@ -1740,6 +1773,7 @@ export function ExpensesClient({
                     </TableCell>
                     <TableCell className="whitespace-nowrap py-3.5 pl-2 pr-4 text-center">
                       <Dropdown
+                        id={`expense-row-action-${exp.id}`}
                         variant="action-menu"
                         align="right"
                         triggerAriaLabel={`Actions for ${exp.description}`}
@@ -1786,6 +1820,7 @@ export function ExpensesClient({
                 (m) => m.userId === currentUserId && m.status === "ACTIVE",
               ) && (
                 <Button
+                  id="expenses-inspect-log-adjustment-btn"
                   type="button"
                   variant="primary"
                   size="sm"
@@ -1802,6 +1837,7 @@ export function ExpensesClient({
                 </Button>
               )}
             <Button
+              id="expenses-inspect-close-btn"
               type="button"
               variant="secondary"
               size="sm"
@@ -1826,9 +1862,9 @@ export function ExpensesClient({
               />
             )}
 
-            <div className="grid grid-cols-2 gap-3 rounded-[14px] border border-hairline bg-surface-container-low p-4 text-[13px]">
+            <div className="grid grid-cols-2 gap-3 rounded-panel border border-hairline bg-surface-container-low p-4 text-body-sm">
               <div>
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-outline">
+                <span className="block text-label-sm font-semibold uppercase tracking-wider text-outline">
                   Total Amount
                 </span>
                 <span className="font-semibold tabular-nums text-ink">
@@ -1839,7 +1875,7 @@ export function ExpensesClient({
                 </span>
               </div>
               <div>
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-outline">
+                <span className="block text-label-sm font-semibold uppercase tracking-wider text-outline">
                   Paid By
                 </span>
                 <span className="font-semibold text-ink">
@@ -1851,10 +1887,10 @@ export function ExpensesClient({
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-outline">
+              <span className="text-label-sm font-semibold uppercase tracking-wider text-outline">
                 Point-in-Time Split Snapshot ({inspectExpense.splitMethod})
               </span>
-              <ul className="divide-y divide-divider-soft rounded-[14px] border border-hairline bg-canvas">
+              <ul className="divide-y divide-divider-soft rounded-panel border border-hairline bg-canvas">
                 {inspectExpense.splitBreakdown.map((item) => {
                   const member = inspectGroup?.members.find(
                     (m) => m.userId === item.user_id,
@@ -1863,7 +1899,7 @@ export function ExpensesClient({
                   return (
                     <li
                       key={item.user_id}
-                      className="flex items-center justify-between px-4 py-2.5 text-[13px]"
+                      className="flex items-center justify-between px-4 py-2.5 text-body-sm"
                     >
                       <span className="font-medium text-ink">
                         {item.user_id === currentUserId
@@ -1876,12 +1912,12 @@ export function ExpensesClient({
                           inspectExpense.currency,
                         )}
                         {item.percentage !== undefined && (
-                          <span className="ml-1.5 text-[12px] font-normal text-outline">
+                          <span className="ml-1.5 text-xs font-normal text-outline">
                             ({item.percentage}%)
                           </span>
                         )}
                         {item.shares !== undefined && (
-                          <span className="ml-1.5 text-[12px] font-normal text-outline">
+                          <span className="ml-1.5 text-xs font-normal text-outline">
                             ({item.shares} sh)
                           </span>
                         )}

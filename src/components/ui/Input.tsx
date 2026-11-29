@@ -25,7 +25,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       hint,
       prefix,
       suffix,
-      shape = "default",
+      shape = "pill",
       id,
       className,
       containerClassName,
@@ -49,7 +49,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="text-[12px] font-semibold tracking-wide text-on-surface-variant"
+            className="text-xs font-semibold tracking-wide text-on-surface-variant"
           >
             {label}
             {required && (
@@ -70,7 +70,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           )}
         >
           {prefix && (
-            <span className="inline-flex shrink-0 items-center text-[14px] text-outline">
+            <span className="inline-flex shrink-0 items-center text-sm text-outline">
               {prefix}
             </span>
           )}
@@ -82,24 +82,24 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             aria-invalid={error ? "true" : undefined}
             aria-describedby={describedBy || undefined}
             className={cn(
-              "w-full min-w-0 bg-transparent text-[14px] text-on-surface placeholder:text-outline focus:outline-none disabled:cursor-not-allowed",
+              "w-full min-w-0 bg-transparent text-sm text-on-surface placeholder:text-outline focus:outline-none disabled:cursor-not-allowed",
               className,
             )}
             {...props}
           />
           {suffix && (
-            <span className="inline-flex shrink-0 items-center text-[14px] text-outline">
+            <span className="inline-flex shrink-0 items-center text-sm text-outline">
               {suffix}
             </span>
           )}
         </div>
         {hint && !error && (
-          <p id={hintId} className="text-[12px] text-outline">
+          <p id={hintId} className="text-xs text-outline">
             {hint}
           </p>
         )}
         {error && (
-          <p id={errorId} role="alert" className="text-[12px] font-medium text-danger">
+          <p id={errorId} role="alert" className="text-xs font-medium text-danger">
             {error}
           </p>
         )}
@@ -160,7 +160,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="text-[12px] font-semibold tracking-wide text-on-surface-variant"
+            className="text-xs font-semibold tracking-wide text-on-surface-variant"
           >
             {label}
           </label>
@@ -188,7 +188,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
             placeholder={placeholder}
             aria-label={props["aria-label"] ?? (label ? undefined : placeholder)}
             className={cn(
-              "w-full min-w-0 bg-transparent text-[13px] text-on-surface placeholder:text-outline focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:appearance-none",
+              "w-full min-w-0 bg-transparent text-body-sm text-on-surface placeholder:text-outline focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:appearance-none",
               className,
             )}
             {...props}
@@ -204,7 +204,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
             </button>
           )}
           {!hasValue && shortcut && (
-            <kbd className="inline-flex shrink-0 items-center rounded-xs border border-hairline bg-canvas px-1.5 py-0.5 font-sans text-[11px] font-medium text-outline">
+            <kbd className="inline-flex shrink-0 items-center rounded-xs border border-hairline bg-canvas px-1.5 py-0.5 font-sans text-label-sm font-medium text-outline">
               {shortcut}
             </kbd>
           )}

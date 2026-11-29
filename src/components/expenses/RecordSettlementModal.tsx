@@ -106,13 +106,6 @@ export function getSettlementDebtKey(
 }
 
 export function RecordSettlementModal(props: RecordSettlementModalProps) {
-  if (!props.open) {
-    return (
-      <Dialog open={false} onClose={props.onClose} title="Record Settlement">
-        {null}
-      </Dialog>
-    );
-  }
   return <RecordSettlementModalInner {...props} />;
 }
 
@@ -387,6 +380,7 @@ function RecordSettlementModalInner({
       footer={
         <>
           <Button
+            id="settlement-modal-cancel-btn"
             type="button"
             variant="secondary"
             size="sm"
@@ -396,6 +390,7 @@ function RecordSettlementModalInner({
             Cancel
           </Button>
           <Button
+            id="settlement-modal-submit-btn"
             type="submit"
             form={formId}
             variant="primary"
@@ -432,6 +427,7 @@ function RecordSettlementModalInner({
         ) : (
           <>
             <Select
+              id="settlement-modal-pair-select"
               label="Settlement Pair"
               aria-label="Settlement Pair"
               options={debtOptions}
@@ -441,7 +437,7 @@ function RecordSettlementModalInner({
 
             {selectedDebt && (
               <Card variant="sub-card" padding="sm" className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2 text-[13px]">
+                <div className="flex items-center justify-between gap-2 text-body-sm">
                   <div className="flex min-w-0 items-center gap-1.5 font-semibold text-ink">
                     <span className="truncate">
                       {selectedDebt.payerId === currentUserId
@@ -462,7 +458,7 @@ function RecordSettlementModalInner({
                     {selectedDebt.groupName}
                   </Badge>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-muted-48">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted-48">
                   <p className="tabular-nums">
                     Full unsettled balance:{" "}
                     <strong className="text-ink">
@@ -471,6 +467,7 @@ function RecordSettlementModalInner({
                   </p>
                   {parsedAmountCents !== selectedDebt.amountCents && (
                     <Button
+                      id="settlement-modal-use-full-balance-btn"
                       type="button"
                       variant="ghost"
                       size="sm"
@@ -480,7 +477,7 @@ function RecordSettlementModalInner({
                         );
                         setErrorMessage(null);
                       }}
-                      className="h-6 px-2 text-[11px] font-medium text-[#0066cc]"
+                      className="h-6 px-2 text-label-sm font-medium text-primary"
                     >
                       Use full balance
                     </Button>
@@ -491,6 +488,7 @@ function RecordSettlementModalInner({
 
             <div className="flex flex-col gap-1.5">
               <Input
+                id="settlement-modal-amount-input"
                 label={`Settlement Amount (${currency})`}
                 name="settlement_amount"
                 type="text"
@@ -511,13 +509,13 @@ function RecordSettlementModalInner({
                 aria-describedby={
                   settlementProgressHint ? amountHintId : undefined
                 }
-                className="text-[18px] font-semibold tabular-nums"
+                className="text-lg font-semibold tabular-nums"
               />
               {settlementProgressHint && (
                 <p
                   id={amountHintId}
                   data-testid="settlement-progress-hint"
-                  className="text-[12px] text-ink-muted-48 tabular-nums"
+                  className="text-xs text-ink-muted-48 tabular-nums"
                 >
                   {settlementProgressHint}
                 </p>
@@ -527,6 +525,7 @@ function RecordSettlementModalInner({
             {recipientHandles.length > 0 ? (
               <>
                 <Select
+                  id="settlement-modal-handle-select"
                   label="Recipient Settlement Handle"
                   aria-label="Settlement Handle"
                   options={handleOptions}
@@ -536,6 +535,7 @@ function RecordSettlementModalInner({
 
                 {selectedHandleId === MANUAL_HANDLE_VALUE && (
                   <Select
+                    id="settlement-modal-manual-rail-select"
                     label="Manual Payment Rail"
                     aria-label="Payment Rail"
                     options={MANUAL_RAIL_OPTIONS}
@@ -550,6 +550,7 @@ function RecordSettlementModalInner({
               </>
             ) : (
               <Select
+                id="settlement-modal-payment-rail-select"
                 label="Payment Rail (Log & Link)"
                 aria-label="Payment Rail"
                 options={PAYMENT_RAIL_OPTIONS}
@@ -565,7 +566,7 @@ function RecordSettlementModalInner({
                     ? "venmo-log-and-link"
                     : "settlement-log-and-link"
                 }
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-surface-pearl px-3.5 py-2.5 text-[12px]"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-pearl px-3.5 py-2.5 text-xs"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -587,7 +588,7 @@ function RecordSettlementModalInner({
                       : `No ${activeProviderLabel} handle saved — records ledger settlement only.`}
                   </span>
                   {activeHandle?.displayNote && (
-                    <span className="block truncate text-[11px] text-ink-muted-48">
+                    <span className="block truncate text-label-sm text-ink-muted-48">
                       {activeHandle.displayNote}
                     </span>
                   )}
@@ -602,6 +603,7 @@ function RecordSettlementModalInner({
                 </div>
                 {paymentDeepLink && (
                   <a
+                    id="settlement-modal-deep-link"
                     href={paymentDeepLink.href}
                     rel="noopener noreferrer"
                     target={
@@ -609,7 +611,7 @@ function RecordSettlementModalInner({
                         ? "_blank"
                         : undefined
                     }
-                    className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-[12px] font-medium text-[#0066cc] hover:bg-canvas-parchment focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+                    className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-xs font-medium text-primary hover:bg-canvas-parchment focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
                   >
                     <span>{paymentDeepLink.label}</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -622,7 +624,7 @@ function RecordSettlementModalInner({
               (effectivePaymentRail === "CASH" ||
                 effectivePaymentRail === "BANK_SETTLEMENT" ||
                 effectivePaymentRail === "OTHER") && (
-                <p className="text-[12px] text-ink-muted-48">
+                <p className="text-xs text-ink-muted-48">
                   Records an immutable settlement event in {currency}. No funds
                   move through LedgerSplit servers.
                 </p>

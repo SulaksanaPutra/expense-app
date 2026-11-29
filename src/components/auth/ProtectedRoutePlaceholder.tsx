@@ -25,13 +25,18 @@ export function ProtectedRoutePlaceholder({
             </div>
             <CardDescription className="mt-1">{description}</CardDescription>
             {userEmail && (
-              <p className="mt-2 text-[13px] text-ink-muted-80">
+              <p className="mt-2 text-body-sm text-ink-muted-80">
                 Signed in as {userEmail}
               </p>
             )}
           </div>
           <form action="/auth/signout" method="POST">
-            <Button type="submit" variant="secondary" size="sm">
+            <Button
+              id="protected-route-signout-button"
+              type="submit"
+              variant="secondary"
+              size="sm"
+            >
               Sign out
             </Button>
           </form>

@@ -37,8 +37,8 @@ const DOT_COLOR_CLASSES: Record<BadgeTone, string> = {
 };
 
 const SIZE_CLASSES: Record<BadgeSize, string> = {
-  sm: "px-2.5 py-0.5 text-[11px]",
-  md: "px-3 py-1 text-[12px]",
+  sm: "px-2.5 py-0.5 text-label-sm",
+  md: "px-3 py-1 text-xs",
 };
 
 export function Badge({

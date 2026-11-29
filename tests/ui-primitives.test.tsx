@@ -490,11 +490,11 @@ describe("Card, Badge, Avatar, and MaterialIcon", () => {
       </div>,
     );
     const card = screen.getByTestId("card");
-    expect(card).toHaveClass("rounded-[18px]", "bg-canvas", "border-hairline");
+    expect(card).toHaveClass("rounded-card", "bg-canvas", "border-hairline");
 
     const subCard = screen.getByTestId("sub-card");
     expect(subCard).toHaveClass(
-      "rounded-[18px]",
+      "rounded-card",
       "bg-surface-container-low",
       "border-hairline",
     );
@@ -583,7 +583,7 @@ describe("Table and Pagination", () => {
     const table = screen.getByRole("table");
     expect(table.parentElement).toHaveClass(
       "overflow-x-auto",
-      "rounded-[14px]",
+      "rounded-panel",
       "border",
       "border-hairline",
     );

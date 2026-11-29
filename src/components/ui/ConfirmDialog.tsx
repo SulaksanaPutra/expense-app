@@ -70,7 +70,7 @@ export function ConfirmDialog({
     >
       <div className="flex flex-col gap-4">
         {description && (
-          <p className="text-[14px] leading-relaxed text-ink-muted-80">
+          <p className="text-sm leading-relaxed text-ink-muted-80">
             {description}
           </p>
         )}

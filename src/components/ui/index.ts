@@ -1,7 +1,7 @@
 export { AlertBanner } from "./AlertBanner";
 export type { AlertBannerProps, AlertTone } from "./AlertBanner";
 
-export { Avatar, AvatarStack } from "./Avatar";
+export { Avatar, AvatarStack, CurrentUserAvatarProvider } from "./Avatar";
 export type {
   AvatarProps,
   AvatarSize,
@@ -21,9 +21,11 @@ export type { CardPadding, CardProps, CardVariant } from "./Card";
 export { ConfirmDialog } from "./ConfirmDialog";
 export type { ConfirmDialogProps, ConfirmDialogVariant } from "./ConfirmDialog";
 
-export { Dialog, Modal } from "./Dialog";
+export { Dialog, Modal, useModalInstanceKey, useRetainedModalValue } from "./Dialog";
 export type { DialogProps, DialogSize } from "./Dialog";
 
+export { DateInput } from "./DateInput";
+export type { DateInputProps } from "./DateInput";
 export { Input, SearchInput } from "./Input";
 export type {
   InputProps,

@@ -22,6 +22,8 @@ export interface SegmentedControlProps<T extends string = string> {
   role?: SegmentedControlRole;
   ariaLabel?: string;
   fullWidth?: boolean;
+  id?: string;
+  "data-testid"?: string;
   idPrefix?: string;
   className?: string;
 }
@@ -34,6 +36,8 @@ export function SegmentedControl<T extends string = string>({
   role = "tablist",
   ariaLabel = "Options",
   fullWidth = false,
+  id,
+  "data-testid": dataTestId,
   idPrefix,
   className,
 }: SegmentedControlProps<T>) {
@@ -87,15 +91,17 @@ export function SegmentedControl<T extends string = string>({
 
   const containerStyle =
     variant === "pill-tabs"
-      ? "bg-canvas border border-hairline p-1 rounded-pill"
-      : "bg-surface-container-low border border-hairline/70 p-1 rounded-pill";
+      ? "bg-surface-container-low border border-hairline/80 p-1 rounded-pill"
+      : "bg-surface-container-low border border-hairline/80 p-1 rounded-pill";
 
   return (
     <div
+      id={id}
+      data-testid={dataTestId}
       role={role}
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex max-w-full flex-nowrap items-center gap-1",
+        "inline-flex h-10 max-w-full flex-nowrap items-center gap-1",
         fullWidth ? "w-full overflow-hidden" : "overflow-x-auto",
         containerStyle,
         className,
@@ -106,9 +112,7 @@ export function SegmentedControl<T extends string = string>({
         const tabId = `${prefix}-tab-${option.value}`;
 
         const activeTabStyle =
-          variant === "pill-tabs"
-            ? "bg-primary text-on-primary"
-            : "bg-canvas text-on-surface border border-hairline/70 shadow-2xs";
+          "bg-primary text-on-primary border border-transparent";
         const inactiveTabStyle =
           "bg-transparent text-on-surface-variant hover:text-on-surface border border-transparent";
 
@@ -130,11 +134,11 @@ export function SegmentedControl<T extends string = string>({
             }}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
-              "inline-flex items-center justify-center gap-1.5 rounded-pill py-2 font-medium whitespace-nowrap tabular-nums",
+              "inline-flex h-full items-center justify-center gap-1.5 rounded-pill py-0 font-medium whitespace-nowrap tabular-nums",
               variant === "pill-tabs" ? "transition-none" : "transition-colors",
               fullWidth
-                ? "min-w-0 flex-1 px-2 text-[11.5px] sm:px-4 sm:text-[13px]"
-                : "shrink-0 px-4 text-[13px]",
+                ? "min-w-0 flex-1 px-2 text-label-sm sm:px-4 sm:text-body-sm"
+                : "shrink-0 px-4 text-body-sm",
               "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
               isSelected ? activeTabStyle : inactiveTabStyle,
               option.disabled

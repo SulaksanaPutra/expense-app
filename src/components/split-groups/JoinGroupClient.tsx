@@ -155,9 +155,9 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
           : "Invalid invitation link";
 
     return (
-      <Card padding="lg" className="w-full max-w-[460px]">
+      <Card padding="lg" className="w-full max-w-md">
         <div className="mb-5 flex items-center justify-between">
-          <span className="font-display text-[13px] font-semibold tracking-tight text-[#0066cc]">
+          <span className="font-display text-body-sm font-semibold tracking-tight text-primary">
             LedgerSplit
           </span>
           <Badge tone="danger" size="sm">
@@ -165,10 +165,10 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
           </Badge>
         </div>
 
-        <h1 className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ink">
+        <h1 className="font-display text-2xl font-semibold leading-tight tracking-tight text-ink">
           {title}
         </h1>
-        <p className="mt-2 text-[14px] leading-relaxed text-ink-muted-48">
+        <p className="mt-2 text-sm leading-relaxed text-ink-muted-48">
           We could not validate your invitation for{" "}
           <span className="font-mono text-ink">{state.slug}</span>.
         </p>
@@ -182,14 +182,16 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Link
+            id="join-group-invalid-back-link"
             href="/split-groups"
-            className="inline-flex h-10 flex-1 items-center justify-center rounded-pill bg-primary px-5 text-[14px] font-medium text-on-primary transition-colors hover:bg-primary-focus focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+            className="inline-flex h-10 flex-1 items-center justify-center rounded-pill bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-focus focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
           >
             Go to Split Groups
           </Link>
           <Link
+            id="join-group-invalid-signin-link"
             href="/login"
-            className="inline-flex h-10 items-center justify-center rounded-pill border border-hairline bg-canvas px-5 text-[14px] font-medium text-ink transition-colors hover:bg-surface-pearl focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+            className="inline-flex h-10 items-center justify-center rounded-pill border border-hairline bg-canvas px-5 text-sm font-medium text-ink transition-colors hover:bg-surface-pearl focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
           >
             Sign In
           </Link>
@@ -391,9 +393,9 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
   };
 
   return (
-    <Card padding="lg" className="w-full max-w-[460px]">
+    <Card padding="lg" className="w-full max-w-md">
       <div className="mb-5 flex items-center justify-between gap-2">
-        <span className="font-display text-[13px] font-semibold tracking-tight text-[#0066cc]">
+        <span className="font-display text-body-sm font-semibold tracking-tight text-primary">
           LedgerSplit
         </span>
         <Badge tone={typeMeta.tone} size="sm" dot>
@@ -401,16 +403,16 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
         </Badge>
       </div>
 
-      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-[-0.02em] text-ink">
+      <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-ink">
         Join {invite.name}
       </h1>
-      <p className="mt-2 text-[14px] leading-relaxed text-ink-muted-48">
+      <p className="mt-2 text-sm leading-relaxed text-ink-muted-48">
         You have been invited to collaborate on shared expenses in{" "}
         <span className="font-medium text-ink">{invite.baseCurrency}</span>.
       </p>
 
       <Card variant="sub-card" padding="md" className="mt-5 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2 text-[13px]">
+        <div className="flex items-center justify-between gap-2 text-body-sm">
           <span className="inline-flex items-center gap-1.5 text-ink-muted-48">
             <Users className="h-4 w-4" aria-hidden="true" />
             Active members
@@ -420,18 +422,18 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
           </span>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5 text-[13px]">
+        <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5 text-body-sm">
           <span className="text-ink-muted-48">Split mode</span>
           <Badge tone={splitModeMeta.tone} size="sm">
             {splitModeMeta.label}
           </Badge>
         </div>
 
-        <div className="border-t border-hairline pt-2.5 text-[12px] leading-relaxed text-ink-muted-80">
+        <div className="border-t border-hairline pt-2.5 text-xs leading-relaxed text-ink-muted-80">
           {!splitModeMeta.requiresRatioReview ? (
             <p className="flex items-start gap-2">
               <ShieldCheck
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#0066cc]"
+                className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                 aria-hidden="true"
               />
               <span>
@@ -495,8 +497,9 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             description={`You are already an active member of ${invite.name}.`}
           />
           <Link
+            id="join-group-open-existing-link"
             href={`/split-groups?group=${encodeURIComponent(invite.groupId)}`}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-pill bg-primary px-6 text-[15px] font-medium text-on-primary transition-colors hover:bg-primary-focus focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-pill bg-primary px-6 text-headline-sm font-medium text-on-primary transition-colors hover:bg-primary-focus focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
           >
             <span>Open Split Group</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -504,13 +507,14 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
         </div>
       ) : !isAuthenticated ? (
         <div className="mt-5 flex flex-col gap-3.5">
-          <p className="text-[13px] leading-relaxed text-ink-muted-48">
+          <p className="text-body-sm leading-relaxed text-ink-muted-48">
             Sign in with a Passkey, Google, or Magic Link to accept this
             14-day invitation and join{" "}
             <span className="font-medium text-ink">{invite.name}</span>.
           </p>
 
           <Button
+            id="join-group-passkey-btn"
             type="button"
             variant="secondary"
             size="md"
@@ -518,7 +522,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             loading={isPasskeyBusy}
             disabled={isSendingGoogle || isSendingMagicLink}
             onClick={handlePasskeyOnboarding}
-            leftIcon={<KeyRound className="h-4 w-4 text-[#0066cc]" />}
+            leftIcon={<KeyRound className="h-4 w-4 text-primary" />}
           >
             {isPasskeyBusy
               ? "Verifying Passkey..."
@@ -526,6 +530,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
           </Button>
 
           <Button
+            id="join-group-google-btn"
             type="button"
             variant="secondary"
             size="md"
@@ -556,6 +561,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
               disabled={isAuthBusy}
             />
             <Button
+              id="join-group-magic-link-btn"
               type="submit"
               variant="secondary"
               size="md"
@@ -569,8 +575,9 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
           </form>
 
           <Link
+            id="join-group-signin-link"
             href={loginHref}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-pill bg-primary px-6 text-[15px] font-medium text-on-primary transition-colors hover:bg-primary-focus focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-pill bg-primary px-6 text-headline-sm font-medium text-on-primary transition-colors hover:bg-primary-focus focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
           >
             <span>Sign in to Join {invite.name}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -579,7 +586,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
       ) : (
         <div className="mt-5 flex flex-col gap-3">
           {userEmail && (
-            <p className="flex items-center gap-2 text-[12px] text-ink-muted-48">
+            <p className="flex items-center gap-2 text-xs text-ink-muted-48">
               <CheckCircle2
                 className="h-4 w-4 shrink-0 text-emerald-600"
                 aria-hidden="true"
@@ -591,6 +598,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             </p>
           )}
           <Button
+            id="join-group-confirm-btn"
             type="button"
             variant="primary"
             size="lg"
@@ -602,6 +610,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             {isJoining ? "Joining Group..." : `Join ${invite.name}`}
           </Button>
           <Button
+            id="join-group-register-passkey-btn"
             type="button"
             variant="secondary"
             size="md"
@@ -609,15 +618,16 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             loading={isPasskeyBusy}
             disabled={isJoining}
             onClick={handlePasskeyOnboarding}
-            leftIcon={<KeyRound className="h-4 w-4 text-[#0066cc]" />}
+            leftIcon={<KeyRound className="h-4 w-4 text-primary" />}
           >
             {isPasskeyBusy
               ? "Registering Passkey..."
               : "Register Passkey & Join"}
           </Button>
           <Link
+            id="join-group-cancel-link"
             href="/split-groups"
-            className="inline-flex h-10 w-full items-center justify-center rounded-pill border border-hairline bg-canvas px-5 text-[14px] font-medium text-ink transition-colors hover:bg-surface-pearl focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+            className="inline-flex h-10 w-full items-center justify-center rounded-pill border border-hairline bg-canvas px-5 text-sm font-medium text-ink transition-colors hover:bg-surface-pearl focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
           >
             Cancel
           </Link>

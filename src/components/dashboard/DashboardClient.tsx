@@ -14,6 +14,11 @@ import {
   Trash2,
   TrendingDown,
   TrendingUp,
+  Plane,
+  ShoppingBag,
+  Tag,
+  Utensils,
+  Zap,
 } from "lucide-react";
 import {
   AlertBanner,
@@ -1227,17 +1232,17 @@ export function DashboardClient({
       <div
         key={`${edge.groupId}::${edge.payerId}::${edge.recipientId}`}
         data-testid={`peer-balance-row-${edge.groupId}-${edge.payerId}-${edge.recipientId}`}
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-hairline bg-canvas-parchment p-3 transition-colors hover:border-[#c1c6d5]"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-hairline bg-canvas-parchment p-3 transition-colors hover:border-outline-variant"
       >
-        <div className="flex min-w-[140px] flex-1 items-center gap-3">
+        <div className="flex min-w-35 flex-1 items-center gap-3">
           <Avatar name={avatarName} size="md" />
           <div className="min-w-0">
-            <span className="block truncate text-[13px] font-semibold text-ink">
+            <span className="block truncate text-body-sm font-semibold text-ink">
               {primaryLabel}
             </span>
             <span
-              className={`block truncate text-[12px] ${
-                isYouOwe ? "text-[#ff3b30]" : "text-ink-muted-48"
+              className={`block truncate text-xs ${
+                isYouOwe ? "text-danger" : "text-ink-muted-48"
               }`}
             >
               {secondaryLabel}
@@ -1248,11 +1253,11 @@ export function DashboardClient({
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <span
             data-testid={`peer-balance-amount-${edge.payerId}-${edge.recipientId}`}
-            className={`text-[13px] font-semibold tabular-nums ${
+            className={`text-body-sm font-semibold tabular-nums ${
               isYouOwe
-                ? "text-[#dc2626]"
+                ? "text-danger"
                 : isOwedToYou
-                  ? "text-[#166534]"
+                  ? "text-emerald-800"
                   : "text-ink"
             }`}
           >
@@ -1280,8 +1285,8 @@ export function DashboardClient({
                 )
               }
               className={cn(
-                "h-8 px-3 text-[12px] whitespace-nowrap",
-                reminderCooldown ? "text-ink-muted-48" : "text-[#0066cc]",
+                "h-8 px-3 text-xs whitespace-nowrap",
+                reminderCooldown ? "text-ink-muted-48" : "text-primary",
               )}
             >
               {reminderCooldown
@@ -1296,7 +1301,7 @@ export function DashboardClient({
               size="sm"
               data-testid={`settle-peer-btn-${edge.groupId}-${edge.recipientId}`}
               onClick={() => openSettlementForEdge(edge)}
-              className="h-8 px-3 text-[12px] whitespace-nowrap"
+              className="h-8 px-3 text-xs whitespace-nowrap"
             >
               {isYouOwe ? "Settle now" : "Settle"}
             </Button>
@@ -1320,7 +1325,7 @@ export function DashboardClient({
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-[30px] leading-tight font-semibold tracking-tight text-ink">
+            <h1 className="font-display text-3xl leading-tight font-semibold tracking-tight text-ink">
               Dashboard Overview
             </h1>
             {isCycleClosed && (
@@ -1333,7 +1338,7 @@ export function DashboardClient({
               </Badge>
             )}
           </div>
-          <p className="text-[14px] text-ink-muted-48">
+          <p className="text-sm text-ink-muted-48">
             {activeGroup
               ? `${activeGroup.name} · ${cycleLabel}`
               : `All active groups · ${cycleLabel}`}
@@ -1342,22 +1347,24 @@ export function DashboardClient({
 
         <div className="flex shrink-0 items-center gap-2.5">
           <Button
+            id="dashboard-export-csv-btn"
             type="button"
             variant="secondary"
             size="md"
             leftIcon={<Download className="h-3.5 w-3.5 text-ink-muted-48" aria-hidden="true" />}
             onClick={handleExportCsv}
-            className="whitespace-nowrap text-[12px] font-medium"
+            className="whitespace-nowrap text-xs font-medium"
           >
             Export CSV
           </Button>
           <Button
+            id="dashboard-refresh-btn"
             type="button"
             variant="icon-circle"
-            size="sm"
+            size="md"
             aria-label="Refresh dashboard"
             onClick={() => router.refresh()}
-            className="h-9 w-9 border border-hairline bg-canvas text-ink-muted-80 hover:bg-surface-pearl"
+            className="border border-hairline bg-canvas text-ink-muted-80 hover:bg-surface-pearl"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -1374,15 +1381,15 @@ export function DashboardClient({
           className="flex flex-col justify-between gap-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted-48">
+            <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
               NET SETTLEMENT BALANCE
             </span>
             <span
               className={cn(
                 "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border",
                 netSettlementCents < 0
-                  ? "border-[#fecaca] bg-[#fef2f2] text-[#dc2626]"
-                  : "border-[#bbf7d0] bg-[#edfbf2] text-[#166534]",
+                  ? "border-red-200 bg-red-50 text-danger"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-800",
               )}
             >
               {netSettlementCents < 0 ? (
@@ -1396,11 +1403,11 @@ export function DashboardClient({
           <div className="flex flex-col gap-1">
             <p
               className={cn(
-                "text-[32px] leading-tight font-bold tracking-tight tabular-nums",
+                "text-3xl leading-tight font-bold tracking-tight tabular-nums",
                 netSettlementCents > 0
-                  ? "text-[#166534]"
+                  ? "text-emerald-800"
                   : netSettlementCents < 0
-                    ? "text-[#dc2626]"
+                    ? "text-danger"
                     : "text-ink",
               )}
             >
@@ -1408,14 +1415,14 @@ export function DashboardClient({
                 showPlus: true,
               })}
             </p>
-            <p className="text-[13px] text-ink-muted-48 tabular-nums">
+            <p className="text-body-sm text-ink-muted-48 tabular-nums">
               You are owed {formatMinorUnits(kpi.owedToYouCents, kpi.displayCurrency)} · You owe{" "}
               {formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}
             </p>
           </div>
 
           <div className="border-t border-divider-soft pt-2">
-            <span className="text-[11px] font-semibold text-ink-muted-48 tabular-nums">
+            <span className="text-label-sm font-semibold text-ink-muted-48 tabular-nums">
               {activeLedgerGroup
                 ? `Verified in ${activeLedgerGroup.name} · ${kpi.displayCurrency}`
                 : `All settlements verified across ${scopedGroups.length} ${scopedGroups.length === 1 ? "group" : "groups"}`}
@@ -1431,7 +1438,7 @@ export function DashboardClient({
           className="flex flex-col justify-between gap-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted-48">
+            <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
               TOTAL SPENT ({shortCycleLabel.toUpperCase()})
             </span>
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-pearl text-ink-muted-48">
@@ -1441,7 +1448,7 @@ export function DashboardClient({
 
           <div className="flex flex-col gap-1">
             <div className="flex flex-wrap items-baseline gap-2.5">
-              <p className="text-[32px] leading-tight font-bold tracking-tight tabular-nums text-ink">
+              <p className="text-3xl leading-tight font-bold tracking-tight tabular-nums text-ink">
                 {formatMinorUnits(kpi.totalGroupExpensesCents, kpi.displayCurrency)}
               </p>
               {kpi.momDeltaPercent !== null && (
@@ -1456,14 +1463,14 @@ export function DashboardClient({
                 </Badge>
               )}
             </div>
-            <p className="text-[13px] text-ink-muted-48 tabular-nums">
+            <p className="text-body-sm text-ink-muted-48 tabular-nums">
               Your share: {formatMinorUnits(kpi.personalShareCents, kpi.displayCurrency)} ·{" "}
               {kpi.transactionCount} {kpi.transactionCount === 1 ? "expense" : "expenses"}
             </p>
           </div>
 
           <div className="border-t border-divider-soft pt-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted-48 tabular-nums">
+            <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48 tabular-nums">
               BUDGET UTILIZATION:{" "}
               {kpi.budgetUtilizationPercent !== null
                 ? `${kpi.budgetUtilizationPercent.toFixed(1)}%`
@@ -1480,10 +1487,10 @@ export function DashboardClient({
           className="flex flex-col justify-between gap-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted-48">
+            <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
               YOU OWE
             </span>
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#fecaca] bg-[#fef2f2] text-[#dc2626]">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-danger">
               <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
             </span>
           </div>
@@ -1491,22 +1498,22 @@ export function DashboardClient({
           <div className="flex flex-col gap-1">
             <p
               className={cn(
-                "text-[32px] leading-tight font-bold tracking-tight tabular-nums",
-                kpi.youOweCents > 0 ? "text-[#dc2626]" : "text-ink",
+                "text-3xl leading-tight font-bold tracking-tight tabular-nums",
+                kpi.youOweCents > 0 ? "text-danger" : "text-ink",
               )}
             >
               {kpi.youOweCents > 0
                 ? `-${formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}`
                 : formatMinorUnits(0, kpi.displayCurrency)}
             </p>
-            <p className="text-[13px] text-ink-muted-48 tabular-nums">
+            <p className="text-body-sm text-ink-muted-48 tabular-nums">
               {kpi.youOweCount} pending {kpi.youOweCount === 1 ? "balance" : "balances"} ·{" "}
               {kpi.youOwePeerCount} {kpi.youOwePeerCount === 1 ? "peer" : "peers"}
             </p>
           </div>
 
           <div className="border-t border-divider-soft pt-2">
-            <span className="text-[11px] font-semibold text-ink-muted-48 tabular-nums">
+            <span className="text-label-sm font-semibold text-ink-muted-48 tabular-nums">
               Next auto-reconciliation: {kpi.nextSettlementDateLabel}
             </span>
           </div>
@@ -1525,10 +1532,10 @@ export function DashboardClient({
           <div>
             <div className="mb-1 flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h2 className="text-[17px] font-semibold tracking-tight text-ink">
+                <h2 className="text-headline-md font-semibold tracking-tight text-ink">
                   Monthly Category Breakdown
                 </h2>
-                <p className="mt-0.5 text-[13px] text-ink-muted-48 tabular-nums">
+                <p className="mt-0.5 text-body-sm text-ink-muted-48 tabular-nums">
                   {kpi.operationalBudgetCents !== null &&
                   kpi.operationalBudgetCents > 0 ? (
                     <>
@@ -1592,7 +1599,7 @@ export function DashboardClient({
 
             {/* 6-Category Ranked List */}
             {kpi.categoryTotals.length === 0 ? (
-              <div className="rounded-[14px] border border-hairline bg-surface-pearl p-4 text-[13px] text-ink-muted-48">
+              <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
                 No expenses logged in {cycleLabel} yet. Use + Add Expense to record
                 a shared bill.
               </div>
@@ -1608,8 +1615,10 @@ export function DashboardClient({
                   return (
                     <Link
                       key={cat.category}
+                      id={`dashboard-category-row-${idx}`}
                       href={buildNavHref("/expenses")}
                       data-testid={`category-row-${idx}`}
+                      aria-label={`${cat.category}: ${formatMinorUnits(cat.amountCents, kpi.displayCurrency)} (${pct}%)`}
                       className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface-pearl"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
@@ -1619,15 +1628,15 @@ export function DashboardClient({
                             backgroundColor: getCategoryColor(cat.category, idx),
                           }}
                         />
-                        <span className="truncate text-[13px] font-medium text-ink">
+                        <span className="truncate text-body-sm font-medium text-ink">
                           {cat.category}
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
-                        <span className="text-[13px] font-semibold tabular-nums text-ink">
+                        <span className="text-body-sm font-semibold tabular-nums text-ink">
                           {formatMinorUnits(cat.amountCents, kpi.displayCurrency)}
                         </span>
-                        <span className="w-10 text-right text-[12px] font-medium tabular-nums text-ink-muted-48">
+                        <span className="w-10 text-right text-xs font-medium tabular-nums text-ink-muted-48">
                           {pct}%
                         </span>
                       </div>
@@ -1649,10 +1658,10 @@ export function DashboardClient({
           <div className="flex flex-col gap-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h2 className="text-[17px] font-semibold tracking-tight text-ink">
+                <h2 className="text-headline-md font-semibold tracking-tight text-ink">
                   Peer Balances
                 </h2>
-                <p className="text-[13px] text-ink-muted-48">
+                <p className="text-body-sm text-ink-muted-48">
                   {activeLedgerGroup
                     ? `Active settlements in ${activeLedgerGroup.name}`
                     : "Active settlements across all groups"}
@@ -1666,12 +1675,12 @@ export function DashboardClient({
               className="flex flex-col gap-2.5"
             >
               {scopedGroups.length === 0 ? (
-                <div className="rounded-[14px] border border-hairline bg-surface-pearl p-4 text-[13px] text-ink-muted-48">
+                <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
                   Create or join a split group to track peer balances.
                 </div>
               ) : activeLedgerGroup ? (
                 debtsByGroup[0]?.edges.length === 0 ? (
-                  <div className="rounded-[14px] border border-hairline bg-surface-pearl p-4 text-[13px] text-ink-muted-48">
+                  <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
                     All balances settled in {activeLedgerGroup.name}.
                   </div>
                 ) : (
@@ -1684,11 +1693,11 @@ export function DashboardClient({
                   <div
                     key={group.id}
                     data-testid={`peer-balance-group-${group.id}`}
-                    className="flex flex-col gap-2 rounded-[14px] border border-hairline bg-canvas p-3"
+                    className="flex flex-col gap-2 rounded-panel border border-hairline bg-canvas p-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-[13px] font-semibold text-ink">
+                        <span className="truncate text-body-sm font-semibold text-ink">
                           {group.name}
                         </span>
                         <Badge tone="neutral" size="sm">
@@ -1697,7 +1706,7 @@ export function DashboardClient({
                       </div>
                     </div>
                     {edges.length === 0 ? (
-                      <p className="text-[12px] text-ink-muted-48">
+                      <p className="text-xs text-ink-muted-48">
                         All balances settled in this group.
                       </p>
                     ) : (
@@ -1714,18 +1723,18 @@ export function DashboardClient({
           {/* Net Bottom Summary */}
           <div
             data-testid="overall-net-settlement"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-hairline bg-surface-pearl p-3"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-pearl p-3"
           >
-            <span className="text-[12px] font-medium text-ink-muted-48">
+            <span className="text-xs font-medium text-ink-muted-48">
               Overall Net Settlement
             </span>
             <span
               className={cn(
-                "text-[13px] font-bold tabular-nums",
+                "text-body-sm font-bold tabular-nums",
                 netSettlementCents > 0
-                  ? "text-[#166534]"
+                  ? "text-emerald-800"
                   : netSettlementCents < 0
-                    ? "text-[#dc2626]"
+                    ? "text-danger"
                     : "text-ink",
               )}
             >
@@ -1748,10 +1757,10 @@ export function DashboardClient({
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">
+            <h2 className="text-headline-md font-semibold tracking-tight text-ink">
               Recent Shared Transactions
             </h2>
-            <p className="text-[13px] text-ink-muted-48 tabular-nums">
+            <p className="text-body-sm text-ink-muted-48 tabular-nums">
               Latest 5 expenses · Click a row for split details
             </p>
           </div>
@@ -1759,7 +1768,7 @@ export function DashboardClient({
           <Link
             href={buildNavHref("/expenses")}
             data-testid="view-all-expenses-link"
-            className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-[13px] font-medium whitespace-nowrap text-[#0066cc] transition-colors hover:bg-surface-pearl"
+            className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-body-sm font-medium whitespace-nowrap text-primary transition-colors hover:bg-surface-pearl"
           >
             <span className="tabular-nums">
               View all {cycleExpenses.length} in Expenses
@@ -1807,7 +1816,7 @@ export function DashboardClient({
                     data-testid={`dashboard-tx-row-${exp.id}`}
                     onClick={() => setInspectExpense(exp)}
                   >
-                    <TableCell className="whitespace-nowrap text-[12px] text-ink-muted-48 tabular-nums">
+                    <TableCell className="whitespace-nowrap text-xs text-ink-muted-48 tabular-nums">
                       <span>{dateParts.date}</span>
                       {dateParts.time && (
                         <span className="ml-1.5 text-ink-muted-48">
@@ -1815,10 +1824,10 @@ export function DashboardClient({
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="min-w-[160px] max-w-[240px]">
+                    <TableCell className="min-w-40 max-w-60">
                       <div className="flex min-w-0 flex-col">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate text-[13px] font-semibold text-ink">
+                          <span className="truncate text-body-sm font-semibold text-ink">
                             {exp.description}
                           </span>
                           {exp.adjustmentForExpenseId && (
@@ -1827,29 +1836,44 @@ export function DashboardClient({
                             </Badge>
                           )}
                         </div>
-                        <span className="truncate text-[11px] font-medium text-ink-muted-48">
+                        <span className="truncate text-label-sm font-medium text-ink-muted-48">
                           {exp.groupName}
                         </span>
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <Badge
-                        tone="category"
-                        size="sm"
-                        dotColor={getCategoryColor(exp.category)}
-                      >
-                        {exp.category}
-                      </Badge>
+                      {(() => {
+                        const lower = exp.category.trim().toLowerCase();
+                        const { Icon, iconColor } = lower.includes("grocer") || lower.includes("food")
+                          ? { Icon: ShoppingBag, iconColor: "text-emerald-600" }
+                          : lower.includes("utilit") || lower.includes("hous") || lower.includes("rent")
+                            ? { Icon: Zap, iconColor: "text-primary" }
+                            : lower.includes("dining") || lower.includes("restaurant") || lower.includes("coffee")
+                              ? { Icon: Utensils, iconColor: "text-amber-600" }
+                              : lower.includes("travel") || lower.includes("fuel") || lower.includes("trip")
+                                ? { Icon: Plane, iconColor: "text-violet-600" }
+                                : { Icon: Tag, iconColor: "text-outline" };
+                        return (
+                          <Badge
+                            tone="neutral"
+                            size="sm"
+                            className="bg-surface-pearl text-on-surface-variant"
+                          >
+                            <Icon className={`h-3 w-3 shrink-0 ${iconColor}`} aria-hidden={true} />
+                            <span>{exp.category}</span>
+                          </Badge>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">
                         <Avatar name={exp.payerName} size="sm" />
-                        <span className="text-[12px] font-medium text-ink-muted-80">
+                        <span className="text-xs font-medium text-ink-muted-80">
                           {isUserPayer ? "You" : exp.payerName}
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-[12px] text-ink-muted-80 tabular-nums">
+                    <TableCell className="whitespace-nowrap text-xs text-ink-muted-80 tabular-nums">
                       {formatSplitLabel(
                         exp.splitMethod,
                         exp.splitBreakdown,
@@ -1859,11 +1883,11 @@ export function DashboardClient({
                     <TableCell className="whitespace-nowrap text-right">
                       <span
                         className={cn(
-                          "text-[13px] font-semibold tabular-nums",
+                          "text-body-sm font-semibold tabular-nums",
                           netDeltaCents > 0
-                            ? "text-[#166534]"
+                            ? "text-emerald-800"
                             : netDeltaCents < 0
-                              ? "text-[#dc2626]"
+                              ? "text-danger"
                               : "text-ink-muted-48",
                         )}
                       >
@@ -1954,6 +1978,7 @@ export function DashboardClient({
                 {canModifyInspect && inspectExpense && (
                   <>
                     <Button
+                      id="dashboard-inspect-edit-expense-btn"
                       type="button"
                       variant="secondary"
                       size="sm"
@@ -1967,6 +1992,7 @@ export function DashboardClient({
                       Edit Expense
                     </Button>
                     <Button
+                      id="dashboard-inspect-delete-expense-btn"
                       type="button"
                       variant="danger-soft"
                       size="sm"
@@ -1987,6 +2013,7 @@ export function DashboardClient({
                   !inspectIsArchived &&
                   inspectIsActiveMember && (
                     <Button
+                      id="dashboard-inspect-log-adjustment-btn"
                       type="button"
                       variant="primary"
                       size="sm"
@@ -2003,6 +2030,7 @@ export function DashboardClient({
                     </Button>
                   )}
                 <Button
+                  id="dashboard-inspect-close-btn"
                   type="button"
                   variant="secondary"
                   size="sm"
@@ -2027,9 +2055,9 @@ export function DashboardClient({
                   />
                 )}
 
-                <div className="grid grid-cols-2 gap-3 rounded-[14px] border border-hairline bg-canvas-parchment p-4 text-[13px]">
+                <div className="grid grid-cols-2 gap-3 rounded-panel border border-hairline bg-canvas-parchment p-4 text-body-sm">
                   <div>
-                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted-48">
+                    <span className="block text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
                       Total Amount
                     </span>
                     <span className="font-semibold tabular-nums text-ink">
@@ -2040,7 +2068,7 @@ export function DashboardClient({
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted-48">
+                    <span className="block text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
                       Paid By
                     </span>
                     <span className="font-semibold text-ink">
@@ -2050,7 +2078,7 @@ export function DashboardClient({
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted-48">
+                    <span className="block text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
                       Category
                     </span>
                     <span className="font-medium text-ink">
@@ -2058,7 +2086,7 @@ export function DashboardClient({
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted-48">
+                    <span className="block text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
                       Status
                     </span>
                     <Badge
@@ -2078,10 +2106,11 @@ export function DashboardClient({
 
                 {inspectExpense.receiptUrl && (
                   <a
+                    id="dashboard-inspect-receipt-link"
                     href={`/api/receipts?path=${encodeURIComponent(inspectExpense.receiptUrl)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex w-fit items-center gap-1.5 text-[12px] font-medium text-[#0066cc] hover:underline"
+                    className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"
                   >
                     <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>View attached receipt</span>
@@ -2089,10 +2118,10 @@ export function DashboardClient({
                 )}
 
                 <div className="flex flex-col gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted-48">
+                  <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
                     Point-in-Time Split Snapshot ({inspectExpense.splitMethod})
                   </span>
-                  <ul className="divide-y divide-divider-soft rounded-[14px] border border-hairline bg-canvas">
+                  <ul className="divide-y divide-divider-soft rounded-panel border border-hairline bg-canvas">
                     {inspectExpense.splitBreakdown.map((item) => {
                       const member = inspectGroup?.members.find(
                         (m) => m.userId === item.user_id,
@@ -2101,7 +2130,7 @@ export function DashboardClient({
                       return (
                         <li
                           key={item.user_id}
-                          className="flex items-center justify-between px-4 py-2.5 text-[13px]"
+                          className="flex items-center justify-between px-4 py-2.5 text-body-sm"
                         >
                           <span className="font-medium text-ink">
                             {item.user_id === currentUserId

@@ -360,6 +360,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
         <div className="flex h-16 w-full items-center justify-between gap-1.5 px-2.5 sm:gap-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none sm:gap-3">
             <Button
+              id="topbar-mobile-menu-button"
               ref={mobileMenuButtonRef}
               type="button"
               variant="icon-circle"
@@ -379,6 +380,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               className="flex h-9 min-w-0 flex-1 items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-lowest px-1 shadow-2xs sm:flex-none"
             >
               <Button
+                id="topbar-prev-cycle-button"
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -389,6 +391,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Button>
               <Select
+                id="topbar-cycle-select"
                 aria-label="Select billing cycle"
                 variant="pill-select"
                 options={cycleOptions}
@@ -405,9 +408,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 }
                 onChange={setCycle}
                 containerClassName="min-w-0 flex-1 sm:flex-none"
-                className="!h-7 w-full min-w-0 max-w-full border-transparent bg-transparent !gap-1 !px-1 text-[12px] font-semibold tracking-tight text-on-surface hover:bg-surface-container-low sm:w-auto sm:!gap-2 sm:!px-2.5 sm:text-[13px]"
+                className="!h-7 w-full min-w-0 max-w-full border-transparent bg-transparent !gap-1 !px-1 text-xs font-semibold tracking-tight text-on-surface hover:bg-surface-container-low sm:w-auto sm:!gap-2 sm:!px-2.5 sm:text-body-sm"
               />
               <Button
+                id="topbar-next-cycle-button"
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -422,6 +426,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <Button
+              id="topbar-search-trigger-button"
               type="button"
               variant="secondary"
               size="sm"
@@ -434,12 +439,13 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 <Search className="h-4 w-4 shrink-0 text-outline" aria-hidden="true" />
                 <span className="truncate">Search transactions...</span>
               </span>
-              <kbd className="rounded border border-outline-variant/60 bg-surface-container-lowest px-1.5 py-0.5 font-sans text-[10px] font-medium text-outline">
+              <kbd className="rounded border border-outline-variant/60 bg-surface-container-lowest px-1.5 py-0.5 font-sans text-label-sm font-medium text-outline">
                 ⌘K
               </kbd>
             </Button>
 
             <Button
+              id="topbar-mobile-search-trigger-button"
               type="button"
               variant="icon-circle"
               size="sm"
@@ -453,6 +459,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
             <div ref={notifContainerRef} className="relative">
               <Button
+                id="topbar-notifications-button"
                 type="button"
                 variant="icon-circle"
                 size="sm"
@@ -484,11 +491,11 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   id="topbar-notifications-popover"
                   role="region"
                   aria-label="Notifications"
-                  className="fixed inset-x-3 top-[4.25rem] z-40 overflow-hidden rounded-[18px] border border-hairline bg-surface-container-lowest shadow-[0_16px_40px_rgba(0,0,0,0.08)] sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
+                  className="fixed inset-x-3 top-17 z-40 overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-divider-soft px-4 py-3.5">
                     <div className="flex items-center gap-2">
-                      <span className="text-[15px] font-semibold tracking-tight text-on-surface">
+                      <span className="text-headline-sm font-semibold tracking-tight text-on-surface">
                         Notifications
                       </span>
                       {unreadNotificationCount > 0 && (
@@ -498,12 +505,13 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       )}
                     </div>
                     <Button
+                      id="topbar-notifications-mark-all-read-button"
                       type="button"
                       variant="ghost"
                       size="sm"
                       onClick={markAllNotificationsRead}
                       disabled={unreadNotificationCount === 0}
-                      className="h-7 px-2 text-[12px] font-medium text-primary hover:bg-primary/5 hover:text-primary"
+                      className="h-7 px-2 text-xs font-medium text-primary hover:bg-primary/5 hover:text-primary"
                     >
                       Mark all read
                     </Button>
@@ -511,17 +519,19 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
                   <div className="border-b border-divider-soft bg-surface-pearl px-4 py-2.5">
                     <SegmentedControl
+                      id="topbar-notifications-filter"
+                      idPrefix="topbar-notifications-filter"
                       variant="pill-tabs"
                       ariaLabel="Filter notifications"
                       options={notificationFilterOptions}
                       value={notifFilter}
                       onChange={setNotifFilter}
-                      className="[&>button]:px-3 [&>button]:py-1 [&>button]:text-[12px]"
+                      className="[&>button]:px-3 [&>button]:py-1 [&>button]:text-xs"
                     />
                   </div>
 
                   {visibleNotifications.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-[12px] leading-relaxed text-outline">
+                    <p className="px-4 py-6 text-center text-xs leading-relaxed text-outline">
                       {notifFilter === "unread"
                         ? "No unread notifications."
                         : "All caught up. New expenses, share revisions, and settlement nudges appear here."}
@@ -543,8 +553,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                         return (
                           <li key={item.id}>
                             <Button
+                              id={`topbar-notification-item-${item.id}`}
                               type="button"
                               variant="ghost"
+                              aria-label={`${item.title}: ${item.description}`}
                               onClick={handleSelect}
                               className={cn(
                                 "h-auto w-full items-start justify-start gap-3 rounded-none px-4 py-3.5 text-left font-normal whitespace-normal active:scale-100",
@@ -569,7 +581,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                               )}
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-start justify-between gap-2">
-                                  <span className="text-[12.5px] font-semibold leading-snug text-on-surface">
+                                  <span className="text-xs font-semibold leading-snug text-on-surface">
                                     {item.title}
                                   </span>
                                   {item.unread && (
@@ -579,10 +591,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                                     />
                                   )}
                                 </div>
-                                <p className="mt-0.5 text-[12px] leading-snug text-on-surface-variant">
+                                <p className="mt-0.5 text-xs leading-snug text-on-surface-variant">
                                   {item.description}
                                 </p>
-                                <div className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-outline">
+                                <div className="mt-1 flex items-center gap-1.5 text-label-sm font-medium text-outline">
                                   <span>{item.timestamp}</span>
                                   {typeLabel && (
                                     <>
@@ -603,6 +615,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             </div>
 
             <Button
+              id="topbar-add-expense-button"
               type="button"
               variant="primary"
               size="sm"
@@ -616,6 +629,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
             <div ref={accountContainerRef} className="relative">
               <Button
+                id="topbar-account-menu-button"
                 type="button"
                 variant="icon-circle"
                 size="sm"
@@ -634,7 +648,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   src={user?.avatarUrl}
                   size="md"
                   toneClassName="bg-primary-container text-on-primary"
-                  className="h-8 w-8 text-[12px] sm:h-9 sm:w-9 sm:text-[13px]"
+                  className="h-8 w-8 text-xs sm:h-9 sm:w-9 sm:text-body-sm"
                 />
               </Button>
 
@@ -643,7 +657,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   id="topbar-account-menu"
                   role="menu"
                   aria-label="User account menu"
-                  className="fixed right-3 top-[4.25rem] z-40 w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-[18px] border border-hairline bg-surface-container-lowest shadow-[0_16px_40px_rgba(0,0,0,0.08)] sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-72"
+                  className="fixed right-3 top-17 z-40 w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-72"
                 >
                   <div className="flex items-center gap-3 border-b border-divider-soft p-4">
                     <Avatar
@@ -651,14 +665,14 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       src={user?.avatarUrl}
                       size="md"
                       toneClassName="bg-primary-container text-on-primary"
-                      className="h-10 w-10 text-[13px]"
+                      className="h-10 w-10 text-body-sm"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-semibold leading-tight text-on-surface">
+                      <p className="truncate text-sm font-semibold leading-tight text-on-surface">
                         {displayName}
                       </p>
                       {displayEmail && (
-                        <p className="mt-0.5 truncate text-[12px] leading-tight text-outline">
+                        <p className="mt-0.5 truncate text-xs leading-tight text-outline">
                           {displayEmail}
                         </p>
                       )}
@@ -668,7 +682,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   <Card
                     variant="sub-card"
                     padding="none"
-                    className="mx-3 mt-3 flex items-center justify-between rounded-[14px] border-hairline bg-surface px-3 py-2.5 text-[12px]"
+                    className="mx-3 mt-3 flex items-center justify-between rounded-panel border-hairline bg-surface px-3 py-2.5 text-xs"
                   >
                     <span className="font-medium text-outline">
                       Default Currency
@@ -680,6 +694,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
                   <div className="mt-1 flex flex-col gap-0.5 p-2">
                     <Button
+                      id="topbar-account-profile-menuitem"
                       type="button"
                       role="menuitem"
                       variant="ghost"
@@ -691,12 +706,13 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       leftIcon={
                         <User className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
                       }
-                      className="h-8 w-full justify-start rounded-lg px-2.5 text-[12.5px] font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+                      className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
                       Account &amp; Profile
                     </Button>
 
                     <Button
+                      id="topbar-account-settings-menuitem"
                       type="button"
                       role="menuitem"
                       variant="ghost"
@@ -708,12 +724,13 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       leftIcon={
                         <Settings className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
                       }
-                      className="h-8 w-full justify-start rounded-lg px-2.5 text-[12.5px] font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+                      className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
                       Settings
                     </Button>
 
                     <Button
+                      id="topbar-account-shortcuts-menuitem"
                       type="button"
                       role="menuitem"
                       variant="ghost"
@@ -722,18 +739,19 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                         setAccountMenuOpen(false);
                         setSearchOpen(true);
                       }}
-                      className="h-8 w-full justify-between rounded-lg px-2.5 text-[12.5px] font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+                      className="h-8 w-full justify-between rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <Keyboard className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
                         <span className="truncate">Keyboard Shortcuts</span>
                       </span>
-                      <kbd className="rounded-md border border-hairline bg-surface-container-lowest px-1.5 py-0.5 font-mono text-[11px] font-medium text-outline">
+                      <kbd className="rounded-xs border border-hairline bg-surface-container-lowest px-1.5 py-0.5 font-mono text-label-sm font-medium text-outline">
                         ⌘K
                       </kbd>
                     </Button>
 
                     <Button
+                      id="topbar-account-export-menuitem"
                       type="button"
                       role="menuitem"
                       variant="ghost"
@@ -742,7 +760,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       leftIcon={
                         <Download className="h-3.5 w-3.5 text-outline" aria-hidden="true" />
                       }
-                      className="h-8 w-full justify-start rounded-lg px-2.5 text-[12.5px] font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
+                      className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
                       Export Monthly Ledger
                     </Button>
@@ -752,6 +770,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
                   <div className="p-2 pt-1">
                     <Button
+                      id="topbar-account-signout-menuitem"
                       type="button"
                       role="menuitem"
                       variant="ghost"
@@ -760,7 +779,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       leftIcon={
                         <LogOut className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
                       }
-                      className="h-8 w-full justify-start rounded-lg px-2.5 text-[12.5px] font-medium text-danger hover:bg-red-50 hover:text-danger active:scale-100"
+                      className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-danger hover:bg-red-50 hover:text-danger active:scale-100"
                     >
                       Sign Out
                     </Button>
@@ -792,6 +811,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
       >
         <form onSubmit={handleSearchSubmit} className="flex flex-col gap-4">
           <SearchInput
+            id="topbar-quick-search-input"
+            aria-label="Search expenses, merchants, or split groups"
             autoFocus
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -802,6 +823,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
           {searchQuery.trim().length > 0 && (
             <Button
+              id="topbar-quick-search-submit-button"
               type="submit"
               variant="secondary"
               size="sm"
@@ -823,12 +845,12 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   Matching Expenses
                 </span>
                 {visibleSearching && (
-                  <span className="text-[11px] text-outline">Searching...</span>
+                  <span className="text-label-sm text-outline">Searching...</span>
                 )}
               </div>
               {visibleSearchExpenses.length === 0 ? (
                 !visibleSearching && (
-                  <p className="rounded-sm bg-surface-container-low px-3 py-2.5 text-[12px] text-outline">
+                  <p className="rounded-sm bg-surface-container-low px-3 py-2.5 text-xs text-outline">
                     No matching expense records found.
                   </p>
                 )
@@ -837,8 +859,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   {visibleSearchExpenses.map((exp) => (
                     <li key={exp.id}>
                       <Button
+                        id={`topbar-search-expense-${exp.id}`}
                         type="button"
                         variant="ghost"
+                        aria-label={`View expense ${exp.description} in ${exp.groupName}`}
                         onClick={() => {
                           setSearchOpen(false);
                           setSearchQuery("");
@@ -850,18 +874,18 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                             ),
                           );
                         }}
-                        className="h-auto w-full items-center justify-between gap-3 rounded-sm px-3 py-2 text-left text-[13px] font-normal text-on-surface hover:bg-surface-container-low active:scale-100"
+                        className="h-auto w-full items-center justify-between gap-3 rounded-sm px-3 py-2 text-left text-body-sm font-normal text-on-surface hover:bg-surface-container-low active:scale-100"
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">
                             {exp.description}
                           </span>
-                          <span className="block truncate text-[11px] text-outline">
+                          <span className="block truncate text-label-sm text-outline">
                             {exp.groupName} · {exp.category} ·{" "}
                             {exp.expenseDate.slice(0, 10)}
                           </span>
                         </span>
-                        <span className="shrink-0 text-[12px] font-semibold text-on-surface tabular-nums">
+                        <span className="shrink-0 text-xs font-semibold text-on-surface tabular-nums">
                           {formatMinorUnits(exp.amountCents, exp.currency)}
                         </span>
                       </Button>
@@ -877,7 +901,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               Split Groups
             </span>
             {filteredGroups.length === 0 ? (
-              <p className="rounded-sm bg-surface-container-low px-3 py-3 text-[13px] text-outline">
+              <p className="rounded-sm bg-surface-container-low px-3 py-3 text-body-sm text-outline">
                 No matching groups found.
               </p>
             ) : (
@@ -885,6 +909,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 {filteredGroups.map((group) => (
                   <li key={group.id}>
                     <Button
+                      id={`topbar-search-group-${group.id}`}
                       type="button"
                       variant="ghost"
                       onClick={() => {
@@ -894,10 +919,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                           buildNavHref("/split-groups", { group: group.id }),
                         );
                       }}
-                      className="h-auto w-full items-center justify-between rounded-sm px-3 py-2 text-left text-[13px] font-normal text-on-surface hover:bg-surface-container-low active:scale-100"
+                      className="h-auto w-full items-center justify-between rounded-sm px-3 py-2 text-left text-body-sm font-normal text-on-surface hover:bg-surface-container-low active:scale-100"
                     >
                       <span className="font-medium">{group.name}</span>
-                      <span className="text-[12px] text-outline tabular-nums">
+                      <span className="text-xs text-outline tabular-nums">
                         {group.activeSplitCount} splits · {group.baseCurrency}
                       </span>
                     </Button>

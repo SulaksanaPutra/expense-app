@@ -67,7 +67,7 @@ export function ProgressBar({
   return (
     <div className={cn("flex w-full flex-col gap-1.5", className)}>
       {(showPercentage || valueText) && (
-        <div className="flex items-center justify-between text-[12px] text-outline">
+        <div className="flex items-center justify-between text-xs text-outline">
           <span>{label}</span>
           <span className="font-medium text-on-surface-variant tabular-nums">
             {valueText ?? `${percent}%`}
@@ -97,7 +97,7 @@ export function ProgressBar({
               <div
                 key={seg.id}
                 title={`${seg.label}: ${Math.round(segPercent)}%`}
-                className="h-full transition-[width] duration-300 first:rounded-l-full last:rounded-r-full"
+                className="h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full"
                 style={{
                   width: `${segPercent}%`,
                   backgroundColor: seg.color,
@@ -108,7 +108,7 @@ export function ProgressBar({
         ) : (
           <div
             className={cn(
-              "h-full rounded-full transition-[width] duration-300",
+              "h-full rounded-full transition-all duration-300",
               resolveToneColor(tone, percent),
             )}
             style={{ width: `${percent}%` }}
@@ -207,12 +207,12 @@ export function ProgressRing({
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
-          className="transition-[stroke-dashoffset] duration-300"
+          className="transition-all duration-300"
         />
       </svg>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 flex items-center justify-center text-[12px] font-semibold text-on-surface tabular-nums"
+        className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs font-semibold text-on-surface tabular-nums"
       >
         {centerLabel ?? `${percent}%`}
       </div>

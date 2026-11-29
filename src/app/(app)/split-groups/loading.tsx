@@ -3,6 +3,8 @@ import { Card } from "@/components/ui";
 export default function SplitGroupsLoading() {
   return (
     <div
+      id="split-groups-loading"
+      data-testid="split-groups-loading"
       role="status"
       aria-busy="true"
       aria-label="Loading split groups"
@@ -29,7 +31,7 @@ export default function SplitGroupsLoading() {
                 <div className="h-6 w-48 animate-pulse rounded-md bg-hairline" />
                 <div className="h-4 w-56 animate-pulse rounded-md bg-hairline/70" />
               </div>
-              <div className="h-24 w-full animate-pulse rounded-[14px] bg-canvas-parchment" />
+              <div className="h-24 w-full animate-pulse rounded-panel bg-canvas-parchment" />
               <div className="h-9 w-full animate-pulse rounded-pill bg-hairline" />
             </div>
           </Card>

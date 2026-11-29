@@ -40,9 +40,9 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "h-8 px-3.5 text-[13px] gap-1.5",
-  md: "h-10 px-5 text-[14px] gap-2",
-  lg: "h-11 px-6 text-[15px] gap-2",
+  sm: "h-8 px-3.5 text-body-sm gap-1.5",
+  md: "h-10 px-5 text-sm gap-2",
+  lg: "h-11 px-6 text-headline-sm gap-2",
 };
 
 const ICON_CIRCLE_SIZE_CLASSES: Record<ButtonSize, string> = {
