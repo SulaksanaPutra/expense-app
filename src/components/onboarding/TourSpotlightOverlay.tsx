@@ -60,19 +60,19 @@ const TONE_STYLES: Record<
   }
 > = {
   primary: {
-    iconTile: "bg-[#f0f7ff] text-primary border border-[#d0e5fc]",
+    iconTile: "surface-info-tint text-primary border",
     eyebrow: "text-primary",
     pillActive: "bg-primary",
   },
   success: {
-    iconTile: "bg-[#edfbf2] text-[#15803d] border border-emerald-200",
-    eyebrow: "text-[#15803d]",
-    pillActive: "bg-[#22c55e]",
+    iconTile: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+    eyebrow: "text-emerald-700",
+    pillActive: "bg-success",
   },
   warning: {
-    iconTile: "bg-[#fef8ea] text-[#b45309] border border-amber-200",
-    eyebrow: "text-[#b45309]",
-    pillActive: "bg-[#f59e0b]",
+    iconTile: "bg-amber-50 text-amber-700 border border-amber-200",
+    eyebrow: "text-amber-700",
+    pillActive: "bg-warning",
   },
   neutral: {
     iconTile: "bg-surface text-on-surface-variant border border-hairline",
@@ -423,7 +423,7 @@ export function TourSpotlightOverlay() {
     <div
       data-testid="tour-spotlight-overlay"
       data-scope={activeScope}
-      className="fixed inset-0 z-[60]"
+      className="fixed inset-0 tour-layer-backdrop"
       aria-live="polite"
     >
       {/* Dimmed backdrop when centered (no target) */}
@@ -431,7 +431,7 @@ export function TourSpotlightOverlay() {
         <div
           data-testid="tour-backdrop"
           onClick={() => closeTour(true)}
-          className="fixed inset-0 bg-[#1d1d1f]/40 backdrop-blur-[2px] transition-opacity duration-200"
+          className="fixed inset-0 bg-on-surface/40 backdrop-blur-xs transition-opacity duration-200"
         />
       )}
 
@@ -446,7 +446,7 @@ export function TourSpotlightOverlay() {
           <div
             data-testid="tour-spotlight-cutout"
             aria-hidden="true"
-            className="pointer-events-none fixed rounded-[14px] border-2 border-primary-focus"
+            className="pointer-events-none fixed rounded-panel border-2 border-primary-focus"
             style={{
               top: spotlightRect.top,
               left: spotlightRect.left,
@@ -469,11 +469,11 @@ export function TourSpotlightOverlay() {
         data-testid="tour-tooltip-card"
         data-placement={isMobile ? "mobile-dock" : spotlightRect ? "anchored" : "centered"}
         className={cn(
-          "tour-card-enter fixed overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface shadow-[0_16px_40px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.05)]",
+          "tour-card-enter fixed overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface surface-tour-shadow",
           !spotlightRect &&
-            "left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2",
+            "left-1/2 top-1/2 dialog-shell-width max-w-md -translate-x-1/2 -translate-y-1/2",
           spotlightRect && isMobile && "inset-x-3 bottom-4 max-w-none",
-          spotlightRect && !isMobile && "w-[368px]"
+          spotlightRect && !isMobile && "tour-card-width"
         )}
         style={
           spotlightRect && !isMobile && tooltipPos
@@ -491,7 +491,7 @@ export function TourSpotlightOverlay() {
           <div className="flex items-center justify-between gap-2">
             <span
               className={cn(
-                "text-[11px] font-semibold uppercase tracking-wider",
+                "text-label-sm font-semibold uppercase tracking-wider",
                 toneStyle.eyebrow
               )}
             >
@@ -518,10 +518,10 @@ export function TourSpotlightOverlay() {
               <StepIcon name={step.icon} />
             </span>
             <div className="min-w-0 flex-1">
-              <h3 className="text-[16px] font-semibold leading-snug tracking-tight text-on-surface">
+              <h3 className="text-base font-semibold leading-snug tracking-tight text-on-surface">
                 {step.title}
               </h3>
-              <p className="mt-1 text-[13px] leading-relaxed text-outline">
+              <p className="mt-1 text-body-sm leading-relaxed text-outline">
                 {step.description}
               </p>
             </div>
@@ -546,7 +546,7 @@ export function TourSpotlightOverlay() {
                 );
               })}
             </div>
-            <span className="text-[11px] font-medium tabular-nums text-outline">
+            <span className="text-label-sm font-medium tabular-nums text-outline">
               {activeStepIndex + 1} / {steps.length}
             </span>
           </div>

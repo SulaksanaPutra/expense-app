@@ -1686,10 +1686,10 @@ function AddEditExpenseModalInner({
                       key={member.id}
                       data-testid={`split-member-row-${member.id}`}
                       className={cn(
-                        "inline-flex items-center gap-2 rounded-pill border py-1.5 pr-3 pl-1.5 text-xs font-medium transition-all select-none",
+                        "inline-flex items-center gap-2 rounded-pill border py-1.5 pr-3 pl-1.5 text-xs font-medium motion-transition-interactive motion-press select-none",
                         isToggleDisabled ? "cursor-not-allowed" : "cursor-pointer",
                         isIncluded
-                          ? "border-primary/35 bg-canvas text-on-surface shadow-2xs ring-1 ring-primary/15"
+                          ? "motion-pill-pop border-primary/35 bg-canvas text-on-surface shadow-2xs ring-1 ring-primary/15"
                           : "border-hairline bg-transparent text-outline opacity-55",
                       )}
                     >

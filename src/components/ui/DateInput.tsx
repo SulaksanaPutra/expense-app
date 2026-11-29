@@ -70,6 +70,19 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
 
     const containerRef = React.useRef<HTMLDivElement>(null);
     const [open, setOpen] = React.useState(false);
+    const [shaking, setShaking] = React.useState(false);
+    const prevErrorRef = React.useRef<string | undefined>(error);
+
+    React.useEffect(() => {
+      const hadError = Boolean(prevErrorRef.current);
+      const hasError = Boolean(error);
+      prevErrorRef.current = error;
+      if (!hadError && hasError) {
+        setShaking(true);
+      } else if (!hasError) {
+        setShaking(false);
+      }
+    }, [error]);
 
     const parsedValue = React.useMemo(() => parseIsoDate(value), [value]);
     const todayIso = React.useMemo(() => toIsoDate(new Date()), []);
@@ -178,12 +191,14 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
         )}
 
         <div
+          onAnimationEnd={() => setShaking(false)}
           className={cn(
-            "flex h-11 items-center gap-2 rounded-pill border bg-canvas px-4 transition-colors",
+            "flex h-11 items-center gap-2 rounded-pill border bg-canvas px-4 motion-transition-field",
             error
-              ? "border-danger focus-within:outline-2 focus-within:outline-danger focus-within:outline-offset-0"
-              : "border-hairline focus-within:border-primary-focus focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-0",
+              ? "border-danger field-focus-ring-error"
+              : "border-hairline field-focus-ring",
             disabled && "cursor-not-allowed bg-surface-container-low opacity-65",
+            shaking && "motion-input-shake",
           )}
         >
           <input

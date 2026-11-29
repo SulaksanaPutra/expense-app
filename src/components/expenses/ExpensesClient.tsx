@@ -83,6 +83,7 @@ import {
   type ExpenseSortOption,
   type ExpenseStatusFilter,
 } from "@/lib/expenses/ledger";
+import { cn } from "@/lib/cn";
 import { formatMinorUnits } from "@/lib/money";
 import type { Database, ExpenseSplitMethod } from "@/types/database";
 import { AddEditExpenseModal } from "./AddEditExpenseModal";
@@ -296,6 +297,27 @@ export function ExpensesClient({
     Record<string, ExpenseLedgerRecord>
   >({});
   const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>([]);
+  const [highlightedExpenseId, setHighlightedExpenseId] = React.useState<string | null>(null);
+  const highlightTimerRef = React.useRef<number | null>(null);
+
+  const triggerExpenseHighlight = React.useCallback((expenseId: string) => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    setHighlightedExpenseId(expenseId);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedExpenseId((curr) => (curr === expenseId ? null : curr));
+      highlightTimerRef.current = null;
+    }, 950);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
   const [addedSettlements, setAddedSettlements] = React.useState<
     ExpenseSettlementRecord[]
   >([]);
@@ -419,6 +441,8 @@ export function ExpensesClient({
     isOptimistic && optimisticFilters.page !== undefined
       ? optimisticFilters.page
       : urlPage;
+
+  const filterTransitionKey = `${selectedCategory}|${ownershipFilter}|${statusFilter}|${sortBy}|${currentPage}`;
 
   const syncQueryParams = React.useCallback(
     (updates: {
@@ -547,11 +571,12 @@ export function ExpensesClient({
       setAddedExpenses((prev) =>
         prev.some((item) => item.id === newRecord.id) ? prev : [newRecord, ...prev],
       );
+      triggerExpenseHighlight(newRecord.id);
     };
     window.addEventListener("ledgersplit:expense-created", handleCreated);
     return () =>
       window.removeEventListener("ledgersplit:expense-created", handleCreated);
-  }, [initialGroups]);
+  }, [initialGroups, triggerExpenseHighlight]);
 
   React.useEffect(() => {
     const handleRealtimeChange = (event: Event) => {
@@ -713,6 +738,7 @@ export function ExpensesClient({
       };
 
       setEditedExpenses((prev) => ({ ...prev, [updated.id]: nextRecord }));
+      triggerExpenseHighlight(updated.id);
       const notifCount = payload.notifications?.length ?? 0;
       pushToast({
         tone: "success",
@@ -724,7 +750,7 @@ export function ExpensesClient({
       });
       router.refresh();
     },
-    [billingCycles, currentUserId, initialGroups, pushToast, router, settlements],
+    [billingCycles, currentUserId, initialGroups, pushToast, router, settlements, triggerExpenseHighlight],
   );
 
   const handleAdjustmentCreated = React.useCallback(
@@ -766,6 +792,7 @@ export function ExpensesClient({
       setAddedExpenses((prev) =>
         prev.some((item) => item.id === newRecord.id) ? prev : [newRecord, ...prev],
       );
+      triggerExpenseHighlight(newRecord.id);
       pushToast({
         tone: "success",
         title: "Offsetting adjustment logged",
@@ -773,7 +800,7 @@ export function ExpensesClient({
       });
       router.refresh();
     },
-    [initialGroups, pushToast, router],
+    [initialGroups, pushToast, router, triggerExpenseHighlight],
   );
 
   const handleConfirmSoftDelete = React.useCallback(async () => {
@@ -1244,7 +1271,7 @@ export function ExpensesClient({
       <section
         aria-label="Expense ledger metrics"
         data-tour="expenses-kpis"
-        className="grid grid-cols-1 gap-5 md:grid-cols-3"
+        className="motion-page-reveal grid grid-cols-1 gap-5 md:grid-cols-3"
       >
         {/* KPI 1: TOTAL GROUP EXPENSES */}
         <Card
@@ -1421,7 +1448,8 @@ export function ExpensesClient({
         </Card>
       </section>
 
-      {/* Filter Toolbar: Category Quick-Filter Pills + Ownership / Status / Sort Dropdowns */}
+      {/* Filter Toolbar + Ledger Table */}
+      <div className="motion-page-reveal motion-stagger-1 flex flex-col gap-6">
       <Card
         variant="section"
         padding="sm"
@@ -1439,7 +1467,10 @@ export function ExpensesClient({
             size="sm"
             variant={selectedCategory === "all" ? "primary" : "secondary"}
             onClick={() => handleCategoryChange("all")}
-            className="h-8 whitespace-nowrap px-2.5 text-xs tabular-nums"
+            className={cn(
+              "h-8 whitespace-nowrap px-2.5 text-xs tabular-nums motion-transition-interactive motion-press-pill",
+              selectedCategory === "all" && "motion-pill-pop",
+            )}
           >
             All ({kpi.transactionCount})
           </Button>
@@ -1457,7 +1488,10 @@ export function ExpensesClient({
                 onClick={() =>
                   handleCategoryChange(isSelected ? "all" : cat.value)
                 }
-                className="h-8 gap-1.5 whitespace-nowrap px-3 text-xs"
+                className={cn(
+                  "h-8 gap-1.5 whitespace-nowrap px-3 text-xs motion-transition-interactive motion-press-pill",
+                  isSelected && "motion-pill-pop",
+                )}
               >
                 <Icon
                   className={`h-3.5 w-3.5 shrink-0 ${
@@ -1476,7 +1510,7 @@ export function ExpensesClient({
               size="sm"
               variant="primary"
               onClick={() => handleCategoryChange("all")}
-              className="h-8 gap-1.5 whitespace-nowrap px-2.5 text-xs"
+              className="h-8 gap-1.5 whitespace-nowrap px-2.5 text-xs motion-transition-interactive motion-press-pill motion-pill-pop"
             >
               <span>{selectedCategory}</span>
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1503,7 +1537,7 @@ export function ExpensesClient({
                 </span>
               </span>
             }
-            className="!h-8 whitespace-nowrap !px-3 text-xs"
+            className="!h-8 whitespace-nowrap !px-3 text-xs motion-transition-interactive motion-press-pill"
             containerClassName="w-full sm:w-auto"
           />
 
@@ -1522,7 +1556,7 @@ export function ExpensesClient({
                 </span>
               </span>
             }
-            className="!h-8 whitespace-nowrap !px-3 text-xs"
+            className="!h-8 whitespace-nowrap !px-3 text-xs motion-transition-interactive motion-press-pill"
             containerClassName="w-full sm:w-auto"
           />
 
@@ -1574,8 +1608,9 @@ export function ExpensesClient({
       >
         {/* Mobile Stacked Card List (< md) */}
         <div
+          key={filterTransitionKey}
           data-testid="expenses-mobile-list"
-          className="divide-y divide-divider-soft md:hidden"
+          className="motion-table-swap divide-y divide-divider-soft md:hidden"
         >
           {paginatedExpenses.length === 0 ? (
             <div className="px-4 py-10 text-center">
@@ -1668,7 +1703,10 @@ export function ExpensesClient({
                 <div
                   key={exp.id}
                   data-testid={`expense-mobile-card-${exp.id}`}
-                  className="flex flex-col gap-2.5 p-4"
+                  className={cn(
+                    "flex flex-col gap-2.5 p-4",
+                    highlightedExpenseId === exp.id && "motion-row-highlight",
+                  )}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -1694,7 +1732,7 @@ export function ExpensesClient({
                       <span className={`text-body-sm font-semibold tabular-nums ${shareColorClass}`}>
                         {shareDisplay}
                       </span>
-                      <span className="text-[11px] text-outline tabular-nums">
+                      <span className="text-xs text-outline tabular-nums">
                         Total {formatMinorUnits(exp.amountCents, exp.currency)}
                       </span>
                     </div>
@@ -1806,7 +1844,7 @@ export function ExpensesClient({
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody className="text-body-sm">
+          <TableBody key={filterTransitionKey} className="motion-table-swap text-body-sm">
             {paginatedExpenses.length === 0 ? (
               <TableEmpty
                 colSpan={8}
@@ -1972,6 +2010,11 @@ export function ExpensesClient({
                   <TableRow
                     key={exp.id}
                     data-testid={`expense-row-${exp.id}`}
+                    className={
+                      highlightedExpenseId === exp.id
+                        ? "motion-row-highlight"
+                        : undefined
+                    }
                   >
                     <TableCell className="whitespace-nowrap py-3.5 pl-4 pr-3 font-medium text-outline">
                       {formatShortDate(exp.expenseDate)}
@@ -2011,7 +2054,7 @@ export function ExpensesClient({
                         <Avatar name={exp.payerName} size="sm" />
                         <span
                           title={isUserPayer ? "You" : exp.payerName}
-                          className="max-w-[160px] truncate font-medium text-ink"
+                          className="max-w-40 truncate font-medium text-ink"
                         >
                           {isUserPayer ? "You" : exp.payerName}
                         </span>
@@ -2074,6 +2117,7 @@ export function ExpensesClient({
           />
         </div>
       </Card>
+      </div>
 
       {/* Split Inspection Dialog */}
       <Dialog

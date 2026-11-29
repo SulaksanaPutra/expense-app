@@ -225,6 +225,7 @@ export function SplitRulesInviteTab({
   const [inviteError, setInviteError] = React.useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = React.useState<string | null>(null);
   const [sendingInvite, setSendingInvite] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
 
   const cycleResetOptions = React.useMemo<SelectOption[]>(() => {
     const opts: SelectOption[] = BASE_CYCLE_RESET_OPTIONS.map((o) => ({
@@ -324,6 +325,7 @@ export function SplitRulesInviteTab({
     const { cycleResetDay, autoSettleOnReset } =
       parseCycleResetValue(cycleResetOption);
 
+    setSaving(true);
     onSavingChange?.(true);
     try {
       const response = await fetch(
@@ -371,6 +373,7 @@ export function SplitRulesInviteTab({
         description: errMsg,
       });
     } finally {
+      setSaving(false);
       onSavingChange?.(false);
     }
   };
@@ -449,7 +452,7 @@ export function SplitRulesInviteTab({
               aria-label="Replay split rules guide"
               title="Replay split rules guide"
               onClick={() => startTour("split-rules")}
-              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:border-primary/40 hover:bg-[#f0f7ff] hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:border-primary/40 hover-info-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
             >
               <HelpCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -707,6 +710,21 @@ export function SplitRulesInviteTab({
             />
           </div>
         </div>
+
+        {canEdit && (
+          <div className="mt-6 flex items-center justify-end border-t border-divider-soft pt-4">
+            <Button
+              id="spotlight-save-rules-btn"
+              type="submit"
+              variant="primary"
+              size="md"
+              loading={saving}
+              leftIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
+            >
+              Save Rules
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* RIGHT COLUMN: INVITE & MEMBER ACCESS */}
@@ -754,7 +772,7 @@ export function SplitRulesInviteTab({
                 onClick={() => onCopyInviteLink(group)}
                 leftIcon={
                   copiedGroupId === group.id ? (
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Check className="motion-check-pop h-3.5 w-3.5" aria-hidden="true" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   )

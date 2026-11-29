@@ -404,3 +404,417 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Shared Micro-Animation Keyframes & Utilities */
+@keyframes motion-bell-swing {
+  0% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(14deg);
+  }
+  45% {
+    transform: rotate(-10deg);
+  }
+  70% {
+    transform: rotate(5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.motion-bell-swing {
+  transform-origin: 50% 15%;
+  animation: motion-bell-swing 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes motion-refresh-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.motion-refresh-spin {
+  display: inline-block;
+  transform-origin: center center;
+  animation: motion-refresh-spin 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes motion-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.motion-check-pop {
+  animation: motion-check-pop 220ms cubic-bezier(0.34, 1.5, 0.64, 1);
+}
+
+@keyframes motion-pill-pop {
+  0% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.motion-pill-pop {
+  animation: motion-pill-pop 220ms cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+@keyframes motion-popover-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.motion-popover-in {
+  animation: motion-popover-in 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes motion-page-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.motion-page-reveal {
+  animation: motion-page-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.motion-stagger-1 {
+  animation-delay: 35ms;
+}
+
+.motion-stagger-2 {
+  animation-delay: 70ms;
+}
+
+@keyframes motion-panel-swap {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.motion-panel-swap {
+  animation: motion-panel-swap 160ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes motion-table-swap {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.motion-table-swap {
+  animation: motion-table-swap 150ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes motion-input-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  60% {
+    transform: translateX(4px);
+  }
+  85% {
+    transform: translateX(-2px);
+  }
+}
+
+.motion-input-shake {
+  animation: motion-input-shake 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes motion-row-highlight {
+  0% {
+    background-color: #f0f7ff;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.motion-row-highlight {
+  animation: motion-row-highlight 900ms ease-out;
+}
+
+@keyframes motion-drawer-in {
+  0% {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.motion-drawer-in {
+  animation: motion-drawer-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes motion-backdrop-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.motion-backdrop-in {
+  animation: motion-backdrop-in 180ms ease-out both;
+}
+
+@keyframes motion-month-swap {
+  0% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.motion-month-swap {
+  animation: motion-month-swap 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes motion-toast-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.motion-toast-in {
+  animation: motion-toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-bell-swing,
+  .motion-refresh-spin,
+  .motion-check-pop,
+  .motion-pill-pop,
+  .motion-popover-in,
+  .motion-page-reveal,
+  .motion-stagger-1,
+  .motion-stagger-2,
+  .motion-panel-swap,
+  .motion-table-swap,
+  .motion-switch-thumb-inner,
+  .motion-input-shake,
+  .motion-row-highlight,
+  .motion-drawer-in,
+  .motion-backdrop-in,
+  .motion-month-swap,
+  .motion-toast-in {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Shared Semantic Utility Classes */
+.surface-info-tint {
+  background-color: #f0f7ff;
+  border-color: #d0e5fc;
+}
+
+.hover-info-tint:hover {
+  background-color: #f0f7ff;
+}
+
+.surface-popover-shadow {
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.1), 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.surface-tour-shadow {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.14), 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.motion-press:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.motion-press-pill:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.motion-hover-lift:hover {
+  transform: translateY(-1px);
+}
+
+.motion-transition-interactive {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease,
+    opacity 150ms ease;
+}
+
+.motion-transition-field {
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+.motion-transition-width {
+  transition: width 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motion-transition-stroke {
+  transition: stroke-dashoffset 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motion-transition-segmented {
+  transition: transform 260ms cubic-bezier(0.34, 1.32, 0.64, 1), translate 260ms cubic-bezier(0.34, 1.32, 0.64, 1), width 260ms cubic-bezier(0.34, 1.32, 0.64, 1);
+}
+
+.motion-nav-pill {
+  transition: transform 260ms cubic-bezier(0.34, 1.28, 0.64, 1), height 260ms cubic-bezier(0.34, 1.28, 0.64, 1), opacity 160ms ease;
+}
+
+.motion-chevron-spring {
+  transition: transform 220ms cubic-bezier(0.34, 1.45, 0.64, 1), rotate 220ms cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+.motion-transition-sidebar {
+  transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motion-switch-track {
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.motion-switch-thumb {
+  transition:
+    translate 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 180ms ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
+.motion-switch-thumb-inner {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button[role="switch"]:not(:disabled):active .motion-switch-thumb-unchecked {
+  transform-origin: left center;
+  transform: scaleX(1.2);
+}
+
+button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
+  transform-origin: right center;
+  transform: scaleX(1.2);
+}
+
+.field-focus-ring:focus-within {
+  border-color: var(--color-primary-focus);
+  box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.25);
+}
+
+.field-focus-ring-error:focus-within {
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2);
+}
+
+.field-focus-visible-ring:focus-visible {
+  border-color: var(--color-primary-focus);
+  box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.25);
+}
+
+.dialog-shell-width {
+  width: calc(100% - 2rem);
+}
+
+.dialog-panel-max-h {
+  max-height: 88dvh;
+}
+
+.tour-layer-backdrop {
+  z-index: 60;
+}
+
+.tour-layer-card {
+  z-index: 62;
+}
+
+.tooltip-layer {
+  z-index: 90;
+}
+
+.tour-card-width {
+  width: min(368px, calc(100vw - 32px));
+}
+
+.modal-tour-card-width {
+  width: min(340px, calc(100vw - 32px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-press:not(:disabled):active,
+  .motion-press-pill:not(:disabled):active,
+  .motion-hover-lift:hover {
+    transform: none !important;
+  }
+
+  .motion-transition-interactive,
+  .motion-transition-field,
+  .motion-transition-width,
+  .motion-transition-stroke,
+  .motion-transition-segmented,
+  .motion-nav-pill,
+  .motion-chevron-spring,
+  .motion-transition-sidebar,
+  .motion-switch-track,
+  .motion-switch-thumb {
+    transition-duration: 0.01ms !important;
+  }
+}

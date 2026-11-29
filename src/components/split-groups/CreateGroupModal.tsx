@@ -423,9 +423,10 @@ function CreateGroupModalInner({
                   leftIcon={<Icon className="h-3.5 w-3.5" aria-hidden={true} />}
                   onClick={() => setCategory(option.value)}
                   className={cn(
-                    "px-2.5 text-xs",
-                    !isActive &&
-                      "border-outline-variant/60 bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high",
+                    "px-2.5 text-xs motion-transition-interactive motion-press-pill",
+                    isActive
+                      ? "motion-pill-pop"
+                      : "border-outline-variant/60 bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high",
                   )}
                 >
                   {option.label}

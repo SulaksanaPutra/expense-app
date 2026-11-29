@@ -44,7 +44,45 @@ export function SegmentedControl<T extends string = string>({
   const generatedPrefix = React.useId();
   const prefix = idPrefix ?? generatedPrefix;
   const itemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const [pillStyle, setPillStyle] = React.useState<{
+    left: number;
+    width: number;
+  } | null>(null);
   const isRadioGroup = role === "radiogroup";
+
+  const activeIndex = options.findIndex((o) => o.value === value);
+
+  React.useLayoutEffect(() => {
+    const activeEl = activeIndex >= 0 ? itemRefs.current[activeIndex] : null;
+    const measure = () => {
+      if (!activeEl || activeEl.offsetWidth === 0) {
+        setPillStyle(null);
+        return;
+      }
+      setPillStyle({
+        left: activeEl.offsetLeft,
+        width: activeEl.offsetWidth,
+      });
+    };
+
+    measure();
+
+    if (!activeEl) return;
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(measure);
+      observer.observe(activeEl);
+      if (containerRef.current) {
+        observer.observe(containerRef.current);
+      }
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [activeIndex, options.length]);
 
   const selectAndFocus = (index: number) => {
     const option = options[index];
@@ -96,23 +134,35 @@ export function SegmentedControl<T extends string = string>({
 
   return (
     <div
+      ref={containerRef}
       id={id}
       data-testid={dataTestId}
       role={role}
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex h-10 max-w-full flex-nowrap items-center gap-1",
+        "relative inline-flex h-10 max-w-full flex-nowrap items-center gap-1",
         fullWidth ? "w-full overflow-hidden" : "overflow-x-auto",
         containerStyle,
         className,
       )}
     >
+      {pillStyle && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1 bottom-1 left-0 z-0 rounded-pill bg-primary shadow-xs motion-transition-segmented motion-reduce:transition-none"
+          style={{
+            width: pillStyle.width,
+            transform: `translateX(${pillStyle.left}px)`,
+          }}
+        />
+      )}
       {options.map((option, idx) => {
         const isSelected = option.value === value;
         const tabId = `${prefix}-tab-${option.value}`;
 
-        const activeTabStyle =
-          "bg-primary text-on-primary border border-transparent";
+        const activeTabStyle = pillStyle
+          ? "bg-transparent text-on-primary border border-transparent"
+          : "bg-primary text-on-primary border border-transparent";
         const inactiveTabStyle =
           "bg-transparent text-on-surface-variant hover:text-on-surface border border-transparent";
 
@@ -134,8 +184,10 @@ export function SegmentedControl<T extends string = string>({
             }}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
-              "inline-flex h-full items-center justify-center gap-1.5 rounded-pill py-0 font-medium whitespace-nowrap tabular-nums",
-              variant === "pill-tabs" ? "transition-none" : "transition-colors",
+              "relative z-10 inline-flex h-full items-center justify-center gap-1.5 rounded-pill py-0 font-medium whitespace-nowrap tabular-nums",
+              variant === "pill-tabs"
+                ? "transition-colors duration-150 motion-reduce:transition-none"
+                : "transition-colors duration-150 motion-reduce:transition-none",
               fullWidth
                 ? "min-w-0 flex-1 px-2 text-label-sm sm:px-4 sm:text-body-sm"
                 : "shrink-0 px-4 text-body-sm",

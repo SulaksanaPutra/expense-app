@@ -19,6 +19,7 @@ import {
   SearchInput,
   SegmentedControl,
 } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import type { BadgeTone, SegmentedOption } from "@/components/ui";
 import {
   buildAuditLogExportPayload,
@@ -380,7 +381,10 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
         {filteredEntries.length > 0 && (
           <ol
             aria-label="Group audit log entries"
-            className="divide-y divide-outline-variant/40"
+            className={cn(
+              "divide-y divide-outline-variant/40",
+              !showInitialSkeleton && "motion-page-reveal",
+            )}
           >
             {filteredEntries.map((entry) => {
               const badgeMeta = getEntryBadgeMeta(entry);

@@ -90,7 +90,7 @@ export function TableRow({
       onKeyDown={isClickable || onKeyDown ? handleKeyDown : undefined}
       tabIndex={tabIndex ?? (isClickable ? 0 : undefined)}
       className={cn(
-        "transition-colors hover:bg-surface-pearl/70",
+        "transition-colors duration-150 motion-reduce:transition-none hover:bg-surface-pearl/70",
         isClickable &&
           "cursor-pointer focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:-outline-offset-2",
         className,

@@ -119,21 +119,30 @@ export function Switch({
         onClick={toggle}
         onKeyDown={handleKeyDown}
         className={cn(
-          "relative inline-flex shrink-0 items-center rounded-full transition-colors duration-150",
+          "relative inline-flex shrink-0 items-center rounded-full motion-switch-track",
           "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
           trackDimensions,
           checked ? activeTrackClass : "bg-surface-chip-translucent",
-          disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer",
+          disabled ? "opacity-50 cursor-not-allowed" : "group cursor-pointer",
         )}
       >
         <span
           aria-hidden="true"
           className={cn(
-            "pointer-events-none inline-block rounded-full bg-white shadow-xs transition-transform duration-150",
+            "pointer-events-none inline-block rounded-full motion-switch-thumb",
             thumbDimensions,
             thumbTranslate,
           )}
-        />
+        >
+          <span
+            className={cn(
+              "motion-switch-thumb-inner",
+              checked
+                ? "motion-switch-thumb-checked"
+                : "motion-switch-thumb-unchecked",
+            )}
+          />
+        </span>
       </button>
     </div>
   );

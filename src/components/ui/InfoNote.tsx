@@ -13,8 +13,8 @@ const TONE_CLASSES: Record<
   { container: string; icon: string }
 > = {
   info: {
-    container: "border-[#d0e5fc] bg-[#f0f7ff]/75 text-[#1d1d1f]",
-    icon: "text-[#0066cc]",
+    container: "surface-info-tint text-on-surface",
+    icon: "text-primary",
   },
   neutral: {
     container: "border-hairline bg-surface-pearl text-on-surface-variant",
@@ -33,13 +33,13 @@ export function InfoNote({
     <div
       role="note"
       className={cn(
-        "flex items-start gap-2.5 rounded-panel border px-3.5 py-2.5 text-[12.5px] leading-[1.45]",
+        "flex items-start gap-2.5 rounded-panel border px-3.5 py-2.5 text-xs leading-normal",
         styles.container,
         className,
       )}
     >
       <Info
-        className={cn("mt-0.5 h-[15px] w-[15px] shrink-0", styles.icon)}
+        className={cn("mt-0.5 h-4 w-4 shrink-0", styles.icon)}
         strokeWidth={1.75}
         aria-hidden="true"
       />

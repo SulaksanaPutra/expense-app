@@ -365,6 +365,31 @@ export function DashboardClient({
     string | null
   >(null);
   const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+  const [isRefreshing, startRefreshTransition] = React.useTransition();
+  const [isSpinning, setIsSpinning] = React.useState(false);
+  const spinTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (spinTimerRef.current !== null) {
+        window.clearTimeout(spinTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleRefresh = React.useCallback(() => {
+    if (spinTimerRef.current !== null) {
+      window.clearTimeout(spinTimerRef.current);
+    }
+    setIsSpinning(true);
+    spinTimerRef.current = window.setTimeout(() => {
+      setIsSpinning(false);
+      spinTimerRef.current = null;
+    }, 500);
+    startRefreshTransition(() => {
+      router.refresh();
+    });
+  }, [router]);
 
   const pushToast = React.useCallback((toast: Omit<ToastItem, "id">) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1377,18 +1402,27 @@ export function DashboardClient({
             id="dashboard-refresh-btn"
             type="button"
             variant="icon-circle"
-            size="md"
+            size="sm"
             aria-label="Refresh dashboard"
-            onClick={() => router.refresh()}
-            className="border border-hairline bg-canvas text-ink-muted-80 hover:bg-surface-pearl"
+            title="Refresh balances"
+            onClick={handleRefresh}
+            className="h-9 w-9 border border-hairline bg-canvas p-0 text-ink-muted-80 hover:bg-surface-pearl"
           >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            <RefreshCw
+              className={cn(
+                "h-4 w-4 shrink-0",
+                isRefreshing
+                  ? "animate-spin"
+                  : isSpinning && "motion-refresh-spin",
+              )}
+              aria-hidden="true"
+            />
           </Button>
         </div>
       </section>
 
       {/* Row 1: 3-Column KPI Row */}
-      <section data-tour="dashboard-kpis" className="grid grid-cols-1 gap-6 md:grid-cols-3">
+      <section data-tour="dashboard-kpis" className="motion-page-reveal grid grid-cols-1 gap-6 md:grid-cols-3">
         {/* Card 1: Net Settlement Balance */}
         <Card
           variant="kpi"
@@ -1543,7 +1577,7 @@ export function DashboardClient({
       </section>
 
       {/* Row 2: Monthly Category Breakdown (7 cols) + Peer Balances (5 cols) */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <section className="motion-page-reveal motion-stagger-1 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left 7 Columns: Monthly Category Breakdown */}
         <Card
           variant="section"
@@ -1813,7 +1847,7 @@ export function DashboardClient({
         variant="section"
         padding="md"
         data-testid="recent-shared-transactions-card"
-        className="flex flex-col gap-4"
+        className="motion-page-reveal motion-stagger-2 flex flex-col gap-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -2011,7 +2045,7 @@ export function DashboardClient({
                           <Avatar name={exp.payerName} size="sm" />
                           <span
                             title={isUserPayer ? "You" : exp.payerName}
-                            className="max-w-[160px] truncate text-xs font-medium text-ink-muted-80"
+                            className="max-w-40 truncate text-xs font-medium text-ink-muted-80"
                           >
                             {isUserPayer ? "You" : exp.payerName}
                           </span>

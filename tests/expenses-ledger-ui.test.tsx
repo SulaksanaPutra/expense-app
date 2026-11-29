@@ -403,7 +403,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     },
   );
 
-  it("displays full PAID BY name with max-w-[160px] truncate tooltip and includes Rent, Supplies & Misc, Entertainment, General filter pills", async () => {
+  it("displays full PAID BY name with max-w-40 truncate tooltip and includes Rent, Supplies & Misc, Entertainment, General filter pills", async () => {
     const user = userEvent.setup();
     const emojiLongPayer = "🔥🚀 Elena Rostova O'Brien";
     const extraExpenses: ExpenseLedgerRecord[] = [
@@ -452,7 +452,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     const table = screen.getByRole("table", { name: "Expenses Ledger" });
     const payerEl = within(table).getByText(emojiLongPayer);
     expect(payerEl).toHaveAttribute("title", emojiLongPayer);
-    expect(payerEl).toHaveClass("max-w-[160px]", "truncate");
+    expect(payerEl).toHaveClass("max-w-40", "truncate");
 
     const categoryGroup = screen.getByRole("group", { name: "Filter by category" });
     const rentBtn = within(categoryGroup).getByRole("button", { name: "Rent" });
