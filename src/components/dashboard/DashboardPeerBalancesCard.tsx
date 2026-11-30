@@ -1,0 +1,470 @@
+"use client";
+
+import * as React from "react";
+import { Avatar, Badge, Button, Card } from "@/components/ui";
+import type { ToastItem } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { cn } from "@/lib/cn";
+import type {
+  ExpenseGroupInfo,
+  SimplifiedDebtEdge,
+} from "@/lib/expenses/ledger";
+import {
+  formatCooldownLabel,
+  getReminderCooldownKey,
+  REMINDER_COOLDOWN_MS,
+  type ReminderCooldownInfo,
+} from "@/lib/groups/reminders";
+import { formatMinorUnits } from "@/lib/money";
+
+export interface DashboardPeerBalancesCardProps {
+  currentUserId: string;
+  scopedGroups: ExpenseGroupInfo[];
+  activeLedgerGroup: ExpenseGroupInfo | null;
+  debtsByGroup: Array<{ group: ExpenseGroupInfo; edges: SimplifiedDebtEdge[] }>;
+  netSettlementCents: number;
+  displayCurrency: string;
+  initialReminderCooldowns: ReminderCooldownInfo[];
+  onSettleEdge: (edge: SimplifiedDebtEdge) => void;
+  onPushToast: (toast: Omit<ToastItem, "id">) => void;
+  onRefresh: () => void;
+}
+
+export function DashboardPeerBalancesCard({
+  currentUserId,
+  scopedGroups,
+  activeLedgerGroup,
+  debtsByGroup,
+  netSettlementCents,
+  displayCurrency,
+  initialReminderCooldowns,
+  onSettleEdge,
+  onPushToast,
+  onRefresh,
+}: DashboardPeerBalancesCardProps) {
+  const [cooldownOverrides, setCooldownOverrides] = React.useState<
+    Record<string, ReminderCooldownInfo>
+  >({});
+  const [sendingReminderKeys, setSendingReminderKeys] = React.useState<
+    Record<string, boolean>
+  >({});
+  const [nowTickMs, setNowTickMs] = React.useState(() => Date.now());
+
+  React.useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowTickMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const cooldownMap = React.useMemo(() => {
+    const map: Record<string, ReminderCooldownInfo> = {};
+    for (const item of initialReminderCooldowns) {
+      map[getReminderCooldownKey(item.groupId, item.debtorId)] = item;
+    }
+    for (const [key, item] of Object.entries(cooldownOverrides)) {
+      map[key] = item;
+    }
+    return map;
+  }, [cooldownOverrides, initialReminderCooldowns]);
+
+  const getActiveCooldown = React.useCallback(
+    (groupId: string, debtorId: string): ReminderCooldownInfo | null => {
+      const key = getReminderCooldownKey(groupId, debtorId);
+      const info = cooldownMap[key];
+      if (!info) return null;
+      const nextAllowedMs = Date.parse(info.nextAllowedAt);
+      if (!Number.isFinite(nextAllowedMs) || nextAllowedMs <= nowTickMs) {
+        return null;
+      }
+      const remainingMs = nextAllowedMs - nowTickMs;
+      const remainingHours = Math.max(1, Math.ceil(remainingMs / 3_600_000));
+      return {
+        ...info,
+        remainingMs,
+        remainingHours,
+      };
+    },
+    [cooldownMap, nowTickMs],
+  );
+
+  const buildCooldownFromErrorPayload = React.useCallback(
+    (
+      groupId: string,
+      debtorId: string,
+      payload: {
+        cooldown?: ReminderCooldownInfo;
+        remaining_hours?: number;
+        next_allowed_at?: string;
+        last_sent_at?: string;
+      },
+    ): ReminderCooldownInfo => {
+      if (payload.cooldown) return payload.cooldown;
+      const remainingHours = Math.max(
+        1,
+        Math.trunc(payload.remaining_hours ?? 24),
+      );
+      const remainingMs = remainingHours * 3_600_000;
+      const now = Date.now();
+      return {
+        groupId,
+        debtorId,
+        creditorId: currentUserId,
+        channel: "PUSH",
+        sentAt: payload.last_sent_at ?? new Date(now).toISOString(),
+        nextAllowedAt:
+          payload.next_allowed_at ??
+          new Date(now + Math.min(REMINDER_COOLDOWN_MS, remainingMs)).toISOString(),
+        remainingMs,
+        remainingHours,
+      };
+    },
+    [currentUserId],
+  );
+
+  const handleSendSingleReminder = React.useCallback(
+    async (
+      groupId: string,
+      debtorId: string,
+      debtorName: string,
+      amountCents: number,
+    ) => {
+      const key = getReminderCooldownKey(groupId, debtorId);
+      if (sendingReminderKeys[key]) return;
+
+      setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
+      try {
+        const response = await fetch(
+          `/api/groups/${encodeURIComponent(groupId)}/reminders`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              debtor_id: debtorId,
+              amount_cents: amountCents,
+            }),
+          },
+        );
+        const payload = (await response.json()) as {
+          ok?: boolean;
+          error?: string;
+          channel?: "PUSH" | "EMAIL" | "SMS";
+          cooldown?: ReminderCooldownInfo;
+          remaining_hours?: number;
+          next_allowed_at?: string;
+          last_sent_at?: string;
+        };
+
+        if (response.status === 429) {
+          const cooldown = buildCooldownFromErrorPayload(
+            groupId,
+            debtorId,
+            payload,
+          );
+          setCooldownOverrides((prev) => ({ ...prev, [key]: cooldown }));
+          onPushToast({
+            tone: "warning",
+            title: "Reminder cooldown active",
+            description:
+              payload.error ||
+              `${debtorName}: ${formatCooldownLabel(cooldown.remainingHours)}.`,
+          });
+          return;
+        }
+
+        if (!response.ok || !payload.ok) {
+          onPushToast({
+            tone: "error",
+            title: "Could not send reminder",
+            description: payload.error || "Unable to send settlement reminder.",
+          });
+          return;
+        }
+
+        const cooldown =
+          payload.cooldown ??
+          buildCooldownFromErrorPayload(groupId, debtorId, {
+            remaining_hours: 24,
+          });
+        setCooldownOverrides((prev) => ({ ...prev, [key]: cooldown }));
+        setNowTickMs(Date.now());
+
+        const viaSms = payload.channel === "SMS";
+        onPushToast({
+          tone: "success",
+          title: viaSms ? "SMS reminder sent" : "Push reminder sent",
+          description: viaSms
+            ? `Dispatched SMS and in-app nudge to ${debtorName}.`
+            : `Sent Push/in-app settlement reminder to ${debtorName}.`,
+        });
+        onRefresh();
+      } catch {
+        onPushToast({
+          tone: "error",
+          title: "Network error",
+          description: "Unable to send settlement reminder right now.",
+        });
+      } finally {
+        setSendingReminderKeys((prev) => {
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      }
+    },
+    [
+      buildCooldownFromErrorPayload,
+      onPushToast,
+      onRefresh,
+      sendingReminderKeys,
+    ],
+  );
+
+  const renderEdgeRow = (
+    edge: SimplifiedDebtEdge,
+    group: ExpenseGroupInfo,
+  ) => {
+    const isYouOwe = edge.payerId === currentUserId;
+    const isOwedToYou = edge.recipientId === currentUserId;
+    const member = group.members.find((m) => m.userId === currentUserId);
+    const userStatus = group.currentUserStatus ?? member?.status ?? null;
+    const isActiveAdmin =
+      userStatus === "ACTIVE" && group.currentUserRole === "ADMIN";
+    const canSettle =
+      group.status !== "ARCHIVED" && (isYouOwe || isOwedToYou || isActiveAdmin);
+    const canRemind =
+      group.status !== "ARCHIVED" && isOwedToYou && userStatus === "ACTIVE";
+    const reminderKey = getReminderCooldownKey(edge.groupId, edge.payerId);
+    const reminderCooldown = canRemind
+      ? getActiveCooldown(edge.groupId, edge.payerId)
+      : null;
+    const isSendingReminder = Boolean(sendingReminderKeys[reminderKey]);
+
+    const avatarName = isYouOwe
+      ? edge.recipientName
+      : isOwedToYou
+        ? edge.payerName
+        : edge.payerName;
+
+    const isThirdPartyTransfer = !isYouOwe && !isOwedToYou;
+
+    const secondaryLabel = isYouOwe
+      ? `You owe · ${edge.groupName}`
+      : isOwedToYou
+        ? `Owes you · ${edge.groupName}`
+        : `Suggested transfer · ${edge.groupName}`;
+
+    const amountDisplay = isYouOwe
+      ? `-${formatMinorUnits(edge.amountCents, edge.currency)}`
+      : isOwedToYou
+        ? `+${formatMinorUnits(edge.amountCents, edge.currency)}`
+        : formatMinorUnits(edge.amountCents, edge.currency);
+
+    return (
+      <div
+        key={`${edge.groupId}::${edge.payerId}::${edge.recipientId}`}
+        data-testid={`peer-balance-row-${edge.groupId}-${edge.payerId}-${edge.recipientId}`}
+        className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-hairline bg-canvas-parchment p-3 transition-colors hover:border-outline-variant"
+      >
+        <div className="flex min-w-35 flex-1 items-center gap-3">
+          <Avatar name={avatarName} size="md" />
+          <div className="min-w-0 flex-1">
+            {isThirdPartyTransfer ? (
+              <div className="flex min-w-0 items-center gap-1 text-body-sm font-semibold text-ink">
+                <span className="min-w-0 truncate" title={edge.payerName}>
+                  {edge.payerName}
+                </span>
+                <span className="shrink-0 text-ink-muted-48" aria-hidden="true">
+                  →
+                </span>
+                <span className="min-w-0 truncate" title={edge.recipientName}>
+                  {edge.recipientName}
+                </span>
+              </div>
+            ) : (
+              <span
+                className="block truncate text-body-sm font-semibold text-ink"
+                title={isYouOwe ? edge.recipientName : edge.payerName}
+              >
+                {isYouOwe ? edge.recipientName : edge.payerName}
+              </span>
+            )}
+            <span
+              className={`block truncate text-xs ${
+                isYouOwe ? "text-danger" : "text-ink-muted-48"
+              }`}
+            >
+              {secondaryLabel}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <span
+            data-testid={`peer-balance-amount-${edge.payerId}-${edge.recipientId}`}
+            className={`text-body-sm font-semibold tabular-nums ${
+              isYouOwe
+                ? "text-danger"
+                : isOwedToYou
+                  ? "text-emerald-800"
+                  : "text-ink"
+            }`}
+          >
+            {amountDisplay}
+          </span>
+          {canRemind && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-testid={`remind-peer-btn-${edge.groupId}-${edge.payerId}`}
+              loading={isSendingReminder}
+              disabled={Boolean(reminderCooldown) || isSendingReminder}
+              aria-label={
+                reminderCooldown
+                  ? `${formatCooldownLabel(reminderCooldown.remainingHours)} for ${edge.payerName}`
+                  : `Remind ${edge.payerName}`
+              }
+              onClick={() =>
+                void handleSendSingleReminder(
+                  edge.groupId,
+                  edge.payerId,
+                  edge.payerName,
+                  edge.amountCents,
+                )
+              }
+              className={cn(
+                "h-8 px-3 text-xs whitespace-nowrap",
+                reminderCooldown ? "text-ink-muted-48" : "text-primary",
+              )}
+            >
+              {reminderCooldown
+                ? formatCooldownLabel(reminderCooldown.remainingHours)
+                : "Remind"}
+            </Button>
+          )}
+          {canSettle && (
+            <Button
+              type="button"
+              variant={isYouOwe ? "primary" : "secondary"}
+              size="sm"
+              data-testid={`settle-peer-btn-${edge.groupId}-${edge.recipientId}`}
+              onClick={() => onSettleEdge(edge)}
+              className="h-8 px-3 text-xs whitespace-nowrap"
+            >
+              {isYouOwe ? "Settle now" : "Settle"}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Card
+      variant="section"
+      padding="md"
+      data-testid="peer-balances-card"
+      data-tour="peer-balances"
+      className="flex flex-col justify-between gap-4 lg:col-span-5"
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="inline-flex items-center gap-1.5">
+              <h2 className="text-headline-md font-semibold tracking-tight text-ink">
+                Peer Balances
+              </h2>
+              <InfoTooltip
+                label="About Simplified Peer Balances"
+                content="LedgerSplit minimizes the number of transfers by netting overlapping balances across shared group members."
+                align="end"
+              />
+            </div>
+            <p className="text-body-sm text-ink-muted-48">
+              {activeLedgerGroup
+                ? `Active settlements in ${activeLedgerGroup.name}`
+                : "Active settlements across all groups"}
+            </p>
+          </div>
+        </div>
+
+        {/* Balances List */}
+        <div
+          data-testid="peer-balances-list"
+          className="flex flex-col gap-2.5"
+        >
+          {scopedGroups.length === 0 ? (
+            <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
+              Create or join a split group to track peer balances.
+            </div>
+          ) : activeLedgerGroup ? (
+            debtsByGroup[0]?.edges.length === 0 ? (
+              <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
+                All balances settled in {activeLedgerGroup.name}.
+              </div>
+            ) : (
+              debtsByGroup[0].edges.map((edge) =>
+                renderEdgeRow(edge, activeLedgerGroup),
+              )
+            )
+          ) : (
+            debtsByGroup.map(({ group, edges }) => (
+              <div
+                key={group.id}
+                data-testid={`peer-balance-group-${group.id}`}
+                className="flex flex-col gap-2 rounded-panel border border-hairline bg-canvas p-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-body-sm font-semibold text-ink">
+                      {group.name}
+                    </span>
+                    <Badge tone="neutral" size="sm">
+                      {group.baseCurrency}
+                    </Badge>
+                  </div>
+                </div>
+                {edges.length === 0 ? (
+                  <p className="text-xs text-ink-muted-48">
+                    All balances settled in this group.
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {edges.map((edge) => renderEdgeRow(edge, group))}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Net Bottom Summary */}
+      <div
+        data-testid="overall-net-settlement"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-pearl p-3"
+      >
+        <span className="text-xs font-medium text-ink-muted-48">
+          Overall Net Settlement
+        </span>
+        <span
+          className={cn(
+            "text-body-sm font-bold tabular-nums",
+            netSettlementCents > 0
+              ? "text-emerald-800"
+              : netSettlementCents < 0
+                ? "text-danger"
+                : "text-ink",
+          )}
+        >
+          {netSettlementCents > 0
+            ? `${formatMinorUnits(netSettlementCents, displayCurrency, { showPlus: true })} in your favor`
+            : netSettlementCents < 0
+              ? `${formatMinorUnits(netSettlementCents, displayCurrency)} net you owe`
+              : `${formatMinorUnits(0, displayCurrency)} all settled`}
+        </span>
+      </div>
+    </Card>
+  );
+}

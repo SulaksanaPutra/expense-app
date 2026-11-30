@@ -1,7 +1,65 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { getFallbackFxRate, isValidCurrencyCode } from "@/lib/money";
+import { createClient } from "@/lib/supabase/server";
+
+const FX_RATE_LIMIT_MAX_REQUESTS = 60;
+const FX_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const fxRequestTimestampsByUser = new Map<string, number[]>();
+
+function checkFxRateLimit(
+  userId: string,
+  now: number = Date.now(),
+): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  const windowStart = now - FX_RATE_LIMIT_WINDOW_MS;
+  const recent = (fxRequestTimestampsByUser.get(userId) ?? []).filter(
+    (ts) => ts > windowStart,
+  );
+
+  if (recent.length >= FX_RATE_LIMIT_MAX_REQUESTS) {
+    fxRequestTimestampsByUser.set(userId, recent);
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((recent[0] + FX_RATE_LIMIT_WINDOW_MS - now) / 1000),
+    );
+    return { allowed: false, retryAfterSeconds };
+  }
+
+  recent.push(now);
+  fxRequestTimestampsByUser.set(userId, recent);
+  return { allowed: true };
+}
 
 export async function GET(request: NextRequest) {
+  let rateLimitKey = "local-demo";
+
+  if (hasSupabaseEnv()) {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "Authentication required." },
+        { status: 401 },
+      );
+    }
+    rateLimitKey = user.id;
+  }
+
+  const rateCheck = checkFxRateLimit(rateLimitKey);
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      { error: "Too many FX rate requests. Please try again shortly." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateCheck.retryAfterSeconds) },
+      },
+    );
+  }
+
   const from = (request.nextUrl.searchParams.get("from") ?? "USD")
     .trim()
     .toUpperCase();

@@ -1,7 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { KeyRound, Mail, Monitor, Plus, Smartphone, Trash2 } from "lucide-react";
+import {
+  KeyRound,
+  LogOut,
+  Mail,
+  Monitor,
+  Plus,
+  Smartphone,
+  Trash2,
+} from "lucide-react";
 import {
   AlertBanner,
   Badge,
@@ -50,40 +58,6 @@ function GoogleMark() {
   );
 }
 
-function base64UrlToUint8Array(input: string): Uint8Array<ArrayBuffer> {
-  const padded = input.replace(/-/g, "+").replace(/_/g, "/");
-  const padLen = (4 - (padded.length % 4)) % 4;
-  const normalized = padded + "=".repeat(padLen);
-  const binary = atob(normalized);
-  const buffer = new ArrayBuffer(binary.length);
-  const bytes = new Uint8Array(buffer);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function stringToUint8Array(input: string): Uint8Array<ArrayBuffer> {
-  const encoded = new TextEncoder().encode(input);
-  const buffer = new ArrayBuffer(encoded.byteLength);
-  const bytes = new Uint8Array(buffer);
-  bytes.set(encoded);
-  return bytes;
-}
-
-function formatRelativeTime(isoString: string): string {
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return "Recently active";
-  const diffMs = Date.now() - parsed.getTime();
-  if (diffMs < 60_000) return "Just now";
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} ${days === 1 ? "day" : "days"} ago`;
-}
-
 function formatShortDate(isoString: string): string {
   const parsed = new Date(isoString);
   if (Number.isNaN(parsed.getTime())) return "";
@@ -106,19 +80,6 @@ function defaultPasskeyName(): string {
   return "Device Passkey";
 }
 
-function isSupabasePasskeyUnavailableError(message: string): boolean {
-  const lower = message.toLowerCase();
-  return (
-    lower.includes("not enabled") ||
-    lower.includes("disabled") ||
-    lower.includes("not found") ||
-    lower.includes("404") ||
-    lower.includes("501") ||
-    lower.includes("unsupported") ||
-    lower.includes("webauthn")
-  );
-}
-
 export function SecuritySessionsCard({
   initialData,
   onToast,
@@ -133,9 +94,9 @@ export function SecuritySessionsCard({
   const [removingPasskeyId, setRemovingPasskeyId] = React.useState<
     string | null
   >(null);
-  const [revokeTarget, setRevokeTarget] =
-    React.useState<ActiveDeviceSession | null>(null);
-  const [revokingSession, setRevokingSession] = React.useState(false);
+  const [confirmSignOutOthers, setConfirmSignOutOthers] = React.useState(false);
+  const [revokingOtherSessions, setRevokingOtherSessions] =
+    React.useState(false);
   const [securityError, setSecurityError] = React.useState<string | null>(null);
 
   const isGoogleConnected = initialData.sso.googleConnected;
@@ -162,165 +123,60 @@ export function SecuritySessionsCard({
     }
 
     setEnrollingPasskey(true);
-    const friendlyName = defaultPasskeyName();
+    const fallbackName = defaultPasskeyName();
 
     try {
-      // 1. Attempt native Supabase Auth passkey registration when available.
-      let usedSupabaseNative = false;
-      try {
-        const supabase = createClient() as unknown as {
-          auth?: {
-            registerPasskey?: (opts?: {
-              friendlyName?: string;
-            }) => Promise<{
-              data?: { passkey?: { id?: string; friendly_name?: string } } | null;
-              error?: { message?: string } | null;
-            }>;
-          };
-        };
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.registerPasskey();
 
-        if (typeof supabase?.auth?.registerPasskey === "function") {
-          const nativeRes = await supabase.auth.registerPasskey({
-            friendlyName,
-          });
-          if (!nativeRes.error) {
-            usedSupabaseNative = true;
-            const credentialId =
-              nativeRes.data?.passkey?.id || `sb-pk-${Date.now()}`;
-            const saveRes = await fetch("/api/settings/passkeys", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                credentialId,
-                name: nativeRes.data?.passkey?.friendly_name || friendlyName,
-                provider: "supabase",
-              }),
-            });
-            const savePayload = (await saveRes.json().catch(() => ({}))) as {
-              ok?: boolean;
-              passkeys?: EnrolledPasskey[];
-            };
-            if (saveRes.ok && Array.isArray(savePayload.passkeys)) {
-              setPasskeys(savePayload.passkeys);
-            } else {
-              setPasskeys((prev) => [
-                {
-                  id: credentialId,
-                  credentialId,
-                  name: friendlyName,
-                  createdAt: new Date().toISOString(),
-                  lastUsedAt: new Date().toISOString(),
-                  provider: "supabase",
-                },
-                ...prev,
-              ]);
-            }
-          } else if (
-            nativeRes.error.message &&
-            !isSupabasePasskeyUnavailableError(nativeRes.error.message)
-          ) {
-            throw new Error(nativeRes.error.message);
-          }
-        }
-      } catch (nativeErr) {
-        if (
-          nativeErr instanceof Error &&
-          (nativeErr.name === "NotAllowedError" ||
-            nativeErr.name === "AbortError")
-        ) {
-          throw nativeErr;
-        }
-        // Fall through to standard WebAuthn ceremony if Supabase native passkey endpoint is disabled.
+      if (error) {
+        setSecurityError(
+          error.message ||
+            "Unable to register passkey. Verify that Passkeys are enabled in Supabase Auth.",
+        );
+        return;
       }
 
-      // 2. Fallback to standard WebAuthn navigator.credentials.create + server registration API.
-      if (!usedSupabaseNative) {
-        const challengeRes = await fetch("/api/settings/passkeys", {
+      const enrolledName = data?.friendly_name?.trim() || fallbackName;
+      let refreshedPasskeys: EnrolledPasskey[] | null = null;
+
+      try {
+        const listRes = await fetch("/api/settings/passkeys", {
           method: "GET",
         });
-        const challengePayload = (await challengeRes
-          .json()
-          .catch(() => ({}))) as {
-          ok?: boolean;
-          error?: string;
-          challenge?: string;
-          rp?: { id?: string; name?: string };
-          user?: { id?: string; name?: string; displayName?: string };
-        };
-
-        if (
-          !challengeRes.ok ||
-          !challengePayload.challenge ||
-          !challengePayload.user?.id
-        ) {
-          throw new Error(
-            challengePayload.error ||
-              "Unable to initialize WebAuthn passkey challenge.",
-          );
+        if (listRes.ok) {
+          const listPayload = (await listRes.json().catch(() => ({}))) as {
+            passkeys?: EnrolledPasskey[];
+          };
+          if (Array.isArray(listPayload.passkeys)) {
+            refreshedPasskeys = listPayload.passkeys;
+          }
         }
+      } catch {
+        // Ignore refresh error; fall back to returned PasskeyMetadata below.
+      }
 
-        const publicKeyOptions: PublicKeyCredentialCreationOptions = {
-          challenge: base64UrlToUint8Array(challengePayload.challenge),
-          rp: {
-            name: challengePayload.rp?.name || "LedgerSplit",
-            id: challengePayload.rp?.id || window.location.hostname,
-          },
-          user: {
-            id: stringToUint8Array(challengePayload.user.id),
-            name: challengePayload.user.name || initialData.sso.email,
-            displayName:
-              challengePayload.user.displayName || initialData.sso.email,
-          },
-          pubKeyCredParams: [
-            { type: "public-key", alg: -7 },
-            { type: "public-key", alg: -257 },
-          ],
-          authenticatorSelection: {
-            residentKey: "preferred",
-            userVerification: "preferred",
-          },
-          timeout: 60_000,
-          attestation: "none",
+      if (refreshedPasskeys && refreshedPasskeys.length > 0) {
+        setPasskeys(refreshedPasskeys);
+      } else if (data?.id) {
+        const newPasskey: EnrolledPasskey = {
+          id: data.id,
+          credentialId: data.id,
+          name: enrolledName,
+          createdAt: data.created_at || new Date().toISOString(),
+          lastUsedAt: null,
+          provider: "supabase",
         };
-
-        const credential = await navigator.credentials.create({
-          publicKey: publicKeyOptions,
-        });
-
-        if (!credential || !credential.id) {
-          throw new Error("No passkey credential was returned by your device.");
-        }
-
-        const registerRes = await fetch("/api/settings/passkeys", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            credentialId: credential.id,
-            name: friendlyName,
-            provider: "webauthn",
-          }),
-        });
-        const registerPayload = (await registerRes
-          .json()
-          .catch(() => ({}))) as {
-          ok?: boolean;
-          error?: string;
-          passkeys?: EnrolledPasskey[];
-        };
-
-        if (!registerRes.ok || !Array.isArray(registerPayload.passkeys)) {
-          throw new Error(
-            registerPayload.error || "Unable to save enrolled passkey.",
-          );
-        }
-
-        setPasskeys(registerPayload.passkeys);
+        setPasskeys((prev) => [
+          newPasskey,
+          ...prev.filter((item) => item.id !== newPasskey.id),
+        ]);
       }
 
       onToast?.({
         tone: "success",
         title: "Passkey enrolled",
-        description: `${friendlyName} is now active for passwordless sign-in.`,
+        description: `${enrolledName} is now active for passwordless sign-in.`,
       });
     } catch (error) {
       if (
@@ -354,11 +210,15 @@ export function SecuritySessionsCard({
         error?: string;
         passkeys?: EnrolledPasskey[];
       };
-      if (!res.ok || !Array.isArray(payload.passkeys)) {
+      if (!res.ok) {
         setSecurityError(payload.error || "Unable to remove passkey.");
         return;
       }
-      setPasskeys(payload.passkeys);
+      if (Array.isArray(payload.passkeys)) {
+        setPasskeys(payload.passkeys);
+      } else {
+        setPasskeys((prev) => prev.filter((item) => item.id !== passkey.id));
+      }
       onToast?.({
         tone: "info",
         title: "Passkey removed",
@@ -371,47 +231,44 @@ export function SecuritySessionsCard({
     }
   };
 
-  const handleConfirmRevoke = async () => {
-    if (!revokeTarget) return;
+  const handleConfirmSignOutOthers = async () => {
     setSecurityError(null);
-    setRevokingSession(true);
+    setRevokingOtherSessions(true);
     try {
       const res = await fetch("/api/settings/sessions", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: revokeTarget.id }),
+        body: JSON.stringify({ scope: "others" }),
       });
       const payload = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         error?: string;
+        message?: string;
         sessions?: ActiveDeviceSession[];
       };
 
       if (!res.ok) {
         setSecurityError(
-          payload.error || "Unable to revoke the selected session.",
+          payload.error || "Unable to sign out other active devices.",
         );
-        setRevokingSession(false);
+        setRevokingOtherSessions(false);
         return;
       }
 
       if (Array.isArray(payload.sessions)) {
         setSessions(payload.sessions);
-      } else {
-        setSessions((prev) => prev.filter((s) => s.id !== revokeTarget.id));
       }
 
-      const revokedLabel = revokeTarget.deviceLabel;
-      setRevokeTarget(null);
-      setRevokingSession(false);
+      setConfirmSignOutOthers(false);
+      setRevokingOtherSessions(false);
       onToast?.({
         tone: "success",
-        title: "Session revoked",
-        description: `${revokedLabel} has been signed out.`,
+        title: "Other devices signed out",
+        description: payload.message || "Signed out all other devices.",
       });
     } catch {
-      setSecurityError("Network error while revoking active session.");
-      setRevokingSession(false);
+      setSecurityError("Network error while signing out other devices.");
+      setRevokingOtherSessions(false);
     }
   };
 
@@ -529,10 +386,10 @@ export function SecuritySessionsCard({
         </div>
       )}
 
-      {/* Active Devices */}
+      {/* Active Session & Global Other-Device Sign Out */}
       <div className="flex flex-col gap-2" data-testid="active-devices-list">
         <div className="text-xs font-semibold tracking-wider text-ink-muted-48 uppercase">
-          Active Devices
+          Current Session
         </div>
 
         {sessions.map((session) => (
@@ -556,50 +413,58 @@ export function SecuritySessionsCard({
                   {session.deviceLabel}
                 </div>
                 <div className="truncate text-label-sm text-ink-muted-48 tabular-nums">
-                  {session.isCurrent
-                    ? `${session.location} · IP ${session.ipAddress}`
-                    : `${session.location} · ${formatRelativeTime(session.lastActiveAt)}`}
+                  {session.location} · IP {session.ipAddress}
                 </div>
               </div>
             </div>
 
-            {session.isCurrent ? (
-              <Badge tone="success" size="sm" className="shrink-0">
-                This device
-              </Badge>
-            ) : (
-              <Button
-                id={`security-revoke-session-${session.id}-button`}
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setRevokeTarget(session)}
-                className="h-7 shrink-0 px-2 text-xs font-medium !text-danger hover:bg-red-50 hover:!text-red-700"
-              >
-                Revoke
-              </Button>
-            )}
+            <Badge tone="success" size="sm" className="shrink-0">
+              This device
+            </Badge>
           </Card>
         ))}
+
+        <Card
+          variant="sub-card"
+          padding="sm"
+          className="flex flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center"
+        >
+          <div className="min-w-0">
+            <div className="text-body-sm font-medium text-ink">
+              Other Active Devices
+            </div>
+            <p className="text-label-sm text-ink-muted-48">
+              Supabase Auth terminates all other active sessions across your
+              other browsers and devices at once.
+            </p>
+          </div>
+          <Button
+            id="security-signout-others-button"
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setConfirmSignOutOthers(true)}
+            leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+            className="shrink-0"
+          >
+            Sign Out All Other Devices
+          </Button>
+        </Card>
       </div>
 
-      {/* Revoke Session Confirmation */}
+      {/* Sign Out All Other Devices Confirmation */}
       <ConfirmDialog
-        open={Boolean(revokeTarget)}
+        open={confirmSignOutOthers}
         onClose={() => {
-          if (!revokingSession) setRevokeTarget(null);
+          if (!revokingOtherSessions) setConfirmSignOutOthers(false);
         }}
-        onConfirm={handleConfirmRevoke}
-        title="Revoke Active Session?"
-        description={
-          revokeTarget
-            ? `Revoking ${revokeTarget.deviceLabel} will immediately terminate that session and require signing in again on that device.`
-            : ""
-        }
-        confirmLabel="Revoke Session"
+        onConfirm={handleConfirmSignOutOthers}
+        title="Sign Out All Other Devices?"
+        description="Supabase Auth will immediately terminate all other active sessions across your other browsers and devices. This device will remain signed in."
+        confirmLabel="Sign Out All Other Devices"
         cancelLabel="Cancel"
         variant="danger"
-        loading={revokingSession}
+        loading={revokingOtherSessions}
       />
     </Card>
   );

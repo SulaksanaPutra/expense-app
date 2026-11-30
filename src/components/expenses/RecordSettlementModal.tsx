@@ -11,6 +11,7 @@ import {
   Input,
   Select,
 } from "@/components/ui";
+import { InfoNote } from "@/components/ui/InfoNote";
 import type { SelectOption } from "@/components/ui";
 import type {
   MemberSettlementHandle,
@@ -36,6 +37,9 @@ export interface RecordSettlementModalProps {
   initialDebtKey?: string | null;
   defaultPaymentRail?: PaymentRail;
   currentUserInstantTag?: string | null;
+  isGroupAdmin?: boolean;
+  adminGroupIds?: readonly string[];
+  canRecordSettlement?: boolean;
   onSettled?: (
     settlement: Database["public"]["Tables"]["settlements"]["Row"],
   ) => void;
@@ -117,6 +121,9 @@ function RecordSettlementModalInner({
   initialDebtKey,
   defaultPaymentRail = "VENMO",
   currentUserInstantTag = null,
+  isGroupAdmin = false,
+  adminGroupIds,
+  canRecordSettlement,
   onSettled,
 }: RecordSettlementModalProps) {
   const formId = React.useId();
@@ -215,6 +222,16 @@ function RecordSettlementModalInner({
   const parsedAmountCents = parseCurrencyInputToMinorUnits(amountInput, currency);
   const isAmountValid = parsedAmountCents !== null && parsedAmountCents > 0;
 
+  const isSelectedGroupAdmin = Boolean(
+    isGroupAdmin ||
+      (selectedDebt && adminGroupIds?.includes(selectedDebt.groupId)),
+  );
+  const isCreditorForSelectedDebt = Boolean(
+    selectedDebt && selectedDebt.recipientId === currentUserId,
+  );
+  const canRecordSelectedDebt =
+    canRecordSettlement ?? (isCreditorForSelectedDebt || isSelectedGroupAdmin);
+
   const effectiveRecipientTag =
     activeHandle?.handle ??
     selectedDebt?.recipientInstantTag ??
@@ -274,6 +291,13 @@ function RecordSettlementModalInner({
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    if (!canRecordSelectedDebt) {
+      setErrorMessage(
+        "Only the creditor receiving payment or a group admin can confirm and record this settlement.",
+      );
+      return;
+    }
 
     if (!selectedDebt || !isAmountValid || parsedAmountCents === null) {
       setErrorMessage("Enter a settlement amount greater than zero.");
@@ -396,7 +420,12 @@ function RecordSettlementModalInner({
             variant="primary"
             size="sm"
             loading={isSubmitting}
-            disabled={!selectedDebt || !isAmountValid || isSubmitting}
+            disabled={
+              !selectedDebt ||
+              !isAmountValid ||
+              !canRecordSelectedDebt ||
+              isSubmitting
+            }
             leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
           >
             Mark as Settled
@@ -652,6 +681,13 @@ function RecordSettlementModalInner({
                   move through LedgerSplit servers.
                 </p>
               )}
+
+            {selectedDebt && !canRecordSelectedDebt && (
+              <InfoNote tone="info">
+                Only the creditor receiving payment or a group admin can confirm
+                and record this settlement.
+              </InfoNote>
+            )}
           </>
         )}
       </form>

@@ -399,9 +399,29 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     });
     expect(initialEdges.find((d) => d.payerId === "u-marcus")?.amountCents).toBe(10000);
 
-    // 1. Marcus (FORMER_MEMBER) records a PARTIAL settlement of $40.00 (4000 cents)
+    // 1a. Non-admin debtor Marcus (FORMER_MEMBER) cannot unilaterally record a settlement -> 403 FORBIDDEN
     getUserMock.mockResolvedValueOnce({
       data: { user: { id: "u-marcus", email: "marcus@example.com" } },
+      error: null,
+    });
+    const blockedDebtorRes = await settlementPost(
+      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+        method: "POST",
+        body: JSON.stringify({
+          payer_id: "u-marcus",
+          recipient_id: "u-alex",
+          amount_cents: 4000,
+          payment_rail: "VENMO",
+        }),
+      }),
+      { params: Promise.resolve({ groupId: "grp-usd" }) },
+    );
+    expect(blockedDebtorRes.status).toBe(403);
+    expect((await blockedDebtorRes.json()).code).toBe("FORBIDDEN");
+
+    // 1b. Creditor/ADMIN Alex records a PARTIAL settlement of $40.00 (4000 cents)
+    getUserMock.mockResolvedValueOnce({
+      data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
     });
     const partialRes = await settlementPost(
@@ -476,9 +496,9 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     expect(editLockedRes.status).toBe(409);
     expect((await editLockedRes.json()).code).toBe("EXPENSE_LOCKED");
 
-    // 2. Marcus records remaining $60.00 (6000 cents) to settle in full
+    // 2. Creditor/ADMIN Alex records remaining $60.00 (6000 cents) to settle in full
     getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-marcus", email: "marcus@example.com" } },
+      data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
     });
     const fullRes = await settlementPost(
@@ -565,9 +585,7 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
       { params: Promise.resolve({ groupId: "grp-usd" }) },
     );
     expect(thirdPartyFormerRes.status).toBe(403);
-    expect((await thirdPartyFormerRes.json()).code).toBe(
-      "FORMER_MEMBER_RESTRICTED",
-    );
+    expect((await thirdPartyFormerRes.json()).code).toBe("FORBIDDEN");
 
     // 3. Cross-group participant rejected -> 400 INVALID_PARTIES
     getUserMock.mockResolvedValueOnce({
@@ -675,10 +693,31 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     expect((await archivedRes.json()).code).toBe("GROUP_ARCHIVED");
   });
 
-  it("persists verified recipient settlement_handle_id with ZELLE/CASH_APP rails and rejects handles belonging to another user", async () => {
-    // 1. Valid recipient handle persists settlement_handle_id
+  it("enforces creditor-or-admin settlement recording (403 for non-admin debtor, 201 for creditor and admin) and verifies settlement_handle_id", async () => {
+    // 0. Active non-admin debtor (u-elena) cannot unilaterally record settlement -> 403 FORBIDDEN
     getUserMock.mockResolvedValueOnce({
       data: { user: { id: "u-elena", email: "elena@example.com" } },
+      error: null,
+    });
+    const debtorBlockedRes = await settlementPost(
+      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+        method: "POST",
+        body: JSON.stringify({
+          payer_id: "u-elena",
+          recipient_id: "u-alex",
+          amount_cents: 5000,
+          payment_rail: "ZELLE",
+          settlement_handle_id: "hdl-alex-zelle",
+        }),
+      }),
+      { params: Promise.resolve({ groupId: "grp-usd" }) },
+    );
+    expect(debtorBlockedRes.status).toBe(403);
+    expect((await debtorBlockedRes.json()).code).toBe("FORBIDDEN");
+
+    // 1. Creditor (u-alex) records settlement with valid recipient handle -> 201
+    getUserMock.mockResolvedValueOnce({
+      data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
     });
     const okRes = await settlementPost(
@@ -699,9 +738,29 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     expect(okJson.settlement.payment_rail).toBe("ZELLE");
     expect(okJson.settlement.settlement_handle_id).toBe("hdl-alex-zelle");
 
-    // 2. Handle belonging to someone other than recipient is rejected with 400 INVALID_SETTLEMENT_HANDLE
+    // 1b. Non-admin creditor (u-elena receiving from u-alex) succeeds -> 201
     getUserMock.mockResolvedValueOnce({
       data: { user: { id: "u-elena", email: "elena@example.com" } },
+      error: null,
+    });
+    const creditorMemberRes = await settlementPost(
+      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+        method: "POST",
+        body: JSON.stringify({
+          payer_id: "u-alex",
+          recipient_id: "u-elena",
+          amount_cents: 2500,
+          payment_rail: "VENMO",
+          settlement_handle_id: "hdl-elena-venmo",
+        }),
+      }),
+      { params: Promise.resolve({ groupId: "grp-usd" }) },
+    );
+    expect(creditorMemberRes.status).toBe(201);
+
+    // 2. Handle belonging to someone other than recipient is rejected with 400 INVALID_SETTLEMENT_HANDLE
+    getUserMock.mockResolvedValueOnce({
+      data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
     });
     const badRes = await settlementPost(

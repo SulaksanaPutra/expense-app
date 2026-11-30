@@ -71,18 +71,6 @@ const SECURITY_FIXTURE: SecuritySessionsData = {
       lastActiveAt: "2026-11-28T09:00:00.000Z",
       isCurrent: true,
     },
-    {
-      id: "sess-iphone-2",
-      deviceLabel: "iPhone 16 Pro · Safari Mobile",
-      browser: "Safari Mobile",
-      os: "iOS",
-      deviceType: "mobile",
-      location: "San Francisco, CA",
-      ipAddress: "73.189.24.99",
-      createdAt: "2026-11-28T02:00:00.000Z",
-      lastActiveAt: "2026-11-28T06:00:00.000Z",
-      isCurrent: false,
-    },
   ],
 };
 
@@ -113,12 +101,16 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
     cleanup();
   });
 
-  it("renders Security & Active Sessions, enrolls a passkey via + Add Passkey, and revokes a remote device session", async () => {
+  it("renders current device honestly, calls registerPasskey on + Add Passkey, and signs out all other devices via scope: others", async () => {
     const user = userEvent.setup();
     const toastSpy = vi.fn();
 
     registerPasskeyMock.mockResolvedValueOnce({
-      data: { passkey: { id: "pk-sb-1", friendly_name: "Mac Touch ID Passkey" } },
+      data: {
+        id: "pk-sb-1",
+        friendly_name: "Mac Touch ID Passkey",
+        created_at: "2026-11-28T09:30:00.000Z",
+      },
       error: null,
     });
 
@@ -128,25 +120,28 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
         new Response(
           JSON.stringify({
             ok: true,
+            managedBy: "supabase_auth",
             passkeys: [
               {
                 id: "pk-sb-1",
                 credentialId: "pk-sb-1",
                 name: "Mac Touch ID Passkey",
                 createdAt: "2026-11-28T09:30:00.000Z",
-                lastUsedAt: "2026-11-28T09:30:00.000Z",
+                lastUsedAt: null,
                 provider: "supabase",
               },
             ],
           }),
-          { status: 201, headers: { "Content-Type": "application/json" } },
+          { status: 200, headers: { "Content-Type": "application/json" } },
         ),
       )
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
             ok: true,
-            revokedSessionId: "sess-iphone-2",
+            scope: "others",
+            revokedCurrentSession: false,
+            message: "Signed out all other devices.",
             sessions: [SECURITY_FIXTURE.sessions[0]],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
@@ -167,25 +162,32 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
     expect(screen.getByText("Active")).toBeInTheDocument();
     expect(screen.getByText("This device")).toBeInTheDocument();
     expect(
-      screen.getByText("iPhone 16 Pro · Safari Mobile"),
+      screen.getByText("MacBook Pro 16″ · Chrome (macOS)"),
     ).toBeInTheDocument();
 
-    // Enroll passkey
+    // Enroll passkey via native Supabase Auth registerPasskey()
     await user.click(screen.getByRole("button", { name: /Add Passkey/i }));
     await waitFor(() => {
       expect(registerPasskeyMock).toHaveBeenCalledTimes(1);
     });
     expect(await screen.findByText("Mac Touch ID Passkey")).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      "/api/settings/passkeys",
+      expect.objectContaining({ method: "POST" }),
+    );
 
-    // Revoke remote device
-    const remoteRow = screen.getByTestId("active-device-sess-iphone-2");
-    await user.click(within(remoteRow).getByRole("button", { name: "Revoke" }));
+    // Sign Out All Other Devices
+    await user.click(
+      screen.getByRole("button", { name: "Sign Out All Other Devices" }),
+    );
 
     const confirmDialog = screen.getByRole("dialog", {
-      name: "Revoke Active Session?",
+      name: "Sign Out All Other Devices?",
     });
     await user.click(
-      within(confirmDialog).getByRole("button", { name: "Revoke Session" }),
+      within(confirmDialog).getByRole("button", {
+        name: "Sign Out All Other Devices",
+      }),
     );
 
     await waitFor(() => {
@@ -193,19 +195,38 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
         "/api/settings/sessions",
         expect.objectContaining({
           method: "DELETE",
-          body: JSON.stringify({ sessionId: "sess-iphone-2" }),
+          body: JSON.stringify({ scope: "others" }),
         }),
       );
     });
 
-    await waitFor(() => {
-      expect(
-        screen.queryByTestId("active-device-sess-iphone-2"),
-      ).not.toBeInTheDocument();
-    });
     expect(toastSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Session revoked" }),
+      expect.objectContaining({
+        title: "Other devices signed out",
+        description: "Signed out all other devices.",
+      }),
     );
+  });
+
+  it("surfaces Supabase Auth registerPasskey errors cleanly without falling back to fake metadata writes", async () => {
+    const user = userEvent.setup();
+    registerPasskeyMock.mockResolvedValueOnce({
+      data: null,
+      error: { message: "WebAuthn passkeys are not enabled for this project." },
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    render(<SecuritySessionsCard initialData={SECURITY_FIXTURE} />);
+
+    await user.click(screen.getByRole("button", { name: /Add Passkey/i }));
+
+    await waitFor(() => {
+      expect(registerPasskeyMock).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "WebAuthn passkeys are not enabled for this project.",
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("supports Passkey sign-in on /login and handles passkey auth errors cleanly", async () => {

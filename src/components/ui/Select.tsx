@@ -2,8 +2,19 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, MoreVertical, Search } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { SelectMenu } from "./SelectMenu";
+import {
+  computeFloatingMenuPosition,
+  filterSelectOptions,
+  findFirstEnabledIndex,
+  findLastEnabledIndex,
+  findNextEnabledIndex,
+} from "./select-utils";
+
+export { Dropdown } from "./Dropdown";
+export type { DropdownItem, DropdownProps } from "./Dropdown";
 
 export interface SelectOption {
   value: string;
@@ -89,50 +100,27 @@ export function Select({
   const isSearchable = searchable ?? variant === "searchable-select";
   const selectedOption = options.find((o) => o.value === value);
 
-  const filteredOptions = React.useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!isSearchable || !q) return options;
-    return options.filter(
-      (opt) =>
-        opt.label.toLowerCase().includes(q) ||
-        opt.description?.toLowerCase().includes(q),
-    );
-  }, [isSearchable, options, searchQuery]);
+  const filteredOptions = React.useMemo(
+    () => filterSelectOptions(options, searchQuery, isSearchable),
+    [isSearchable, options, searchQuery],
+  );
 
-  const computeMenuPosition = React.useCallback((): React.CSSProperties | null => {
-    const triggerEl = triggerRef.current;
-    if (!triggerEl) return null;
-    const rect = triggerEl.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) return null;
-
-    const viewportHeight = window.innerHeight || 800;
-    const viewportWidth = window.innerWidth || 1280;
-    const spaceBelow = viewportHeight - rect.bottom;
-    const openUpward =
-      menuPlacement === "top" || (spaceBelow < 260 && rect.top > spaceBelow);
-
-    const width = Math.max(rect.width, 200);
-    const left = Math.min(Math.max(8, rect.left), Math.max(8, viewportWidth - width - 8));
-
-    const nextStyle: React.CSSProperties = {
-      position: "fixed",
-      zIndex: 60,
-      left,
-      width,
-    };
-    if (openUpward) {
-      nextStyle.bottom = Math.max(8, viewportHeight - rect.top + 6);
-    } else {
-      nextStyle.top = Math.min(viewportHeight - 16, rect.bottom + 6);
-    }
-    return nextStyle;
-  }, [menuPlacement]);
+  const computeMenuPosition = React.useCallback(
+    () =>
+      computeFloatingMenuPosition(triggerRef.current, {
+        placement: menuPlacement,
+        minWidth: 200,
+        minSpaceBelow: 260,
+        zIndex: 60,
+      }),
+    [menuPlacement],
+  );
 
   const openMenu = React.useCallback(() => {
     const selectedIdx = options.findIndex(
       (opt) => opt.value === value && !opt.disabled,
     );
-    const firstEnabled = options.findIndex((opt) => !opt.disabled);
+    const firstEnabled = findFirstEnabledIndex(options);
     setActiveIndex(selectedIdx >= 0 ? selectedIdx : firstEnabled);
     const pos = computeMenuPosition();
     setMenuStyle(pos);
@@ -200,19 +188,14 @@ export function Select({
       ? -1
       : activeIndex >= 0 && activeIndex < filteredOptions.length
         ? activeIndex
-        : filteredOptions.findIndex((o) => !o.disabled);
+        : findFirstEnabledIndex(filteredOptions);
 
   const moveActiveIndex = (step: 1 | -1) => {
-    if (filteredOptions.length === 0) return;
-    const len = filteredOptions.length;
     const start =
       clampedActiveIndex < 0 ? (step === 1 ? -1 : 0) : clampedActiveIndex;
-    for (let offset = 1; offset <= len; offset += 1) {
-      const idx = (start + step * offset + len) % len;
-      if (!filteredOptions[idx]?.disabled) {
-        setActiveIndex(idx);
-        return;
-      }
+    const nextIdx = findNextEnabledIndex(filteredOptions, start, step);
+    if (nextIdx >= 0) {
+      setActiveIndex(nextIdx);
     }
   };
 
@@ -243,16 +226,12 @@ export function Select({
       moveActiveIndex(-1);
     } else if (e.key === "Home") {
       e.preventDefault();
-      const first = filteredOptions.findIndex((o) => !o.disabled);
+      const first = findFirstEnabledIndex(filteredOptions);
       if (first >= 0) setActiveIndex(first);
     } else if (e.key === "End") {
       e.preventDefault();
-      for (let i = filteredOptions.length - 1; i >= 0; i -= 1) {
-        if (!filteredOptions[i]?.disabled) {
-          setActiveIndex(i);
-          break;
-        }
-      }
+      const last = findLastEnabledIndex(filteredOptions);
+      if (last >= 0) setActiveIndex(last);
     } else if (e.key === "Enter" || (e.key === " " && !isSearchable)) {
       e.preventDefault();
       const activeOpt = filteredOptions[clampedActiveIndex];
@@ -270,95 +249,29 @@ export function Select({
       : undefined;
 
   const menuNode = open ? (
-    <div
-              ref={menuRef}
-              onKeyDown={handleKeyDown}
-              style={menuStyle ?? undefined}
-              className={cn(
-                "z-50 min-w-50 overflow-hidden rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
-                !menuStyle && "absolute left-0 w-full",
-                !menuStyle &&
-                  (menuPlacement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"),
-              )}
-            >
-          {isSearchable && (
-            <div className="mb-1.5 flex items-center gap-2 rounded-pill border border-hairline bg-surface-container-low px-3 py-1.5">
-              <Search className="h-3.5 w-3.5 shrink-0 text-outline" aria-hidden="true" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={searchPlaceholder}
-                aria-label={searchPlaceholder}
-                aria-controls={listboxId}
-                aria-activedescendant={activeOptionId}
-                className="w-full min-w-0 bg-transparent text-body-sm text-on-surface placeholder:text-outline focus:outline-none"
-              />
-            </div>
-          )}
-          <ul
-            id={listboxId}
-            role="listbox"
-            aria-labelledby={label ? labelId : undefined}
-            aria-label={!label ? ariaLabel ?? placeholder : undefined}
-            aria-activedescendant={activeOptionId}
-            className="max-h-60 overflow-y-auto"
-          >
-            {filteredOptions.length === 0 ? (
-              <li className="px-3 py-2 text-body-sm text-outline">
-                No matching options
-              </li>
-            ) : (
-              filteredOptions.map((option, idx) => {
-                const isSelected = option.value === value;
-                const isActive = idx === clampedActiveIndex;
-                const optId = `${selectId}-opt-${option.value}`;
-
-                return (
-                  <li
-                    key={option.value}
-                    id={optId}
-                    role="option"
-                    aria-selected={isSelected}
-                    aria-disabled={option.disabled || undefined}
-                    onMouseEnter={() => {
-                      if (!option.disabled) setActiveIndex(idx);
-                    }}
-                    onClick={() => commitOption(option)}
-                    className={cn(
-                      "flex items-center justify-between gap-2 rounded-sm px-3 py-2 text-body-sm transition-colors",
-                      option.disabled
-                        ? "opacity-45 cursor-not-allowed"
-                        : "cursor-pointer",
-                      isActive && !option.disabled && "bg-surface-container-low",
-                      isSelected && "font-semibold text-primary",
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      {option.icon && (
-                        <span className="inline-flex shrink-0 items-center" aria-hidden="true">
-                          {option.icon}
-                        </span>
-                      )}
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate">{option.label}</span>
-                        {option.description && (
-                          <span className="truncate text-label-sm font-normal text-outline">
-                            {option.description}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    {isSelected && (
-                      <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    )}
-                  </li>
-                );
-              })
-            )}
-          </ul>
-            </div>
+    <SelectMenu
+      menuRef={menuRef}
+      searchInputRef={searchInputRef}
+      selectId={selectId}
+      labelId={labelId}
+      listboxId={listboxId}
+      label={label}
+      ariaLabel={ariaLabel}
+      placeholder={placeholder}
+      value={value}
+      menuPlacement={menuPlacement}
+      menuStyle={menuStyle}
+      isSearchable={isSearchable}
+      searchQuery={searchQuery}
+      onSearchQueryChange={setSearchQuery}
+      searchPlaceholder={searchPlaceholder}
+      filteredOptions={filteredOptions}
+      clampedActiveIndex={clampedActiveIndex}
+      activeOptionId={activeOptionId}
+      onActiveIndexChange={setActiveIndex}
+      onCommitOption={commitOption}
+      onKeyDown={handleKeyDown}
+    />
   ) : null;
 
   return (
@@ -439,309 +352,6 @@ export function Select({
         <p id={errorId} role="alert" className="text-xs font-medium text-danger">
           {error}
         </p>
-      )}
-    </div>
-  );
-}
-
-export interface DropdownItem {
-  id: string;
-  label?: string;
-  icon?: React.ReactNode;
-  onSelect?: () => void;
-  danger?: boolean;
-  disabled?: boolean;
-  separator?: boolean;
-}
-
-export interface DropdownProps {
-  id?: string;
-  "data-testid"?: string;
-  items: DropdownItem[];
-  trigger?: React.ReactNode;
-  triggerAriaLabel?: string;
-  variant?: "action-menu" | "button";
-  align?: "left" | "right";
-  disabled?: boolean;
-  className?: string;
-}
-
-export function Dropdown({
-  id,
-  "data-testid": dataTestId,
-  items,
-  trigger,
-  triggerAriaLabel = "Open actions menu",
-  variant = "action-menu",
-  align = "right",
-  disabled = false,
-  className,
-}: DropdownProps) {
-  const [open, setOpen] = React.useState(false);
-  const [menuStyle, setMenuStyle] = React.useState<React.CSSProperties | null>(
-    null,
-  );
-  const generatedId = React.useId();
-  const triggerId = id ?? `${generatedId}-trigger`;
-  const menuId = `${generatedId}-menu`;
-
-  const containerRef = React.useRef<HTMLDivElement>(null);
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
-  const itemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
-
-  const computeMenuPosition = React.useCallback((): React.CSSProperties | null => {
-    const triggerEl = triggerRef.current;
-    if (!triggerEl) return null;
-    const rect = triggerEl.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) {
-      return null;
-    }
-    const viewportHeight = window.innerHeight || 800;
-    const viewportWidth = window.innerWidth || 1280;
-    const spaceBelow = viewportHeight - rect.bottom;
-    const openUpward = spaceBelow < 210 && rect.top > 210;
-
-    const nextStyle: React.CSSProperties = {
-      position: "fixed",
-      zIndex: 50,
-    };
-    if (openUpward) {
-      nextStyle.bottom = Math.max(8, viewportHeight - rect.top + 6);
-    } else {
-      nextStyle.top = Math.min(viewportHeight - 16, rect.bottom + 6);
-    }
-    if (align === "right") {
-      nextStyle.right = Math.max(8, viewportWidth - rect.right);
-    } else {
-      nextStyle.left = Math.max(8, rect.left);
-    }
-    return nextStyle;
-  }, [align]);
-
-  const openDropdown = React.useCallback(() => {
-    setMenuStyle(computeMenuPosition());
-    setOpen(true);
-  }, [computeMenuPosition]);
-
-  const closeDropdown = React.useCallback(() => {
-    setOpen(false);
-    setMenuStyle(null);
-  }, []);
-
-  React.useEffect(() => {
-    if (!open) return;
-    const handleReposition = () => {
-      setMenuStyle(computeMenuPosition());
-    };
-    window.addEventListener("scroll", handleReposition, true);
-    window.addEventListener("resize", handleReposition);
-    return () => {
-      window.removeEventListener("scroll", handleReposition, true);
-      window.removeEventListener("resize", handleReposition);
-    };
-  }, [open, computeMenuPosition]);
-
-  const actionableItems = React.useMemo(
-    () => items.filter((item) => !item.separator),
-    [items],
-  );
-
-  const actionIndexMap = React.useMemo(() => {
-    const map = new Map<string, number>();
-    let cursor = 0;
-    for (const item of items) {
-      if (!item.separator) {
-        map.set(item.id, cursor);
-        cursor += 1;
-      }
-    }
-    return map;
-  }, [items]);
-
-  React.useEffect(() => {
-    if (!open) return;
-
-    const handleOutside = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        closeDropdown();
-      }
-    };
-
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [open, closeDropdown]);
-
-  const focusItem = (idx: number) => {
-    itemRefs.current[idx]?.focus();
-  };
-
-  const findEnabledIndex = (start: number, step: 1 | -1): number => {
-    const len = actionableItems.length;
-    for (let offset = 1; offset <= len; offset += 1) {
-      const idx = (start + step * offset + len) % len;
-      if (!actionableItems[idx]?.disabled) return idx;
-    }
-    return -1;
-  };
-
-  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (disabled) return;
-    if (e.key === "Escape" && open) {
-      e.preventDefault();
-      closeDropdown();
-      return;
-    }
-    if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      openDropdown();
-      queueMicrotask(() => {
-        const first = actionableItems.findIndex((i) => !i.disabled);
-        if (first >= 0) focusItem(first);
-      });
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      openDropdown();
-      queueMicrotask(() => {
-        for (let i = actionableItems.length - 1; i >= 0; i -= 1) {
-          if (!actionableItems[i]?.disabled) {
-            focusItem(i);
-            break;
-          }
-        }
-      });
-    }
-  };
-
-  const handleMenuKeyDown = (
-    e: React.KeyboardEvent<HTMLButtonElement>,
-    actionIndex: number,
-  ) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      closeDropdown();
-      triggerRef.current?.focus();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      const next = findEnabledIndex(actionIndex, 1);
-      if (next >= 0) focusItem(next);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      const prev = findEnabledIndex(actionIndex, -1);
-      if (prev >= 0) focusItem(prev);
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      const first = actionableItems.findIndex((i) => !i.disabled);
-      if (first >= 0) focusItem(first);
-    } else if (e.key === "End") {
-      e.preventDefault();
-      for (let i = actionableItems.length - 1; i >= 0; i -= 1) {
-        if (!actionableItems[i]?.disabled) {
-          focusItem(i);
-          break;
-        }
-      }
-    } else if (e.key === "Tab") {
-      closeDropdown();
-    }
-  };
-
-  return (
-    <div ref={containerRef} className={cn("relative inline-block", className)}>
-      <button
-        ref={triggerRef}
-        id={triggerId}
-        data-testid={dataTestId}
-        type="button"
-        disabled={disabled}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        aria-label={triggerAriaLabel}
-        onClick={() => {
-          if (disabled) return;
-          if (open) {
-            closeDropdown();
-          } else {
-            openDropdown();
-          }
-        }}
-        onKeyDown={handleTriggerKeyDown}
-        className={cn(
-          "inline-flex items-center justify-center transition-colors",
-          "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
-          variant === "action-menu" && !trigger
-            ? "h-8 w-8 rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface"
-            : "h-10 rounded-pill border border-hairline bg-canvas px-4 text-sm font-medium text-on-surface hover:bg-surface-pearl",
-          disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer",
-        )}
-      >
-        {trigger ?? <MoreVertical className="h-4 w-4" aria-hidden="true" />}
-      </button>
-
-      {open && (
-        <div
-          id={menuId}
-          role="menu"
-          aria-labelledby={triggerId}
-          style={menuStyle ?? undefined}
-          className={cn(
-            "z-40 min-w-45 rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
-            !menuStyle && "absolute top-full mt-1.5",
-            !menuStyle && (align === "right" ? "right-0" : "left-0"),
-          )}
-        >
-          {items.map((item) => {
-            if (item.separator) {
-              return (
-                <hr
-                  key={item.id}
-                  className="my-1 border-t border-divider-soft"
-                />
-              );
-            }
-
-            const currentIdx = actionIndexMap.get(item.id) ?? 0;
-
-            return (
-              <button
-                key={item.id}
-                ref={(el) => {
-                  itemRefs.current[currentIdx] = el;
-                }}
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                onClick={() => {
-                  if (item.disabled) return;
-                  item.onSelect?.();
-                  closeDropdown();
-                  triggerRef.current?.focus();
-                }}
-                onKeyDown={(e) => handleMenuKeyDown(e, currentIdx)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-body-sm font-medium transition-colors",
-                  "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:-outline-offset-2",
-                  item.danger
-                    ? "text-danger hover:bg-red-50 focus:bg-red-50"
-                    : "text-on-surface hover:bg-surface-container-low focus:bg-surface-container-low",
-                  item.disabled
-                    ? "opacity-45 cursor-not-allowed"
-                    : "cursor-pointer",
-                )}
-              >
-                {item.icon && (
-                  <span className="inline-flex shrink-0 items-center" aria-hidden="true">
-                    {item.icon}
-                  </span>
-                )}
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
@@ -6,6 +7,12 @@ import {
 } from "@/lib/groups/cycle-reset";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+
+function safeCompareSecret(a: string, b: string): boolean {
+  const hashA = createHash("sha256").update(a).digest();
+  const hashB = createHash("sha256").update(b).digest();
+  return timingSafeEqual(hashA, hashB);
+}
 
 function extractBearerToken(request: NextRequest): string | null {
   const header = request.headers.get("authorization");
@@ -67,7 +74,7 @@ async function handleCycleResetCron(request: NextRequest) {
   const bearerToken = extractBearerToken(request);
 
   if (bearerToken !== null) {
-    if (!cronSecret || bearerToken !== cronSecret) {
+    if (!cronSecret || !safeCompareSecret(bearerToken, cronSecret)) {
       return NextResponse.json(
         { error: "Unauthorized cron invocation." },
         { status: 401 },

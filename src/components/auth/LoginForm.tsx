@@ -194,23 +194,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
 
     setIsSigningInPasskey(true);
     try {
-      const supabase = createClient() as unknown as {
-        auth?: {
-          signInWithPasskey?: () => Promise<{
-            data?: { session?: unknown; user?: unknown } | null;
-            error?: { message?: string } | null;
-          }>;
-        };
-      };
-
-      if (typeof supabase?.auth?.signInWithPasskey !== "function") {
-        setAuthError(
-          "Passkey sign-in is not configured in this environment. Use Magic Link or Google instead.",
-        );
-        setIsSigningInPasskey(false);
-        return;
-      }
-
+      const supabase = createClient();
       const { error } = await supabase.auth.signInWithPasskey();
       if (error) {
         setAuthError(

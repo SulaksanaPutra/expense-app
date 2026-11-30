@@ -30,19 +30,16 @@ export function getInviteSigningSecret(explicitSecret?: string): string {
     return explicitSecret;
   }
 
-  const serverSecret =
-    process.env.INVITE_TOKEN_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serverSecret = process.env.INVITE_TOKEN_SECRET?.trim();
   if (serverSecret) {
     return serverSecret;
   }
 
   if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "INVITE_TOKEN_SECRET or SUPABASE_SERVICE_ROLE_KEY must be configured in production.",
-    );
+    throw new Error("INVITE_TOKEN_SECRET must be configured in production.");
   }
 
-  return process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || DEV_FALLBACK_SECRET;
+  return DEV_FALLBACK_SECRET;
 }
 
 function signPayloadEncoded(payloadB64: string, secret: string): string {
