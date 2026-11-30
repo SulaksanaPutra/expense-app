@@ -1,8 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { ArrowUpRight, Receipt, TrendingDown, TrendingUp } from "lucide-react";
-import { Badge, Card } from "@/components/ui";
+import {
+  ArrowUpRight,
+  Receipt,
+  Scale,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
+import { Badge, Button, Card } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { cn } from "@/lib/cn";
 import {
@@ -19,6 +25,8 @@ export interface DashboardKpiRowProps {
   prevShortCycleLabel: string;
 }
 
+const KPI_COUNT = 3;
+
 export function DashboardKpiRow({
   kpi,
   activeLedgerGroup,
@@ -27,34 +35,103 @@ export function DashboardKpiRow({
   prevShortCycleLabel,
 }: DashboardKpiRowProps) {
   const netSettlementCents = kpi.netSettlementCents;
+  const [activeIndex, setActiveIndex] = React.useState(0);
+  const touchStartXRef = React.useRef<number | null>(null);
+
+  const handleNextKpi = () => {
+    setActiveIndex((prev) => (prev + 1) % KPI_COUNT);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const startX = touchStartXRef.current;
+    touchStartXRef.current = null;
+    const endX = e.changedTouches[0]?.clientX ?? null;
+    if (startX === null || endX === null) return;
+    const deltaX = endX - startX;
+    if (Math.abs(deltaX) < 40) return;
+    setActiveIndex((prev) =>
+      deltaX < 0
+        ? (prev + 1) % KPI_COUNT
+        : (prev - 1 + KPI_COUNT) % KPI_COUNT,
+    );
+  };
+
+  const renderCarouselFooter = () => (
+    <div className="mt-0.5 flex items-center justify-between border-t border-divider-soft pt-3 lg:hidden">
+      <div className="flex items-center gap-1.5">
+        {[0, 1, 2].map((dotIdx) => (
+          <Button
+            key={dotIdx}
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`Show KPI ${dotIdx + 1} of ${KPI_COUNT}`}
+            aria-pressed={activeIndex === dotIdx}
+            onClick={() => setActiveIndex(dotIdx)}
+            className={cn(
+              "h-1.5 min-w-0 rounded-pill p-0 transition-all",
+              activeIndex === dotIdx
+                ? "w-5 bg-primary hover:bg-primary"
+                : "w-1.5 bg-surface-dim hover:bg-surface-dim",
+            )}
+          />
+        ))}
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        data-testid="mobile-next-kpi-btn"
+        onClick={handleNextKpi}
+        className="h-auto px-1 py-0.5 text-xs font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
+      >
+        Next KPI →
+      </Button>
+    </div>
+  );
 
   return (
     <section
+      aria-label="Key metrics carousel"
       data-tour="dashboard-kpis"
-      className="motion-page-reveal grid grid-cols-1 gap-6 md:grid-cols-3"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="motion-page-reveal grid grid-cols-1 gap-6 lg:grid-cols-3"
     >
       {/* Card 1: Net Settlement Balance */}
       <Card
         variant="kpi"
         padding="md"
         data-testid="kpi-net-settlement-balance"
-        className="flex flex-col justify-between gap-4"
+        className={cn(
+          "flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas",
+          activeIndex === 0 ? "flex" : "hidden lg:flex",
+        )}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5">
             <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
               NET SETTLEMENT BALANCE
             </span>
-            <InfoTooltip
-              label="About Net Settlement Balance"
-              content="Your net position across all active groups after recorded settlements. Positive means peers owe you; negative means you owe peers."
-              side="bottom"
-              align="start"
-            />
+            <span className="hidden lg:inline-flex">
+              <InfoTooltip
+                label="About Net Settlement Balance"
+                content="Your net position across all active groups after recorded settlements. Positive means peers owe you; negative means you owe peers."
+                side="bottom"
+                align="start"
+              />
+            </span>
+          </span>
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-canvas text-ink-muted-48 lg:hidden">
+            <Scale className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <span
             className={cn(
-              "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border",
+              "hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border lg:inline-flex",
               netSettlementCents < 0
                 ? "border-red-200 bg-red-50 text-danger"
                 : "border-emerald-200 bg-emerald-50 text-emerald-800",
@@ -68,7 +145,7 @@ export function DashboardKpiRow({
           </span>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5 lg:gap-1">
           <p
             className={cn(
               "text-3xl leading-tight font-bold tracking-tight tabular-nums",
@@ -83,19 +160,47 @@ export function DashboardKpiRow({
               showPlus: true,
             })}
           </p>
-          <p className="text-body-sm text-ink-muted-48 tabular-nums">
-            You are owed {formatMinorUnits(kpi.owedToYouCents, kpi.displayCurrency)} · You owe{" "}
-            {formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
+            <Badge
+              tone={
+                netSettlementCents > 0
+                  ? "success"
+                  : netSettlementCents < 0
+                    ? "danger"
+                    : "neutral"
+              }
+              size="sm"
+              dot
+              className="shrink-0"
+            >
+              {netSettlementCents > 0
+                ? "Owed to you"
+                : netSettlementCents < 0
+                  ? "You owe"
+                  : "All settled"}
+            </Badge>
+            <span className="truncate text-xs text-ink-muted-48 tabular-nums">
+              {activeLedgerGroup
+                ? `${activeLedgerGroup.name} · ${kpi.displayCurrency}`
+                : `Across ${scopedGroupsCount} ${scopedGroupsCount === 1 ? "group" : "groups"}`}
+            </span>
+          </div>
+          <p className="hidden text-body-sm text-ink-muted-48 tabular-nums lg:block">
+            You are owed{" "}
+            {formatMinorUnits(kpi.owedToYouCents, kpi.displayCurrency)} · You
+            owe {formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}
           </p>
         </div>
 
-        <div className="border-t border-divider-soft pt-2">
+        <div className="hidden border-t border-divider-soft pt-2 lg:block">
           <span className="text-label-sm font-semibold text-ink-muted-48 tabular-nums">
             {activeLedgerGroup
               ? `Verified in ${activeLedgerGroup.name} · ${kpi.displayCurrency}`
               : `All settlements verified across ${scopedGroupsCount} ${scopedGroupsCount === 1 ? "group" : "groups"}`}
           </span>
         </div>
+
+        {renderCarouselFooter()}
       </Card>
 
       {/* Card 2: Total Spent (Cycle) */}
@@ -103,41 +208,73 @@ export function DashboardKpiRow({
         variant="kpi"
         padding="md"
         data-testid="kpi-total-spent"
-        className="flex flex-col justify-between gap-4"
+        className={cn(
+          "flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas",
+          activeIndex === 1 ? "flex" : "hidden lg:flex",
+        )}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
             TOTAL SPENT ({shortCycleLabel.toUpperCase()})
           </span>
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-pearl text-ink-muted-48">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-canvas text-ink-muted-48 lg:hidden">
+            <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-pearl text-ink-muted-48 lg:inline-flex">
             <Receipt className="h-5 w-5" aria-hidden="true" />
           </span>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5 lg:gap-1">
           <div className="flex flex-wrap items-baseline gap-2.5">
             <p className="text-3xl leading-tight font-bold tracking-tight tabular-nums text-ink">
-              {formatMinorUnits(kpi.totalGroupExpensesCents, kpi.displayCurrency)}
+              {formatMinorUnits(
+                kpi.totalGroupExpensesCents,
+                kpi.displayCurrency,
+              )}
             </p>
             {kpi.momDeltaPercent !== null && (
               <Badge
                 tone={kpi.momDeltaPercent <= 0 ? "success" : "warning"}
                 size="sm"
                 data-testid="kpi-mom-delta"
-                className="whitespace-nowrap tabular-nums"
+                className="hidden whitespace-nowrap tabular-nums lg:inline-flex"
               >
                 {kpi.momDeltaPercent > 0 ? "+" : ""}
                 {kpi.momDeltaPercent.toFixed(1)}% vs {prevShortCycleLabel}
               </Badge>
             )}
           </div>
-          <p className="text-body-sm text-ink-muted-48 tabular-nums">
-            Your share: {formatMinorUnits(kpi.personalShareCents, kpi.displayCurrency)} ·{" "}
-            {kpi.transactionCount} {kpi.transactionCount === 1 ? "expense" : "expenses"}
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
+            {kpi.momDeltaPercent !== null ? (
+              <Badge
+                tone={kpi.momDeltaPercent <= 0 ? "success" : "warning"}
+                size="sm"
+                className="shrink-0 whitespace-nowrap tabular-nums"
+              >
+                {kpi.momDeltaPercent > 0 ? "+" : ""}
+                {kpi.momDeltaPercent.toFixed(1)}% vs {prevShortCycleLabel}
+              </Badge>
+            ) : (
+              <Badge tone="neutral" size="sm" dot className="shrink-0 tabular-nums">
+                {kpi.transactionCount}{" "}
+                {kpi.transactionCount === 1 ? "expense" : "expenses"}
+              </Badge>
+            )}
+            <span className="truncate text-xs text-ink-muted-48 tabular-nums">
+              Your share:{" "}
+              {formatMinorUnits(kpi.personalShareCents, kpi.displayCurrency)}
+            </span>
+          </div>
+          <p className="hidden text-body-sm text-ink-muted-48 tabular-nums lg:block">
+            Your share:{" "}
+            {formatMinorUnits(kpi.personalShareCents, kpi.displayCurrency)} ·{" "}
+            {kpi.transactionCount}{" "}
+            {kpi.transactionCount === 1 ? "expense" : "expenses"}
           </p>
         </div>
 
-        <div className="border-t border-divider-soft pt-2">
+        <div className="hidden border-t border-divider-soft pt-2 lg:block">
           <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48 tabular-nums">
             BUDGET UTILIZATION:{" "}
             {kpi.budgetUtilizationPercent !== null
@@ -145,6 +282,8 @@ export function DashboardKpiRow({
               : "N/A"}
           </span>
         </div>
+
+        {renderCarouselFooter()}
       </Card>
 
       {/* Card 3: You Owe */}
@@ -152,18 +291,24 @@ export function DashboardKpiRow({
         variant="kpi"
         padding="md"
         data-testid="kpi-you-owe"
-        className="flex flex-col justify-between gap-4"
+        className={cn(
+          "flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas",
+          activeIndex === 2 ? "flex" : "hidden lg:flex",
+        )}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
             YOU OWE
           </span>
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-danger">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-canvas text-ink-muted-48 lg:hidden">
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-danger lg:inline-flex">
             <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
           </span>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5 lg:gap-1">
           <p
             className={cn(
               "text-3xl leading-tight font-bold tracking-tight tabular-nums",
@@ -172,17 +317,38 @@ export function DashboardKpiRow({
           >
             {formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}
           </p>
-          <p className="text-body-sm text-ink-muted-48 tabular-nums">
-            {kpi.youOweCount} pending {kpi.youOweCount === 1 ? "balance" : "balances"} ·{" "}
-            {kpi.youOwePeerCount} {kpi.youOwePeerCount === 1 ? "peer" : "peers"}
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
+            <Badge
+              tone={kpi.youOweCents > 0 ? "danger" : "success"}
+              size="sm"
+              dot
+              className="shrink-0 tabular-nums"
+            >
+              {kpi.youOweCents > 0
+                ? `${kpi.youOweCount} pending`
+                : "All settled"}
+            </Badge>
+            <span className="truncate text-xs text-ink-muted-48 tabular-nums">
+              {kpi.youOwePeerCount}{" "}
+              {kpi.youOwePeerCount === 1 ? "peer" : "peers"} ·{" "}
+              {kpi.nextSettlementDateLabel}
+            </span>
+          </div>
+          <p className="hidden text-body-sm text-ink-muted-48 tabular-nums lg:block">
+            {kpi.youOweCount} pending{" "}
+            {kpi.youOweCount === 1 ? "balance" : "balances"} ·{" "}
+            {kpi.youOwePeerCount}{" "}
+            {kpi.youOwePeerCount === 1 ? "peer" : "peers"}
           </p>
         </div>
 
-        <div className="border-t border-divider-soft pt-2">
+        <div className="hidden border-t border-divider-soft pt-2 lg:block">
           <span className="text-label-sm font-semibold text-ink-muted-48 tabular-nums">
             Next auto-reconciliation: {kpi.nextSettlementDateLabel}
           </span>
         </div>
+
+        {renderCarouselFooter()}
       </Card>
     </section>
   );

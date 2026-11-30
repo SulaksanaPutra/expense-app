@@ -16,7 +16,7 @@ import {
 } from "@/components/ui";
 import type { SelectOption, ToastItem } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
-import { useActiveGroup } from "@/components/shell";
+import { useActiveGroup, useIsDesktop } from "@/components/shell";
 import type { UserGroupBalanceSummary } from "@/lib/groups/departure";
 import {
   SUPPORTED_CURRENCIES,
@@ -31,6 +31,7 @@ import {
   type SettlementHandleItem,
 } from "@/lib/settings/settlement-handles";
 import { AccountDangerZone } from "./AccountDangerZone";
+import { MobileSettingsView } from "./MobileSettingsView";
 import { SecuritySessionsCard } from "./SecuritySessionsCard";
 import { SettlementHandleModal } from "./SettlementHandleModal";
 import { SettlementHandlesCard } from "./SettlementHandlesCard";
@@ -124,6 +125,7 @@ export function SettingsClient({
   loadError = null,
 }: SettingsClientProps) {
   const router = useRouter();
+  const isDesktop = useIsDesktop();
   const { updateUserPreferences } = useActiveGroup();
 
   const [savedSnapshot, setSavedSnapshot] =
@@ -630,6 +632,60 @@ export function SettingsClient({
       noValidate
       className="flex flex-col gap-6 pb-8"
     >
+      {!isDesktop ? (
+      <MobileSettingsView
+        savedSnapshot={savedSnapshot}
+        fullName={fullName}
+        onFullNameChange={setFullName}
+        onFullNameBlur={() => setTouched((prev) => ({ ...prev, fullName: true }))}
+        nameError={nameError}
+        avatarUrl={avatarUrl}
+        onChangePhoto={() => avatarInputRef.current?.click()}
+        phoneNumber={phoneNumber}
+        onPhoneNumberChange={setPhoneNumber}
+        onPhoneNumberBlur={() => setTouched((prev) => ({ ...prev, phoneNumber: true }))}
+        phoneError={phoneError}
+        timezone={timezone}
+        onTimezoneChange={setTimezone}
+        timezoneOptions={timezoneOptions}
+        displayCurrency={displayCurrency}
+        onDisplayCurrencyChange={setDisplayCurrency}
+        currencyOptions={CURRENCY_OPTIONS}
+        currencySymbol={currencySymbol}
+        personalShareCapInput={personalShareCapInput}
+        onPersonalShareCapInputChange={setPersonalShareCapInput}
+        onPersonalShareCapBlur={() => setTouched((prev) => ({ ...prev, personalCap: true }))}
+        parsedPersonalShareCap={parsedPersonalShareCap}
+        capError={capError}
+        autoIncludeInExpenses={autoIncludeInExpenses}
+        onAutoIncludeInExpensesChange={setAutoIncludeInExpenses}
+        settlementHandles={settlementHandles}
+        busyHandleId={busyHandleId}
+        onAddHandle={handleOpenAddHandle}
+        onEditHandle={handleOpenEditHandle}
+        onSetDefaultHandle={handleSetDefaultHandle}
+        onDeleteHandle={handleDeleteHandleFromMenu}
+        newExpenseAdded={newExpenseAdded}
+        onNewExpenseAddedChange={setNewExpenseAdded}
+        settlementRecorded={settlementRecorded}
+        onSettlementRecordedChange={setSettlementRecorded}
+        cycleCloseReminder={cycleCloseReminder}
+        onCycleCloseReminderChange={setCycleCloseReminder}
+        monthlySummaryDigest={monthlySummaryDigest}
+        onMonthlySummaryDigestChange={setMonthlySummaryDigest}
+        isDirty={isDirty}
+        isSaving={isSaving}
+        loadError={loadError}
+        saveError={saveError}
+        resolvedSecurity={resolvedSecurity}
+        balances={balances}
+        groupCount={groupCount}
+        onExport={handleExport}
+        onToast={pushToast}
+      />
+
+      ) : (
+      <div className="flex flex-col gap-6">
       {loadError && (
         <AlertBanner
           tone="error"
@@ -1045,6 +1101,8 @@ export function SettingsClient({
           </Card>
         </div>
       </div>
+      </div>
+      )}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </form>

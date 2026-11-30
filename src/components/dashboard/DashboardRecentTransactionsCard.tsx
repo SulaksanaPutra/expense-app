@@ -14,6 +14,7 @@ import {
 import {
   Avatar,
   Badge,
+  Button,
   Card,
   Table,
   TableBody,
@@ -69,16 +70,25 @@ function formatSplitLabel(
   return "Itemized Custom";
 }
 
-function formatDateParts(isoDate: string): { date: string; time: string } {
+function formatDateParts(isoDate: string): {
+  date: string;
+  shortDate: string;
+  time: string;
+} {
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) {
-    return { date: isoDate, time: "" };
+    return { date: isoDate, shortDate: isoDate, time: "" };
   }
   return {
     date: new Intl.DateTimeFormat("en-US", {
       month: "short",
       day: "numeric",
       year: "numeric",
+      timeZone: "UTC",
+    }).format(parsed),
+    shortDate: new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
       timeZone: "UTC",
     }).format(parsed),
     time: new Intl.DateTimeFormat("en-US", {
@@ -90,6 +100,7 @@ function formatDateParts(isoDate: string): { date: string; time: string } {
 }
 
 export interface DashboardRecentTransactionsCardProps {
+  isDesktop?: boolean;
   recentExpenses: ExpenseLedgerRecord[];
   totalCycleExpensesCount: number;
   hasAnyGroups: boolean;
@@ -100,6 +111,7 @@ export interface DashboardRecentTransactionsCardProps {
 }
 
 export function DashboardRecentTransactionsCard({
+  isDesktop = true,
   recentExpenses,
   totalCycleExpensesCount,
   hasAnyGroups,
@@ -113,14 +125,17 @@ export function DashboardRecentTransactionsCard({
       variant="section"
       padding="md"
       data-testid="recent-shared-transactions-card"
-      className="motion-page-reveal motion-stagger-2 flex flex-col gap-4"
+      className="motion-page-reveal motion-stagger-2 flex flex-col gap-2.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-headline-md font-semibold tracking-tight text-ink">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-headline-sm font-semibold tracking-tight text-ink lg:hidden">
+            Recent Shared
+          </h2>
+          <h2 className="hidden text-headline-md font-semibold tracking-tight text-ink lg:block">
             Recent Shared Transactions
           </h2>
-          <p className="text-body-sm text-ink-muted-48 tabular-nums">
+          <p className="hidden text-body-sm text-ink-muted-48 tabular-nums lg:block">
             Latest 5 expenses · Click a row for split details
           </p>
         </div>
@@ -128,26 +143,27 @@ export function DashboardRecentTransactionsCard({
         <Link
           href={buildNavHref("/expenses")}
           data-testid="view-all-expenses-link"
-          className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-body-sm font-medium whitespace-nowrap text-primary transition-colors hover:bg-surface-pearl"
+          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-1 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-surface-pearl lg:px-3 lg:text-body-sm lg:font-medium"
         >
-          <span className="tabular-nums">
+          <span className="lg:hidden">View all</span>
+          <span className="hidden tabular-nums lg:inline">
             View all {totalCycleExpensesCount} in Expenses
           </span>
           <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </Link>
       </div>
 
-      {/* Mobile Card List (< md) */}
+      {/* Mobile Divided List (< lg) */}
       <div
         data-testid="dashboard-tx-mobile-list"
-        className="flex flex-col gap-2.5 md:hidden"
+        className="divide-y divide-divider-soft lg:hidden"
       >
         {recentExpenses.length === 0 ? (
-          <div className="rounded-panel border border-hairline bg-surface-pearl px-4 py-8 text-center">
+          <div className="rounded-panel border border-hairline bg-surface-pearl px-4 py-6 text-center">
             <p className="text-sm font-semibold text-on-surface">
               No shared transactions in this period
             </p>
-            <p className="mt-1 text-body-sm text-outline">
+            <p className="mt-1 text-xs text-outline">
               {!hasAnyGroups
                 ? "Create a split group first, then use + Add Expense to log shared bills."
                 : `No expenses logged for ${cycleLabel}. Use + Add Expense to record your first split.`}
@@ -161,19 +177,20 @@ export function DashboardRecentTransactionsCard({
             const netDeltaCents = isUserPayer
               ? exp.amountCents - myShareCents
               : -myShareCents;
-            const isSettled = exp.isSettledForUser || exp.isLocked;
 
             return (
-              <button
+              <Button
                 key={exp.id}
                 type="button"
-                data-testid={`dashboard-tx-mobile-card-${exp.id}`}
+                variant="ghost"
+                size="sm"
+                data-testid={!isDesktop ? `dashboard-tx-row-${exp.id}` : undefined}
                 onClick={() => onInspectExpense(exp)}
-                className="flex w-full items-center justify-between gap-3 rounded-panel border border-hairline bg-canvas-parchment p-3.5 text-left transition-colors hover:border-outline-variant focus-visible:outline-2 focus-visible:outline-primary-focus"
+                className="flex h-auto w-full items-center justify-between gap-3 rounded-none px-0 py-2.5 text-left font-normal hover:bg-surface-pearl"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-body-sm font-semibold text-ink">
+                    <span className="truncate text-xs font-semibold text-ink">
                       {exp.description}
                     </span>
                     {exp.adjustmentForExpenseId && (
@@ -182,14 +199,14 @@ export function DashboardRecentTransactionsCard({
                       </Badge>
                     )}
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-ink-muted-48">
-                    {exp.groupName} · {dateParts.date}
+                  <p className="mt-0.5 truncate text-label-sm font-normal text-ink-muted-48">
+                    {exp.category} · {dateParts.shortDate}
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
+                <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
                   <span
                     className={cn(
-                      "text-body-sm font-semibold tabular-nums",
+                      "text-xs font-semibold tabular-nums",
                       netDeltaCents > 0
                         ? "text-emerald-800"
                         : netDeltaCents < 0
@@ -201,21 +218,18 @@ export function DashboardRecentTransactionsCard({
                       showPlus: true,
                     })}
                   </span>
-                  <Badge
-                    tone={isSettled ? "success" : "warning"}
-                    size="sm"
-                  >
-                    {isSettled ? "Settled" : "Pending"}
-                  </Badge>
+                  <span className="text-label-sm font-normal text-ink-muted-48 tabular-nums">
+                    {formatMinorUnits(exp.amountCents, exp.currency)}
+                  </span>
                 </div>
-              </button>
+              </Button>
             );
           })
         )}
       </div>
 
-      {/* Desktop Table (>= md) */}
-      <div className="hidden md:block">
+      {/* Desktop Table (>= lg) */}
+      <div className="hidden lg:block">
         <Table aria-label="Recent Shared Transactions">
           <TableHeader>
             <TableRow>
@@ -252,7 +266,7 @@ export function DashboardRecentTransactionsCard({
                 return (
                   <TableRow
                     key={exp.id}
-                    data-testid={`dashboard-tx-row-${exp.id}`}
+                    data-testid={isDesktop ? `dashboard-tx-row-${exp.id}` : undefined}
                     onClick={() => onInspectExpense(exp)}
                   >
                     <TableCell className="whitespace-nowrap pl-3.5 pr-2 text-xs text-ink-muted-48 tabular-nums">
@@ -311,7 +325,7 @@ export function DashboardRecentTransactionsCard({
                         <Avatar name={exp.payerName} size="sm" />
                         <span
                           title={isUserPayer ? "You" : exp.payerName}
-                          className="max-w-24 truncate text-xs font-medium text-ink-muted-80"
+                          className="max-w-40 truncate text-xs font-medium text-ink-muted-80"
                         >
                           {isUserPayer ? "You" : exp.payerName}
                         </span>

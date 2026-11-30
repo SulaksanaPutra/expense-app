@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import type { SegmentedOption } from "@/components/ui";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { useIsDesktop } from "@/components/shell/useIsDesktop";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/notifications";
 import type { RealtimeLedgerChangeDetail } from "@/components/shell/types";
 import { formatCycleLabel } from "@/components/shell/url-state";
@@ -25,6 +26,7 @@ import { RecordSettlementModal } from "@/components/expenses/RecordSettlementMod
 import type { SimplifiedDebtEdge } from "@/lib/expenses/debt-simplification";
 import { AuditLogDrawer } from "./AuditLogDrawer";
 import { CreateGroupModal } from "./CreateGroupModal";
+import { MobileSplitGroupsView } from "./MobileSplitGroupsView";
 import { SplitGroupCard } from "./SplitGroupCard";
 import { SplitGroupArchivedView } from "./SplitGroupArchivedView";
 import { SplitGroupConfirmModals } from "./SplitGroupConfirmModals";
@@ -53,6 +55,7 @@ export function SplitGroupsClient({
   defaultCurrency = "USD",
 }: SplitGroupsClientProps) {
   const router = useRouter();
+  const isDesktop = useIsDesktop();
   const {
     activeGroupId,
     cycle,
@@ -324,222 +327,275 @@ export function SplitGroupsClient({
 
   return (
     <div className="flex flex-col gap-6 pb-12">
-      {/* Page Header */}
-      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-on-surface sm:text-3xl">
-            Split Groups
-          </h1>
-          <p className="text-sm text-outline">
-            Shared groups, member splits, and group balances.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <SegmentedControl
-            id="split-groups-view-tabs"
-            variant="pill-tabs"
-            ariaLabel="Group status view"
-            options={viewOptions}
-            value={viewTab}
-            onChange={(next) => {
-              setViewTab(next);
-              if (next === "active") {
-                setInspectedArchivedId(null);
-              }
-            }}
-          />
-          <Button
-            id="split-groups-create-btn"
-            type="button"
-            variant="primary"
-            size="md"
-            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-            onClick={openCreateModal}
-          >
-            Create Group
-          </Button>
-        </div>
-      </section>
-
-      {/* Error State */}
-      {initialData.loadError && (
-        <AlertBanner
-          tone="error"
-          title="Could not load split groups"
-          description={initialData.loadError}
-          action={
-            <Button
-              id="split-groups-retry-btn"
-              type="button"
-              variant="secondary"
-              size="sm"
-              leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() => router.refresh()}
-            >
-              Retry
-            </Button>
+      {/* Dedicated Mobile Split Groups Layout */}
+      {!isDesktop ? (
+      <MobileSplitGroupsView
+        viewTab={viewTab}
+        viewOptions={viewOptions}
+        onViewTabChange={(next) => {
+          setViewTab(next);
+          if (next === "active") {
+            setInspectedArchivedId(null);
           }
-        />
-      )}
+        }}
+        activeGroups={activeGroups}
+        archivedGroups={archivedGroups}
+        selectedGroup={selectedGroup}
+        spotlightTab={spotlightTab}
+        onSpotlightTabChange={setSpotlightTab}
+        currentUserId={currentUser?.id}
+        loadError={initialData.loadError}
+        onRetry={() => router.refresh()}
+        onCreateGroup={openCreateModal}
+        onSelectGroup={handleSelectGroup}
+        onEditGroup={openEditModal}
+        onOpenSplitRules={handleOpenSplitRules}
+        onOpenAuditLog={handleOpenAuditLog}
+        onArchiveGroup={(g) => setArchiveTargetGroup(g)}
+        onOpenEditRatios={() => setEditRatiosModalOpen(true)}
+        inspectedArchivedId={inspectedArchivedId}
+        onViewFinalLedger={(g) => setInspectedArchivedId(g.id)}
+        onClearInspectedArchived={() => setInspectedArchivedId(null)}
+        restoringGroupId={restoringGroupId}
+        onRestoreGroup={(g) => void handleRestoreGroup(g)}
+        onDeleteGroup={(g) => setDeleteTargetGroup(g)}
+        simplifiedTransfers={simplifiedTransfers}
+        sendingReminderKeys={sendingReminderKeys}
+        getActiveCooldown={getActiveCooldown}
+        onSendReminder={(g, m) => void handleSendMemberReminder(g, m)}
+        onRemoveMember={(g, m) => setRemoveTarget({ group: g, member: m })}
+        onOpenSettlementModal={setSettlementModalDebtKey}
+        copiedGroupId={copiedGroupId}
+        copyStatusText={copyStatusText}
+        regeneratingGroupId={regeneratingGroupId}
+        onCopyInviteLink={(g) => void handleCopyInviteLink(g)}
+        onRegenerateInviteLink={(g) => void handleRegenerateInviteLink(g)}
+        onLeaveGroup={(g) => setLeaveTargetGroup(g)}
+        onRulesSaved={handleRulesSaved}
+        onNotify={pushToast}
+      />
 
-      {/* Active View */}
-      {viewTab === "active" && (
-        <>
-          {!initialData.loadError && activeGroups.length === 0 && (
-            <Card
-              variant="section"
-              padding="lg"
-              className="flex flex-col items-center justify-center gap-4 py-14 text-center"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container-low text-primary">
-                <Users className="h-6 w-6" aria-hidden="true" />
-              </div>
-              <div className="max-w-md space-y-1">
-                <h2 className="font-display text-lg font-semibold text-on-surface">
-                  No active split groups yet
-                </h2>
-                <p className="text-sm leading-relaxed text-outline">
-                  Create your first group to track shared expenses, assign split
-                  ratios, and keep balances isolated per household or trip.
-                </p>
-              </div>
-              <Button
-                id="split-groups-empty-create-btn"
-                type="button"
-                variant="primary"
-                size="md"
-                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                onClick={openCreateModal}
-              >
-                Create Group
-              </Button>
-            </Card>
-          )}
-
-          {/* 4-Column Active Group Cards Grid */}
-          {activeGroups.length > 0 && (
-            <section
-              aria-label="Active split groups"
-              data-tour="split-groups-grid"
-              className="motion-page-reveal grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4"
-            >
-              {activeGroups.map((group) => (
-                <SplitGroupCard
-                  key={group.id}
-                  group={group}
-                  isSelected={selectedGroup?.id === group.id}
-                  onSelectGroup={handleSelectGroup}
-                  onEditGroup={openEditModal}
-                  onOpenSplitRules={handleOpenSplitRules}
-                  onOpenAuditLog={handleOpenAuditLog}
-                  onArchiveGroup={(g) => setArchiveTargetGroup(g)}
-                />
-              ))}
-            </section>
-          )}
-        </>
-      )}
-
-      {/* Archived View */}
-      {viewTab === "archived" && (
-        <SplitGroupArchivedView
-          archivedGroups={archivedGroups}
-          restoringGroupId={restoringGroupId}
-          onViewFinalLedger={(g) => setInspectedArchivedId(g.id)}
-          onOpenAuditLog={(g) => {
-            setInspectedArchivedId(g.id);
-            setAuditDrawerOpen(true);
-          }}
-          onRestoreGroup={(g) => void handleRestoreGroup(g)}
-          onDeleteGroup={(g) => setDeleteTargetGroup(g)}
-        />
-      )}
-
-      {/* Selected Group Spotlight Panel */}
-      {(viewTab === "active" || inspectedArchivedId !== null) && selectedGroup && (
-        <Card
-          variant="spotlight"
-          padding="lg"
-          data-testid="spotlight-partition"
-          data-tour="split-groups-spotlight"
-          className="motion-page-reveal motion-stagger-1 flex flex-col gap-6"
-        >
-          {selectedGroup.status === "ARCHIVED" && (
-            <AlertBanner
-              tone="info"
-              title="Archived Group — Read-Only"
-              description="This ledger is archived. New expenses, settlements, split ratio changes, and member departures are disabled."
-            />
-          )}
-
-          {selectedGroup.status === "NEEDS_RATIO_UPDATE" && (
-            <AlertBanner
-              tone="warning"
-              title="Custom split ratios need review"
-              description="A new member joined in custom ratio mode with a 0% default share. Review member allocations so active percentages sum to 100%."
-              action={
-                selectedGroup.currentUserRole === "ADMIN" ? (
-                  <Button
-                    id="spotlight-edit-ratios-btn"
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setEditRatiosModalOpen(true)}
-                  >
-                    Edit Ratios
-                  </Button>
-                ) : undefined
-              }
-            />
-          )}
-
-          <SplitGroupSpotlightHeader
-            group={selectedGroup}
-            perMemberCents={perMemberCents}
-            spotlightTab={spotlightTab}
-            spotlightTabOptions={spotlightTabOptions}
-            onSpotlightTabChange={setSpotlightTab}
-            onOpenAuditLog={() => setAuditDrawerOpen(true)}
-            onEditGroup={openEditModal}
-          />
-
-          <div
-            key={`${selectedGroup.id}-${spotlightTab}`}
-            className="motion-panel-swap flex flex-col gap-6"
-          >
-            {spotlightTab === "members" && (
-              <SplitGroupMembersTab
-                group={selectedGroup}
-                currentUserId={currentUser?.id}
-                simplifiedTransfers={simplifiedTransfers}
-                sendingReminderKeys={sendingReminderKeys}
-                getActiveCooldown={getActiveCooldown}
-                onSendReminder={(g, m) => void handleSendMemberReminder(g, m)}
-                onRemoveMember={(g, m) => setRemoveTarget({ group: g, member: m })}
-                onOpenSettlementModal={setSettlementModalDebtKey}
-              />
-            )}
-
-            {spotlightTab === "rules" && (
-              <SplitRulesInviteTab
-                key={`${selectedGroup.id}-${selectedGroup.defaultSplitMode}-${selectedGroup.baseCurrency}-${selectedGroup.cycleResetDay ?? selectedGroup.billingCycleAnchorDay}-${selectedGroup.autoSettleOnReset ?? true}-${selectedGroup.allowAnyMemberAddExpense ?? true}-${selectedGroup.requireReceiptOver100 ?? false}-${selectedGroup.sendCycleCloseReminders ?? true}-${selectedGroup.members.map((m) => `${m.userId}:${m.status}:${m.sharePercentage}:${m.shareUnits ?? 1}`).join(",")}`}
-                group={selectedGroup}
-                inviteLinkUrl={buildInvitePath(selectedGroup)}
-                copiedGroupId={copiedGroupId}
-                copyStatusText={copyStatusText}
-                regeneratingGroupId={regeneratingGroupId}
-                onCopyInviteLink={(g) => void handleCopyInviteLink(g)}
-                onRegenerateInviteLink={(g) => void handleRegenerateInviteLink(g)}
-                onArchiveGroup={(g) => setArchiveTargetGroup(g)}
-                onLeaveGroup={(g) => setLeaveTargetGroup(g)}
-                onRemoveMember={(g, member) => setRemoveTarget({ group: g, member })}
-                onRulesSaved={handleRulesSaved}
-                onNotify={pushToast}
-              />
-            )}
+      ) : (
+      /* Desktop Split Groups Layout (100% untouched) */
+      <div className="flex flex-col gap-6">
+        {/* Page Header */}
+        <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-0.5">
+            <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-on-surface sm:text-3xl">
+              Split Groups
+            </h1>
+            <p className="text-sm text-outline">
+              Shared groups, member splits, and group balances.
+            </p>
           </div>
-        </Card>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <SegmentedControl
+              id="split-groups-view-tabs"
+              variant="pill-tabs"
+              ariaLabel="Group status view"
+              options={viewOptions}
+              value={viewTab}
+              onChange={(next) => {
+                setViewTab(next);
+                if (next === "active") {
+                  setInspectedArchivedId(null);
+                }
+              }}
+            />
+            <Button
+              id="split-groups-create-btn"
+              type="button"
+              variant="primary"
+              size="md"
+              leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              onClick={openCreateModal}
+            >
+              Create Group
+            </Button>
+          </div>
+        </section>
+
+        {/* Error State */}
+        {initialData.loadError && (
+          <AlertBanner
+            tone="error"
+            title="Could not load split groups"
+            description={initialData.loadError}
+            action={
+              <Button
+                id="split-groups-retry-btn"
+                type="button"
+                variant="secondary"
+                size="sm"
+                leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => router.refresh()}
+              >
+                Retry
+              </Button>
+            }
+          />
+        )}
+
+        {/* Active View */}
+        {viewTab === "active" && (
+          <>
+            {!initialData.loadError && activeGroups.length === 0 && (
+              <Card
+                variant="section"
+                padding="lg"
+                className="flex flex-col items-center justify-center gap-4 py-14 text-center"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-outline-variant/60 bg-surface-container-low text-primary">
+                  <Users className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <div className="max-w-md space-y-1">
+                  <h2 className="font-display text-lg font-semibold text-on-surface">
+                    No active split groups yet
+                  </h2>
+                  <p className="text-sm leading-relaxed text-outline">
+                    Create your first group to track shared expenses, assign split
+                    ratios, and keep balances isolated per household or trip.
+                  </p>
+                </div>
+                <Button
+                  id="split-groups-empty-create-btn"
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                  onClick={openCreateModal}
+                >
+                  Create Group
+                </Button>
+              </Card>
+            )}
+
+            {/* 4-Column Active Group Cards Grid */}
+            {activeGroups.length > 0 && (
+              <section
+                aria-label="Active split groups"
+                data-tour="split-groups-grid"
+                className="motion-page-reveal grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4"
+              >
+                {activeGroups.map((group) => (
+                  <SplitGroupCard
+                    key={group.id}
+                    group={group}
+                    isSelected={selectedGroup?.id === group.id}
+                    onSelectGroup={handleSelectGroup}
+                    onEditGroup={openEditModal}
+                    onOpenSplitRules={handleOpenSplitRules}
+                    onOpenAuditLog={handleOpenAuditLog}
+                    onArchiveGroup={(g) => setArchiveTargetGroup(g)}
+                  />
+                ))}
+              </section>
+            )}
+          </>
+        )}
+
+        {/* Archived View */}
+        {viewTab === "archived" && (
+          <SplitGroupArchivedView
+            archivedGroups={archivedGroups}
+            restoringGroupId={restoringGroupId}
+            onViewFinalLedger={(g) => setInspectedArchivedId(g.id)}
+            onOpenAuditLog={(g) => {
+              setInspectedArchivedId(g.id);
+              setAuditDrawerOpen(true);
+            }}
+            onRestoreGroup={(g) => void handleRestoreGroup(g)}
+            onDeleteGroup={(g) => setDeleteTargetGroup(g)}
+          />
+        )}
+
+        {/* Selected Group Spotlight Panel */}
+        {(viewTab === "active" || inspectedArchivedId !== null) && selectedGroup && (
+          <Card
+            variant="spotlight"
+            padding="lg"
+            data-testid="spotlight-partition"
+            data-tour="split-groups-spotlight"
+            className="motion-page-reveal motion-stagger-1 flex flex-col gap-6"
+          >
+            {selectedGroup.status === "ARCHIVED" && (
+              <AlertBanner
+                tone="info"
+                title="Archived Group — Read-Only"
+                description="This ledger is archived. New expenses, settlements, split ratio changes, and member departures are disabled."
+              />
+            )}
+
+            {selectedGroup.status === "NEEDS_RATIO_UPDATE" && (
+              <AlertBanner
+                tone="warning"
+                title="Custom split ratios need review"
+                description="A new member joined in custom ratio mode with a 0% default share. Review member allocations so active percentages sum to 100%."
+                action={
+                  selectedGroup.currentUserRole === "ADMIN" ? (
+                    <Button
+                      id="spotlight-edit-ratios-btn"
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setEditRatiosModalOpen(true)}
+                    >
+                      Edit Ratios
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
+
+            <SplitGroupSpotlightHeader
+              group={selectedGroup}
+              perMemberCents={perMemberCents}
+              spotlightTab={spotlightTab}
+              spotlightTabOptions={spotlightTabOptions}
+              onSpotlightTabChange={setSpotlightTab}
+              onOpenAuditLog={() => setAuditDrawerOpen(true)}
+              onEditGroup={openEditModal}
+            />
+
+            <div
+              key={`${selectedGroup.id}-${spotlightTab}`}
+              className="motion-panel-swap flex flex-col gap-6"
+            >
+              {spotlightTab === "members" && (
+                <SplitGroupMembersTab
+                  group={selectedGroup}
+                  currentUserId={currentUser?.id}
+                  simplifiedTransfers={simplifiedTransfers}
+                  sendingReminderKeys={sendingReminderKeys}
+                  getActiveCooldown={getActiveCooldown}
+                  onSendReminder={(g, m) => void handleSendMemberReminder(g, m)}
+                  onRemoveMember={(g, m) => setRemoveTarget({ group: g, member: m })}
+                  onOpenSettlementModal={setSettlementModalDebtKey}
+                />
+              )}
+
+              {spotlightTab === "rules" && (
+                <SplitRulesInviteTab
+                  key={`${selectedGroup.id}-${selectedGroup.defaultSplitMode}-${selectedGroup.baseCurrency}-${selectedGroup.cycleResetDay ?? selectedGroup.billingCycleAnchorDay}-${selectedGroup.autoSettleOnReset ?? true}-${selectedGroup.allowAnyMemberAddExpense ?? true}-${selectedGroup.requireReceiptOver100 ?? false}-${selectedGroup.sendCycleCloseReminders ?? true}-${selectedGroup.members.map((m) => `${m.userId}:${m.status}:${m.sharePercentage}:${m.shareUnits ?? 1}`).join(",")}`}
+                  group={selectedGroup}
+                  inviteLinkUrl={buildInvitePath(selectedGroup)}
+                  copiedGroupId={copiedGroupId}
+                  copyStatusText={copyStatusText}
+                  regeneratingGroupId={regeneratingGroupId}
+                  onCopyInviteLink={(g) => void handleCopyInviteLink(g)}
+                  onRegenerateInviteLink={(g) => void handleRegenerateInviteLink(g)}
+                  onArchiveGroup={(g) => setArchiveTargetGroup(g)}
+                  onLeaveGroup={(g) => setLeaveTargetGroup(g)}
+                  onRemoveMember={(g, member) => setRemoveTarget({ group: g, member })}
+                  onRulesSaved={handleRulesSaved}
+                  onNotify={pushToast}
+                />
+              )}
+            </div>
+          </Card>
+        )}
+      </div>
       )}
 
       {/* Create / Edit Group Modal */}

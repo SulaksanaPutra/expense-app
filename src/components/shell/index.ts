@@ -11,6 +11,10 @@ export type {
 export { AppShell } from "./AppShell";
 export type { AppShellProps } from "./AppShell";
 
+export { MobileBottomNav } from "./MobileBottomNav";
+
+export { useIsDesktop } from "./useIsDesktop";
+
 export { MobileDrawer, Sidebar } from "./Sidebar";
 export type { MobileDrawerProps } from "./Sidebar";
 

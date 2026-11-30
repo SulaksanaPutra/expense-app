@@ -11,7 +11,7 @@ import {
   ToastContainer,
 } from "@/components/ui";
 import type { ToastItem } from "@/components/ui";
-import { useActiveGroup } from "@/components/shell";
+import { useActiveGroup, useIsDesktop } from "@/components/shell";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import {
   ALL_GROUPS_VALUE,
@@ -71,6 +71,7 @@ export function ExpensesClient({
   loadError = null,
 }: ExpensesClientProps) {
   const router = useRouter();
+  const isDesktop = useIsDesktop();
   const {
     groups: shellGroups,
     activeGroupId,
@@ -634,148 +635,179 @@ export function ExpensesClient({
         />
       )}
 
-      {/* Page Header */}
-      <section className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Expenses Ledger
-          </h1>
-          <p className="mt-0.5 text-sm text-outline tabular-nums">
-            {kpi.transactionCount} shared{" "}
-            {kpi.transactionCount === 1 ? "expense" : "expenses"} ·{" "}
-            {activeGroup ? activeGroup.name : "All active groups"} · {cycleLabel}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-          {activeLedgerGroup &&
-            activeLedgerGroup.currentUserRole === "ADMIN" &&
-            activeLedgerGroup.status !== "ARCHIVED" &&
-            !isCycleClosed && (
-              <Button
-                id="expenses-close-lock-cycle-btn"
-                type="button"
-                variant="secondary"
-                size="md"
-                leftIcon={<Lock className="h-4 w-4 text-outline" aria-hidden="true" />}
-                onClick={() => {
-                  setCloseCycleError(null);
-                  setCloseCycleConfirmOpen(true);
-                }}
-              >
-                Close &amp; Lock Cycle
-              </Button>
-            )}
-          <Button
-            id="expenses-export-csv-btn"
-            type="button"
-            variant="secondary"
-            size="md"
-            leftIcon={
-              <Download className="h-4 w-4 text-outline" aria-hidden="true" />
-            }
-            onClick={handleExportCsv}
-          >
-            Export CSV
-          </Button>
-        </div>
-      </section>
-
-      {/* 3-Column KPI Summary Row */}
-      <ExpensesKpiRow
+      {/* Mobile Expenses Ledger Layout (< lg) */}
+      {!isDesktop ? (
+      <ExpensesMobileList
         kpi={kpi}
-        filteredCount={filteredExpenses.length}
         cycleShortLabel={cycleShortLabel}
-        prevCycleShort={prevCycleShort}
-        hasSettleableDebts={settleableDebts.length > 0}
-        onSettleNow={() => {
-          setSettleInitialDebtKey(null);
+        cycleLabel={cycleLabel}
+        cycleScopedExpenses={cycleScopedExpenses}
+        filterTransitionKey={filterTransitionKey}
+        paginatedExpenses={paginatedExpenses}
+        initialGroups={initialGroups}
+        currentUserId={currentUserId}
+        selectedCategory={selectedCategory}
+        ownershipFilter={ownershipFilter}
+        statusFilter={statusFilter}
+        sortBy={sortBy}
+        searchQuery={searchQuery}
+        hasActiveFilters={hasActiveFilters}
+        highlightedExpenseId={highlightedExpenseId}
+        currentPage={safePage}
+        totalPages={totalPages}
+        totalFilteredItems={filteredExpenses.length}
+        pageSize={PAGE_SIZE}
+        settleableDebts={settleableDebts}
+        onCategoryChange={handleCategoryChange}
+        onOwnershipChange={handleOwnershipChange}
+        onStatusChange={handleStatusChange}
+        onSortChange={handleSortChange}
+        onClearSearch={() => syncQueryParams({ q: "", page: 1 })}
+        onResetFilters={handleResetFilters}
+        onPageChange={handlePageChange}
+        onExportCsv={handleExportCsv}
+        onOpenAddExpense={openAddExpense}
+        onInspectExpense={setInspectExpense}
+        onEditExpense={setEditingExpense}
+        onRequestDeleteExpense={(exp) => {
+          setDeleteExpenseError(null);
+          setDeletingExpense(exp);
+        }}
+        onAdjustExpense={setAdjustingExpense}
+        onSettleDebtKey={(debtKey) => {
+          setSettleInitialDebtKey(debtKey);
           setSettleModalOpen(true);
         }}
       />
 
-      {/* Filter Toolbar + Ledger Table */}
-      <div className="motion-page-reveal motion-stagger-1 flex flex-col gap-6">
-        <ExpensesFilterBar
-          transactionCount={kpi.transactionCount}
-          cycleScopedExpenses={cycleScopedExpenses}
-          selectedCategory={selectedCategory}
-          ownershipFilter={ownershipFilter}
-          statusFilter={statusFilter}
-          sortBy={sortBy}
-          searchQuery={searchQuery}
-          onCategoryChange={handleCategoryChange}
-          onOwnershipChange={handleOwnershipChange}
-          onStatusChange={handleStatusChange}
-          onSortChange={handleSortChange}
-          onClearSearch={() => syncQueryParams({ q: "", page: 1 })}
+      ) : (
+      /* Desktop Expenses Ledger Layout (>= lg) */
+      <div className="flex flex-col gap-6">
+        {/* Page Header */}
+        <section className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              Expenses Ledger
+            </h1>
+            <p className="mt-0.5 text-sm text-outline tabular-nums">
+              {kpi.transactionCount} shared{" "}
+              {kpi.transactionCount === 1 ? "expense" : "expenses"} ·{" "}
+              {activeGroup ? activeGroup.name : "All active groups"} · {cycleLabel}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            {activeLedgerGroup &&
+              activeLedgerGroup.currentUserRole === "ADMIN" &&
+              activeLedgerGroup.status !== "ARCHIVED" &&
+              !isCycleClosed && (
+                <Button
+                  id="expenses-close-lock-cycle-btn"
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  leftIcon={<Lock className="h-4 w-4 text-outline" aria-hidden="true" />}
+                  onClick={() => {
+                    setCloseCycleError(null);
+                    setCloseCycleConfirmOpen(true);
+                  }}
+                >
+                  Close &amp; Lock Cycle
+                </Button>
+              )}
+            <Button
+              id="expenses-export-csv-btn"
+              type="button"
+              variant="secondary"
+              size="md"
+              leftIcon={
+                <Download className="h-4 w-4 text-outline" aria-hidden="true" />
+              }
+              onClick={handleExportCsv}
+            >
+              Export CSV
+            </Button>
+          </div>
+        </section>
+
+        {/* 3-Column KPI Summary Row */}
+        <ExpensesKpiRow
+          kpi={kpi}
+          filteredCount={filteredExpenses.length}
+          cycleShortLabel={cycleShortLabel}
+          prevCycleShort={prevCycleShort}
+          hasSettleableDebts={settleableDebts.length > 0}
+          onSettleNow={() => {
+            setSettleInitialDebtKey(null);
+            setSettleModalOpen(true);
+          }}
         />
 
-        {/* 8-Column Expenses Ledger Table + Mobile Cards + Pagination */}
-        <Card
-          variant="section"
-          padding="none"
-          data-tour="expenses-table"
-          className="overflow-hidden tabular-nums"
-        >
-          <ExpensesMobileList
-            filterTransitionKey={filterTransitionKey}
-            paginatedExpenses={paginatedExpenses}
-            initialGroups={initialGroups}
-            currentUserId={currentUserId}
-            hasActiveFilters={hasActiveFilters}
-            cycleLabel={cycleLabel}
-            highlightedExpenseId={highlightedExpenseId}
-            onResetFilters={handleResetFilters}
-            onOpenAddExpense={openAddExpense}
-            onInspectExpense={setInspectExpense}
-            onEditExpense={setEditingExpense}
-            onRequestDeleteExpense={(exp) => {
-              setDeleteExpenseError(null);
-              setDeletingExpense(exp);
-            }}
-            onAdjustExpense={setAdjustingExpense}
-          />
-
-          <ExpensesTable
-            filterTransitionKey={filterTransitionKey}
-            paginatedExpenses={paginatedExpenses}
-            initialGroups={initialGroups}
-            currentUserId={currentUserId}
+        {/* Filter Toolbar + Ledger Table */}
+        <div className="motion-page-reveal motion-stagger-1 flex flex-col gap-6">
+          <ExpensesFilterBar
+            transactionCount={kpi.transactionCount}
+            cycleScopedExpenses={cycleScopedExpenses}
+            selectedCategory={selectedCategory}
+            ownershipFilter={ownershipFilter}
+            statusFilter={statusFilter}
             sortBy={sortBy}
-            hasActiveFilters={hasActiveFilters}
-            cycleLabel={cycleLabel}
-            highlightedExpenseId={highlightedExpenseId}
-            settleableDebts={settleableDebts}
+            searchQuery={searchQuery}
+            onCategoryChange={handleCategoryChange}
+            onOwnershipChange={handleOwnershipChange}
+            onStatusChange={handleStatusChange}
             onSortChange={handleSortChange}
-            onResetFilters={handleResetFilters}
-            onOpenAddExpense={openAddExpense}
-            onInspectExpense={setInspectExpense}
-            onEditExpense={setEditingExpense}
-            onAdjustExpense={setAdjustingExpense}
-            onSettleDebtKey={(debtKey) => {
-              setSettleInitialDebtKey(debtKey);
-              setSettleModalOpen(true);
-            }}
-            onRequestDeleteExpense={(exp) => {
-              setDeleteExpenseError(null);
-              setDeletingExpense(exp);
-            }}
+            onClearSearch={() => syncQueryParams({ q: "", page: 1 })}
           />
 
-          <div className="border-t border-hairline bg-canvas px-4 py-3.5 md:px-6">
-            <Pagination
-              currentPage={safePage}
-              totalPages={totalPages}
-              totalItems={filteredExpenses.length}
-              pageSize={PAGE_SIZE}
-              itemLabel="itemized expenses"
-              onPageChange={handlePageChange}
-              className="pt-0"
+          {/* 8-Column Expenses Ledger Table + Pagination */}
+          <Card
+            variant="section"
+            padding="none"
+            data-tour="expenses-table"
+            className="overflow-hidden tabular-nums"
+          >
+            <ExpensesTable
+              filterTransitionKey={filterTransitionKey}
+              paginatedExpenses={paginatedExpenses}
+              initialGroups={initialGroups}
+              currentUserId={currentUserId}
+              sortBy={sortBy}
+              hasActiveFilters={hasActiveFilters}
+              cycleLabel={cycleLabel}
+              highlightedExpenseId={highlightedExpenseId}
+              settleableDebts={settleableDebts}
+              onSortChange={handleSortChange}
+              onResetFilters={handleResetFilters}
+              onOpenAddExpense={openAddExpense}
+              onInspectExpense={setInspectExpense}
+              onEditExpense={setEditingExpense}
+              onAdjustExpense={setAdjustingExpense}
+              onSettleDebtKey={(debtKey) => {
+                setSettleInitialDebtKey(debtKey);
+                setSettleModalOpen(true);
+              }}
+              onRequestDeleteExpense={(exp) => {
+                setDeleteExpenseError(null);
+                setDeletingExpense(exp);
+              }}
             />
-          </div>
-        </Card>
+
+            <div className="border-t border-hairline bg-canvas px-4 py-3.5 md:px-6">
+              <Pagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={filteredExpenses.length}
+                pageSize={PAGE_SIZE}
+                itemLabel="itemized expenses"
+                onPageChange={handlePageChange}
+                className="pt-0"
+              />
+            </div>
+          </Card>
+        </div>
       </div>
+      )}
 
       <ExpensesDetailAndDeleteModals
         inspectExpense={inspectExpense}

@@ -58,6 +58,7 @@ function getCategoryColor(category: string, index = 0): string {
 }
 
 export interface DashboardCategoryBreakdownCardProps {
+  isDesktop?: boolean;
   kpi: ReturnType<typeof computeExpensesKpiSummary>;
   shortCycleLabel: string;
   cycleLabel: string;
@@ -66,6 +67,7 @@ export interface DashboardCategoryBreakdownCardProps {
 }
 
 export function DashboardCategoryBreakdownCard({
+  isDesktop = true,
   kpi,
   shortCycleLabel,
   cycleLabel,
@@ -81,7 +83,7 @@ export function DashboardCategoryBreakdownCard({
     <Card
       variant="section"
       padding="md"
-      data-testid="category-breakdown-card"
+      data-testid={isDesktop ? "category-breakdown-card" : undefined}
       data-tour="category-breakdown"
       className="flex flex-col justify-between lg:col-span-7"
     >

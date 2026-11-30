@@ -38,6 +38,7 @@ import type { Database } from "@/types/database";
 import { DashboardCategoryBreakdownCard } from "./DashboardCategoryBreakdownCard";
 import { DashboardExpenseDetailModal } from "./DashboardExpenseDetailModal";
 import { DashboardKpiRow } from "./DashboardKpiRow";
+import { DashboardMobileInsightsCard } from "./DashboardMobileInsightsCard";
 import { DashboardPeerBalancesCard } from "./DashboardPeerBalancesCard";
 import { DashboardRecentTransactionsCard } from "./DashboardRecentTransactionsCard";
 import {
@@ -46,6 +47,7 @@ import {
   mapDbExpenseToLedgerRecord,
   useDashboardFxRates,
   useDashboardLedgerState,
+  useIsDesktop,
   type DashboardExpenseItem,
 } from "./useDashboardLedger";
 
@@ -75,6 +77,7 @@ export function DashboardClient({
   loadError = null,
 }: DashboardClientProps) {
   const router = useRouter();
+  const isDesktop = useIsDesktop();
   const {
     groups: shellGroups,
     activeGroupId,
@@ -569,7 +572,7 @@ export function DashboardClient({
   );
 
   return (
-    <div className="flex flex-col gap-6 pb-12">
+    <div className="flex flex-col gap-4 pb-20 lg:gap-6 lg:pb-12">
       {loadError && (
         <AlertBanner
           tone="error"
@@ -582,7 +585,7 @@ export function DashboardClient({
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-3xl leading-tight font-semibold tracking-tight text-ink">
+            <h1 className="font-display text-headline-md leading-tight font-semibold tracking-tight text-ink lg:text-3xl">
               Dashboard Overview
             </h1>
             {isCycleClosed && (
@@ -602,7 +605,7 @@ export function DashboardClient({
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="hidden shrink-0 items-center gap-2.5 lg:flex">
           <Button
             id="dashboard-export-csv-btn"
             type="button"
@@ -646,9 +649,87 @@ export function DashboardClient({
         prevShortCycleLabel={prevShortCycleLabel}
       />
 
+      {/* Mobile Primary Pill Action Row (< lg) */}
+      {!isDesktop && (
+      <>
+      <div className="flex items-center gap-2 lg:hidden">
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          data-testid="mobile-settle-now-btn"
+          onClick={() => {
+            if (settleableDebts.length > 0) {
+              openSettlementForEdge();
+            } else {
+              pushToast({
+                tone: "info",
+                title: "All balances settled",
+                description:
+                  "There are no open peer balances to settle in this scope.",
+              });
+            }
+          }}
+          className="flex-1 text-xs font-semibold"
+        >
+          Settle Now
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="md"
+          data-testid="mobile-export-csv-btn"
+          leftIcon={
+            <Download
+              className="h-3.5 w-3.5 text-ink-muted-48"
+              aria-hidden="true"
+            />
+          }
+          onClick={handleExportCsv}
+          className="px-4 text-xs font-medium whitespace-nowrap text-ink-muted-80"
+        >
+          Export CSV
+        </Button>
+      </div>
+
+      {/* Mobile Segmented Insights Card (< lg) */}
+      <DashboardMobileInsightsCard
+        isDesktop={isDesktop}
+        currentUserId={currentUserId}
+        scopedGroups={scopedGroups}
+        debtsByGroup={debtsByGroup}
+        kpi={kpi}
+        cycleLabel={cycleLabel}
+        cycleRangePill={cycleRangePill}
+        initialReminderCooldowns={initialReminderCooldowns}
+        pendingSettlements={pendingSettlements}
+        onSettlementConfirmed={(settlementId) => {
+          setConfirmedSettlementIds((prev) => {
+            const next = new Set(prev);
+            next.add(settlementId);
+            return next;
+          });
+        }}
+        onSettlementDismissed={(settlementId) => {
+          setDismissedSettlementIds((prev) => {
+            const next = new Set(prev);
+            next.add(settlementId);
+            return next;
+          });
+        }}
+        onSettleEdge={openSettlementForEdge}
+        onPushToast={pushToast}
+        onRefresh={() => router.refresh()}
+        buildNavHref={buildNavHref}
+      />
+      </>
+      )}
+
       {/* Row 2: Monthly Category Breakdown (7 cols) + Peer Balances (5 cols) */}
-      <section className="motion-page-reveal motion-stagger-1 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {isDesktop && (
+      <section className="motion-page-reveal motion-stagger-1 hidden grid-cols-1 gap-6 lg:grid lg:grid-cols-12">
         <DashboardCategoryBreakdownCard
+          isDesktop={isDesktop}
           kpi={kpi}
           shortCycleLabel={shortCycleLabel}
           cycleLabel={cycleLabel}
@@ -657,6 +738,7 @@ export function DashboardClient({
         />
 
         <DashboardPeerBalancesCard
+          isDesktop={isDesktop}
           currentUserId={currentUserId}
           scopedGroups={scopedGroups}
           activeLedgerGroup={activeLedgerGroup}
@@ -684,9 +766,11 @@ export function DashboardClient({
           onRefresh={() => router.refresh()}
         />
       </section>
+      )}
 
       {/* Recent Shared Transactions */}
       <DashboardRecentTransactionsCard
+        isDesktop={isDesktop}
         recentExpenses={recentExpenses}
         totalCycleExpensesCount={cycleExpenses.length}
         hasAnyGroups={effectiveGroups.length > 0}
