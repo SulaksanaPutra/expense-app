@@ -11,6 +11,8 @@ const getUserMock = vi.fn();
 const getSessionMock = vi.fn();
 const updateUserMock = vi.fn();
 const signOutMock = vi.fn();
+const passkeyListMock = vi.fn();
+const passkeyDeleteMock = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
@@ -19,6 +21,10 @@ vi.mock("@/lib/supabase/server", () => ({
       getSession: getSessionMock,
       updateUser: updateUserMock,
       signOut: signOutMock,
+      passkey: {
+        list: passkeyListMock,
+        delete: passkeyDeleteMock,
+      },
     },
   })),
 }));
@@ -52,6 +58,8 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     getSessionMock.mockReset();
     updateUserMock.mockReset();
     signOutMock.mockReset();
+    passkeyListMock.mockReset();
+    passkeyDeleteMock.mockReset();
   });
 
   afterEach(() => {
@@ -62,7 +70,7 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnon;
   });
 
-  it("GET /api/settings/sessions lists current and remote devices and DELETE revokes selected session", async () => {
+  it("GET /api/settings/sessions lists only the live current session and DELETE revokes by explicit scope without metadata writes", async () => {
     const mockUser = {
       id: "usr-1",
       email: "jordan.davis@fastmail.com",
@@ -73,16 +81,9 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
           {
             id: "sess-iphone-16",
             deviceLabel: "iPhone 16 Pro · Safari Mobile",
-            browser: "Safari Mobile",
-            os: "iOS",
-            deviceType: "mobile",
-            location: "San Francisco, CA",
-            ipAddress: "73.189.24.99",
-            createdAt: "2026-11-28T05:00:00.000Z",
-            lastActiveAt: "2026-11-28T06:00:00.000Z",
           },
         ],
-        passkeys: [],
+        passkeys: [{ id: "fake-pk", credentialId: "fake", name: "Fake" }],
       },
     };
 
@@ -90,7 +91,6 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     getSessionMock.mockResolvedValue({
       data: { session: { access_token: makeJwtWithSessionId("sess-mac-1") } },
     });
-    updateUserMock.mockResolvedValue({ data: { user: mockUser }, error: null });
     signOutMock.mockResolvedValue({ error: null });
 
     const getReq = new NextRequest("http://localhost:3000/api/settings/sessions", {
@@ -106,41 +106,80 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     const getBody = (await getRes.json()) as {
       ok: boolean;
       sso: { googleConnected: boolean; statusLabel: string };
+      passkeys: unknown[];
       sessions: Array<{ id: string; isCurrent: boolean; deviceLabel: string }>;
     };
     expect(getBody.ok).toBe(true);
     expect(getBody.sso.googleConnected).toBe(true);
     expect(getBody.sso.statusLabel).toBe("Active");
-    expect(getBody.sessions).toHaveLength(2);
+    expect(getBody.passkeys).toEqual([]);
+    expect(getBody.sessions).toHaveLength(1);
     expect(getBody.sessions[0]).toMatchObject({
       id: "sess-mac-1",
       isCurrent: true,
     });
-    expect(getBody.sessions[1]).toMatchObject({
-      id: "sess-iphone-16",
-      isCurrent: false,
-    });
 
-    const delReq = new NextRequest("http://localhost:3000/api/settings/sessions", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: "sess-iphone-16" }),
-    });
-    const delRes = await sessionsDelete(delReq);
-    expect(delRes.status).toBe(200);
-    const delBody = (await delRes.json()) as {
+    const delOthersRes = await sessionsDelete(
+      new NextRequest("http://localhost:3000/api/settings/sessions", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "others" }),
+      }),
+    );
+    expect(delOthersRes.status).toBe(200);
+    const delOthersBody = (await delOthersRes.json()) as {
       ok: boolean;
-      revokedSessionId: string;
+      scope: string;
+      revokedCurrentSession: boolean;
+      message: string;
       sessions: Array<{ id: string }>;
     };
-    expect(delBody.ok).toBe(true);
-    expect(delBody.revokedSessionId).toBe("sess-iphone-16");
-    expect(delBody.sessions.map((s) => s.id)).toEqual(["sess-mac-1"]);
-    expect(updateUserMock).toHaveBeenCalledTimes(1);
+    expect(delOthersBody).toMatchObject({
+      ok: true,
+      scope: "others",
+      revokedCurrentSession: false,
+      message: "Signed out all other devices.",
+    });
+    expect(delOthersBody.sessions.map((s) => s.id)).toEqual(["sess-mac-1"]);
     expect(signOutMock).toHaveBeenCalledWith({ scope: "others" });
+    expect(updateUserMock).not.toHaveBeenCalled();
+
+    const delLocalRes = await sessionsDelete(
+      new NextRequest("http://localhost:3000/api/settings/sessions", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "local" }),
+      }),
+    );
+    expect(delLocalRes.status).toBe(200);
+    const delLocalBody = (await delLocalRes.json()) as {
+      ok: boolean;
+      scope: string;
+      revokedCurrentSession: boolean;
+      message: string;
+      sessions: Array<{ id: string }>;
+    };
+    expect(delLocalBody).toMatchObject({
+      ok: true,
+      scope: "local",
+      revokedCurrentSession: true,
+      message: "Signed out current device.",
+      sessions: [],
+    });
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+    expect(updateUserMock).not.toHaveBeenCalled();
   });
 
-  it("returns 404 when revoking an unknown session and 401 when unauthenticated", async () => {
+  it("maps legacy sessionId payloads honestly and returns 400/401 on invalid or unauthenticated DELETE /api/settings/sessions", async () => {
+    const badReqRes = await sessionsDelete(
+      new NextRequest("http://localhost:3000/api/settings/sessions", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+    );
+    expect(badReqRes.status).toBe(400);
+
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
     getSessionMock.mockResolvedValueOnce({ data: { session: null } });
 
@@ -148,7 +187,7 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
       new NextRequest("http://localhost:3000/api/settings/sessions", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: "sess-unknown" }),
+        body: JSON.stringify({ scope: "others" }),
       }),
     );
     expect(unauthRes.status).toBe(401);
@@ -159,7 +198,7 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
           id: "usr-1",
           email: "alex@example.com",
           app_metadata: {},
-          user_metadata: { active_sessions: [] },
+          user_metadata: {},
         },
       },
       error: null,
@@ -167,80 +206,65 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     getSessionMock.mockResolvedValueOnce({
       data: { session: { access_token: makeJwtWithSessionId("sess-current") } },
     });
+    signOutMock.mockResolvedValueOnce({ error: null });
 
-    const missingRes = await sessionsDelete(
+    const legacyLocalRes = await sessionsDelete(
       new NextRequest("http://localhost:3000/api/settings/sessions", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: "sess-does-not-exist" }),
+        body: JSON.stringify({ sessionId: "sess-current" }),
       }),
     );
-    expect(missingRes.status).toBe(404);
+    expect(legacyLocalRes.status).toBe(200);
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
   });
 
-  it("issues WebAuthn challenge, enrolls passkey, and deletes passkey via /api/settings/passkeys", async () => {
+  it("rejects unverified metadata passkey enrollment with 501 and keeps GET/DELETE honest via /api/settings/passkeys", async () => {
     const userState = {
       id: "usr-1",
       email: "jordan@example.com",
-      user_metadata: { full_name: "Jordan Doe", passkeys: [] as unknown[] },
+      user_metadata: {
+        full_name: "Jordan Doe",
+        passkeys: [{ id: "spoofed", credentialId: "spoofed", name: "Fake" }],
+      },
     };
 
     getUserMock.mockImplementation(async () => ({
       data: { user: userState },
       error: null,
     }));
-    updateUserMock.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
-      userState.user_metadata = {
-        ...userState.user_metadata,
-        ...(data as typeof userState.user_metadata),
-      };
-      return { data: { user: userState }, error: null };
+    passkeyListMock.mockResolvedValue({ data: [], error: null });
+    passkeyDeleteMock.mockResolvedValue({ data: null, error: null });
+
+    const getRes = await passkeysGet();
+    expect(getRes.status).toBe(200);
+    const getBody = (await getRes.json()) as {
+      ok: boolean;
+      passkeys: unknown[];
+      managedBy: string;
+    };
+    expect(getBody).toEqual({
+      ok: true,
+      passkeys: [],
+      managedBy: "supabase_auth",
     });
 
-    const getRes = await passkeysGet(
-      new NextRequest("http://localhost:3000/api/settings/passkeys"),
-    );
-    expect(getRes.status).toBe(200);
-    const challengeBody = (await getRes.json()) as {
-      ok: boolean;
-      challenge: string;
-      rp: { name: string };
-    };
-    expect(challengeBody.ok).toBe(true);
-    expect(challengeBody.challenge.length).toBeGreaterThan(20);
-    expect(challengeBody.rp.name).toBe("LedgerSplit");
-
-    const postRes = await passkeysPost(
-      new NextRequest("http://localhost:3000/api/settings/passkeys", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          credentialId: "cred-touchid-001",
-          name: "MacBook Pro Touch ID",
-          provider: "webauthn",
-        }),
-      }),
-    );
-    expect(postRes.status).toBe(201);
-    const postBody = (await postRes.json()) as {
-      ok: boolean;
-      passkey: { id: string; name: string };
-      passkeys: Array<{ id: string }>;
-    };
-    expect(postBody.ok).toBe(true);
-    expect(postBody.passkey.name).toBe("MacBook Pro Touch ID");
-    expect(postBody.passkeys).toHaveLength(1);
+    const postRes = await passkeysPost();
+    expect(postRes.status).toBe(501);
+    const postBody = (await postRes.json()) as { error: string };
+    expect(postBody.error).toContain("Direct metadata passkey enrollment is disabled");
+    expect(updateUserMock).not.toHaveBeenCalled();
 
     const delRes = await passkeysDelete(
       new NextRequest("http://localhost:3000/api/settings/passkeys", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ passkeyId: postBody.passkey.id }),
+        body: JSON.stringify({ passkeyId: "pk-sb-1" }),
       }),
     );
     expect(delRes.status).toBe(200);
-    const delBody = (await delRes.json()) as { ok: boolean; passkeys: unknown[] };
-    expect(delBody.passkeys).toHaveLength(0);
+    expect(passkeyDeleteMock).toHaveBeenCalledWith({ passkeyId: "pk-sb-1" });
+    expect(updateUserMock).not.toHaveBeenCalled();
   });
 
   it("enforces 14-day invite token expiry and binds PERCENTAGE/CUSTOM to NEEDS_RATIO_UPDATE while SHARES auto-joins ACTIVE", async () => {

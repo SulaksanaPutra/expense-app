@@ -32,6 +32,7 @@ import {
 import type { SegmentedOption, ToastItem } from "@/components/ui";
 import { AddEditExpenseModal } from "@/components/expenses";
 import { getRouteTourScope, useOnboarding } from "@/components/onboarding";
+import { sanitizeRedirectPath } from "@/lib/auth/redirects";
 import { cn } from "@/lib/cn";
 import { formatMinorUnits } from "@/lib/money";
 import { useActiveGroup } from "./ActiveGroupContext";
@@ -581,7 +582,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                           }
                           if (item.href) {
                             setNotifOpen(false);
-                            router.push(item.href);
+                            router.push(sanitizeRedirectPath(item.href, "/dashboard"));
                           }
                         };
                         return (

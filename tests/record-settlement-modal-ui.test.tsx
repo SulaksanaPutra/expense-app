@@ -116,12 +116,41 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         }),
       } as Response);
 
-      render(
+      const { rerender } = render(
         <RecordSettlementModal
           open={true}
           onClose={onClose}
           debts={DEBTS}
           currentUserId="u-marcus"
+          onSettled={onSettled}
+        />,
+      );
+
+      const debtorDialog = screen.getByRole("dialog", { name: "Record Settlement" });
+      expect(
+        within(debtorDialog).getByText(
+          "Only the creditor receiving payment or a group admin can confirm and record this settlement.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(debtorDialog).getByRole("button", { name: /Mark as Settled/i }),
+      ).toBeDisabled();
+      expect(
+        within(debtorDialog).getByRole("link", { name: /Open Venmo/i }),
+      ).toHaveAttribute(
+        "href",
+        expect.stringContaining(
+          "venmo://paycharge?txn=pay&recipients=alex-rivera-99&amount=120.00",
+        ),
+      );
+
+      // Re-render as creditor (u-alex) who can confirm & record the settlement
+      rerender(
+        <RecordSettlementModal
+          open={true}
+          onClose={onClose}
+          debts={DEBTS}
+          currentUserId="u-alex"
           onSettled={onSettled}
         />,
       );
@@ -369,21 +398,74 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       expect(pairOptions[0]).toHaveTextContent(/You → Alex Rivera \(\$100\.00\)/i);
       await user.click(pairOptions[0]);
 
-      const amountInput = within(settleDialog).getByLabelText(
+      // Non-admin FORMER_MEMBER debtor sees payout link and InfoNote, but cannot unilaterally submit
+      expect(
+        within(settleDialog).getByRole("link", { name: /Open Venmo/i }),
+      ).toBeInTheDocument();
+      expect(
+        within(settleDialog).getByText(
+          "Only the creditor receiving payment or a group admin can confirm and record this settlement.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(settleDialog).getByRole("button", { name: /Mark as Settled/i }),
+      ).toBeDisabled();
+      await user.click(within(settleDialog).getByRole("button", { name: "Cancel" }));
+
+      // Creditor / ADMIN Alex records the $40.00 partial settlement on /expenses
+      cleanup();
+      const adminGroups: ExpenseGroupInfo[] = [
+        {
+          ...expenseGroups[0],
+          currentUserRole: "ADMIN",
+          currentUserStatus: "ACTIVE",
+        },
+      ];
+      render(
+        <AppShell
+          groups={shellGroups}
+          user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+          initialCycle="2026-11"
+        >
+          <ExpensesClient
+            currentUserId="u-alex"
+            userBaseCurrency="USD"
+            personalShareCapCents={null}
+            initialGroups={adminGroups}
+            initialExpenses={expenses}
+            initialSettlements={[]}
+            initialBillingCycles={[]}
+          />
+        </AppShell>,
+      );
+
+      const adminUnsettledCard = screen.getByTestId("kpi-unsettled-pending");
+      await user.click(
+        within(adminUnsettledCard).getByRole("button", { name: /Settle now/i }),
+      );
+      const adminDialog = screen.getByRole("dialog", { name: "Record Settlement" });
+      await user.click(
+        within(adminDialog).getByRole("button", { name: /Settlement Pair/i }),
+      );
+      await user.click(
+        within(adminDialog).getByRole("option", { name: /Marcus Vance → You/i }),
+      );
+      const amountInput = within(adminDialog).getByLabelText(
         /Settlement Amount \(USD\)/i,
       ) as HTMLInputElement;
       await user.clear(amountInput);
       await user.type(amountInput, "40.00");
 
       await user.click(
-        within(settleDialog).getByRole("button", { name: /Mark as Settled/i }),
+        within(adminDialog).getByRole("button", { name: /Mark as Settled/i }),
       );
 
-      // KPI drops from $100.00 to $60.00 and expense becomes LOCKED by watermark
+      // Expense becomes LOCKED by watermark after creditor/admin records settlement
       await waitFor(() => {
-        expect(within(unsettledCard).getByText("$60.00")).toBeInTheDocument();
+        expect(
+          within(screen.getByRole("table", { name: "Expenses Ledger" })).getByText("LOCKED"),
+        ).toBeInTheDocument();
       });
-      expect(within(screen.getByRole("table", { name: "Expenses Ledger" })).getByText("LOCKED")).toBeInTheDocument();
     },
   );
 
@@ -456,6 +538,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
           onClose={onClose}
           debts={multiHandleDebts}
           currentUserId="u-jordan"
+          isGroupAdmin={true}
           onSettled={onSettled}
         />,
       );

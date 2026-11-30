@@ -4,6 +4,11 @@ import { assertGroupWritableForLedger } from "@/lib/groups/ledger-guards";
 import { createClient } from "@/lib/supabase/server";
 
 const MAX_SINGLE_RECEIPT_BYTES = 25 * 1024 * 1024; // 25 MB per file
+export const MAX_USER_RECEIPT_STORAGE_BYTES = 250 * 1024 * 1024; // 250 MB per user
+
+const RECEIPT_UPLOAD_RATE_LIMIT = 20;
+const RECEIPT_UPLOAD_WINDOW_MS = 15 * 60 * 1000;
+const receiptUploadTimestampsByUser = new Map<string, number[]>();
 
 const ALLOWED_RECEIPT_MIME_TYPES = new Set([
   "image/jpeg",
@@ -29,13 +34,94 @@ const ALLOWED_RECEIPT_EXTENSIONS = new Set([
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isAllowedReceiptFile(file: File): boolean {
+export function isAllowedReceiptFile(file: File): boolean {
   const mime = (file.type || "").trim().toLowerCase();
   if (mime) {
-    return ALLOWED_RECEIPT_MIME_TYPES.has(mime) || mime.startsWith("image/");
+    return ALLOWED_RECEIPT_MIME_TYPES.has(mime);
   }
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   return ALLOWED_RECEIPT_EXTENSIONS.has(ext);
+}
+
+function checkReceiptUploadRateLimit(
+  userId: string,
+  now: number = Date.now(),
+): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  const windowStart = now - RECEIPT_UPLOAD_WINDOW_MS;
+  const recent = (receiptUploadTimestampsByUser.get(userId) ?? []).filter(
+    (ts) => ts > windowStart,
+  );
+
+  if (recent.length >= RECEIPT_UPLOAD_RATE_LIMIT) {
+    receiptUploadTimestampsByUser.set(userId, recent);
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((recent[0] + RECEIPT_UPLOAD_WINDOW_MS - now) / 1000),
+    );
+    return { allowed: false, retryAfterSeconds };
+  }
+
+  recent.push(now);
+  receiptUploadTimestampsByUser.set(userId, recent);
+  return { allowed: true };
+}
+
+type StorageListEntry = {
+  name?: string;
+  metadata?: { size?: unknown } | null;
+};
+
+async function getUserReceiptStorageBytes(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<number> {
+  try {
+    const bucket = supabase?.storage?.from?.("receipts") as
+      | {
+          list?: (
+            path?: string,
+            options?: { limit?: number },
+          ) => Promise<{ data: StorageListEntry[] | null; error: unknown }>;
+        }
+      | undefined;
+
+    if (!bucket || typeof bucket.list !== "function") {
+      return 0;
+    }
+
+    const { data: entries, error } = await bucket.list(userId, { limit: 1000 });
+    if (error || !Array.isArray(entries)) {
+      return 0;
+    }
+
+    let totalBytes = 0;
+    for (const entry of entries) {
+      const directSize = entry?.metadata?.size;
+      if (typeof directSize === "number" && Number.isFinite(directSize)) {
+        totalBytes += directSize;
+        continue;
+      }
+
+      if (entry?.name) {
+        const { data: nested, error: nestedError } = await bucket.list(
+          `${userId}/${entry.name}`,
+          { limit: 1000 },
+        );
+        if (!nestedError && Array.isArray(nested)) {
+          for (const item of nested) {
+            const itemSize = item?.metadata?.size;
+            if (typeof itemSize === "number" && Number.isFinite(itemSize)) {
+              totalBytes += itemSize;
+            }
+          }
+        }
+      }
+    }
+
+    return totalBytes;
+  } catch {
+    return 0;
+  }
 }
 
 function normalizeReceiptStoragePath(rawPath: string): string | null {
@@ -151,6 +237,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const rateCheck = checkReceiptUploadRateLimit(user.id);
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      { error: "Too many receipt uploads. Please try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateCheck.retryAfterSeconds) },
+      },
+    );
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -197,6 +294,16 @@ export async function POST(request: NextRequest) {
         { status: guard.status },
       );
     }
+  }
+
+  const existingBytes = await getUserReceiptStorageBytes(supabase, user.id);
+  if (existingBytes + file.size > MAX_USER_RECEIPT_STORAGE_BYTES) {
+    return NextResponse.json(
+      {
+        error: "Receipt storage quota exceeded (250 MB maximum per user).",
+      },
+      { status: 413 },
+    );
   }
 
   const sanitizedName =

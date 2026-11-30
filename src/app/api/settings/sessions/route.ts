@@ -3,11 +3,16 @@ import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   buildSecuritySessionsData,
   extractSessionIdFromJwt,
-  revokeUserDeviceSession,
+  resolveCurrentSessionId,
+  revokeUserSessionsByScope,
+  type SessionRevocationScope,
 } from "@/lib/settings/security";
 import { createClient } from "@/lib/supabase/server";
 
-function getRequestDeviceMeta(request: NextRequest, currentSessionId: string | null) {
+function getRequestDeviceMeta(
+  request: NextRequest,
+  currentSessionId: string | null,
+) {
   return {
     userAgent: request.headers.get("user-agent"),
     ipAddress:
@@ -78,14 +83,20 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  const sessionId =
-    body && typeof body === "object" && typeof (body as Record<string, unknown>).sessionId === "string"
-      ? ((body as Record<string, unknown>).sessionId as string).trim()
-      : "";
+  const record = (body && typeof body === "object" ? body : {}) as Record<
+    string,
+    unknown
+  >;
+  const rawScope = record.scope;
+  const rawSessionId =
+    typeof record.sessionId === "string" ? record.sessionId.trim() : "";
 
-  if (!sessionId) {
+  const explicitScope: SessionRevocationScope | null =
+    rawScope === "others" || rawScope === "local" ? rawScope : null;
+
+  if (!explicitScope && !rawSessionId) {
     return NextResponse.json(
-      { error: "sessionId is required." },
+      { error: 'scope ("others" or "local") is required.' },
       { status: 400 },
     );
   }
@@ -112,10 +123,16 @@ export async function DELETE(request: NextRequest) {
   const currentSessionId = extractSessionIdFromJwt(
     sessionRes?.data?.session?.access_token,
   );
-  const result = await revokeUserDeviceSession({
+  const resolvedScope: SessionRevocationScope =
+    explicitScope ??
+    (rawSessionId === resolveCurrentSessionId(user.id, currentSessionId)
+      ? "local"
+      : "others");
+
+  const result = await revokeUserSessionsByScope({
     supabase,
     user,
-    sessionId,
+    scope: resolvedScope,
     currentSessionId,
     requestMeta: getRequestDeviceMeta(request, currentSessionId),
   });

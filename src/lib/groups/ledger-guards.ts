@@ -1446,31 +1446,17 @@ export async function createGroupSettlement(
     };
   }
 
-  if (
-    guard.member.status === "FORMER_MEMBER" &&
-    payerId !== params.userId &&
-    recipientId !== params.userId
-  ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORMER_MEMBER_RESTRICTED",
-      message:
-        "Former members can only record settlements in which they are payer or recipient.",
-    };
-  }
+  const isCreditor = recipientId === params.userId;
+  const isActiveAdmin =
+    guard.member.role === "ADMIN" && guard.member.status === "ACTIVE";
 
-  if (
-    guard.member.role !== "ADMIN" &&
-    payerId !== params.userId &&
-    recipientId !== params.userId
-  ) {
+  if (!isCreditor && !isActiveAdmin) {
     return {
       ok: false,
       status: 403,
       code: "FORBIDDEN",
       message:
-        "Members can only record settlements in which they are payer or recipient.",
+        "Only the creditor receiving payment or a group admin can record a settlement.",
     };
   }
 

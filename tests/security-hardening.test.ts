@@ -1,0 +1,157 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sanitizeRedirectPath } from "@/lib/auth/redirects";
+import { getInviteSigningSecret } from "@/lib/groups/invite-token";
+
+const mockCreateClient = vi.fn();
+const mockCreateAdminClient = vi.fn();
+const mockHasSupabaseEnv = vi.fn(() => true);
+const mockHasSupabaseAdminEnv = vi.fn(() => true);
+const mockRunCycleResetAndReminders = vi.fn();
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: () => mockCreateClient(),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => mockCreateAdminClient(),
+  hasSupabaseAdminEnv: () => mockHasSupabaseAdminEnv(),
+}));
+
+vi.mock("@/lib/auth/guards", () => ({
+  hasSupabaseEnv: () => mockHasSupabaseEnv(),
+}));
+
+vi.mock("@/lib/groups/cycle-reset", () => ({
+  isValidIsoDateString: (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v),
+  runCycleResetAndReminders: (...args: unknown[]) =>
+    mockRunCycleResetAndReminders(...args),
+}));
+
+import { POST as cronCycleResetPost } from "@/app/api/cron/cycle-reset/route";
+import { GET as fxGet } from "@/app/api/fx/route";
+import {
+  isAllowedReceiptFile,
+  POST as receiptsPost,
+} from "@/app/api/receipts/route";
+
+describe("Security Hardening Verification", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockHasSupabaseEnv.mockReturnValue(true);
+    mockHasSupabaseAdminEnv.mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  it("rejects image/svg+xml in isAllowedReceiptFile and POST /api/receipts with 400", async () => {
+    const svgFile = new File(
+      ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+      "evil.svg",
+      { type: "image/svg+xml" },
+    );
+    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], "ok.png", {
+      type: "image/png",
+    });
+
+    expect(isAllowedReceiptFile(svgFile)).toBe(false);
+    expect(isAllowedReceiptFile(pngFile)).toBe(true);
+
+    mockCreateClient.mockResolvedValue({
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: "user-receipt-svg-test" } },
+          error: null,
+        }),
+      },
+      storage: {
+        from: () => ({
+          upload: vi.fn(),
+        }),
+      },
+    });
+
+    const formData = new FormData();
+    formData.set("file", svgFile);
+
+    const req = new NextRequest("http://localhost:3000/api/receipts", {
+      method: "POST",
+      body: formData,
+    });
+
+    const res = await receiptsPost(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toMatch(/image|PDF/i);
+  });
+
+  it("returns 401 from GET /api/fx when unauthenticated", async () => {
+    mockCreateClient.mockResolvedValue({
+      auth: {
+        getUser: async () => ({
+          data: { user: null },
+          error: null,
+        }),
+      },
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/fx?from=USD&to=EUR");
+    const res = await fxGet(req);
+    expect(res.status).toBe(401);
+  });
+
+  it("throws in production getInviteSigningSecret() when INVITE_TOKEN_SECRET is unset even if SUPABASE_SERVICE_ROLE_KEY is set", () => {
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    delete process.env.INVITE_TOKEN_SECRET;
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "super-secret-service-role-key";
+
+    expect(() => getInviteSigningSecret()).toThrow(
+      "INVITE_TOKEN_SECRET must be configured in production.",
+    );
+  });
+
+  it("rejects wrong bearer token with 401 and accepts exact CRON_SECRET in POST /api/cron/cycle-reset", async () => {
+    process.env.CRON_SECRET = "exact-cron-secret-value";
+    mockCreateAdminClient.mockReturnValue({});
+    mockRunCycleResetAndReminders.mockResolvedValue({
+      ok: true,
+      summary: { closedCycles: 0, autoSettledCount: 0, remindersSent: 0 },
+    });
+
+    const badReq = new NextRequest("http://localhost:3000/api/cron/cycle-reset", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer wrong-cron-secret-value",
+      },
+    });
+    const badRes = await cronCycleResetPost(badReq);
+    expect(badRes.status).toBe(401);
+
+    const goodReq = new NextRequest("http://localhost:3000/api/cron/cycle-reset", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer exact-cron-secret-value",
+      },
+    });
+    const goodRes = await cronCycleResetPost(goodReq);
+    expect(goodRes.status).toBe(200);
+    expect(mockRunCycleResetAndReminders).toHaveBeenCalledTimes(1);
+  });
+
+  it("sanitizes external and protocol-relative redirect paths to /dashboard", () => {
+    expect(sanitizeRedirectPath("https://evil.com", "/dashboard")).toBe(
+      "/dashboard",
+    );
+    expect(sanitizeRedirectPath("//evil.com", "/dashboard")).toBe("/dashboard");
+    expect(sanitizeRedirectPath("javascript:alert(1)", "/dashboard")).toBe(
+      "/dashboard",
+    );
+    expect(sanitizeRedirectPath("/expenses?group=g1", "/dashboard")).toBe(
+      "/expenses?group=g1",
+    );
+  });
+});
