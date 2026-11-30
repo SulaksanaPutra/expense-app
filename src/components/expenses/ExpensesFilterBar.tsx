@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import {
+  Check,
+  ChevronDown,
   Film,
   Home,
   Package,
@@ -22,6 +24,8 @@ import {
   type ExpenseSortOption,
   type ExpenseStatusFilter,
 } from "@/lib/expenses/ledger";
+
+const MAX_VISIBLE_CATEGORY_PILLS = 4;
 
 const QUICK_FILTER_CATEGORIES = [
   { value: "Groceries", label: "Groceries", icon: ShoppingBag, iconColor: "text-emerald-600" },
@@ -108,6 +112,32 @@ export function ExpensesFilterBar({
   onSortChange,
   onClearSearch,
 }: ExpensesFilterBarProps) {
+  const [moreMenuOpen, setMoreMenuOpen] = React.useState(false);
+  const moreMenuRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        moreMenuRef.current &&
+        !moreMenuRef.current.contains(event.target as Node)
+      ) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [moreMenuOpen]);
+
   const ownershipLabel =
     OWNERSHIP_OPTIONS.find((o) => o.value === ownershipFilter)?.label ??
     "All Expenses";
@@ -146,6 +176,23 @@ export function ExpensesFilterBar({
     return pills;
   }, [cycleScopedExpenses]);
 
+  const visibleCategoryPills = React.useMemo(
+    () => categoryFilterPills.slice(0, MAX_VISIBLE_CATEGORY_PILLS),
+    [categoryFilterPills],
+  );
+  const overflowCategoryPills = React.useMemo(
+    () => categoryFilterPills.slice(MAX_VISIBLE_CATEGORY_PILLS),
+    [categoryFilterPills],
+  );
+
+  const selectedOverflowCategory = React.useMemo(
+    () =>
+      overflowCategoryPills.find(
+        (c) => c.value.toLowerCase() === selectedCategory.toLowerCase(),
+      ) ?? null,
+    [overflowCategoryPills, selectedCategory],
+  );
+
   const isCustomSelectedCategory =
     selectedCategory !== "all" &&
     !categoryFilterPills.some(
@@ -158,12 +205,12 @@ export function ExpensesFilterBar({
         variant="section"
         padding="sm"
         data-tour="expenses-filters"
-        className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between"
+        className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between xl:gap-4"
       >
         <div
           role="group"
           aria-label="Filter by category"
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-center gap-2 xl:min-w-0 xl:flex-nowrap"
         >
           <Button
             id="expenses-category-filter-all"
@@ -172,13 +219,13 @@ export function ExpensesFilterBar({
             variant={selectedCategory === "all" ? "primary" : "secondary"}
             onClick={() => onCategoryChange("all")}
             className={cn(
-              "h-8 whitespace-nowrap px-2.5 text-xs tabular-nums motion-transition-interactive motion-press-pill",
+              "h-8 shrink-0 whitespace-nowrap px-2.5 text-xs tabular-nums motion-transition-interactive motion-press-pill",
               selectedCategory === "all" && "motion-pill-pop",
             )}
           >
             All ({transactionCount})
           </Button>
-          {categoryFilterPills.map((cat) => {
+          {visibleCategoryPills.map((cat) => {
             const Icon = cat.icon;
             const isSelected =
               selectedCategory.toLowerCase() === cat.value.toLowerCase();
@@ -193,7 +240,7 @@ export function ExpensesFilterBar({
                   onCategoryChange(isSelected ? "all" : cat.value)
                 }
                 className={cn(
-                  "h-8 gap-1.5 whitespace-nowrap px-3 text-xs motion-transition-interactive motion-press-pill",
+                  "h-8 shrink-0 gap-1.5 whitespace-nowrap px-3 text-xs motion-transition-interactive motion-press-pill",
                   isSelected && "motion-pill-pop",
                 )}
               >
@@ -207,6 +254,94 @@ export function ExpensesFilterBar({
               </Button>
             );
           })}
+
+          {overflowCategoryPills.length > 0 && (
+            <div ref={moreMenuRef} className="relative shrink-0">
+              <Button
+                id="expenses-category-filter-more"
+                type="button"
+                size="sm"
+                variant={selectedOverflowCategory ? "primary" : "secondary"}
+                aria-haspopup="menu"
+                aria-expanded={moreMenuOpen}
+                aria-controls="expenses-category-more-menu"
+                onClick={() => setMoreMenuOpen((prev) => !prev)}
+                className={cn(
+                  "h-8 gap-1.5 whitespace-nowrap px-3 text-xs motion-transition-interactive motion-press-pill",
+                  selectedOverflowCategory && "motion-pill-pop",
+                )}
+              >
+                {selectedOverflowCategory ? (
+                  <>
+                    <selectedOverflowCategory.icon
+                      className="h-3.5 w-3.5 shrink-0 text-on-primary"
+                      aria-hidden={true}
+                    />
+                    <span>{selectedOverflowCategory.label}</span>
+                  </>
+                ) : (
+                  <span>+{overflowCategoryPills.length} more</span>
+                )}
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0 transition-transform duration-200",
+                    moreMenuOpen && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </Button>
+
+              {moreMenuOpen && (
+                <div
+                  id="expenses-category-more-menu"
+                  role="menu"
+                  aria-label="More categories"
+                  className="motion-popover-in absolute left-0 top-full z-30 mt-2 w-52 overflow-hidden rounded-card border border-hairline bg-surface-container-lowest p-1.5 shadow-xl"
+                >
+                  {overflowCategoryPills.map((cat) => {
+                    const Icon = cat.icon;
+                    const isSelected =
+                      selectedCategory.toLowerCase() ===
+                      cat.value.toLowerCase();
+                    return (
+                      <button
+                        key={cat.value}
+                        id={`expenses-category-filter-${cat.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isSelected}
+                        onClick={() => {
+                          onCategoryChange(isSelected ? "all" : cat.value);
+                          setMoreMenuOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-left text-xs font-medium transition-colors",
+                          isSelected
+                            ? "bg-primary/10 text-primary"
+                            : "text-on-surface hover:bg-surface-pearl",
+                        )}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Icon
+                            className={cn("h-3.5 w-3.5 shrink-0", cat.iconColor)}
+                            aria-hidden={true}
+                          />
+                          <span className="truncate">{cat.label}</span>
+                        </span>
+                        {isSelected && (
+                          <Check
+                            className="h-3.5 w-3.5 shrink-0 text-primary"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {isCustomSelectedCategory && (
             <Button
               id="expenses-category-filter-custom"
@@ -214,7 +349,7 @@ export function ExpensesFilterBar({
               size="sm"
               variant="primary"
               onClick={() => onCategoryChange("all")}
-              className="h-8 gap-1.5 whitespace-nowrap px-2.5 text-xs motion-transition-interactive motion-press-pill motion-pill-pop"
+              className="h-8 shrink-0 gap-1.5 whitespace-nowrap px-2.5 text-xs motion-transition-interactive motion-press-pill motion-pill-pop"
             >
               <span>{selectedCategory}</span>
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -222,9 +357,11 @@ export function ExpensesFilterBar({
           )}
         </div>
 
+        <div className="hidden h-5 w-px shrink-0 bg-divider-soft xl:block" aria-hidden="true" />
+
         <div
           data-testid="expenses-filter-controls"
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap"
         >
           <Select
             id="expenses-ownership-filter-select"
@@ -279,7 +416,7 @@ export function ExpensesFilterBar({
                 </span>
               </span>
             }
-            className="!h-8 whitespace-nowrap !px-3 text-xs"
+            className="!h-8 whitespace-nowrap !px-3 text-xs motion-transition-interactive motion-press-pill"
             containerClassName="w-full sm:w-auto"
           />
         </div>

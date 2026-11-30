@@ -7,12 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const signInWithOtpMock = vi.fn();
 const signInWithOAuthMock = vi.fn();
+const signInWithPasskeyMock = vi.fn();
 
 vi.mock("@/lib/supabase/client", () => ({
   createClient: vi.fn(() => ({
     auth: {
       signInWithOtp: signInWithOtpMock,
       signInWithOAuth: signInWithOAuthMock,
+      signInWithPasskey: signInWithPasskeyMock,
     },
   })),
 }));
@@ -27,6 +29,11 @@ describe("LoginForm", () => {
   beforeEach(() => {
     signInWithOtpMock.mockReset();
     signInWithOAuthMock.mockReset();
+    signInWithPasskeyMock.mockReset();
+    Object.defineProperty(window, "PublicKeyCredential", {
+      value: class PublicKeyCredentialMock {},
+      configurable: true,
+    });
   });
 
   it("renders centered login card with email input, Magic Link CTA, and Google OAuth CTA", () => {
@@ -156,6 +163,26 @@ describe("LoginForm", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(
         "OAuth provider unavailable",
+      );
+    });
+  });
+
+  it("maps GoTrue 404 / passkey-disabled errors to a friendly sign-in message", async () => {
+    const user = userEvent.setup();
+    signInWithPasskeyMock.mockResolvedValueOnce({
+      data: null,
+      error: { status: 404, message: "404: WebAuthn endpoint not found" },
+    });
+
+    render(<LoginForm />);
+
+    await user.click(
+      screen.getByRole("button", { name: "Sign in with Passkey" }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
       );
     });
   });

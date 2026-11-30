@@ -1,3 +1,4 @@
+import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
 const extraArgs = process.argv.includes("--reset") ? ["--reset"] : [];
@@ -24,7 +25,7 @@ console.log("  Reset Data: npm run seed:demo -- --reset");
 console.log("============================================================");
 console.log("");
 
-const devChild = spawn("npx", ["next", "dev"], {
+const devChild = spawn(process.execPath, [path.resolve(process.cwd(), "node_modules/next/dist/bin/next"), "dev"], {
   stdio: "inherit",
   env: {
     ...process.env,

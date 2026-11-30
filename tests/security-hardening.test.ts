@@ -2,6 +2,10 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeRedirectPath } from "@/lib/auth/redirects";
 import { getInviteSigningSecret } from "@/lib/groups/invite-token";
+import {
+  checkRateLimit,
+  resetInMemoryRateLimitsForTests,
+} from "@/lib/security/rate-limit";
 
 const mockCreateClient = vi.fn();
 const mockCreateAdminClient = vi.fn();
@@ -40,6 +44,7 @@ describe("Security Hardening Verification", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetInMemoryRateLimitsForTests();
     mockHasSupabaseEnv.mockReturnValue(true);
     mockHasSupabaseAdminEnv.mockReturnValue(true);
   });
@@ -153,5 +158,30 @@ describe("Security Hardening Verification", () => {
     expect(sanitizeRedirectPath("/expenses?group=g1", "/dashboard")).toBe(
       "/expenses?group=g1",
     );
+  });
+
+  it("allows up to limit hits and blocks hit limit + 1 with retryAfterSeconds >= 1 in checkRateLimit", async () => {
+    const key = "test-bucket:user-1";
+    const first = await checkRateLimit({ key, limit: 2, windowSeconds: 60 });
+    expect(first).toEqual({
+      allowed: true,
+      remaining: 1,
+      retryAfterSeconds: 0,
+      backend: "memory",
+    });
+
+    const second = await checkRateLimit({ key, limit: 2, windowSeconds: 60 });
+    expect(second).toEqual({
+      allowed: true,
+      remaining: 0,
+      retryAfterSeconds: 0,
+      backend: "memory",
+    });
+
+    const third = await checkRateLimit({ key, limit: 2, windowSeconds: 60 });
+    expect(third.allowed).toBe(false);
+    expect(third.remaining).toBe(0);
+    expect(third.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    expect(third.backend).toBe("memory");
   });
 });

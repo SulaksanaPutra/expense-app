@@ -696,7 +696,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   id="topbar-account-menu"
                   role="menu"
                   aria-label="User account menu"
-                  className="motion-popover-in fixed right-3 top-17 z-40 w-72 max-w-full overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-72"
+                  className="motion-popover-in fixed inset-x-3 top-17 z-40 overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72"
                 >
                   <div className="flex items-center gap-3 border-b border-divider-soft p-4">
                     <Avatar

@@ -15,45 +15,67 @@ function resolveWorktreeTurbopackRoot(): string | undefined {
 }
 
 const turbopackRoot = resolveWorktreeTurbopackRoot();
+const isDev = process.env.NODE_ENV !== "production";
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  isDev
+    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+    : "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https://*.supabase.co",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  isDev
+    ? "connect-src 'self' ws: wss: https://*.supabase.co wss://*.supabase.co https://api.frankfurter.app"
+    : "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.frankfurter.app",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join("; ");
+
+const SECURITY_HEADERS = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=()",
+  },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=63072000; includeSubDomains; preload",
+  },
+  { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
+];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  output: "standalone",
   poweredByHeader: false,
+  output: "standalone",
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
+  experimental: {
+    // Disable Turbopack persistent dev filesystem cache to prevent stale chunk
+    // lists from triggering an infinite "HMR hash mismatch" reload loop across
+    // dev server restarts.
+    turbopackFileSystemCacheForDev: false,
+  },
   ...(turbopackRoot ? { turbopack: { root: turbopackRoot } } : {}),
   async headers() {
     return [
       {
         source: "/(.*)",
-        headers: [
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          {
-            key: "Referrer-Policy",
-            value: "strict-origin-when-cross-origin",
-          },
-          {
-            key: "Permissions-Policy",
-            value:
-              "camera=(), microphone=(), geolocation=(), browsing-topics=()",
-          },
-          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
-          {
-            key: "Strict-Transport-Security",
-            value: "max-age=63072000; includeSubDomains; preload",
-          },
-          {
-            key: "Content-Security-Policy",
-            value:
-              "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.frankfurter.app; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
-          },
-        ],
+        headers: SECURITY_HEADERS,
       },
       {
         source: "/api/(.*)",
         headers: [
-          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+          {
+            key: "Cache-Control",
+            value: "private, no-store, max-age=0",
+          },
         ],
       },
     ];

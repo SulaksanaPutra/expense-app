@@ -25,6 +25,29 @@ import type {
 } from "@/lib/settings/security";
 import { createClient } from "@/lib/supabase/client";
 
+const PASSKEY_DISABLED_MESSAGE =
+  "Passkeys are not enabled on this server yet. Use Magic Link or Google to sign in.";
+
+function isPasskeyDisabledError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return typeof error === "string"
+      ? /404|not found|not enabled|disabled|unsupported/i.test(error)
+      : false;
+  }
+  const maybeErr = error as {
+    status?: unknown;
+    code?: unknown;
+    message?: unknown;
+  };
+  if (maybeErr.status === 404) {
+    return true;
+  }
+  const text = [maybeErr.code, maybeErr.message]
+    .filter((v): v is string => typeof v === "string")
+    .join(" ");
+  return /404|not found|not enabled|disabled|unsupported/i.test(text);
+}
+
 export interface SecuritySessionsCardProps {
   initialData: SecuritySessionsData;
   onToast?: (toast: Omit<ToastItem, "id">) => void;
@@ -127,12 +150,19 @@ export function SecuritySessionsCard({
 
     try {
       const supabase = createClient();
+      if (typeof supabase.auth.registerPasskey !== "function") {
+        setSecurityError(PASSKEY_DISABLED_MESSAGE);
+        return;
+      }
+
       const { data, error } = await supabase.auth.registerPasskey();
 
       if (error) {
         setSecurityError(
-          error.message ||
-            "Unable to register passkey. Verify that Passkeys are enabled in Supabase Auth.",
+          isPasskeyDisabledError(error)
+            ? PASSKEY_DISABLED_MESSAGE
+            : error.message ||
+                "Unable to register passkey. Verify that Passkeys are enabled in Supabase Auth.",
         );
         return;
       }
@@ -179,7 +209,9 @@ export function SecuritySessionsCard({
         description: `${enrolledName} is now active for passwordless sign-in.`,
       });
     } catch (error) {
-      if (
+      if (isPasskeyDisabledError(error)) {
+        setSecurityError(PASSKEY_DISABLED_MESSAGE);
+      } else if (
         error instanceof Error &&
         (error.name === "NotAllowedError" || error.name === "AbortError")
       ) {
