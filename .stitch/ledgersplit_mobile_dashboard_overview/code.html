@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="shell-type" content="mobile_dashboard" />
+  <title>LedgerSplit Mobile — Dashboard Overview (Option B)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { DEFAULT: '#0066cc', focus: '#0071e3', dark: '#0052a3', light: '#e6f0fa' },
+            surface: { canvas: '#f5f5f7', card: '#ffffff', pearl: '#fafafc', dim: '#d9dadc' },
+            ink: { DEFAULT: '#1d1d1f', muted80: '#333333', muted48: '#7a7a7a' },
+            borderLine: { hairline: '#e0e0e0', divider: '#f0f0f0' },
+            semantic: {
+              success: '#22c55e', successBg: '#edfbf2', successInk: '#166534', successBorder: '#bbf7d0',
+              warning: '#f59e0b', warningBg: '#fef8ea', warningInk: '#9a3412', warningBorder: '#fde68a',
+              danger: '#dc2626', dangerBg: '#fef2f2', dangerInk: '#991b1b', dangerBorder: '#fecaca',
+              info: '#0066cc', infoBg: '#f0f7ff', infoBorder: '#d0e5fc',
+            }
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', 'Inter', 'Helvetica Neue', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          borderRadius: { card: '18px', table: '14px', pill: '9999px' },
+          boxShadow: { overlay: '0 16px 40px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04)' }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #f5f5f7; color: #1d1d1f; -webkit-font-smoothing: antialiased; font-feature-settings: "cv02", "cv03", "cv04", "cv11"; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="mx-auto min-h-screen max-w-[430px] bg-surface-canvas text-[14px] text-ink antialiased pb-24">
+
+  <!-- Mobile TopBar (Design Sheet Compliant: flat white, hairline border, pill controls) -->
+  <header class="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-borderLine-hairline bg-white px-3.5">
+    <div class="flex min-w-0 items-center gap-1.5">
+      <button type="button" class="inline-flex h-8 max-w-[140px] items-center gap-1.5 rounded-pill border border-borderLine-hairline bg-surface-pearl px-3 text-xs font-semibold text-ink">
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-brand"></span>
+        <span class="truncate">Apt 4B</span>
+        <i data-lucide="chevron-down" stroke-width="1.75" class="h-3.5 w-3.5 shrink-0 text-ink-muted48"></i>
+      </button>
+      <div class="inline-flex h-8 items-center gap-0.5 rounded-pill border border-borderLine-hairline bg-white px-2 text-xs font-medium text-ink-muted80 tabular-nums">
+        <i data-lucide="chevron-left" stroke-width="1.75" class="h-3.5 w-3.5 text-ink-muted48"></i>
+        <span>Nov '26</span>
+        <i data-lucide="chevron-right" stroke-width="1.75" class="h-3.5 w-3.5 text-ink-muted48"></i>
+      </div>
+    </div>
+    <div class="flex shrink-0 items-center gap-1.5">
+      <button type="button" aria-label="Notifications" class="relative inline-flex h-8 w-8 items-center justify-center rounded-pill border border-borderLine-hairline bg-white text-ink-muted80">
+        <i data-lucide="bell" stroke-width="1.75" class="h-4 w-4"></i>
+        <span class="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-semantic-danger"></span>
+      </button>
+      <span class="inline-flex h-8 w-8 items-center justify-center rounded-pill bg-brand text-[11px] font-semibold text-white">JD</span>
+    </div>
+  </header>
+
+  <main class="space-y-4 p-4 tabular-nums">
+    <!-- Option B: Full-Width Swipeable KPI Carousel Card -->
+    <section aria-label="Key metrics carousel" class="rounded-card border border-borderLine-hairline bg-white p-4">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted48">NET SETTLEMENT BALANCE</span>
+        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-borderLine-hairline bg-surface-canvas text-ink-muted48">
+          <i data-lucide="scale" stroke-width="1.75" class="h-3.5 w-3.5"></i>
+        </span>
+      </div>
+      <p class="mt-2 text-[28px] font-semibold tracking-tight text-semantic-successInk">+$245.00</p>
+      <div class="mt-2 flex items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 rounded-pill border border-semantic-successBorder bg-semantic-successBg px-2.5 py-0.5 text-[11px] font-medium text-semantic-successInk">
+          <span class="h-1.5 w-1.5 rounded-full bg-semantic-success"></span> Owed to you
+        </span>
+        <span class="truncate text-xs text-ink-muted48">2 members owe you in Apt 4B</span>
+      </div>
+      <div class="mt-3.5 flex items-center justify-between border-t border-borderLine-divider pt-3">
+        <div class="flex items-center gap-1.5">
+          <span class="h-1.5 w-5 rounded-pill bg-brand"></span>
+          <span class="h-1.5 w-1.5 rounded-pill bg-surface-dim"></span>
+          <span class="h-1.5 w-1.5 rounded-pill bg-surface-dim"></span>
+        </div>
+        <span class="text-xs font-semibold text-brand">Next KPI →</span>
+      </div>
+    </section>
+
+    <!-- Primary Pill Action Row -->
+    <div class="flex items-center gap-2">
+      <button type="button" class="flex-1 h-10 rounded-pill bg-brand text-xs font-semibold text-white">Settle Now</button>
+      <button type="button" class="inline-flex h-10 items-center gap-1.5 rounded-pill border border-borderLine-hairline bg-white px-4 text-xs font-medium text-ink-muted80">
+        <i data-lucide="download" stroke-width="1.75" class="h-3.5 w-3.5 text-ink-muted48"></i> Export CSV
+      </button>
+    </div>
+
+    <!-- Option B: Segmented Insights Card (Peer Balances | Categories) -->
+    <section class="rounded-card border border-borderLine-hairline bg-white p-4">
+      <div class="mb-3.5 flex rounded-pill border border-borderLine-hairline bg-surface-canvas p-1 text-xs font-semibold">
+        <button type="button" class="flex-1 rounded-pill bg-brand py-1.5 text-white">Peer Balances (2)</button>
+        <button type="button" class="flex-1 rounded-pill py-1.5 text-ink-muted80">Categories (4)</button>
+      </div>
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between rounded-table border border-borderLine-divider bg-surface-pearl p-3">
+          <div class="flex items-center gap-2.5">
+            <span class="inline-flex h-8 w-8 items-center justify-center rounded-pill bg-semantic-success text-xs font-semibold text-white">MK</span>
+            <div>
+              <p class="text-xs font-semibold text-ink">Marcus Kim</p>
+              <p class="text-[11px] text-ink-muted48">Owes you $160.00</p>
+            </div>
+          </div>
+          <button type="button" class="h-7 rounded-pill border border-borderLine-hairline bg-white px-3 text-[11px] font-semibold text-ink-muted80">Remind</button>
+        </div>
+        <div class="flex items-center justify-between rounded-table border border-borderLine-divider bg-surface-pearl p-3">
+          <div class="flex items-center gap-2.5">
+            <span class="inline-flex h-8 w-8 items-center justify-center rounded-pill bg-semantic-warning text-xs font-semibold text-white">SC</span>
+            <div>
+              <p class="text-xs font-semibold text-ink">Sarah Chen</p>
+              <p class="text-[11px] text-ink-muted48">Owes you $85.00</p>
+            </div>
+          </div>
+          <button type="button" class="h-7 rounded-pill bg-brand px-3 text-[11px] font-semibold text-white">Record</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Recent Shared Transactions -->
+    <section class="rounded-card border border-borderLine-hairline bg-white p-4">
+      <div class="mb-2.5 flex items-center justify-between">
+        <h2 class="text-[15px] font-semibold text-ink">Recent Shared</h2>
+        <a href="/expenses" class="text-xs font-semibold text-brand">View all →</a>
+      </div>
+      <div class="divide-y divide-borderLine-divider">
+        <div class="flex items-center justify-between py-2.5">
+          <div class="min-w-0">
+            <p class="truncate text-xs font-semibold text-ink">Trader Joe's Provisions</p>
+            <p class="text-[11px] text-ink-muted48">Groceries · Nov 28</p>
+          </div>
+          <div class="text-right">
+            <p class="text-xs font-semibold text-semantic-successInk">+$62.40</p>
+            <p class="text-[10px] text-ink-muted48">$186.50</p>
+          </div>
+        </div>
+        <div class="flex items-center justify-between py-2.5">
+          <div class="min-w-0">
+            <p class="truncate text-xs font-semibold text-ink">ConEdison High-Speed Fiber</p>
+            <p class="text-[11px] text-ink-muted48">Utilities · Nov 27</p>
+          </div>
+          <div class="text-right">
+            <p class="text-xs font-semibold text-semantic-dangerInk">-$46.67</p>
+            <p class="text-[10px] text-ink-muted48">$140.00</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav aria-label="Mobile primary navigation" class="fixed bottom-0 left-1/2 z-30 flex h-16 w-full max-w-[430px] -translate-x-1/2 items-center justify-around border-t border-borderLine-hairline bg-white px-2">
+    <a href="/dashboard" class="flex flex-1 flex-col items-center gap-0.5 text-brand">
+      <i data-lucide="layout-grid" stroke-width="1.75" class="h-5 w-5"></i>
+      <span class="text-[10px] font-semibold">Home</span>
+    </a>
+    <a href="/expenses" class="flex flex-1 flex-col items-center gap-0.5 text-ink-muted48">
+      <i data-lucide="receipt-text" stroke-width="1.75" class="h-5 w-5"></i>
+      <span class="text-[10px] font-medium">Expenses</span>
+    </a>
+    <div class="flex flex-col items-center px-1">
+      <button type="button" aria-label="Add Expense" class="-mt-5 flex h-11 w-11 items-center justify-center rounded-pill bg-brand text-white ring-4 ring-white">
+        <i data-lucide="plus" stroke-width="2" class="h-5 w-5"></i>
+      </button>
+      <span class="mt-0.5 text-[10px] font-semibold text-brand">Add</span>
+    </div>
+    <a href="/split-groups" class="flex flex-1 flex-col items-center gap-0.5 text-ink-muted48">
+      <i data-lucide="users" stroke-width="1.75" class="h-5 w-5"></i>
+      <span class="text-[10px] font-medium">Groups</span>
+    </a>
+    <a href="/settings" class="flex flex-1 flex-col items-center gap-0.5 text-ink-muted48">
+      <i data-lucide="settings" stroke-width="1.75" class="h-5 w-5"></i>
+      <span class="text-[10px] font-medium">Settings</span>
+    </a>
+  </nav>
+
+  <script>lucide.createIcons();</script>
+</body>
+</html>
