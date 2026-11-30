@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "dev:demo": "node scripts/dev-demo.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -15,6 +16,7 @@
     "db:status": "supabase migration list --remote",
     "db:push": "supabase db push --remote --yes",
     "db:seed": "supabase db query --remote --yes --file supabase/seed.sql",
+    "seed:demo": "node scripts/seed-demo.mjs",
     "docs:erd": "node scripts/docs-erd.mjs",
     "docs:api": "node scripts/docs-api.mjs",
     "docs:module-map": "node scripts/docs-module-map.mjs",

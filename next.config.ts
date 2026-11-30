@@ -18,6 +18,7 @@ const turbopackRoot = resolveWorktreeTurbopackRoot();
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  output: "standalone",
   ...(turbopackRoot ? { turbopack: { root: turbopackRoot } } : {}),
 };
 

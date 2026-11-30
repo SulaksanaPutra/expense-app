@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.gitignore
+.stitch
+docs
+e2e
+tests
+.env
+.env.*
+!.env.example
+*.log
+tsconfig.tsbuildinfo
+playwright-report
+test-results
