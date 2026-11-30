@@ -261,35 +261,43 @@
         </div>
       </div>
 
-      <!-- Filter Bar -->
-      <div class="rounded-[18px] bg-[#ffffff] border border-[#e0e0e0] p-4 flex flex-wrap items-center justify-between gap-3 shadow-none">
-        <!-- Category Pills -->
-        <div class="flex items-center flex-wrap gap-2">
-          <button class="h-8 px-3.5 rounded-full bg-[#0066cc] text-white text-[13px] font-medium shadow-none transition-colors">
+      <!-- Filter Bar (Single-Row Desktop with +N More Overflow & Locked Right Controls) -->
+      <div class="rounded-[18px] bg-[#ffffff] border border-[#e0e0e0] p-4 flex items-center justify-between gap-4 shadow-none">
+        <!-- Category Pills (Capped at 4 + Overflow Popover Trigger) -->
+        <div class="flex items-center flex-nowrap gap-2 min-w-0">
+          <button class="h-8 shrink-0 px-3 rounded-full bg-[#0066cc] text-white text-xs font-medium shadow-none transition-colors whitespace-nowrap">
             <span class="tabular-nums">All (28)</span>
           </button>
-          <button class="h-8 px-3.5 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-[#333333] hover:bg-[#f5f5f7] text-[13px] font-medium transition-colors flex items-center gap-1.5">
+          <button class="h-8 shrink-0 px-3 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-[#333333] hover:bg-[#f5f5f7] text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap">
             <span class="w-2 h-2 rounded-full bg-[#22c55e]"></span>
             <span>Groceries</span>
           </button>
-          <button class="h-8 px-3.5 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-[#333333] hover:bg-[#f5f5f7] text-[13px] font-medium transition-colors flex items-center gap-1.5">
+          <button class="h-8 shrink-0 px-3 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-[#333333] hover:bg-[#f5f5f7] text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap">
             <span class="w-2 h-2 rounded-full bg-[#0066cc]"></span>
             <span>Utilities</span>
           </button>
-          <button class="h-8 px-3.5 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-[#333333] hover:bg-[#f5f5f7] text-[13px] font-medium transition-colors flex items-center gap-1.5">
+          <button class="h-8 shrink-0 px-3 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-[#333333] hover:bg-[#f5f5f7] text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap">
             <span class="w-2 h-2 rounded-full bg-[#f59e0b]"></span>
             <span>Dining</span>
           </button>
-          <button class="h-8 px-3.5 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-[#333333] hover:bg-[#f5f5f7] text-[13px] font-medium transition-colors flex items-center gap-1.5">
+          <button class="h-8 shrink-0 px-3 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-[#333333] hover:bg-[#f5f5f7] text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap">
             <span class="w-2 h-2 rounded-full bg-[#a855f7]"></span>
             <span>Travel</span>
           </button>
+          <button class="h-8 shrink-0 px-3 rounded-full bg-[#ffffff] border border-[#e0e0e0] text-[#333333] hover:bg-[#f5f5f7] text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap">
+            <span>+2 more</span>
+            <svg class="w-3.5 h-3.5 text-ink-muted48 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
         </div>
 
-        <!-- 3 Pill-Select Dropdowns -->
-        <div class="flex items-center flex-wrap gap-2">
+        <div class="h-5 w-px shrink-0 bg-[#ececef]"></div>
+
+        <!-- 3 Locked Pill-Select Dropdowns -->
+        <div class="flex items-center shrink-0 flex-nowrap gap-2">
           <!-- Ownership -->
-          <button class="h-9 px-3.5 rounded-pill bg-white border border-borderLine-hairline text-ink-muted80 hover:bg-surface-canvas text-xs font-medium flex items-center gap-2 whitespace-nowrap transition-colors">
+          <button class="h-8 px-3 rounded-pill bg-white border border-borderLine-hairline text-ink-muted80 hover:bg-surface-canvas text-xs font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors">
             <span>Ownership: <span class="font-semibold text-ink">All Expenses</span></span>
             <svg class="w-3.5 h-3.5 text-ink-muted48 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="6 9 12 15 18 9" />
@@ -297,7 +305,7 @@
           </button>
 
           <!-- Status -->
-          <button class="h-9 px-3.5 rounded-pill bg-white border border-borderLine-hairline text-ink-muted80 hover:bg-surface-canvas text-xs font-medium flex items-center gap-2 whitespace-nowrap transition-colors">
+          <button class="h-8 px-3 rounded-pill bg-white border border-borderLine-hairline text-ink-muted80 hover:bg-surface-canvas text-xs font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors">
             <span>Status: <span class="font-semibold text-ink">All</span></span>
             <svg class="w-3.5 h-3.5 text-ink-muted48 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="6 9 12 15 18 9" />
@@ -305,7 +313,7 @@
           </button>
 
           <!-- Sort -->
-          <button class="h-9 px-3.5 rounded-pill bg-white border border-borderLine-hairline text-ink-muted80 hover:bg-surface-canvas text-xs font-medium flex items-center gap-2 whitespace-nowrap transition-colors">
+          <button class="h-8 px-3 rounded-pill bg-white border border-borderLine-hairline text-ink-muted80 hover:bg-surface-canvas text-xs font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors">
             <span>Sort: <span class="font-semibold text-ink">Date (Newest)</span></span>
             <svg class="w-3.5 h-3.5 text-ink-muted48 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="6 9 12 15 18 9" />
