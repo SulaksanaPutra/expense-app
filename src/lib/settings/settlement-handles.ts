@@ -16,12 +16,22 @@ export const SETTLEMENT_HANDLE_PROVIDERS: readonly SettlementHandleProvider[] = 
   "VENMO",
   "ZELLE",
   "CASH_APP",
+  "PAYPAL",
+  "WISE",
+  "REVOLUT",
+  "BANK_TRANSFER",
+  "CUSTOM",
 ] as const;
 
 export const PROVIDER_LABELS: Record<SettlementHandleProvider, string> = {
   VENMO: "Venmo",
   ZELLE: "Zelle",
   CASH_APP: "Cash App",
+  PAYPAL: "PayPal",
+  WISE: "Wise",
+  REVOLUT: "Revolut",
+  BANK_TRANSFER: "Bank Transfer",
+  CUSTOM: "Custom",
 };
 
 interface SettlementHandleRow {
@@ -59,6 +69,8 @@ export function sortSettlementHandles(
   });
 }
 
+const VALID_PROVIDER_SET = new Set<string>(SETTLEMENT_HANDLE_PROVIDERS);
+
 export function normalizeProvider(
   raw: unknown,
 ):
@@ -67,20 +79,18 @@ export function normalizeProvider(
   if (typeof raw !== "string") {
     return {
       ok: false,
-      message: "Provider must be one of Venmo, Zelle, or Cash App.",
+      message:
+        "Provider must be Venmo, Zelle, Cash App, PayPal, Wise, Revolut, Bank Transfer, or Custom.",
     };
   }
   const normalized = raw.trim().toUpperCase().replace(/\s+/g, "_");
-  if (
-    normalized === "VENMO" ||
-    normalized === "ZELLE" ||
-    normalized === "CASH_APP"
-  ) {
-    return { ok: true, value: normalized };
+  if (VALID_PROVIDER_SET.has(normalized)) {
+    return { ok: true, value: normalized as SettlementHandleProvider };
   }
   return {
     ok: false,
-    message: "Provider must be one of Venmo, Zelle, or Cash App.",
+    message:
+      "Provider must be Venmo, Zelle, Cash App, PayPal, Wise, Revolut, Bank Transfer, or Custom.",
   };
 }
 

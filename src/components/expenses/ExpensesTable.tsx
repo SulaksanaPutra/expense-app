@@ -142,23 +142,23 @@ export function ExpensesTable({
                   sortBy === "date-desc" ? "date-asc" : "date-desc",
                 )
               }
-              className="py-3.5 pl-4 pr-3"
+              className="py-3 pl-3.5 pr-2"
             >
               DATE
             </TableHead>
-            <TableHead className="px-3 py-3.5">
+            <TableHead className="px-2 py-3">
               MERCHANT &amp; GROUP
             </TableHead>
-            <TableHead className="px-3 py-3.5">CATEGORY</TableHead>
-            <TableHead className="px-3 py-3.5">PAID BY</TableHead>
-            <TableHead className="px-3 py-3.5">SPLIT</TableHead>
-            <TableHead className="px-3 py-3.5 text-right">
-              YOUR SHARE
+            <TableHead className="px-2 py-3">CATEGORY</TableHead>
+            <TableHead className="px-2 py-3">PAID BY</TableHead>
+            <TableHead className="px-2 py-3">SPLIT</TableHead>
+            <TableHead className="px-2 py-3 text-right">
+              NET IMPACT
             </TableHead>
-            <TableHead className="px-3 py-3.5 text-center">
+            <TableHead className="px-2 py-3 text-center">
               STATUS
             </TableHead>
-            <TableHead className="py-3.5 pl-2 pr-4 text-center">
+            <TableHead className="py-3 pl-1.5 pr-3 text-center">
               ACTION
             </TableHead>
           </TableRow>
@@ -320,10 +320,10 @@ export function ExpensesTable({
                       : undefined
                   }
                 >
-                  <TableCell className="whitespace-nowrap py-3.5 pl-4 pr-3 font-medium text-outline">
+                  <TableCell className="whitespace-nowrap py-3 pl-3.5 pr-2 text-xs font-medium text-outline tabular-nums">
                     {formatShortDate(exp.expenseDate)}
                   </TableCell>
-                  <TableCell className="min-w-35 max-w-50 px-3 py-3.5">
+                  <TableCell className="min-w-28 max-w-40 px-2 py-3">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate font-semibold text-ink">
                         {exp.description}
@@ -338,7 +338,7 @@ export function ExpensesTable({
                       {exp.groupName}
                     </div>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-3 py-3.5">
+                  <TableCell className="whitespace-nowrap px-2 py-3">
                     <Badge
                       tone="neutral"
                       size="sm"
@@ -348,18 +348,18 @@ export function ExpensesTable({
                       <span>{exp.category}</span>
                     </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-3 py-3.5">
+                  <TableCell className="whitespace-nowrap px-2 py-3">
                     <div className="flex items-center gap-2">
                       <Avatar name={exp.payerName} size="sm" />
                       <span
                         title={isUserPayer ? "You" : exp.payerName}
-                        className="max-w-40 truncate font-medium text-ink"
+                        className="max-w-28 truncate font-medium text-ink"
                       >
                         {isUserPayer ? "You" : exp.payerName}
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-3 py-3.5 font-medium text-on-surface-variant">
+                  <TableCell className="max-w-28 truncate whitespace-nowrap px-2 py-3 text-xs font-medium text-on-surface-variant">
                     {formatSplitLabel(
                       exp.splitMethod,
                       exp.splitBreakdown,
@@ -367,11 +367,11 @@ export function ExpensesTable({
                     )}
                   </TableCell>
                   <TableCell
-                    className={`whitespace-nowrap px-3 py-3.5 text-right font-semibold tabular-nums ${shareColorClass}`}
+                    className={`whitespace-nowrap px-2 py-3 text-right font-semibold tabular-nums ${shareColorClass}`}
                   >
                     {shareDisplay}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap px-3 py-3.5 text-center">
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-center">
                     {exp.isLocked ? (
                       <Badge tone="neutral" size="sm">
                         <Lock className="h-3 w-3" aria-hidden="true" />
@@ -387,7 +387,7 @@ export function ExpensesTable({
                       </Badge>
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap py-3.5 pl-2 pr-4 text-center">
+                  <TableCell className="whitespace-nowrap py-3 pl-1.5 pr-3 text-center">
                     <Dropdown
                       id={`expense-row-action-${exp.id}`}
                       variant="action-menu"

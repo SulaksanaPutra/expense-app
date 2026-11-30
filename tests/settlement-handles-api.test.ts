@@ -346,7 +346,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
       new NextRequest("http://localhost:3000/api/settings/settlement-handles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "PAYPAL", handle: "@jordan" }),
+        body: JSON.stringify({ provider: "UNKNOWN_RAIL", handle: "@jordan" }),
       }),
     );
     expect(badProvider.status).toBe(400);

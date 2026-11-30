@@ -219,13 +219,13 @@ export function DashboardRecentTransactionsCard({
         <Table aria-label="Recent Shared Transactions">
           <TableHeader>
             <TableRow>
-              <TableHead>DATE</TableHead>
-              <TableHead>MERCHANT &amp; GROUP</TableHead>
-              <TableHead>CATEGORY</TableHead>
-              <TableHead>PAID BY</TableHead>
-              <TableHead>SPLIT</TableHead>
-              <TableHead className="text-right">YOUR SHARE</TableHead>
-              <TableHead className="text-center">STATUS</TableHead>
+              <TableHead className="pl-3.5 pr-2">DATE</TableHead>
+              <TableHead className="px-2">MERCHANT &amp; GROUP</TableHead>
+              <TableHead className="px-2">CATEGORY</TableHead>
+              <TableHead className="px-2">PAID BY</TableHead>
+              <TableHead className="px-2">SPLIT</TableHead>
+              <TableHead className="px-2 text-right">NET IMPACT</TableHead>
+              <TableHead className="pl-2 pr-3.5 text-center">STATUS</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -255,7 +255,7 @@ export function DashboardRecentTransactionsCard({
                     data-testid={`dashboard-tx-row-${exp.id}`}
                     onClick={() => onInspectExpense(exp)}
                   >
-                    <TableCell className="whitespace-nowrap text-xs text-ink-muted-48 tabular-nums">
+                    <TableCell className="whitespace-nowrap pl-3.5 pr-2 text-xs text-ink-muted-48 tabular-nums">
                       <span>{dateParts.date}</span>
                       {dateParts.time && (
                         <span className="ml-1.5 text-ink-muted-48">
@@ -263,7 +263,7 @@ export function DashboardRecentTransactionsCard({
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="min-w-40 max-w-60">
+                    <TableCell className="min-w-28 max-w-36 px-2">
                       <div className="flex min-w-0 flex-col">
                         <div className="flex items-center gap-1.5">
                           <span className="truncate text-body-sm font-semibold text-ink">
@@ -280,7 +280,7 @@ export function DashboardRecentTransactionsCard({
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell className="whitespace-nowrap px-2">
                       {(() => {
                         const lower = exp.category.trim().toLowerCase();
                         const { Icon, iconColor } = lower.includes("grocer") || lower.includes("food")
@@ -306,25 +306,25 @@ export function DashboardRecentTransactionsCard({
                         );
                       })()}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell className="whitespace-nowrap px-2">
                       <div className="inline-flex items-center gap-2">
                         <Avatar name={exp.payerName} size="sm" />
                         <span
                           title={isUserPayer ? "You" : exp.payerName}
-                          className="max-w-40 truncate text-xs font-medium text-ink-muted-80"
+                          className="max-w-24 truncate text-xs font-medium text-ink-muted-80"
                         >
                           {isUserPayer ? "You" : exp.payerName}
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs text-ink-muted-80 tabular-nums">
+                    <TableCell className="max-w-28 truncate whitespace-nowrap px-2 text-xs text-ink-muted-80 tabular-nums">
                       {formatSplitLabel(
                         exp.splitMethod,
                         exp.splitBreakdown,
                         currentUserId,
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
+                    <TableCell className="whitespace-nowrap px-2 text-right">
                       <span
                         className={cn(
                           "text-body-sm font-semibold tabular-nums",
@@ -340,7 +340,7 @@ export function DashboardRecentTransactionsCard({
                         })}
                       </span>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-center">
+                    <TableCell className="whitespace-nowrap pl-2 pr-3.5 text-center">
                       <Badge
                         tone={isSettled ? "success" : "warning"}
                         size="sm"

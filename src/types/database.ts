@@ -10,8 +10,17 @@ export type SplitMode =
 export type MemberRole = "ADMIN" | "MEMBER";
 export type MemberStatus = "ACTIVE" | "FORMER_MEMBER";
 export type ExpenseSplitMethod = "EQUAL" | "PERCENTAGE" | "EXACT" | "SHARES";
-export type SettlementHandleProvider = "VENMO" | "ZELLE" | "CASH_APP";
+export type SettlementHandleProvider =
+  | "VENMO"
+  | "ZELLE"
+  | "CASH_APP"
+  | "PAYPAL"
+  | "WISE"
+  | "REVOLUT"
+  | "BANK_TRANSFER"
+  | "CUSTOM";
 export type GroupInviteStatus = "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
+export type SettlementStatus = "PENDING_CONFIRMATION" | "CONFIRMED";
 export type PaymentRail =
   | "VENMO"
   | "ZELLE"
@@ -101,6 +110,7 @@ export interface Database {
           personal_share_cap_cents: number | null;
           auto_include_in_expenses: boolean;
           notification_prefs: NotificationPrefs;
+          is_guest?: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -116,6 +126,7 @@ export interface Database {
           personal_share_cap_cents?: number | null;
           auto_include_in_expenses?: boolean;
           notification_prefs?: NotificationPrefs;
+          is_guest?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -131,6 +142,7 @@ export interface Database {
           personal_share_cap_cents?: number | null;
           auto_include_in_expenses?: boolean;
           notification_prefs?: NotificationPrefs;
+          is_guest?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -547,6 +559,60 @@ export interface Database {
           },
         ];
       };
+      recurring_rules: {
+        Row: {
+          id: string;
+          group_id: string;
+          paid_by: string;
+          created_by: string | null;
+          description: string;
+          category: string;
+          amount_cents: number;
+          currency: string;
+          frequency: "MONTHLY";
+          day_of_month: number;
+          split_rule: "EQUAL" | "CUSTOM_RATIOS";
+          is_active: boolean;
+          next_run_date: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          group_id: string;
+          paid_by: string;
+          created_by?: string | null;
+          description: string;
+          category: string;
+          amount_cents: number;
+          currency: string;
+          frequency?: "MONTHLY";
+          day_of_month: number;
+          split_rule?: "EQUAL" | "CUSTOM_RATIOS";
+          is_active?: boolean;
+          next_run_date: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          group_id?: string;
+          paid_by?: string;
+          created_by?: string | null;
+          description?: string;
+          category?: string;
+          amount_cents?: number;
+          currency?: string;
+          frequency?: "MONTHLY";
+          day_of_month?: number;
+          split_rule?: "EQUAL" | "CUSTOM_RATIOS";
+          is_active?: boolean;
+          next_run_date?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       settlements: {
         Row: {
           id: string;
@@ -557,6 +623,9 @@ export interface Database {
           currency: string;
           payment_rail: PaymentRail;
           settlement_handle_id: string | null;
+          status?: SettlementStatus;
+          confirmed_by?: string | null;
+          confirmed_at?: string | null;
           settled_at: string;
         };
         Insert: {
@@ -568,6 +637,9 @@ export interface Database {
           currency: string;
           payment_rail: PaymentRail;
           settlement_handle_id?: string | null;
+          status?: SettlementStatus;
+          confirmed_by?: string | null;
+          confirmed_at?: string | null;
           settled_at?: string;
         };
         Update: {
@@ -579,6 +651,9 @@ export interface Database {
           currency?: string;
           payment_rail?: PaymentRail;
           settlement_handle_id?: string | null;
+          status?: SettlementStatus;
+          confirmed_by?: string | null;
+          confirmed_at?: string | null;
           settled_at?: string;
         };
         Relationships: [
@@ -821,6 +896,14 @@ export interface Database {
       };
       user_has_unsettled_group_balance: {
         Args: { p_user_id?: string };
+        Returns: boolean;
+      };
+      create_group_guest_member: {
+        Args: { p_group_id: string; p_name: string };
+        Returns: Array<{ user_id: string; full_name: string; is_guest: boolean }>;
+      };
+      claim_group_guest_member: {
+        Args: { p_group_id: string; p_guest_user_id: string };
         Returns: boolean;
       };
     };

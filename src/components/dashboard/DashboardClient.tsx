@@ -88,6 +88,12 @@ export function DashboardClient({
   const [addedSettlements, setAddedSettlements] = React.useState<
     ExpenseSettlementRecord[]
   >([]);
+  const [confirmedSettlementIds, setConfirmedSettlementIds] = React.useState<
+    Set<string>
+  >(() => new Set());
+  const [dismissedSettlementIds, setDismissedSettlementIds] = React.useState<
+    Set<string>
+  >(() => new Set());
   const [settlementModalOpen, setSettlementModalOpen] = React.useState(false);
   const [selectedDebtKey, setSelectedDebtKey] = React.useState<string | null>(
     null,
@@ -192,12 +198,31 @@ export function DashboardClient({
 
   const settlements = React.useMemo(() => {
     const byId = new Map<string, ExpenseSettlementRecord>();
-    for (const item of addedSettlements) byId.set(item.id, item);
+    for (const item of addedSettlements) {
+      if (dismissedSettlementIds.has(item.id)) continue;
+      byId.set(
+        item.id,
+        confirmedSettlementIds.has(item.id)
+          ? { ...item, status: "CONFIRMED" }
+          : item,
+      );
+    }
     for (const item of initialSettlements) {
-      if (!byId.has(item.id)) byId.set(item.id, item);
+      if (dismissedSettlementIds.has(item.id) || byId.has(item.id)) continue;
+      byId.set(
+        item.id,
+        confirmedSettlementIds.has(item.id)
+          ? { ...item, status: "CONFIRMED" }
+          : item,
+      );
     }
     return Array.from(byId.values());
-  }, [addedSettlements, initialSettlements]);
+  }, [
+    addedSettlements,
+    confirmedSettlementIds,
+    dismissedSettlementIds,
+    initialSettlements,
+  ]);
 
   const {
     ledgerExpenses,
@@ -243,6 +268,13 @@ export function DashboardClient({
         : effectiveGroups.filter((g) => g.id === activeGroupId),
     [activeGroupId, effectiveGroups],
   );
+
+  const pendingSettlements = React.useMemo(() => {
+    const scopedIds = new Set(scopedGroups.map((g) => g.id));
+    return settlements.filter(
+      (s) => s.status === "PENDING_CONFIRMATION" && scopedIds.has(s.groupId),
+    );
+  }, [scopedGroups, settlements]);
 
   const activeLedgerGroup = React.useMemo(
     () =>
@@ -632,6 +664,21 @@ export function DashboardClient({
           netSettlementCents={kpi.netSettlementCents}
           displayCurrency={kpi.displayCurrency}
           initialReminderCooldowns={initialReminderCooldowns}
+          pendingSettlements={pendingSettlements}
+          onSettlementConfirmed={(settlementId) => {
+            setConfirmedSettlementIds((prev) => {
+              const next = new Set(prev);
+              next.add(settlementId);
+              return next;
+            });
+          }}
+          onSettlementDismissed={(settlementId) => {
+            setDismissedSettlementIds((prev) => {
+              const next = new Set(prev);
+              next.add(settlementId);
+              return next;
+            });
+          }}
           onSettleEdge={openSettlementForEdge}
           onPushToast={pushToast}
           onRefresh={() => router.refresh()}
@@ -659,6 +706,7 @@ export function DashboardClient({
         defaultPaymentRail={shellUser?.defaultPaymentRail}
         currentUserInstantTag={shellUser?.instantSettlementTag}
         onSettled={(settlement) => {
+          const settlementStatus = settlement.status ?? "CONFIRMED";
           setAddedSettlements((prev) => [
             {
               id: settlement.id,
@@ -667,14 +715,21 @@ export function DashboardClient({
               recipientId: settlement.recipient_id,
               amountCents: Number(settlement.amount_cents),
               currency: settlement.currency,
+              status: settlementStatus,
               settledAt: settlement.settled_at,
             },
             ...prev,
           ]);
           pushToast({
-            tone: "success",
-            title: "Settlement recorded",
-            description: `Logged ${formatMinorUnits(Number(settlement.amount_cents), settlement.currency)} via ${settlement.payment_rail}.`,
+            tone: settlementStatus === "PENDING_CONFIRMATION" ? "info" : "success",
+            title:
+              settlementStatus === "PENDING_CONFIRMATION"
+                ? "Payment marked as paid"
+                : "Settlement recorded",
+            description:
+              settlementStatus === "PENDING_CONFIRMATION"
+                ? `Sent ${formatMinorUnits(Number(settlement.amount_cents), settlement.currency)} via ${settlement.payment_rail} for recipient confirmation.`
+                : `Logged ${formatMinorUnits(Number(settlement.amount_cents), settlement.currency)} via ${settlement.payment_rail}.`,
           });
           router.refresh();
         }}

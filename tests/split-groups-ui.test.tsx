@@ -508,7 +508,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     await user.clear(editNameInput);
     await user.type(editNameInput, "Utilities & Fiber");
     await user.click(within(editDialog).getByRole("radio", { name: "Other" }));
-    await user.click(within(editDialog).getByRole("radio", { name: "Custom" }));
+    await user.click(within(editDialog).getByRole("radio", { name: "Exact" }));
 
     await user.click(
       within(editDialog).getByRole("button", { name: "Save Group" }),
