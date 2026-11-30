@@ -10,6 +10,28 @@ import {
 } from "@/lib/auth/redirects";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSKEY_DISABLED_SIGNIN_MESSAGE =
+  "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.";
+
+function isPasskeyDisabledError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return typeof error === "string"
+      ? /404|not found|not enabled|disabled|unsupported/i.test(error)
+      : false;
+  }
+  const maybeErr = error as {
+    status?: unknown;
+    code?: unknown;
+    message?: unknown;
+  };
+  if (maybeErr.status === 404) {
+    return true;
+  }
+  const text = [maybeErr.code, maybeErr.message]
+    .filter((v): v is string => typeof v === "string")
+    .join(" ");
+  return /404|not found|not enabled|disabled|unsupported/i.test(text);
+}
 
 function validateEmail(value: string): string | undefined {
   const trimmed = value.trim();
@@ -195,10 +217,18 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     setIsSigningInPasskey(true);
     try {
       const supabase = createClient();
+      if (typeof supabase.auth.signInWithPasskey !== "function") {
+        setAuthError(PASSKEY_DISABLED_SIGNIN_MESSAGE);
+        setIsSigningInPasskey(false);
+        return;
+      }
+
       const { error } = await supabase.auth.signInWithPasskey();
       if (error) {
         setAuthError(
-          error.message || "Passkey sign-in failed. Please try again.",
+          isPasskeyDisabledError(error)
+            ? PASSKEY_DISABLED_SIGNIN_MESSAGE
+            : error.message || "Passkey sign-in failed. Please try again.",
         );
         setIsSigningInPasskey(false);
         return;
@@ -206,7 +236,9 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
 
       window.location.assign(safeNext);
     } catch (error) {
-      if (
+      if (isPasskeyDisabledError(error)) {
+        setAuthError(PASSKEY_DISABLED_SIGNIN_MESSAGE);
+      } else if (
         error instanceof Error &&
         (error.name === "NotAllowedError" || error.name === "AbortError")
       ) {

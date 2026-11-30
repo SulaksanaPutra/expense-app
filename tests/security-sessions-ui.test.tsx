@@ -224,7 +224,7 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
       expect(registerPasskeyMock).toHaveBeenCalledTimes(1);
     });
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "WebAuthn passkeys are not enabled for this project.",
+      "Passkeys are not enabled on this server yet. Use Magic Link or Google to sign in.",
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });

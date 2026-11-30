@@ -160,6 +160,7 @@ docker run --rm -p 3000:3000 --env-file .env.local ledgersplit:latest
 | `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`). |
 | `npm run lint` | Run ESLint across the repository. |
 | `npm run test` | Run unit and integration tests with Vitest (`vitest run`). |
+| `npm run test:rls` | Runs live Postgres RLS & constraint integration tests against Supabase (creates & cleans up temporary users) |
 | `npm run test:e2e` | Run end-to-end browser tests with Playwright. |
 | `npm run db:status` | List remote Supabase migration status. |
 | `npm run db:push` | Push local Supabase migrations to the remote database. |

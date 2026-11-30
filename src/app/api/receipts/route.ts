@@ -1,14 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { assertGroupWritableForLedger } from "@/lib/groups/ledger-guards";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
 const MAX_SINGLE_RECEIPT_BYTES = 25 * 1024 * 1024; // 25 MB per file
 export const MAX_USER_RECEIPT_STORAGE_BYTES = 250 * 1024 * 1024; // 250 MB per user
 
-const RECEIPT_UPLOAD_RATE_LIMIT = 20;
-const RECEIPT_UPLOAD_WINDOW_MS = 15 * 60 * 1000;
-const receiptUploadTimestampsByUser = new Map<string, number[]>();
 
 const ALLOWED_RECEIPT_MIME_TYPES = new Set([
   "image/jpeg",
@@ -41,29 +39,6 @@ export function isAllowedReceiptFile(file: File): boolean {
   }
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   return ALLOWED_RECEIPT_EXTENSIONS.has(ext);
-}
-
-function checkReceiptUploadRateLimit(
-  userId: string,
-  now: number = Date.now(),
-): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
-  const windowStart = now - RECEIPT_UPLOAD_WINDOW_MS;
-  const recent = (receiptUploadTimestampsByUser.get(userId) ?? []).filter(
-    (ts) => ts > windowStart,
-  );
-
-  if (recent.length >= RECEIPT_UPLOAD_RATE_LIMIT) {
-    receiptUploadTimestampsByUser.set(userId, recent);
-    const retryAfterSeconds = Math.max(
-      1,
-      Math.ceil((recent[0] + RECEIPT_UPLOAD_WINDOW_MS - now) / 1000),
-    );
-    return { allowed: false, retryAfterSeconds };
-  }
-
-  recent.push(now);
-  receiptUploadTimestampsByUser.set(userId, recent);
-  return { allowed: true };
 }
 
 type StorageListEntry = {
@@ -237,13 +212,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const rateCheck = checkReceiptUploadRateLimit(user.id);
-  if (!rateCheck.allowed) {
+  const rl = await checkRateLimit({
+    key: `receipts:${user.id}`,
+    limit: 20,
+    windowSeconds: 15 * 60,
+  });
+  if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many receipt uploads. Please try again later." },
       {
         status: 429,
-        headers: { "Retry-After": String(rateCheck.retryAfterSeconds) },
+        headers: { "Retry-After": String(rl.retryAfterSeconds) },
       },
     );
   }

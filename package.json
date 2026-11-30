@@ -20,7 +20,8 @@
     "docs:erd": "node scripts/docs-erd.mjs",
     "docs:api": "node scripts/docs-api.mjs",
     "docs:module-map": "node scripts/docs-module-map.mjs",
-    "docs:all": "npm run docs:erd && npm run docs:api && npm run docs:module-map"
+    "docs:all": "npm run docs:erd && npm run docs:api && npm run docs:module-map",
+    "test:rls": "node scripts/test-rls.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.9.0",
