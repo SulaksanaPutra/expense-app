@@ -171,6 +171,19 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
   });
 
   it("maps legacy sessionId payloads honestly and returns 400/401 on invalid or unauthenticated DELETE /api/settings/sessions", async () => {
+    getUserMock.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "usr-1",
+          email: "alex@example.com",
+          app_metadata: {},
+          user_metadata: {},
+        },
+      },
+      error: null,
+    });
+    getSessionMock.mockResolvedValueOnce({ data: { session: null } });
+
     const badReqRes = await sessionsDelete(
       new NextRequest("http://localhost:3000/api/settings/sessions", {
         method: "DELETE",
