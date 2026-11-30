@@ -205,12 +205,12 @@ export function ExpensesFilterBar({
         variant="section"
         padding="sm"
         data-tour="expenses-filters"
-        className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between xl:gap-4"
+        className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-4"
       >
         <div
           role="group"
           aria-label="Filter by category"
-          className="flex flex-wrap items-center gap-2 xl:min-w-0 xl:flex-nowrap"
+          className="flex flex-wrap items-center gap-2 2xl:min-w-0 2xl:flex-nowrap"
         >
           <Button
             id="expenses-category-filter-all"
@@ -357,11 +357,11 @@ export function ExpensesFilterBar({
           )}
         </div>
 
-        <div className="hidden h-5 w-px shrink-0 bg-divider-soft xl:block" aria-hidden="true" />
+        <div className="hidden h-5 w-px shrink-0 bg-divider-soft 2xl:block" aria-hidden="true" />
 
         <div
           data-testid="expenses-filter-controls"
-          className="flex flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap"
+          className="flex flex-wrap items-center gap-2 2xl:shrink-0 2xl:flex-nowrap"
         >
           <Select
             id="expenses-ownership-filter-select"
