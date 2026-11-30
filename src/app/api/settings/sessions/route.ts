@@ -73,6 +73,22 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
+  const supabase = await createClient();
+  const [authResult, sessionRes] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase.auth.getSession?.() ?? Promise.resolve({ data: { session: null } }),
+  ]);
+
+  const user = authResult?.data?.user ?? null;
+  const authError = authResult?.error ?? null;
+
+  if (authError || !user) {
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401 },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -98,25 +114,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json(
       { error: 'scope ("others" or "local") is required.' },
       { status: 400 },
-    );
-  }
-
-  const supabase = await createClient();
-  const [
-    {
-      data: { user },
-      error: authError,
-    },
-    sessionRes,
-  ] = await Promise.all([
-    supabase.auth.getUser(),
-    supabase.auth.getSession?.() ?? Promise.resolve({ data: { session: null } }),
-  ]);
-
-  if (authError || !user) {
-    return NextResponse.json(
-      { error: "Authentication required." },
-      { status: 401 },
     );
   }
 
