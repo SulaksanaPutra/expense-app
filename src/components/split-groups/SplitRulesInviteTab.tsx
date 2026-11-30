@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Check, Copy, HelpCircle, Link2, RefreshCw, Send } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Copy, HelpCircle, Link2, RefreshCw, Send, UserPlus } from "lucide-react";
 import {
   AlertBanner,
   Avatar,
@@ -159,6 +160,7 @@ export function SplitRulesInviteTab({
   onSavingChange,
   onNotify,
 }: SplitRulesInviteTabProps) {
+  const router = useRouter();
   const { hydrated, isTourOpen, hasSeenScope, startTour } = useOnboarding();
 
   React.useEffect(() => {
@@ -225,6 +227,10 @@ export function SplitRulesInviteTab({
   const [inviteError, setInviteError] = React.useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = React.useState<string | null>(null);
   const [sendingInvite, setSendingInvite] = React.useState(false);
+  const [guestName, setGuestName] = React.useState("");
+  const [guestError, setGuestError] = React.useState<string | null>(null);
+  const [addingGuest, setAddingGuest] = React.useState(false);
+  const [claimingGuestId, setClaimingGuestId] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
   const cycleResetOptions = React.useMemo<SelectOption[]>(() => {
@@ -429,6 +435,86 @@ export function SplitRulesInviteTab({
       setInviteError("Network error while sending email invite.");
     } finally {
       setSendingInvite(false);
+    }
+  };
+
+  const handleAddGuest = async () => {
+    const trimmed = guestName.trim();
+    setGuestError(null);
+    if (!trimmed) {
+      setGuestError("Enter a guest name.");
+      return;
+    }
+    setAddingGuest(true);
+    try {
+      const response = await fetch(
+        `/api/groups/${encodeURIComponent(group.id)}/guests`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: trimmed }),
+        },
+      );
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        guest?: { userId: string; fullName: string };
+      };
+      if (!response.ok || !payload.ok) {
+        setGuestError(payload.error || "Unable to add guest member.");
+        return;
+      }
+      setGuestName("");
+      onNotify({
+        tone: "success",
+        title: "Guest member added",
+        description: `Added ${payload.guest?.fullName ?? trimmed} as a placeholder member.`,
+      });
+      router.refresh();
+    } catch {
+      setGuestError("Network error while adding guest member.");
+    } finally {
+      setAddingGuest(false);
+    }
+  };
+
+  const handleClaimGuest = async (member: SplitGroupMemberDetail) => {
+    setClaimingGuestId(member.userId);
+    try {
+      const response = await fetch(
+        `/api/groups/${encodeURIComponent(group.id)}/guests/claim`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ guest_user_id: member.userId }),
+        },
+      );
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!response.ok || !payload.ok) {
+        onNotify({
+          tone: "error",
+          title: "Could not claim guest profile",
+          description: payload.error || "Unable to claim guest history.",
+        });
+        return;
+      }
+      onNotify({
+        tone: "success",
+        title: "Guest profile claimed",
+        description: `Merged ${member.name}'s expenses and balances into your account.`,
+      });
+      router.refresh();
+    } catch {
+      onNotify({
+        tone: "error",
+        title: "Network error",
+        description: "Unable to claim guest profile right now.",
+      });
+    } finally {
+      setClaimingGuestId(null);
     }
   };
 
@@ -855,6 +941,54 @@ export function SplitRulesInviteTab({
           )}
         </div>
 
+        {/* ADD GUEST MEMBER */}
+        {!isArchived && (
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold tracking-wide text-on-surface-variant">
+              Add Guest Member (No Account Needed)
+            </span>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <Input
+                  id={`add-guest-name-${group.id}`}
+                  type="text"
+                  placeholder="e.g. Budi"
+                  aria-label="Add guest member by name"
+                  value={guestName}
+                  onChange={(ev) => {
+                    setGuestName(ev.target.value);
+                    setGuestError(null);
+                  }}
+                  onKeyDown={(ev) => {
+                    if (ev.key === "Enter") {
+                      ev.preventDefault();
+                      void handleAddGuest();
+                    }
+                  }}
+                  error={guestError ?? undefined}
+                  className="rounded-full text-body-sm"
+                />
+              </div>
+              <Button
+                id={`split-rules-add-guest-${group.id}`}
+                type="button"
+                variant="secondary"
+                size="md"
+                disabled={addingGuest}
+                loading={addingGuest}
+                leftIcon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => void handleAddGuest()}
+                className="shrink-0"
+              >
+                Add Guest
+              </Button>
+            </div>
+            <p className="pl-1 text-label-sm text-outline">
+              Split expenses right away; they can claim their history later.
+            </p>
+          </div>
+        )}
+
         {/* GROUP MEMBERS (N) */}
         <div className="space-y-2.5 pt-1">
           <span className="block px-1 text-label-sm font-semibold uppercase tracking-wider text-outline tabular-nums">
@@ -874,7 +1008,9 @@ export function SplitRulesInviteTab({
                     {member.isCurrentUser ? " (You)" : ""}
                   </div>
                   <div className="truncate text-label-sm text-outline">
-                    {member.email}
+                    {member.isGuest
+                      ? "Guest member (unclaimed)"
+                      : member.email}
                   </div>
                 </div>
               </div>
@@ -883,6 +1019,10 @@ export function SplitRulesInviteTab({
                 {member.status === "FORMER_MEMBER" ? (
                   <Badge tone="warning" size="sm">
                     Former
+                  </Badge>
+                ) : member.isGuest ? (
+                  <Badge tone="info" size="sm">
+                    Guest
                   </Badge>
                 ) : member.role === "ADMIN" ? (
                   <Badge tone="neutral" size="sm">
@@ -893,6 +1033,24 @@ export function SplitRulesInviteTab({
                     Member
                   </Badge>
                 )}
+
+                {member.isGuest &&
+                  !member.isCurrentUser &&
+                  member.status === "ACTIVE" &&
+                  !isArchived && (
+                    <Button
+                      id={`split-rules-claim-guest-${group.id}-${member.userId}`}
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={claimingGuestId === member.userId}
+                      disabled={claimingGuestId === member.userId}
+                      onClick={() => void handleClaimGuest(member)}
+                      className="h-7 px-2.5 text-xs"
+                    >
+                      Claim profile
+                    </Button>
+                  )}
 
                 {canEdit &&
                   !member.isCurrentUser &&

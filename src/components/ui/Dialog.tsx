@@ -121,15 +121,24 @@ export function Dialog({
         dialog.setAttribute("open", "");
       }
 
-      const autoFocused = dialog.querySelector<HTMLElement>("[autofocus]");
+      const autoFocused = dialog.querySelector<HTMLElement>(
+        "[data-autofocus='true'], [autofocus]",
+      );
       if (autoFocused) {
         autoFocused.focus();
       } else if (
         !document.activeElement ||
         !dialog.contains(document.activeElement)
       ) {
-        const focusables = getFocusableElements(dialog);
-        focusables[0]?.focus();
+        const firstField = dialog.querySelector<HTMLElement>(
+          'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])',
+        );
+        if (firstField) {
+          firstField.focus();
+        } else {
+          const focusables = getFocusableElements(dialog);
+          focusables[0]?.focus();
+        }
       }
       return;
     }
@@ -248,6 +257,9 @@ export function Dialog({
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={handleCancel}
+      onClose={() => {
+        if (open) onClose();
+      }}
       onKeyDown={handleKeyDown}
       onPointerDown={handlePointerDown}
       onClick={handleBackdropClick}

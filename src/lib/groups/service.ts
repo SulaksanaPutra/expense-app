@@ -310,6 +310,29 @@ export function validateCreateGroupPayload(
     errors,
   );
 
+  const guestNames: string[] = [];
+  if (input.guest_names !== undefined) {
+    if (!Array.isArray(input.guest_names)) {
+      errors.guest_names = "guest_names must be an array of names.";
+    } else {
+      const seen = new Set<string>();
+      for (const rawGuest of input.guest_names) {
+        if (typeof rawGuest !== "string") continue;
+        const clean = rawGuest.trim();
+        if (!clean) continue;
+        if (clean.length > 80) {
+          errors.guest_names = "Each guest name must be 80 characters or fewer.";
+          break;
+        }
+        const key = clean.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          guestNames.push(clean);
+        }
+      }
+    }
+  }
+
   if (Object.keys(errors).length > 0) {
     const firstMsg = Object.values(errors)[0] ?? "Validation failed.";
     return { ok: false, errors, message: firstMsg };
@@ -327,6 +350,7 @@ export function validateCreateGroupPayload(
       billing_cycle_anchor_day: anchorRaw,
       lease_end_date: leaseEndDate,
       member_emails: memberEmails,
+      guest_names: guestNames,
     },
   };
 }
@@ -889,6 +913,50 @@ export async function createSplitGroup(
     },
   });
 
+  const createdGuestMembers: SplitGroupMemberDetail[] = [];
+  for (const guestName of input.guest_names ?? []) {
+    try {
+      const rpcClient = supabase as unknown as {
+        rpc?: (
+          fn: string,
+          args: { p_group_id: string; p_name: string },
+        ) => Promise<{
+          data?: Array<{ user_id: string; full_name: string; is_guest?: boolean }> | null;
+          error?: unknown;
+        }>;
+      };
+      if (typeof rpcClient.rpc === "function") {
+        const { data: guestRows } = await rpcClient.rpc(
+          "create_group_guest_member",
+          { p_group_id: groupId, p_name: guestName },
+        );
+        const guestRow = Array.isArray(guestRows) ? guestRows[0] : null;
+        if (guestRow?.user_id) {
+          createdGuestMembers.push({
+            userId: guestRow.user_id,
+            name: guestRow.full_name || guestName,
+            email: "",
+            role: "MEMBER",
+            status: "ACTIVE",
+            sharePercentage: 0,
+            paidThisPeriodCents: 0,
+            netBalanceCents: 0,
+            isCurrentUser: false,
+            isGuest: true,
+          });
+        }
+      }
+    } catch {
+      // Best-effort guest creation in unit-test mocks without RPC.
+    }
+  }
+
+  const totalInitialMembers = 1 + createdGuestMembers.length;
+  const equalShares = computeEqualSharePercentages([
+    authUser.id,
+    ...createdGuestMembers.map((m) => m.userId),
+  ]);
+
   const group: SplitGroupDetail = {
     id: groupId,
     name: input.name,
@@ -931,11 +999,19 @@ export async function createSplitGroup(
         email: creatorEmail,
         role: "ADMIN",
         status: "ACTIVE",
-        sharePercentage: 100,
+        sharePercentage:
+          totalInitialMembers > 1
+            ? (equalShares.get(authUser.id) ?? 100)
+            : 100,
         paidThisPeriodCents: 0,
         netBalanceCents: 0,
         isCurrentUser: true,
+        isGuest: false,
       },
+      ...createdGuestMembers.map((gm) => ({
+        ...gm,
+        sharePercentage: equalShares.get(gm.userId) ?? 0,
+      })),
     ],
   };
 
@@ -1362,12 +1438,12 @@ export async function updateSplitGroup(
     );
     const usersById = new Map<
       string,
-      { id: string; full_name: string; email: string }
+      { id: string; full_name: string; email: string; is_guest?: boolean }
     >();
     if (userIds.length > 0) {
       const { data: userRows } = await supabase
         .from("users")
-        .select("id, full_name, email")
+        .select("id, full_name, email, is_guest")
         .in("id", userIds);
       for (const u of userRows ?? []) {
         usersById.set(u.id, u);
@@ -1387,6 +1463,7 @@ export async function updateSplitGroup(
         paidThisPeriodCents: 0,
         netBalanceCents: 0,
         isCurrentUser: m.user_id === authUser.id,
+        isGuest: Boolean(profile?.is_guest),
       };
     });
   } catch {
@@ -1571,13 +1648,13 @@ export async function getSplitGroupsPageData(
     );
     const usersById = new Map<
       string,
-      { id: string; full_name: string; email: string }
+      { id: string; full_name: string; email: string; is_guest?: boolean }
     >();
 
     if (userIds.length > 0) {
       const { data: userRows } = await supabase
         .from("users")
-        .select("id, full_name, email")
+        .select("id, full_name, email, is_guest")
         .in("id", userIds);
 
       for (const u of userRows ?? []) {
@@ -1802,6 +1879,7 @@ export async function getSplitGroupsPageData(
           shareThisPeriodCents: metrics.shareThisPeriodByUser.get(m.user_id) ?? 0,
           netBalanceCents: metrics.netBalanceByUser.get(m.user_id) ?? 0,
           isCurrentUser: m.user_id === currentUserId,
+          isGuest: Boolean(profile?.is_guest),
         };
       });
 

@@ -129,12 +129,14 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       const debtorDialog = screen.getByRole("dialog", { name: "Record Settlement" });
       expect(
         within(debtorDialog).getByText(
-          "Only the creditor receiving payment or a group admin can confirm and record this settlement.",
+          "Recipient confirmation required",
         ),
       ).toBeInTheDocument();
       expect(
-        within(debtorDialog).getByRole("button", { name: /Mark as Settled/i }),
-      ).toBeDisabled();
+        within(debtorDialog).getByRole("button", {
+          name: /Mark as Paid \(Pending Confirmation\)/i,
+        }),
+      ).toBeEnabled();
       expect(
         within(debtorDialog).getByRole("link", { name: /Open Venmo/i }),
       ).toHaveAttribute(
@@ -404,12 +406,14 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       ).toBeInTheDocument();
       expect(
         within(settleDialog).getByText(
-          "Only the creditor receiving payment or a group admin can confirm and record this settlement.",
+          "Recipient confirmation required",
         ),
       ).toBeInTheDocument();
       expect(
-        within(settleDialog).getByRole("button", { name: /Mark as Settled/i }),
-      ).toBeDisabled();
+        within(settleDialog).getByRole("button", {
+          name: /Mark as Paid \(Pending Confirmation\)/i,
+        }),
+      ).toBeEnabled();
       await user.click(within(settleDialog).getByRole("button", { name: "Cancel" }));
 
       // Creditor / ADMIN Alex records the $40.00 partial settlement on /expenses

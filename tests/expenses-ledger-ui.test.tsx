@@ -256,7 +256,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
         "CATEGORY",
         "PAID BY",
         "SPLIT",
-        "YOUR SHARE",
+        "NET IMPACT",
         "STATUS",
         "ACTION",
       ]);
@@ -452,14 +452,17 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     const table = screen.getByRole("table", { name: "Expenses Ledger" });
     const payerEl = within(table).getByText(emojiLongPayer);
     expect(payerEl).toHaveAttribute("title", emojiLongPayer);
-    expect(payerEl).toHaveClass("max-w-40", "truncate");
+    expect(payerEl).toHaveClass("max-w-28", "truncate");
 
     const categoryGroup = screen.getByRole("group", { name: "Filter by category" });
-    const rentBtn = within(categoryGroup).getByRole("button", { name: "Rent" });
+    const moreBtn = within(categoryGroup).getByRole("button", { name: /\+4 more/i });
+    await user.click(moreBtn);
+    const moreMenu = screen.getByRole("menu", { name: "More categories" });
+    const rentBtn = within(moreMenu).getByRole("menuitemradio", { name: "Rent" });
     expect(rentBtn).toBeInTheDocument();
-    expect(within(categoryGroup).getByRole("button", { name: "Supplies & Misc" })).toBeInTheDocument();
-    expect(within(categoryGroup).getByRole("button", { name: "Entertainment" })).toBeInTheDocument();
-    expect(within(categoryGroup).getByRole("button", { name: "General" })).toBeInTheDocument();
+    expect(within(moreMenu).getByRole("menuitemradio", { name: "Supplies & Misc" })).toBeInTheDocument();
+    expect(within(moreMenu).getByRole("menuitemradio", { name: "Entertainment" })).toBeInTheDocument();
+    expect(within(moreMenu).getByRole("menuitemradio", { name: "General" })).toBeInTheDocument();
 
     await user.click(rentBtn);
     expect(within(table).getByText("Monthly Apartment Rent")).toBeInTheDocument();

@@ -34,18 +34,33 @@ const PROVIDER_OPTIONS: SelectOption[] = [
   { value: "VENMO", label: "Venmo" },
   { value: "ZELLE", label: "Zelle" },
   { value: "CASH_APP", label: "Cash App" },
+  { value: "PAYPAL", label: "PayPal" },
+  { value: "WISE", label: "Wise" },
+  { value: "REVOLUT", label: "Revolut" },
+  { value: "BANK_TRANSFER", label: "Bank Transfer" },
+  { value: "CUSTOM", label: "Custom (QRIS / Local / Other)" },
 ];
 
 const HANDLE_PLACEHOLDERS: Record<SettlementHandleProvider, string> = {
   VENMO: "@jordan-davis",
   ZELLE: "+1 (415) 890-3412",
   CASH_APP: "$jordandavis",
+  PAYPAL: "paypal.me/jordandavis or email",
+  WISE: "wise.com/pay/me/jordandavis",
+  REVOLUT: "@jordandavis",
+  BANK_TRANSFER: "BCA 1234567890 or IBAN / BSB",
+  CUSTOM: "e.g., GoPay +62 812... or QRIS ID",
 };
 
 const NOTE_PLACEHOLDERS: Record<SettlementHandleProvider, string> = {
   VENMO: "e.g., Personal Venmo",
   ZELLE: "e.g., Chase Zelle",
   CASH_APP: "e.g., Main Cash App",
+  PAYPAL: "e.g., USD / EUR PayPal",
+  WISE: "e.g., Multi-currency Wise",
+  REVOLUT: "e.g., Revolut EUR",
+  BANK_TRANSFER: "e.g., BCA · Jordan Doe",
+  CUSTOM: "e.g., QRIS / GoPay / PromptPay",
 };
 
 function SettlementHandleModalContent({
@@ -270,7 +285,7 @@ function SettlementHandleModalContent({
 
         <Input
           id="settlement-handle-note-input"
-          label="Display Note (Optional)"
+          label={provider === "CUSTOM" || provider === "BANK_TRANSFER" ? "Method / Bank Name (Optional)" : "Display Note (Optional)"}
           shape="pill"
           value={displayNote}
           onChange={(e) => setDisplayNote(e.target.value)}

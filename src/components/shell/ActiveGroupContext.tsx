@@ -170,23 +170,85 @@ export function ActiveGroupProvider({
   const [groupOverrides, setGroupOverrides] = React.useState<
     Record<string, Partial<ShellGroupSummary>>
   >({});
+  const [splitCountDeltas, setSplitCountDeltas] = React.useState<
+    Record<string, number>
+  >({});
+
+  // Reconcile optimistic split count deltas once server groups refresh.
+  React.useEffect(() => {
+    setSplitCountDeltas((prev) =>
+      Object.keys(prev).length === 0 ? prev : {},
+    );
+  }, [groups]);
+
+  React.useEffect(() => {
+    const handleExpenseCreated = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ group_id?: string | null }>
+      ).detail;
+      const gid = detail?.group_id;
+      if (!gid) return;
+      setSplitCountDeltas((prev) => ({
+        ...prev,
+        [gid]: (prev[gid] ?? 0) + 1,
+      }));
+    };
+    window.addEventListener("ledgersplit:expense-created", handleExpenseCreated);
+    return () =>
+      window.removeEventListener(
+        "ledgersplit:expense-created",
+        handleExpenseCreated,
+      );
+  }, []);
+
+  React.useEffect(() => {
+    const handleGroupCreated = (event: Event) => {
+      const created = (event as CustomEvent<ShellGroupSummary>).detail;
+      if (!created || !created.id) return;
+      setLocalGroups((prev) =>
+        prev.some((item) => item.id === created.id)
+          ? prev
+          : [...prev, created],
+      );
+    };
+    window.addEventListener("ledgersplit:group-created", handleGroupCreated);
+    return () =>
+      window.removeEventListener(
+        "ledgersplit:group-created",
+        handleGroupCreated,
+      );
+  }, []);
 
   const nonArchivedGroups = React.useMemo(() => {
     const byId = new Map<string, ShellGroupSummary>();
     for (const g of groups) {
       if (g.status !== "ARCHIVED") {
         const override = groupOverrides[g.id];
-        byId.set(g.id, override ? { ...g, ...override } : g);
+        const delta = splitCountDeltas[g.id] ?? 0;
+        const merged = override ? { ...g, ...override } : g;
+        byId.set(
+          g.id,
+          delta !== 0
+            ? { ...merged, activeSplitCount: Math.max(0, merged.activeSplitCount + delta) }
+            : merged,
+        );
       }
     }
     for (const g of localGroups) {
       if (g.status !== "ARCHIVED" && !byId.has(g.id)) {
         const override = groupOverrides[g.id];
-        byId.set(g.id, override ? { ...g, ...override } : g);
+        const delta = splitCountDeltas[g.id] ?? 0;
+        const merged = override ? { ...g, ...override } : g;
+        byId.set(
+          g.id,
+          delta !== 0
+            ? { ...merged, activeSplitCount: Math.max(0, merged.activeSplitCount + delta) }
+            : merged,
+        );
       }
     }
     return Array.from(byId.values());
-  }, [groupOverrides, groups, localGroups]);
+  }, [groupOverrides, groups, localGroups, splitCountDeltas]);
 
   const availableIds = React.useMemo(
     () => nonArchivedGroups.map((g) => g.id),

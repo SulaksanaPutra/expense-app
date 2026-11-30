@@ -51,6 +51,11 @@ const PROVIDER_LABELS: Record<SettlementHandleProvider, string> = {
   VENMO: "Venmo",
   ZELLE: "Zelle",
   CASH_APP: "Cash App",
+  PAYPAL: "PayPal",
+  WISE: "Wise",
+  REVOLUT: "Revolut",
+  BANK_TRANSFER: "Bank Transfer",
+  CUSTOM: "Custom",
 };
 
 const PAYMENT_RAIL_OPTIONS: SelectOption[] = [
@@ -79,11 +84,31 @@ function formatSettlementTag(
 ): string | null {
   const trimmed = tag?.trim() ?? "";
   if (!trimmed) return null;
-  if (provider === "ZELLE") return trimmed;
+  if (
+    provider === "ZELLE" ||
+    provider === "BANK_TRANSFER" ||
+    provider === "CUSTOM" ||
+    provider === "WISE" ||
+    provider === "PAYPAL"
+  ) {
+    return trimmed;
+  }
   if (provider === "CASH_APP") {
     return trimmed.startsWith("$") ? trimmed : `$${trimmed.replace(/^@+/, "")}`;
   }
   return trimmed.startsWith("@") ? trimmed : `@${trimmed}`;
+}
+
+function mapHandleProviderToPaymentRail(
+  provider: SettlementHandleProvider,
+): PaymentRail {
+  if (provider === "VENMO" || provider === "ZELLE" || provider === "CASH_APP") {
+    return provider;
+  }
+  if (provider === "BANK_TRANSFER") {
+    return "BANK_SETTLEMENT";
+  }
+  return "OTHER";
 }
 
 function getSortedRecipientHandles(
@@ -163,7 +188,7 @@ function RecordSettlementModalInner({
       : "",
   );
   const [paymentRail, setPaymentRail] = React.useState<PaymentRail>(
-    initialDefaultHandle ? initialDefaultHandle.provider : defaultPaymentRail,
+    initialDefaultHandle ? mapHandleProviderToPaymentRail(initialDefaultHandle.provider) : defaultPaymentRail,
   );
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -178,7 +203,7 @@ function RecordSettlementModalInner({
   );
 
   const effectivePaymentRail: PaymentRail = activeHandle
-    ? activeHandle.provider
+    ? mapHandleProviderToPaymentRail(activeHandle.provider)
     : paymentRail;
 
   const handleDebtChange = (nextKey: string) => {
@@ -190,7 +215,7 @@ function RecordSettlementModalInner({
       const nextDefault = getDefaultHandle(nextHandles);
       if (nextDefault) {
         setSelectedHandleId(nextDefault.id);
-        setPaymentRail(nextDefault.provider);
+        setPaymentRail(mapHandleProviderToPaymentRail(nextDefault.provider));
       } else {
         setSelectedHandleId(MANUAL_HANDLE_VALUE);
         setPaymentRail(defaultPaymentRail);
@@ -212,7 +237,7 @@ function RecordSettlementModalInner({
     } else {
       const found = recipientHandles.find((h) => h.id === nextVal);
       if (found) {
-        setPaymentRail(found.provider);
+        setPaymentRail(mapHandleProviderToPaymentRail(found.provider));
       }
     }
     setErrorMessage(null);
@@ -229,8 +254,14 @@ function RecordSettlementModalInner({
   const isCreditorForSelectedDebt = Boolean(
     selectedDebt && selectedDebt.recipientId === currentUserId,
   );
+  const isDebtorForSelectedDebt = Boolean(
+    selectedDebt && selectedDebt.payerId === currentUserId,
+  );
+  const isPendingConfirmationMode =
+    isDebtorForSelectedDebt && !isCreditorForSelectedDebt && !isSelectedGroupAdmin;
   const canRecordSelectedDebt =
-    canRecordSettlement ?? (isCreditorForSelectedDebt || isSelectedGroupAdmin);
+    canRecordSettlement ??
+    (isCreditorForSelectedDebt || isSelectedGroupAdmin || isDebtorForSelectedDebt);
 
   const effectiveRecipientTag =
     activeHandle?.handle ??
@@ -428,7 +459,9 @@ function RecordSettlementModalInner({
             }
             leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
           >
-            Mark as Settled
+            {isPendingConfirmationMode
+              ? "Mark as Paid (Pending Confirmation)"
+              : "Mark as Settled"}
           </Button>
         </>
       }
@@ -463,6 +496,14 @@ function RecordSettlementModalInner({
               value={selectedDebt ? getSettlementDebtKey(selectedDebt) : ""}
               onChange={handleDebtChange}
             />
+
+            {isPendingConfirmationMode && (
+              <AlertBanner
+                tone="info"
+                title="Recipient confirmation required"
+                description="Marking this as paid notifies the recipient to confirm receipt before balances update."
+              />
+            )}
 
             {selectedDebt && (
               <Card variant="sub-card" padding="sm" className="flex flex-col gap-2">

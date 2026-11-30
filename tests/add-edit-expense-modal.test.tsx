@@ -145,9 +145,9 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
 
     const dialog = screen.getByRole("dialog", { name: "Add Expense" });
 
-    // Confirm FX override and 500 MB quota UI are completely absent
-    expect(within(dialog).queryByLabelText(/Currency/i)).not.toBeInTheDocument();
-    expect(within(dialog).queryByTestId("fx-conversion-box")).not.toBeInTheDocument();
+    // Confirm Paid currency selector is present and FX preview is hidden when matching group currency
+    expect(within(dialog).getByLabelText("Currency")).toBeInTheDocument();
+    expect(within(dialog).queryByTestId("expense-modal-fx-preview")).not.toBeInTheDocument();
     expect(within(dialog).queryByText(/500 MB/i)).not.toBeInTheDocument();
 
     // Confirm v2 Split Method options: Equal | Percentage | Exact | Shares

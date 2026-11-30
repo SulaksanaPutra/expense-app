@@ -1447,18 +1447,22 @@ export async function createGroupSettlement(
   }
 
   const isCreditor = recipientId === params.userId;
+  const isDebtor = payerId === params.userId;
   const isActiveAdmin =
     guard.member.role === "ADMIN" && guard.member.status === "ACTIVE";
 
-  if (!isCreditor && !isActiveAdmin) {
+  if (!isCreditor && !isActiveAdmin && !isDebtor) {
     return {
       ok: false,
       status: 403,
       code: "FORBIDDEN",
       message:
-        "Only the creditor receiving payment or a group admin can record a settlement.",
+        "Only the payment recipient, the payer marking as paid, or a group admin can record a settlement.",
     };
   }
+
+  const settlementStatus: "CONFIRMED" | "PENDING_CONFIRMATION" =
+    isCreditor || isActiveAdmin ? "CONFIRMED" : "PENDING_CONFIRMATION";
 
   const { data: partyMembers, error: partyError } = await supabase
     .from("group_members")
@@ -1522,6 +1526,10 @@ export async function createGroupSettlement(
     amount_cents: amountCents,
     currency: guard.group.base_currency,
     payment_rail: paymentRail,
+    status: settlementStatus,
+    ...(settlementStatus === "CONFIRMED"
+      ? { confirmed_by: params.userId, confirmed_at: new Date().toISOString() }
+      : {}),
     ...(verifiedHandleId ? { settlement_handle_id: verifiedHandleId } : {}),
   };
 
@@ -1544,7 +1552,7 @@ export async function createGroupSettlement(
   // involving both payerId and recipientId in its entirety (is_locked = true).
   // Note: Postgres trigger trg_settlements_lock_watermark_expenses also enforces
   // this atomically in DB; this pass keeps mocked unit-test stores in sync.
-  try {
+  if (settlementStatus === "CONFIRMED") try {
     const lockClient = hasSupabaseAdminEnv() ? createAdminClient() : supabase;
     const { data: candidateExpenses } = await lockClient
       .from("expenses")

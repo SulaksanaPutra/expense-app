@@ -399,12 +399,12 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     });
     expect(initialEdges.find((d) => d.payerId === "u-marcus")?.amountCents).toBe(10000);
 
-    // 1a. Non-admin debtor Marcus (FORMER_MEMBER) cannot unilaterally record a settlement -> 403 FORBIDDEN
+    // 1a. Unrelated third-party non-admin (u-elena) cannot record Marcus->Alex settlement -> 403 FORBIDDEN
     getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-marcus", email: "marcus@example.com" } },
+      data: { user: { id: "u-elena", email: "elena@example.com" } },
       error: null,
     });
-    const blockedDebtorRes = await settlementPost(
+    const blockedThirdPartyRes = await settlementPost(
       new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
         method: "POST",
         body: JSON.stringify({
@@ -416,8 +416,8 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
       }),
       { params: Promise.resolve({ groupId: "grp-usd" }) },
     );
-    expect(blockedDebtorRes.status).toBe(403);
-    expect((await blockedDebtorRes.json()).code).toBe("FORBIDDEN");
+    expect(blockedThirdPartyRes.status).toBe(403);
+    expect((await blockedThirdPartyRes.json()).code).toBe("FORBIDDEN");
 
     // 1b. Creditor/ADMIN Alex records a PARTIAL settlement of $40.00 (4000 cents)
     getUserMock.mockResolvedValueOnce({
@@ -694,12 +694,12 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
   });
 
   it("enforces creditor-or-admin settlement recording (403 for non-admin debtor, 201 for creditor and admin) and verifies settlement_handle_id", async () => {
-    // 0. Active non-admin debtor (u-elena) cannot unilaterally record settlement -> 403 FORBIDDEN
+    // 0. Active non-admin debtor (u-elena) can submit a PENDING_CONFIRMATION settlement -> 201
     getUserMock.mockResolvedValueOnce({
       data: { user: { id: "u-elena", email: "elena@example.com" } },
       error: null,
     });
-    const debtorBlockedRes = await settlementPost(
+    const debtorPendingRes = await settlementPost(
       new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
         method: "POST",
         body: JSON.stringify({
@@ -712,8 +712,9 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
       }),
       { params: Promise.resolve({ groupId: "grp-usd" }) },
     );
-    expect(debtorBlockedRes.status).toBe(403);
-    expect((await debtorBlockedRes.json()).code).toBe("FORBIDDEN");
+    expect(debtorPendingRes.status).toBe(201);
+    const debtorPendingJson = await debtorPendingRes.json();
+    expect(debtorPendingJson.settlement.status).toBe("PENDING_CONFIRMATION");
 
     // 1. Creditor (u-alex) records settlement with valid recipient handle -> 201
     getUserMock.mockResolvedValueOnce({

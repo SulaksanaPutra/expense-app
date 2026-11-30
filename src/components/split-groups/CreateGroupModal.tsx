@@ -51,7 +51,7 @@ const SPLIT_METHOD_OPTIONS: Array<SegmentedOption<ModalSplitMethod>> = [
   { value: "EQUAL", label: "Equal" },
   { value: "PERCENTAGE", label: "Percentage" },
   { value: "SHARES", label: "Shares" },
-  { value: "CUSTOM", label: "Custom" },
+  { value: "CUSTOM", label: "Exact" },
 ];
 
 const CURRENCY_OPTIONS: SelectOption[] = SUPPORTED_CURRENCIES.map((c) => ({
@@ -131,6 +131,8 @@ function CreateGroupModalInner({
   );
   const [memberEmailInput, setMemberEmailInput] = React.useState("");
   const [addedEmails, setAddedEmails] = React.useState<string[]>([]);
+  const [guestNameInput, setGuestNameInput] = React.useState("");
+  const [addedGuests, setAddedGuests] = React.useState<string[]>([]);
   const [removedMemberIds, setRemovedMemberIds] = React.useState<string[]>([]);
 
   const [touched, setTouched] = React.useState<Record<string, boolean>>({});
@@ -213,6 +215,26 @@ function CreateGroupModalInner({
     setAddedEmails((prev) => prev.filter((item) => item !== email));
   };
 
+  const handleAddGuestName = () => {
+    const clean = guestNameInput.trim();
+    if (!clean) return;
+    if (clean.length > 80) {
+      setErrors((prev) => ({
+        ...prev,
+        memberEmail: "Guest name must be 80 characters or fewer.",
+      }));
+      return;
+    }
+    if (!addedGuests.some((g) => g.toLowerCase() === clean.toLowerCase())) {
+      setAddedGuests((prev) => [...prev, clean]);
+    }
+    setGuestNameInput("");
+  };
+
+  const handleRemoveGuestName = (guestName: string) => {
+    setAddedGuests((prev) => prev.filter((g) => g !== guestName));
+  };
+
   const handleRemoveExistingMember = (userId: string) => {
     setRemovedMemberIds((prev) =>
       prev.includes(userId) ? prev : [...prev, userId],
@@ -285,6 +307,7 @@ function CreateGroupModalInner({
           default_split_mode: splitMethod,
           base_currency: baseCurrency,
           member_emails: addedEmails,
+          ...(addedGuests.length > 0 ? { guest_names: addedGuests } : {}),
         }),
       });
 
@@ -384,6 +407,7 @@ function CreateGroupModalInner({
           name="name"
           required
           autoFocus
+          data-autofocus="true"
           placeholder="e.g. Apartment 4B Shared"
           value={name}
           onChange={(e) => {
@@ -512,6 +536,39 @@ function CreateGroupModalInner({
             </Button>
           </div>
 
+          {!isEdit && (
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  id="create-group-guest-name-input"
+                  type="text"
+                  name="guest_name"
+                  aria-label="Add friend by name (no account needed)"
+                  placeholder="Or add friend by name (e.g., Budi)..."
+                  value={guestNameInput}
+                  onChange={(e) => setGuestNameInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddGuestName();
+                    }
+                  }}
+                />
+              </div>
+              <Button
+                id="create-group-add-guest-btn"
+                type="button"
+                variant="secondary"
+                size="lg"
+                leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={handleAddGuestName}
+                className="shrink-0 bg-surface-container-low"
+              >
+                Add Guest
+              </Button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {isEdit ? (
               existingActiveMembers.map((member) => {
@@ -545,6 +602,30 @@ function CreateGroupModalInner({
                 <span className="max-w-35 truncate">{currentUserName}</span>
               </div>
             )}
+
+            {addedGuests.map((guestName) => (
+              <div
+                key={`guest-${guestName}`}
+                className="inline-flex items-center gap-1.5 rounded-pill border border-outline-variant/60 bg-surface-container-low py-1 pr-2 pl-1.5 text-xs text-on-surface"
+              >
+                <Avatar name={guestName} size="sm" className="h-5 w-5 text-label-sm" />
+                <span className="max-w-36 truncate">{guestName}</span>
+                <span className="rounded-pill bg-surface-pearl px-1.5 py-0.5 text-label-sm font-semibold text-outline">
+                  Guest
+                </span>
+                <Button
+                  id={`create-group-remove-guest-${guestName.toLowerCase().replace(/[^a-z0-9_-]/g, "-")}`}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Remove guest ${guestName}`}
+                  onClick={() => handleRemoveGuestName(guestName)}
+                  className="h-5 w-5 rounded-full p-0 text-outline hover:bg-surface-container-high hover:text-on-surface"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </Button>
+              </div>
+            ))}
 
             {addedEmails.map((email) => (
               <div

@@ -1,5 +1,6 @@
 import type {
   SettlementHandleProvider,
+  SettlementStatus,
   SplitBreakdownItem,
 } from "@/types/database";
 
@@ -38,6 +39,7 @@ export interface DebtSimplificationSettlementInput {
   payerId: string;
   recipientId: string;
   amountCents: number;
+  status?: SettlementStatus;
 }
 
 export interface SimplifiedDebtEdge {
@@ -89,7 +91,7 @@ export function computeGroupMemberNetBalances(params: {
   }
 
   for (const s of settlements) {
-    if (s.groupId !== groupId) continue;
+    if (s.groupId !== groupId || s.status === "PENDING_CONFIRMATION") continue;
     const amt = Math.trunc(s.amountCents);
     if (amt === 0) continue;
     netByUser.set(s.payerId, (netByUser.get(s.payerId) ?? 0) + amt);
@@ -257,7 +259,7 @@ export function computePairwiseGroupDebtEdges(params: {
   }
 
   for (const s of settlements) {
-    if (s.groupId !== group.id) continue;
+    if (s.groupId !== group.id || s.status === "PENDING_CONFIRMATION") continue;
     addDirected(s.payerId, s.recipientId, -Math.trunc(s.amountCents));
   }
 

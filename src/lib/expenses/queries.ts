@@ -107,7 +107,7 @@ export async function getExpensesPageData(
       supabase
         .from("settlements")
         .select(
-          "id, group_id, payer_id, recipient_id, amount_cents, currency, settled_at",
+          "id, group_id, payer_id, recipient_id, amount_cents, currency, status, settled_at",
         )
         .in("group_id", groupIds)
         .order("settled_at", { ascending: false }),
@@ -257,6 +257,7 @@ export async function getExpensesPageData(
         recipientId: s.recipient_id,
         amountCents: Number(s.amount_cents),
         currency: s.currency,
+        status: (s as { status?: "PENDING_CONFIRMATION" | "CONFIRMED" }).status ?? "CONFIRMED",
         settledAt: s.settled_at,
       }),
     );

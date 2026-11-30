@@ -7,6 +7,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { cn } from "@/lib/cn";
 import type {
   ExpenseGroupInfo,
+  ExpenseSettlementRecord,
   SimplifiedDebtEdge,
 } from "@/lib/expenses/ledger";
 import {
@@ -25,6 +26,9 @@ export interface DashboardPeerBalancesCardProps {
   netSettlementCents: number;
   displayCurrency: string;
   initialReminderCooldowns: ReminderCooldownInfo[];
+  pendingSettlements?: ExpenseSettlementRecord[];
+  onSettlementConfirmed?: (settlementId: string) => void;
+  onSettlementDismissed?: (settlementId: string) => void;
   onSettleEdge: (edge: SimplifiedDebtEdge) => void;
   onPushToast: (toast: Omit<ToastItem, "id">) => void;
   onRefresh: () => void;
@@ -38,6 +42,9 @@ export function DashboardPeerBalancesCard({
   netSettlementCents,
   displayCurrency,
   initialReminderCooldowns,
+  pendingSettlements = [],
+  onSettlementConfirmed,
+  onSettlementDismissed,
   onSettleEdge,
   onPushToast,
   onRefresh,
@@ -46,6 +53,9 @@ export function DashboardPeerBalancesCard({
     Record<string, ReminderCooldownInfo>
   >({});
   const [sendingReminderKeys, setSendingReminderKeys] = React.useState<
+    Record<string, boolean>
+  >({});
+  const [pendingActionIds, setPendingActionIds] = React.useState<
     Record<string, boolean>
   >({});
   const [nowTickMs, setNowTickMs] = React.useState(() => Date.now());
@@ -217,6 +227,74 @@ export function DashboardPeerBalancesCard({
       onPushToast,
       onRefresh,
       sendingReminderKeys,
+    ],
+  );
+
+  const handlePendingSettlementAction = React.useCallback(
+    async (
+      settlement: ExpenseSettlementRecord,
+      action: "confirm" | "dismiss",
+    ) => {
+      if (pendingActionIds[settlement.id]) return;
+      setPendingActionIds((prev) => ({ ...prev, [settlement.id]: true }));
+      try {
+        const response = await fetch(
+          `/api/groups/${encodeURIComponent(settlement.groupId)}/settlements/${encodeURIComponent(settlement.id)}`,
+          {
+            method: action === "confirm" ? "PATCH" : "DELETE",
+          },
+        );
+        const payload = (await response.json()) as {
+          ok?: boolean;
+          error?: string;
+        };
+        if (!response.ok || !payload.ok) {
+          onPushToast({
+            tone: "error",
+            title:
+              action === "confirm"
+                ? "Could not confirm settlement"
+                : "Could not dismiss settlement",
+            description: payload.error || "Please try again.",
+          });
+          return;
+        }
+        if (action === "confirm") {
+          onSettlementConfirmed?.(settlement.id);
+          onPushToast({
+            tone: "success",
+            title: "Settlement confirmed",
+            description: `Confirmed ${formatMinorUnits(settlement.amountCents, settlement.currency)} payment.`,
+          });
+        } else {
+          onSettlementDismissed?.(settlement.id);
+          onPushToast({
+            tone: "info",
+            title: "Pending settlement removed",
+            description: `Dismissed ${formatMinorUnits(settlement.amountCents, settlement.currency)} pending payment.`,
+          });
+        }
+        onRefresh();
+      } catch {
+        onPushToast({
+          tone: "error",
+          title: "Network error",
+          description: "Unable to update settlement right now.",
+        });
+      } finally {
+        setPendingActionIds((prev) => {
+          const next = { ...prev };
+          delete next[settlement.id];
+          return next;
+        });
+      }
+    },
+    [
+      onPushToast,
+      onRefresh,
+      onSettlementConfirmed,
+      onSettlementDismissed,
+      pendingActionIds,
     ],
   );
 
@@ -394,6 +472,110 @@ export function DashboardPeerBalancesCard({
           data-testid="peer-balances-list"
           className="flex flex-col gap-2.5"
         >
+          {pendingSettlements.length > 0 && (
+            <div
+              data-testid="pending-settlements-section"
+              className="flex flex-col gap-2 rounded-panel border border-amber-200 bg-amber-50/70 p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold tracking-wide text-amber-900">
+                  Pending Confirmation ({pendingSettlements.length})
+                </span>
+              </div>
+              {pendingSettlements.map((settlement) => {
+                const group = scopedGroups.find(
+                  (g) => g.id === settlement.groupId,
+                );
+                const payerName =
+                  settlement.payerId === currentUserId
+                    ? "You"
+                    : (group?.members.find((m) => m.userId === settlement.payerId)
+                        ?.name ?? "Member");
+                const recipientName =
+                  settlement.recipientId === currentUserId
+                    ? "You"
+                    : (group?.members.find(
+                        (m) => m.userId === settlement.recipientId,
+                      )?.name ?? "Member");
+                const isRecipient = settlement.recipientId === currentUserId;
+                const isPayer = settlement.payerId === currentUserId;
+                const currentMember = group?.members.find(
+                  (m) => m.userId === currentUserId,
+                );
+                const isActiveAdmin =
+                  (group?.currentUserStatus ?? currentMember?.status) ===
+                    "ACTIVE" && group?.currentUserRole === "ADMIN";
+                const canConfirm = isRecipient || isActiveAdmin;
+                const canDismiss = canConfirm || isPayer;
+                const isBusy = Boolean(pendingActionIds[settlement.id]);
+
+                return (
+                  <div
+                    key={settlement.id}
+                    data-testid={`pending-settlement-row-${settlement.id}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-amber-200/80 bg-canvas p-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-body-sm font-semibold text-ink">
+                        {payerName} → {recipientName}
+                      </div>
+                      <div className="truncate text-xs text-ink-muted-48">
+                        {formatMinorUnits(
+                          settlement.amountCents,
+                          settlement.currency,
+                        )}{" "}
+                        · {group?.name ?? "Split Group"}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {!canConfirm && (
+                        <Badge tone="warning" size="sm">
+                          Awaiting confirmation
+                        </Badge>
+                      )}
+                      {canConfirm && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          loading={isBusy}
+                          disabled={isBusy}
+                          data-testid={`confirm-settlement-btn-${settlement.id}`}
+                          onClick={() =>
+                            void handlePendingSettlementAction(
+                              settlement,
+                              "confirm",
+                            )
+                          }
+                          className="h-7 px-2.5 text-xs"
+                        >
+                          Confirm
+                        </Button>
+                      )}
+                      {canDismiss && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isBusy}
+                          data-testid={`dismiss-settlement-btn-${settlement.id}`}
+                          onClick={() =>
+                            void handlePendingSettlementAction(
+                              settlement,
+                              "dismiss",
+                            )
+                          }
+                          className="h-7 px-2 text-xs text-ink-muted-48 hover:text-ink"
+                        >
+                          {canConfirm ? "Dismiss" : "Cancel"}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {scopedGroups.length === 0 ? (
             <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
               Create or join a split group to track peer balances.

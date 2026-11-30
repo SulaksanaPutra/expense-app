@@ -19,6 +19,7 @@ export interface CreateGroupInput {
   billing_cycle_anchor_day: number;
   lease_end_date: string | null;
   member_emails: string[];
+  guest_names?: string[];
 }
 
 export interface GroupAllocationInput {
@@ -54,6 +55,7 @@ export interface SplitGroupMemberDetail {
   shareThisPeriodCents?: number;
   netBalanceCents: number;
   isCurrentUser: boolean;
+  isGuest?: boolean;
 }
 
 export interface SplitGroupDetail {

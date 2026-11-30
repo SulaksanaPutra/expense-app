@@ -3,8 +3,10 @@
 import * as React from "react";
 import {
   AlertTriangle,
+  Calculator,
   CheckCircle2,
   Paperclip,
+  Plus,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -19,6 +21,7 @@ import {
   Input,
   SegmentedControl,
   Select,
+  Switch,
   useModalInstanceKey,
 } from "@/components/ui";
 import type { SegmentedOption, SelectOption } from "@/components/ui";
@@ -39,10 +42,14 @@ import {
   validateSplitBreakdown,
 } from "@/lib/expenses/split-engine";
 import { computeEqualSharePercentages } from "@/lib/groups/invite-utils";
+import { CreateGroupModal } from "@/components/split-groups/CreateGroupModal";
 import {
+  SUPPORTED_CURRENCIES,
+  convertMinorUnitsToCurrency,
   formatMinorUnits,
   getCurrencyMinorDigits,
   getCurrencySymbol,
+  getFallbackFxRate,
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
 } from "@/lib/money";
@@ -333,10 +340,23 @@ function AddEditExpenseModalInner({
     receiptUrl: string;
   } | null>(null);
 
-  const nonArchivedGroups = React.useMemo(
-    () => groups.filter((g) => g.status !== "ARCHIVED"),
-    [groups],
-  );
+  const [inlineCreatedGroups, setInlineCreatedGroups] = React.useState<
+    ShellGroupSummary[]
+  >([]);
+  const [createGroupOpen, setCreateGroupOpen] = React.useState(false);
+
+  const nonArchivedGroups = React.useMemo(() => {
+    const byId = new Map<string, ShellGroupSummary>();
+    for (const g of groups) {
+      if (g.status !== "ARCHIVED") byId.set(g.id, g);
+    }
+    for (const g of inlineCreatedGroups) {
+      if (g.status !== "ARCHIVED" && !byId.has(g.id)) {
+        byId.set(g.id, g);
+      }
+    }
+    return Array.from(byId.values());
+  }, [groups, inlineCreatedGroups]);
 
   const initialGroupId =
     (isEditMode || isAdjustmentMode) && expense
@@ -444,6 +464,20 @@ function AddEditExpenseModalInner({
 
   const baseCurrency = selectedGroup?.baseCurrency ?? currentUser?.displayCurrency ?? "USD";
 
+  const [entryCurrency, setEntryCurrency] = React.useState<string>(baseCurrency);
+  const [fxRatesByPair, setFxRatesByPair] = React.useState<
+    Record<string, { rate: number; loading: boolean }>
+  >({});
+  const [taxTipOpen, setTaxTipOpen] = React.useState(false);
+  const [taxInput, setTaxInput] = React.useState("");
+  const [taxMode, setTaxMode] = React.useState<"percent" | "amount">("percent");
+  const [tipInput, setTipInput] = React.useState("");
+  const [tipMode, setTipMode] = React.useState<"percent" | "amount">("percent");
+  const [repeatMonthly, setRepeatMonthly] = React.useState(false);
+  const [repeatDayOfMonth, setRepeatDayOfMonth] = React.useState<number>(() =>
+    Math.min(28, new Date().getDate()),
+  );
+
   const applyGroupDefaults = React.useCallback(
     (group: ShellGroupSummary | null) => {
       const next = buildInitialGroupState(group, currentUser);
@@ -472,6 +506,14 @@ function AddEditExpenseModalInner({
       setTouched({});
       setServerError(null);
       setIsSubmitting(false);
+      setEntryCurrency(
+        targetGroup?.baseCurrency ?? currentUser?.displayCurrency ?? "USD",
+      );
+      setTaxTipOpen(false);
+      setTaxInput("");
+      setTipInput("");
+      setRepeatMonthly(false);
+      setRepeatDayOfMonth(Math.min(28, new Date().getDate()));
       applyGroupDefaults(targetGroup);
     },
     [applyGroupDefaults, nonArchivedGroups],
@@ -482,16 +524,76 @@ function AddEditExpenseModalInner({
     const nextGroup =
       nonArchivedGroups.find((g) => g.id === nextGroupId) ?? null;
     applyGroupDefaults(nextGroup);
+    setEntryCurrency(
+      nextGroup?.baseCurrency ?? currentUser?.displayCurrency ?? "USD",
+    );
+    setTaxTipOpen(false);
+    setTaxInput("");
+    setTipInput("");
     setReceiptError(null);
     setServerError(null);
   };
+
+  const effectiveEntryCurrency = isAdjustmentMode ? baseCurrency : entryCurrency;
+  const isForeignEntry = effectiveEntryCurrency !== baseCurrency;
+  const fxPairKey = `${effectiveEntryCurrency}->${baseCurrency}`;
+
+  React.useEffect(() => {
+    if (!open || !isForeignEntry || typeof fetch !== "function") return;
+    if (fxRatesByPair[fxPairKey]) return;
+
+    let cancelled = false;
+    setFxRatesByPair((prev) => ({
+      ...prev,
+      [fxPairKey]: {
+        rate: getFallbackFxRate(effectiveEntryCurrency, baseCurrency),
+        loading: true,
+      },
+    }));
+
+    void fetch(
+      `/api/fx?from=${encodeURIComponent(effectiveEntryCurrency)}&to=${encodeURIComponent(baseCurrency)}`,
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { rate?: number } | null) => {
+        if (cancelled) return;
+        const rate =
+          typeof data?.rate === "number" &&
+          Number.isFinite(data.rate) &&
+          data.rate > 0
+            ? data.rate
+            : getFallbackFxRate(effectiveEntryCurrency, baseCurrency);
+        setFxRatesByPair((prev) => ({
+          ...prev,
+          [fxPairKey]: { rate, loading: false },
+        }));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFxRatesByPair((prev) => ({
+          ...prev,
+          [fxPairKey]: {
+            rate: getFallbackFxRate(effectiveEntryCurrency, baseCurrency),
+            loading: false,
+          },
+        }));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [baseCurrency, effectiveEntryCurrency, fxPairKey, fxRatesByPair, isForeignEntry, open]);
+
+  const activeFxEntry = fxRatesByPair[fxPairKey];
+  const activeFxRate =
+    activeFxEntry?.rate ?? getFallbackFxRate(effectiveEntryCurrency, baseCurrency);
 
   const parsedInputAmountCents = React.useMemo(
     () =>
       isAdjustmentMode
         ? parseSignedCurrencyInputToMinorUnits(amountInput, baseCurrency)
-        : parseCurrencyInputToMinorUnits(amountInput, baseCurrency),
-    [amountInput, baseCurrency, isAdjustmentMode],
+        : parseCurrencyInputToMinorUnits(amountInput, effectiveEntryCurrency),
+    [amountInput, baseCurrency, effectiveEntryCurrency, isAdjustmentMode],
   );
 
   const effectiveBaseAmountCents = React.useMemo(() => {
@@ -502,8 +604,24 @@ function AddEditExpenseModalInner({
     ) {
       return null;
     }
-    return parsedInputAmountCents;
-  }, [isAdjustmentMode, parsedInputAmountCents]);
+    if (!isForeignEntry) {
+      return parsedInputAmountCents;
+    }
+    const converted = convertMinorUnitsToCurrency(
+      parsedInputAmountCents,
+      effectiveEntryCurrency,
+      baseCurrency,
+      { [effectiveEntryCurrency]: activeFxRate },
+    );
+    return converted > 0 ? converted : null;
+  }, [
+    activeFxRate,
+    baseCurrency,
+    effectiveEntryCurrency,
+    isAdjustmentMode,
+    isForeignEntry,
+    parsedInputAmountCents,
+  ]);
 
   const groupMembers = React.useMemo(
     () => selectedGroup?.members ?? [],
@@ -1087,7 +1205,10 @@ function AddEditExpenseModalInner({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           paid_by: paidBy,
-          description: description.trim(),
+          description:
+            isForeignEntry && parsedInputAmountCents && parsedInputAmountCents > 0
+              ? `${description.trim()} (Paid ${formatMinorUnits(parsedInputAmountCents, effectiveEntryCurrency)})`.slice(0, 200)
+              : description.trim(),
           category,
           amount_cents: effectiveBaseAmountCents,
           expense_date: resolvedExpenseDate,
@@ -1123,6 +1244,27 @@ function AddEditExpenseModalInner({
           notifications: payload.notifications,
         });
       } else {
+        if (repeatMonthly && !isAdjustmentMode) {
+          void fetch(
+            `/api/groups/${encodeURIComponent(selectedGroup.id)}/recurring-rules`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                paid_by: paidBy,
+                description: description.trim(),
+                category,
+                amount_cents: effectiveBaseAmountCents,
+                currency: baseCurrency,
+                day_of_month: repeatDayOfMonth,
+                split_rule:
+                  splitMethod === "EQUAL" ? "EQUAL" : "CUSTOM_RATIOS",
+              }),
+            },
+          ).catch(() => {
+            // Non-blocking best-effort recurring template creation.
+          });
+        }
         onCreated?.(payload.expense);
         resetAllState(initialGroupId);
       }
@@ -1227,6 +1369,7 @@ function AddEditExpenseModalInner({
   ]);
 
   return (
+    <>
     <Dialog
       open={open}
       onClose={handleClose}
@@ -1242,7 +1385,7 @@ function AddEditExpenseModalInner({
           ? `Creating an offsetting adjustment for "${expense.description}" (${formatMinorUnits(expense.amountCents, expense.currency)})`
           : isEditMode
             ? selectedGroup
-              ? `Editing expense in ${selectedGroup.name} · records an ExpenseRevision snapshot`
+              ? `Editing expense in ${selectedGroup.name} · keeps an edit history`
               : "Editing shared expense"
             : "Log a shared expense and split it with group members."
       }
@@ -1431,7 +1574,19 @@ function AddEditExpenseModalInner({
           <AlertBanner
             tone="warning"
             title="No active split groups"
-            description="Create or join an active split group before logging an expense."
+            description="Create a group right here to start splitting this expense."
+            action={
+              <Button
+                id="expense-modal-create-group-btn"
+                type="button"
+                size="sm"
+                variant="primary"
+                leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => setCreateGroupOpen(true)}
+              >
+                Create a group first
+              </Button>
+            }
           />
         )}
 
@@ -1458,6 +1613,7 @@ function AddEditExpenseModalInner({
           name="description"
           required
           autoFocus
+          data-autofocus="true"
           placeholder="e.g., Whole Foods Market"
           value={description}
           onChange={(e) => {
@@ -1469,40 +1625,96 @@ function AddEditExpenseModalInner({
           disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
         />
 
-        {/* 2. Amount & Date */}
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <Input
-            id="expense-modal-amount-input"
-            label="Amount"
-            name="amount"
-            type="text"
-            inputMode="decimal"
-            required
-            prefix={baseCurrencySymbol}
-            suffix={baseCurrency}
-            placeholder={getCurrencyMinorDigits(baseCurrency) === 0 ? "0" : "0.00"}
-            value={amountInput}
-            onChange={(e) => {
-              setAmountInput(e.target.value);
-              setServerError(null);
-            }}
-            onBlur={() => setTouched((prev) => ({ ...prev, amount: true }))}
-            error={amountError}
-            disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
-            className="font-semibold tabular-nums"
-          />
+        {/* 2. Amount, Currency & Date */}
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  id="expense-modal-amount-input"
+                  label="Amount"
+                  name="amount"
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  prefix={getCurrencySymbol(effectiveEntryCurrency)}
+                  suffix={isAdjustmentMode ? baseCurrency : undefined}
+                  placeholder={
+                    getCurrencyMinorDigits(effectiveEntryCurrency) === 0
+                      ? "0"
+                      : "0.00"
+                  }
+                  value={amountInput}
+                  onChange={(e) => {
+                    setAmountInput(e.target.value);
+                    setServerError(null);
+                  }}
+                  onBlur={() => setTouched((prev) => ({ ...prev, amount: true }))}
+                  error={amountError}
+                  disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
+                  className="font-semibold tabular-nums"
+                />
+              </div>
+              {!isAdjustmentMode && (
+                <div className="w-24 shrink-0">
+                  <Select
+                    id="expense-modal-currency-select"
+                    label="Currency"
+                    aria-label="Paid currency"
+                    options={SUPPORTED_CURRENCIES.map((c) => ({
+                      value: c.code,
+                      label: c.code,
+                      description: c.label,
+                    }))}
+                    value={effectiveEntryCurrency}
+                    onChange={(nextCode) => {
+                      setEntryCurrency(nextCode);
+                      setServerError(null);
+                    }}
+                    disabled={
+                      isLockedExpense ||
+                      isExpenseCreationBlockedByPolicy ||
+                      !selectedGroup
+                    }
+                    className="h-11 px-2.5 text-xs font-semibold"
+                  />
+                </div>
+              )}
+            </div>
 
-          <DateInput
-            id="expense-modal-date-input"
-            label="Date"
-            name="expense_date"
-            required
-            value={expenseDate}
-            onChange={setExpenseDate}
-            onBlur={() => setTouched((prev) => ({ ...prev, date: true }))}
-            error={dateError}
-            disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
-          />
+            <DateInput
+              id="expense-modal-date-input"
+              label="Date"
+              name="expense_date"
+              required
+              value={expenseDate}
+              onChange={setExpenseDate}
+              onBlur={() => setTouched((prev) => ({ ...prev, date: true }))}
+              error={dateError}
+              disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
+            />
+          </div>
+
+          {isForeignEntry && (
+            <div
+              data-testid="expense-modal-fx-preview"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-container-low px-3 py-2 text-xs"
+            >
+              <span className="text-outline">
+                Converted to group currency ({baseCurrency}):{" "}
+                <span className="font-semibold text-on-surface tabular-nums">
+                  {effectiveBaseAmountCents !== null
+                    ? formatMinorUnits(effectiveBaseAmountCents, baseCurrency)
+                    : formatMinorUnits(0, baseCurrency)}
+                </span>
+              </span>
+              <span className="font-mono text-label-sm text-outline tabular-nums">
+                {activeFxEntry?.loading
+                  ? "Fetching rate..."
+                  : `1 ${effectiveEntryCurrency} = ${activeFxRate} ${baseCurrency}`}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* 3. Split Group & Category */}
@@ -1550,6 +1762,40 @@ function AddEditExpenseModalInner({
             isExpenseCreationBlockedByPolicy
           }
         />
+
+        {!isEditMode && !isAdjustmentMode && selectedGroup && (
+          <Card variant="sub-card" padding="sm" className="rounded-panel">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <Switch
+                  id="expense-modal-repeat-monthly-switch"
+                  checked={repeatMonthly}
+                  onCheckedChange={setRepeatMonthly}
+                  disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
+                  label="Repeat monthly"
+                  description="Auto-log this shared bill every month (rent, Wi-Fi, subscriptions)."
+                />
+              </div>
+              {repeatMonthly && (
+                <div className="w-28 shrink-0">
+                  <Select
+                    id="expense-modal-repeat-day-select"
+                    aria-label="Day of month"
+                    options={Array.from({ length: 28 }, (_, i) => ({
+                      value: String(i + 1),
+                      label: `Day ${i + 1}`,
+                    }))}
+                    value={String(repeatDayOfMonth)}
+                    onChange={(val) =>
+                      setRepeatDayOfMonth(Math.min(28, Math.max(1, Number(val) || 1)))
+                    }
+                    className="h-9 px-2.5 text-xs"
+                  />
+                </div>
+              )}
+            </div>
+          </Card>
+        )}
         </div>
 
         {/* 5. Conditional Receipt Upload when Group.require_receipt_over_100 is active and amount > $100 */}
@@ -1748,7 +1994,186 @@ function AddEditExpenseModalInner({
                     Distribute evenly
                   </Button>
                 )}
+                {splitMethod === "EXACT" &&
+                  selectedMemberIds.length > 0 &&
+                  !isAdjustmentMode && (
+                    <Button
+                      id="expense-modal-tax-tip-toggle-btn"
+                      type="button"
+                      variant={taxTipOpen ? "primary" : "secondary"}
+                      size="sm"
+                      disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
+                      leftIcon={<Calculator className="h-3 w-3" aria-hidden="true" />}
+                      onClick={() => setTaxTipOpen((prev) => !prev)}
+                      className="h-6 px-2.5 text-label-sm font-semibold"
+                    >
+                      Tax &amp; tip helper
+                    </Button>
+                  )}
               </div>
+
+              {splitMethod === "EXACT" &&
+                taxTipOpen &&
+                selectedMemberIds.length > 0 &&
+                !isAdjustmentMode && (
+                  <div
+                    data-testid="expense-modal-tax-tip-helper"
+                    className="flex flex-col gap-2.5 rounded-panel border border-hairline bg-canvas p-3"
+                  >
+                    <p className="text-label-sm text-outline">
+                      Enter each person&apos;s pre-tax dish below, then add shared tax and tip to distribute proportionally.
+                    </p>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="flex items-center gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <Input
+                            id="expense-modal-tax-input"
+                            label="Tax"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder={taxMode === "percent" ? "e.g. 10" : "0.00"}
+                            value={taxInput}
+                            onChange={(e) => setTaxInput(e.target.value)}
+                            className="h-9 text-xs tabular-nums"
+                          />
+                        </div>
+                        <Button
+                          id="expense-modal-tax-mode-btn"
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            setTaxMode((m) => (m === "percent" ? "amount" : "percent"))
+                          }
+                          className="mt-5 h-9 w-10 shrink-0 px-0 text-xs font-semibold"
+                        >
+                          {taxMode === "percent" ? "%" : baseCurrencySymbol}
+                        </Button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <Input
+                            id="expense-modal-tip-input"
+                            label="Tip / Service"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder={tipMode === "percent" ? "e.g. 15" : "0.00"}
+                            value={tipInput}
+                            onChange={(e) => setTipInput(e.target.value)}
+                            className="h-9 text-xs tabular-nums"
+                          />
+                        </div>
+                        <Button
+                          id="expense-modal-tip-mode-btn"
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            setTipMode((m) => (m === "percent" ? "amount" : "percent"))
+                          }
+                          className="mt-5 h-9 w-10 shrink-0 px-0 text-xs font-semibold"
+                        >
+                          {tipMode === "percent" ? "%" : baseCurrencySymbol}
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        id="expense-modal-apply-tax-tip-btn"
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          const dishById = new Map<string, number>();
+                          let subtotalCents = 0;
+                          for (const id of selectedMemberIds) {
+                            const parsed = parseCurrencyInputToMinorUnits(
+                              exactInputs[id] ?? "",
+                              baseCurrency,
+                            );
+                            const dishCents = parsed !== null && parsed > 0 ? parsed : 0;
+                            dishById.set(id, dishCents);
+                            subtotalCents += dishCents;
+                          }
+                          if (subtotalCents <= 0) {
+                            setServerError(
+                              "Enter each member's dish amount first before applying tax & tip.",
+                            );
+                            return;
+                          }
+
+                          const parsePctOrCents = (
+                            raw: string,
+                            modeVal: "percent" | "amount",
+                          ) => {
+                            const trimmed = raw.trim();
+                            if (!trimmed) return 0;
+                            if (modeVal === "percent") {
+                              const pct = Number(trimmed);
+                              return Number.isFinite(pct) && pct > 0
+                                ? Math.round((subtotalCents * pct) / 100)
+                                : 0;
+                            }
+                            const cents = parseCurrencyInputToMinorUnits(
+                              trimmed,
+                              baseCurrency,
+                            );
+                            return cents !== null && cents > 0 ? cents : 0;
+                          };
+
+                          const taxCents = parsePctOrCents(taxInput, taxMode);
+                          const tipCents = parsePctOrCents(tipInput, tipMode);
+                          const extrasCents = taxCents + tipCents;
+                          const newTotalCents = subtotalCents + extrasCents;
+
+                          // Distribute extras proportionally with exact largest-remainder cent allocation
+                          const allocations = selectedMemberIds.map((id, idx) => {
+                            const dish = dishById.get(id) ?? 0;
+                            const exactExtra = (extrasCents * dish) / subtotalCents;
+                            const floorExtra = Math.floor(exactExtra);
+                            return {
+                              id,
+                              idx,
+                              dish,
+                              floorExtra,
+                              rem: exactExtra - floorExtra,
+                            };
+                          });
+                          let leftover =
+                            extrasCents -
+                            allocations.reduce((s, a) => s + a.floorExtra, 0);
+                          const sorted = [...allocations].sort(
+                            (a, b) => b.rem - a.rem || a.idx - b.idx,
+                          );
+                          for (const item of sorted) {
+                            if (leftover <= 0) break;
+                            item.floorExtra += 1;
+                            leftover -= 1;
+                          }
+
+                          const nextExact: Record<string, string> = { ...exactInputs };
+                          for (const item of allocations) {
+                            nextExact[item.id] = formatMinorUnitsPlain(
+                              item.dish + item.floorExtra,
+                              baseCurrency,
+                            );
+                          }
+                          setExactInputs(nextExact);
+                          setEntryCurrency(baseCurrency);
+                          setAmountInput(
+                            formatMinorUnitsPlain(newTotalCents, baseCurrency),
+                          );
+                          setServerError(null);
+                          setTaxTipOpen(false);
+                        }}
+                      >
+                        Apply to Exact Split
+                      </Button>
+                    </div>
+                  </div>
+                )}
 
               <div className="divide-y divide-divider-soft overflow-hidden rounded-panel border border-hairline bg-canvas">
                 {groupMembers.map((member) => {
@@ -1990,5 +2415,30 @@ function AddEditExpenseModalInner({
 
       </form>
     </Dialog>
+
+    <CreateGroupModal
+      open={createGroupOpen}
+      mode="create"
+      currentUserName={currentUser?.fullName ?? "You"}
+      currentUserEmail={currentUser?.email ?? ""}
+      defaultCurrency={currentUser?.displayCurrency ?? "USD"}
+      onClose={() => setCreateGroupOpen(false)}
+      onCreated={({ shellGroup }) => {
+        setInlineCreatedGroups((prev) =>
+          prev.some((g) => g.id === shellGroup.id) ? prev : [...prev, shellGroup],
+        );
+        setSelectedGroupId(shellGroup.id);
+        applyGroupDefaults(shellGroup);
+        setEntryCurrency(shellGroup.baseCurrency);
+        setCreateGroupOpen(false);
+        setServerError(null);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("ledgersplit:group-created", { detail: shellGroup }),
+          );
+        }
+      }}
+    />
+    </>
   );
 }

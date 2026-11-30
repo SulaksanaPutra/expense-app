@@ -2,12 +2,17 @@
 
 import * as React from "react";
 import {
+  ArrowLeftRight,
   CheckCircle2,
+  CreditCard,
   DollarSign,
+  Globe,
+  Landmark,
   Pencil,
   Plus,
   Send,
   Trash2,
+  Wallet,
   Zap,
 } from "lucide-react";
 import { Badge, Button, Card, Dropdown } from "@/components/ui";
@@ -46,6 +51,31 @@ const PROVIDER_ICON_STYLE: Record<
   CASH_APP: {
     container: "bg-emerald-50 text-emerald-800",
     icon: <DollarSign className="h-5 w-5" aria-hidden="true" />,
+    handleClassName: "font-mono",
+  },
+  PAYPAL: {
+    container: "bg-sky-50 text-sky-700",
+    icon: <CreditCard className="h-5 w-5" aria-hidden="true" />,
+    handleClassName: "font-mono",
+  },
+  WISE: {
+    container: "bg-teal-50 text-teal-700",
+    icon: <Globe className="h-5 w-5" aria-hidden="true" />,
+    handleClassName: "font-mono",
+  },
+  REVOLUT: {
+    container: "bg-indigo-50 text-indigo-700",
+    icon: <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />,
+    handleClassName: "font-mono",
+  },
+  BANK_TRANSFER: {
+    container: "bg-slate-100 text-slate-700",
+    icon: <Landmark className="h-5 w-5" aria-hidden="true" />,
+    handleClassName: "tabular-nums",
+  },
+  CUSTOM: {
+    container: "bg-amber-50 text-amber-700",
+    icon: <Wallet className="h-5 w-5" aria-hidden="true" />,
     handleClassName: "font-mono",
   },
 };
@@ -97,8 +127,8 @@ export function SettlementHandlesCard({
           className="flex flex-col items-start gap-3 rounded-panel"
         >
           <p className="text-body-sm text-on-surface-variant">
-            No settlement handles configured yet. Add Venmo, Zelle, or Cash App
-            so peers can settle up easily.
+            No settlement handles configured yet. Add a bank transfer, PayPal,
+            Wise, Venmo, or custom local payout method so peers can settle up easily.
           </p>
         </Card>
       ) : (

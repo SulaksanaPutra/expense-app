@@ -46,6 +46,7 @@ import type {
   GroupStatus,
   MemberRole,
   MemberStatus,
+  SettlementStatus,
   SplitBreakdownItem,
   SplitMode,
 } from "@/types/database";
@@ -103,6 +104,7 @@ export interface ExpenseSettlementRecord {
   recipientId: string;
   amountCents: number;
   currency: string;
+  status?: SettlementStatus;
   settledAt: string;
 }
 
@@ -327,7 +329,7 @@ export function evaluateExpenseLockAndSettlement(params: {
   let userWatermarkSettled = false;
 
   for (const s of settlements) {
-    if (s.groupId !== expense.groupId) continue;
+    if (s.groupId !== expense.groupId || s.status === "PENDING_CONFIRMATION") continue;
     const settledMs = Date.parse(s.settledAt);
     if (!Number.isFinite(settledMs) || !Number.isFinite(expMs)) continue;
     if (settledMs < expMs) continue;

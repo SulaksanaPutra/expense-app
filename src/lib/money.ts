@@ -13,6 +13,13 @@ export const SUPPORTED_CURRENCIES: CurrencyOption[] = [
   { code: "AUD", label: "AUD — Australian Dollar (A$)", symbol: "A$", minorDigits: 2 },
   { code: "CHF", label: "CHF — Swiss Franc (CHF)", symbol: "CHF", minorDigits: 2 },
   { code: "JPY", label: "JPY — Japanese Yen (¥)", symbol: "¥", minorDigits: 0 },
+  { code: "IDR", label: "IDR — Indonesian Rupiah (Rp)", symbol: "Rp", minorDigits: 2 },
+  { code: "SGD", label: "SGD — Singapore Dollar (S$)", symbol: "S$", minorDigits: 2 },
+  { code: "THB", label: "THB — Thai Baht (฿)", symbol: "฿", minorDigits: 2 },
+  { code: "MYR", label: "MYR — Malaysian Ringgit (RM)", symbol: "RM", minorDigits: 2 },
+  { code: "KRW", label: "KRW — South Korean Won (₩)", symbol: "₩", minorDigits: 0 },
+  { code: "INR", label: "INR — Indian Rupee (₹)", symbol: "₹", minorDigits: 2 },
+  { code: "MXN", label: "MXN — Mexican Peso (MX$)", symbol: "MX$", minorDigits: 2 },
 ];
 
 /**
@@ -29,6 +36,13 @@ export const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   AUD: 0.655,
   CHF: 1.135,
   JPY: 0.006667,
+  IDR: 0.000063,
+  SGD: 0.745,
+  THB: 0.029,
+  MYR: 0.225,
+  KRW: 0.00072,
+  INR: 0.0119,
+  MXN: 0.05,
 };
 
 const CURRENCY_META_MAP = new Map<string, CurrencyOption>(

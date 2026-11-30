@@ -109,7 +109,7 @@ export function ToastContainer({
       aria-label="Notifications"
       aria-live="polite"
       className={cn(
-        "pointer-events-none fixed right-4 bottom-4 z-50 flex w-full max-w-sm flex-col gap-2.5",
+        "pointer-events-none fixed bottom-5 left-1/2 z-50 flex w-full max-w-sm -translate-x-1/2 flex-col items-center gap-2.5 px-4 sm:px-0",
         className,
       )}
     >
