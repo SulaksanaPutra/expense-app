@@ -23,7 +23,7 @@ const CONTENT_SECURITY_POLICY = [
     ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
     : "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "img-src 'self' data: blob: https://*.supabase.co",
+  "img-src 'self' data: blob: https://*.supabase.co https://*.googleusercontent.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   isDev
     ? "connect-src 'self' ws: wss: https://*.supabase.co wss://*.supabase.co https://api.frankfurter.app"
