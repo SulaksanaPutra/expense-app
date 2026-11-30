@@ -58,11 +58,20 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
+const MOBILE_DRAWER_DELAY_CLASSES = [
+  "motion-drawer-delay-1",
+  "motion-drawer-delay-2",
+  "motion-drawer-delay-3",
+  "motion-drawer-delay-4",
+] as const;
+
+const MOBILE_DRAWER_EXIT_MS = 240;
+
 function BrandMark() {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-primary-container text-on-primary shadow-sm"
+      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-primary-container text-on-primary shadow-sm motion-transition-interactive group-hover/brand:scale-105"
     >
       <Wallet className="h-4 w-4" aria-hidden="true" />
     </span>
@@ -137,28 +146,27 @@ function SidebarContent({
   const activeLinkRef = React.useRef<HTMLAnchorElement>(null);
   const [indicator, setIndicator] = React.useState<{
     top: number;
+    left: number;
+    width: number;
     height: number;
   } | null>(null);
 
   React.useLayoutEffect(() => {
-    if (isMobile) {
-      setIndicator(null);
-      return;
-    }
-
     const link = activeLinkRef.current;
-    if (!link || link.offsetHeight === 0) {
+    if (!link || link.offsetHeight === 0 || link.offsetWidth === 0) {
       setIndicator(null);
       return;
     }
 
     const measure = () => {
-      if (!link || link.offsetHeight === 0) {
+      if (!link || link.offsetHeight === 0 || link.offsetWidth === 0) {
         setIndicator(null);
         return;
       }
       setIndicator({
         top: link.offsetTop,
+        left: link.offsetLeft,
+        width: link.offsetWidth,
         height: link.offsetHeight,
       });
     };
@@ -182,8 +190,8 @@ function SidebarContent({
       <div className="flex flex-col gap-6">
         <div
           className={cn(
-            "flex items-center px-2 py-1",
-            collapsed ? "justify-center px-0" : "justify-between gap-2",
+            "flex items-center py-1 transition-all duration-200",
+            collapsed ? "justify-center px-0" : "justify-between gap-2 px-2",
           )}
         >
           <Link
@@ -191,14 +199,23 @@ function SidebarContent({
             href={buildNavHref("/dashboard")}
             onClick={onNavigate}
             aria-label={collapsed ? "LedgerSplit — Dashboard" : undefined}
-            className="flex min-w-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+            className={cn(
+              "group/brand flex min-w-0 items-center rounded-sm focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+              collapsed ? "gap-0" : "gap-2.5",
+            )}
           >
             <BrandMark />
-            {!collapsed && (
-              <span className="truncate font-display text-headline-md text-on-surface">
-                LedgerSplit
-              </span>
-            )}
+            <span
+              aria-hidden={collapsed || undefined}
+              className={cn(
+                "truncate font-display text-headline-md text-on-surface motion-sidebar-label overflow-hidden whitespace-nowrap",
+                collapsed
+                  ? "pointer-events-none max-w-0 -translate-x-1 opacity-0"
+                  : "max-w-44 translate-x-0 opacity-100",
+              )}
+            >
+              LedgerSplit
+            </span>
           </Link>
           {isMobile && onCloseMobile && (
             <Button
@@ -220,17 +237,18 @@ function SidebarContent({
           aria-label={isMobile ? "Mobile primary" : "Primary"}
           className="relative flex flex-col gap-1"
         >
-          {!isMobile && indicator !== null && (
+          {indicator !== null && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 rounded-full bg-primary-container shadow-sm motion-nav-pill"
+              className="pointer-events-none absolute left-0 top-0 rounded-full bg-primary-container shadow-sm motion-nav-pill"
               style={{
-                transform: `translateY(${indicator.top}px)`,
+                transform: `translate3d(${indicator.left}px, ${indicator.top}px, 0)`,
+                width: `${indicator.width}px`,
                 height: `${indicator.height}px`,
               }}
             />
           )}
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.map((item, idx) => {
             const Icon = item.icon;
             const isActive =
               pathname === item.path || pathname.startsWith(`${item.path}/`);
@@ -239,7 +257,7 @@ function SidebarContent({
             return (
               <Link
                 key={item.id}
-                ref={isActive && !isMobile ? activeLinkRef : undefined}
+                ref={isActive ? activeLinkRef : undefined}
                 id={`${idPrefix}-nav-${item.id}-link`}
                 data-tour={
                   !isMobile && item.id === "split-groups"
@@ -258,8 +276,10 @@ function SidebarContent({
                 }
                 title={collapsed ? item.label : undefined}
                 className={cn(
-                  "relative z-10 flex h-10 items-center rounded-full motion-transition-interactive motion-press",
+                  "group/nav relative z-10 flex h-10 items-center rounded-full motion-transition-interactive motion-press",
                   "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+                  isMobile && "motion-drawer-item",
+                  isMobile && MOBILE_DRAWER_DELAY_CLASSES[idx],
                   collapsed
                     ? "w-10 justify-center self-center px-0"
                     : "justify-between px-3.5",
@@ -270,22 +290,39 @@ function SidebarContent({
                     : "font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface",
                 )}
               >
-                <span className="flex min-w-0 items-center gap-3">
+                <span
+                  className={cn(
+                    "flex min-w-0 items-center",
+                    collapsed ? "gap-0" : "gap-3",
+                  )}
+                >
                   <Icon
                     className={cn(
-                      "h-4.5 w-4.5 shrink-0",
+                      "h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover/nav:scale-105",
                       isActive ? "text-on-primary" : "text-outline",
                     )}
                     aria-hidden={true}
                   />
-                  {!collapsed && (
-                    <span className="truncate text-sm">{item.label}</span>
-                  )}
-                </span>
-                {!collapsed && showGroupCount && (
                   <span
+                    aria-hidden={collapsed || undefined}
                     className={cn(
-                      "inline-flex items-center justify-center rounded-pill border px-2 py-0.5 text-label-sm font-semibold leading-none tabular-nums",
+                      "truncate text-sm motion-sidebar-label overflow-hidden whitespace-nowrap",
+                      collapsed
+                        ? "pointer-events-none max-w-0 -translate-x-1 opacity-0"
+                        : "max-w-36 translate-x-0 opacity-100",
+                    )}
+                  >
+                    {item.label}
+                  </span>
+                </span>
+                {showGroupCount && (
+                  <span
+                    aria-hidden={collapsed || undefined}
+                    className={cn(
+                      "inline-flex items-center justify-center rounded-pill border text-label-sm font-semibold leading-none tabular-nums motion-sidebar-label overflow-hidden whitespace-nowrap",
+                      collapsed
+                        ? "pointer-events-none max-w-0 border-transparent px-0 py-0 opacity-0"
+                        : "max-w-12 px-2 py-0.5 opacity-100",
                       isActive
                         ? "border-white/30 bg-white/20 text-on-primary"
                         : "border-outline-variant/60 bg-surface-container-low text-on-surface-variant",
@@ -303,6 +340,7 @@ function SidebarContent({
       <div className="flex flex-col">
         {collapsed ? (
           <Button
+            key="sidebar-group-collapsed"
             id={`${idPrefix}-active-group-expand-button`}
             type="button"
             variant="icon-circle"
@@ -310,7 +348,7 @@ function SidebarContent({
             aria-label={`Active group: ${activeGroup ? activeGroup.name : "All Groups"}`}
             title={activeGroup ? activeGroup.name : "All Groups"}
             onClick={() => setSidebarCollapsed(false)}
-            className="mb-2 self-center"
+            className="mb-2 self-center motion-panel-swap"
           >
             <Layers
               className="h-4 w-4 text-primary-container"
@@ -319,10 +357,14 @@ function SidebarContent({
           </Button>
         ) : (
           <Card
+            key="sidebar-group-expanded"
             variant="sub-card"
             padding="none"
             data-tour={!isMobile ? "active-group-switcher" : undefined}
-            className="mb-2 flex flex-col gap-2.5 rounded-panel border-outline-variant/60 bg-surface-container-low p-3"
+            className={cn(
+              "mb-2 flex flex-col gap-2.5 rounded-panel border-outline-variant/60 bg-surface-container-low p-3 motion-panel-swap",
+              isMobile && "motion-drawer-item motion-drawer-delay-4",
+            )}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-label-sm uppercase tracking-wider text-outline">
@@ -370,14 +412,24 @@ function SidebarContent({
             leftIcon={
               <ChevronsLeft
                 className={cn(
-                  "h-4 w-4 transition-transform duration-200",
+                  "h-4 w-4 shrink-0 motion-chevron-spring",
                   collapsed && "rotate-180",
                 )}
                 aria-hidden="true"
               />
             }
           >
-            {!collapsed && "Collapse Sidebar"}
+            <span
+              aria-hidden={collapsed || undefined}
+              className={cn(
+                "motion-sidebar-label overflow-hidden whitespace-nowrap",
+                collapsed
+                  ? "pointer-events-none max-w-0 -translate-x-1 opacity-0"
+                  : "max-w-36 translate-x-0 opacity-100",
+              )}
+            >
+              Collapse Sidebar
+            </span>
           </Button>
         )}
       </div>
@@ -394,7 +446,7 @@ export function Sidebar() {
       data-collapsed={sidebarCollapsed ? "true" : "false"}
       aria-label="Sidebar navigation"
       className={cn(
-        "hidden shrink-0 border-r border-outline-variant/60 bg-surface-container-lowest motion-transition-sidebar lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-screen lg:flex-col",
+        "hidden shrink-0 overflow-x-hidden border-r border-outline-variant/60 bg-surface-container-lowest motion-transition-sidebar lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-screen lg:flex-col",
         sidebarCollapsed ? "w-18" : "w-62",
       )}
     >
@@ -410,6 +462,30 @@ export interface MobileDrawerProps {
 export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
   const { mobileDrawerOpen, setMobileDrawerOpen } = useActiveGroup();
   const overlayRef = React.useRef<HTMLDivElement>(null);
+  const [isRendered, setIsRendered] = React.useState(mobileDrawerOpen);
+  const [isVisible, setIsVisible] = React.useState(mobileDrawerOpen);
+
+  React.useEffect(() => {
+    if (mobileDrawerOpen) {
+      setIsRendered(true);
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setIsVisible(true);
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        window.cancelAnimationFrame(raf2);
+      };
+    }
+
+    setIsVisible(false);
+    const timer = window.setTimeout(() => {
+      setIsRendered(false);
+    }, MOBILE_DRAWER_EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [mobileDrawerOpen]);
 
   const closeDrawer = React.useCallback(() => {
     setMobileDrawerOpen(false);
@@ -440,7 +516,7 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
     };
   }, [closeDrawer, mobileDrawerOpen]);
 
-  if (!mobileDrawerOpen) {
+  if (!isRendered && !mobileDrawerOpen) {
     return null;
   }
 
@@ -462,14 +538,24 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
     <div
       ref={overlayRef}
       id="mobile-nav-drawer"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Mobile navigation"
+      role={mobileDrawerOpen ? "dialog" : undefined}
+      aria-modal={mobileDrawerOpen ? "true" : undefined}
+      aria-hidden={!mobileDrawerOpen || undefined}
+      aria-label={mobileDrawerOpen ? "Mobile navigation" : undefined}
       onKeyDown={handleKeyDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 flex bg-on-surface/45 backdrop-blur-xs lg:hidden"
+      className={cn(
+        "fixed inset-0 z-50 flex bg-on-surface/45 backdrop-blur-xs motion-mobile-backdrop lg:hidden",
+        isVisible ? "opacity-100" : "pointer-events-none opacity-0",
+      )}
     >
-      <div className="flex h-full w-72 max-w-full flex-col border-r border-outline-variant/60 bg-surface-container-lowest text-on-surface shadow-2xl">
+      <div
+        data-state={isVisible ? "open" : "closed"}
+        className={cn(
+          "flex h-full w-72 max-w-full flex-col border-r border-outline-variant/60 bg-surface-container-lowest text-on-surface shadow-2xl motion-mobile-drawer",
+          isVisible ? "translate-x-0" : "-translate-x-full",
+        )}
+      >
         <SidebarContent
           collapsed={false}
           isMobile
