@@ -19,6 +19,7 @@ import {
 import { formatMinorUnits } from "@/lib/money";
 
 export interface DashboardPeerBalancesCardProps {
+  isDesktop?: boolean;
   currentUserId: string;
   scopedGroups: ExpenseGroupInfo[];
   activeLedgerGroup: ExpenseGroupInfo | null;
@@ -35,6 +36,7 @@ export interface DashboardPeerBalancesCardProps {
 }
 
 export function DashboardPeerBalancesCard({
+  isDesktop = true,
   currentUserId,
   scopedGroups,
   activeLedgerGroup,
@@ -442,7 +444,7 @@ export function DashboardPeerBalancesCard({
     <Card
       variant="section"
       padding="md"
-      data-testid="peer-balances-card"
+      data-testid={isDesktop ? "peer-balances-card" : undefined}
       data-tour="peer-balances"
       className="flex flex-col justify-between gap-4 lg:col-span-5"
     >

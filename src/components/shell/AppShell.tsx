@@ -4,6 +4,8 @@ import * as React from "react";
 import { OnboardingProvider, TourSpotlightOverlay } from "@/components/onboarding";
 import { CurrentUserAvatarProvider } from "@/components/ui";
 import { ActiveGroupProvider } from "./ActiveGroupContext";
+import { MobileBottomNav } from "./MobileBottomNav";
+import { useIsDesktop } from "./useIsDesktop";
 import { MobileDrawer, Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import type {
@@ -32,6 +34,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const mobileMenuButtonRef = React.useRef<HTMLButtonElement>(null);
+  const isDesktop = useIsDesktop();
 
   return (
     <ActiveGroupProvider
@@ -62,11 +65,12 @@ export function AppShell({
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar mobileMenuButtonRef={mobileMenuButtonRef} />
           <main className="w-full min-w-0 flex-1">
-            <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <div className="mx-auto w-full max-w-7xl px-4 py-4 pb-24 lg:px-8 lg:py-8 lg:pb-8">
               {children}
             </div>
           </main>
         </div>
+        {!isDesktop && <MobileBottomNav />}
       </div>
       <TourSpotlightOverlay />
       </OnboardingProvider>

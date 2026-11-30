@@ -392,3 +392,5 @@ export function useDashboardLedgerState(params: {
     setDeletedExpenseIds,
   };
 }
+
+export { useIsDesktop } from "@/components/shell";
