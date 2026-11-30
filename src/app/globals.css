@@ -629,6 +629,37 @@
   animation: motion-toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes motion-drawer-item-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.motion-drawer-item {
+  animation: motion-drawer-item-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.motion-drawer-delay-1 {
+  animation-delay: 45ms;
+}
+
+.motion-drawer-delay-2 {
+  animation-delay: 80ms;
+}
+
+.motion-drawer-delay-3 {
+  animation-delay: 115ms;
+}
+
+.motion-drawer-delay-4 {
+  animation-delay: 150ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .motion-bell-swing,
   .motion-refresh-spin,
@@ -646,7 +677,13 @@
   .motion-drawer-in,
   .motion-backdrop-in,
   .motion-month-swap,
-  .motion-toast-in {
+  .motion-toast-in,
+  .motion-drawer-item,
+  .motion-mobile-backdrop,
+  .motion-mobile-drawer,
+  .motion-sidebar-label,
+  .motion-nav-pill,
+  .motion-transition-sidebar {
     animation: none !important;
     transition-duration: 0.01ms !important;
   }
@@ -712,7 +749,12 @@
 }
 
 .motion-nav-pill {
-  transition: transform 260ms cubic-bezier(0.34, 1.28, 0.64, 1), height 260ms cubic-bezier(0.34, 1.28, 0.64, 1), opacity 160ms ease;
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.28, 0.64, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.34, 1.28, 0.64, 1),
+    opacity 160ms ease;
+  will-change: transform, width;
 }
 
 .motion-chevron-spring {
@@ -720,7 +762,25 @@
 }
 
 .motion-transition-sidebar {
-  transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motion-sidebar-label {
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    max-width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motion-mobile-backdrop {
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.motion-mobile-drawer {
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    translate 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 .motion-switch-track {
