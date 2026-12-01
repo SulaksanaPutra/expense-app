@@ -402,7 +402,7 @@ export function ExpensesMobileList({
       <section
         key={filterTransitionKey}
         aria-label="Mobile expenses ledger"
-        className="motion-table-swap divide-y divide-divider-soft overflow-hidden rounded-panel border border-hairline bg-surface-container-lowest"
+        className="motion-table-swap overflow-hidden rounded-panel border border-hairline bg-surface-container-lowest"
       >
         {paginatedExpenses.length === 0 ? (
           <div className="px-4 py-10 text-center">
@@ -445,7 +445,8 @@ export function ExpensesMobileList({
             </div>
           </div>
         ) : (
-          paginatedExpenses.map((exp) => {
+          <div className="divide-y divide-divider-soft md:grid md:grid-cols-2 md:gap-3 md:divide-y-0 md:p-3">
+          {paginatedExpenses.map((exp) => {
             const myShareCents = getUserShareCents(exp, currentUserId);
             const isUserPayer = exp.paidBy === currentUserId;
             const netOwedToUser = isUserPayer
@@ -480,7 +481,7 @@ export function ExpensesMobileList({
                 key={exp.id}
                 data-testid={`expense-mobile-card-${exp.id}`}
                 className={cn(
-                  "p-3.5",
+                  "p-3.5 md:rounded-card md:border md:border-hairline",
                   highlightedExpenseId === exp.id && "motion-row-highlight",
                 )}
               >
@@ -558,7 +559,8 @@ export function ExpensesMobileList({
                 </div>
               </article>
             );
-          })
+          })}
+          </div>
         )}
       </section>
 

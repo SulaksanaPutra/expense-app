@@ -60,7 +60,7 @@ export function AppShell({
     >
       <CurrentUserAvatarProvider user={avatarUser}>
       <OnboardingProvider userId={user?.id}>
-      <div className="flex min-h-screen w-full overflow-x-clip bg-surface text-on-surface">
+      <div className="flex min-h-dvh w-full overflow-x-clip bg-surface text-on-surface">
         <a
           id="skip-to-main-content-link"
           href="#main-content"

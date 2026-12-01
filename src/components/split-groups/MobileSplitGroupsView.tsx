@@ -223,9 +223,9 @@ export function MobileSplitGroupsView({
     <div className="lg:hidden flex flex-col gap-4 pb-12 tabular-nums">
       <div ref={topAnchorRef} aria-hidden="true" />
 
-      {/* Sticky Mobile TopBar */}
-      <header className="-mx-4 -mt-4 mb-4 sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-hairline bg-surface-container-lowest px-4">
-        <h1 className="text-base font-semibold tracking-tight text-on-surface">
+      {/* Inline Mobile Page Header */}
+      <header className="flex items-center justify-between gap-2">
+        <h1 className="font-display text-headline-lg font-semibold tracking-tight text-on-surface">
           Split Groups
         </h1>
         <Button
@@ -309,7 +309,7 @@ export function MobileSplitGroupsView({
           ) : (
             <section
               aria-label="Active split groups list"
-              className="space-y-2.5"
+              className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0"
             >
               {activeGroups.map((group) => {
                 const isSelected =
@@ -467,7 +467,7 @@ export function MobileSplitGroupsView({
               </p>
             </Card>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
               {archivedGroups.map((archived) => {
                 const isAdmin = archived.currentUserRole === "ADMIN";
                 const isRestoring = restoringGroupId === archived.id;
