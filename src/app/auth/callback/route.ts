@@ -5,11 +5,28 @@ import {
   resolveRedirectParam,
 } from "@/lib/auth/redirects";
 
+const SAFE_OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: "Sign-in was cancelled or denied. Please try again.",
+  otp_expired:
+    "Your sign-in link is invalid or has expired. Please request a new one.",
+  server_error:
+    "Authentication service is temporarily unavailable. Please try again.",
+  temporarily_unavailable:
+    "Authentication service is temporarily unavailable. Please try again.",
+};
+
+const GENERIC_AUTH_ERROR_MESSAGE =
+  "Authentication failed. Please try signing in again.";
+
+function resolveSafeOAuthError(oauthError: string | null): string {
+  const code = (oauthError ?? "").trim().toLowerCase();
+  return SAFE_OAUTH_ERROR_MESSAGES[code] ?? GENERIC_AUTH_ERROR_MESSAGE;
+}
+
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
   const oauthError = requestUrl.searchParams.get("error");
-  const errorDescription = requestUrl.searchParams.get("error_description");
   const nextPath = resolveRedirectParam(
     requestUrl.searchParams,
     DEFAULT_AUTH_REDIRECT,
@@ -17,10 +34,7 @@ export async function GET(request: NextRequest) {
 
   if (oauthError || !code) {
     const loginUrl = new URL("/login", requestUrl.origin);
-    loginUrl.searchParams.set(
-      "error",
-      errorDescription || oauthError || "Authentication failed. Please try again.",
-    );
+    loginUrl.searchParams.set("error", resolveSafeOAuthError(oauthError));
     if (nextPath !== DEFAULT_AUTH_REDIRECT) {
       loginUrl.searchParams.set("next", nextPath);
     }

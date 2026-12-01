@@ -5,14 +5,13 @@ const DEMO_EMAIL = "demo@ledgersplit.test";
 const DEMO_PASSWORD = "LedgerSplitDemo!2026";
 
 function resolveRequestOrigin(request: NextRequest): string {
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const host = forwardedHost || request.headers.get("host");
-  if (host) {
-    const forwardedProto = request.headers.get("x-forwarded-proto");
-    const proto =
-      forwardedProto ||
-      (request.nextUrl.protocol ? request.nextUrl.protocol.replace(/:$/, "") : "http");
-    return `${proto}://${host}`;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (siteUrl) {
+    try {
+      return new URL(siteUrl).origin;
+    } catch {
+      // Fall back to request.nextUrl.origin when NEXT_PUBLIC_SITE_URL is invalid.
+    }
   }
   return request.nextUrl.origin;
 }

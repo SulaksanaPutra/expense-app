@@ -25,6 +25,7 @@ import {
 } from "@/components/ui";
 import type { DropdownItem, SortDirection } from "@/components/ui";
 import {
+  getExpensePermissions,
   getUserShareCents,
   type ExpenseGroupInfo,
   type ExpenseLedgerRecord,
@@ -208,22 +209,13 @@ export function ExpensesTable({
                 ? exp.amountCents - myShareCents
                 : 0;
 
-              const expGroup = initialGroups.find(
-                (g) => g.id === exp.groupId,
-              );
-              const currentMember = expGroup?.members.find(
-                (m) => m.userId === currentUserId,
-              );
-              const isActiveMember = currentMember?.status === "ACTIVE";
-              const isGroupAdmin =
-                isActiveMember && expGroup?.currentUserRole === "ADMIN";
-              const isCreator =
-                isActiveMember && exp.createdBy === currentUserId;
-              const isGroupArchived = expGroup?.status === "ARCHIVED";
-              const canModify =
-                !exp.isLocked &&
-                !isGroupArchived &&
-                (isGroupAdmin || isCreator);
+              const { canModify, canAdjust, preferredDebt } =
+                getExpensePermissions({
+                  expense: exp,
+                  groups: initialGroups,
+                  currentUserId,
+                  settleableDebts,
+                });
 
               const rowMenuItems: DropdownItem[] = [
                 {
@@ -241,7 +233,7 @@ export function ExpensesTable({
                   icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
                   onSelect: () => onEditExpense(exp),
                 });
-              } else if (exp.isLocked && !isGroupArchived && isActiveMember) {
+              } else if (canAdjust) {
                 rowMenuItems.push({
                   id: "adjust",
                   label: "Log Adjustment",
@@ -252,18 +244,7 @@ export function ExpensesTable({
                 });
               }
 
-              const groupSettleableDebts = settleableDebts.filter(
-                (d) => d.groupId === exp.groupId,
-              );
-              if (groupSettleableDebts.length > 0) {
-                const preferredDebt =
-                  groupSettleableDebts.find(
-                    (d) =>
-                      (d.payerId === currentUserId &&
-                        d.recipientId === exp.paidBy) ||
-                      (d.recipientId === currentUserId &&
-                        d.payerId === exp.paidBy),
-                  ) ?? groupSettleableDebts[0];
+              if (preferredDebt) {
                 rowMenuItems.push({
                   id: "settle",
                   label: "Settle Group Balance",

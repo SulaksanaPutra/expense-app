@@ -131,10 +131,10 @@ flowchart LR
     components_auth -->|1| lib_supabase
     components_dashboard -->|1| components_expenses
     components_dashboard -->|6| components_shell
-    components_dashboard -->|13| components_ui
-    components_dashboard -->|12| lib
-    components_dashboard -->|8| lib_expenses
-    components_dashboard -->|4| lib_groups
+    components_dashboard -->|14| components_ui
+    components_dashboard -->|13| lib
+    components_dashboard -->|9| lib_expenses
+    components_dashboard -->|5| lib_groups
     components_dashboard -->|3| types
     components_expenses -->|1| components_dashboard
     components_expenses -->|1| components_onboarding
@@ -182,9 +182,9 @@ flowchart LR
     lib_groups -->|1| lib_supabase
     lib_groups -->|11| types
     lib_security -->|1| lib_supabase
-    lib_settings -->|1| lib
+    lib_settings -->|2| lib
     lib_settings -->|1| lib_expenses
-    lib_settings -->|3| types
+    lib_settings -->|4| types
     lib_supabase -->|1| lib_auth
     lib_supabase -->|4| types
     proxy_ts -->|1| lib_supabase
@@ -218,7 +218,7 @@ flowchart LR
 | `src/app/join` | 1 | 5 | `src/components/split-groups`, `src/lib/auth`, `src/lib/groups`, `src/lib/supabase` | - |
 | `src/app/login` | 1 | 3 | `src/components/auth`, `src/lib/auth` | - |
 | `src/components/auth` | 2 | 4 | `src/components/ui`, `src/lib/auth`, `src/lib/supabase` | `src/app/login` |
-| `src/components/dashboard` | 8 | 54 | `src/components/expenses`, `src/components/shell`, `src/components/ui`, `src/lib`, `src/lib/expenses`, `src/lib/groups`, `src/types` | `src/app/(app)/dashboard`, `src/components/expenses` |
+| `src/components/dashboard` | 9 | 59 | `src/components/expenses`, `src/components/shell`, `src/components/ui`, `src/lib`, `src/lib/expenses`, `src/lib/groups`, `src/types` | `src/app/(app)/dashboard`, `src/components/expenses` |
 | `src/components/expenses` | 10 | 71 | `src/components/dashboard`, `src/components/onboarding`, `src/components/shell`, `src/components/split-groups`, `src/components/ui`, `src/lib`, `src/lib/expenses`, `src/lib/groups`, `src/types` | `src/app/(app)/expenses`, `src/components/dashboard`, `src/components/shell`, `src/components/split-groups` |
 | `src/components/onboarding` | 5 | 13 | `src/components/ui`, `src/lib` | `src/components/expenses`, `src/components/shell`, `src/components/split-groups` |
 | `src/components/settings` | 7 | 50 | `src/components/shell`, `src/components/ui`, `src/lib`, `src/lib/groups`, `src/lib/settings`, `src/lib/supabase`, `src/types` | `src/app/(app)/settings` |
@@ -230,7 +230,7 @@ flowchart LR
 | `src/lib/expenses` | 5 | 14 | `src/lib`, `src/lib/groups`, `src/types` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/api/expenses`, `src/app/api/search`, `src/components/dashboard`, `src/components/expenses`, `src/components/split-groups`, `src/lib/groups`, `src/lib/settings` |
 | `src/lib/groups` | 12 | 47 | `src/lib`, `src/lib/expenses`, `src/lib/security`, `src/lib/supabase`, `src/types` | `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/cron`, `src/app/api/groups`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/join`, `src/components/dashboard`, `src/components/expenses`, `src/components/settings`, `src/components/shell`, `src/components/split-groups`, `src/lib/expenses` |
 | `src/lib/security` | 1 | 1 | `src/lib/supabase` | `src/app/api/fx`, `src/app/api/receipts`, `src/lib/groups` |
-| `src/lib/settings` | 3 | 6 | `src/lib`, `src/lib/expenses`, `src/types` | `src/app/(app)/settings`, `src/app/api/settings`, `src/components/settings` |
+| `src/lib/settings` | 4 | 9 | `src/lib`, `src/lib/expenses`, `src/types` | `src/app/(app)/settings`, `src/app/api/settings`, `src/components/settings` |
 | `src/lib/supabase` | 5 | 7 | `src/lib/auth`, `src/types` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/cron`, `src/app/api/dev`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/auth/callback`, `src/app/auth/signout`, `src/app/join`, `src/components/auth`, `src/components/settings`, `src/components/shell`, `src/components/split-groups`, `src/lib/auth`, `src/lib/groups`, `src/lib/security`, `src/proxy.ts` |
 | `src/proxy.ts` | 1 | 1 | `src/lib/supabase` | - |
 | `src/types` | 1 | 0 | - | `src/app/api/groups`, `src/components/dashboard`, `src/components/expenses`, `src/components/settings`, `src/components/shell`, `src/components/split-groups`, `src/lib/expenses`, `src/lib/groups`, `src/lib/settings`, `src/lib/supabase` |
@@ -315,10 +315,10 @@ flowchart LR
 | `src/components/auth` | `src/lib/supabase` | 1 |
 | `src/components/dashboard` | `src/components/expenses` | 1 |
 | `src/components/dashboard` | `src/components/shell` | 6 |
-| `src/components/dashboard` | `src/components/ui` | 13 |
-| `src/components/dashboard` | `src/lib` | 12 |
-| `src/components/dashboard` | `src/lib/expenses` | 8 |
-| `src/components/dashboard` | `src/lib/groups` | 4 |
+| `src/components/dashboard` | `src/components/ui` | 14 |
+| `src/components/dashboard` | `src/lib` | 13 |
+| `src/components/dashboard` | `src/lib/expenses` | 9 |
+| `src/components/dashboard` | `src/lib/groups` | 5 |
 | `src/components/dashboard` | `src/types` | 3 |
 | `src/components/expenses` | `src/components/dashboard` | 1 |
 | `src/components/expenses` | `src/components/onboarding` | 1 |
@@ -366,15 +366,15 @@ flowchart LR
 | `src/lib/groups` | `src/lib/supabase` | 1 |
 | `src/lib/groups` | `src/types` | 11 |
 | `src/lib/security` | `src/lib/supabase` | 1 |
-| `src/lib/settings` | `src/lib` | 1 |
+| `src/lib/settings` | `src/lib` | 2 |
 | `src/lib/settings` | `src/lib/expenses` | 1 |
-| `src/lib/settings` | `src/types` | 3 |
+| `src/lib/settings` | `src/types` | 4 |
 | `src/lib/supabase` | `src/lib/auth` | 1 |
 | `src/lib/supabase` | `src/types` | 4 |
 | `src/proxy.ts` | `src/lib/supabase` | 1 |
 
 ## Dependency Cruiser Diagnostics
 
-- **Cruised Modules:** 168
+- **Cruised Modules:** 170
 - **Errors:** 0
 - **Warnings:** 0
