@@ -998,3 +998,45 @@ export function buildFullLedgerCsv(params: {
   );
   return [headerLine, ...rows].join("\r\n");
 }
+
+export interface ExpensePermissions {
+  canModify: boolean;
+  canAdjust: boolean;
+  preferredDebt: SimplifiedDebtEdge | null;
+}
+
+export function getExpensePermissions(params: {
+  expense: ExpenseLedgerRecord;
+  groups: readonly ExpenseGroupInfo[];
+  currentUserId: string;
+  settleableDebts: readonly SimplifiedDebtEdge[];
+}): ExpensePermissions {
+  const { expense, groups, currentUserId, settleableDebts } = params;
+  const expGroup = groups.find((g) => g.id === expense.groupId);
+  const currentMember = expGroup?.members.find(
+    (m) => m.userId === currentUserId,
+  );
+  const isActiveMember = currentMember?.status === "ACTIVE";
+  const isGroupAdmin =
+    isActiveMember && expGroup?.currentUserRole === "ADMIN";
+  const isCreator = isActiveMember && expense.createdBy === currentUserId;
+  const isGroupArchived = expGroup?.status === "ARCHIVED";
+  const canModify =
+    !expense.isLocked && !isGroupArchived && (isGroupAdmin || isCreator);
+  const canAdjust = expense.isLocked && !isGroupArchived && isActiveMember;
+  const groupSettleableDebts = settleableDebts.filter(
+    (d) => d.groupId === expense.groupId,
+  );
+  const preferredDebt =
+    groupSettleableDebts.length > 0
+      ? (groupSettleableDebts.find(
+          (d) =>
+            (d.payerId === currentUserId &&
+              d.recipientId === expense.paidBy) ||
+            (d.recipientId === currentUserId &&
+              d.payerId === expense.paidBy),
+        ) ?? groupSettleableDebts[0])
+      : null;
+
+  return { canModify, canAdjust, preferredDebt };
+}

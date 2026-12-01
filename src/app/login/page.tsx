@@ -6,6 +6,50 @@ import {
   resolveRedirectParam,
 } from "@/lib/auth/redirects";
 
+const SAFE_LOGIN_ERRORS: Record<string, string> = {
+  access_denied: "Sign-in was cancelled or denied. Please try again.",
+  otp_expired:
+    "Your sign-in link is invalid or has expired. Please request a new one.",
+  invalid_code:
+    "Your sign-in link is invalid or has expired. Please request a new one.",
+  server_error:
+    "Authentication service is temporarily unavailable. Please try again.",
+  temporarily_unavailable:
+    "Authentication service is temporarily unavailable. Please try again.",
+  auth_failed: "Authentication failed. Please try signing in again.",
+};
+
+const ALLOWED_LOGIN_ERROR_MESSAGES = new Set<string>([
+  ...Object.values(SAFE_LOGIN_ERRORS),
+  "Your sign-in link is invalid or has expired. Please request a new one.",
+  "Authentication failed. Please try signing in again.",
+]);
+
+function resolveSafeLoginError(
+  rawError: string | string[] | undefined,
+): string | undefined {
+  const candidate =
+    typeof rawError === "string"
+      ? rawError.trim()
+      : Array.isArray(rawError) && typeof rawError[0] === "string"
+        ? rawError[0].trim()
+        : "";
+
+  if (!candidate) {
+    return undefined;
+  }
+
+  if (SAFE_LOGIN_ERRORS[candidate]) {
+    return SAFE_LOGIN_ERRORS[candidate];
+  }
+
+  if (ALLOWED_LOGIN_ERROR_MESSAGES.has(candidate)) {
+    return candidate;
+  }
+
+  return "Authentication failed. Please try signing in again.";
+}
+
 interface LoginPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
@@ -19,13 +63,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     redirect(nextPath);
   }
 
-  const rawError = params.error;
-  const initialError =
-    typeof rawError === "string"
-      ? rawError
-      : Array.isArray(rawError) && typeof rawError[0] === "string"
-        ? rawError[0]
-        : undefined;
+  const initialError = resolveSafeLoginError(params.error);
 
   return (
     <main className="flex min-h-screen w-full items-center justify-center bg-canvas-parchment px-4 py-12">

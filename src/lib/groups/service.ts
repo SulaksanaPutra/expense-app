@@ -4,7 +4,7 @@ import {
   isBillingCycleClosedForWindow,
   type ExpenseBillingCycleRecord,
 } from "@/lib/expenses/ledger";
-import { isValidCurrencyCode } from "@/lib/money";
+import { formatMinorUnits, isValidCurrencyCode } from "@/lib/money";
 import type {
   Database,
   GroupCategory,
@@ -887,6 +887,264 @@ export type UpdateSplitGroupResult =
     }
   | { ok: false; message: string; status: number };
 
+async function guardedRemoveMemberForUpdate(params: {
+  supabase: SupabaseClient<Database>;
+  actorUserId: string;
+  actorName: string;
+  groupId: string;
+  groupName: string;
+  groupStatus: Database["public"]["Tables"]["groups"]["Row"]["status"];
+  baseCurrency: string;
+  defaultSplitMode: SplitMode;
+  billingCycleAnchorDay: number;
+  targetUserId: string;
+}): Promise<
+  | { ok: true; nextGroupStatus: Database["public"]["Tables"]["groups"]["Row"]["status"] }
+  | { ok: false; status: number; message: string }
+> {
+  const {
+    supabase,
+    actorUserId,
+    actorName,
+    groupId,
+    groupName,
+    groupStatus,
+    baseCurrency,
+    defaultSplitMode,
+    billingCycleAnchorDay,
+    targetUserId,
+  } = params;
+
+  const [
+    { data: memberRows, error: membersError },
+    { data: expenseRows, error: expensesError },
+    { data: settlementRows, error: settlementsError },
+  ] = await Promise.all([
+    supabase
+      .from("group_members")
+      .select("group_id, user_id, role, status, share_percentage, joined_at")
+      .eq("group_id", groupId)
+      .order("joined_at", { ascending: true }),
+    supabase
+      .from("expenses")
+      .select(
+        "group_id, paid_by, amount_cents, expense_date, split_breakdown, deleted_at",
+      )
+      .eq("group_id", groupId)
+      .is("deleted_at", null),
+    supabase
+      .from("settlements")
+      .select("group_id, payer_id, recipient_id, amount_cents, status")
+      .eq("group_id", groupId),
+  ]);
+
+  if (membersError || expensesError || settlementsError) {
+    return {
+      ok: false,
+      status: 500,
+      message:
+        membersError?.message ||
+        expensesError?.message ||
+        settlementsError?.message ||
+        "Unable to verify member balances before removal.",
+    };
+  }
+
+  const members = memberRows ?? [];
+  const targetMember = members.find((m) => m.user_id === targetUserId);
+  if (!targetMember) {
+    return {
+      ok: false,
+      status: 404,
+      message: "Target member not found in this group.",
+    };
+  }
+
+  const normalizedExpenses: LedgerExpenseInput[] = (expenseRows ?? []).map(
+    (row) => ({
+      group_id: row.group_id,
+      paid_by: row.paid_by,
+      amount_cents: row.amount_cents,
+      expense_date: row.expense_date,
+      split_breakdown: Array.isArray(row.split_breakdown)
+        ? (row.split_breakdown as unknown as SplitBreakdownItem[])
+        : [],
+      deleted_at: row.deleted_at,
+    }),
+  );
+
+  const normalizedSettlements: LedgerSettlementInput[] = (
+    settlementRows ?? []
+  ).map((row) => ({
+    group_id: row.group_id,
+    payer_id: row.payer_id,
+    recipient_id: row.recipient_id,
+    amount_cents: row.amount_cents,
+    status: (row as { status?: string | null }).status,
+  }));
+
+  const metrics = computeGroupLedgerMetrics({
+    expenses: normalizedExpenses,
+    settlements: normalizedSettlements,
+    memberIds: members.map((m) => m.user_id),
+    currentUserId: actorUserId,
+    cycleSlug: "2026-11",
+    anchorDay: billingCycleAnchorDay ?? 1,
+  });
+
+  const netBalanceCents = metrics.netBalanceByUser.get(targetUserId) ?? 0;
+
+  if (targetMember.status === "FORMER_MEMBER" && netBalanceCents !== 0) {
+    return {
+      ok: false,
+      status: 409,
+      message:
+        "This former member still has an unsettled balance and must remain in FORMER_MEMBER status until settled.",
+    };
+  }
+
+  let targetName = "Member";
+  try {
+    const { data: userRows } = await supabase
+      .from("users")
+      .select("id, full_name, email")
+      .in("id", [targetUserId]);
+    const targetProfile = (userRows ?? []).find((u) => u.id === targetUserId);
+    if (targetProfile) {
+      targetName = targetProfile.full_name || targetProfile.email || "Member";
+    }
+  } catch {
+    // Ignore profile lookup failures in partial mocks.
+  }
+
+  let transition: "FORMER_MEMBER" | "REMOVED";
+  if (netBalanceCents !== 0) {
+    transition = "FORMER_MEMBER";
+    const { error: updateError } = await supabase
+      .from("group_members")
+      .update({
+        status: "FORMER_MEMBER",
+        role: "MEMBER",
+        share_percentage: 0,
+      })
+      .eq("group_id", groupId)
+      .eq("user_id", targetUserId);
+
+    if (updateError) {
+      return {
+        ok: false,
+        status: 500,
+        message:
+          updateError.message ||
+          "Unable to transition member to FORMER_MEMBER.",
+      };
+    }
+  } else {
+    transition = "REMOVED";
+    const { error: deleteError } = await supabase
+      .from("group_members")
+      .delete()
+      .eq("group_id", groupId)
+      .eq("user_id", targetUserId);
+
+    if (deleteError) {
+      return {
+        ok: false,
+        status: 500,
+        message: deleteError.message || "Unable to remove member from group.",
+      };
+    }
+  }
+
+  const remainingActiveMembers = members.filter(
+    (m) => m.user_id !== targetUserId && m.status === "ACTIVE",
+  );
+  let nextGroupStatus = groupStatus;
+
+  if (remainingActiveMembers.length > 0) {
+    if (defaultSplitMode === "EQUAL") {
+      const equalShares = computeEqualSharePercentages(
+        remainingActiveMembers.map((m) => m.user_id),
+      );
+      for (const member of remainingActiveMembers) {
+        const nextShare = equalShares.get(member.user_id) ?? 0;
+        const { error: shareErr } = await supabase
+          .from("group_members")
+          .update({ share_percentage: nextShare })
+          .eq("group_id", groupId)
+          .eq("user_id", member.user_id);
+        if (shareErr) {
+          return {
+            ok: false,
+            status: 500,
+            message:
+              shareErr.message || "Failed to recalculate equal member shares.",
+          };
+        }
+      }
+    } else {
+      let totalBps = 0;
+      for (const member of remainingActiveMembers) {
+        totalBps += Math.round(Number(member.share_percentage ?? 0) * 100);
+      }
+      if (totalBps !== 10_000 && groupStatus === "ACTIVE") {
+        nextGroupStatus = "NEEDS_RATIO_UPDATE";
+        const { error: statusErr } = await supabase
+          .from("groups")
+          .update({ status: "NEEDS_RATIO_UPDATE" })
+          .eq("id", groupId);
+        if (statusErr) {
+          return {
+            ok: false,
+            status: 500,
+            message:
+              statusErr.message || "Failed to flag split ratios for review.",
+          };
+        }
+      } else if (totalBps === 10_000 && groupStatus === "NEEDS_RATIO_UPDATE") {
+        nextGroupStatus = "ACTIVE";
+        const { error: statusErr } = await supabase
+          .from("groups")
+          .update({ status: "ACTIVE" })
+          .eq("id", groupId);
+        if (statusErr) {
+          return {
+            ok: false,
+            status: 500,
+            message:
+              statusErr.message || "Failed to restore active group status.",
+          };
+        }
+      }
+    }
+  }
+
+  const formattedBalance = formatMinorUnits(netBalanceCents, baseCurrency, {
+    showPlus: true,
+  });
+
+  await recordGroupAuditEvent(supabase, {
+    groupId,
+    actorId: actorUserId,
+    actorName,
+    eventType:
+      transition === "FORMER_MEMBER" ? "MEMBER_MARKED_FORMER" : "MEMBER_REMOVED",
+    summary:
+      transition === "FORMER_MEMBER"
+        ? `Transitioned ${targetName} to FORMER_MEMBER (unsettled balance ${formattedBalance})`
+        : `Removed ${targetName} from ${groupName} ($0.00 balance)`,
+    metadata: {
+      target_user_id: targetUserId,
+      transition,
+      former_member_balance_cents:
+        transition === "FORMER_MEMBER" ? netBalanceCents : undefined,
+      base_currency: baseCurrency,
+    },
+  });
+
+  return { ok: true, nextGroupStatus };
+}
+
 export async function updateSplitGroup(
   supabase: SupabaseClient<Database>,
   authUser: CreateGroupAuthUser,
@@ -1196,17 +1454,35 @@ export async function updateSplitGroup(
   }
 
   const removedMemberIds: string[] = [];
+  let postRemovalStatus = updatePatch.status ?? existingGroup.status;
+  const actorDisplayName =
+    authUser.fullName?.trim() || authUser.email || "Group Admin";
+
   if (input.remove_member_ids && input.remove_member_ids.length > 0) {
     for (const targetUserId of input.remove_member_ids) {
       if (targetUserId === authUser.id) continue;
-      const { error: removeErr } = await supabase
-        .from("group_members")
-        .delete()
-        .eq("group_id", groupId)
-        .eq("user_id", targetUserId);
-      if (!removeErr) {
-        removedMemberIds.push(targetUserId);
+      const removal = await guardedRemoveMemberForUpdate({
+        supabase,
+        actorUserId: authUser.id,
+        actorName: actorDisplayName,
+        groupId,
+        groupName: input.name ?? existingGroup.name,
+        groupStatus: postRemovalStatus,
+        baseCurrency: input.base_currency ?? existingGroup.base_currency,
+        defaultSplitMode: effectiveSplitMode,
+        billingCycleAnchorDay:
+          input.cycle_reset_day ?? existingGroup.billing_cycle_anchor_day,
+        targetUserId,
+      });
+      if (!removal.ok) {
+        return {
+          ok: false,
+          message: removal.message,
+          status: removal.status,
+        };
       }
+      postRemovalStatus = removal.nextGroupStatus;
+      removedMemberIds.push(targetUserId);
     }
   }
 
@@ -1336,7 +1612,7 @@ export async function updateSplitGroup(
     slug: existingGroup.slug,
     groupType: nextGroupType,
     category: nextCategory,
-    status: updatePatch.status ?? existingGroup.status,
+    status: postRemovalStatus,
     baseCurrency: nextCurrency,
     defaultSplitMode: nextSplitMode,
     simplifyDebts: true,
