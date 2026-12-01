@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseCycleParam } from "@/components/shell/url-state";
+import { parseCycleParam } from "@/lib/cycles";
 import {
   buildExpensesCsv,
   evaluateExpenseLockAndSettlement,

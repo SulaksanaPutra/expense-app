@@ -9,6 +9,33 @@ import type {
 import type { GroupAuditLogEntry } from "./audit-log";
 import type { ReminderCooldownInfo } from "./reminders";
 
+export interface ShellGroupMember {
+  id: string;
+  name: string;
+  src?: string | null;
+  initials?: string;
+  sharePercentage?: number;
+  shareUnits?: number;
+}
+
+export interface ShellGroupSummary {
+  id: string;
+  name: string;
+  slug?: string;
+  status: GroupStatus;
+  groupType: GroupType;
+  category?: GroupCategory;
+  baseCurrency: string;
+  defaultSplitMode?: SplitMode;
+  simplifyDebts?: boolean;
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  currentUserRole?: MemberRole | null;
+  currentUserStatus?: MemberStatus | null;
+  activeSplitCount: number;
+  members: ShellGroupMember[];
+}
+
 export interface CreateGroupInput {
   name: string;
   category: GroupCategory;
@@ -84,7 +111,7 @@ export interface SplitGroupDetail {
   shouldPromptLeaseArchive?: boolean;
   daysSinceLeaseEnd?: number | null;
   archivedAt?: string | null;
-  inviteToken: string;
+  inviteToken: string | null;
   inviteTokenVersion?: number;
   cycleTurnoverCents: number;
   totalSettledCents?: number;

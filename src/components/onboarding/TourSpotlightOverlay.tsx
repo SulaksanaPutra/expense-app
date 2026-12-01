@@ -142,7 +142,9 @@ function getVisibleFocusableElements(container: HTMLElement | null): HTMLElement
   );
 }
 
-function findVisibleTarget(selector: string | null): HTMLElement | null {
+function findVisibleTargetWithRect(
+  selector: string | null
+): { el: HTMLElement; rect: DOMRect } | null {
   if (!selector || typeof document === "undefined") return null;
   const nodes = document.querySelectorAll<HTMLElement>(selector);
   for (const el of nodes) {
@@ -150,11 +152,15 @@ function findVisibleTarget(selector: string | null): HTMLElement | null {
     if (rect.width > 0 && rect.height > 0) {
       const style = window.getComputedStyle(el);
       if (style.visibility !== "hidden" && style.display !== "none") {
-        return el;
+        return { el, rect };
       }
     }
   }
   return null;
+}
+
+function findVisibleTarget(selector: string | null): HTMLElement | null {
+  return findVisibleTargetWithRect(selector)?.el ?? null;
 }
 
 function findNextAvailableStepIndex(
@@ -305,73 +311,89 @@ export function TourSpotlightOverlay() {
 
   const measureCurrentTarget = React.useCallback(() => {
     if (typeof window === "undefined") return;
-    setViewport({ width: window.innerWidth, height: window.innerHeight });
+    const nextW = window.innerWidth;
+    const nextH = window.innerHeight;
+    setViewport((prev) =>
+      prev.width === nextW && prev.height === nextH
+        ? prev
+        : { width: nextW, height: nextH }
+    );
 
-    if (!isTourOpen || !step) {
-      setSpotlightRect(null);
+    if (!isTourOpen || !step || step.target === null) {
+      setSpotlightRect((prev) => (prev === null ? prev : null));
       return;
     }
 
-    if (step.target === null) {
-      setSpotlightRect(null);
+    const found = findVisibleTargetWithRect(step.target);
+    if (!found) {
+      setSpotlightRect((prev) => (prev === null ? prev : null));
       return;
     }
 
-    const el = findVisibleTarget(step.target);
-    if (!el) {
-      const nextIdx = findNextAvailableStepIndex(steps, activeStepIndex, 1);
-      if (nextIdx !== null) {
-        goToStep(nextIdx);
-      } else {
-        setSpotlightRect(null);
-      }
-      return;
-    }
-
-    const r = el.getBoundingClientRect();
-    setSpotlightRect({
+    const r = found.rect;
+    const nextRect: SpotlightRect = {
       top: Math.max(4, r.top - SPOTLIGHT_PADDING),
       left: Math.max(4, r.left - SPOTLIGHT_PADDING),
       width: r.width + SPOTLIGHT_PADDING * 2,
       height: r.height + SPOTLIGHT_PADDING * 2,
-    });
-  }, [isTourOpen, step, steps, activeStepIndex, goToStep]);
+    };
+    setSpotlightRect((prev) =>
+      prev &&
+      prev.top === nextRect.top &&
+      prev.left === nextRect.left &&
+      prev.width === nextRect.width &&
+      prev.height === nextRect.height
+        ? prev
+        : nextRect
+    );
+  }, [isTourOpen, step]);
 
   React.useEffect(() => {
     if (!isTourOpen || !step) return;
 
-    if (step.target) {
-      const el = findVisibleTarget(step.target);
-      if (el && typeof el.scrollIntoView === "function") {
-        const r = el.getBoundingClientRect();
-        const inView = r.top >= 48 && r.bottom <= window.innerHeight - 48;
-        if (!inView) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
+    const initialFound = step.target ? findVisibleTargetWithRect(step.target) : null;
+    if (initialFound && typeof initialFound.el.scrollIntoView === "function") {
+      const r = initialFound.rect;
+      const inView = r.top >= 48 && r.bottom <= window.innerHeight - 48;
+      if (!inView) {
+        initialFound.el.scrollIntoView({ behavior: "smooth", block: "center" });
       }
     }
 
+    let rafGateId: number | null = null;
+    const scheduleMeasure = () => {
+      if (rafGateId !== null) return;
+      rafGateId = window.requestAnimationFrame(() => {
+        rafGateId = null;
+        measureCurrentTarget();
+      });
+    };
+
     measureCurrentTarget();
-    const rafId = window.requestAnimationFrame(measureCurrentTarget);
+    const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
     const settleTimer = window.setTimeout(measureCurrentTarget, 220);
 
-    window.addEventListener("resize", measureCurrentTarget);
-    window.addEventListener("scroll", measureCurrentTarget, true);
+    window.addEventListener("resize", scheduleMeasure);
+    window.addEventListener("scroll", scheduleMeasure, {
+      capture: true,
+      passive: true,
+    });
 
     let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined" && step.target) {
-      const el = findVisibleTarget(step.target);
-      if (el) {
-        observer = new ResizeObserver(measureCurrentTarget);
-        observer.observe(el);
-      }
+    if (typeof ResizeObserver !== "undefined" && initialFound) {
+      observer = new ResizeObserver(scheduleMeasure);
+      observer.observe(initialFound.el);
     }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(initialRafId);
+      if (rafGateId !== null) {
+        window.cancelAnimationFrame(rafGateId);
+        rafGateId = null;
+      }
       window.clearTimeout(settleTimer);
-      window.removeEventListener("resize", measureCurrentTarget);
-      window.removeEventListener("scroll", measureCurrentTarget, true);
+      window.removeEventListener("resize", scheduleMeasure);
+      window.removeEventListener("scroll", scheduleMeasure, { capture: true });
       observer?.disconnect();
     };
   }, [isTourOpen, step, measureCurrentTarget]);
@@ -493,7 +515,6 @@ export function TourSpotlightOverlay() {
       data-testid="tour-spotlight-overlay"
       data-scope={activeScope}
       className="fixed inset-0 tour-layer-backdrop"
-      aria-live="polite"
     >
       {/* Dimmed backdrop when centered (no target) */}
       {!spotlightRect && (
@@ -536,6 +557,7 @@ export function TourSpotlightOverlay() {
         role="dialog"
         aria-modal="true"
         aria-label={step.title}
+        aria-describedby="tour-spotlight-description"
         data-testid="tour-tooltip-card"
         data-placement={isMobile ? "mobile-dock" : spotlightRect ? "anchored" : "centered"}
         className={cn(
@@ -557,6 +579,10 @@ export function TourSpotlightOverlay() {
         }
       >
         <div className="p-5">
+          <div className="sr-only" aria-live="polite" aria-atomic="true">
+            {`Step ${activeStepIndex + 1} of ${steps.length}: ${step.title}`}
+          </div>
+
           {/* Top eyebrow + close button */}
           <div className="flex items-center justify-between gap-2">
             <span
@@ -568,6 +594,7 @@ export function TourSpotlightOverlay() {
               {step.eyebrow}
             </span>
             <button
+              id="tour-spotlight-close-btn"
               type="button"
               onClick={() => closeTour(true)}
               aria-label="Close product tour"
@@ -591,7 +618,10 @@ export function TourSpotlightOverlay() {
               <h3 className="text-base font-semibold leading-snug tracking-tight text-on-surface">
                 {step.title}
               </h3>
-              <p className="mt-1 text-body-sm leading-relaxed text-outline">
+              <p
+                id="tour-spotlight-description"
+                className="mt-1 text-body-sm leading-relaxed text-outline"
+              >
                 {step.description}
               </p>
             </div>
@@ -625,6 +655,7 @@ export function TourSpotlightOverlay() {
           <div className="mt-4 flex items-center justify-between gap-2 border-t border-divider-soft pt-3.5">
             {isFirstStep ? (
               <Button
+                id="tour-spotlight-skip-btn"
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -634,6 +665,7 @@ export function TourSpotlightOverlay() {
               </Button>
             ) : (
               <Button
+                id="tour-spotlight-back-btn"
                 type="button"
                 variant="secondary"
                 size="sm"
@@ -648,6 +680,7 @@ export function TourSpotlightOverlay() {
             <div className="flex items-center gap-2">
               {!isFirstStep && !isLastStep && (
                 <Button
+                  id="tour-spotlight-footer-skip-btn"
                   type="button"
                   variant="ghost"
                   size="sm"
@@ -658,6 +691,7 @@ export function TourSpotlightOverlay() {
               )}
 
               <Button
+                id="tour-spotlight-next-btn"
                 type="button"
                 variant="primary"
                 size="sm"

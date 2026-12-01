@@ -62,45 +62,6 @@ export function DashboardKpiRow({
     );
   };
 
-  const renderCarouselFooter = () => (
-    <div className="mt-0.5 flex items-center justify-between border-t border-divider-soft pt-3 lg:hidden">
-      <div className="flex items-center gap-1.5">
-        {[0, 1, 2].map((dotIdx) => (
-          <Button
-            key={dotIdx}
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={`Show KPI ${dotIdx + 1} of ${KPI_COUNT}`}
-            aria-pressed={activeIndex === dotIdx}
-            onClick={() => setActiveIndex(dotIdx)}
-            className="!h-5 !min-w-0 !px-0.5 !py-0 hover:bg-transparent"
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "block h-1.5 rounded-pill transition-all",
-                activeIndex === dotIdx
-                  ? "w-5 bg-primary"
-                  : "w-1.5 bg-surface-dim",
-              )}
-            />
-          </Button>
-        ))}
-      </div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        data-testid="mobile-next-kpi-btn"
-        onClick={handleNextKpi}
-        className="h-auto px-1 py-0.5 text-xs font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
-      >
-        Next KPI →
-      </Button>
-    </div>
-  );
-
   return (
     <section
       aria-label="Key metrics carousel"
@@ -206,8 +167,6 @@ export function DashboardKpiRow({
               : `All settlements verified across ${scopedGroupsCount} ${scopedGroupsCount === 1 ? "group" : "groups"}`}
           </span>
         </div>
-
-        {renderCarouselFooter()}
       </Card>
 
       {/* Card 2: Total Spent (Cycle) */}
@@ -289,8 +248,6 @@ export function DashboardKpiRow({
               : "N/A"}
           </span>
         </div>
-
-        {renderCarouselFooter()}
       </Card>
 
       {/* Card 3: You Owe */}
@@ -356,9 +313,47 @@ export function DashboardKpiRow({
               : "Manual cycle close"}
           </span>
         </div>
-
-        {renderCarouselFooter()}
       </Card>
+
+      {/* Shared mobile carousel footer kept mounted outside hidden/visible cards so focus never drops */}
+      <div className="flex items-center justify-between rounded-card border border-hairline bg-surface-container-lowest px-4 py-2.5 lg:hidden">
+        <div className="flex items-center gap-1.5">
+          {[0, 1, 2].map((dotIdx) => (
+            <Button
+              key={dotIdx}
+              id={`dashboard-kpi-dot-${dotIdx}`}
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={`Show KPI ${dotIdx + 1} of ${KPI_COUNT}`}
+              aria-pressed={activeIndex === dotIdx}
+              onClick={() => setActiveIndex(dotIdx)}
+              className="h-6 min-h-6 min-w-6 px-0.5 py-0 hover:bg-transparent"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "block h-1.5 rounded-pill transition-all",
+                  activeIndex === dotIdx
+                    ? "w-5 bg-primary"
+                    : "w-1.5 bg-surface-dim",
+                )}
+              />
+            </Button>
+          ))}
+        </div>
+        <Button
+          id="dashboard-kpi-next-btn"
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-testid="mobile-next-kpi-btn"
+          onClick={handleNextKpi}
+          className="h-auto px-1 py-0.5 text-xs font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
+        >
+          Next KPI <span aria-hidden="true">→</span>
+        </Button>
+      </div>
     </section>
   );
 }

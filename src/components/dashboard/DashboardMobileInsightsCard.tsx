@@ -124,13 +124,24 @@ export function DashboardMobileInsightsCard({
     Record<string, boolean>
   >({});
   const [nowTickMs, setNowTickMs] = React.useState(() => Date.now());
+  const sendingReminderRefs = React.useRef<Set<string>>(new Set());
+  const pendingActionRefs = React.useRef<Set<string>>(new Set());
 
-  React.useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNowTickMs(Date.now());
-    }, 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const groupById = React.useMemo(
+    () => new Map(scopedGroups.map((g) => [g.id, g])),
+    [scopedGroups],
+  );
+
+  const memberByGroupAndUserId = React.useMemo(() => {
+    const outer = new Map<
+      string,
+      Map<string, ExpenseGroupInfo["members"][number]>
+    >();
+    for (const g of scopedGroups) {
+      outer.set(g.id, new Map(g.members.map((m) => [m.userId, m])));
+    }
+    return outer;
+  }, [scopedGroups]);
 
   const cooldownMap = React.useMemo(() => {
     const map: Record<string, ReminderCooldownInfo> = {};
@@ -142,6 +153,22 @@ export function DashboardMobileInsightsCard({
     }
     return map;
   }, [cooldownOverrides, initialReminderCooldowns]);
+
+  const hasActiveCooldown = React.useMemo(() => {
+    const now = Date.now();
+    return Object.values(cooldownMap).some((info) => {
+      const nextAllowedMs = Date.parse(info.nextAllowedAt);
+      return Number.isFinite(nextAllowedMs) && nextAllowedMs > now;
+    });
+  }, [cooldownMap]);
+
+  React.useEffect(() => {
+    if (isDesktop || !hasActiveCooldown) return;
+    const timer = window.setInterval(() => {
+      setNowTickMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveCooldown, isDesktop]);
 
   const getActiveCooldown = React.useCallback(
     (groupId: string, debtorId: string): ReminderCooldownInfo | null => {
@@ -207,8 +234,11 @@ export function DashboardMobileInsightsCard({
       amountCents: number,
     ) => {
       const key = getReminderCooldownKey(groupId, debtorId);
-      if (sendingReminderKeys[key]) return;
+      if (sendingReminderRefs.current.has(key) || sendingReminderKeys[key]) {
+        return;
+      }
 
+      sendingReminderRefs.current.add(key);
       setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
       try {
         const response = await fetch(
@@ -283,6 +313,7 @@ export function DashboardMobileInsightsCard({
           description: "Unable to send settlement reminder right now.",
         });
       } finally {
+        sendingReminderRefs.current.delete(key);
         setSendingReminderKeys((prev) => {
           const next = { ...prev };
           delete next[key];
@@ -303,7 +334,13 @@ export function DashboardMobileInsightsCard({
       settlement: ExpenseSettlementRecord,
       action: "confirm" | "dismiss",
     ) => {
-      if (pendingActionIds[settlement.id]) return;
+      if (
+        pendingActionRefs.current.has(settlement.id) ||
+        pendingActionIds[settlement.id]
+      ) {
+        return;
+      }
+      pendingActionRefs.current.add(settlement.id);
       setPendingActionIds((prev) => ({ ...prev, [settlement.id]: true }));
       try {
         const response = await fetch(
@@ -350,6 +387,7 @@ export function DashboardMobileInsightsCard({
           description: "Unable to update settlement right now.",
         });
       } finally {
+        pendingActionRefs.current.delete(settlement.id);
         setPendingActionIds((prev) => {
           const next = { ...prev };
           delete next[settlement.id];
@@ -413,31 +451,29 @@ export function DashboardMobileInsightsCard({
               Pending Confirmation ({pendingSettlements.length})
             </span>
             {pendingSettlements.map((settlement) => {
-              const group = scopedGroups.find(
-                (g) => g.id === settlement.groupId,
-              );
+              const group = groupById.get(settlement.groupId);
+              const membersMap = memberByGroupAndUserId.get(settlement.groupId);
               const payerName =
                 settlement.payerId === currentUserId
                   ? "You"
-                  : (group?.members.find((m) => m.userId === settlement.payerId)
-                      ?.name ?? "Member");
+                  : (membersMap?.get(settlement.payerId)?.name ?? "Member");
               const recipientName =
                 settlement.recipientId === currentUserId
                   ? "You"
-                  : (group?.members.find(
-                      (m) => m.userId === settlement.recipientId,
-                    )?.name ?? "Member");
+                  : (membersMap?.get(settlement.recipientId)?.name ?? "Member");
               const isRecipient = settlement.recipientId === currentUserId;
               const isPayer = settlement.payerId === currentUserId;
-              const currentMember = group?.members.find(
-                (m) => m.userId === currentUserId,
-              );
+              const currentMember = membersMap?.get(currentUserId);
               const isActiveAdmin =
                 (group?.currentUserStatus ?? currentMember?.status) ===
                   "ACTIVE" && group?.currentUserRole === "ADMIN";
               const canConfirm = isRecipient || isActiveAdmin;
               const canDismiss = canConfirm || isPayer;
               const isBusy = Boolean(pendingActionIds[settlement.id]);
+              const formattedSettlement = formatMinorUnits(
+                settlement.amountCents,
+                settlement.currency,
+              );
 
               return (
                 <div
@@ -449,11 +485,7 @@ export function DashboardMobileInsightsCard({
                       {payerName} → {recipientName}
                     </p>
                     <p className="truncate text-label-sm text-ink-muted-48 tabular-nums">
-                      {formatMinorUnits(
-                        settlement.amountCents,
-                        settlement.currency,
-                      )}{" "}
-                      · {group?.name ?? "Split Group"}
+                      {formattedSettlement} · {group?.name ?? "Split Group"}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -464,11 +496,13 @@ export function DashboardMobileInsightsCard({
                     )}
                     {canConfirm && (
                       <Button
+                        id={`mobile-pending-confirm-btn-${settlement.id}`}
                         type="button"
                         variant="primary"
                         size="sm"
                         loading={isBusy}
                         disabled={isBusy}
+                        aria-label={`Confirm ${formattedSettlement} settlement from ${payerName} to ${recipientName}`}
                         onClick={() =>
                           void handlePendingSettlementAction(
                             settlement,
@@ -482,10 +516,12 @@ export function DashboardMobileInsightsCard({
                     )}
                     {canDismiss && (
                       <Button
+                        id={`mobile-pending-dismiss-btn-${settlement.id}`}
                         type="button"
                         variant="ghost"
                         size="sm"
                         disabled={isBusy}
+                        aria-label={`${canConfirm ? "Dismiss" : "Cancel"} ${formattedSettlement} settlement from ${payerName} to ${recipientName}`}
                         onClick={() =>
                           void handlePendingSettlementAction(
                             settlement,
@@ -516,9 +552,9 @@ export function DashboardMobileInsightsCard({
           peerRows.map(({ group, edge }) => {
             const isYouOwe = edge.payerId === currentUserId;
             const isOwedToYou = edge.recipientId === currentUserId;
-            const member = group.members.find(
-              (m) => m.userId === currentUserId,
-            );
+            const member = memberByGroupAndUserId
+              .get(group.id)
+              ?.get(currentUserId);
             const userStatus =
               group.currentUserStatus ?? member?.status ?? null;
             const isActiveAdmin =
@@ -580,6 +616,7 @@ export function DashboardMobileInsightsCard({
                 <div className="flex shrink-0 items-center gap-1.5">
                   {canRemind && (
                     <Button
+                      id={`mobile-peer-remind-btn-${edge.groupId}-${edge.payerId}`}
                       type="button"
                       variant="secondary"
                       size="sm"
@@ -608,11 +645,17 @@ export function DashboardMobileInsightsCard({
                         : "Remind"}
                     </Button>
                   )}
-                  {!canRemind && canSettle && (
+                  {canSettle && (
                     <Button
+                      id={`mobile-peer-settle-btn-${edge.groupId}-${edge.payerId}-${edge.recipientId}`}
                       type="button"
                       variant="primary"
                       size="sm"
+                      aria-label={
+                        isYouOwe
+                          ? `Settle ${formattedAmount} owed to ${edge.recipientName}`
+                          : `Record ${formattedAmount} settlement from ${edge.payerName} to ${edge.recipientName}`
+                      }
                       onClick={() => onSettleEdge(edge)}
                       className="h-7 px-3 text-label-sm font-semibold"
                     >
@@ -661,15 +704,28 @@ export function DashboardMobileInsightsCard({
                 pct === 0
                   ? "<1%"
                   : `${pct}%`;
+              const baseHref = buildNavHref("/expenses");
+              const sep = baseHref.includes("?") ? "&" : "?";
+              const catHref = `${baseHref}${sep}cat=${encodeURIComponent(cat.category)}`;
+              const catSlug = cat.category
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-");
+              const formattedCatAmount = formatMinorUnits(
+                cat.amountCents,
+                kpi.displayCurrency,
+              );
 
               return (
                 <Link
                   key={cat.category}
-                  href={buildNavHref("/expenses")}
+                  id={`mobile-category-link-${catSlug}`}
+                  href={catHref}
+                  aria-label={`View ${cat.category} expenses (${formattedCatAmount}, ${pctLabel})`}
                   className="flex items-center justify-between gap-3 rounded-panel border border-divider-soft bg-surface-pearl p-3 transition-colors hover:border-outline-variant"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
+                      aria-hidden="true"
                       className="h-2 w-2 shrink-0 rounded-full"
                       style={{
                         backgroundColor: getCategoryColor(cat.category, idx),
@@ -681,7 +737,7 @@ export function DashboardMobileInsightsCard({
                   </div>
                   <div className="flex shrink-0 items-center gap-2.5 tabular-nums">
                     <span className="text-xs font-semibold text-ink">
-                      {formatMinorUnits(cat.amountCents, kpi.displayCurrency)}
+                      {formattedCatAmount}
                     </span>
                     <span className="w-9 text-right text-label-sm font-medium text-ink-muted-48">
                       {pctLabel}

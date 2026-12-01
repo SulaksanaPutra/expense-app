@@ -1,4 +1,4 @@
-import { parseCycleParam } from "@/components/shell/url-state";
+import { parseCycleParam } from "@/lib/cycles";
 import {
   convertMinorUnitsToCurrency,
   formatMinorUnits,

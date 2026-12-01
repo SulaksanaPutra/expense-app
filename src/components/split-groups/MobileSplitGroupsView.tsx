@@ -161,26 +161,29 @@ export function MobileSplitGroupsView({
   onRulesSaved,
   onNotify,
 }: MobileSplitGroupsViewProps) {
-  const [detailDismissed, setDetailDismissed] = React.useState(false);
+  const [dismissedGroupId, setDismissedGroupId] = React.useState<string | null>(
+    null,
+  );
   const topAnchorRef = React.useRef<HTMLDivElement | null>(null);
   const detailCardRef = React.useRef<HTMLElement | null>(null);
 
   const handleSelectMobileGroup = React.useCallback(
     (groupId: string) => {
-      setDetailDismissed(false);
+      setDismissedGroupId(null);
       onSelectGroup(groupId);
       requestAnimationFrame(() => {
         detailCardRef.current?.scrollIntoView({
           behavior: "smooth",
           block: "nearest",
         });
+        detailCardRef.current?.focus({ preventScroll: true });
       });
     },
     [onSelectGroup],
   );
 
   const handleBackToAllGroups = React.useCallback(() => {
-    setDetailDismissed(true);
+    setDismissedGroupId(selectedGroup?.id ?? null);
     if (viewTab === "archived" && inspectedArchivedId !== null) {
       onClearInspectedArchived();
     }
@@ -188,11 +191,19 @@ export function MobileSplitGroupsView({
       behavior: "smooth",
       block: "start",
     });
-  }, [inspectedArchivedId, onClearInspectedArchived, viewTab]);
+  }, [
+    inspectedArchivedId,
+    onClearInspectedArchived,
+    selectedGroup?.id,
+    viewTab,
+  ]);
+
+  const isDetailDismissed =
+    dismissedGroupId !== null && dismissedGroupId === selectedGroup?.id;
 
   const showDetailCard =
     Boolean(selectedGroup) &&
-    ((viewTab === "active" && !detailDismissed) ||
+    ((viewTab === "active" && !isDetailDismissed) ||
       (viewTab === "archived" && inspectedArchivedId !== null));
 
   const detailTabOptions = React.useMemo<Array<SegmentedOption<SpotlightTab>>>(
@@ -238,7 +249,7 @@ export function MobileSplitGroupsView({
         options={viewOptions}
         value={viewTab}
         onChange={(next) => {
-          setDetailDismissed(false);
+          setDismissedGroupId(null);
           onViewTabChange(next);
         }}
       />
@@ -251,6 +262,7 @@ export function MobileSplitGroupsView({
           description={loadError}
           action={
             <Button
+              id="mobile-split-groups-retry-btn"
               type="button"
               variant="secondary"
               size="sm"
@@ -284,6 +296,7 @@ export function MobileSplitGroupsView({
                 </p>
               </div>
               <Button
+                id="mobile-split-groups-empty-create-btn"
                 type="button"
                 variant="primary"
                 size="sm"
@@ -300,7 +313,7 @@ export function MobileSplitGroupsView({
             >
               {activeGroups.map((group) => {
                 const isSelected =
-                  !detailDismissed && selectedGroup?.id === group.id;
+                  !isDetailDismissed && selectedGroup?.id === group.id;
                 const activeCount = group.members.filter(
                   (m) => m.status === "ACTIVE",
                 ).length;
@@ -316,13 +329,23 @@ export function MobileSplitGroupsView({
                   { showPlus: group.userNetLedgerCents !== 0 },
                 );
 
+                const isGroupAdmin = group.currentUserRole === "ADMIN";
                 const menuItems: DropdownItem[] = [
-                  {
-                    id: "edit-group",
-                    label: "Edit Group",
-                    icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
-                    onSelect: () => onEditGroup(group),
-                  },
+                  ...(isGroupAdmin
+                    ? [
+                        {
+                          id: "edit-group",
+                          label: "Edit Group",
+                          icon: (
+                            <Pencil
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          ),
+                          onSelect: () => onEditGroup(group),
+                        },
+                      ]
+                    : []),
                   {
                     id: "split-rules-invite",
                     label: "Split Rules & Invite",
@@ -333,7 +356,7 @@ export function MobileSplitGroupsView({
                       />
                     ),
                     onSelect: () => {
-                      setDetailDismissed(false);
+                      setDismissedGroupId(null);
                       onOpenSplitRules(group);
                     },
                   },
@@ -343,73 +366,75 @@ export function MobileSplitGroupsView({
                     icon: <Clock className="h-3.5 w-3.5" aria-hidden="true" />,
                     onSelect: () => onOpenAuditLog(group),
                   },
-                  { id: "divider", separator: true },
-                  {
-                    id: "archive-group",
-                    label: "Archive Group",
-                    danger: true,
-                    icon: (
-                      <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                    ),
-                    onSelect: () => onArchiveGroup(group),
-                  },
+                  ...(isGroupAdmin
+                    ? [
+                        { id: "divider", separator: true },
+                        {
+                          id: "archive-group",
+                          label: "Archive Group",
+                          danger: true,
+                          icon: (
+                            <Archive
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          ),
+                          onSelect: () => onArchiveGroup(group),
+                        },
+                      ]
+                    : []),
                 ];
 
                 return (
                   <div
                     key={group.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={isSelected}
-                    aria-label={`Select group ${group.name}`}
                     data-testid={`mobile-group-card-${group.id}`}
-                    onClick={() => handleSelectMobileGroup(group.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        handleSelectMobileGroup(group.id);
-                      }
-                    }}
                     className={cn(
-                      "flex w-full cursor-pointer items-center justify-between gap-2 rounded-card border bg-surface-container-lowest p-4 text-left motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+                      "flex w-full items-center justify-between gap-2 rounded-card border bg-surface-container-lowest p-4 motion-transition-interactive",
                       isSelected
                         ? "border-primary ring-2 ring-primary/15"
                         : "border-hairline hover:border-outline",
                     )}
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-headline-sm font-semibold text-on-surface">
-                        {group.name}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-outline tabular-nums">
-                        {memberLabel} · {turnoverLabel} ·{" "}
-                        {formatMobileSplitMode(group)}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span
-                        className={cn(
-                          "text-xs font-semibold tabular-nums",
-                          getNetAmountColorClass(group.userNetLedgerCents),
-                        )}
-                      >
-                        {netFormatted}
-                      </span>
-                      <ChevronRight
-                        className="h-4 w-4 text-outline"
-                        aria-hidden="true"
-                      />
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => e.stopPropagation()}
-                      >
-                        <Dropdown
-                          id={`mobile-group-card-menu-${group.id}`}
-                          variant="action-menu"
-                          triggerAriaLabel={`Actions for ${group.name}`}
-                          items={menuItems}
+                    <button
+                      id={`mobile-group-card-select-${group.id}`}
+                      type="button"
+                      aria-pressed={isSelected}
+                      aria-label={`Select group ${group.name}`}
+                      onClick={() => handleSelectMobileGroup(group.id)}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-headline-sm font-semibold text-on-surface">
+                          {group.name}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-outline tabular-nums">
+                          {memberLabel} · {turnoverLabel} ·{" "}
+                          {formatMobileSplitMode(group)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "text-xs font-semibold tabular-nums",
+                            getNetAmountColorClass(group.userNetLedgerCents),
+                          )}
+                        >
+                          {netFormatted}
+                        </span>
+                        <ChevronRight
+                          className="h-4 w-4 text-outline"
+                          aria-hidden="true"
                         />
                       </div>
+                    </button>
+                    <div className="shrink-0">
+                      <Dropdown
+                        id={`mobile-group-card-menu-${group.id}`}
+                        variant="action-menu"
+                        triggerAriaLabel={`Actions for ${group.name}`}
+                        items={menuItems}
+                      />
                     </div>
                   </div>
                 );
@@ -522,12 +547,14 @@ export function MobileSplitGroupsView({
                     <div className="flex flex-col gap-2 border-t border-divider-soft pt-3">
                       {isAdmin && (
                         <Button
+                          id={`mobile-archived-restore-btn-${archived.id}`}
                           type="button"
                           variant="secondary"
                           size="sm"
                           fullWidth
                           loading={isRestoring}
                           disabled={disableRestore}
+                          aria-label={`Restore ${archived.name}`}
                           leftIcon={
                             <RotateCcw
                               className="h-3.5 w-3.5 text-outline"
@@ -540,10 +567,12 @@ export function MobileSplitGroupsView({
                         </Button>
                       )}
                       <Button
+                        id={`mobile-archived-view-ledger-btn-${archived.id}`}
                         type="button"
                         variant="secondary"
                         size="sm"
                         fullWidth
+                        aria-label={`View final ledger for ${archived.name}`}
                         leftIcon={
                           <Eye
                             className="h-3.5 w-3.5 text-outline"
@@ -557,6 +586,7 @@ export function MobileSplitGroupsView({
                               behavior: "smooth",
                               block: "nearest",
                             });
+                            detailCardRef.current?.focus({ preventScroll: true });
                           });
                         }}
                       >
@@ -564,10 +594,12 @@ export function MobileSplitGroupsView({
                       </Button>
                       {isAdmin && (
                         <Button
+                          id={`mobile-archived-delete-btn-${archived.id}`}
                           type="button"
                           variant="danger-soft"
                           size="sm"
                           fullWidth
+                          aria-label={`Delete ${archived.name}`}
                           leftIcon={
                             <Trash2
                               className="h-3.5 w-3.5"
@@ -592,15 +624,18 @@ export function MobileSplitGroupsView({
       {showDetailCard && selectedGroup && (
         <section
           ref={detailCardRef}
+          tabIndex={-1}
           aria-label="Selected group detail view"
-          className="rounded-card border border-primary/25 bg-surface-container-lowest p-4 space-y-3"
+          className="rounded-card border border-primary/25 bg-surface-container-lowest p-4 space-y-3 focus:outline-none"
         >
           {/* Top Bar */}
           <div className="flex items-center justify-between gap-2 border-b border-divider-soft pb-3">
             <Button
+              id="mobile-split-groups-back-btn"
               type="button"
               variant="ghost"
               size="sm"
+              aria-label="Back to all groups"
               onClick={handleBackToAllGroups}
               leftIcon={
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -633,6 +668,7 @@ export function MobileSplitGroupsView({
               action={
                 selectedGroup.currentUserRole === "ADMIN" ? (
                   <Button
+                    id="mobile-split-groups-edit-ratios-btn"
                     type="button"
                     variant="secondary"
                     size="sm"
@@ -698,22 +734,43 @@ export function MobileSplitGroupsView({
                     selectedGroup.baseCurrency,
                     { showPlus: member.netBalanceCents !== 0 },
                   );
+                  const isFormer = member.status === "FORMER_MEMBER";
+                  const roleLabel = isFormer
+                    ? "Former Member"
+                    : member.role === "ADMIN"
+                      ? "Owner"
+                      : "Member";
+
                   return (
                     <div
                       key={member.userId}
                       className="flex items-center justify-between gap-2 py-2.5"
                     >
-                      <span className="flex min-w-0 items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         <Avatar
                           name={member.name}
                           userId={member.userId}
                           size="sm"
                         />
-                        <span className="truncate font-medium text-on-surface">
-                          {member.name}
-                          {member.isCurrentUser ? " (You)" : ""}
-                        </span>
-                      </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate font-medium text-on-surface">
+                              {member.name}
+                              {member.isCurrentUser ? " (You)" : ""}
+                            </span>
+                            {isFormer && (
+                              <Badge tone="neutral" size="sm">
+                                Former
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="truncate text-label-sm text-outline">
+                            {isFormer
+                              ? `${roleLabel} · Excluded from new splits`
+                              : roleLabel}
+                          </p>
+                        </div>
+                      </div>
                       <span
                         className={cn(
                           "shrink-0 font-semibold tabular-nums",
@@ -758,14 +815,30 @@ export function MobileSplitGroupsView({
                       const isSending = Boolean(
                         sendingReminderKeys[reminderKey],
                       );
+                      const isRecipient =
+                        transfer.recipient.isCurrentUser ||
+                        transfer.recipient.userId === currentUserId;
                       const canSettle =
                         selectedGroup.status !== "ARCHIVED" &&
-                        (transfer.recipient.isCurrentUser ||
-                          transfer.recipient.userId === currentUserId ||
+                        (isRecipient ||
                           transfer.payer.isCurrentUser ||
                           transfer.payer.userId === currentUserId ||
                           (selectedGroup.currentUserRole === "ADMIN" &&
                             currentMember?.status === "ACTIVE"));
+                      const canRemind =
+                        selectedGroup.status !== "ARCHIVED" &&
+                        currentMember?.status === "ACTIVE" &&
+                        isRecipient;
+                      const settleLabel =
+                        isRecipient ||
+                        (selectedGroup.currentUserRole === "ADMIN" &&
+                          currentMember?.status === "ACTIVE")
+                          ? "Mark Settled"
+                          : "Pay";
+                      const formattedTransferAmount = formatMinorUnits(
+                        transfer.amountCents,
+                        selectedGroup.baseCurrency,
+                      );
 
                       return (
                         <div
@@ -791,45 +864,47 @@ export function MobileSplitGroupsView({
                               </span>
                             </div>
                             <span className="shrink-0 text-xs font-semibold text-on-surface tabular-nums">
-                              {formatMinorUnits(
-                                transfer.amountCents,
-                                selectedGroup.baseCurrency,
-                              )}
+                              {formattedTransferAmount}
                             </span>
                           </div>
 
-                          {(selectedGroup.status !== "ARCHIVED" &&
-                            !transfer.payer.isCurrentUser) ||
-                          canSettle ? (
+                          {canRemind || canSettle ? (
                             <div className="flex flex-wrap items-center justify-end gap-2">
-                              {selectedGroup.status !== "ARCHIVED" &&
-                                !transfer.payer.isCurrentUser && (
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    loading={isSending}
-                                    disabled={Boolean(cooldown) || isSending}
-                                    onClick={() =>
-                                      onSendReminder(
-                                        selectedGroup,
-                                        transfer.payer,
+                              {canRemind && (
+                                <Button
+                                  id={`mobile-transfer-remind-btn-${transfer.payer.userId}`}
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  loading={isSending}
+                                  disabled={Boolean(cooldown) || isSending}
+                                  aria-label={
+                                    cooldown
+                                      ? `${formatCooldownLabel(cooldown.remainingHours)} for ${transfer.payer.name}`
+                                      : `Remind ${transfer.payer.name}`
+                                  }
+                                  onClick={() =>
+                                    onSendReminder(
+                                      selectedGroup,
+                                      transfer.payer,
+                                    )
+                                  }
+                                  className="h-7 px-3 text-xs"
+                                >
+                                  {cooldown
+                                    ? formatCooldownLabel(
+                                        cooldown.remainingHours,
                                       )
-                                    }
-                                    className="h-7 px-3 text-xs"
-                                  >
-                                    {cooldown
-                                      ? formatCooldownLabel(
-                                          cooldown.remainingHours,
-                                        )
-                                      : "Remind"}
-                                  </Button>
-                                )}
+                                    : "Remind"}
+                                </Button>
+                              )}
                               {canSettle && (
                                 <Button
+                                  id={`mobile-transfer-settle-btn-${transfer.payer.userId}-${transfer.recipient.userId}`}
                                   type="button"
                                   variant="primary"
                                   size="sm"
+                                  aria-label={`${settleLabel} ${formattedTransferAmount} from ${transfer.payer.name} to ${transfer.recipient.name}`}
                                   onClick={() =>
                                     onOpenSettlementModal(
                                       getSettlementDebtKey({
@@ -841,12 +916,7 @@ export function MobileSplitGroupsView({
                                   }
                                   className="h-7 px-3 text-xs"
                                 >
-                                  {transfer.recipient.isCurrentUser ||
-                                  transfer.recipient.userId === currentUserId ||
-                                  (selectedGroup.currentUserRole === "ADMIN" &&
-                                    currentMember?.status === "ACTIVE")
-                                    ? "Mark Settled"
-                                    : "Pay"}
+                                  {settleLabel}
                                 </Button>
                               )}
                             </div>

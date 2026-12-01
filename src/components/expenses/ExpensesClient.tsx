@@ -324,6 +324,7 @@ export function ExpensesClient({
       cat: "all",
       ownership: "all",
       status: "all",
+      sort: "date-desc",
       page: 1,
     });
   };

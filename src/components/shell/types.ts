@@ -1,41 +1,14 @@
 import type {
+  ShellGroupMember,
+  ShellGroupSummary,
+} from "@/lib/groups/types";
+import type {
   ExpenseSplitMethod,
-  GroupCategory,
-  GroupStatus,
-  GroupType,
-  MemberRole,
-  MemberStatus,
   NotificationType,
   PaymentRail,
-  SplitMode,
 } from "@/types/database";
 
-export interface ShellGroupMember {
-  id: string;
-  name: string;
-  src?: string | null;
-  initials?: string;
-  sharePercentage?: number;
-  shareUnits?: number;
-}
-
-export interface ShellGroupSummary {
-  id: string;
-  name: string;
-  slug?: string;
-  status: GroupStatus;
-  groupType: GroupType;
-  category?: GroupCategory;
-  baseCurrency: string;
-  defaultSplitMode?: SplitMode;
-  simplifyDebts?: boolean;
-  allowAnyMemberAddExpense?: boolean;
-  requireReceiptOver100?: boolean;
-  currentUserRole?: MemberRole | null;
-  currentUserStatus?: MemberStatus | null;
-  activeSplitCount: number;
-  members: ShellGroupMember[];
-}
+export type { ShellGroupMember, ShellGroupSummary };
 
 export interface ShellUserSummary {
   id: string;

@@ -63,12 +63,17 @@ function findModalTourTarget(sectionId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(selector);
 }
 
-function isElementVisible(el: HTMLElement | null): el is HTMLElement {
-  if (!el || typeof window === "undefined") return false;
+function getVisibleTargetRect(el: HTMLElement | null): DOMRect | null {
+  if (!el || typeof window === "undefined") return null;
   const rect = el.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return false;
+  if (rect.width <= 0 || rect.height <= 0) return null;
   const style = window.getComputedStyle(el);
-  return style.visibility !== "hidden" && style.display !== "none";
+  if (style.visibility === "hidden" || style.display === "none") return null;
+  return rect;
+}
+
+function isElementVisible(el: HTMLElement | null): el is HTMLElement {
+  return getVisibleTargetRect(el) !== null;
 }
 
 function computePopoverPosition(
@@ -151,12 +156,18 @@ export function ModalInlineGuide({
   onActiveSectionChangeRef.current = onActiveSectionChange;
 
   const autoCheckedForOpenRef = React.useRef(false);
+  const prevScopeRef = React.useRef(scope);
   const prevReplayEpochRef = React.useRef(replayEpoch);
   const cardRef = React.useRef<HTMLDivElement>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
   // Auto-open on first open when scope has not been seen yet and at least one visible target exists
   React.useEffect(() => {
+    if (prevScopeRef.current !== scope) {
+      prevScopeRef.current = scope;
+      autoCheckedForOpenRef.current = false;
+    }
+
     if (!open) {
       autoCheckedForOpenRef.current = false;
       setIsGuideOpen(false);
@@ -227,26 +238,41 @@ export function ModalInlineGuide({
 
   const measureCurrentTarget = React.useCallback(() => {
     if (typeof window === "undefined") return;
-    setViewport({ width: window.innerWidth, height: window.innerHeight });
+    const nextW = window.innerWidth;
+    const nextH = window.innerHeight;
+    setViewport((prev) =>
+      prev.width === nextW && prev.height === nextH
+        ? prev
+        : { width: nextW, height: nextH }
+    );
 
     if (!open || !isGuideOpen || !currentStep) {
-      setSpotlightRect(null);
+      setSpotlightRect((prev) => (prev === null ? prev : null));
       return;
     }
 
     const el = findModalTourTarget(currentStep.sectionId);
-    if (!isElementVisible(el)) {
-      setSpotlightRect(null);
+    const r = getVisibleTargetRect(el);
+    if (!r) {
+      setSpotlightRect((prev) => (prev === null ? prev : null));
       return;
     }
 
-    const r = el.getBoundingClientRect();
-    setSpotlightRect({
+    const nextRect: SpotlightRect = {
       top: Math.max(4, r.top - SPOTLIGHT_PADDING),
       left: Math.max(4, r.left - SPOTLIGHT_PADDING),
       width: r.width + SPOTLIGHT_PADDING * 2,
       height: r.height + SPOTLIGHT_PADDING * 2,
-    });
+    };
+    setSpotlightRect((prev) =>
+      prev &&
+      prev.top === nextRect.top &&
+      prev.left === nextRect.left &&
+      prev.width === nextRect.width &&
+      prev.height === nextRect.height
+        ? prev
+        : nextRect
+    );
   }, [open, isGuideOpen, currentStep]);
 
   // Scroll target into view inside .dialog-body-scroll & track geometry
@@ -254,41 +280,59 @@ export function ModalInlineGuide({
     if (!open || !isGuideOpen || !currentStep) return;
 
     const el = findModalTourTarget(currentStep.sectionId);
-    if (isElementVisible(el) && typeof el.scrollIntoView === "function") {
+    const initialRect = getVisibleTargetRect(el);
+    if (el && initialRect && typeof el.scrollIntoView === "function") {
       const scrollContainer = el.closest<HTMLElement>(".dialog-body-scroll");
-      const r = el.getBoundingClientRect();
       if (scrollContainer) {
         const cr = scrollContainer.getBoundingClientRect();
-        const inContainerView = r.top >= cr.top + 16 && r.bottom <= cr.bottom - 16;
+        const inContainerView =
+          initialRect.top >= cr.top + 16 && initialRect.bottom <= cr.bottom - 16;
         if (!inContainerView) {
           el.scrollIntoView({ behavior: "smooth", block: "center" });
         }
       } else {
-        const inView = r.top >= 48 && r.bottom <= window.innerHeight - 48;
+        const inView =
+          initialRect.top >= 48 && initialRect.bottom <= window.innerHeight - 48;
         if (!inView) {
           el.scrollIntoView({ behavior: "smooth", block: "center" });
         }
       }
     }
 
+    let rafGateId: number | null = null;
+    const scheduleMeasure = () => {
+      if (rafGateId !== null) return;
+      rafGateId = window.requestAnimationFrame(() => {
+        rafGateId = null;
+        measureCurrentTarget();
+      });
+    };
+
     measureCurrentTarget();
-    const rafId = window.requestAnimationFrame(measureCurrentTarget);
+    const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
     const settleTimer = window.setTimeout(measureCurrentTarget, 220);
 
-    window.addEventListener("resize", measureCurrentTarget);
-    window.addEventListener("scroll", measureCurrentTarget, true);
+    window.addEventListener("resize", scheduleMeasure);
+    window.addEventListener("scroll", scheduleMeasure, {
+      capture: true,
+      passive: true,
+    });
 
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined" && el) {
-      observer = new ResizeObserver(measureCurrentTarget);
+      observer = new ResizeObserver(scheduleMeasure);
       observer.observe(el);
     }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(initialRafId);
+      if (rafGateId !== null) {
+        window.cancelAnimationFrame(rafGateId);
+        rafGateId = null;
+      }
       window.clearTimeout(settleTimer);
-      window.removeEventListener("resize", measureCurrentTarget);
-      window.removeEventListener("scroll", measureCurrentTarget, true);
+      window.removeEventListener("resize", scheduleMeasure);
+      window.removeEventListener("scroll", scheduleMeasure, { capture: true });
       observer?.disconnect();
     };
   }, [open, isGuideOpen, currentStep, measureCurrentTarget]);
@@ -452,19 +496,24 @@ export function ModalInlineGuide({
             : undefined
         }
       >
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {`Step ${stepIndex + 1} of ${steps.length}: ${currentStep.title}`}
+        </div>
+
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-label-sm font-semibold uppercase tracking-wider text-primary">
               {currentStep.eyebrow}
             </p>
-            <h4 className="mt-1 text-sm font-semibold leading-snug text-on-surface">
+            <h3 className="mt-1 text-sm font-semibold leading-snug text-on-surface">
               {currentStep.title}
-            </h4>
+            </h3>
             <p className="mt-1 text-body-sm leading-relaxed text-on-surface-variant">
               {currentStep.description}
             </p>
           </div>
           <button
+            id={`modal-guide-${scope}-dismiss-btn`}
             type="button"
             onClick={handleClose}
             aria-label="Dismiss quick guide"
@@ -482,6 +531,7 @@ export function ModalInlineGuide({
           <div className="flex items-center gap-1.5">
             {!isFirst && (
               <Button
+                id={`modal-guide-${scope}-back-btn`}
                 type="button"
                 variant="secondary"
                 size="sm"
@@ -493,6 +543,7 @@ export function ModalInlineGuide({
               </Button>
             )}
             <Button
+              id={`modal-guide-${scope}-next-btn`}
               type="button"
               variant="primary"
               size="sm"
@@ -522,17 +573,22 @@ export const ModalSpotlightOverlay = ModalInlineGuide;
 
 export interface ModalGuideReplayButtonProps {
   onClick: () => void;
+  scope?: ModalGuideScope;
+  id?: string;
   label?: string;
   className?: string;
 }
 
 export function ModalGuideReplayButton({
   onClick,
+  scope,
+  id,
   label = "Show quick guide",
   className,
 }: ModalGuideReplayButtonProps) {
   return (
     <button
+      id={id ?? (scope ? `modal-guide-${scope}-replay-btn` : "modal-guide-replay-btn")}
       type="button"
       onClick={onClick}
       aria-label={label}
