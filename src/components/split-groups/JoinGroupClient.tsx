@@ -20,6 +20,28 @@ import { createClient } from "@/lib/supabase/client";
 import type { GroupType, SplitMode } from "@/types/database";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSKEY_DISABLED_ONBOARDING_MESSAGE =
+  "Passkey sign-in is not enabled on this server yet. Use Google or Magic Link instead.";
+
+function isPasskeyDisabledError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return typeof error === "string"
+      ? /404|not found|not enabled|disabled|unsupported/i.test(error)
+      : false;
+  }
+  const maybeErr = error as {
+    status?: unknown;
+    code?: unknown;
+    message?: unknown;
+  };
+  if (maybeErr.status === 404) {
+    return true;
+  }
+  const text = [maybeErr.code, maybeErr.message]
+    .filter((v): v is string => typeof v === "string")
+    .join(" ");
+  return /404|not found|not enabled|disabled|unsupported/i.test(text);
+}
 
 const GROUP_TYPE_LABEL: Record<
   GroupType,
@@ -130,9 +152,16 @@ export interface JoinGroupClientProps {
 
 export function JoinGroupClient({ state }: JoinGroupClientProps) {
   const router = useRouter();
+  const emailInputRef = React.useRef<HTMLInputElement>(null);
+  const isJoiningRef = React.useRef(false);
+  const isSendingMagicLinkRef = React.useRef(false);
+  const isSendingGoogleRef = React.useRef(false);
+  const isPasskeyBusyRef = React.useRef(false);
+
   const [isJoining, setIsJoining] = React.useState(false);
   const [joinError, setJoinError] = React.useState<string | null>(null);
   const [authEmail, setAuthEmail] = React.useState("");
+  const [emailError, setEmailError] = React.useState<string | undefined>();
   const [magicLinkSentTo, setMagicLinkSentTo] = React.useState<string | null>(
     null,
   );
@@ -217,9 +246,14 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
   const splitModeMeta = getSplitModeMeta(invite.defaultSplitMode);
   const joinPath = buildInviteJoinPath(invite.slug, token);
   const loginHref = `/login?next=${encodeURIComponent(joinPath)}`;
-  const isAuthBusy = isSendingMagicLink || isSendingGoogle || isPasskeyBusy;
+  const isAuthBusy =
+    isSendingMagicLink || isSendingGoogle || isPasskeyBusy || isJoining;
 
   const submitJoinGroup = async () => {
+    if (isJoiningRef.current) {
+      return;
+    }
+    isJoiningRef.current = true;
     setJoinError(null);
     setIsJoining(true);
 
@@ -251,10 +285,16 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
     } catch {
       setJoinError("Network error while joining group. Please try again.");
       setIsJoining(false);
+    } finally {
+      isJoiningRef.current = false;
     }
   };
 
   const handleGoogleOnboarding = async () => {
+    if (isSendingGoogleRef.current) {
+      return;
+    }
+    isSendingGoogleRef.current = true;
     setJoinError(null);
     setIsSendingGoogle(true);
     try {
@@ -276,6 +316,8 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
           : "Unable to start Google sign-in.",
       );
       setIsSendingGoogle(false);
+    } finally {
+      isSendingGoogleRef.current = false;
     }
   };
 
@@ -283,13 +325,22 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
     event: React.FormEvent<HTMLFormElement>,
   ) => {
     event.preventDefault();
+    if (isSendingMagicLinkRef.current) {
+      return;
+    }
     setJoinError(null);
     const trimmed = authEmail.trim();
     if (!trimmed || !EMAIL_PATTERN.test(trimmed)) {
-      setJoinError("Enter a valid email address to receive your join link.");
+      setEmailError(
+        !trimmed
+          ? "Enter your email address."
+          : "Enter an email address in the format you@example.com.",
+      );
+      emailInputRef.current?.focus();
       return;
     }
 
+    isSendingMagicLinkRef.current = true;
     setIsSendingMagicLink(true);
     setMagicLinkSentTo(null);
     try {
@@ -312,11 +363,15 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
           : "Unable to send magic sign-in link.",
       );
     } finally {
+      isSendingMagicLinkRef.current = false;
       setIsSendingMagicLink(false);
     }
   };
 
   const handlePasskeyOnboarding = async () => {
+    if (isPasskeyBusyRef.current) {
+      return;
+    }
     setJoinError(null);
     setPasskeyRegisteredNotice(null);
 
@@ -330,24 +385,25 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
       return;
     }
 
+    isPasskeyBusyRef.current = true;
     setIsPasskeyBusy(true);
     try {
       const supabase = createClient() as unknown as {
         auth?: {
           signInWithPasskey?: () => Promise<{
             data?: { session?: unknown; user?: unknown } | null;
-            error?: { message?: string } | null;
+            error?: { status?: unknown; code?: unknown; message?: string } | null;
           }>;
           registerPasskey?: (opts?: { friendlyName?: string }) => Promise<{
             data?: { passkey?: { id?: string } } | null;
-            error?: { message?: string } | null;
+            error?: { status?: unknown; code?: unknown; message?: string } | null;
           }>;
         };
       };
 
       if (isAuthenticated) {
         if (typeof supabase?.auth?.registerPasskey !== "function") {
-          setJoinError("Passkey registration is unavailable in this session.");
+          setJoinError(PASSKEY_DISABLED_ONBOARDING_MESSAGE);
           setIsPasskeyBusy(false);
           return;
         }
@@ -355,7 +411,11 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
           friendlyName: "Invite Onboarding Passkey",
         });
         if (error) {
-          setJoinError(error.message || "Unable to register passkey.");
+          setJoinError(
+            isPasskeyDisabledError(error)
+              ? PASSKEY_DISABLED_ONBOARDING_MESSAGE
+              : error.message || "Unable to register passkey.",
+          );
           setIsPasskeyBusy(false);
           return;
         }
@@ -368,9 +428,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
       }
 
       if (typeof supabase?.auth?.signInWithPasskey !== "function") {
-        setJoinError(
-          "Passkey sign-in is not configured in this environment. Use Google or Email Magic Link.",
-        );
+        setJoinError(PASSKEY_DISABLED_ONBOARDING_MESSAGE);
         setIsPasskeyBusy(false);
         return;
       }
@@ -378,8 +436,10 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
       const { error } = await supabase.auth.signInWithPasskey();
       if (error) {
         setJoinError(
-          error.message ||
-            "No passkey matched. Sign in with Google or Magic Link to create one.",
+          isPasskeyDisabledError(error)
+            ? PASSKEY_DISABLED_ONBOARDING_MESSAGE
+            : error.message ||
+                "No passkey matched. Sign in with Google or Magic Link to create one.",
         );
         setIsPasskeyBusy(false);
         return;
@@ -388,7 +448,9 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
       setIsPasskeyBusy(false);
       await submitJoinGroup();
     } catch (error) {
-      if (
+      if (isPasskeyDisabledError(error)) {
+        setJoinError(PASSKEY_DISABLED_ONBOARDING_MESSAGE);
+      } else if (
         error instanceof Error &&
         (error.name === "NotAllowedError" || error.name === "AbortError")
       ) {
@@ -401,6 +463,8 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
         );
       }
       setIsPasskeyBusy(false);
+    } finally {
+      isPasskeyBusyRef.current = false;
     }
   };
 
@@ -434,7 +498,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
           </span>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5 text-body-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2.5 text-body-sm">
           <span className="text-ink-muted-48">Split mode</span>
           <Badge tone={splitModeMeta.tone} size="sm">
             {splitModeMeta.label}
@@ -532,7 +596,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             size="md"
             fullWidth
             loading={isPasskeyBusy}
-            disabled={isSendingGoogle || isSendingMagicLink}
+            disabled={isSendingGoogle || isSendingMagicLink || isJoining}
             onClick={handlePasskeyOnboarding}
             leftIcon={<KeyRound className="h-4 w-4 text-primary" />}
           >
@@ -548,7 +612,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             size="md"
             fullWidth
             loading={isSendingGoogle}
-            disabled={isPasskeyBusy || isSendingMagicLink}
+            disabled={isPasskeyBusy || isSendingMagicLink || isJoining}
             onClick={handleGoogleOnboarding}
             leftIcon={<GoogleMark />}
           >
@@ -561,15 +625,35 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             noValidate
             onSubmit={handleMagicLinkOnboarding}
             className="flex flex-col gap-2.5 border-t border-hairline pt-3"
+            aria-label="Sign in with magic link"
           >
             <Input
+              ref={emailInputRef}
               id="join-magic-email"
               name="email"
               type="email"
               label="Email for Magic Link"
               placeholder="you@example.com"
+              autoComplete="email"
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
+              enterKeyHint="done"
+              required
               value={authEmail}
-              onChange={(e) => setAuthEmail(e.target.value)}
+              onChange={(e) => {
+                setAuthEmail(e.target.value);
+                if (emailError) {
+                  setEmailError(undefined);
+                }
+                if (joinError) {
+                  setJoinError(null);
+                }
+                if (magicLinkSentTo) {
+                  setMagicLinkSentTo(null);
+                }
+              }}
+              error={emailError}
               disabled={isAuthBusy}
             />
             <Button
@@ -579,7 +663,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
               size="md"
               fullWidth
               loading={isSendingMagicLink}
-              disabled={isPasskeyBusy || isSendingGoogle}
+              disabled={isPasskeyBusy || isSendingGoogle || isJoining}
               leftIcon={<Mail className="h-4 w-4" />}
             >
               {isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"}

@@ -1,10 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { sanitizeRedirectPath } from "@/lib/auth/redirects";
+import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  let signOutFailed = false;
+
+  if (hasSupabaseEnv()) {
+    try {
+      const supabase = await createClient();
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        signOutFailed = true;
+      }
+    } catch {
+      signOutFailed = true;
+    }
+  } else {
+    signOutFailed = true;
+  }
 
   const requestUrl = new URL(request.url);
   const rawNext =
@@ -15,7 +29,21 @@ export async function POST(request: NextRequest) {
   const finalTarget =
     redirectTarget === "/dashboard" && !rawNext ? "/login" : redirectTarget;
 
-  return NextResponse.redirect(new URL(finalTarget, requestUrl.origin), {
-    status: 303,
-  });
+  const response = NextResponse.redirect(
+    new URL(finalTarget, requestUrl.origin),
+    { status: 303 },
+  );
+
+  if (signOutFailed) {
+    for (const cookie of request.cookies.getAll()) {
+      if (cookie.name.startsWith("sb-")) {
+        response.cookies.set(cookie.name, "", {
+          path: "/",
+          maxAge: 0,
+        });
+      }
+    }
+  }
+
+  return response;
 }

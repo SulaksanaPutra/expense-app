@@ -193,6 +193,11 @@ export function SettingsClient({
   const [toasts, setToasts] = React.useState<ToastItem[]>([]);
   const toastCounterRef = React.useRef(0);
   const avatarInputRef = React.useRef<HTMLInputElement>(null);
+  const fullNameInputRef = React.useRef<HTMLInputElement>(null);
+  const phoneInputRef = React.useRef<HTMLInputElement>(null);
+  const personalCapInputRef = React.useRef<HTMLInputElement>(null);
+  const isSavingRef = React.useRef(false);
+  const isHandleActionBusyRef = React.useRef(false);
   const emailInputId = React.useId();
 
   const resolvedSecurity = React.useMemo<SecuritySessionsData>(
@@ -389,6 +394,9 @@ export function SettingsClient({
 
   const handleSaveChanges = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSavingRef.current) {
+      return;
+    }
     setSaveError(null);
     setTouched({
       fullName: true,
@@ -398,6 +406,7 @@ export function SettingsClient({
 
     if (fullName.trim().length < 2) {
       setSaveError("Full name must be at least 2 characters.");
+      fullNameInputRef.current?.focus();
       return;
     }
 
@@ -405,6 +414,7 @@ export function SettingsClient({
       const digits = trimmedPhone.replace(/\D/g, "");
       if (digits.length < 7 || digits.length > 15) {
         setSaveError("Enter a valid phone number (7 to 15 digits).");
+        phoneInputRef.current?.focus();
         return;
       }
     }
@@ -413,6 +423,7 @@ export function SettingsClient({
       setSaveError(
         `Enter a valid non-negative Personal Monthly Share Cap in ${displayCurrency}.`,
       );
+      personalCapInputRef.current?.focus();
       return;
     }
 
@@ -432,6 +443,7 @@ export function SettingsClient({
       },
     };
 
+    isSavingRef.current = true;
     setIsSaving(true);
     try {
       const response = await fetch("/api/settings", {
@@ -493,6 +505,8 @@ export function SettingsClient({
     } catch {
       setSaveError("Network error while saving settings. Please try again.");
       setIsSaving(false);
+    } finally {
+      isSavingRef.current = false;
     }
   };
 
@@ -538,7 +552,8 @@ export function SettingsClient({
   };
 
   const handleSetDefaultHandle = async (item: SettlementHandleItem) => {
-    if (item.isDefault || busyHandleId) return;
+    if (item.isDefault || busyHandleId || isHandleActionBusyRef.current) return;
+    isHandleActionBusyRef.current = true;
     setBusyHandleId(item.id);
     try {
       const response = await fetch(
@@ -579,11 +594,14 @@ export function SettingsClient({
         description: "Unable to update default handle. Please try again.",
       });
       setBusyHandleId(null);
+    } finally {
+      isHandleActionBusyRef.current = false;
     }
   };
 
   const handleDeleteHandleFromMenu = async (item: SettlementHandleItem) => {
-    if (busyHandleId) return;
+    if (busyHandleId || isHandleActionBusyRef.current) return;
+    isHandleActionBusyRef.current = true;
     setBusyHandleId(item.id);
     try {
       const response = await fetch(
@@ -620,6 +638,8 @@ export function SettingsClient({
         description: "Unable to delete settlement handle. Please try again.",
       });
       setBusyHandleId(null);
+    } finally {
+      isHandleActionBusyRef.current = false;
     }
   };
 
@@ -675,6 +695,7 @@ export function SettingsClient({
         onMonthlySummaryDigestChange={setMonthlySummaryDigest}
         isDirty={isDirty}
         isSaving={isSaving}
+        onDiscardChanges={handleDiscardChanges}
         loadError={loadError}
         saveError={saveError}
         resolvedSecurity={resolvedSecurity}
@@ -806,6 +827,7 @@ export function SettingsClient({
             {/* 2x2 Form Grid */}
             <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
               <Input
+                ref={fullNameInputRef}
                 id="settings-full-name-input"
                 label="Full Name"
                 shape="pill"
@@ -848,6 +870,7 @@ export function SettingsClient({
               </div>
 
               <Input
+                ref={phoneInputRef}
                 id="settings-phone-number-input"
                 label="Phone Number"
                 shape="pill"
@@ -874,7 +897,7 @@ export function SettingsClient({
                   onChange={setTimezone}
                   className="h-11 w-full"
                 />
-                <p className="text-xs text-outline">
+                <p id="settings-timezone-hint" className="text-xs text-outline">
                   Syncs timestamps on shared receipt audits
                 </p>
               </div>
@@ -920,7 +943,7 @@ export function SettingsClient({
                   onChange={setDisplayCurrency}
                   className="h-11 w-full"
                 />
-                <p className="text-xs text-outline">
+                <p id="settings-display-currency-hint" className="text-xs text-outline">
                   Rollup currency for Dashboard &amp; Expenses totals
                 </p>
               </div>
@@ -939,6 +962,7 @@ export function SettingsClient({
                   />
                 </div>
                 <Input
+                  ref={personalCapInputRef}
                   id="settings-personal-share-cap-input"
                   aria-label="Personal Monthly Share Cap"
                   shape="pill"

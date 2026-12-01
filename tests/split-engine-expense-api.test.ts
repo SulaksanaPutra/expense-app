@@ -787,6 +787,10 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
   });
 
   it("returns FX spot rate for display-only rollup currency pairs and rejects invalid currency codes", async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: "u-alex", email: "alex@example.com" } },
+      error: null,
+    });
     const sameRes = await fxGet(
       new NextRequest("http://localhost:3000/api/fx?from=USD&to=USD"),
     );

@@ -216,6 +216,11 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => createInMemorySupabase(activeDb)),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: vi.fn(),
+}));
+
 import { POST as expensePost } from "@/app/api/groups/[groupId]/expenses/route";
 import { PATCH as expensePatch } from "@/app/api/groups/[groupId]/expenses/[expenseId]/route";
 import {
@@ -226,10 +231,12 @@ import {
 describe("Issue #82 — Settlement API, partial/full math, watermark locking & FORMER_MEMBER permissions", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const originalAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const originalServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   beforeEach(() => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key-123";
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     getUserMock.mockReset();
 
     activeDb = {
@@ -361,6 +368,11 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
   afterEach(() => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnonKey;
+    if (originalServiceRoleKey === undefined) {
+      delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    } else {
+      process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRoleKey;
+    }
     vi.clearAllMocks();
   });
 

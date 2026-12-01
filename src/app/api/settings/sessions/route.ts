@@ -36,16 +36,10 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = await createClient();
-  const [
-    {
-      data: { user },
-      error: authError,
-    },
-    sessionRes,
-  ] = await Promise.all([
-    supabase.auth.getUser(),
-    supabase.auth.getSession?.() ?? Promise.resolve({ data: { session: null } }),
-  ]);
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
 
   if (authError || !user) {
     return NextResponse.json(
@@ -53,6 +47,9 @@ export async function GET(request: NextRequest) {
       { status: 401 },
     );
   }
+
+  const sessionRes =
+    (await supabase.auth.getSession?.()) ?? { data: { session: null } };
 
   const currentSessionId = extractSessionIdFromJwt(
     sessionRes?.data?.session?.access_token,
@@ -74,11 +71,7 @@ export async function DELETE(request: NextRequest) {
   }
 
   const supabase = await createClient();
-  const [authResult, sessionRes] = await Promise.all([
-    supabase.auth.getUser(),
-    supabase.auth.getSession?.() ?? Promise.resolve({ data: { session: null } }),
-  ]);
-
+  const authResult = await supabase.auth.getUser();
   const user = authResult?.data?.user ?? null;
   const authError = authResult?.error ?? null;
 
@@ -88,6 +81,9 @@ export async function DELETE(request: NextRequest) {
       { status: 401 },
     );
   }
+
+  const sessionRes =
+    (await supabase.auth.getSession?.()) ?? { data: { session: null } };
 
   let body: unknown;
   try {
@@ -106,6 +102,17 @@ export async function DELETE(request: NextRequest) {
   const rawScope = record.scope;
   const rawSessionId =
     typeof record.sessionId === "string" ? record.sessionId.trim() : "";
+
+  if (
+    rawScope !== undefined &&
+    rawScope !== "others" &&
+    rawScope !== "local"
+  ) {
+    return NextResponse.json(
+      { error: 'scope must be "others" or "local".' },
+      { status: 400 },
+    );
+  }
 
   const explicitScope: SessionRevocationScope | null =
     rawScope === "others" || rawScope === "local" ? rawScope : null;

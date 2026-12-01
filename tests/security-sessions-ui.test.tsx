@@ -120,15 +120,6 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
         new Response(
           JSON.stringify({
             ok: true,
-            passkeys: [],
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            ok: true,
             managedBy: "supabase_auth",
             passkeys: [
               {
@@ -174,24 +165,15 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
       screen.getByText("MacBook Pro 16″ · Chrome (macOS)"),
     ).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith("/api/settings/passkeys", {
-        method: "GET",
-      });
-    });
-    expect(fetchSpy).not.toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ method: "POST" }),
-    );
-    expect(fetchSpy).not.toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ method: "DELETE" }),
-    );
+    expect(fetchSpy).not.toHaveBeenCalled();
 
     // Enroll passkey via native Supabase Auth registerPasskey()
     await user.click(screen.getByRole("button", { name: /Add Passkey/i }));
     await waitFor(() => {
       expect(registerPasskeyMock).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith("/api/settings/passkeys", {
+        method: "GET",
+      });
     });
     expect(await screen.findByText("Mac Touch ID Passkey")).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalledWith(
@@ -237,23 +219,9 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
       data: null,
       error: { message: "WebAuthn passkeys are not enabled for this project." },
     });
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          passkeys: [],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
 
     render(<SecuritySessionsCard initialData={SECURITY_FIXTURE} />);
-
-    await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith("/api/settings/passkeys", {
-        method: "GET",
-      });
-    });
 
     await user.click(screen.getByRole("button", { name: /Add Passkey/i }));
 
@@ -263,7 +231,7 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Passkeys are not enabled on this server yet. Use Magic Link or Google to sign in.",
     );
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ method: "POST" }),

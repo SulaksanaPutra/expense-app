@@ -25,6 +25,7 @@ export interface ScopedExportParams {
   status?: ExpenseStatusFilter | null;
   searchQuery?: string | null;
   sortBy?: ExpenseSortOption | null;
+  format?: ExportFormat | null;
 }
 
 export type ScopedExportResult =
@@ -124,25 +125,30 @@ export async function buildScopedLedgerExport(
     targetGroupIds = Array.from(memberGroupIds);
   }
 
+  const wantCsv = !params.format || params.format === "csv";
+  const wantJson = !params.format || params.format === "json";
+
   if (targetGroupIds.length === 0) {
-    const emptyJson = JSON.stringify(
-      {
-        exportedAt: new Date().toISOString(),
-        userId,
-        scope: { group: rawGroup, cycle: cycleSlug },
-        groups: [],
-        expenses: [],
-        summary: { recordCount: 0 },
-      },
-      null,
-      2,
-    );
+    const emptyJson = wantJson
+      ? JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            userId,
+            scope: { group: rawGroup, cycle: cycleSlug },
+            groups: [],
+            expenses: [],
+            summary: { recordCount: 0 },
+          },
+          null,
+          2,
+        )
+      : "";
     return {
       ok: true,
       scopeLabel: rawGroup === "all" ? "all-groups" : rawGroup,
       cycleSlug,
       recordCount: 0,
-      csv: buildExpensesCsv([], userId),
+      csv: wantCsv ? buildExpensesCsv([], userId) : "",
       json: emptyJson,
     };
   }
@@ -182,24 +188,26 @@ export async function buildScopedLedgerExport(
         message: "Split group not found.",
       };
     }
-    const emptyJson = JSON.stringify(
-      {
-        exportedAt: new Date().toISOString(),
-        userId,
-        scope: { group: rawGroup, cycle: cycleSlug },
-        groups: [],
-        expenses: [],
-        summary: { recordCount: 0 },
-      },
-      null,
-      2,
-    );
+    const emptyJson = wantJson
+      ? JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            userId,
+            scope: { group: rawGroup, cycle: cycleSlug },
+            groups: [],
+            expenses: [],
+            summary: { recordCount: 0 },
+          },
+          null,
+          2,
+        )
+      : "";
     return {
       ok: true,
       scopeLabel: "all-groups",
       cycleSlug,
       recordCount: 0,
-      csv: buildExpensesCsv([], userId),
+      csv: wantCsv ? buildExpensesCsv([], userId) : "",
       json: emptyJson,
     };
   }
@@ -223,7 +231,7 @@ export async function buildScopedLedgerExport(
       .order("expense_date", { ascending: false }),
     supabase
       .from("settlements")
-      .select("id, group_id, payer_id, recipient_id, amount_cents, currency, settled_at")
+      .select("id, group_id, payer_id, recipient_id, amount_cents, currency, settled_at, status")
       .in("group_id", resolvedGroupIds)
       .order("settled_at", { ascending: false }),
     supabase
@@ -276,6 +284,12 @@ export async function buildScopedLedgerExport(
       amountCents: Math.trunc(Number(s.amount_cents)),
       currency: s.currency,
       settledAt: s.settled_at,
+      status:
+        (s as { status?: string | null }).status === "PENDING_CONFIRMATION"
+          ? "PENDING_CONFIRMATION"
+          : (s as { status?: string | null }).status === "CONFIRMED"
+            ? "CONFIRMED"
+            : undefined,
     }),
   );
 
@@ -344,9 +358,10 @@ export async function buildScopedLedgerExport(
     sortBy: params.sortBy ?? "date-desc",
   });
 
-  const csv = buildExpensesCsv(filteredRecords, userId);
+  const csv = wantCsv ? buildExpensesCsv(filteredRecords, userId) : "";
 
-  const jsonExpenses = filteredRecords.map((exp) => {
+  const jsonExpenses = wantJson
+    ? filteredRecords.map((exp) => {
     const shareCents = getUserShareCents(exp, userId);
     const status = exp.isLocked
       ? "LOCKED"
@@ -409,26 +424,29 @@ export async function buildScopedLedgerExport(
       is_locked: exp.isLocked,
       status,
     };
-  });
+  })
+    : [];
 
-  const json = JSON.stringify(
-    {
-      exportedAt: new Date().toISOString(),
-      userId,
-      scope: { group: rawGroup, cycle: cycleSlug },
-      groups,
-      expenses: jsonExpenses,
-      summary: { recordCount: jsonExpenses.length },
-    },
-    null,
-    2,
-  );
+  const json = wantJson
+    ? JSON.stringify(
+        {
+          exportedAt: new Date().toISOString(),
+          userId,
+          scope: { group: rawGroup, cycle: cycleSlug },
+          groups,
+          expenses: jsonExpenses,
+          summary: { recordCount: filteredRecords.length },
+        },
+        null,
+        2,
+      )
+    : "";
 
   return {
     ok: true,
     scopeLabel,
     cycleSlug,
-    recordCount: ledgerRecords.length,
+    recordCount: filteredRecords.length,
     csv,
     json,
   };

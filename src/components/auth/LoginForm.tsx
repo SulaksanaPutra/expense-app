@@ -95,6 +95,10 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
   const isInviteRedirect = safeNext.startsWith("/join/");
 
   const emailInputRef = React.useRef<HTMLInputElement>(null);
+  const isSendingMagicLinkRef = React.useRef(false);
+  const isSendingGoogleRef = React.useRef(false);
+  const isSigningInPasskeyRef = React.useRef(false);
+
   const [email, setEmail] = React.useState("");
   const [hasEditedEmail, setHasEditedEmail] = React.useState(false);
   const [emailError, setEmailError] = React.useState<string | undefined>();
@@ -122,6 +126,9 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     if (authError) {
       setAuthError(undefined);
     }
+    if (magicLinkSentTo) {
+      setMagicLinkSentTo(undefined);
+    }
   };
 
   const handleEmailBlur = () => {
@@ -135,6 +142,9 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     event: React.FormEvent<HTMLFormElement>,
   ) => {
     event.preventDefault();
+    if (isSendingMagicLinkRef.current) {
+      return;
+    }
     setAuthError(undefined);
 
     const validationError = validateEmail(email);
@@ -145,6 +155,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     }
 
     const trimmedEmail = email.trim();
+    isSendingMagicLinkRef.current = true;
     setIsSendingMagicLink(true);
     setMagicLinkSentTo(undefined);
 
@@ -170,12 +181,18 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           : "Unable to send magic link. Please try again.",
       );
     } finally {
+      isSendingMagicLinkRef.current = false;
       setIsSendingMagicLink(false);
     }
   };
 
   const handleGoogleSignIn = async () => {
+    if (isSendingGoogleRef.current) {
+      return;
+    }
+    isSendingGoogleRef.current = true;
     setAuthError(undefined);
+    setMagicLinkSentTo(undefined);
     setIsSendingGoogle(true);
 
     try {
@@ -198,11 +215,17 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           : "Unable to start Google sign-in. Please try again.",
       );
       setIsSendingGoogle(false);
+    } finally {
+      isSendingGoogleRef.current = false;
     }
   };
 
   const handlePasskeySignIn = async () => {
+    if (isSigningInPasskeyRef.current) {
+      return;
+    }
     setAuthError(undefined);
+    setMagicLinkSentTo(undefined);
 
     if (
       typeof window === "undefined" ||
@@ -214,6 +237,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       return;
     }
 
+    isSigningInPasskeyRef.current = true;
     setIsSigningInPasskey(true);
     try {
       const supabase = createClient();
@@ -251,6 +275,8 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         );
       }
       setIsSigningInPasskey(false);
+    } finally {
+      isSigningInPasskeyRef.current = false;
     }
   };
 

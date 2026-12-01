@@ -88,6 +88,9 @@ function SettlementHandleModalContent({
   const [isDeleting, setIsDeleting] = React.useState(false);
 
   const formId = React.useId();
+  const handleTagInputRef = React.useRef<HTMLInputElement>(null);
+  const isSubmittingRef = React.useRef(false);
+  const isDeletingRef = React.useRef(false);
 
   const trimmedHandle = handleTag.trim();
   const handleError =
@@ -99,14 +102,19 @@ function SettlementHandleModalContent({
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSubmittingRef.current || isDeletingRef.current) {
+      return;
+    }
     setErrorMessage(null);
     setTouchedHandle(true);
 
     if (!trimmedHandle) {
       setErrorMessage("Handle / Account Tag is required.");
+      handleTagInputRef.current?.focus();
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
       const endpoint =
@@ -148,11 +156,22 @@ function SettlementHandleModalContent({
         "Network error while saving settlement handle. Please try again.",
       );
       setIsSubmitting(false);
+    } finally {
+      isSubmittingRef.current = false;
     }
   };
 
   const handleDelete = async () => {
-    if (mode !== "edit" || !initialHandle || isBusy) return;
+    if (
+      mode !== "edit" ||
+      !initialHandle ||
+      isBusy ||
+      isSubmittingRef.current ||
+      isDeletingRef.current
+    ) {
+      return;
+    }
+    isDeletingRef.current = true;
     setErrorMessage(null);
     setIsDeleting(true);
 
@@ -185,6 +204,8 @@ function SettlementHandleModalContent({
         "Network error while deleting settlement handle. Please try again.",
       );
       setIsDeleting(false);
+    } finally {
+      isDeletingRef.current = false;
     }
   };
 
@@ -270,6 +291,7 @@ function SettlementHandleModalContent({
         />
 
         <Input
+          ref={handleTagInputRef}
           id="settlement-handle-tag-input"
           label="Handle / Account Tag"
           shape="pill"

@@ -477,6 +477,37 @@ export async function acceptGroupInvite(
       });
 
     if (insertError) {
+      if (insertError.code === "23505") {
+        const { data: concurrentMembers } = await adminSupabase
+          .from("group_members")
+          .select("user_id, status, share_percentage, joined_at")
+          .eq("group_id", group.id)
+          .order("joined_at", { ascending: true });
+
+        const concurrentActiveRows = (concurrentMembers ?? []).filter(
+          (m) => m.status === "ACTIVE",
+        );
+        const concurrentSelf = concurrentActiveRows.find(
+          (m) => m.user_id === params.authUser.id,
+        );
+
+        return {
+          ok: true,
+          alreadyMember: true,
+          groupId: group.id,
+          slug: group.slug,
+          groupName: group.name,
+          groupStatus: group.status,
+          defaultSplitMode: group.default_split_mode,
+          sharePercentage: Number(concurrentSelf?.share_percentage ?? 0),
+          activeMemberCount: concurrentActiveRows.length,
+          memberShares: concurrentActiveRows.map((m) => ({
+            userId: m.user_id,
+            sharePercentage: Number(m.share_percentage),
+          })),
+        };
+      }
+
       return {
         ok: false,
         status: 500,

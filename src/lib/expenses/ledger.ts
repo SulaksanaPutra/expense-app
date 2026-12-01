@@ -775,7 +775,7 @@ export function computeExpensesKpiSummary(params: {
 export function escapeCsvCell(value: string): string {
   const isSafeNegativeNumberOrCurrency =
     /^-\d+(?:\.\d+)?$/.test(value) ||
-    /^-(?:[$€£¥₹]|CA\$|A\$|CHF\s?)\d/.test(value);
+    /^-(?:[$€£¥₹]|CA\$|A\$|CHF\s?)\d[\d,]*(?:\.\d+)?$/.test(value);
   const safe =
     !isSafeNegativeNumberOrCurrency && /^[=+\-@\t\r]/.test(value)
       ? `'${value}`

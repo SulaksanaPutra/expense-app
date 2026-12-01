@@ -28,14 +28,27 @@ export default async function JoinGroupPage({
         ? rawToken[0]
         : "";
 
-  const [verifiedToken, user] = await Promise.all([
-    Promise.resolve(
-      verifySignedInviteToken({
+  const verifyTokenSafely = ():
+    | ReturnType<typeof verifySignedInviteToken>
+    | { ok: false; code: "SERVER_CONFIG_ERROR"; message: string } => {
+    try {
+      return verifySignedInviteToken({
         token,
         expectedSlug: slug,
         maxAgeMs: INVITE_TOKEN_TTL_MS,
-      }),
-    ),
+      });
+    } catch {
+      return {
+        ok: false,
+        code: "SERVER_CONFIG_ERROR",
+        message:
+          "Invite onboarding requires INVITE_TOKEN_SECRET to be configured on the server.",
+      };
+    }
+  };
+
+  const [verifiedToken, user] = await Promise.all([
+    Promise.resolve(verifyTokenSafely()),
     getAuthenticatedUser(),
   ]);
 

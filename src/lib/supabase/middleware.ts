@@ -27,6 +27,10 @@ export async function updateSession(request: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const { pathname, search } = request.nextUrl;
 
+  if (pathname === "/api/health" || pathname === "/api/ready") {
+    return supabaseResponse;
+  }
+
   if (!supabaseUrl || !supabaseAnonKey) {
     if (isProtectedRoute(pathname)) {
       return NextResponse.redirect(
@@ -56,9 +60,14 @@ export async function updateSession(request: NextRequest) {
   });
 
   // Refresh session if expired; required for Server Components.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user: Awaited<ReturnType<typeof supabase.auth.getUser>>["data"]["user"] =
+    null;
+  try {
+    const { data } = await supabase.auth.getUser();
+    user = data?.user ?? null;
+  } catch {
+    user = null;
+  }
 
   if (!user && isProtectedRoute(pathname)) {
     const loginRedirect = NextResponse.redirect(

@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
         typeof metadata?.name === "string" ? metadata.name.trim() : "";
       const fallbackName = user.email.split("@")[0] || "LedgerSplit User";
 
-      await supabase.from("users").upsert(
+      const { error: upsertError } = await supabase.from("users").upsert(
         {
           id: user.id,
           email: user.email,
@@ -63,8 +63,18 @@ export async function GET(request: NextRequest) {
         },
         { onConflict: "id", ignoreDuplicates: true },
       );
-    } catch {
-      // Non-blocking: profile sync can also be completed in settings.
+
+      if (upsertError) {
+        console.warn(
+          "[auth/callback] Failed to sync public.users profile row:",
+          upsertError.message,
+        );
+      }
+    } catch (err) {
+      console.warn(
+        "[auth/callback] Unexpected error syncing public.users profile row:",
+        err instanceof Error ? err.message : String(err),
+      );
     }
   }
 

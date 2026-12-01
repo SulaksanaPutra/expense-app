@@ -66,6 +66,7 @@ export interface MobileSettingsViewProps {
   onMonthlySummaryDigestChange: (value: boolean) => void;
   isDirty: boolean;
   isSaving: boolean;
+  onDiscardChanges?: () => void;
   loadError: string | null;
   saveError: string | null;
   resolvedSecurity: SecuritySessionsData;
@@ -117,6 +118,7 @@ export function MobileSettingsView({
   onMonthlySummaryDigestChange,
   isDirty,
   isSaving,
+  onDiscardChanges,
   loadError,
   saveError,
   resolvedSecurity,
@@ -143,20 +145,34 @@ export function MobileSettingsView({
   return (
     <div className="flex flex-col gap-4 pb-24 lg:hidden">
       {/* Sticky Mobile TopBar */}
-      <header className="-mx-4 -mt-4 mb-4 sticky top-0 z-20 flex h-14 items-center justify-between border-b border-hairline bg-surface-container-lowest px-4">
+      <header className="-mx-4 -mt-4 mb-4 sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-hairline bg-surface-container-lowest px-4">
         <h1 className="text-base font-semibold tracking-tight text-on-surface">
           Settings
         </h1>
-        <Button
-          id="mobile-settings-save-changes-button"
-          type="submit"
-          variant="primary"
-          size="sm"
-          disabled={!isDirty || isSaving}
-          loading={isSaving}
-        >
-          Save Changes
-        </Button>
+        <div className="flex items-center gap-2">
+          {isDirty && onDiscardChanges && (
+            <Button
+              id="mobile-settings-discard-changes-button"
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={isSaving}
+              onClick={onDiscardChanges}
+            >
+              Discard
+            </Button>
+          )}
+          <Button
+            id="mobile-settings-save-changes-button"
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={!isDirty || isSaving}
+            loading={isSaving}
+          >
+            Save Changes
+          </Button>
+        </div>
       </header>
 
       {loadError && (
@@ -197,6 +213,8 @@ export function MobileSettingsView({
             type="button"
             variant="secondary"
             size="sm"
+            aria-expanded={profileExpanded}
+            aria-controls="mobile-settings-profile-panel"
             onClick={() => setProfileExpanded((prev) => !prev)}
             className="shrink-0"
           >
@@ -205,7 +223,10 @@ export function MobileSettingsView({
         </div>
 
         {profileExpanded && (
-          <div className="space-y-4 rounded-card border border-hairline bg-surface-container-lowest p-4">
+          <div
+            id="mobile-settings-profile-panel"
+            className="space-y-4 rounded-card border border-hairline bg-surface-container-lowest p-4"
+          >
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs font-medium text-on-surface-variant">
                 Profile Photo
@@ -284,9 +305,9 @@ export function MobileSettingsView({
 
       {/* CURRENCY & BUDGET */}
       <section>
-        <p className="mb-1.5 px-1 text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
+        <h2 className="mb-1.5 px-1 text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
           CURRENCY &amp; BUDGET
-        </p>
+        </h2>
         <div className="divide-y divide-divider-soft rounded-card border border-hairline bg-surface-container-lowest px-4 text-xs">
           <div className="py-1">
             <Button
@@ -294,16 +315,19 @@ export function MobileSettingsView({
               type="button"
               variant="ghost"
               fullWidth
+              aria-expanded={currencyExpanded}
+              aria-controls="mobile-settings-currency-panel"
               onClick={() => setCurrencyExpanded((prev) => !prev)}
               className="!h-auto !justify-between rounded-none !px-0 py-2 text-xs font-normal hover:bg-transparent"
             >
               <span className="text-on-surface-variant">Display Currency</span>
               <span className="font-semibold text-on-surface">
-                {displayCurrency} ({currencySymbol}) ›
+                {displayCurrency} ({currencySymbol}){" "}
+                <span aria-hidden="true">›</span>
               </span>
             </Button>
             {currencyExpanded && (
-              <div className="pb-3 pt-1">
+              <div id="mobile-settings-currency-panel" className="pb-3 pt-1">
                 <Select
                   id="mobile-settings-display-currency-select"
                   aria-label="Display Currency"
@@ -325,6 +349,8 @@ export function MobileSettingsView({
               type="button"
               variant="ghost"
               fullWidth
+              aria-expanded={capExpanded}
+              aria-controls="mobile-settings-cap-panel"
               onClick={() => setCapExpanded((prev) => !prev)}
               className="!h-auto !justify-between rounded-none !px-0 py-2 text-xs font-normal hover:bg-transparent"
             >
@@ -332,11 +358,11 @@ export function MobileSettingsView({
                 Personal Monthly Cap
               </span>
               <span className="font-semibold tabular-nums text-on-surface">
-                {formattedCap} ›
+                {formattedCap} <span aria-hidden="true">›</span>
               </span>
             </Button>
             {capExpanded && (
-              <div className="pb-3 pt-1">
+              <div id="mobile-settings-cap-panel" className="pb-3 pt-1">
                 <Input
                   id="mobile-settings-personal-share-cap-input"
                   aria-label="Personal Monthly Share Cap"
@@ -371,9 +397,9 @@ export function MobileSettingsView({
 
       {/* SETTLEMENT HANDLES */}
       <section>
-        <p className="mb-1.5 px-1 text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
+        <h2 className="mb-1.5 px-1 text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
           SETTLEMENT HANDLES
-        </p>
+        </h2>
         <div className="divide-y divide-divider-soft rounded-card border border-hairline bg-surface-container-lowest px-4 text-xs">
           {settlementHandles.length === 0 ? (
             <div className="py-3 text-ink-muted-48">
@@ -457,9 +483,9 @@ export function MobileSettingsView({
 
       {/* NOTIFICATIONS */}
       <section>
-        <p className="mb-1.5 px-1 text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
+        <h2 className="mb-1.5 px-1 text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
           NOTIFICATIONS
-        </p>
+        </h2>
         <div className="divide-y divide-divider-soft rounded-card border border-hairline bg-surface-container-lowest px-4 text-xs">
           <div className="py-3">
             <Switch
@@ -510,17 +536,14 @@ export function MobileSettingsView({
 
       {/* SECURITY & ACTIVE SESSIONS */}
       <section>
-        <p className="mb-1.5 px-1 text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
-          SECURITY &amp; ACTIVE SESSIONS
-        </p>
         <SecuritySessionsCard initialData={resolvedSecurity} onToast={onToast} />
       </section>
 
       {/* DATA & ACCOUNT */}
       <section>
-        <p className="mb-1.5 px-1 text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
+        <h2 className="mb-1.5 px-1 text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
           DATA &amp; ACCOUNT
-        </p>
+        </h2>
         <div className="space-y-4 rounded-card border border-hairline bg-surface-container-lowest p-4">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">

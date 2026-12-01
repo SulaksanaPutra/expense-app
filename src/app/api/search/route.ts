@@ -4,7 +4,7 @@ import { getCycleSlugForDate } from "@/lib/expenses/ledger";
 import { createClient } from "@/lib/supabase/server";
 
 function sanitizeIlikePattern(raw: string): string {
-  return raw.replace(/[%_\\,()]/g, " ").trim();
+  return raw.replace(/[%_\\,()"]/g, " ").trim();
 }
 
 export interface SearchExpenseMatch {
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const rawQuery = request.nextUrl.searchParams.get("q") ?? "";
+  const rawQuery = (request.nextUrl.searchParams.get("q") ?? "").slice(0, 100);
   const cleaned = sanitizeIlikePattern(rawQuery);
 
   const { data: groupRows, error: groupsError } = await supabase
@@ -84,7 +84,10 @@ export async function GET(request: NextRequest) {
       status: g.status,
     }));
 
-  if (allGroups.length === 0) {
+  if (
+    allGroups.length === 0 ||
+    (rawQuery.trim().length > 0 && cleaned.length === 0)
+  ) {
     return NextResponse.json({
       groups: matchingGroups,
       expenses: [] as SearchExpenseMatch[],

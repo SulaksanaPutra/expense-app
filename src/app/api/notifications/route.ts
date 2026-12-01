@@ -64,15 +64,30 @@ export async function PATCH(request: NextRequest) {
   }
 
   let ids: string[] | null = null;
+  let hasIdsField = false;
   try {
     const body = (await request.json().catch(() => null)) as
       | { ids?: unknown }
       | null;
-    if (body && Array.isArray(body.ids)) {
-      ids = body.ids.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
+    if (
+      body &&
+      typeof body === "object" &&
+      "ids" in body &&
+      body.ids !== undefined
+    ) {
+      hasIdsField = true;
+      if (Array.isArray(body.ids)) {
+        ids = body.ids.filter(
+          (id): id is string => typeof id === "string" && id.trim().length > 0,
+        );
+      }
     }
   } catch {
     ids = null;
+  }
+
+  if (hasIdsField && (!ids || ids.length === 0)) {
+    return NextResponse.json({ ok: true, updated: 0 }, { status: 200 });
   }
 
   let query = supabase

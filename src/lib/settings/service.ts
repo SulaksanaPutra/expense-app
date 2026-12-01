@@ -405,7 +405,7 @@ export async function updateUserSettings(
   authUser: SettingsAuthUser,
   rawInput: unknown,
 ): Promise<UpdateSettingsResult> {
-  if (!rawInput || typeof rawInput !== "object") {
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
     return {
       ok: false,
       status: 400,
@@ -559,6 +559,17 @@ export async function updateUserSettings(
       input.personal_share_cap_cents === ""
     ) {
       nextCapCents = null;
+    } else if (
+      typeof input.personal_share_cap_cents !== "number" &&
+      typeof input.personal_share_cap_cents !== "string"
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_PERSONAL_CAP",
+        message:
+          "Personal monthly share cap must be a non-negative integer in minor units.",
+      };
     } else {
       const num = Number(input.personal_share_cap_cents);
       if (!Number.isSafeInteger(num) || num < 0) {
@@ -729,18 +740,29 @@ export async function updateUserSettings(
   // Sync full_name and avatar_url to Supabase Auth user metadata when supported
   if (avatarChanged || nextFullName !== existingRow.full_name) {
     const authClient = supabase.auth as unknown as {
-      updateUser?: (attrs: { data: Record<string, unknown> }) => Promise<unknown>;
+      updateUser?: (attrs: {
+        data: Record<string, unknown>;
+      }) => Promise<{ error?: { message?: string } | null } | unknown>;
     };
     if (typeof authClient?.updateUser === "function") {
       try {
-        await authClient.updateUser({
+        const authUpdateRes = (await authClient.updateUser({
           data: {
             full_name: nextFullName,
             avatar_url: nextAvatarUrl,
           },
-        });
-      } catch {
-        // Non-fatal in mocked or offline unit-test clients
+        })) as { error?: { message?: string } | null } | undefined;
+        if (authUpdateRes?.error) {
+          console.warn(
+            "[settings/service] Failed to sync user metadata to Supabase Auth:",
+            authUpdateRes.error.message,
+          );
+        }
+      } catch (err) {
+        console.warn(
+          "[settings/service] Unexpected error syncing user metadata to Supabase Auth:",
+          err instanceof Error ? err.message : String(err),
+        );
       }
     }
   }
@@ -776,6 +798,7 @@ export async function updateUserSettings(
 export async function buildFullLedgerExport(
   supabase: SupabaseClient<Database>,
   userId: string,
+  format?: "csv" | "json",
 ): Promise<
   {
     ok: true;
@@ -799,25 +822,32 @@ export async function buildFullLedgerExport(
     new Set((membershipRows ?? []).map((m) => m.group_id)),
   );
 
+  const wantCsv = !format || format === "csv";
+  const wantJson = !format || format === "json";
+
   if (memberGroupIds.length === 0) {
-    const emptyJson = JSON.stringify(
-      {
-        exportedAt: new Date().toISOString(),
-        userId,
-        groups: [],
-        expenses: [],
-        settlements: [],
-      },
-      null,
-      2,
-    );
+    const emptyJson = wantJson
+      ? JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            userId,
+            groups: [],
+            expenses: [],
+            settlements: [],
+          },
+          null,
+          2,
+        )
+      : "";
     return {
       ok: true,
-      csv: buildFullLedgerCsv({
-        expenses: [],
-        settlements: [],
-        currentUserId: userId,
-      }),
+      csv: wantCsv
+        ? buildFullLedgerCsv({
+            expenses: [],
+            settlements: [],
+            currentUserId: userId,
+          })
+        : "",
       json: emptyJson,
     };
   }
@@ -841,24 +871,28 @@ export async function buildFullLedgerExport(
   const groupIds = groupList.map((g) => g.id);
 
   if (groupIds.length === 0) {
-    const emptyJson = JSON.stringify(
-      {
-        exportedAt: new Date().toISOString(),
-        userId,
-        groups: [],
-        expenses: [],
-        settlements: [],
-      },
-      null,
-      2,
-    );
+    const emptyJson = wantJson
+      ? JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            userId,
+            groups: [],
+            expenses: [],
+            settlements: [],
+          },
+          null,
+          2,
+        )
+      : "";
     return {
       ok: true,
-      csv: buildFullLedgerCsv({
-        expenses: [],
-        settlements: [],
-        currentUserId: userId,
-      }),
+      csv: wantCsv
+        ? buildFullLedgerCsv({
+            expenses: [],
+            settlements: [],
+            currentUserId: userId,
+          })
+        : "",
       json: emptyJson,
     };
   }
@@ -933,6 +967,12 @@ export async function buildFullLedgerExport(
       amountCents: Math.trunc(Number(s.amount_cents)),
       currency: s.currency,
       settledAt: s.settled_at,
+      status:
+        (s as { status?: string | null }).status === "PENDING_CONFIRMATION"
+          ? "PENDING_CONFIRMATION"
+          : (s as { status?: string | null }).status === "CONFIRMED"
+            ? "CONFIRMED"
+            : undefined,
     }),
   );
 
@@ -991,9 +1031,13 @@ export async function buildFullLedgerExport(
     };
   });
 
-  const csvSettlements: FullLedgerCsvSettlementItem[] = (
-    settlementRows ?? []
-  ).map((s) => {
+  const csvSettlements: FullLedgerCsvSettlementItem[] = wantCsv
+    ? (settlementRows ?? [])
+        .filter(
+          (s) =>
+            (s as { status?: string | null }).status !== "PENDING_CONFIRMATION",
+        )
+        .map((s) => {
     const group = groupMap.get(s.group_id);
     const baseCurrency = (
       group?.base_currency ||
@@ -1013,16 +1057,20 @@ export async function buildFullLedgerExport(
       paymentRail: s.payment_rail,
       settledAt: s.settled_at,
     };
-  });
+  })
+    : [];
 
-  const csv = buildFullLedgerCsv({
-    expenses: ledgerRecords,
-    settlements: csvSettlements,
-    currentUserId: userId,
-  });
+  const csv = wantCsv
+    ? buildFullLedgerCsv({
+        expenses: ledgerRecords,
+        settlements: csvSettlements,
+        currentUserId: userId,
+      })
+    : "";
 
   const ledgerById = new Map(ledgerRecords.map((r) => [r.id, r]));
-  const jsonExpenses = (expenseRows ?? []).map((row) => {
+  const jsonExpenses = wantJson
+    ? (expenseRows ?? []).map((row) => {
     const ledger = ledgerById.get(row.id);
     const group = groupMap.get(row.group_id);
     const baseCurrency = (
@@ -1053,9 +1101,11 @@ export async function buildFullLedgerExport(
       status,
       fx_audit: null,
     };
-  });
+  })
+    : [];
 
-  const jsonSettlements = (settlementRows ?? []).map((s) => {
+  const jsonSettlements = wantJson
+    ? (settlementRows ?? []).map((s) => {
     const group = groupMap.get(s.group_id);
     const baseCurrency = (
       group?.base_currency ||
@@ -1074,19 +1124,22 @@ export async function buildFullLedgerExport(
       amount_formatted: formatMinorUnits(amountCents, baseCurrency),
       amount_decimal: formatMinorUnitsDecimal(amountCents, baseCurrency),
     };
-  });
+  })
+    : [];
 
-  const json = JSON.stringify(
-    {
-      exportedAt: new Date().toISOString(),
-      userId,
-      groups: groupList,
-      expenses: jsonExpenses,
-      settlements: jsonSettlements,
-    },
-    null,
-    2,
-  );
+  const json = wantJson
+    ? JSON.stringify(
+        {
+          exportedAt: new Date().toISOString(),
+          userId,
+          groups: groupList,
+          expenses: jsonExpenses,
+          settlements: jsonSettlements,
+        },
+        null,
+        2,
+      )
+    : "";
 
   return { ok: true, csv, json };
 }

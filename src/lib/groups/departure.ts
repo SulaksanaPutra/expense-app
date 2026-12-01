@@ -978,9 +978,19 @@ export async function deleteUserAccount(
 
   if (adminSupabase?.auth?.admin?.deleteUser) {
     try {
-      await adminSupabase.auth.admin.deleteUser(userId);
-    } catch {
-      // Non-fatal if auth admin API is mocked or unavailable in tests.
+      const result = await adminSupabase.auth.admin.deleteUser(userId);
+      const authDeleteError = result?.error ?? null;
+      if (authDeleteError) {
+        console.warn(
+          "[deleteUserAccount] Failed to delete Supabase auth user:",
+          authDeleteError.message,
+        );
+      }
+    } catch (err) {
+      console.warn(
+        "[deleteUserAccount] Unexpected error deleting Supabase auth user:",
+        err instanceof Error ? err.message : String(err),
+      );
     }
   }
 
