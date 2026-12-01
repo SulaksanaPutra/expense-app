@@ -6,6 +6,7 @@ import type {
   ExpenseSortOption,
   ExpenseStatusFilter,
 } from "@/lib/expenses/ledger";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
 const UUID_REGEX =
@@ -83,6 +84,21 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       { error: "Authentication required." },
       { status: 401 },
+    );
+  }
+
+  const rl = await checkRateLimit({
+    key: `export-expenses:${user.id}`,
+    limit: 15,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many export requests. Please try again shortly." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSeconds) },
+      },
     );
   }
 

@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { RefreshCw } from "lucide-react";
+import { Paperclip, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import {
   AlertBanner,
+  Badge,
   Button,
   ConfirmDialog,
   Dialog,
@@ -20,6 +21,8 @@ export interface ExpensesDetailAndDeleteModalsProps {
   onCloseInspect: () => void;
   initialGroups: ExpenseGroupInfo[];
   currentUserId: string;
+  onEditExpense?: (exp: ExpenseLedgerRecord) => void;
+  onRequestDeleteExpense?: (exp: ExpenseLedgerRecord) => void;
   onAdjustExpense: (exp: ExpenseLedgerRecord) => void;
   closeCycleConfirmOpen: boolean;
   closingCycle: boolean;
@@ -40,6 +43,8 @@ export function ExpensesDetailAndDeleteModals({
   onCloseInspect,
   initialGroups,
   currentUserId,
+  onEditExpense,
+  onRequestDeleteExpense,
   onAdjustExpense,
   closeCycleConfirmOpen,
   closingCycle,
@@ -57,6 +62,20 @@ export function ExpensesDetailAndDeleteModals({
   const inspectGroup = inspectExpense
     ? initialGroups.find((g) => g.id === inspectExpense.groupId)
     : null;
+  const inspectMember = inspectGroup?.members.find(
+    (m) => m.userId === currentUserId,
+  );
+  const inspectIsActiveMember = inspectMember?.status === "ACTIVE";
+  const inspectIsAdmin =
+    inspectIsActiveMember && inspectGroup?.currentUserRole === "ADMIN";
+  const inspectIsCreator =
+    inspectIsActiveMember && inspectExpense?.createdBy === currentUserId;
+  const inspectIsArchived = inspectGroup?.status === "ARCHIVED";
+  const canModifyInspect =
+    Boolean(inspectExpense) &&
+    !inspectExpense?.isLocked &&
+    !inspectIsArchived &&
+    (inspectIsAdmin || inspectIsCreator);
 
   return (
     <>
@@ -72,13 +91,47 @@ export function ExpensesDetailAndDeleteModals({
         }
         size="md"
         footer={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canModifyInspect && inspectExpense && (
+              <>
+                {onEditExpense && (
+                  <Button
+                    id="expenses-inspect-edit-expense-btn"
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() => {
+                      const target = inspectExpense;
+                      onCloseInspect();
+                      onEditExpense(target);
+                    }}
+                  >
+                    Edit Expense
+                  </Button>
+                )}
+                {onRequestDeleteExpense && (
+                  <Button
+                    id="expenses-inspect-delete-expense-btn"
+                    type="button"
+                    variant="danger-soft"
+                    size="sm"
+                    leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() => {
+                      const target = inspectExpense;
+                      onCloseInspect();
+                      onRequestDeleteExpense(target);
+                    }}
+                  >
+                    Delete Expense
+                  </Button>
+                )}
+              </>
+            )}
             {inspectExpense?.isLocked &&
               inspectGroup &&
-              inspectGroup.status !== "ARCHIVED" &&
-              inspectGroup.members.some(
-                (m) => m.userId === currentUserId && m.status === "ACTIVE",
-              ) && (
+              !inspectIsArchived &&
+              inspectIsActiveMember && (
                 <Button
                   id="expenses-inspect-log-adjustment-btn"
                   type="button"
@@ -144,7 +197,49 @@ export function ExpensesDetailAndDeleteModals({
                     : inspectExpense.payerName}
                 </span>
               </div>
+              <div>
+                <span className="block text-label-sm font-semibold uppercase tracking-wider text-outline">
+                  Category
+                </span>
+                <span className="font-medium text-ink">
+                  {inspectExpense.category}
+                </span>
+              </div>
+              <div>
+                <span className="block text-label-sm font-semibold uppercase tracking-wider text-outline">
+                  Status
+                </span>
+                <Badge
+                  tone={
+                    inspectExpense.isLocked
+                      ? "neutral"
+                      : inspectExpense.isSettledForUser
+                        ? "success"
+                        : "warning"
+                  }
+                  size="sm"
+                >
+                  {inspectExpense.isLocked
+                    ? "Locked"
+                    : inspectExpense.isSettledForUser
+                      ? "Settled"
+                      : "Pending"}
+                </Badge>
+              </div>
             </div>
+
+            {inspectExpense.receiptUrl && (
+              <a
+                id="expenses-inspect-receipt-link"
+                href={`/api/receipts?path=${encodeURIComponent(inspectExpense.receiptUrl)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+              >
+                <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>View attached receipt</span>
+              </a>
+            )}
 
             <div className="flex flex-col gap-2">
               <span className="text-label-sm font-semibold uppercase tracking-wider text-outline">

@@ -100,14 +100,14 @@ export function SplitGroupArchivedView({
 
             <Table>
               <TableHeader>
-                <tr>
+                <TableRow>
                   <TableHead>GROUP</TableHead>
                   <TableHead>ARCHIVED ON</TableHead>
                   <TableHead>MEMBERS</TableHead>
                   <TableHead>TOTAL SETTLED</TableHead>
                   <TableHead>FINAL STATUS</TableHead>
                   <TableHead className="text-right">ACTION</TableHead>
-                </tr>
+                </TableRow>
               </TableHeader>
               <TableBody>
                 {archivedGroups.map((archived) => {

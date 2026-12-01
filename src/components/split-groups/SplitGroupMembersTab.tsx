@@ -77,6 +77,7 @@ export function SplitGroupMembersTab({
             const canRemindMember =
               group.status !== "ARCHIVED" &&
               currentMember?.status === "ACTIVE" &&
+              currentMember.netBalanceCents > 0 &&
               !member.isCurrentUser &&
               member.netBalanceCents < 0;
             const reminderKey = getReminderCooldownKey(
@@ -161,7 +162,7 @@ export function SplitGroupMembersTab({
                         member.netBalanceCents > 0
                           ? "text-emerald-700"
                           : member.netBalanceCents < 0
-                            ? "text-red-600"
+                            ? "text-danger"
                             : "text-outline",
                       )}
                     >
@@ -212,7 +213,7 @@ export function SplitGroupMembersTab({
                             />
                           }
                           onClick={() => onRemoveMember(group, member)}
-                          className="h-7 px-2 text-label-sm text-red-600 hover:bg-red-50"
+                          className="h-7 px-2 text-label-sm text-danger hover:bg-red-50"
                         >
                           Remove
                         </Button>
@@ -294,6 +295,8 @@ export function SplitGroupMembersTab({
                       )}
                     </span>
                     {group.status !== "ARCHIVED" &&
+                      currentMember?.status === "ACTIVE" &&
+                      transfer.recipient.isCurrentUser &&
                       !transfer.payer.isCurrentUser && (
                         <Button
                           id={`spotlight-remind-transfer-${transfer.payer.userId}-${transfer.recipient.userId}`}

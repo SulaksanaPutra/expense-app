@@ -39,6 +39,36 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
     );
   }
 
+  const { data: group, error: groupError } = await supabase
+    .from("groups")
+    .select("id, status")
+    .eq("id", gid)
+    .maybeSingle();
+
+  if (groupError) {
+    return NextResponse.json(
+      { error: groupError.message || "Unable to verify group status." },
+      { status: 500 },
+    );
+  }
+
+  if (!group) {
+    return NextResponse.json(
+      { error: "Split group not found." },
+      { status: 404 },
+    );
+  }
+
+  if (group.status === "ARCHIVED") {
+    return NextResponse.json(
+      {
+        error: "This group is ARCHIVED and strictly read-only.",
+        code: "GROUP_ARCHIVED",
+      },
+      { status: 409 },
+    );
+  }
+
   const { data: existing, error: fetchError } = await supabase
     .from("settlements")
     .select("*")
@@ -60,6 +90,37 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
     );
   }
 
+  const { data: member, error: memberError } = await supabase
+    .from("group_members")
+    .select("role, status")
+    .eq("group_id", gid)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (memberError) {
+    return NextResponse.json(
+      { error: memberError.message || "Unable to verify group membership." },
+      { status: 500 },
+    );
+  }
+
+  const isActiveAdmin =
+    member?.status === "ACTIVE" && member?.role === "ADMIN";
+  const isAuthorizedConfirmer =
+    Boolean(member) &&
+    (isActiveAdmin ||
+      (user.id === existing.recipient_id && existing.payer_id !== user.id));
+
+  if (!isAuthorizedConfirmer) {
+    return NextResponse.json(
+      {
+        error:
+          "Only the payment recipient or an active group admin can confirm this settlement.",
+      },
+      { status: 403 },
+    );
+  }
+
   if (existing.status === "CONFIRMED") {
     return NextResponse.json(
       { ok: true, settlement: existing },
@@ -76,17 +137,28 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
     })
     .eq("id", sid)
     .eq("group_id", gid)
+    .eq("status", "PENDING_CONFIRMATION")
     .select("*")
-    .single();
+    .maybeSingle();
 
-  if (updateError || !updated) {
+  if (updateError) {
     return NextResponse.json(
       {
         error:
-          updateError?.message ||
+          updateError.message ||
           "Only the payment recipient or a group admin can confirm this settlement.",
       },
       { status: 403 },
+    );
+  }
+
+  if (!updated) {
+    return NextResponse.json(
+      {
+        error: "Settlement is no longer pending confirmation.",
+        code: "SETTLEMENT_ALREADY_CONFIRMED",
+      },
+      { status: 409 },
     );
   }
 
@@ -169,16 +241,106 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     );
   }
 
-  const { error: deleteError } = await supabase
+  const { data: group, error: groupError } = await supabase
+    .from("groups")
+    .select("id, status")
+    .eq("id", gid)
+    .maybeSingle();
+
+  if (groupError) {
+    return NextResponse.json(
+      { error: groupError.message || "Unable to verify group status." },
+      { status: 500 },
+    );
+  }
+
+  if (!group) {
+    return NextResponse.json(
+      { error: "Split group not found." },
+      { status: 404 },
+    );
+  }
+
+  if (group.status === "ARCHIVED") {
+    return NextResponse.json(
+      {
+        error: "This group is ARCHIVED and strictly read-only.",
+        code: "GROUP_ARCHIVED",
+      },
+      { status: 409 },
+    );
+  }
+
+  const { data: existing, error: fetchError } = await supabase
+    .from("settlements")
+    .select("id, group_id, payer_id, recipient_id, status")
+    .eq("id", sid)
+    .eq("group_id", gid)
+    .maybeSingle();
+
+  if (fetchError) {
+    return NextResponse.json(
+      { error: fetchError.message || "Unable to load settlement." },
+      { status: 500 },
+    );
+  }
+
+  if (!existing) {
+    return NextResponse.json(
+      { error: "Settlement not found." },
+      { status: 404 },
+    );
+  }
+
+  const { data: member, error: memberError } = await supabase
+    .from("group_members")
+    .select("role, status")
+    .eq("group_id", gid)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (memberError) {
+    return NextResponse.json(
+      { error: memberError.message || "Unable to verify group membership." },
+      { status: 500 },
+    );
+  }
+
+  const isAuthorizedCanceller =
+    Boolean(member) &&
+    (user.id === existing.payer_id ||
+      (member?.status === "ACTIVE" && member?.role === "ADMIN"));
+
+  if (!isAuthorizedCanceller) {
+    return NextResponse.json(
+      {
+        error:
+          "Only the settlement payer or an active group admin can cancel this settlement.",
+      },
+      { status: 403 },
+    );
+  }
+
+  const { data: deleted, error: deleteError } = await supabase
     .from("settlements")
     .delete()
     .eq("id", sid)
-    .eq("group_id", gid);
+    .eq("group_id", gid)
+    .eq("status", "PENDING_CONFIRMATION")
+    .select("id")
+    .maybeSingle();
 
   if (deleteError) {
     return NextResponse.json(
       { error: deleteError.message || "Unable to cancel pending settlement." },
       { status: 403 },
+    );
+  }
+
+  if (!deleted) {
+    return NextResponse.json(
+      { error: "Pending settlement not found or already confirmed." },
+      { status: 409 },
     );
   }
 

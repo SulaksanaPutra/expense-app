@@ -189,7 +189,7 @@ export function useDashboardFxRates(
       return;
     }
     const currenciesToFetch = foreignCurrenciesKey.split(",").filter(Boolean);
-    let cancelled = false;
+    const controller = new AbortController();
 
     void (async () => {
       const nextRates: Record<string, number> = {};
@@ -198,6 +198,7 @@ export function useDashboardFxRates(
           try {
             const res = await fetch(
               `/api/fx?from=${encodeURIComponent(fromCurrency)}&to=${encodeURIComponent(effectiveDisplayCurrency)}`,
+              { signal: controller.signal },
             );
             if (!res.ok) return;
             const payload = (await res.json()) as {
@@ -213,11 +214,11 @@ export function useDashboardFxRates(
               nextRates[fromCurrency] = payload.rate;
             }
           } catch {
-            // Deterministic fallback rates in lib/money remain active when offline.
+            // Deterministic fallback rates in lib/money remain active when offline or aborted.
           }
         }),
       );
-      if (!cancelled && Object.keys(nextRates).length > 0) {
+      if (!controller.signal.aborted && Object.keys(nextRates).length > 0) {
         setLiveFxRatesByTarget((prev) => ({
           ...prev,
           [effectiveDisplayCurrency]: {
@@ -229,7 +230,7 @@ export function useDashboardFxRates(
     })();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [effectiveDisplayCurrency, foreignCurrenciesKey]);
 
@@ -260,6 +261,12 @@ export function useDashboardLedgerState(params: {
     Record<string, ExpenseLedgerRecord>
   >({});
   const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>([]);
+  const initialExpenseIdsRef = React.useRef<Set<string>>(
+    new Set(initialExpenses.map((e) => e.id)),
+  );
+  React.useEffect(() => {
+    initialExpenseIdsRef.current = new Set(initialExpenses.map((e) => e.id));
+  }, [initialExpenses]);
 
   const ledgerExpenses = React.useMemo(() => {
     const deletedSet = new Set(deletedExpenseIds);
@@ -372,7 +379,9 @@ export function useDashboardLedgerState(params: {
             delete next[expId];
             return next;
           });
-          setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+          if (initialExpenseIdsRef.current.has(expId)) {
+            setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+          }
         }
       }
     };

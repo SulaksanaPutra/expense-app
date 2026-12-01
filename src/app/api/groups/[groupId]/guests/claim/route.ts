@@ -6,6 +6,9 @@ interface RouteContext {
   params: Promise<{ groupId: string }>;
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
@@ -16,9 +19,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   const { groupId } = await context.params;
   const trimmedGroupId = groupId?.trim() ?? "";
-  if (!trimmedGroupId) {
+  if (!trimmedGroupId || !UUID_REGEX.test(trimmedGroupId)) {
     return NextResponse.json(
-      { error: "Group ID is required." },
+      { error: "Valid group ID UUID is required." },
       { status: 400 },
     );
   }
@@ -38,9 +41,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       ? String((body as { guest_user_id?: unknown }).guest_user_id ?? "").trim()
       : "";
 
-  if (!guestUserId) {
+  if (!guestUserId || !UUID_REGEX.test(guestUserId)) {
     return NextResponse.json(
-      { error: "guest_user_id is required." },
+      { error: "Valid guest_user_id UUID is required." },
       { status: 400 },
     );
   }

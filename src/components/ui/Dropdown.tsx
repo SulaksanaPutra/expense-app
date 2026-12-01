@@ -198,7 +198,7 @@ export function Dropdown({
       aria-labelledby={triggerId}
       style={menuStyle ?? undefined}
       className={cn(
-        "z-40 min-w-45 overflow-y-auto rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
+        "motion-popover-in z-40 min-w-45 overflow-y-auto rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
         !menuStyle && "absolute top-full mt-1.5",
         !menuStyle && (align === "right" ? "right-0" : "left-0"),
       )}

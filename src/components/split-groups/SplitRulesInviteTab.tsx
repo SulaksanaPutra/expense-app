@@ -32,6 +32,8 @@ import type { SplitMode } from "@/types/database";
 
 type UiSplitMethod = "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function toUiSplitMethod(mode: SplitMode): UiSplitMethod {
   if (mode === "CUSTOM_RATIOS" || mode === "CUSTOM") return "CUSTOM";
   if (mode === "PERCENTAGE") return "PERCENTAGE";
@@ -237,6 +239,11 @@ export function SplitRulesInviteTab({
   const [claimingGuestId, setClaimingGuestId] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
+  const savingRef = React.useRef(false);
+  const sendingInviteRef = React.useRef(false);
+  const addingGuestRef = React.useRef(false);
+  const claimingGuestRef = React.useRef(false);
+
   const cycleResetOptions = React.useMemo<SelectOption[]>(() => {
     const opts: SelectOption[] = BASE_CYCLE_RESET_OPTIONS.map((o) => ({
       value: o.value,
@@ -257,12 +264,27 @@ export function SplitRulesInviteTab({
     [activeMembers],
   );
 
-  const totalPercentage = React.useMemo(() => {
-    return activeMembers.reduce((sum, m) => {
-      const val = Number.parseFloat(percentagesByUser[m.userId] ?? "0");
-      return sum + (Number.isFinite(val) ? val : 0);
-    }, 0);
+  const { totalBps, hasValidPctPrecision } = React.useMemo(() => {
+    let bpsSum = 0;
+    let validPrecision = true;
+    for (const m of activeMembers) {
+      const raw = (percentagesByUser[m.userId] ?? "0").trim();
+      const val = Number(raw === "" ? "0" : raw);
+      if (!Number.isFinite(val) || val < 0 || val > 100) {
+        validPrecision = false;
+        continue;
+      }
+      const scaled = val * 100;
+      const bps = Math.round(scaled);
+      if (Math.abs(scaled - bps) > 1e-6) {
+        validPrecision = false;
+      }
+      bpsSum += bps;
+    }
+    return { totalBps: bpsSum, hasValidPctPrecision: validPrecision };
   }, [activeMembers, percentagesByUser]);
+
+  const totalPercentage = totalBps / 100;
 
   const totalShareUnits = React.useMemo(() => {
     return activeMembers.reduce((sum, m) => {
@@ -271,7 +293,7 @@ export function SplitRulesInviteTab({
     }, 0);
   }, [activeMembers, sharesByUser]);
 
-  const isPctBalanced = Math.abs(totalPercentage - 100) <= 0.01;
+  const isPctBalanced = hasValidPctPrecision && totalBps === 10_000;
   const isSharesValid = totalShareUnits > 0;
 
   const handleDistributeEqually = () => {
@@ -285,7 +307,7 @@ export function SplitRulesInviteTab({
 
   const handleSaveRules = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEdit) return;
+    if (!canEdit || saving || savingRef.current) return;
     setValidationError(null);
 
     const activeIds = activeMembers.map((m) => m.userId);
@@ -335,6 +357,7 @@ export function SplitRulesInviteTab({
     const { cycleResetDay, autoSettleOnReset } =
       parseCycleResetValue(cycleResetOption);
 
+    savingRef.current = true;
     setSaving(true);
     onSavingChange?.(true);
     try {
@@ -383,19 +406,25 @@ export function SplitRulesInviteTab({
         description: errMsg,
       });
     } finally {
+      savingRef.current = false;
       setSaving(false);
       onSavingChange?.(false);
     }
   };
 
   const handleSendEmailInvite = async () => {
-    if (!canEdit) return;
+    if (!canEdit || sendingInvite || sendingInviteRef.current) return;
     const trimmed = inviteEmail.trim();
     if (!trimmed) {
       setInviteError("Please enter an email address.");
       return;
     }
+    if (!EMAIL_REGEX.test(trimmed)) {
+      setInviteError("Please enter a valid email address.");
+      return;
+    }
 
+    sendingInviteRef.current = true;
     setInviteError(null);
     setInviteSuccess(null);
     setSendingInvite(true);
@@ -445,17 +474,20 @@ export function SplitRulesInviteTab({
     } catch {
       setInviteError("Network error while sending email invite.");
     } finally {
+      sendingInviteRef.current = false;
       setSendingInvite(false);
     }
   };
 
   const handleAddGuest = async () => {
+    if (addingGuest || addingGuestRef.current) return;
     const trimmed = guestName.trim();
     setGuestError(null);
     if (!trimmed) {
       setGuestError("Enter a guest name.");
       return;
     }
+    addingGuestRef.current = true;
     setAddingGuest(true);
     try {
       const response = await fetch(
@@ -485,11 +517,14 @@ export function SplitRulesInviteTab({
     } catch {
       setGuestError("Network error while adding guest member.");
     } finally {
+      addingGuestRef.current = false;
       setAddingGuest(false);
     }
   };
 
   const handleClaimGuest = async (member: SplitGroupMemberDetail) => {
+    if (claimingGuestId !== null || claimingGuestRef.current) return;
+    claimingGuestRef.current = true;
     setClaimingGuestId(member.userId);
     try {
       const response = await fetch(
@@ -525,6 +560,7 @@ export function SplitRulesInviteTab({
         description: "Unable to claim guest profile right now.",
       });
     } finally {
+      claimingGuestRef.current = false;
       setClaimingGuestId(null);
     }
   };
@@ -543,16 +579,19 @@ export function SplitRulesInviteTab({
             <h3 className="text-sm font-semibold text-on-surface">
               Default Split Rules
             </h3>
-            <button
+            <Button
+              id={`split-rules-guide-replay-${group.id}`}
               type="button"
+              variant="icon-circle"
+              size="sm"
               data-testid="split-rules-guide-replay"
               aria-label="Replay split rules guide"
               title="Replay split rules guide"
               onClick={() => startTour("split-rules")}
-              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:border-primary/40 hover-info-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+              className="h-7 w-7 shrink-0 text-outline hover:border-primary/40 hover-info-tint hover:text-primary"
             >
               <HelpCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            </button>
+            </Button>
           </div>
           <p className="mt-0.5 text-xs text-outline">
             Applied automatically to new expenses logged in this group.
@@ -692,7 +731,7 @@ export function SplitRulesInviteTab({
               <span
                 className={cn(
                   "font-semibold tabular-nums",
-                  isPctBalanced ? "text-emerald-700" : "text-red-600",
+                  isPctBalanced ? "text-emerald-700" : "text-danger",
                 )}
               >
                 Total allocation: {totalPercentage.toFixed(2)}%{" "}
@@ -718,7 +757,7 @@ export function SplitRulesInviteTab({
               <span
                 className={cn(
                   "font-semibold tabular-nums",
-                  isSharesValid ? "text-emerald-700" : "text-red-600",
+                  isSharesValid ? "text-emerald-700" : "text-danger",
                 )}
               >
                 Total shares: {totalShareUnits.toFixed(2).replace(/\.00$/, "")}
@@ -1116,7 +1155,7 @@ export function SplitRulesInviteTab({
                       size="sm"
                       aria-label={`Remove ${member.name}`}
                       onClick={() => onRemoveMember(group, member)}
-                      className="h-7 px-2 text-xs text-red-600 hover:bg-red-50"
+                      className="h-7 px-2 text-xs text-danger hover:bg-red-50"
                     >
                       Remove
                     </Button>

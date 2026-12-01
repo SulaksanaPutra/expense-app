@@ -162,7 +162,7 @@ export function ArchivedGroupCard({
             <span className="block text-label-sm font-medium uppercase tracking-wider text-outline">
               TOTAL SETTLED
             </span>
-            <span className="mt-1 block text-base font-semibold text-on-surface">
+            <span className="mt-1 block text-base font-semibold text-on-surface tabular-nums">
               {formatMinorUnits(totalSettledCents, group.baseCurrency)}
             </span>
           </div>
@@ -175,7 +175,7 @@ export function ArchivedGroupCard({
                 {isSettled ? "Settled" : "Unsettled"}
               </Badge>
             </div>
-            <span className="mt-1 block text-base font-semibold text-on-surface">
+            <span className="mt-1 block text-base font-semibold text-on-surface tabular-nums">
               {formatMinorUnits(group.userNetLedgerCents, group.baseCurrency, {
                 showPlus: group.userNetLedgerCents !== 0,
               })}

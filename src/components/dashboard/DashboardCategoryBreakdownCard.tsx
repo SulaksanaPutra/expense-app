@@ -191,17 +191,21 @@ export function DashboardCategoryBreakdownCard({
                 cat.amountCents > 0 && kpi.totalGroupExpensesCents > 0 && pct === 0
                   ? "<1%"
                   : `${pct}%`;
+              const baseHref = buildNavHref("/expenses");
+              const sep = baseHref.includes("?") ? "&" : "?";
+              const catHref = `${baseHref}${sep}cat=${encodeURIComponent(cat.category)}`;
               return (
                 <Link
                   key={cat.category}
                   id={`dashboard-category-row-${idx}`}
-                  href={buildNavHref("/expenses")}
+                  href={catHref}
                   data-testid={`category-row-${idx}`}
                   aria-label={`${cat.category}: ${formatMinorUnits(cat.amountCents, kpi.displayCurrency)} (${pctLabel})`}
                   className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface-pearl"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
+                      aria-hidden="true"
                       className="h-1.5 w-1.5 shrink-0 rounded-full"
                       style={{
                         backgroundColor: getCategoryColor(cat.category, idx),

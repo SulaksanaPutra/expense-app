@@ -255,6 +255,38 @@ export async function createSettlementHandle(
     isDefault = input.is_default;
   }
 
+  const { data: existingHandles, error: dupCheckError } = await supabase
+    .from("settlement_handles")
+    .select(
+      "id, user_id, provider, handle, display_note, is_default, created_at, updated_at",
+    )
+    .eq("user_id", userId)
+    .eq("provider", providerCheck.value);
+
+  if (dupCheckError) {
+    return {
+      ok: false,
+      status: 500,
+      code: "SERVER_ERROR",
+      message:
+        dupCheckError.message || "Unable to verify existing settlement handles.",
+    };
+  }
+
+  const normalizedTargetHandle = handleCheck.value.trim().toLowerCase();
+  const duplicate = ((existingHandles ?? []) as SettlementHandleRow[]).find(
+    (h) => h.handle.trim().toLowerCase() === normalizedTargetHandle,
+  );
+  if (duplicate) {
+    const existingMapped = mapHandleRow(duplicate);
+    const listRes = await listSettlementHandles(supabase, userId);
+    return {
+      ok: true,
+      handle: existingMapped,
+      handles: listRes.ok ? listRes.handles : [existingMapped],
+    };
+  }
+
   // Clear existing default(s) before inserting a new default handle so single-default
   // invariant holds across both DB trigger environments and in-memory test doubles.
   if (isDefault) {

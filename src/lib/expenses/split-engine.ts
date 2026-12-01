@@ -488,6 +488,7 @@ export function validateSplitBreakdown(params: {
   splitBreakdown: readonly SplitBreakdownItem[];
   activeMemberIds: readonly string[];
   allowNegative?: boolean;
+  paidBy?: string;
 }): SplitComputationResult {
   const safeAmount = Math.trunc(params.amountCents);
   if (
@@ -641,20 +642,145 @@ export function validateSplitBreakdown(params: {
     };
   }
 
-  if (params.splitMethod === "PERCENTAGE" && hasPercentages && totalBps !== 10_000) {
-    return {
-      ok: false,
-      code: "PERCENTAGE_SUM_MISMATCH",
-      message: `Percentage split must sum to 100.00% (currently ${(totalBps / 100).toFixed(2)}%).`,
-    };
+  if (params.splitMethod === "PERCENTAGE" && hasPercentages) {
+    if (normalized.some((item) => item.percentage === undefined)) {
+      return {
+        ok: false,
+        code: "INVALID_PERCENTAGE",
+        message: "Each split entry must include a percentage.",
+      };
+    }
+    if (totalBps !== 10_000) {
+      return {
+        ok: false,
+        code: "PERCENTAGE_SUM_MISMATCH",
+        message: `Percentage split must sum to 100.00% (currently ${(totalBps / 100).toFixed(2)}%).`,
+      };
+    }
+
+    if (params.paidBy) {
+      const expected = computePercentageSplit({
+        amountCents: safeAmount,
+        paidBy: params.paidBy,
+        participants: normalized.map((item) => ({
+          userId: item.user_id,
+          percentage: item.percentage!,
+        })),
+        allowNegative: params.allowNegative,
+      });
+      if (!expected.ok) {
+        return expected;
+      }
+      const expectedById = new Map(
+        expected.breakdown.map((b) => [b.user_id, b.share_cents]),
+      );
+      for (const item of normalized) {
+        if (item.share_cents !== expectedById.get(item.user_id)) {
+          return {
+            ok: false,
+            code: "SPLIT_MISMATCH",
+            message:
+              "Split share_cents must match the deterministic percentage allocation.",
+          };
+        }
+      }
+    } else {
+      const bigAmount = BigInt(safeAmount);
+      const bigTenThousand = BigInt(10_000);
+      for (const item of normalized) {
+        const bps = Math.round(item.percentage! * 100);
+        const floorShare = Number((bigAmount * BigInt(bps)) / bigTenThousand);
+        const validShare =
+          bps === 0
+            ? item.share_cents === 0
+            : safeAmount > 0
+              ? item.share_cents === floorShare ||
+                item.share_cents === floorShare + 1
+              : item.share_cents === floorShare ||
+                item.share_cents === floorShare - 1;
+        if (!validShare) {
+          return {
+            ok: false,
+            code: "SPLIT_MISMATCH",
+            message:
+              "Split share_cents must match the deterministic percentage allocation.",
+          };
+        }
+      }
+    }
   }
 
-  if (params.splitMethod === "SHARES" && hasShares && totalShares <= 0) {
-    return {
-      ok: false,
-      code: "INVALID_SHARES",
-      message: "Total shares must be greater than zero.",
-    };
+  if (params.splitMethod === "SHARES" && hasShares) {
+    if (normalized.some((item) => item.shares === undefined)) {
+      return {
+        ok: false,
+        code: "INVALID_SHARES",
+        message: "Each split entry must include a shares weight.",
+      };
+    }
+    if (totalShares <= 0) {
+      return {
+        ok: false,
+        code: "INVALID_SHARES",
+        message: "Total shares must be greater than zero.",
+      };
+    }
+
+    if (params.paidBy) {
+      const expected = computeSharesSplit({
+        amountCents: safeAmount,
+        paidBy: params.paidBy,
+        participants: normalized.map((item) => ({
+          userId: item.user_id,
+          shares: item.shares!,
+        })),
+        allowNegative: params.allowNegative,
+      });
+      if (!expected.ok) {
+        return expected;
+      }
+      const expectedById = new Map(
+        expected.breakdown.map((b) => [b.user_id, b.share_cents]),
+      );
+      for (const item of normalized) {
+        if (item.share_cents !== expectedById.get(item.user_id)) {
+          return {
+            ok: false,
+            code: "SPLIT_MISMATCH",
+            message:
+              "Split share_cents must match the deterministic shares allocation.",
+          };
+        }
+      }
+    } else {
+      const SHARE_SCALE = 10_000;
+      const weights = normalized.map((item) =>
+        BigInt(Math.round(item.shares! * SHARE_SCALE)),
+      );
+      const totalWeight = weights.reduce((sum, w) => sum + w, BigInt(0));
+      const bigAmount = BigInt(safeAmount);
+      for (let i = 0; i < normalized.length; i += 1) {
+        const item = normalized[i];
+        const weight = weights[i];
+        const floorShare = Number((bigAmount * weight) / totalWeight);
+        const validShare =
+          weight === BigInt(0)
+            ? item.share_cents === 0
+            : safeAmount > 0
+              ? item.share_cents === floorShare ||
+                item.share_cents === floorShare + 1
+              : item.share_cents === floorShare ||
+                item.share_cents === floorShare - 1;
+        if (!validShare) {
+          return {
+            ok: false,
+            code: "SPLIT_MISMATCH",
+            message:
+              "Split share_cents must match the deterministic shares allocation.",
+          };
+        }
+      }
+    }
   }
 
   return { ok: true, breakdown: normalized };

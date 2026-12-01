@@ -537,15 +537,13 @@ export function TourSpotlightOverlay() {
           <div
             data-testid="tour-spotlight-cutout"
             aria-hidden="true"
-            className="pointer-events-none fixed rounded-panel border-2 border-primary-focus"
+            className="tour-spotlight-transition pointer-events-none fixed rounded-panel border-2 border-primary-focus"
             style={{
               top: spotlightRect.top,
               left: spotlightRect.left,
               width: spotlightRect.width,
               height: spotlightRect.height,
               boxShadow: "0 0 0 9999px rgba(29, 29, 31, 0.42)",
-              transition:
-                "top 220ms cubic-bezier(0.22, 1, 0.36, 1), left 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1)",
             }}
           />
         </>
@@ -566,15 +564,13 @@ export function TourSpotlightOverlay() {
           !spotlightRect &&
             "left-1/2 top-1/2 dialog-shell-width max-w-md -translate-x-1/2 -translate-y-1/2",
           spotlightRect && isMobile && "inset-x-3 bottom-4 max-w-none",
-          spotlightRect && !isMobile && "tour-card-width"
+          spotlightRect && !isMobile && "tour-card-width tour-spotlight-transition"
         )}
         style={
           spotlightRect && !isMobile && tooltipPos
             ? {
                 top: tooltipPos.top,
                 left: tooltipPos.left,
-                transition:
-                  "top 220ms cubic-bezier(0.22, 1, 0.36, 1), left 220ms cubic-bezier(0.22, 1, 0.36, 1)",
               }
             : undefined
         }
@@ -594,15 +590,17 @@ export function TourSpotlightOverlay() {
             >
               {step.eyebrow}
             </span>
-            <button
+            <Button
               id="tour-spotlight-close-btn"
               type="button"
+              variant="icon-circle"
+              size="sm"
               onClick={() => closeTour(true)}
               aria-label="Close product tour"
-              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface text-outline transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
+              className="h-7 w-7 shrink-0 border-transparent bg-surface text-outline hover:bg-surface-container-high hover:text-on-surface"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            </button>
+            </Button>
           </div>
 
           {/* Icon tile + heading + description */}

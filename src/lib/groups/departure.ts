@@ -907,7 +907,20 @@ export async function deleteUserAccount(
   // Delete zero-balance non-archived memberships first so group splits rebalance cleanly
   for (const membership of balanceResult.balances) {
     if (membership.groupStatus !== "ARCHIVED") {
-      await leaveGroup(supabase, userId, membership.groupId);
+      const leaveResult = await leaveGroup(supabase, userId, membership.groupId);
+      if (!leaveResult.ok) {
+        return {
+          ok: false,
+          status: leaveResult.status,
+          code:
+            leaveResult.code === "UNSETTLED_BALANCE"
+              ? "UNSETTLED_BALANCES"
+              : "SERVER_ERROR",
+          message: leaveResult.message,
+          unsettledGroups:
+            leaveResult.code === "UNSETTLED_BALANCE" ? [membership] : [],
+        };
+      }
     }
   }
 
@@ -981,16 +994,27 @@ export async function deleteUserAccount(
       const result = await adminSupabase.auth.admin.deleteUser(userId);
       const authDeleteError = result?.error ?? null;
       if (authDeleteError) {
-        console.warn(
-          "[deleteUserAccount] Failed to delete Supabase auth user:",
-          authDeleteError.message,
-        );
+        return {
+          ok: false,
+          status: 500,
+          code: "SERVER_ERROR",
+          message:
+            authDeleteError.message ||
+            "Failed to delete Supabase auth user.",
+          unsettledGroups: [],
+        };
       }
     } catch (err) {
-      console.warn(
-        "[deleteUserAccount] Unexpected error deleting Supabase auth user:",
-        err instanceof Error ? err.message : String(err),
-      );
+      return {
+        ok: false,
+        status: 500,
+        code: "SERVER_ERROR",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Unexpected error deleting Supabase auth user.",
+        unsettledGroups: [],
+      };
     }
   }
 

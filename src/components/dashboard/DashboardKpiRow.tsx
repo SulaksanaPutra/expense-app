@@ -77,7 +77,7 @@ export function DashboardKpiRow({
         data-testid="kpi-net-settlement-balance"
         className={cn(
           "flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas",
-          activeIndex === 0 ? "flex" : "hidden lg:flex",
+          activeIndex === 0 ? "flex motion-panel-swap lg:animate-none" : "hidden lg:flex",
         )}
       >
         <div className="flex items-center justify-between gap-2">
@@ -176,7 +176,7 @@ export function DashboardKpiRow({
         data-testid="kpi-total-spent"
         className={cn(
           "flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas",
-          activeIndex === 1 ? "flex" : "hidden lg:flex",
+          activeIndex === 1 ? "flex motion-panel-swap lg:animate-none" : "hidden lg:flex",
         )}
       >
         <div className="flex items-center justify-between gap-2">
@@ -257,7 +257,7 @@ export function DashboardKpiRow({
         data-testid="kpi-you-owe"
         className={cn(
           "flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas",
-          activeIndex === 2 ? "flex" : "hidden lg:flex",
+          activeIndex === 2 ? "flex motion-panel-swap lg:animate-none" : "hidden lg:flex",
         )}
       >
         <div className="flex items-center justify-between gap-2">
@@ -333,7 +333,7 @@ export function DashboardKpiRow({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "block h-1.5 rounded-pill transition-all",
+                  "block h-1.5 rounded-pill transition-all motion-reduce:transition-none",
                   activeIndex === dotIdx
                     ? "w-5 bg-primary"
                     : "w-1.5 bg-surface-dim",

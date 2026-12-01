@@ -132,7 +132,7 @@ export function AccountDangerZone({
                   className={
                     group.netBalanceCents > 0
                       ? "font-semibold tabular-nums text-emerald-700"
-                      : "font-semibold tabular-nums text-red-600"
+                      : "font-semibold tabular-nums text-danger"
                   }
                 >
                   {group.formattedBalance}
@@ -212,7 +212,7 @@ export function AccountDangerZone({
       <Card padding="lg" className="w-full">
         <CardHeader className="items-start">
           <div>
-            <div className="mb-1 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wider text-red-600">
+            <div className="mb-1 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wider text-danger">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Account Departure</span>
             </div>

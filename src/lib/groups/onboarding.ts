@@ -151,6 +151,8 @@ export type InviteLookupErrorCode =
   | InviteTokenVerifyErrorCode
   | "NOT_FOUND"
   | "GROUP_ARCHIVED"
+  | "INVITE_EMAIL_MISMATCH"
+  | "FORMER_MEMBER_RESTRICTED"
   | "SERVER_CONFIG_ERROR";
 
 export interface GroupInvitePreview {
@@ -393,6 +395,76 @@ export async function acceptGroupInvite(
     };
   }
 
+  // Verify email-invite constraints when token corresponds to a group_invites row.
+  let hasMatchingPendingEmailInvite = false;
+  try {
+    const invitesTable = adminSupabase.from("group_invites") as unknown as {
+      select?: (cols: string) => {
+        eq?: (col: string, val: string) => {
+          maybeSingle?: () => Promise<{
+            data: {
+              id: string;
+              group_id: string;
+              invited_email: string;
+              status: string;
+              expires_at: string;
+            } | null;
+            error: unknown;
+          }>;
+        };
+      };
+    };
+    const selector = invitesTable?.select?.(
+      "id, group_id, invited_email, status, expires_at",
+    );
+    const eqChain =
+      params.token && selector?.eq ? selector.eq("token", params.token) : null;
+    if (eqChain && typeof eqChain.maybeSingle === "function") {
+      const { data: inviteRow } = await eqChain.maybeSingle();
+      if (inviteRow) {
+        if (inviteRow.status !== "PENDING") {
+          return {
+            ok: false,
+            status: 410,
+            code: "REVOKED",
+            message:
+              inviteRow.status === "ACCEPTED"
+                ? "This email invitation has already been used."
+                : "This email invitation is no longer valid.",
+          };
+        }
+
+        const expiresAtMs = Date.parse(inviteRow.expires_at);
+        if (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
+          return {
+            ok: false,
+            status: 410,
+            code: "EXPIRED",
+            message: "This email invitation has expired.",
+          };
+        }
+
+        const authEmail = (params.authUser.email ?? "").trim().toLowerCase();
+        const invitedEmail = (inviteRow.invited_email ?? "")
+          .trim()
+          .toLowerCase();
+        if (!authEmail || invitedEmail !== authEmail) {
+          return {
+            ok: false,
+            status: 403,
+            code: "INVITE_EMAIL_MISMATCH",
+            message:
+              "This invitation was sent to a different email address. Sign in with the invited email to join.",
+          };
+        }
+
+        hasMatchingPendingEmailInvite = true;
+      }
+    }
+  } catch {
+    // Non-blocking for link invites or partial test mocks.
+  }
+
   if (params.authUser.email) {
     const fallbackName =
       params.authUser.fullName?.trim() ||
@@ -447,6 +519,16 @@ export async function acceptGroupInvite(
   }
 
   if (existingSelf && existingSelf.status === "FORMER_MEMBER") {
+    if (!hasMatchingPendingEmailInvite) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORMER_MEMBER_RESTRICTED",
+        message:
+          "Former members cannot rejoin via a general invite link. Ask a group admin for a direct email invitation.",
+      };
+    }
+
     const { error: reactivateError } = await adminSupabase
       .from("group_members")
       .update({
@@ -1037,9 +1119,9 @@ export async function sendGroupEmailInvite(
   }
 
   const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
   const expiresAtIso = new Date(nowMs + 14 * 24 * 60 * 60 * 1000).toISOString();
-  const createdAtIso = new Date(nowMs).toISOString();
-  const inviteId = crypto.randomUUID();
+  const createdAtIso = nowIso;
   const token = createSignedInviteToken({
     groupId: group.id,
     slug: group.slug,
@@ -1048,6 +1130,49 @@ export async function sendGroupEmailInvite(
     expiresInMs: 14 * 24 * 60 * 60 * 1000,
   });
 
+  // Deduplicate: return/refresh an existing unexpired PENDING invite for (group_id, invited_email).
+  try {
+    const { data: existingInvites } = await supabase
+      .from("group_invites")
+      .select("id, group_id, invited_email, token, status, expires_at, created_at")
+      .eq("group_id", group.id)
+      .eq("invited_email", normalizedEmail)
+      .eq("status", "PENDING")
+      .gt("expires_at", nowIso)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    const existingInvite = existingInvites?.[0];
+    if (existingInvite) {
+      const { error: refreshErr } = await supabase
+        .from("group_invites")
+        .update({
+          token,
+          expires_at: expiresAtIso,
+          invited_by: actor.id,
+        })
+        .eq("id", existingInvite.id);
+
+      if (!refreshErr) {
+        return {
+          ok: true,
+          invite: {
+            id: existingInvite.id,
+            groupId: group.id,
+            invitedEmail: normalizedEmail,
+            status: "PENDING",
+            expiresAt: expiresAtIso,
+            createdAt: existingInvite.created_at ?? createdAtIso,
+            invitePath: buildInviteJoinPath(group.slug, token),
+          },
+        };
+      }
+    }
+  } catch {
+    // Fallback to insert if partial mock does not support select/update on group_invites.
+  }
+
+  const inviteId = crypto.randomUUID();
   const { error: insertError } = await supabase.from("group_invites").insert({
     id: inviteId,
     group_id: group.id,

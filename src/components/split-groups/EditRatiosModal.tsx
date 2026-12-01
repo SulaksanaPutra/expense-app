@@ -11,7 +11,10 @@ import {
   Input,
   SegmentedControl,
 } from "@/components/ui";
-import { computeEqualSharePercentages } from "@/lib/groups/invite-utils";
+import {
+  computeEqualSharePercentages,
+  validateShareUnits,
+} from "@/lib/groups/invite-utils";
 import type { GroupAuditLogEntry } from "@/lib/groups/audit-log";
 import type { SplitGroupDetail } from "@/lib/groups/types";
 import type { GroupStatus, SplitMode } from "@/types/database";
@@ -29,10 +32,9 @@ export interface EditRatiosModalProps {
   }) => void;
 }
 
-const SPLIT_MODE_OPTIONS = [
-  { value: "EQUAL", label: "Equal Split" },
-  { value: "CUSTOM_RATIOS", label: "Custom Ratios" },
-];
+function isPercentageBasedMode(mode: SplitMode): boolean {
+  return mode === "CUSTOM_RATIOS" || mode === "PERCENTAGE" || mode === "CUSTOM";
+}
 
 export function EditRatiosModal({
   open,
@@ -49,6 +51,9 @@ export function EditRatiosModal({
     [group.members],
   );
 
+  const percentageModeValue: SplitMode =
+    group.defaultSplitMode === "CUSTOM_RATIOS" ? "CUSTOM_RATIOS" : "PERCENTAGE";
+
   const [splitMode, setSplitMode] = React.useState<SplitMode>(
     group.defaultSplitMode,
   );
@@ -61,8 +66,19 @@ export function EditRatiosModal({
         ]),
       ),
   );
+  const [shareUnitInputs, setShareUnitInputs] = React.useState<
+    Record<string, string>
+  >(() =>
+    Object.fromEntries(
+      activeMembers.map((member) => [
+        member.userId,
+        String(member.shareUnits ?? 1),
+      ]),
+    ),
+  );
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const submittingRef = React.useRef(false);
 
   const resetForm = React.useCallback(() => {
     setSplitMode(group.defaultSplitMode);
@@ -74,7 +90,16 @@ export function EditRatiosModal({
         ]),
       ),
     );
+    setShareUnitInputs(
+      Object.fromEntries(
+        activeMembers.map((member) => [
+          member.userId,
+          String(member.shareUnits ?? 1),
+        ]),
+      ),
+    );
     setError(null);
+    submittingRef.current = false;
     setIsSubmitting(false);
   }, [activeMembers, group.defaultSplitMode]);
 
@@ -83,49 +108,87 @@ export function EditRatiosModal({
     [activeMembers],
   );
 
-  const customTotalBps = React.useMemo(() => {
+  const { customTotalBps, hasValidCustomPrecision } = React.useMemo(() => {
     let sumBps = 0;
+    let validPrecision = true;
     for (const member of activeMembers) {
-      const raw = ratioInputs[member.userId] ?? "0";
-      const num = Number(raw);
-      if (Number.isFinite(num) && num >= 0) {
-        sumBps += Math.round(num * 100);
+      const raw = (ratioInputs[member.userId] ?? "0").trim();
+      const num = Number(raw === "" ? "0" : raw);
+      if (!Number.isFinite(num) || num < 0 || num > 100) {
+        validPrecision = false;
+        continue;
       }
+      const scaled = num * 100;
+      const bps = Math.round(scaled);
+      if (Math.abs(scaled - bps) > 1e-6) {
+        validPrecision = false;
+      }
+      sumBps += bps;
     }
-    return sumBps;
+    return { customTotalBps: sumBps, hasValidCustomPrecision: validPrecision };
   }, [activeMembers, ratioInputs]);
 
-  const isCustomBalanced = customTotalBps === 10_000;
+  const isCustomBalanced =
+    hasValidCustomPrecision && customTotalBps === 10_000;
+
+  const totalShareUnits = React.useMemo(() => {
+    return activeMembers.reduce((sum, member) => {
+      const num = Number.parseFloat(shareUnitInputs[member.userId] ?? "0");
+      return sum + (Number.isFinite(num) && num >= 0 ? num : 0);
+    }, 0);
+  }, [activeMembers, shareUnitInputs]);
+
+  const isSharesValid = totalShareUnits > 0;
 
   const handleClose = () => {
-    if (isSubmitting) return;
+    if (isSubmitting || submittingRef.current) return;
     resetForm();
     onClose();
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isSubmitting || submittingRef.current) return;
     if (!isAdmin) {
       setError("Only active group admins can update split ratios.");
       return;
     }
     setError(null);
 
-    const allocations = activeMembers.map((member) => {
-      if (splitMode === "EQUAL") {
-        return {
-          user_id: member.userId,
-          share_percentage: equalShares.get(member.userId) ?? 0,
-        };
-      }
-      const parsed = Number(ratioInputs[member.userId] ?? "");
-      return {
-        user_id: member.userId,
-        share_percentage: parsed,
-      };
-    });
+    const activeIds = activeMembers.map((m) => m.userId);
+    let allocations: Array<{
+      user_id: string;
+      share_percentage: number;
+      share_units?: number;
+    }> = [];
 
-    if (splitMode === "CUSTOM_RATIOS") {
+    if (splitMode === "EQUAL") {
+      allocations = activeMembers.map((member) => ({
+        user_id: member.userId,
+        share_percentage: equalShares.get(member.userId) ?? 0,
+        share_units: 1,
+      }));
+    } else if (splitMode === "SHARES") {
+      const inputs = activeMembers.map((member) => ({
+        userId: member.userId,
+        shareUnits: Number.parseFloat(shareUnitInputs[member.userId] ?? "0"),
+      }));
+      const check = validateShareUnits(inputs, activeIds);
+      if (!check.ok) {
+        setError(check.message);
+        return;
+      }
+      allocations = activeMembers.map((member) => ({
+        user_id: member.userId,
+        share_units: check.unitsByUser.get(member.userId) ?? 1,
+        share_percentage: check.percentagesByUser.get(member.userId) ?? 0,
+      }));
+    } else {
+      allocations = activeMembers.map((member) => ({
+        user_id: member.userId,
+        share_percentage: Number(ratioInputs[member.userId] ?? ""),
+      }));
+
       for (const item of allocations) {
         if (
           !Number.isFinite(item.share_percentage) ||
@@ -133,6 +196,11 @@ export function EditRatiosModal({
           item.share_percentage > 100
         ) {
           setError("Each member share must be a number between 0 and 100.");
+          return;
+        }
+        const scaled = item.share_percentage * 100;
+        if (Math.abs(scaled - Math.round(scaled)) > 1e-6) {
+          setError("Share percentages support up to 2 decimal places.");
           return;
         }
       }
@@ -144,6 +212,7 @@ export function EditRatiosModal({
       }
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const response = await fetch(
@@ -169,7 +238,6 @@ export function EditRatiosModal({
 
       if (!response.ok || !payload.memberShares || !payload.groupStatus) {
         setError(payload.error || "Unable to save split ratios.");
-        setIsSubmitting(false);
         return;
       }
 
@@ -180,22 +248,30 @@ export function EditRatiosModal({
         memberShares: payload.memberShares,
         auditEntry: payload.auditEntry,
       });
-      setIsSubmitting(false);
       onClose();
     } catch {
       setError("Network error while saving split ratios. Please try again.");
+    } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const modeOptions = React.useMemo(
     () =>
-      SPLIT_MODE_OPTIONS.map((option) => ({
+      [
+        { value: "EQUAL", label: "Equal Split" },
+        { value: percentageModeValue, label: "Custom Ratios" },
+        { value: "CUSTOM", label: "Exact" },
+        { value: "SHARES", label: "Shares" },
+      ].map((option) => ({
         ...option,
         disabled: !isAdmin,
       })),
-    [isAdmin],
+    [isAdmin, percentageModeValue],
   );
+
+  const isPercentageMode = isPercentageBasedMode(splitMode);
 
   return (
     <Dialog
@@ -231,7 +307,11 @@ export function EditRatiosModal({
               form={formId}
               variant="primary"
               loading={isSubmitting}
-              disabled={splitMode === "CUSTOM_RATIOS" && !isCustomBalanced}
+              disabled={
+                (isPercentageMode && !isCustomBalanced) ||
+                (splitMode === "SHARES" && !isSharesValid) ||
+                isSubmitting
+              }
               className="w-full sm:w-auto"
             >
               Save Ratios
@@ -298,6 +378,14 @@ export function EditRatiosModal({
         <div className="flex flex-col gap-3">
           {activeMembers.map((member) => {
             const equalValue = equalShares.get(member.userId) ?? 0;
+            const shareNum = Number.parseFloat(
+              shareUnitInputs[member.userId] ?? "0",
+            );
+            const sharePctPreview =
+              totalShareUnits > 0 && Number.isFinite(shareNum) && shareNum >= 0
+                ? ((shareNum / totalShareUnits) * 100).toFixed(1)
+                : "0.0";
+
             return (
               <Card
                 key={member.userId}
@@ -323,8 +411,35 @@ export function EditRatiosModal({
                   </Badge>
                 ) : !isAdmin ? (
                   <Badge tone="neutral" size="md">
-                    {member.sharePercentage}%
+                    {splitMode === "SHARES"
+                      ? `${member.shareUnits ?? 1}x (${sharePctPreview}%)`
+                      : `${member.sharePercentage}%`}
                   </Badge>
+                ) : splitMode === "SHARES" ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-label-sm text-ink-muted-48 tabular-nums">
+                      {sharePctPreview}%
+                    </span>
+                    <div className="w-28 shrink-0">
+                      <Input
+                        id={`edit-ratios-member-shares-${member.userId}`}
+                        aria-label={`${member.name} split shares`}
+                        type="number"
+                        min={0}
+                        step="0.5"
+                        suffix="x"
+                        value={shareUnitInputs[member.userId] ?? "1"}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setShareUnitInputs((prev) => ({
+                            ...prev,
+                            [member.userId]: val,
+                          }));
+                          setError(null);
+                        }}
+                      />
+                    </div>
+                  </div>
                 ) : (
                   <div className="w-28 shrink-0">
                     <Input
@@ -352,7 +467,7 @@ export function EditRatiosModal({
           })}
         </div>
 
-        {splitMode === "CUSTOM_RATIOS" && (
+        {isPercentageMode && (
           <div className="flex flex-col gap-1 rounded-panel border border-hairline bg-canvas-parchment px-3.5 py-2.5 text-body-sm">
             <div className="flex items-center justify-between">
               <span className="font-medium text-ink-muted-80">
@@ -370,7 +485,33 @@ export function EditRatiosModal({
             </div>
             {!isCustomBalanced && isAdmin && (
               <p className="text-xs font-medium text-amber-700" role="status">
-                Custom split ratios must sum to 100.00% before saving.
+                {!hasValidCustomPrecision
+                  ? "Share percentages support up to 2 decimal places between 0% and 100%."
+                  : "Custom split ratios must sum to 100.00% before saving."}
+              </p>
+            )}
+          </div>
+        )}
+
+        {splitMode === "SHARES" && (
+          <div className="flex flex-col gap-1 rounded-panel border border-hairline bg-canvas-parchment px-3.5 py-2.5 text-body-sm">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-ink-muted-80">
+                Total Shares
+              </span>
+              <span
+                className={
+                  isSharesValid
+                    ? "font-semibold tabular-nums text-emerald-700"
+                    : "font-semibold tabular-nums text-amber-700"
+                }
+              >
+                {totalShareUnits.toFixed(2).replace(/\.00$/, "")}x
+              </span>
+            </div>
+            {!isSharesValid && isAdmin && (
+              <p className="text-xs font-medium text-amber-700" role="status">
+                Total share weights must be greater than zero before saving.
               </p>
             )}
           </div>

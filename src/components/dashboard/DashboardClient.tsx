@@ -585,7 +585,7 @@ export function DashboardClient({
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-headline-md leading-tight font-semibold tracking-tight text-ink lg:text-3xl">
+            <h1 className="font-display text-headline-lg leading-tight font-semibold tracking-tight text-ink lg:text-3xl">
               Dashboard Overview
             </h1>
             {isCycleClosed && (

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { acceptGroupInvite } from "@/lib/groups/onboarding";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -57,6 +58,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Authentication required to accept an invite." },
       { status: 401 },
+    );
+  }
+
+  const rl = await checkRateLimit({
+    key: `join:${user.id}`,
+    limit: 20,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many join attempts. Please try again shortly." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSeconds) },
+      },
     );
   }
 

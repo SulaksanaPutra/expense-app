@@ -15,6 +15,7 @@ import {
 import {
   AvatarStack,
   Badge,
+  Button,
   Card,
   Dropdown,
 } from "@/components/ui";
@@ -93,6 +94,7 @@ export function SplitGroupCard({
   const categoryLabel = GROUP_CATEGORY_LABELS[category];
   const CategoryIcon = GROUP_CATEGORY_ICONS[category];
   const isArchived = group.status === "ARCHIVED";
+  const isAdmin = group.currentUserRole === "ADMIN";
 
   const activeMembers = React.useMemo(
     () => group.members.filter((m) => m.status === "ACTIVE"),
@@ -126,14 +128,19 @@ export function SplitGroupCard({
   const netLedgerAmount = formatCardAmount(netLedger, { showPlus: true });
 
   const menuItems = React.useMemo<DropdownItem[]>(() => {
-    const items: DropdownItem[] = [
-      {
+    const items: DropdownItem[] = [];
+
+    if (isAdmin) {
+      items.push({
         id: "edit-group",
         label: "Edit Group",
         icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
         disabled: isArchived,
         onSelect: () => onEditGroup(group),
-      },
+      });
+    }
+
+    items.push(
       {
         id: "split-rules-invite",
         label: "Split Rules & Invite",
@@ -146,9 +153,9 @@ export function SplitGroupCard({
         icon: <Clock className="h-3.5 w-3.5" aria-hidden="true" />,
         onSelect: () => onOpenAuditLog(group),
       },
-    ];
+    );
 
-    if (!isArchived) {
+    if (isAdmin && !isArchived) {
       items.push(
         { id: "divider", separator: true },
         {
@@ -164,6 +171,7 @@ export function SplitGroupCard({
     return items;
   }, [
     group,
+    isAdmin,
     isArchived,
     onArchiveGroup,
     onEditGroup,
@@ -179,22 +187,23 @@ export function SplitGroupCard({
       data-selected={isSelected ? "true" : "false"}
       onClick={() => onSelectGroup(group.id)}
       className={cn(
-        "relative flex flex-col justify-between motion-transition-interactive motion-hover-lift active:translate-y-0",
+        "relative flex cursor-pointer flex-col justify-between motion-transition-interactive motion-hover-lift active:translate-y-0",
         isSelected
           ? "border-primary ring-2 ring-primary/15"
           : "border-outline-variant/60 hover:border-outline",
       )}
     >
-      <button
+      <Button
         id={`split-group-card-select-${group.id}`}
         type="button"
+        variant="ghost"
         aria-pressed={isSelected}
         aria-label={`Select group ${group.name}`}
         onClick={(e) => {
           e.stopPropagation();
           onSelectGroup(group.id);
         }}
-        className="absolute inset-0 z-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+        className="absolute inset-0 z-0 h-auto w-full rounded-xl p-0 hover:bg-transparent"
       />
       <div>
         <div className="mb-3 flex items-start justify-between gap-2">
@@ -272,7 +281,7 @@ export function SplitGroupCard({
               title={netLedgerAmount.isCompact ? netLedgerAmount.full : undefined}
               className={cn(
                 "mt-0.5 block whitespace-nowrap text-sm font-semibold",
-                netLedger > 0 ? "text-emerald-700" : "text-red-600",
+                netLedger > 0 ? "text-emerald-700" : "text-danger",
               )}
             >
               {netLedgerAmount.display}

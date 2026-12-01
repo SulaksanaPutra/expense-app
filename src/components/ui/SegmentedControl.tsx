@@ -238,7 +238,11 @@ export function TabPanel({
       aria-labelledby={tabId}
       hidden={!active}
       tabIndex={active ? 0 : undefined}
-      className={cn("focus-visible:outline-none", className)}
+      className={cn(
+        "focus-visible:outline-none",
+        active && "motion-panel-swap",
+        className,
+      )}
       {...props}
     >
       {children}

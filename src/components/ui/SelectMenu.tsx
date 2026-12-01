@@ -72,7 +72,7 @@ export function SelectMenu({
           : undefined
       }
       className={cn(
-        "z-50 flex min-w-50 flex-col overflow-hidden rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
+        "motion-popover-in z-50 flex min-w-50 flex-col overflow-hidden rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
         !menuStyle && "absolute left-0 w-full",
         !menuStyle &&
           (menuPlacement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"),
