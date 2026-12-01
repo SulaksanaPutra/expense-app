@@ -54,22 +54,14 @@ function checkInMemoryRateLimit(
   const safeLimit = Math.max(1, limit);
   const windowMs = Math.max(1, windowSeconds) * 1000;
   const windowStart = now - windowMs;
-  const cutoffMs = windowStart;
 
   if (
     !inMemoryBuckets.has(key) &&
     inMemoryBuckets.size >= MAX_IN_MEMORY_BUCKETS
   ) {
-    for (const [bucketKey, timestamps] of inMemoryBuckets) {
-      if (timestamps.every((ts) => ts <= cutoffMs)) {
-        inMemoryBuckets.delete(bucketKey);
-      }
-    }
-    if (inMemoryBuckets.size >= MAX_IN_MEMORY_BUCKETS) {
-      const oldestKey = inMemoryBuckets.keys().next().value;
-      if (oldestKey !== undefined) {
-        inMemoryBuckets.delete(oldestKey);
-      }
+    const oldestKey = inMemoryBuckets.keys().next().value;
+    if (oldestKey !== undefined) {
+      inMemoryBuckets.delete(oldestKey);
     }
   }
 

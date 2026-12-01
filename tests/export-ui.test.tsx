@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -100,6 +100,8 @@ const SETTINGS_PROFILE: SettingsUserProfile = {
 
 describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Settings", () => {
   let clickedLinks: Array<{ href: string; download: string }> = [];
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalRevokeObjectURL = URL.revokeObjectURL;
 
   beforeEach(() => {
     clickedLinks = [];
@@ -118,6 +120,9 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
   });
 
   it("triggers scoped /api/expenses/export CSV download from Dashboard", async () => {
@@ -180,6 +185,45 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     const user = userEvent.setup();
     mockPathname = "/settings";
 
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/settings/export?format=csv") {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({
+            "content-disposition":
+              'attachment; filename="ledgersplit-full-ledger-history.csv"',
+          }),
+          blob: async () => new Blob(["id,amount\n1,100\n"], { type: "text/csv" }),
+        } as Response;
+      }
+      if (url === "/api/settings/export?format=json") {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({
+            "content-disposition":
+              'attachment; filename="ledgersplit-full-ledger-history.json"',
+          }),
+          blob: async () =>
+            new Blob([JSON.stringify({ expenses: [] })], {
+              type: "application/json",
+            }),
+        } as Response;
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const createObjectURLMock = vi
+      .fn()
+      .mockReturnValueOnce("blob:https://ledgersplit.local/csv-1")
+      .mockReturnValueOnce("blob:https://ledgersplit.local/json-2");
+    const revokeObjectURLMock = vi.fn();
+    URL.createObjectURL = createObjectURLMock;
+    URL.revokeObjectURL = revokeObjectURLMock;
+
     render(
       <AppShell
         groups={SHELL_GROUPS}
@@ -196,15 +240,60 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     await user.click(screen.getByRole("button", { name: "CSV" }));
     await user.click(screen.getByRole("button", { name: "JSON" }));
 
-    expect(clickedLinks).toEqual([
-      {
-        href: "/api/settings/export?format=csv",
-        download: "ledgersplit-full-ledger-history.csv",
-      },
-      {
-        href: "/api/settings/export?format=json",
-        download: "ledgersplit-full-ledger-history.json",
-      },
-    ]);
+    await waitFor(() => {
+      expect(clickedLinks).toEqual([
+        {
+          href: "blob:https://ledgersplit.local/csv-1",
+          download: "ledgersplit-full-ledger-history.csv",
+        },
+        {
+          href: "blob:https://ledgersplit.local/json-2",
+          download: "ledgersplit-full-ledger-history.json",
+        },
+      ]);
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/settings/export?format=csv");
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/settings/export?format=json");
+    expect(revokeObjectURLMock).toHaveBeenCalledWith(
+      "blob:https://ledgersplit.local/csv-1",
+    );
+    expect(revokeObjectURLMock).toHaveBeenCalledWith(
+      "blob:https://ledgersplit.local/json-2",
+    );
+  });
+
+  it("shows an error toast when /api/settings/export returns 500", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/settings";
+
+    const fetchMock = vi.fn(async () => {
+      return {
+        ok: false,
+        status: 500,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({ error: "Export service unavailable" }),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <AppShell
+        groups={SHELL_GROUPS}
+        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+      >
+        <SettingsClient
+          initialProfile={SETTINGS_PROFILE}
+          groupCount={1}
+          balances={[]}
+        />
+      </AppShell>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "CSV" }));
+
+    expect(await screen.findByText("Export failed")).toBeInTheDocument();
+    expect(screen.getByText("Export service unavailable")).toBeInTheDocument();
+    expect(clickedLinks).toEqual([]);
   });
 });

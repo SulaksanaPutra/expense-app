@@ -105,7 +105,10 @@ function record(name, pass, detail) {
 async function main() {
   const stamp = Date.now();
   const createdUsers = [];
+  const createdGuestIds = [];
   let groupId = null;
+  let expenseId = null;
+  let handleId = null;
 
   try {
     const admin = await createTempUser("admin", stamp);
@@ -140,9 +143,10 @@ async function main() {
       ],
     });
 
-    await apiFetch("/rest/v1/expenses", {
+    const expSeed = await apiFetch("/rest/v1/expenses", {
       method: "POST",
       key: SERVICE_KEY,
+      headers: { Prefer: "return=representation" },
       body: {
         group_id: groupId,
         paid_by: admin.id,
@@ -159,6 +163,8 @@ async function main() {
         ],
       },
     });
+    if (!expSeed.ok) throw new Error(`Failed to seed expense: ${JSON.stringify(expSeed.data)}`);
+    expenseId = expSeed.data[0].id;
 
     // 1. Cross-group tenant isolation: outsider cannot read group or expenses
     const outsiderGroupRead = await apiFetch(`/rest/v1/groups?id=eq.${groupId}`, {
@@ -220,7 +226,7 @@ async function main() {
       },
     });
     record(
-      "RLS: Non-admin debtor blocked from unilaterally recording settlement (migration 20261130000002)",
+      "RLS: Non-admin debtor blocked from unilaterally recording CONFIRMED settlement (migration 20261130000002)",
       !debtorSettlement.ok && (debtorSettlement.data?.code === "42501" || debtorSettlement.status === 401 || debtorSettlement.status === 403),
       debtorSettlement.ok
         ? "ALLOWED (run `npm run db:push` to apply 20261130000002_restrict_settlement_insert_creditor_or_admin.sql)"
@@ -282,18 +288,274 @@ async function main() {
       `status=${rlDirectRead.status}`,
     );
 
+    // 6. Guest members RLS: non-member cannot read, insert, or delete guest members
+    const guestCreate = await apiFetch("/rest/v1/rpc/create_group_guest_member", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: admin.jwt,
+      body: { p_group_id: groupId, p_name: `RLS Guest ${stamp}` },
+    });
+    const guestId = Array.isArray(guestCreate.data) ? guestCreate.data[0]?.user_id : guestCreate.data?.user_id;
+    if (guestId) createdGuestIds.push(guestId);
+
+    const outsiderGuestRead = guestId
+      ? await apiFetch(`/rest/v1/users?id=eq.${guestId}`, {
+          key: ANON_KEY,
+          jwt: outsider.jwt,
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (guest_members): Non-member cannot read guest user row",
+      Boolean(guestId) && outsiderGuestRead.ok && Array.isArray(outsiderGuestRead.data) && outsiderGuestRead.data.length === 0,
+      `guestCreated=${Boolean(guestId)} rows=${Array.isArray(outsiderGuestRead.data) ? outsiderGuestRead.data.length : outsiderGuestRead.status}`,
+    );
+
+    const outsiderGuestInsert = await apiFetch("/rest/v1/rpc/create_group_guest_member", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: outsider.jwt,
+      body: { p_group_id: groupId, p_name: "Unauthorized Guest" },
+    });
+    record(
+      "RLS (guest_members): Non-member blocked from creating guest member via RPC",
+      !outsiderGuestInsert.ok,
+      `status=${outsiderGuestInsert.status}`,
+    );
+
+    const outsiderGuestDelete = guestId
+      ? await apiFetch(`/rest/v1/group_members?group_id=eq.${groupId}&user_id=eq.${guestId}`, {
+          method: "DELETE",
+          key: ANON_KEY,
+          jwt: outsider.jwt,
+          headers: { Prefer: "return=representation" },
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (guest_members): Non-member cannot delete guest membership",
+      Boolean(guestId) && (!outsiderGuestDelete.ok || (Array.isArray(outsiderGuestDelete.data) && outsiderGuestDelete.data.length === 0)),
+      `status=${outsiderGuestDelete.status} deleted=${Array.isArray(outsiderGuestDelete.data) ? outsiderGuestDelete.data.length : "err"}`,
+    );
+
+    // 7. Expense revisions RLS: non-member cannot read or insert
+    await apiFetch("/rest/v1/expense_revisions", {
+      method: "POST",
+      key: SERVICE_KEY,
+      body: {
+        expense_id: expenseId,
+        updated_by: admin.id,
+        old_snapshot: { amount_cents: 9000 },
+        new_snapshot: { amount_cents: 10000 },
+      },
+    });
+
+    const outsiderRevRead = await apiFetch(`/rest/v1/expense_revisions?expense_id=eq.${expenseId}`, {
+      key: ANON_KEY,
+      jwt: outsider.jwt,
+    });
+    record(
+      "RLS (expense_revisions): Non-member cannot read expense revisions",
+      outsiderRevRead.ok && Array.isArray(outsiderRevRead.data) && outsiderRevRead.data.length === 0,
+      `rows=${Array.isArray(outsiderRevRead.data) ? outsiderRevRead.data.length : outsiderRevRead.status}`,
+    );
+
+    const outsiderRevInsert = await apiFetch("/rest/v1/expense_revisions", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: outsider.jwt,
+      body: {
+        expense_id: expenseId,
+        updated_by: outsider.id,
+        old_snapshot: {},
+        new_snapshot: { tampered: true },
+      },
+    });
+    record(
+      "RLS (expense_revisions): Non-member blocked from inserting expense revision",
+      !outsiderRevInsert.ok && (outsiderRevInsert.data?.code === "42501" || outsiderRevInsert.status === 401 || outsiderRevInsert.status === 403),
+      `status=${outsiderRevInsert.status} code=${outsiderRevInsert.data?.code ?? "none"}`,
+    );
+
+    // 8. Settlement handles RLS: cross-user isolation & non-owner cannot mutate
+    const handleSeed = await apiFetch("/rest/v1/settlement_handles", {
+      method: "POST",
+      key: SERVICE_KEY,
+      headers: { Prefer: "return=representation" },
+      body: {
+        user_id: admin.id,
+        provider: "VENMO",
+        handle: `@rls-admin-${stamp}`,
+        is_default: true,
+      },
+    });
+    if (!handleSeed.ok) throw new Error(`Failed to seed settlement handle: ${JSON.stringify(handleSeed.data)}`);
+    handleId = handleSeed.data[0].id;
+
+    const outsiderHandleRead = await apiFetch(`/rest/v1/settlement_handles?id=eq.${handleId}`, {
+      key: ANON_KEY,
+      jwt: outsider.jwt,
+    });
+    record(
+      "RLS (settlement_handles): Outsider without shared group cannot read handle",
+      outsiderHandleRead.ok && Array.isArray(outsiderHandleRead.data) && outsiderHandleRead.data.length === 0,
+      `rows=${Array.isArray(outsiderHandleRead.data) ? outsiderHandleRead.data.length : outsiderHandleRead.status}`,
+    );
+
+    const peerHandleUpdate = await apiFetch(`/rest/v1/settlement_handles?id=eq.${handleId}`, {
+      method: "PATCH",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      headers: { Prefer: "return=representation" },
+      body: { handle: "@hijacked-handle" },
+    });
+    record(
+      "RLS (settlement_handles): Non-owner group peer cannot update another user's handle",
+      !peerHandleUpdate.ok || (Array.isArray(peerHandleUpdate.data) && peerHandleUpdate.data.length === 0),
+      `status=${peerHandleUpdate.status} updated=${Array.isArray(peerHandleUpdate.data) ? peerHandleUpdate.data.length : "err"}`,
+    );
+
+    const peerHandleDelete = await apiFetch(`/rest/v1/settlement_handles?id=eq.${handleId}`, {
+      method: "DELETE",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      headers: { Prefer: "return=representation" },
+    });
+    record(
+      "RLS (settlement_handles): Non-owner cannot delete another user's handle",
+      !peerHandleDelete.ok || (Array.isArray(peerHandleDelete.data) && peerHandleDelete.data.length === 0),
+      `status=${peerHandleDelete.status} deleted=${Array.isArray(peerHandleDelete.data) ? peerHandleDelete.data.length : "err"}`,
+    );
+
+    // 9. PENDING_CONFIRMATION settlements RLS (requires migration 20261130000006)
+    const pendingCreate = await apiFetch("/rest/v1/settlements", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      headers: { Prefer: "return=representation" },
+      body: {
+        group_id: groupId,
+        payment_rail: "VENMO",
+        payer_id: member.id,
+        recipient_id: admin.id,
+        amount_cents: 1500,
+        currency: "USD",
+        status: "PENDING_CONFIRMATION",
+      },
+    });
+    const pendingId = pendingCreate.ok ? pendingCreate.data?.[0]?.id : null;
+    record(
+      "RLS (PENDING_CONFIRMATION): Debtor can log PENDING_CONFIRMATION settlement",
+      pendingCreate.ok && pendingCreate.status === 201 && Boolean(pendingId),
+      `status=${pendingCreate.status} code=${pendingCreate.data?.code ?? "none"}`,
+    );
+
+    const outsiderPendingRead = pendingId
+      ? await apiFetch(`/rest/v1/settlements?id=eq.${pendingId}`, {
+          key: ANON_KEY,
+          jwt: outsider.jwt,
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (PENDING_CONFIRMATION): Outsider cannot read pending settlement",
+      Boolean(pendingId) && outsiderPendingRead.ok && Array.isArray(outsiderPendingRead.data) && outsiderPendingRead.data.length === 0,
+      `rows=${Array.isArray(outsiderPendingRead.data) ? outsiderPendingRead.data.length : outsiderPendingRead.status}`,
+    );
+
+    const debtorConfirm = pendingId
+      ? await apiFetch(`/rest/v1/settlements?id=eq.${pendingId}`, {
+          method: "PATCH",
+          key: ANON_KEY,
+          jwt: member.jwt,
+          headers: { Prefer: "return=representation" },
+          body: { status: "CONFIRMED", confirmed_by: member.id },
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (PENDING_CONFIRMATION): Debtor blocked from confirming own pending settlement",
+      Boolean(pendingId) && (!debtorConfirm.ok || (Array.isArray(debtorConfirm.data) && debtorConfirm.data.length === 0)),
+      `status=${debtorConfirm.status} updated=${Array.isArray(debtorConfirm.data) ? debtorConfirm.data.length : "err"}`,
+    );
+
+    const creditorConfirm = pendingId
+      ? await apiFetch(`/rest/v1/settlements?id=eq.${pendingId}`, {
+          method: "PATCH",
+          key: ANON_KEY,
+          jwt: admin.jwt,
+          headers: { Prefer: "return=representation" },
+          body: { status: "CONFIRMED", confirmed_by: admin.id },
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (PENDING_CONFIRMATION): Creditor/Admin can confirm pending settlement",
+      Boolean(pendingId) && creditorConfirm.ok && Array.isArray(creditorConfirm.data) && creditorConfirm.data[0]?.status === "CONFIRMED",
+      `status=${creditorConfirm.status} newStatus=${Array.isArray(creditorConfirm.data) ? creditorConfirm.data[0]?.status : "err"}`,
+    );
+
+    const pendingDismissSeed = await apiFetch("/rest/v1/settlements", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      headers: { Prefer: "return=representation" },
+      body: {
+        group_id: groupId,
+        payment_rail: "VENMO",
+        payer_id: member.id,
+        recipient_id: admin.id,
+        amount_cents: 500,
+        currency: "USD",
+        status: "PENDING_CONFIRMATION",
+      },
+    });
+    const pendingDismissId = pendingDismissSeed.ok ? pendingDismissSeed.data?.[0]?.id : null;
+
+    const outsiderPendingReject = pendingDismissId
+      ? await apiFetch(`/rest/v1/settlements?id=eq.${pendingDismissId}`, {
+          method: "DELETE",
+          key: ANON_KEY,
+          jwt: outsider.jwt,
+          headers: { Prefer: "return=representation" },
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (PENDING_CONFIRMATION): Outsider cannot delete/reject pending settlement",
+      Boolean(pendingDismissId) && (!outsiderPendingReject.ok || (Array.isArray(outsiderPendingReject.data) && outsiderPendingReject.data.length === 0)),
+      `status=${outsiderPendingReject.status} deleted=${Array.isArray(outsiderPendingReject.data) ? outsiderPendingReject.data.length : "err"}`,
+    );
+
+    const debtorPendingCancel = pendingDismissId
+      ? await apiFetch(`/rest/v1/settlements?id=eq.${pendingDismissId}`, {
+          method: "DELETE",
+          key: ANON_KEY,
+          jwt: member.jwt,
+          headers: { Prefer: "return=representation" },
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (PENDING_CONFIRMATION): Debtor can cancel own PENDING_CONFIRMATION settlement",
+      Boolean(pendingDismissId) && debtorPendingCancel.ok && Array.isArray(debtorPendingCancel.data) && debtorPendingCancel.data.length === 1,
+      `status=${debtorPendingCancel.status} deleted=${Array.isArray(debtorPendingCancel.data) ? debtorPendingCancel.data.length : "err"}`,
+    );
+
     const failed = results.filter((r) => !r.pass);
     console.log(`\nRLS Integration Summary: ${results.length - failed.length}/${results.length} passed`);
     if (failed.length > 0) {
       process.exitCode = 1;
     }
   } finally {
+    if (handleId) {
+      await apiFetch(`/rest/v1/settlement_handles?id=eq.${handleId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+    }
+    if (expenseId) {
+      await apiFetch(`/rest/v1/expense_revisions?expense_id=eq.${expenseId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+    }
     if (groupId) {
       await apiFetch(`/rest/v1/notifications?group_id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
       await apiFetch(`/rest/v1/settlements?group_id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
       await apiFetch(`/rest/v1/expenses?group_id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
       await apiFetch(`/rest/v1/group_members?group_id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
       await apiFetch(`/rest/v1/groups?id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+    }
+    for (const gid of createdGuestIds) {
+      await apiFetch(`/rest/v1/users?id=eq.${gid}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
     }
     for (const uid of createdUsers) {
       await apiFetch(`/auth/v1/admin/users/${uid}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
