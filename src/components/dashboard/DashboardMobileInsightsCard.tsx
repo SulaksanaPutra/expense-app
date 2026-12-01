@@ -155,12 +155,12 @@ export function DashboardMobileInsightsCard({
   }, [cooldownOverrides, initialReminderCooldowns]);
 
   const hasActiveCooldown = React.useMemo(() => {
-    const now = Date.now();
+    const now = nowTickMs;
     return Object.values(cooldownMap).some((info) => {
       const nextAllowedMs = Date.parse(info.nextAllowedAt);
       return Number.isFinite(nextAllowedMs) && nextAllowedMs > now;
     });
-  }, [cooldownMap]);
+  }, [cooldownMap, nowTickMs]);
 
   React.useEffect(() => {
     if (isDesktop || !hasActiveCooldown) return;

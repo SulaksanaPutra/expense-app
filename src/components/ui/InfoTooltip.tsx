@@ -14,11 +14,6 @@ export interface InfoTooltipProps {
 
 type OpenReason = "hover" | "focus" | "click" | null;
 
-interface FixedCoords {
-  top: number;
-  left: number;
-}
-
 const VIEWPORT_PADDING = 10;
 const TRIGGER_GAP = 8;
 const HOVER_CLOSE_DELAY_MS = 90;
@@ -31,7 +26,6 @@ export function InfoTooltip({
   className,
 }: InfoTooltipProps) {
   const [open, setOpen] = React.useState(false);
-  const [fixedCoords, setFixedCoords] = React.useState<FixedCoords | null>(null);
 
   const tooltipId = React.useId();
   const wrapperRef = React.useRef<HTMLSpanElement>(null);
@@ -60,10 +54,7 @@ export function InfoTooltip({
   }, [clearCloseTimer]);
 
   React.useEffect(() => {
-    if (!open) {
-      setFixedCoords(null);
-      return;
-    }
+    if (!open) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -149,7 +140,13 @@ export function InfoTooltip({
       Math.min(rawLeft, viewportWidth - tooltipRect.width - VIEWPORT_PADDING),
     );
 
-    setFixedCoords({ top, left });
+    tooltipEl.style.position = "fixed";
+    tooltipEl.style.top = `${top}px`;
+    tooltipEl.style.left = `${left}px`;
+    tooltipEl.style.bottom = "auto";
+    tooltipEl.style.right = "auto";
+    tooltipEl.style.transform = "none";
+    tooltipEl.style.margin = "0";
   }, [side, align]);
 
   React.useLayoutEffect(() => {
@@ -252,19 +249,14 @@ export function InfoTooltip({
           ref={tooltipRef}
           id={tooltipId}
           role="tooltip"
-          style={
-            fixedCoords
-              ? { top: `${fixedCoords.top}px`, left: `${fixedCoords.left}px` }
-              : undefined
-          }
           className={cn(
             "motion-popover-in pointer-events-auto tooltip-layer w-max max-w-60 sm:max-w-64",
             "rounded-panel border border-hairline bg-canvas px-3 py-2",
             "text-left text-xs leading-normal font-normal normal-case tracking-normal text-on-surface",
             "surface-popover-shadow",
-            fixedCoords
-              ? "fixed"
-              : cn("absolute", fallbackSideClasses, fallbackAlignClasses),
+            "absolute",
+            fallbackSideClasses,
+            fallbackAlignClasses,
           )}
         >
           {content}

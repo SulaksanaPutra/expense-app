@@ -153,14 +153,10 @@ function SidebarContent({
 
   React.useLayoutEffect(() => {
     const link = activeLinkRef.current;
-    if (!link || link.offsetHeight === 0 || link.offsetWidth === 0) {
-      setIndicator(null);
-      return;
-    }
 
     const measure = () => {
       if (!link || link.offsetHeight === 0 || link.offsetWidth === 0) {
-        setIndicator(null);
+        setIndicator((prev) => (prev === null ? prev : null));
         return;
       }
       setIndicator((prev) => {
@@ -183,10 +179,10 @@ function SidebarContent({
       });
     };
 
-    measure();
+    const rafId = window.requestAnimationFrame(measure);
 
-    if (typeof ResizeObserver === "undefined") {
-      return;
+    if (typeof ResizeObserver === "undefined" || !link) {
+      return () => window.cancelAnimationFrame(rafId);
     }
 
     const observer = new ResizeObserver(measure);
@@ -194,7 +190,10 @@ function SidebarContent({
     if (navRef.current) {
       observer.observe(navRef.current);
     }
-    return () => observer.disconnect();
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, [isMobile, pathname, collapsed]);
 
   return (
@@ -474,12 +473,22 @@ export interface MobileDrawerProps {
 export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
   const { mobileDrawerOpen, setMobileDrawerOpen } = useActiveGroup();
   const overlayRef = React.useRef<HTMLDivElement>(null);
+  const [prevOpen, setPrevOpen] = React.useState(mobileDrawerOpen);
   const [isRendered, setIsRendered] = React.useState(mobileDrawerOpen);
   const [isVisible, setIsVisible] = React.useState(mobileDrawerOpen);
 
-  React.useEffect(() => {
+  if (mobileDrawerOpen !== prevOpen) {
+    setPrevOpen(mobileDrawerOpen);
     if (mobileDrawerOpen) {
       setIsRendered(true);
+      setIsVisible(false);
+    } else {
+      setIsVisible(false);
+    }
+  }
+
+  React.useEffect(() => {
+    if (mobileDrawerOpen) {
       let raf2 = 0;
       const raf1 = window.requestAnimationFrame(() => {
         raf2 = window.requestAnimationFrame(() => {
@@ -492,7 +501,6 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
       };
     }
 
-    setIsVisible(false);
     const timer = window.setTimeout(() => {
       setIsRendered(false);
     }, MOBILE_DRAWER_EXIT_MS);

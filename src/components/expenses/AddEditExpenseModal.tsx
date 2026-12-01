@@ -467,8 +467,9 @@ function AddEditExpenseModalInner({
 
   const [entryCurrency, setEntryCurrency] = React.useState<string>(baseCurrency);
   const [fxRatesByPair, setFxRatesByPair] = React.useState<
-    Record<string, { rate: number; loading: boolean }>
+    Record<string, number>
   >({});
+  const inFlightFxPairsRef = React.useRef<Set<string>>(new Set());
   const [taxTipOpen, setTaxTipOpen] = React.useState(false);
   const [taxInput, setTaxInput] = React.useState("");
   const [taxMode, setTaxMode] = React.useState<"percent" | "amount">("percent");
@@ -517,7 +518,7 @@ function AddEditExpenseModalInner({
       setRepeatDayOfMonth(Math.min(28, new Date().getDate()));
       applyGroupDefaults(targetGroup);
     },
-    [applyGroupDefaults, nonArchivedGroups],
+    [applyGroupDefaults, currentUser?.displayCurrency, nonArchivedGroups],
   );
 
   const handleGroupChange = (nextGroupId: string) => {
@@ -541,16 +542,11 @@ function AddEditExpenseModalInner({
 
   React.useEffect(() => {
     if (!open || !isForeignEntry || typeof fetch !== "function") return;
-    if (fxRatesByPair[fxPairKey]) return;
+    if (fxRatesByPair[fxPairKey] !== undefined) return;
+    if (inFlightFxPairsRef.current.has(fxPairKey)) return;
 
     let cancelled = false;
-    setFxRatesByPair((prev) => ({
-      ...prev,
-      [fxPairKey]: {
-        rate: getFallbackFxRate(effectiveEntryCurrency, baseCurrency),
-        loading: true,
-      },
-    }));
+    inFlightFxPairsRef.current.add(fxPairKey);
 
     void fetch(
       `/api/fx?from=${encodeURIComponent(effectiveEntryCurrency)}&to=${encodeURIComponent(baseCurrency)}`,
@@ -566,18 +562,18 @@ function AddEditExpenseModalInner({
             : getFallbackFxRate(effectiveEntryCurrency, baseCurrency);
         setFxRatesByPair((prev) => ({
           ...prev,
-          [fxPairKey]: { rate, loading: false },
+          [fxPairKey]: rate,
         }));
       })
       .catch(() => {
         if (cancelled) return;
         setFxRatesByPair((prev) => ({
           ...prev,
-          [fxPairKey]: {
-            rate: getFallbackFxRate(effectiveEntryCurrency, baseCurrency),
-            loading: false,
-          },
+          [fxPairKey]: getFallbackFxRate(effectiveEntryCurrency, baseCurrency),
         }));
+      })
+      .finally(() => {
+        inFlightFxPairsRef.current.delete(fxPairKey);
       });
 
     return () => {
@@ -585,9 +581,14 @@ function AddEditExpenseModalInner({
     };
   }, [baseCurrency, effectiveEntryCurrency, fxPairKey, fxRatesByPair, isForeignEntry, open]);
 
-  const activeFxEntry = fxRatesByPair[fxPairKey];
+  const isLoadingFx =
+    open &&
+    isForeignEntry &&
+    typeof fetch === "function" &&
+    fxRatesByPair[fxPairKey] === undefined;
   const activeFxRate =
-    activeFxEntry?.rate ?? getFallbackFxRate(effectiveEntryCurrency, baseCurrency);
+    fxRatesByPair[fxPairKey] ??
+    getFallbackFxRate(effectiveEntryCurrency, baseCurrency);
 
   const parsedInputAmountCents = React.useMemo(
     () =>
@@ -1713,7 +1714,7 @@ function AddEditExpenseModalInner({
                 </span>
               </span>
               <span className="font-mono text-label-sm text-outline tabular-nums">
-                {activeFxEntry?.loading
+                {isLoadingFx
                   ? "Fetching rate..."
                   : `1 ${effectiveEntryCurrency} = ${activeFxRate} ${baseCurrency}`}
               </span>

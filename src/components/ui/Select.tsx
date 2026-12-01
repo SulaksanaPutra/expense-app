@@ -71,19 +71,16 @@ export function Select({
   );
   const [searchQuery, setSearchQuery] = React.useState("");
   const [activeIndex, setActiveIndex] = React.useState<number>(-1);
+  const [prevError, setPrevError] = React.useState<string | undefined>(error);
   const [shaking, setShaking] = React.useState(false);
-  const prevErrorRef = React.useRef<string | undefined>(error);
 
-  React.useEffect(() => {
-    const hadError = Boolean(prevErrorRef.current);
+  if (prevError !== error) {
+    const hadError = Boolean(prevError);
     const hasError = Boolean(error);
-    prevErrorRef.current = error;
-    if (!hadError && hasError) {
-      setShaking(true);
-    } else if (!hasError) {
-      setShaking(false);
-    }
-  }, [error]);
+    setPrevError(error);
+    if (!hadError && hasError) setShaking(true);
+    else if (!hasError) setShaking(false);
+  }
 
   const generatedId = React.useId();
   const selectId = id ?? generatedId;

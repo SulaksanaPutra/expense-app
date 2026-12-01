@@ -170,16 +170,15 @@ export function ActiveGroupProvider({
   const [groupOverrides, setGroupOverrides] = React.useState<
     Record<string, Partial<ShellGroupSummary>>
   >({});
-  const [splitCountDeltas, setSplitCountDeltas] = React.useState<
-    Record<string, number>
-  >({});
+  const [splitCountState, setSplitCountState] = React.useState<{
+    forGroups: ShellGroupSummary[];
+    deltas: Record<string, number>;
+  }>({ forGroups: groups, deltas: {} });
 
-  // Reconcile optimistic split count deltas once server groups refresh.
-  React.useEffect(() => {
-    setSplitCountDeltas((prev) =>
-      Object.keys(prev).length === 0 ? prev : {},
-    );
-  }, [groups]);
+  const splitCountDeltas = React.useMemo(
+    () => (splitCountState.forGroups === groups ? splitCountState.deltas : {}),
+    [groups, splitCountState],
+  );
 
   React.useEffect(() => {
     const handleExpenseCreated = (event: Event) => {
@@ -188,10 +187,16 @@ export function ActiveGroupProvider({
       ).detail;
       const gid = detail?.group_id;
       if (!gid) return;
-      setSplitCountDeltas((prev) => ({
-        ...prev,
-        [gid]: (prev[gid] ?? 0) + 1,
-      }));
+      setSplitCountState((prev) => {
+        const baseDeltas = prev.forGroups === groups ? prev.deltas : {};
+        return {
+          forGroups: groups,
+          deltas: {
+            ...baseDeltas,
+            [gid]: (baseDeltas[gid] ?? 0) + 1,
+          },
+        };
+      });
     };
     window.addEventListener("ledgersplit:expense-created", handleExpenseCreated);
     return () =>
@@ -199,7 +204,7 @@ export function ActiveGroupProvider({
         "ledgersplit:expense-created",
         handleExpenseCreated,
       );
-  }, []);
+  }, [groups]);
 
   React.useEffect(() => {
     const handleGroupCreated = (event: Event) => {

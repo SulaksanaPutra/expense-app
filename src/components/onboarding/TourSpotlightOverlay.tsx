@@ -348,7 +348,7 @@ export function TourSpotlightOverlay() {
     );
   }, [isTourOpen, step]);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!isTourOpen || !step) return;
 
     const initialFound = step.target ? findVisibleTargetWithRect(step.target) : null;
@@ -369,6 +369,7 @@ export function TourSpotlightOverlay() {
       });
     };
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronous DOM layout measurement before paint
     measureCurrentTarget();
     const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
     const settleTimer = window.setTimeout(measureCurrentTarget, 220);
