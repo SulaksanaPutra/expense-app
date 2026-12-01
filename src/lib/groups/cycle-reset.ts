@@ -184,6 +184,25 @@ interface CandidateGroupRow {
   send_cycle_close_reminders?: boolean | null;
 }
 
+interface GroupProcessDeltas {
+  reminderGroupsSkippedDisabled: number;
+  reminderGroupsSkippedAlreadySent: number;
+  remindersSent: number;
+  reminderGroupsNotified: number;
+  manualGroupsLeftOpen: number;
+  cyclesAlreadyClosed: number;
+  cyclesClosed: number;
+  lockedExpenses: number;
+  autoSettlementsCreated: number;
+  autoSettledTotalCents: number;
+}
+
+type GroupProcessResult =
+  | { ok: false; error: CycleResetRunResult }
+  | { ok: true; outcome: CycleResetGroupOutcome; deltas: GroupProcessDeltas };
+
+const CYCLE_RESET_BATCH_SIZE = 5;
+
 export async function runCycleResetAndReminders(
   supabase: SupabaseClient<Database>,
   options: CycleResetRunOptions = {},
@@ -263,12 +282,27 @@ export async function runCycleResetAndReminders(
     outcomes: [],
   };
 
-  for (const group of groups) {
+  async function processGroup(
+    group: CandidateGroupRow,
+  ): Promise<GroupProcessResult> {
     const cycleResetDay = clampCycleResetDay(
       group.cycle_reset_day ?? group.billing_cycle_anchor_day ?? 1,
     );
     const autoSettleOnReset = group.auto_settle_on_reset !== false;
     const sendCycleCloseReminders = group.send_cycle_close_reminders !== false;
+
+    const deltas: GroupProcessDeltas = {
+      reminderGroupsSkippedDisabled: 0,
+      reminderGroupsSkippedAlreadySent: 0,
+      remindersSent: 0,
+      reminderGroupsNotified: 0,
+      manualGroupsLeftOpen: 0,
+      cyclesAlreadyClosed: 0,
+      cyclesClosed: 0,
+      lockedExpenses: 0,
+      autoSettlementsCreated: 0,
+      autoSettledTotalCents: 0,
+    };
 
     const outcome: CycleResetGroupOutcome = {
       groupId: group.id,
@@ -294,7 +328,7 @@ export async function runCycleResetAndReminders(
 
       if (!sendCycleCloseReminders) {
         outcome.reminderAction = "SKIPPED_DISABLED";
-        summary.reminderGroupsSkippedDisabled += 1;
+        deltas.reminderGroupsSkippedDisabled += 1;
       } else {
         const { data: existingReminderCycle } = await supabase
           .from("billing_cycles")
@@ -316,10 +350,13 @@ export async function runCycleResetAndReminders(
           if (membersError) {
             return {
               ok: false,
-              status: 500,
-              code: "SERVER_ERROR",
-              message:
-                membersError.message || "Unable to load group members for reminder.",
+              error: {
+                ok: false,
+                status: 500,
+                code: "SERVER_ERROR",
+                message:
+                  membersError.message || "Unable to load group members for reminder.",
+              },
             };
           }
 
@@ -389,7 +426,7 @@ export async function runCycleResetAndReminders(
 
             if (recipientsToNotify.length === 0) {
               outcome.reminderAction = "ALREADY_SENT";
-              summary.reminderGroupsSkippedAlreadySent += 1;
+              deltas.reminderGroupsSkippedAlreadySent += 1;
             } else {
               const description = autoSettleOnReset
                 ? `${group.name} billing cycle (${reminderTarget.periodStart} to ${reminderTarget.periodEnd}) closes in 48 hours on ${reminderTarget.resetDateIso}. Open simplified balances will auto-settle on reset.`
@@ -425,22 +462,25 @@ export async function runCycleResetAndReminders(
               if (insertNotifError && !isUniqueViolationError(insertNotifError)) {
                 return {
                   ok: false,
-                  status: 500,
-                  code: "SERVER_ERROR",
-                  message:
-                    insertNotifError.message ||
-                    "Failed to persist cycle-close reminder notifications.",
+                  error: {
+                    ok: false,
+                    status: 500,
+                    code: "SERVER_ERROR",
+                    message:
+                      insertNotifError.message ||
+                      "Failed to persist cycle-close reminder notifications.",
+                  },
                 };
               }
 
               if (insertNotifError && isUniqueViolationError(insertNotifError)) {
                 outcome.reminderAction = "ALREADY_SENT";
-                summary.reminderGroupsSkippedAlreadySent += 1;
+                deltas.reminderGroupsSkippedAlreadySent += 1;
               } else {
                 outcome.reminderAction = "SENT";
                 outcome.remindersSentCount = payloads.length;
-                summary.remindersSent += payloads.length;
-                summary.reminderGroupsNotified += 1;
+                deltas.remindersSent += payloads.length;
+                deltas.reminderGroupsNotified += 1;
               }
             }
           } else {
@@ -460,7 +500,7 @@ export async function runCycleResetAndReminders(
 
       if (!autoSettleOnReset) {
         outcome.cycleResetAction = "SKIPPED_MANUAL_CLOSE";
-        summary.manualGroupsLeftOpen += 1;
+        deltas.manualGroupsLeftOpen += 1;
       } else {
         const { data: existingCycle, error: existingCycleError } = await supabase
           .from("billing_cycles")
@@ -473,18 +513,21 @@ export async function runCycleResetAndReminders(
         if (existingCycleError) {
           return {
             ok: false,
-            status: 500,
-            code: "SERVER_ERROR",
-            message:
-              existingCycleError.message ||
-              "Unable to verify billing cycle status.",
+            error: {
+              ok: false,
+              status: 500,
+              code: "SERVER_ERROR",
+              message:
+                existingCycleError.message ||
+                "Unable to verify billing cycle status.",
+            },
           };
         }
 
         if (existingCycle?.status === "CLOSED") {
           outcome.cycleResetAction = "ALREADY_CLOSED";
           outcome.billingCycleId = existingCycle.id;
-          summary.cyclesAlreadyClosed += 1;
+          deltas.cyclesAlreadyClosed += 1;
         } else {
           // Load members, expenses (up through periodEnd), and settlements strictly within group.id
           const [membersRes, expensesRes, settlementsRes] = await Promise.all([
@@ -508,31 +551,40 @@ export async function runCycleResetAndReminders(
           if (membersRes.error) {
             return {
               ok: false,
-              status: 500,
-              code: "SERVER_ERROR",
-              message:
-                membersRes.error.message ||
-                "Unable to load group members for auto-settle.",
+              error: {
+                ok: false,
+                status: 500,
+                code: "SERVER_ERROR",
+                message:
+                  membersRes.error.message ||
+                  "Unable to load group members for auto-settle.",
+              },
             };
           }
           if (expensesRes.error) {
             return {
               ok: false,
-              status: 500,
-              code: "SERVER_ERROR",
-              message:
-                expensesRes.error.message ||
-                "Unable to load group expenses for auto-settle.",
+              error: {
+                ok: false,
+                status: 500,
+                code: "SERVER_ERROR",
+                message:
+                  expensesRes.error.message ||
+                  "Unable to load group expenses for auto-settle.",
+              },
             };
           }
           if (settlementsRes.error) {
             return {
               ok: false,
-              status: 500,
-              code: "SERVER_ERROR",
-              message:
-                settlementsRes.error.message ||
-                "Unable to load group settlements for auto-settle.",
+              error: {
+                ok: false,
+                status: 500,
+                code: "SERVER_ERROR",
+                message:
+                  settlementsRes.error.message ||
+                  "Unable to load group settlements for auto-settle.",
+              },
             };
           }
 
@@ -630,12 +682,27 @@ export async function runCycleResetAndReminders(
 
           // Generate immutable AUTO_SETTLED settlements BEFORE closing BillingCycle
           // so transient settlement failures remain retryable (idempotent on retry).
+          const resetWindowStartMs = Date.parse(
+            `${closingCycle.resetDateIso}T00:00:00.000Z`,
+          );
           const existingAutoSettlements = (settlementsRes.data ?? []).filter(
-            (s) =>
-              (s as { payment_rail?: string | null }).payment_rail ===
-                "AUTO_SETTLED" &&
-              typeof s.settled_at === "string" &&
-              s.settled_at.slice(0, 10) === closingCycle.resetDateIso,
+            (s) => {
+              if (
+                (s as { payment_rail?: string | null }).payment_rail !==
+                  "AUTO_SETTLED" ||
+                typeof s.settled_at !== "string"
+              ) {
+                return false;
+              }
+              const settledMs = Date.parse(s.settled_at);
+              if (
+                Number.isFinite(settledMs) &&
+                Number.isFinite(resetWindowStartMs)
+              ) {
+                return settledMs >= resetWindowStartMs;
+              }
+              return s.settled_at.slice(0, 10) >= closingCycle.resetDateIso;
+            },
           );
 
           let autoSettledTotalCents = 0;
@@ -662,11 +729,14 @@ export async function runCycleResetAndReminders(
             if (insertSettlementError) {
               return {
                 ok: false,
-                status: 500,
-                code: "SERVER_ERROR",
-                message:
-                  insertSettlementError.message ||
-                  "Failed to create AUTO_SETTLED settlement records.",
+                error: {
+                  ok: false,
+                  status: 500,
+                  code: "SERVER_ERROR",
+                  message:
+                    insertSettlementError.message ||
+                    "Failed to create AUTO_SETTLED settlement records.",
+                },
               };
             }
 
@@ -701,10 +771,13 @@ export async function runCycleResetAndReminders(
             if (updateCycleError) {
               return {
                 ok: false,
-                status: 500,
-                code: "SERVER_ERROR",
-                message:
-                  updateCycleError.message || "Failed to close billing cycle.",
+                error: {
+                  ok: false,
+                  status: 500,
+                  code: "SERVER_ERROR",
+                  message:
+                    updateCycleError.message || "Failed to close billing cycle.",
+                },
               };
             }
             if (!updatedCycle) {
@@ -733,10 +806,13 @@ export async function runCycleResetAndReminders(
               } else {
                 return {
                   ok: false,
-                  status: 500,
-                  code: "SERVER_ERROR",
-                  message:
-                    insertCycleError.message || "Failed to close billing cycle.",
+                  error: {
+                    ok: false,
+                    status: 500,
+                    code: "SERVER_ERROR",
+                    message:
+                      insertCycleError.message || "Failed to close billing cycle.",
+                  },
                 };
               }
             } else {
@@ -746,7 +822,7 @@ export async function runCycleResetAndReminders(
 
           if (racedAlreadyClosed || !closedCycle) {
             outcome.cycleResetAction = "ALREADY_CLOSED";
-            summary.cyclesAlreadyClosed += 1;
+            deltas.cyclesAlreadyClosed += 1;
           } else {
             // Explicitly lock unlocked expenses in the closing cycle window in bounded chunks
             // (Postgres trigger trg_billing_cycles_lock_expenses also enforces this atomically)
@@ -780,10 +856,10 @@ export async function runCycleResetAndReminders(
                 ? "AUTO_CLOSED_AND_SETTLED"
                 : "AUTO_CLOSED_ZERO_BALANCE";
 
-            summary.cyclesClosed += 1;
-            summary.lockedExpenses += lockedExpenseCount;
-            summary.autoSettlementsCreated += autoSettlementsCreated;
-            summary.autoSettledTotalCents += autoSettledTotalCents;
+            deltas.cyclesClosed += 1;
+            deltas.lockedExpenses += lockedExpenseCount;
+            deltas.autoSettlementsCreated += autoSettlementsCreated;
+            deltas.autoSettledTotalCents += autoSettledTotalCents;
 
             const settlementDetail =
               autoSettlementsCreated > 0
@@ -812,7 +888,32 @@ export async function runCycleResetAndReminders(
       }
     }
 
-    summary.outcomes.push(outcome);
+    return { ok: true, outcome, deltas };
+  }
+
+  for (let i = 0; i < groups.length; i += CYCLE_RESET_BATCH_SIZE) {
+    const batch = groups.slice(i, i + CYCLE_RESET_BATCH_SIZE);
+    const batchResults = await Promise.all(
+      batch.map((group) => processGroup(group)),
+    );
+    for (const res of batchResults) {
+      if (!res.ok) {
+        return res.error;
+      }
+      summary.reminderGroupsSkippedDisabled +=
+        res.deltas.reminderGroupsSkippedDisabled;
+      summary.reminderGroupsSkippedAlreadySent +=
+        res.deltas.reminderGroupsSkippedAlreadySent;
+      summary.remindersSent += res.deltas.remindersSent;
+      summary.reminderGroupsNotified += res.deltas.reminderGroupsNotified;
+      summary.manualGroupsLeftOpen += res.deltas.manualGroupsLeftOpen;
+      summary.cyclesAlreadyClosed += res.deltas.cyclesAlreadyClosed;
+      summary.cyclesClosed += res.deltas.cyclesClosed;
+      summary.lockedExpenses += res.deltas.lockedExpenses;
+      summary.autoSettlementsCreated += res.deltas.autoSettlementsCreated;
+      summary.autoSettledTotalCents += res.deltas.autoSettledTotalCents;
+      summary.outcomes.push(res.outcome);
+    }
   }
 
   return { ok: true, summary };

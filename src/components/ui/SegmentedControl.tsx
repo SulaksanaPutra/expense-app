@@ -28,6 +28,7 @@ export interface SegmentedControlProps<T extends string = string> {
   "data-testid"?: string;
   idPrefix?: string;
   className?: string;
+  tabClassName?: string;
 }
 
 export function SegmentedControl<T extends string = string>({
@@ -42,6 +43,7 @@ export function SegmentedControl<T extends string = string>({
   "data-testid": dataTestId,
   idPrefix,
   className,
+  tabClassName,
 }: SegmentedControlProps<T>) {
   const generatedPrefix = React.useId();
   const prefix = idPrefix ?? generatedPrefix;
@@ -200,6 +202,7 @@ export function SegmentedControl<T extends string = string>({
               option.disabled
                 ? "opacity-45 cursor-not-allowed"
                 : "cursor-pointer",
+              tabClassName,
             )}
           >
             {option.icon && (

@@ -883,10 +883,12 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
       data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
     });
+    const pngBytes = new Uint8Array(1200);
+    pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const fd1 = new FormData();
     fd1.append(
       "file",
-      new File([new Uint8Array(1200)], "groceries.png", { type: "image/png" }),
+      new File([pngBytes], "groceries.png", { type: "image/png" }),
     );
     fd1.append("groupId", sharedGroupUuid);
     const res1 = await receiptsPost(
@@ -906,10 +908,12 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
       data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
     });
+    const pdfBytes = new Uint8Array(800);
+    pdfBytes.set([0x25, 0x50, 0x44, 0x46, 0x2d]);
     const fd2 = new FormData();
     fd2.append(
       "file",
-      new File([new Uint8Array(800)], "train.pdf", { type: "application/pdf" }),
+      new File([pdfBytes], "train.pdf", { type: "application/pdf" }),
     );
     fd2.append("groupId", privateGroupUuid);
     const res2 = await receiptsPost(
@@ -943,5 +947,23 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
       ),
     );
     expect(forbiddenGet.status).toBe(403);
+
+    getUserMock.mockResolvedValueOnce({
+      data: { user: { id: "u-alex", email: "alex@example.com" } },
+      error: null,
+    });
+    const fdSpoof = new FormData();
+    fdSpoof.append(
+      "file",
+      new File(["<html>evil</html>"], "evil.png", { type: "image/png" }),
+    );
+    fdSpoof.append("groupId", sharedGroupUuid);
+    const spoofRes = await receiptsPost(
+      new NextRequest("http://localhost:3000/api/receipts", {
+        method: "POST",
+        body: fdSpoof,
+      }),
+    );
+    expect(spoofRes.status).toBe(400);
   });
 });

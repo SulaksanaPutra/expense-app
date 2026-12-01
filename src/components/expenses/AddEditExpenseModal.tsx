@@ -1128,6 +1128,26 @@ function AddEditExpenseModalInner({
     isAmountValid &&
     splitEvaluation.ok;
 
+  const shouldIgnoreBlurForGuide = (e: React.FocusEvent<HTMLElement>) => {
+    if (
+      e.relatedTarget instanceof Element &&
+      e.relatedTarget.closest(
+        '[data-testid^="modal-inline-guide"], [data-testid^="modal-spotlight-overlay"], [role="region"]',
+      )
+    ) {
+      return true;
+    }
+    if (
+      typeof document !== "undefined" &&
+      document.querySelector(
+        '[data-testid="modal-inline-guide-add-expense"], [data-testid="modal-inline-guide"]',
+      ) !== null
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   const handleClose = () => {
     if (isSubmitting) return;
     if (!isEditMode) {
@@ -1641,7 +1661,10 @@ function AddEditExpenseModalInner({
               hasSubmittedRef.current = false;
             }
           }}
-          onBlur={() => setTouched((prev) => ({ ...prev, description: true }))}
+          onBlur={(e) => {
+            if (shouldIgnoreBlurForGuide(e)) return;
+            setTouched((prev) => ({ ...prev, description: true }));
+          }}
           error={descriptionError}
           disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
         />
@@ -1674,7 +1697,10 @@ function AddEditExpenseModalInner({
                       hasSubmittedRef.current = false;
                     }
                   }}
-                  onBlur={() => setTouched((prev) => ({ ...prev, amount: true }))}
+                  onBlur={(e) => {
+                    if (shouldIgnoreBlurForGuide(e)) return;
+                    setTouched((prev) => ({ ...prev, amount: true }));
+                  }}
                   error={amountError}
                   disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
                   className="font-semibold tabular-nums"

@@ -170,6 +170,8 @@ export function DashboardMobileInsightsCard({
         fullWidth
         ariaLabel="Dashboard insights"
         idPrefix="mobile-insights"
+        className="min-w-0"
+        tabClassName="min-w-0 px-1.5 text-xs sm:px-3"
         options={[
           {
             value: "peers",
