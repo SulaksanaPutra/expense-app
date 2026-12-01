@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { KeyRound, Mail } from "lucide-react";
+import { KeyRound, Mail, Wallet } from "lucide-react";
 import { AlertBanner, Button, Card, Input } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -283,13 +283,21 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
   return (
     <Card padding="lg" className="w-full max-w-md">
       <div className="mb-6">
-        <p className="font-display text-body-sm font-semibold tracking-tight text-primary">
-          LedgerSplit
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold leading-tight tracking-tight text-ink">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-white"
+          >
+            <Wallet className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <p className="font-display text-body-sm font-semibold tracking-tight text-primary">
+            LedgerSplit
+          </p>
+        </div>
+        <h1 className="mt-2 font-display text-2xl font-semibold leading-tight tracking-tight text-ink sm:text-3xl">
           Sign in to your ledger
         </h1>
-        <p className="mt-2 text-headline-sm leading-snug text-ink-muted-48">
+        <p className="mt-2 text-sm font-normal leading-relaxed text-ink-muted-48">
           {isInviteRedirect
             ? "Sign in with Email, Google, or a Passkey to accept your group invitation."
             : "Track shared household expenses and settle up with your group."}
@@ -339,7 +347,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           onChange={handleEmailChange}
           onBlur={handleEmailBlur}
           error={emailError}
-          disabled={isBusy}
+          readOnly={isBusy}
         />
 
         <Button

@@ -66,7 +66,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const initialError = resolveSafeLoginError(params.error);
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-canvas-parchment px-4 py-12">
+    <main className="flex min-h-dvh w-full items-center justify-center bg-canvas-parchment px-4 py-6 sm:py-12">
       <LoginForm nextPath={nextPath} initialError={initialError} />
     </main>
   );
