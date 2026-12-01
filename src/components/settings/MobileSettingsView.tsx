@@ -292,7 +292,7 @@ export function MobileSettingsView({
               error={phoneError}
               placeholder="+1 (415) 890-3412"
               className="tabular-nums"
-              hint="Used for Zelle settlement identity & SMS reminders"
+              hint="Used for Zelle settlement identity"
             />
 
             <Select

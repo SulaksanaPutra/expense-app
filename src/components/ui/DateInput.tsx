@@ -69,9 +69,17 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
     const popoverId = `${inputId}-calendar`;
 
     const containerRef = React.useRef<HTMLDivElement>(null);
+    const triggerRef = React.useRef<HTMLButtonElement>(null);
     const [open, setOpen] = React.useState(false);
     const [shaking, setShaking] = React.useState(false);
     const prevErrorRef = React.useRef<string | undefined>(error);
+
+    const closePopover = React.useCallback((restoreFocus = false) => {
+      setOpen(false);
+      if (restoreFocus) {
+        triggerRef.current?.focus();
+      }
+    }, []);
 
     React.useEffect(() => {
       const hadError = Boolean(prevErrorRef.current);
@@ -111,13 +119,13 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
           containerRef.current &&
           !containerRef.current.contains(e.target as Node)
         ) {
-          setOpen(false);
+          closePopover(false);
         }
       };
       const handleEsc = (e: KeyboardEvent) => {
         if (e.key === "Escape") {
           e.stopPropagation();
-          setOpen(false);
+          closePopover(true);
         }
       };
       document.addEventListener("mousedown", handleOutside);
@@ -126,7 +134,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
         document.removeEventListener("mousedown", handleOutside);
         document.removeEventListener("keydown", handleEsc);
       };
-    }, [open]);
+    }, [closePopover, open]);
 
     const describedBy = [error ? errorId : null, hint ? hintId : null]
       .filter(Boolean)
@@ -221,6 +229,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
             {...props}
           />
           <button
+            ref={triggerRef}
             id={`${inputId}-calendar-trigger`}
             type="button"
             disabled={disabled}
@@ -255,7 +264,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
                 type="button"
                 aria-label="Previous month"
                 onClick={() => shiftMonth(-1)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -267,7 +276,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
                 type="button"
                 aria-label="Next month"
                 onClick={() => shiftMonth(1)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
               >
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -302,11 +311,11 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
                     aria-pressed={isSelected}
                     onClick={() => {
                       onChange(cell.iso);
-                      setOpen(false);
+                      closePopover(true);
                     }}
                     className={cn(
                       "inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium tabular-nums transition-colors",
-                      "focus-visible:outline-2 focus-visible:outline-primary-focus",
+                      "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
                       isSelected
                         ? "bg-primary font-semibold text-on-primary"
                         : isToday
@@ -331,9 +340,9 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
                 aria-label="Select today"
                 onClick={() => {
                   onChange(todayIso);
-                  setOpen(false);
+                  closePopover(true);
                 }}
-                className="cursor-pointer rounded-pill px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-45"
+                className="cursor-pointer rounded-pill px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 Today
               </button>
@@ -341,8 +350,8 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
                 id={`${inputId}-close-calendar`}
                 type="button"
                 aria-label="Close calendar"
-                onClick={() => setOpen(false)}
-                className="cursor-pointer rounded-pill px-2.5 py-1 text-xs font-medium text-outline hover:bg-surface-container-low hover:text-on-surface"
+                onClick={() => closePopover(true)}
+                className="cursor-pointer rounded-pill px-2.5 py-1 text-xs font-medium text-outline hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
               >
                 Close
               </button>

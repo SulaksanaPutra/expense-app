@@ -904,6 +904,7 @@ export function SettingsClient({
                   options={timezoneOptions}
                   value={timezone}
                   onChange={setTimezone}
+                  aria-describedby="settings-timezone-hint"
                   className="h-11 w-full"
                 />
                 <p id="settings-timezone-hint" className="text-xs text-outline">
@@ -947,6 +948,7 @@ export function SettingsClient({
                 <Select
                   id="settings-display-currency-select"
                   aria-label="Display Currency"
+                  aria-describedby="settings-display-currency-hint"
                   options={CURRENCY_OPTIONS}
                   value={displayCurrency}
                   onChange={setDisplayCurrency}
@@ -1041,7 +1043,7 @@ export function SettingsClient({
                 Notifications
               </h2>
               <p className="mt-0.5 text-xs text-outline">
-                Customize real-time push and email alerts for expense activity.
+                Customize in-app notifications and activity alerts.
               </p>
             </div>
 
@@ -1053,7 +1055,7 @@ export function SettingsClient({
                 checked={newExpenseAdded}
                 onCheckedChange={setNewExpenseAdded}
                 label="New expense added"
-                description="Push & email when someone splits a bill with you"
+                description="In-app alert when someone splits a bill with you"
               />
               <Switch
                 id="settings-notif-settlement-recorded-switch"
@@ -1062,7 +1064,7 @@ export function SettingsClient({
                 checked={settlementRecorded}
                 onCheckedChange={setSettlementRecorded}
                 label="Settlement recorded"
-                description="Push & email when a peer marks a balance paid"
+                description="In-app alert when a peer marks a balance paid"
               />
               <Switch
                 id="settings-notif-cycle-close-switch"
@@ -1071,7 +1073,7 @@ export function SettingsClient({
                 checked={cycleCloseReminder}
                 onCheckedChange={setCycleCloseReminder}
                 label="Cycle close reminder"
-                description="Email 48h before your monthly cycle resets"
+                description="In-app reminder 48h before your monthly cycle resets"
               />
               <Switch
                 id="settings-notif-monthly-summary-switch"
@@ -1080,7 +1082,7 @@ export function SettingsClient({
                 checked={monthlySummaryDigest}
                 onCheckedChange={setMonthlySummaryDigest}
                 label="Monthly summary digest"
-                description="Email recap on day 1 of each cycle"
+                description="In-app recap on day 1 of each cycle"
               />
             </div>
           </Card>

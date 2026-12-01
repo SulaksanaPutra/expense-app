@@ -225,7 +225,6 @@ export function ModalInlineGuide({
       }
     };
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- DOM target visibility check on modal open
     tryAutoOpen();
 
     return () => {
