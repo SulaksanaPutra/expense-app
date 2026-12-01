@@ -141,9 +141,10 @@ export function DashboardRecentTransactionsCard({
         </div>
 
         <Link
+          id="dashboard-view-all-expenses-link"
           href={buildNavHref("/expenses")}
           data-testid="view-all-expenses-link"
-          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-1 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-surface-pearl lg:px-3 lg:text-body-sm lg:font-medium"
+          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-1 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-surface-pearl focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 lg:px-3 lg:text-body-sm lg:font-medium"
         >
           <span className="lg:hidden">View all</span>
           <span className="hidden tabular-nums lg:inline">
@@ -181,9 +182,11 @@ export function DashboardRecentTransactionsCard({
             return (
               <Button
                 key={exp.id}
+                id={`dashboard-tx-mobile-btn-${exp.id}`}
                 type="button"
                 variant="ghost"
                 size="sm"
+                aria-label={`Inspect ${exp.description}`}
                 data-testid={!isDesktop ? `dashboard-tx-row-${exp.id}` : undefined}
                 onClick={() => onInspectExpense(exp)}
                 className="flex h-auto w-full items-center justify-between gap-3 rounded-none px-0 py-2.5 text-left font-normal hover:bg-surface-pearl"
@@ -266,6 +269,7 @@ export function DashboardRecentTransactionsCard({
                 return (
                   <TableRow
                     key={exp.id}
+                    aria-label={`Inspect ${exp.description}`}
                     data-testid={isDesktop ? `dashboard-tx-row-${exp.id}` : undefined}
                     onClick={() => onInspectExpense(exp)}
                   >

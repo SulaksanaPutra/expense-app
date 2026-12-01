@@ -186,6 +186,7 @@ export function SplitGroupCard({
       )}
     >
       <button
+        id={`split-group-card-select-${group.id}`}
         type="button"
         aria-pressed={isSelected}
         aria-label={`Select group ${group.name}`}

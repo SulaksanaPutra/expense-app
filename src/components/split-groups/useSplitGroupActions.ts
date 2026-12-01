@@ -24,6 +24,7 @@ import type { GroupStatus, MemberStatus, SplitMode } from "@/types/database";
 import type { SimplifiedTransfer } from "./SplitGroupMembersTab";
 
 export function buildInvitePath(group: SplitGroupDetail): string {
+  if (!group.inviteToken) return "";
   const origin =
     typeof window !== "undefined" && window.location?.origin
       ? window.location.origin

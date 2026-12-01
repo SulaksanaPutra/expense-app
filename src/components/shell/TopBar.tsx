@@ -30,7 +30,7 @@ import {
   ToastContainer,
 } from "@/components/ui";
 import type { SegmentedOption, ToastItem } from "@/components/ui";
-import { AddEditExpenseModal } from "@/components/expenses";
+import { AddEditExpenseModal } from "@/components/expenses/AddEditExpenseModal";
 import { getRouteTourScope, useOnboarding } from "@/components/onboarding";
 import { sanitizeRedirectPath } from "@/lib/auth/redirects";
 import { cn } from "@/lib/cn";

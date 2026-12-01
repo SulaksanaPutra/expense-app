@@ -114,9 +114,20 @@ export function ExpensesFilterBar({
 }: ExpensesFilterBarProps) {
   const [moreMenuOpen, setMoreMenuOpen] = React.useState(false);
   const moreMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const moreButtonRef = React.useRef<HTMLButtonElement | null>(null);
 
   React.useEffect(() => {
     if (!moreMenuOpen) return;
+
+    const menuEl = moreMenuRef.current?.querySelector<HTMLElement>('[role="menu"]');
+    if (menuEl) {
+      const checkedItem = menuEl.querySelector<HTMLElement>(
+        '[role="menuitemradio"][aria-checked="true"]',
+      );
+      const firstItem = menuEl.querySelector<HTMLElement>('[role="menuitemradio"]');
+      (checkedItem ?? firstItem)?.focus();
+    }
+
     const handlePointerDown = (event: MouseEvent) => {
       if (
         moreMenuRef.current &&
@@ -127,7 +138,29 @@ export function ExpensesFilterBar({
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setMoreMenuOpen(false);
+        moreButtonRef.current?.focus();
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const menu = moreMenuRef.current?.querySelector<HTMLElement>('[role="menu"]');
+        if (!menu) return;
+        const items = Array.from(
+          menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+        );
+        if (items.length === 0) return;
+        event.preventDefault();
+        const activeIdx = items.indexOf(document.activeElement as HTMLElement);
+        const nextIdx =
+          event.key === "ArrowDown"
+            ? activeIdx === -1
+              ? 0
+              : (activeIdx + 1) % items.length
+            : activeIdx === -1
+              ? items.length - 1
+              : (activeIdx - 1 + items.length) % items.length;
+        items[nextIdx]?.focus();
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
@@ -260,10 +293,16 @@ export function ExpensesFilterBar({
           {overflowCategoryPills.length > 0 && (
             <div ref={moreMenuRef} className="relative shrink-0">
               <Button
+                ref={moreButtonRef}
                 id="expenses-category-filter-more"
                 type="button"
                 size="sm"
                 variant={selectedOverflowCategory ? "primary" : "secondary"}
+                aria-label={
+                  selectedOverflowCategory
+                    ? `${selectedOverflowCategory.label} (+${overflowCategoryPills.length} more categories)`
+                    : `+${overflowCategoryPills.length} more categories`
+                }
                 aria-haspopup="menu"
                 aria-expanded={moreMenuOpen}
                 aria-controls="expenses-category-more-menu"
@@ -311,6 +350,7 @@ export function ExpensesFilterBar({
                         id={`expenses-category-filter-${cat.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
                         type="button"
                         role="menuitemradio"
+                        aria-label={cat.label}
                         aria-checked={isSelected}
                         onClick={() => {
                           onCategoryChange(isSelected ? "all" : cat.value);
@@ -350,6 +390,7 @@ export function ExpensesFilterBar({
               type="button"
               size="sm"
               variant="primary"
+              aria-label={`Remove ${selectedCategory} filter`}
               onClick={() => onCategoryChange("all")}
               className="h-8 shrink-0 gap-1.5 whitespace-nowrap px-2.5 text-xs motion-transition-interactive motion-press-pill motion-pill-pop"
             >

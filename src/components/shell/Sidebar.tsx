@@ -163,11 +163,23 @@ function SidebarContent({
         setIndicator(null);
         return;
       }
-      setIndicator({
-        top: link.offsetTop,
-        left: link.offsetLeft,
-        width: link.offsetWidth,
-        height: link.offsetHeight,
+      setIndicator((prev) => {
+        const next = {
+          top: link.offsetTop,
+          left: link.offsetLeft,
+          width: link.offsetWidth,
+          height: link.offsetHeight,
+        };
+        if (
+          prev &&
+          prev.top === next.top &&
+          prev.left === next.left &&
+          prev.width === next.width &&
+          prev.height === next.height
+        ) {
+          return prev;
+        }
+        return next;
       });
     };
 

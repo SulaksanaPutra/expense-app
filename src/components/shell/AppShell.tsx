@@ -36,6 +36,19 @@ export function AppShell({
   const mobileMenuButtonRef = React.useRef<HTMLButtonElement>(null);
   const isDesktop = useIsDesktop();
 
+  const avatarUser = React.useMemo(
+    () =>
+      user
+        ? {
+            id: user.id,
+            name: user.fullName,
+            email: user.email,
+            avatarUrl: user.avatarUrl,
+          }
+        : null,
+    [user],
+  );
+
   return (
     <ActiveGroupProvider
       groups={groups}
@@ -45,21 +58,11 @@ export function AppShell({
       initialNotifications={initialNotifications}
       onAddExpense={onAddExpense}
     >
-      <CurrentUserAvatarProvider
-        user={
-          user
-            ? {
-                id: user.id,
-                name: user.fullName,
-                email: user.email,
-                avatarUrl: user.avatarUrl,
-              }
-            : null
-        }
-      >
+      <CurrentUserAvatarProvider user={avatarUser}>
       <OnboardingProvider userId={user?.id}>
       <div className="flex min-h-screen w-full overflow-x-clip bg-surface text-on-surface">
         <a
+          id="skip-to-main-content-link"
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-pill focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-primary focus:shadow-md"
         >

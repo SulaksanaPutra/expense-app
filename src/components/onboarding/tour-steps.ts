@@ -183,7 +183,7 @@ export const PAGE_TOURS: Record<PageTourScope, readonly TourStep[]> = {
       eyebrow: "SPLIT RULES · 3 OF 3",
       title: "Invite Links & Member Access",
       description:
-        "Share a passkey invite link, invite teammates by email, and manage group permissions or maintenance.",
+        "Share a signed invite link, invite teammates by email, and manage group permissions or maintenance.",
       icon: "users",
       tone: "success",
       preferredPlacement: "left",

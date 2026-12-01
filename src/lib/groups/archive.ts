@@ -11,7 +11,7 @@ import {
   isValidIsoDate,
   type LedgerExpenseInput,
   type LedgerSettlementInput,
-} from "./service";
+} from "./ledger-metrics";
 
 const MS_PER_DAY = 86_400_000;
 export const DEFAULT_TRIP_AUTO_ARCHIVE_DAYS = 14;

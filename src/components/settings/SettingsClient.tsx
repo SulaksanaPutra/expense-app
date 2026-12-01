@@ -192,6 +192,7 @@ export function SettingsClient({
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [toasts, setToasts] = React.useState<ToastItem[]>([]);
   const toastCounterRef = React.useRef(0);
+  const settingsHeadingRef = React.useRef<HTMLHeadingElement>(null);
   const avatarInputRef = React.useRef<HTMLInputElement>(null);
   const fullNameInputRef = React.useRef<HTMLInputElement>(null);
   const phoneInputRef = React.useRef<HTMLInputElement>(null);
@@ -385,6 +386,8 @@ export function SettingsClient({
       savedSnapshot.notificationPrefs.monthly_summary_digest,
     );
 
+    settingsHeadingRef.current?.focus();
+
     pushToast({
       tone: "info",
       title: "Changes discarded",
@@ -495,6 +498,7 @@ export function SettingsClient({
       });
 
       setIsSaving(false);
+      settingsHeadingRef.current?.focus();
       pushToast({
         tone: "success",
         title: "Settings saved",
@@ -654,6 +658,7 @@ export function SettingsClient({
     >
       {!isDesktop ? (
       <MobileSettingsView
+        headingRef={settingsHeadingRef}
         savedSnapshot={savedSnapshot}
         fullName={fullName}
         onFullNameChange={setFullName}
@@ -726,7 +731,11 @@ export function SettingsClient({
       {/* Page Header */}
       <div className="flex flex-col justify-between gap-4 pt-1 sm:flex-row sm:items-center">
         <div className="min-w-0">
-          <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-on-surface">
+          <h1
+            ref={settingsHeadingRef}
+            tabIndex={-1}
+            className="font-display text-3xl font-semibold leading-tight tracking-tight text-on-surface focus:outline-none"
+          >
             Settings
           </h1>
           <p className="mt-1 text-sm text-outline">

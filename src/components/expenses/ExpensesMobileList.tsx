@@ -44,6 +44,12 @@ const MOBILE_QUICK_CATEGORIES = [
   "Travel",
 ] as const;
 
+const MOBILE_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
 const OWNERSHIP_OPTIONS: SelectOption[] = [
   { value: "all", label: "All Expenses" },
   { value: "paid-by-me", label: "Paid by Me" },
@@ -69,11 +75,7 @@ function formatMobileDate(isoDate: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return isoDate;
   }
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(parsed);
+  return MOBILE_DATE_FORMATTER.format(parsed);
 }
 
 function getCategoryDotColor(category: string): string {
@@ -280,8 +282,10 @@ export function ExpensesMobileList({
             {monthShort} LEDGER · {kpi.transactionCount}{" "}
             {kpi.transactionCount === 1 ? "ITEM" : "ITEMS"}
           </p>
-          <p className="mt-0.5 truncate text-headline-sm font-semibold text-ink tabular-nums">
-            {formatMinorUnits(kpi.totalGroupExpensesCents, kpi.displayCurrency)}{" "}
+          <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-headline-sm font-semibold text-ink tabular-nums">
+            <span>
+              {formatMinorUnits(kpi.totalGroupExpensesCents, kpi.displayCurrency)}
+            </span>
             <span className={netColorClass}>({netDisplay})</span>
           </p>
         </div>
@@ -315,9 +319,11 @@ export function ExpensesMobileList({
         className="flex gap-1.5 overflow-x-auto pb-0.5"
       >
         <Button
+          id="expenses-mobile-cat-all-btn"
           type="button"
           size="sm"
           variant={selectedCategory === "all" ? "primary" : "secondary"}
+          aria-pressed={selectedCategory === "all"}
           onClick={() => onCategoryChange("all")}
           className={cn(
             "h-8 shrink-0 whitespace-nowrap rounded-pill px-3.5 text-xs tabular-nums",
@@ -331,12 +337,15 @@ export function ExpensesMobileList({
         {categoryChips.map((cat) => {
           const isSelected =
             selectedCategory.toLowerCase() === cat.toLowerCase();
+          const catSlug = cat.toLowerCase().replace(/[^a-z0-9]+/g, "-");
           return (
             <Button
               key={cat}
+              id={`expenses-mobile-cat-${catSlug}-btn`}
               type="button"
               size="sm"
               variant={isSelected ? "primary" : "secondary"}
+              aria-pressed={isSelected}
               onClick={() => onCategoryChange(isSelected ? "all" : cat)}
               className={cn(
                 "h-8 shrink-0 whitespace-nowrap rounded-pill px-3 text-xs",
@@ -357,6 +366,7 @@ export function ExpensesMobileList({
             Search: &ldquo;{searchQuery.trim()}&rdquo;
           </Badge>
           <Button
+            id="expenses-mobile-clear-search-btn"
             type="button"
             variant="ghost"
             size="sm"
@@ -390,6 +400,7 @@ export function ExpensesMobileList({
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                 {hasActiveFilters && (
                   <Button
+                    id="expenses-mobile-empty-reset-btn"
                     type="button"
                     variant="secondary"
                     size="sm"
@@ -400,6 +411,7 @@ export function ExpensesMobileList({
                 )}
                 {initialGroups.length > 0 && (
                   <Button
+                    id="expenses-mobile-empty-add-btn"
                     type="button"
                     variant="primary"
                     size="sm"
@@ -507,13 +519,15 @@ export function ExpensesMobileList({
                   </div>
 
                   <Button
+                    id={`expenses-mobile-details-btn-${exp.id}`}
                     type="button"
                     variant="ghost"
                     size="sm"
+                    aria-label={`Details for ${exp.description}`}
                     onClick={() => handleOpenDetails(exp)}
                     className="h-auto shrink-0 px-1.5 py-0.5 text-label-sm font-semibold text-primary hover:bg-transparent hover:text-primary-focus"
                   >
-                    Details ›
+                    Details <span aria-hidden="true">›</span>
                   </Button>
                 </div>
               </article>
@@ -547,18 +561,17 @@ export function ExpensesMobileList({
         footer={
           <div className="flex w-full items-center justify-between gap-2">
             <Button
+              id="expenses-mobile-filter-reset-btn"
               type="button"
               variant="ghost"
               size="sm"
               leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() => {
-                onResetFilters();
-                onSortChange("date-desc");
-              }}
+              onClick={onResetFilters}
             >
               Reset
             </Button>
             <Button
+              id="expenses-mobile-filter-done-btn"
               type="button"
               variant="primary"
               size="sm"
@@ -593,6 +606,7 @@ export function ExpensesMobileList({
           />
           <div className="border-t border-divider-soft pt-3">
             <Button
+              id="expenses-mobile-export-csv-btn"
               type="button"
               variant="secondary"
               size="md"
@@ -622,6 +636,7 @@ export function ExpensesMobileList({
         size="sm"
         footer={
           <Button
+            id="expenses-mobile-action-close-btn"
             type="button"
             variant="secondary"
             size="sm"
@@ -634,6 +649,7 @@ export function ExpensesMobileList({
         {actionExpense && actionPermissions && (
           <div className="flex flex-col gap-2">
             <Button
+              id="expenses-mobile-action-view-btn"
               type="button"
               variant="secondary"
               size="md"
@@ -651,6 +667,7 @@ export function ExpensesMobileList({
 
             {actionPermissions.canModify && (
               <Button
+                id="expenses-mobile-action-edit-btn"
                 type="button"
                 variant="secondary"
                 size="md"
@@ -669,6 +686,7 @@ export function ExpensesMobileList({
 
             {actionPermissions.canAdjust && (
               <Button
+                id="expenses-mobile-action-adjust-btn"
                 type="button"
                 variant="secondary"
                 size="md"
@@ -689,6 +707,7 @@ export function ExpensesMobileList({
 
             {actionPermissions.preferredDebt && (
               <Button
+                id="expenses-mobile-action-settle-btn"
                 type="button"
                 variant="secondary"
                 size="md"
@@ -714,6 +733,7 @@ export function ExpensesMobileList({
 
             {actionPermissions.canModify && (
               <Button
+                id="expenses-mobile-action-delete-btn"
                 type="button"
                 variant="danger-soft"
                 size="md"

@@ -25,6 +25,7 @@ import { AccountDangerZone } from "./AccountDangerZone";
 import { SecuritySessionsCard } from "./SecuritySessionsCard";
 
 export interface MobileSettingsViewProps {
+  headingRef?: React.RefObject<HTMLHeadingElement | null>;
   savedSnapshot: SettingsUserProfile;
   fullName: string;
   onFullNameChange: (value: string) => void;
@@ -77,6 +78,7 @@ export interface MobileSettingsViewProps {
 }
 
 export function MobileSettingsView({
+  headingRef,
   savedSnapshot,
   fullName,
   onFullNameChange,
@@ -146,7 +148,11 @@ export function MobileSettingsView({
     <div className="flex flex-col gap-4 pb-24 lg:hidden">
       {/* Sticky Mobile TopBar */}
       <header className="-mx-4 -mt-4 mb-4 sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-hairline bg-surface-container-lowest px-4">
-        <h1 className="text-base font-semibold tracking-tight text-on-surface">
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-base font-semibold tracking-tight text-on-surface focus:outline-none"
+        >
           Settings
         </h1>
         <div className="flex items-center gap-2">
