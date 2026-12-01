@@ -34,11 +34,20 @@ const UUID_REGEX =
 
 export function isAllowedReceiptFile(file: File): boolean {
   const mime = (file.type || "").trim().toLowerCase();
+  const fileName = (file.name || "").trim();
+  const dotIndex = fileName.lastIndexOf(".");
+  const hasExtension = dotIndex !== -1;
+  const ext = hasExtension ? fileName.slice(dotIndex + 1).toLowerCase() : "";
+
+  if (hasExtension && !ALLOWED_RECEIPT_EXTENSIONS.has(ext)) {
+    return false;
+  }
+
   if (mime) {
     return ALLOWED_RECEIPT_MIME_TYPES.has(mime);
   }
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  return ALLOWED_RECEIPT_EXTENSIONS.has(ext);
+
+  return hasExtension && ALLOWED_RECEIPT_EXTENSIONS.has(ext);
 }
 
 type StorageListEntry = {
@@ -64,12 +73,14 @@ async function getUserReceiptStorageBytes(
       return 0;
     }
 
-    const { data: entries, error } = await bucket.list(userId, { limit: 1000 });
+    const listFiles = bucket.list.bind(bucket);
+    const { data: entries, error } = await listFiles(userId, { limit: 1000 });
     if (error || !Array.isArray(entries)) {
       return 0;
     }
 
     let totalBytes = 0;
+    const nestedTargets: string[] = [];
     for (const entry of entries) {
       const directSize = entry?.metadata?.size;
       if (typeof directSize === "number" && Number.isFinite(directSize)) {
@@ -78,10 +89,15 @@ async function getUserReceiptStorageBytes(
       }
 
       if (entry?.name) {
-        const { data: nested, error: nestedError } = await bucket.list(
-          `${userId}/${entry.name}`,
-          { limit: 1000 },
-        );
+        nestedTargets.push(`${userId}/${entry.name}`);
+      }
+    }
+
+    if (nestedTargets.length > 0) {
+      const nestedResults = await Promise.all(
+        nestedTargets.map((prefix) => listFiles(prefix, { limit: 1000 })),
+      );
+      for (const { data: nested, error: nestedError } of nestedResults) {
         if (!nestedError && Array.isArray(nested)) {
           for (const item of nested) {
             const itemSize = item?.metadata?.size;

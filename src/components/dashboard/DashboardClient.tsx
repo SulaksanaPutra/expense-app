@@ -647,6 +647,7 @@ export function DashboardClient({
         scopedGroupsCount={scopedGroups.length}
         shortCycleLabel={shortCycleLabel}
         prevShortCycleLabel={prevShortCycleLabel}
+        hasAutoSettleGroup={scopedGroups.some((g) => g.autoSettleOnReset !== false)}
       />
 
       {/* Mobile Primary Pill Action Row (< lg) */}

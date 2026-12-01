@@ -23,6 +23,7 @@ export interface DashboardKpiRowProps {
   scopedGroupsCount: number;
   shortCycleLabel: string;
   prevShortCycleLabel: string;
+  hasAutoSettleGroup?: boolean;
 }
 
 const KPI_COUNT = 3;
@@ -33,6 +34,7 @@ export function DashboardKpiRow({
   scopedGroupsCount,
   shortCycleLabel,
   prevShortCycleLabel,
+  hasAutoSettleGroup = true,
 }: DashboardKpiRowProps) {
   const netSettlementCents = kpi.netSettlementCents;
   const [activeIndex, setActiveIndex] = React.useState(0);
@@ -349,7 +351,9 @@ export function DashboardKpiRow({
 
         <div className="hidden border-t border-divider-soft pt-2 lg:block">
           <span className="text-label-sm font-semibold text-ink-muted-48 tabular-nums">
-            Next auto-reconciliation: {kpi.nextSettlementDateLabel}
+            {hasAutoSettleGroup
+              ? `Next auto-reconciliation: ${kpi.nextSettlementDateLabel}`
+              : "Manual cycle close"}
           </span>
         </div>
 

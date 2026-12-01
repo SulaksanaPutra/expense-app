@@ -122,6 +122,32 @@ export function SecuritySessionsCard({
     React.useState(false);
   const [securityError, setSecurityError] = React.useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (initialData.passkeys.length > 0) return;
+    let cancelled = false;
+
+    const loadPasskeys = async () => {
+      try {
+        const res = await fetch("/api/settings/passkeys", { method: "GET" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json().catch(() => ({}))) as {
+          passkeys?: EnrolledPasskey[];
+        };
+        if (!cancelled && Array.isArray(data?.passkeys)) {
+          setPasskeys(data.passkeys);
+        }
+      } catch {
+        // Ignore network/mock errors on mount hydration.
+      }
+    };
+
+    void loadPasskeys();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialData.passkeys.length]);
+
   const isGoogleConnected = initialData.sso.googleConnected;
   const authProviderLabel = isGoogleConnected
     ? initialData.sso.providerLabel || "Google Workspace SSO"

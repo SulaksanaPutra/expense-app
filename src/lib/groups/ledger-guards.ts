@@ -377,6 +377,21 @@ async function validateAndNormalizeExpensePayload(
         : null;
 
   if (
+    receiptUrl &&
+    !receiptUrl.startsWith("receipts://") &&
+    !receiptUrl.startsWith("https://") &&
+    !/^http:\/\/localhost(?::\d+)?(?:\/|$)/.test(receiptUrl)
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      code: "VALIDATION_ERROR",
+      message:
+        "Receipt URL must start with receipts://, https://, or http://localhost.",
+    };
+  }
+
+  if (
     guard.group.require_receipt_over_100 &&
     amountCents > 10_000 &&
     !receiptUrl

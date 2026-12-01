@@ -59,12 +59,18 @@ export function AppShell({
       >
       <OnboardingProvider userId={user?.id}>
       <div className="flex min-h-screen w-full overflow-x-clip bg-surface text-on-surface">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-pill focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-primary focus:shadow-md"
+        >
+          Skip to main content
+        </a>
         <Sidebar />
         <MobileDrawer returnFocusRef={mobileMenuButtonRef} />
 
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar mobileMenuButtonRef={mobileMenuButtonRef} />
-          <main className="w-full min-w-0 flex-1">
+          <main id="main-content" className="w-full min-w-0 flex-1">
             <div className="mx-auto w-full max-w-7xl px-4 py-4 pb-24 lg:px-8 lg:py-8 lg:pb-8">
               {children}
             </div>
