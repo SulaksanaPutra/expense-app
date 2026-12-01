@@ -204,7 +204,8 @@ export async function runCycleResetAndReminders(
     .from("groups")
     .select(
       "id, name, status, base_currency, billing_cycle_anchor_day, cycle_reset_day, auto_settle_on_reset, send_cycle_close_reminders",
-    );
+    )
+    .neq("status", "ARCHIVED");
 
   if (options.groupId) {
     groupQuery = groupQuery.eq("id", options.groupId);
@@ -500,7 +501,7 @@ export async function runCycleResetAndReminders(
               .is("deleted_at", null),
             supabase
               .from("settlements")
-              .select("id, group_id, payer_id, recipient_id, amount_cents, settled_at")
+              .select("id, group_id, payer_id, recipient_id, amount_cents, settled_at, status, payment_rail")
               .eq("group_id", group.id),
           ]);
 
@@ -579,6 +580,20 @@ export async function runCycleResetAndReminders(
             );
           });
 
+          const periodEndCutoffIso = `${closingCycle.periodEnd}T23:59:59.999Z`;
+          const periodEndCutoffMs = Date.parse(periodEndCutoffIso);
+          const settledThroughPeriodEnd = (settlementsRes.data ?? []).filter((s) => {
+            if ((s as { status?: string | null }).status === "PENDING_CONFIRMATION") {
+              return false;
+            }
+            if (!s.settled_at) return true;
+            const settledMs = Date.parse(s.settled_at);
+            if (Number.isFinite(settledMs) && Number.isFinite(periodEndCutoffMs)) {
+              return settledMs <= periodEndCutoffMs;
+            }
+            return s.settled_at <= periodEndCutoffIso;
+          });
+
           const netByUser = computeGroupMemberNetBalances({
             groupId: group.id,
             memberIds,
@@ -590,7 +605,7 @@ export async function runCycleResetAndReminders(
                 ? (exp.split_breakdown as unknown as SplitBreakdownItem[])
                 : [],
             })),
-            settlements: (settlementsRes.data ?? []).map((s) => ({
+            settlements: settledThroughPeriodEnd.map((s) => ({
               groupId: s.group_id,
               payerId: s.payer_id,
               recipientId: s.recipient_id,
@@ -612,6 +627,55 @@ export async function runCycleResetAndReminders(
             },
             netByUser,
           });
+
+          // Generate immutable AUTO_SETTLED settlements BEFORE closing BillingCycle
+          // so transient settlement failures remain retryable (idempotent on retry).
+          const existingAutoSettlements = (settlementsRes.data ?? []).filter(
+            (s) =>
+              (s as { payment_rail?: string | null }).payment_rail ===
+                "AUTO_SETTLED" &&
+              typeof s.settled_at === "string" &&
+              s.settled_at.slice(0, 10) === closingCycle.resetDateIso,
+          );
+
+          let autoSettledTotalCents = 0;
+          let autoSettlementsCreated = 0;
+
+          if (simplifiedEdges.length > 0 && existingAutoSettlements.length === 0) {
+            const settlementPayloads: Database["public"]["Tables"]["settlements"]["Insert"][] =
+              simplifiedEdges.map((edge) => ({
+                id: crypto.randomUUID(),
+                group_id: group.id,
+                payer_id: edge.payerId,
+                recipient_id: edge.recipientId,
+                amount_cents: edge.amountCents,
+                currency: group.base_currency,
+                payment_rail: "AUTO_SETTLED",
+                settlement_handle_id: null,
+                settled_at: nowIso,
+              }));
+
+            const { error: insertSettlementError } = await supabase
+              .from("settlements")
+              .insert(settlementPayloads);
+
+            if (insertSettlementError) {
+              return {
+                ok: false,
+                status: 500,
+                code: "SERVER_ERROR",
+                message:
+                  insertSettlementError.message ||
+                  "Failed to create AUTO_SETTLED settlement records.",
+              };
+            }
+
+            autoSettlementsCreated = settlementPayloads.length;
+            autoSettledTotalCents = simplifiedEdges.reduce(
+              (acc, edge) => acc + edge.amountCents,
+              0,
+            );
+          }
 
           // Transition BillingCycle to CLOSED atomically (idempotent under concurrency)
           let closedCycle:
@@ -684,63 +748,26 @@ export async function runCycleResetAndReminders(
             outcome.cycleResetAction = "ALREADY_CLOSED";
             summary.cyclesAlreadyClosed += 1;
           } else {
-            // Explicitly lock unlocked expenses in the closing cycle window
+            // Explicitly lock unlocked expenses in the closing cycle window in bounded chunks
             // (Postgres trigger trg_billing_cycles_lock_expenses also enforces this atomically)
             const unlockedIds = expensesInClosingPeriod
-              .filter((exp) => !exp.is_locked)
-              .map((exp) => exp.id);
-
+              .filter((e) => !e.is_locked)
+              .map((e) => e.id);
             if (unlockedIds.length > 0) {
               try {
-                await supabase
-                  .from("expenses")
-                  .update({ is_locked: true })
-                  .in("id", unlockedIds)
-                  .eq("group_id", group.id)
-                  .eq("is_locked", false);
+                const CHUNK_SIZE = 100;
+                for (let i = 0; i < unlockedIds.length; i += CHUNK_SIZE) {
+                  const chunk = unlockedIds.slice(i, i + CHUNK_SIZE);
+                  await supabase
+                    .from("expenses")
+                    .update({ is_locked: true })
+                    .in("id", chunk)
+                    .eq("group_id", group.id)
+                    .eq("is_locked", false);
+                }
               } catch {
                 // Non-fatal in minimal mocks; DB trigger locks rows atomically.
               }
-            }
-
-            // Generate immutable AUTO_SETTLED settlements for all open simplified pairwise balances
-            let autoSettledTotalCents = 0;
-            let autoSettlementsCreated = 0;
-
-            if (simplifiedEdges.length > 0) {
-              const settlementPayloads: Database["public"]["Tables"]["settlements"]["Insert"][] =
-                simplifiedEdges.map((edge) => ({
-                  id: crypto.randomUUID(),
-                  group_id: group.id,
-                  payer_id: edge.payerId,
-                  recipient_id: edge.recipientId,
-                  amount_cents: edge.amountCents,
-                  currency: group.base_currency,
-                  payment_rail: "AUTO_SETTLED",
-                  settlement_handle_id: null,
-                  settled_at: nowIso,
-                }));
-
-              const { error: insertSettlementError } = await supabase
-                .from("settlements")
-                .insert(settlementPayloads);
-
-              if (insertSettlementError) {
-                return {
-                  ok: false,
-                  status: 500,
-                  code: "SERVER_ERROR",
-                  message:
-                    insertSettlementError.message ||
-                    "Failed to create AUTO_SETTLED settlement records.",
-                };
-              }
-
-              autoSettlementsCreated = settlementPayloads.length;
-              autoSettledTotalCents = simplifiedEdges.reduce(
-                (acc, edge) => acc + edge.amountCents,
-                0,
-              );
             }
 
             const lockedExpenseCount = expensesInClosingPeriod.length;

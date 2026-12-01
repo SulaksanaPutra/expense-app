@@ -459,7 +459,7 @@ export async function deleteArchivedGroup(
       .is("deleted_at", null),
     supabase
       .from("settlements")
-      .select("group_id, payer_id, recipient_id, amount_cents")
+      .select("group_id, payer_id, recipient_id, amount_cents, status")
       .eq("group_id", group.id),
   ]);
 

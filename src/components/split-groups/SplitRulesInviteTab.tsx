@@ -225,7 +225,11 @@ export function SplitRulesInviteTab({
   );
   const [inviteEmail, setInviteEmail] = React.useState("");
   const [inviteError, setInviteError] = React.useState<string | null>(null);
-  const [inviteSuccess, setInviteSuccess] = React.useState<string | null>(null);
+  const [inviteSuccess, setInviteSuccess] = React.useState<{
+    message: string;
+    link: string | null;
+  } | null>(null);
+  const [copiedEmailInviteLink, setCopiedEmailInviteLink] = React.useState(false);
   const [sendingInvite, setSendingInvite] = React.useState(false);
   const [guestName, setGuestName] = React.useState("");
   const [guestError, setGuestError] = React.useState<string | null>(null);
@@ -408,28 +412,35 @@ export function SplitRulesInviteTab({
 
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
-        invite?: { invitedEmail: string; expiresAt: string };
+        invite?: { invitedEmail: string; expiresAt: string; invitePath?: string };
       };
 
       if (!response.ok || !payload.invite) {
-        const msg = payload.error || "Failed to send email invitation.";
+        const msg = payload.error || "Failed to create invite link.";
         setInviteError(msg);
         onNotify({
           tone: "error",
-          title: "Could not send invite",
+          title: "Could not create invite",
           description: msg,
         });
         return;
       }
 
+      const fullInviteLink =
+        payload.invite.invitePath && typeof window !== "undefined"
+          ? `${window.location.origin}${payload.invite.invitePath}`
+          : (payload.invite.invitePath ?? null);
+
       setInviteEmail("");
-      setInviteSuccess(
-        `Invitation sent to ${payload.invite.invitedEmail} (14-day expiry).`,
-      );
+      setCopiedEmailInviteLink(false);
+      setInviteSuccess({
+        message: `Invite link created for ${payload.invite.invitedEmail} (14-day expiry). Share this link with them directly:`,
+        link: fullInviteLink,
+      });
       onNotify({
         tone: "success",
-        title: "Email invite sent",
-        description: `Sent a 14-day group invitation to ${payload.invite.invitedEmail}.`,
+        title: "Invite link created",
+        description: `Created a 14-day invite link for ${payload.invite.invitedEmail}. Copy and share it with the invitee.`,
       });
     } catch {
       setInviteError("Network error while sending email invite.");
@@ -930,9 +941,52 @@ export function SplitRulesInviteTab({
             </Button>
           </div>
           {inviteSuccess && (
-            <p className="pl-1 text-xs font-medium text-emerald-700">
-              {inviteSuccess}
-            </p>
+            <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+              <p className="font-medium text-emerald-800">
+                {inviteSuccess.message}
+              </p>
+              {inviteSuccess.link && (
+                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                  <div className="min-w-0 flex-1 basis-full sm:basis-auto">
+                    <Input
+                      id={`invite-email-link-${group.id}`}
+                      type="text"
+                      readOnly
+                      aria-label="Created email invite link"
+                      value={inviteSuccess.link}
+                      className="rounded-full font-mono text-xs"
+                    />
+                  </div>
+                  <Button
+                    id={`split-rules-copy-email-invite-${group.id}`}
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const link = inviteSuccess.link;
+                      if (!link) return;
+                      void navigator.clipboard?.writeText(link).then(() => {
+                        setCopiedEmailInviteLink(true);
+                        onNotify({
+                          tone: "success",
+                          title: "Invite link copied",
+                          description: "Shareable invite link copied to clipboard.",
+                        });
+                      });
+                    }}
+                    leftIcon={
+                      copiedEmailInviteLink ? (
+                        <Check className="motion-check-pop h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      )
+                    }
+                  >
+                    {copiedEmailInviteLink ? "Copied" : "Copy Link"}
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
           {!canEdit && (
             <p className="pl-1 text-label-sm text-outline">

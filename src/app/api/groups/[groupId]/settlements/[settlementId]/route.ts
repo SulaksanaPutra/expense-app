@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import type { SplitBreakdownItem } from "@/types/database";
 
 interface RouteContext {
   params: Promise<{ groupId: string; settlementId: string }>;
@@ -86,6 +88,51 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
       },
       { status: 403 },
     );
+  }
+
+  try {
+    const lockClient = hasSupabaseAdminEnv() ? createAdminClient() : supabase;
+    const { data: candidateExpenses } = await lockClient
+      .from("expenses")
+      .select("id, paid_by, expense_date, split_breakdown, is_locked, deleted_at")
+      .eq("group_id", gid)
+      .eq("is_locked", false)
+      .is("deleted_at", null);
+
+    const settledMs = Date.parse(updated.settled_at);
+    const idsToLock: string[] = [];
+    for (const exp of candidateExpenses ?? []) {
+      const expMs = Date.parse(exp.expense_date);
+      if (Number.isFinite(settledMs) && Number.isFinite(expMs) && expMs > settledMs) {
+        continue;
+      }
+      const participants = new Set<string>([exp.paid_by]);
+      const breakdown = Array.isArray(exp.split_breakdown)
+        ? (exp.split_breakdown as unknown as SplitBreakdownItem[])
+        : [];
+      for (const item of breakdown) {
+        if (item && typeof item.user_id === "string" && item.share_cents !== 0) {
+          participants.add(item.user_id);
+        }
+      }
+      if (
+        participants.has(updated.payer_id) &&
+        participants.has(updated.recipient_id)
+      ) {
+        idsToLock.push(exp.id);
+      }
+    }
+
+    if (idsToLock.length > 0) {
+      await lockClient
+        .from("expenses")
+        .update({ is_locked: true })
+        .in("id", idsToLock)
+        .eq("group_id", gid)
+        .eq("is_locked", false);
+    }
+  } catch {
+    // Non-fatal in minimal unit-test mocks; DB trigger handles real Postgres writes.
   }
 
   return NextResponse.json({ ok: true, settlement: updated }, { status: 200 });

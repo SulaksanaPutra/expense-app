@@ -35,6 +35,23 @@ const VIEWPORT_MARGIN = 16;
 const AUTO_OPEN_RETRY_MS = 180;
 const AUTO_OPEN_MAX_ATTEMPTS = 4;
 
+function getVisibleFocusableElements(container: HTMLElement | null): HTMLElement[] {
+  if (!container) return [];
+  const selector =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
+    (el) => {
+      const style = window.getComputedStyle(el);
+      return (
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        !el.hasAttribute("disabled") &&
+        el.getAttribute("aria-hidden") !== "true"
+      );
+    }
+  );
+}
+
 function findModalTourTarget(sectionId: string): HTMLElement | null {
   if (typeof document === "undefined") return null;
   const selector = `[data-modal-tour="${sectionId}"]`;
@@ -135,6 +152,8 @@ export function ModalInlineGuide({
 
   const autoCheckedForOpenRef = React.useRef(false);
   const prevReplayEpochRef = React.useRef(replayEpoch);
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
   // Auto-open on first open when scope has not been seen yet and at least one visible target exists
   React.useEffect(() => {
@@ -280,7 +299,36 @@ export function ModalInlineGuide({
     onActiveSectionChangeRef.current?.(null);
   }, [markScopeSeen, scope]);
 
-  // Capture Escape in capture phase so dismissing the guide never closes the underlying modal
+  const isOverlayOpen = open && isGuideOpen && steps.length > 0;
+
+  React.useEffect(() => {
+    if (!isOverlayOpen) return;
+    const prev =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    previousFocusRef.current = prev;
+
+    const card = cardRef.current;
+    if (card && !card.contains(document.activeElement)) {
+      const focusables = getVisibleFocusableElements(card);
+      (focusables[0] ?? card).focus();
+    }
+
+    return () => {
+      const toRestore = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (
+        toRestore &&
+        typeof toRestore.focus === "function" &&
+        document.contains(toRestore)
+      ) {
+        toRestore.focus();
+      }
+    };
+  }, [isOverlayOpen]);
+
+  // Capture Escape & Tab in capture phase so dismissing/navigating the guide never leaks to the underlying modal
   React.useEffect(() => {
     if (!open || !isGuideOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -288,6 +336,30 @@ export function ModalInlineGuide({
         e.preventDefault();
         e.stopPropagation();
         handleClose();
+      } else if (e.key === "Tab") {
+        const card = cardRef.current;
+        if (!card) return;
+        const focusables = getVisibleFocusableElements(card);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          card.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const activeEl = document.activeElement;
+        if (e.shiftKey) {
+          if (activeEl === first || !card.contains(activeEl)) {
+            e.preventDefault();
+            e.stopPropagation();
+            last.focus();
+          }
+        } else if (activeEl === last || !card.contains(activeEl)) {
+          e.preventDefault();
+          e.stopPropagation();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
@@ -358,6 +430,8 @@ export function ModalInlineGuide({
 
       {/* Floating Design-Sheet popover card (role="region" so modal getByRole("dialog") stays unambiguous) */}
       <div
+        ref={cardRef}
+        tabIndex={-1}
         role="region"
         aria-label="Quick guide"
         data-testid={`modal-inline-guide-${scope}`}

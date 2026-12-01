@@ -29,6 +29,7 @@ import {
   type ExpenseLedgerRecord,
   type ExpenseSettlementRecord,
 } from "@/lib/expenses/ledger";
+import { useDashboardFxRates } from "@/components/dashboard/useDashboardLedger";
 import { formatMinorUnits } from "@/lib/money";
 import type { Database } from "@/types/database";
 import { AddEditExpenseModal } from "./AddEditExpenseModal";
@@ -363,6 +364,12 @@ export function ExpensesClient({
   const effectiveUserBaseCurrency =
     shellUser?.baseCurrency ?? userBaseCurrency;
 
+  const activeFxRates = useDashboardFxRates(
+    activeGroupId,
+    effectiveUserBaseCurrency,
+    effectiveGroups,
+  );
+
   const kpi = React.useMemo(
     () =>
       computeExpensesKpiSummary({
@@ -374,8 +381,10 @@ export function ExpensesClient({
         currentUserId,
         userBaseCurrency: effectiveUserBaseCurrency,
         personalShareCapCents: effectivePersonalShareCapCents,
+        fxRates: activeFxRates,
       }),
     [
+      activeFxRates,
       activeGroupId,
       currentUserId,
       cycle,
@@ -858,12 +867,13 @@ export function ExpensesClient({
               amountCents: Number(created.amount_cents),
               currency: created.currency,
               settledAt: created.settled_at,
+              status: created.status,
             },
             ...prev,
           ]);
           pushToast({
             tone: "success",
-            title: "Settlement recorded",
+            title: created.status === "PENDING_CONFIRMATION" ? "Payment marked pending confirmation" : "Settlement recorded",
             description: `Logged ${formatMinorUnits(created.amount_cents, created.currency)} via ${created.payment_rail}.`,
           });
           router.refresh();

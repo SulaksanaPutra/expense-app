@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { computePerGroupDebtEdges } from "@/lib/expenses/debt-simplification";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { formatMinorUnits } from "@/lib/money";
 import type {
   Database,
@@ -316,7 +317,7 @@ async function resolveOwedAmountCents(
           .is("deleted_at", null),
         supabase
           .from("settlements")
-          .select("group_id, payer_id, recipient_id, amount_cents")
+          .select("group_id, payer_id, recipient_id, amount_cents, status")
           .eq("group_id", params.groupId),
       ]);
 
@@ -342,12 +343,17 @@ async function resolveOwedAmountCents(
           ? (e.split_breakdown as unknown as SplitBreakdownItem[])
           : [],
       })),
-      settlements: (settlementRows ?? []).map((s) => ({
-        groupId: s.group_id,
-        payerId: s.payer_id,
-        recipientId: s.recipient_id,
-        amountCents: Number(s.amount_cents),
-      })),
+      settlements: (settlementRows ?? [])
+        .filter(
+          (s) =>
+            (s as { status?: string | null }).status !== "PENDING_CONFIRMATION",
+        )
+        .map((s) => ({
+          groupId: s.group_id,
+          payerId: s.payer_id,
+          recipientId: s.recipient_id,
+          amountCents: Number(s.amount_cents),
+        })),
     });
 
     const match = edges.find(
@@ -568,6 +574,21 @@ export async function sendSettlementReminder(
   let deliveryMode: ReminderDeliveryMode = "push";
 
   if (smsGate.useSms && smsGate.phoneNumber) {
+    const rateLimit = await checkRateLimit({
+      key: `reminder:${creditorId}:${debtorId}:${groupId}`,
+      limit: 1,
+      windowSeconds: 24 * 60 * 60,
+    });
+    if (!rateLimit.allowed) {
+      return {
+        ok: false,
+        status: 429,
+        code: "REMINDER_COOLDOWN",
+        message:
+          "Reminder already sent within the last 24 hours. Please wait before sending another SMS reminder.",
+      };
+    }
+
     const smsResult = await dispatchTwilioSms({
       to: smsGate.phoneNumber,
       body: `LedgerSplit: ${reminderMessage}`,

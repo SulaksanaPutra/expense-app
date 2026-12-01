@@ -22,7 +22,7 @@
   --color-on-surface-variant: #414753;
   --color-inverse-surface: #2f3132;
   --color-inverse-on-surface: #f0f0f2;
-  --color-outline: #727784;
+  --color-outline: #5c616d;
   --color-outline-variant: #c1c6d5;
 
   /* Brand & Semantic Accent */
@@ -69,7 +69,7 @@
   --color-body-on-dark: #ffffff;
   --color-body-muted: #cccccc;
   --color-ink-muted-80: #414753;
-  --color-ink-muted-48: #727784;
+  --color-ink-muted-48: #5c616d;
   --color-on-dark: #ffffff;
   --color-surface-tile-1: #272729;
   --color-surface-tile-2: #2a2a2c;

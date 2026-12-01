@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearInMemoryRateLimits } from "@/lib/security/rate-limit";
 
 interface InMemoryUserRow {
   id: string;
@@ -244,6 +245,7 @@ import {
 } from "@/lib/groups/reminders";
 
 beforeEach(() => {
+  clearInMemoryRateLimits();
   mockState = {
     currentUserId: "u-alex",
     users: [
@@ -561,6 +563,7 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
 
     // Clear logs & test Twilio failure fallback
     mockState.reminderLogs = [];
+    clearInMemoryRateLimits();
     vi.stubEnv("TWILIO_ACCOUNT_SID", "AC_FAIL");
     vi.stubEnv("TWILIO_AUTH_TOKEN", "bad_token");
     vi.stubEnv("TWILIO_FROM_NUMBER", "+15005550006");

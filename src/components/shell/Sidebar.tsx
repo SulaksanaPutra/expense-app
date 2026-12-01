@@ -525,6 +525,40 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
       e.preventDefault();
       e.stopPropagation();
       closeDrawer();
+      return;
+    }
+    if (e.key === "Tab" && overlayRef.current) {
+      const selector =
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      const focusables = Array.from(
+        overlayRef.current.querySelectorAll<HTMLElement>(selector),
+      ).filter((el) => {
+        const style = window.getComputedStyle(el);
+        return (
+          style.display !== "none" &&
+          style.visibility !== "hidden" &&
+          !el.hasAttribute("disabled") &&
+          el.getAttribute("aria-hidden") !== "true"
+        );
+      });
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const activeEl = document.activeElement;
+      if (e.shiftKey) {
+        if (activeEl === first || !overlayRef.current.contains(activeEl)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (activeEl === last || !overlayRef.current.contains(activeEl)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     }
   };
 

@@ -486,10 +486,20 @@ export async function acceptGroupInvite(
     }
   }
 
-  const orderedActiveMemberIds = [
-    ...currentActiveRows.map((m) => m.user_id),
-    params.authUser.id,
-  ];
+  const { data: refreshedMembers } = await adminSupabase
+    .from("group_members")
+    .select("user_id, status, share_percentage, joined_at")
+    .eq("group_id", group.id)
+    .order("joined_at", { ascending: true });
+
+  const refreshedActiveMembers = (refreshedMembers ?? []).filter(
+    (m) => m.status === "ACTIVE",
+  );
+
+  const orderedActiveMemberIds =
+    refreshedActiveMembers.length > 0
+      ? refreshedActiveMembers.map((m) => m.user_id)
+      : [...currentActiveRows.map((m) => m.user_id), params.authUser.id];
 
   // Mark matching email invite record as ACCEPTED when present (non-blocking for link invites / partial mocks).
   try {

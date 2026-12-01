@@ -172,7 +172,11 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
   const [toasts, setToasts] = React.useState<ToastItem[]>([]);
   const toastCounterRef = React.useRef(0);
   const notifContainerRef = React.useRef<HTMLDivElement>(null);
+  const notifButtonRef = React.useRef<HTMLButtonElement>(null);
+  const notifPopoverRef = React.useRef<HTMLDivElement>(null);
   const accountContainerRef = React.useRef<HTMLDivElement>(null);
+  const accountButtonRef = React.useRef<HTMLButtonElement>(null);
+  const accountMenuRef = React.useRef<HTMLDivElement>(null);
   const signOutFormRef = React.useRef<HTMLFormElement>(null);
 
   const pushToast = React.useCallback((toast: Omit<ToastItem, "id">) => {
@@ -206,6 +210,14 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
   React.useEffect(() => {
     if (!notifOpen) return;
 
+    const popover = notifPopoverRef.current;
+    if (popover && !popover.contains(document.activeElement)) {
+      const firstFocusable = popover.querySelector<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      (firstFocusable ?? popover).focus();
+    }
+
     const handleOutside = (event: MouseEvent) => {
       if (
         notifContainerRef.current &&
@@ -217,7 +229,11 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setNotifOpen(false);
+        queueMicrotask(() => {
+          notifButtonRef.current?.focus();
+        });
       }
     };
 
@@ -232,6 +248,14 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
   React.useEffect(() => {
     if (!accountMenuOpen) return;
 
+    const menu = accountMenuRef.current;
+    if (menu) {
+      const items = Array.from(
+        menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'),
+      );
+      items[0]?.focus();
+    }
+
     const handleOutside = (event: MouseEvent) => {
       if (
         accountContainerRef.current &&
@@ -243,7 +267,34 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setAccountMenuOpen(false);
+        queueMicrotask(() => {
+          accountButtonRef.current?.focus();
+        });
+        return;
+      }
+      const currentMenu = accountMenuRef.current;
+      if (!currentMenu) return;
+      const items = Array.from(
+        currentMenu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'),
+      );
+      if (items.length === 0) return;
+      const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % items.length;
+        items[nextIndex]?.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        const prevIndex = currentIndex <= 0 ? items.length - 1 : currentIndex - 1;
+        items[prevIndex]?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        items[0]?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        items[items.length - 1]?.focus();
       }
     };
 
@@ -581,6 +632,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             >
               <Button
                 id="topbar-notifications-button"
+                ref={notifButtonRef}
                 type="button"
                 variant="icon-circle"
                 size="sm"
@@ -617,6 +669,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               {notifOpen && (
                 <div
                   id="topbar-notifications-popover"
+                  ref={notifPopoverRef}
+                  tabIndex={-1}
                   role="region"
                   aria-label="Notifications"
                   className="motion-popover-in fixed inset-x-3 top-17 z-40 overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96"
@@ -762,6 +816,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             <div ref={accountContainerRef} className="relative">
               <Button
                 id="topbar-account-menu-button"
+                ref={accountButtonRef}
                 type="button"
                 variant="icon-circle"
                 size="sm"
@@ -787,6 +842,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               {accountMenuOpen && (
                 <div
                   id="topbar-account-menu"
+                  ref={accountMenuRef}
                   role="menu"
                   aria-label="User account menu"
                   className="motion-popover-in fixed inset-x-3 top-17 z-40 overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72"
