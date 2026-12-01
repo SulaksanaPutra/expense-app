@@ -36,6 +36,7 @@ export interface SelectProps {
   className?: string;
   containerClassName?: string;
   "aria-label"?: string;
+  "aria-describedby"?: string;
   "data-testid"?: string;
 }
 
@@ -56,6 +57,7 @@ export function Select({
   className,
   containerClassName,
   "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
   "data-testid": dataTestId,
 }: SelectProps) {
   const [open, setOpen] = React.useState(false);
@@ -80,6 +82,9 @@ export function Select({
   const labelId = `${selectId}-label`;
   const listboxId = `${selectId}-listbox`;
   const errorId = `${selectId}-error`;
+  const describedBy = [ariaDescribedBy, error ? errorId : null]
+    .filter(Boolean)
+    .join(" ");
 
   const containerRef = React.useRef<HTMLDivElement>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
@@ -290,7 +295,7 @@ export function Select({
         aria-controls={open ? listboxId : undefined}
         aria-labelledby={label ? `${labelId} ${selectId}` : undefined}
         aria-label={!label ? ariaLabel ?? placeholder : undefined}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={describedBy || undefined}
         onClick={() => {
           if (disabled) return;
           if (open) {

@@ -99,7 +99,7 @@ export function AccountDangerZone({
       description={
         unsettledGroups.length > 0
           ? "Resolve the following unsettled group balances before deleting your account:"
-          : "All of your group balances are $0.00. Confirming will permanently delete your account."
+          : "All of your groups have a zero net balance. Confirming will permanently delete your account."
       }
     >
       {error && (
@@ -165,8 +165,8 @@ export function AccountDangerZone({
               Delete Account
             </div>
             <p className="mt-0.5 text-label-sm leading-snug text-outline">
-              Permanently delete your account and ledger history. Requires{" "}
-              <span className="tabular-nums">$0.00</span> net balance across{" "}
+              Permanently delete your account and ledger history. Requires a
+              zero net balance across{" "}
               {resolvedGroupCount > 0 ? (
                 <>
                   all{" "}
@@ -218,7 +218,7 @@ export function AccountDangerZone({
             </div>
             <CardTitle>Delete Account</CardTitle>
             <CardDescription className="mt-1">
-              Permanently delete your LedgerSplit account. Requires a $0.00 net
+              Permanently delete your LedgerSplit account. Requires a zero net
               balance across every split group.
             </CardDescription>
           </div>

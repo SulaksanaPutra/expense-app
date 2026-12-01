@@ -12,6 +12,8 @@ export interface SegmentedOption<T extends string = string> {
   icon?: React.ReactNode;
   disabled?: boolean;
   badge?: React.ReactNode;
+  panelId?: string;
+  "aria-controls"?: string;
 }
 
 export interface SegmentedControlProps<T extends string = string> {
@@ -159,6 +161,7 @@ export function SegmentedControl<T extends string = string>({
       {options.map((option, idx) => {
         const isSelected = option.value === value;
         const tabId = `${prefix}-tab-${option.value}`;
+        const ariaControls = option["aria-controls"] ?? option.panelId;
 
         const activeTabStyle = pillStyle
           ? "bg-transparent text-on-primary border border-transparent"
@@ -177,6 +180,7 @@ export function SegmentedControl<T extends string = string>({
             role={isRadioGroup ? "radio" : "tab"}
             aria-selected={!isRadioGroup ? isSelected : undefined}
             aria-checked={isRadioGroup ? isSelected : undefined}
+            aria-controls={!isRadioGroup ? ariaControls : undefined}
             tabIndex={isSelected ? 0 : -1}
             disabled={option.disabled}
             onClick={() => {
@@ -189,7 +193,7 @@ export function SegmentedControl<T extends string = string>({
                 ? "transition-colors duration-150 motion-reduce:transition-none"
                 : "transition-colors duration-150 motion-reduce:transition-none",
               fullWidth
-                ? "min-w-0 flex-1 px-2 text-label-sm sm:px-4 sm:text-body-sm"
+                ? "min-w-0 flex-1 truncate px-2 text-label-sm sm:px-4 sm:text-body-sm"
                 : "shrink-0 px-4 text-body-sm",
               "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
               isSelected ? activeTabStyle : inactiveTabStyle,
@@ -203,7 +207,9 @@ export function SegmentedControl<T extends string = string>({
                 {option.icon}
               </span>
             )}
-            <span>{option.label}</span>
+            <span className={cn(fullWidth && "min-w-0 truncate")}>
+              {option.label}
+            </span>
             {option.badge}
           </button>
         );

@@ -216,9 +216,9 @@ export const PAGE_TOURS: Record<PageTourScope, readonly TourStep[]> = {
       id: "settings-notifications",
       target: '[data-tour="settings-notifications"]',
       eyebrow: "SETTINGS · 3 OF 3",
-      title: "Notifications & Security",
+      title: "Notification Preferences",
       description:
-        "Control email alerts, manage passkeys, and review active sign-in sessions.",
+        "Choose which activity alerts appear in your feed—new expenses, recorded settlements, cycle close reminders, and monthly digests.",
       icon: "shield",
       tone: "warning",
       preferredPlacement: "top",
