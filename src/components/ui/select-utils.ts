@@ -35,9 +35,14 @@ export function computeFloatingMenuPosition(
   const openUpward =
     placement === "top" || (spaceBelow < minSpaceBelow && canFlipUpward);
 
+  const availableSpace = openUpward
+    ? rect.top - offset - 8
+    : viewportHeight - rect.bottom - offset - 8;
+
   const nextStyle: React.CSSProperties = {
     position: "fixed",
     zIndex,
+    maxHeight: Math.max(120, Math.min(240, availableSpace)),
   };
 
   if (openUpward) {
@@ -47,16 +52,29 @@ export function computeFloatingMenuPosition(
   }
 
   if (minWidth !== undefined) {
-    const width = Math.max(rect.width, minWidth);
+    const width = Math.min(
+      Math.max(rect.width, minWidth),
+      Math.max(120, viewportWidth - 16),
+    );
     nextStyle.width = width;
+    const idealLeft = align === "right" ? rect.right - width : rect.left;
     nextStyle.left = Math.min(
-      Math.max(8, rect.left),
+      Math.max(8, idealLeft),
       Math.max(8, viewportWidth - width - 8),
     );
   } else if (align === "right") {
-    nextStyle.right = Math.max(8, viewportWidth - rect.right);
+    const estimatedWidth = Math.max(rect.width, 180);
+    const maxRight = Math.max(8, viewportWidth - estimatedWidth - 8);
+    nextStyle.right = Math.min(
+      Math.max(8, viewportWidth - rect.right),
+      maxRight,
+    );
   } else {
-    nextStyle.left = Math.max(8, rect.left);
+    const estimatedWidth = Math.max(rect.width, 180);
+    nextStyle.left = Math.min(
+      Math.max(8, rect.left),
+      Math.max(8, viewportWidth - estimatedWidth - 8),
+    );
   }
 
   return nextStyle;

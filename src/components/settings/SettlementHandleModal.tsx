@@ -223,7 +223,7 @@ function SettlementHandleModalContent({
       closeOnBackdropClick={!isBusy}
       closeOnEscape={!isBusy}
       footer={
-        <div className="flex w-full items-center justify-between gap-3">
+        <div className="flex w-full flex-col-reverse gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div>
             {mode === "edit" && initialHandle && (
               <Button
@@ -240,7 +240,7 @@ function SettlementHandleModalContent({
               </Button>
             )}
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
             <Button
               id="settlement-handle-cancel-button"
               type="button"

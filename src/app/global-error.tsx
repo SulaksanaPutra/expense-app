@@ -34,10 +34,10 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
             width: "100%",
             maxWidth: "448px",
             backgroundColor: "#ffffff",
-            border: "1px solid #c1c6d5",
-            borderRadius: "20px",
-            padding: "28px",
-            boxShadow: "0 4px 16px rgba(26, 28, 29, 0.06)",
+            border: "1px solid #e0e0e0",
+            borderRadius: "18px",
+            padding: "24px",
+            boxShadow: "none",
             boxSizing: "border-box",
           }}
         >
@@ -96,7 +96,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
                 backgroundColor: "#0066cc",
                 color: "#ffffff",
                 fontSize: "14px",
-                fontWeight: 500,
+                fontWeight: 600,
                 cursor: "pointer",
               }}
             >
@@ -112,11 +112,11 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
                 height: "40px",
                 padding: "0 20px",
                 borderRadius: "9999px",
-                border: "1px solid #c1c6d5",
+                border: "1px solid #e0e0e0",
                 backgroundColor: "#ffffff",
                 color: "#1a1c1d",
                 fontSize: "14px",
-                fontWeight: 500,
+                fontWeight: 600,
                 textDecoration: "none",
                 boxSizing: "border-box",
               }}

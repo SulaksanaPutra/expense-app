@@ -293,7 +293,11 @@ export function ExpensesMobileList({
       data-testid="expenses-mobile-list"
       className="flex flex-col gap-3.5 tabular-nums lg:hidden"
     >
-      <h1 className="sr-only">Expenses Ledger</h1>
+      <header className="flex items-center justify-between gap-2">
+        <h1 className="font-display text-headline-lg font-semibold tracking-tight text-on-surface">
+          Expenses
+        </h1>
+      </header>
 
       {/* Compact Summary Header + Filter Sheet Trigger */}
       <section className="flex items-center justify-between gap-3 rounded-card border border-hairline bg-surface-container-lowest px-4 py-3">

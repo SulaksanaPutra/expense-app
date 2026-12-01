@@ -214,13 +214,14 @@ export function EditRatiosModal({
       closeOnEscape={!isSubmitting}
       footer={
         isAdmin ? (
-          <>
+          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
             <Button
               id="edit-ratios-cancel-btn"
               type="button"
               variant="secondary"
               onClick={handleClose}
               disabled={isSubmitting}
+              className="w-full sm:w-auto"
             >
               Cancel
             </Button>
@@ -231,19 +232,23 @@ export function EditRatiosModal({
               variant="primary"
               loading={isSubmitting}
               disabled={splitMode === "CUSTOM_RATIOS" && !isCustomBalanced}
+              className="w-full sm:w-auto"
             >
               Save Ratios
             </Button>
-          </>
+          </div>
         ) : (
-          <Button
-            id="edit-ratios-close-btn"
-            type="button"
-            variant="primary"
-            onClick={handleClose}
-          >
-            Close
-          </Button>
+          <div className="flex w-full flex-wrap items-center justify-end gap-2">
+            <Button
+              id="edit-ratios-close-btn"
+              type="button"
+              variant="primary"
+              onClick={handleClose}
+              className="w-full sm:w-auto"
+            >
+              Close
+            </Button>
+          </div>
         )
       }
     >
