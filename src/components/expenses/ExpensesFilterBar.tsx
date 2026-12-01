@@ -217,6 +217,7 @@ export function ExpensesFilterBar({
             type="button"
             size="sm"
             variant={selectedCategory === "all" ? "primary" : "secondary"}
+            aria-pressed={selectedCategory === "all"}
             onClick={() => onCategoryChange("all")}
             className={cn(
               "h-8 shrink-0 whitespace-nowrap px-2.5 text-xs tabular-nums motion-transition-interactive motion-press-pill",
@@ -236,6 +237,7 @@ export function ExpensesFilterBar({
                 type="button"
                 size="sm"
                 variant={isSelected ? "primary" : "secondary"}
+                aria-pressed={isSelected}
                 onClick={() =>
                   onCategoryChange(isSelected ? "all" : cat.value)
                 }

@@ -432,7 +432,7 @@ function CreateGroupModalInner({
             aria-label="Category"
             className="flex flex-wrap gap-1.5"
           >
-            {CATEGORY_OPTIONS.map((option) => {
+            {CATEGORY_OPTIONS.map((option, index) => {
               const Icon = option.icon;
               const isActive = category === option.value;
               return (
@@ -442,10 +442,31 @@ function CreateGroupModalInner({
                   type="button"
                   role="radio"
                   aria-checked={isActive}
+                  tabIndex={isActive ? 0 : -1}
                   variant={isActive ? "primary" : "secondary"}
                   size="sm"
                   leftIcon={<Icon className="h-3.5 w-3.5" aria-hidden={true} />}
                   onClick={() => setCategory(option.value)}
+                  onKeyDown={(e) => {
+                    let nextIndex: number | null = null;
+                    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                      nextIndex = (index + 1) % CATEGORY_OPTIONS.length;
+                    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                      nextIndex =
+                        (index - 1 + CATEGORY_OPTIONS.length) %
+                        CATEGORY_OPTIONS.length;
+                    }
+                    if (nextIndex !== null) {
+                      e.preventDefault();
+                      const nextOption = CATEGORY_OPTIONS[nextIndex];
+                      setCategory(nextOption.value);
+                      const radios =
+                        e.currentTarget.parentElement?.querySelectorAll<HTMLElement>(
+                          '[role="radio"]',
+                        );
+                      radios?.[nextIndex]?.focus();
+                    }
+                  }}
                   className={cn(
                     "px-2.5 text-xs motion-transition-interactive motion-press-pill",
                     isActive

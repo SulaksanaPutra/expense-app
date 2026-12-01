@@ -31,6 +31,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       containerClassName,
       disabled,
       required,
+      "aria-describedby": ariaDescribedBy,
       ...props
     },
     ref,
@@ -54,9 +55,10 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       }
     }, [error]);
 
-    const describedBy = [error ? errorId : null, hint ? hintId : null]
-      .filter(Boolean)
-      .join(" ");
+    const describedBy =
+      [error ? errorId : null, hint ? hintId : null, ariaDescribedBy]
+        .filter(Boolean)
+        .join(" ") || undefined;
 
     return (
       <div className={cn("flex flex-col gap-1.5", containerClassName)}>
@@ -96,7 +98,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             disabled={disabled}
             required={required}
             aria-invalid={error ? "true" : undefined}
-            aria-describedby={describedBy || undefined}
+            aria-describedby={describedBy}
             className={cn(
               "w-full min-w-0 bg-transparent text-sm text-on-surface placeholder:text-outline focus:outline-none disabled:cursor-not-allowed",
               className,

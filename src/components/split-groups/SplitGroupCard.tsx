@@ -171,32 +171,30 @@ export function SplitGroupCard({
     onOpenSplitRules,
   ]);
 
-  const handleCardKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onSelectGroup(group.id);
-    }
-  };
-
   return (
     <Card
       variant="section"
       padding="md"
-      role="button"
-      tabIndex={0}
-      aria-pressed={isSelected}
-      aria-label={`Select group ${group.name}`}
       data-testid={`group-card-${group.id}`}
       data-selected={isSelected ? "true" : "false"}
       onClick={() => onSelectGroup(group.id)}
-      onKeyDown={handleCardKeyDown}
       className={cn(
-        "flex cursor-pointer flex-col justify-between motion-transition-interactive motion-hover-lift active:translate-y-0 focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
+        "relative flex flex-col justify-between motion-transition-interactive motion-hover-lift active:translate-y-0",
         isSelected
           ? "border-primary ring-2 ring-primary/15"
           : "border-outline-variant/60 hover:border-outline",
       )}
     >
+      <button
+        type="button"
+        aria-pressed={isSelected}
+        aria-label={`Select group ${group.name}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectGroup(group.id);
+        }}
+        className="absolute inset-0 z-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+      />
       <div>
         <div className="mb-3 flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -216,6 +214,7 @@ export function SplitGroupCard({
             )}
           </div>
           <div
+            className="relative z-10"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >

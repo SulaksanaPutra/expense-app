@@ -684,9 +684,7 @@ export function SplitGroupsClient({
         onConfirmCloseCycle={handleCloseCycleConfirm}
       />
 
-      {toasts.length > 0 && (
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-      )}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }
