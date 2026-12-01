@@ -608,7 +608,7 @@ export function DashboardMobileInsightsCard({
                         : "Remind"}
                     </Button>
                   )}
-                  {canSettle && (
+                  {!canRemind && canSettle && (
                     <Button
                       type="button"
                       variant="primary"

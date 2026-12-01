@@ -261,8 +261,8 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
         "ACTION",
       ]);
 
-      // Mobile card list is rendered alongside desktop table
-      expect(screen.getByTestId("expenses-mobile-list")).toBeInTheDocument();
+      // Desktop viewport renders table without mounting duplicate mobile card list
+      expect(screen.queryByTestId("expenses-mobile-list")).not.toBeInTheDocument();
 
       // Pagination: 8 rows on page 1, 2 rows on page 2
       expect(within(table).getByText("Groceries Entry #1")).toBeInTheDocument();

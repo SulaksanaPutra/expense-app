@@ -72,13 +72,18 @@ export function DashboardKpiRow({
             aria-label={`Show KPI ${dotIdx + 1} of ${KPI_COUNT}`}
             aria-pressed={activeIndex === dotIdx}
             onClick={() => setActiveIndex(dotIdx)}
-            className={cn(
-              "h-1.5 min-w-0 rounded-pill p-0 transition-all",
-              activeIndex === dotIdx
-                ? "w-5 bg-primary hover:bg-primary"
-                : "w-1.5 bg-surface-dim hover:bg-surface-dim",
-            )}
-          />
+            className="!h-5 !min-w-0 !px-0.5 !py-0 hover:bg-transparent"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "block h-1.5 rounded-pill transition-all",
+                activeIndex === dotIdx
+                  ? "w-5 bg-primary"
+                  : "w-1.5 bg-surface-dim",
+              )}
+            />
+          </Button>
         ))}
       </div>
       <Button

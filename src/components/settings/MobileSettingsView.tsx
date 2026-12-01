@@ -295,7 +295,7 @@ export function MobileSettingsView({
               variant="ghost"
               fullWidth
               onClick={() => setCurrencyExpanded((prev) => !prev)}
-              className="h-auto justify-between rounded-none px-0 py-2 text-xs font-normal hover:bg-transparent"
+              className="!h-auto !justify-between rounded-none !px-0 py-2 text-xs font-normal hover:bg-transparent"
             >
               <span className="text-on-surface-variant">Display Currency</span>
               <span className="font-semibold text-on-surface">
@@ -326,7 +326,7 @@ export function MobileSettingsView({
               variant="ghost"
               fullWidth
               onClick={() => setCapExpanded((prev) => !prev)}
-              className="h-auto justify-between rounded-none px-0 py-2 text-xs font-normal hover:bg-transparent"
+              className="!h-auto !justify-between rounded-none !px-0 py-2 text-xs font-normal hover:bg-transparent"
             >
               <span className="text-on-surface-variant">
                 Personal Monthly Cap

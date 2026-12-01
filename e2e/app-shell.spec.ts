@@ -106,6 +106,12 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
     if (notifErr) throw notifErr;
 
     await authenticateContextAsUser(context, resolvedBaseUrl, E2E_USER_EMAIL);
+    await page.addInitScript((uid) => {
+      window.localStorage.setItem(
+        `ledgersplit:onboarding:v2:${uid}`,
+        JSON.stringify({ seenScopes: { dashboard: true, expenses: true, "split-groups": true, settings: true } }),
+      );
+    }, userId);
     await page.goto("/dashboard", { waitUntil: "networkidle" });
     await assertNoHorizontalOverflow(page);
 
