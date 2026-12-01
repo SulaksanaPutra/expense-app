@@ -293,6 +293,9 @@ export async function cleanupAllE2EData(options?: { deleteUsers?: boolean }) {
   }
 
   if (options?.deleteUsers) {
+    if (e2eUserIds.length > 0) {
+      await admin.from("group_members").delete().in("user_id", e2eUserIds);
+    }
     for (const user of e2eUsers) {
       await admin.from("users").delete().eq("id", user.id);
       await admin.auth.admin.deleteUser(user.id).catch(() => {});

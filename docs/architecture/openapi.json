@@ -73,6 +73,26 @@
         }
       }
     },
+    "/api/dev/demo-login": {
+      "get": {
+        "operationId": "get_dev_demo_login",
+        "tags": [
+          "dev"
+        ],
+        "summary": "GET /api/dev/demo-login",
+        "responses": {
+          "307": {
+            "description": "Temporary Redirect"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/expenses/export": {
       "get": {
         "operationId": "get_expenses_export",
@@ -110,6 +130,12 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "429": {
+            "description": "Too Many Requests"
           }
         }
       }
@@ -435,6 +461,75 @@
         }
       }
     },
+    "/api/groups/{groupId}/guests": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "post_groups_groupId_guests",
+        "tags": [
+          "groups"
+        ],
+        "summary": "POST /api/groups/{groupId}/guests",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/groups/{groupId}/guests/claim": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "post_groups_groupId_guests_claim",
+        "tags": [
+          "groups"
+        ],
+        "summary": "POST /api/groups/{groupId}/guests/claim",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/groups/{groupId}/invite": {
       "parameters": [
         {
@@ -608,6 +703,63 @@
         }
       }
     },
+    "/api/groups/{groupId}/recurring-rules": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "get_groups_groupId_recurring_rules",
+        "tags": [
+          "groups"
+        ],
+        "summary": "GET /api/groups/{groupId}/recurring-rules",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_groups_groupId_recurring_rules",
+        "tags": [
+          "groups"
+        ],
+        "summary": "POST /api/groups/{groupId}/recurring-rules",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/groups/{groupId}/reminders": {
       "parameters": [
         {
@@ -761,6 +913,94 @@
         }
       }
     },
+    "/api/groups/{groupId}/settlements/{settlementId}": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "settlementId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "patch_groups_groupId_settlements_settlementId",
+        "tags": [
+          "groups"
+        ],
+        "summary": "PATCH /api/groups/{groupId}/settlements/{settlementId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_groups_groupId_settlements_settlementId",
+        "tags": [
+          "groups"
+        ],
+        "summary": "DELETE /api/groups/{groupId}/settlements/{settlementId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "get_health",
+        "tags": [
+          "health"
+        ],
+        "summary": "GET /api/health",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/notifications": {
       "get": {
         "operationId": "get_notifications",
@@ -798,6 +1038,23 @@
           },
           "500": {
             "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/ready": {
+      "get": {
+        "operationId": "get_ready",
+        "tags": [
+          "ready"
+        ],
+        "summary": "GET /api/ready",
+        "responses": {
+          "200": {
+            "description": "OK"
           },
           "503": {
             "description": "Service Unavailable"
@@ -851,6 +1108,12 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "413": {
+            "description": "Payload Too Large"
+          },
+          "429": {
+            "description": "Too Many Requests"
           },
           "503": {
             "description": "Service Unavailable"
@@ -1022,14 +1285,11 @@
         ],
         "summary": "POST /api/settings/passkeys",
         "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
           "401": {
             "description": "Unauthorized"
+          },
+          "501": {
+            "description": "HTTP 501"
           },
           "503": {
             "description": "Service Unavailable"
@@ -1051,6 +1311,9 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "501": {
+            "description": "HTTP 501"
           },
           "503": {
             "description": "Service Unavailable"

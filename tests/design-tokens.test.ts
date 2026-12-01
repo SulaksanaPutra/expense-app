@@ -15,7 +15,7 @@ describe("Unified Stitch Design Tokens & Tailwind Configuration (.stitch/ledgers
       "surface-pearl": "#fafafc",
       "on-surface": "#1a1c1d",
       "on-surface-variant": "#414753",
-      outline: "#727784",
+      outline: "#5c616d",
       "outline-variant": "#c1c6d5",
       primary: "#0066cc",
       "primary-focus": "#0071e3",
@@ -31,7 +31,7 @@ describe("Unified Stitch Design Tokens & Tailwind Configuration (.stitch/ledgers
       ink: "#1a1c1d",
       body: "#1a1c1d",
       "ink-muted-80": "#414753",
-      "ink-muted-48": "#727784",
+      "ink-muted-48": "#5c616d",
       hairline: "#e0e0e0",
       "divider-soft": "#f0f0f0",
     };

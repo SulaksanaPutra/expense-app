@@ -6,12 +6,12 @@
 
 ## Context
 
-The `.stitch/` design package has been replaced by a unified 17-directory specification (`.stitch/ledgersplit/DESIGN.md` plus 16 `.stitch/ledgersplit_*/` screen, modal, and popover mockups) that removes earlier contradictions between marketing tokens and SaaS screens while introducing significant product-flow changes across Dashboard, Expenses, Split Groups, and Settings.
+The `.stitch/` design package has been replaced by a unified 21-directory specification (`.stitch/ledgersplit/DESIGN.md` plus 20 `.stitch/ledgersplit_*/` mockups: 15 desktop screen/modal/popover mockups, 4 mobile screen mockups, and 1 UI component library design sheet) that removes earlier contradictions between marketing tokens and SaaS screens while introducing significant product-flow changes across Dashboard, Expenses, Split Groups, and Settings.
 
 ## Decision
 
 1. **Unified Visual Governance (Supersedes ADR-0005):**
-   - `.stitch/ledgersplit/DESIGN.md` and the 16 `.stitch/ledgersplit_*/` screens/modals are now fully aligned and jointly govern tokens, layout, components, and interactive flows.
+   - `.stitch/ledgersplit/DESIGN.md` and the 20 `.stitch/ledgersplit_*/` mockups (15 desktop screens/modals/popovers, 4 mobile screens, and 1 UI component library design sheet) are now fully aligned and jointly govern tokens, layout, components, and interactive flows.
    - `LiveSyncPill` and the Dashboard `Simplify` switch are removed; per-group debt simplification (`WHO OWES WHOM`) remains always-on.
 
 2. **Money, Currency Rollup & Scope Simplification (Supersedes ADR-0002):**
@@ -22,11 +22,11 @@ The `.stitch/` design package has been replaced by a unified 17-directory specif
 3. **Cycle Reset Auto-Settlement & Group Policies (Supersedes ADR-0004):**
    - **Auto-Settle Cycle Reset:** Groups with `auto_settle_on_reset = true` automatically close their `BillingCycle` on `cycle_reset_day` (locking all period expenses) and generate `SETTLEMENT` records (`payment_rail = 'AUTO_SETTLED'`) for open simplified balances. Groups can still opt for manual cycle close.
    - **Group Policies:** Added per-group `allow_any_member_add_expense` (blocks non-Admin expense creation when `false`), `require_receipt_over_100` (enforces receipt upload in `Add Expense` when `amount_cents > 10000`), and `send_cycle_close_reminders` (48h pre-cutoff alert). The `500 MB` receipt quota ring in Settings is removed.
-   - **Multi-Handle Settlements:** Replaces the single `@instant_settlement_tag` with `SettlementHandle` CRUD (`Venmo`, `Zelle`, `Cash App`) supporting `is_default` and `display_note`. `Settle now` / `Mark Settled` pre-selects the creditor's default handle.
+   - **Multi-Handle Settlements:** Replaces the single `@instant_settlement_tag` with `SettlementHandle` CRUD (`Venmo`, `Zelle`, `Cash App`, `PayPal`, `Wise`, `Revolut`, `Bank Transfer`, `Custom`) supporting `is_default` and `display_note`. `Settle now` / `Mark Settled` pre-selects the creditor's default handle.
 
 4. **Group Archive Restore/Delete & Security Sessions:**
-   - **Archive Lifecycle:** Group Owners/Admins may archive groups even with unsettled balances (displaying a warning summary), **`Restore Group`** back to `ACTIVE` anytime, or permanently **`Delete`** an archived group only when all member balances equal `$0.00`.
-   - **Auth & Sessions:** Wire Supabase Auth for Google SSO, Email/Magic Link, WebAuthn Passkeys (including single-passkey invite registration with 14-day email/link invites), and `Active Devices` session revocation.
+   - **Archive Lifecycle:** Group Owners/Admins may archive groups even with unsettled balances (displaying a warning summary), **`Restore Group`** back to `ACTIVE` anytime, or permanently **`Delete`** an archived group only when all members have a zero net balance.
+   - **Auth & Sessions:** Wire Supabase Auth for Google SSO, Email/Magic Link, WebAuthn Passkeys (including single-passkey invite registration with 14-day email/link invites), current-device session display, and `"Sign Out All Other Devices"` session revocation.
 
 ## Consequences
 

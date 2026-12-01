@@ -4,7 +4,7 @@ Canonical domain terminology for **LedgerSplit**, shared across architecture doc
 
 ## Core Entities & Concepts
 
-- **Group (Split Group):** An isolated shared-expense ledger (e.g., `Apartment 4B Shared`, `Weekend Cabin Crew`, `Iceland Roadtrip`) with a category (`Home`, `Trip`, `Dining`, `Utilities`, `Other`), members, canonical `base_currency`, billing cycle reset day, automation policies, and always-on per-group debt simplification.
+- **Group (Split Group):** An isolated shared-expense ledger (e.g., `Apartment 4B Shared`, `Weekend Cabin Crew`, `Iceland Roadtrip`) with a structural `group_type` (`RESIDENTIAL`, `TRIP`, `RECURRING`), display `category` (`Home`, `Trip`, `Dining`, `Utilities`, `Other`), members, canonical `base_currency`, billing cycle reset day, automation policies, and always-on per-group debt simplification.
 - **Member:** A user's membership within a specific Group, carrying a role (`OWNER` / `ADMIN`, `MEMBER`, or `FORMER_MEMBER`) and a default split weight/percentage (`share_percentage` or `share_units`).
 - **Former Member (`FORMER_MEMBER`):** A member removed by a Group Owner/Admin while carrying a non-zero balance, or otherwise deactivated from future splits. Excluded from new default splits while retaining settlement capability until their historical balance reaches zero.
 - **Group Owner / Admin (`ADMIN`):** A Group member authorized to edit Group Split Rules & Invite settings, toggle automation policies, close/lock or auto-settle billing cycles, remove members, regenerate/revoke invite links, send email invites, and archive, restore, or permanently delete a group.
@@ -13,21 +13,21 @@ Canonical domain terminology for **LedgerSplit**, shared across architecture doc
 - **Split Breakdown:** The immutable point-in-time JSON/record allocation on an Expense specifying each participating member's exact owed share in minor units, summing exactly to the Expense's `amount_cents`.
 - **Split Method:** One of four allocation modes for Expenses and Group defaults: `EQUAL`, `PERCENTAGE`, `SHARES` (proportional integer/decimal weights), or `EXACT` / `CUSTOM`.
 - **Offsetting Adjustment / Reversal:** A new corrective ledger entry (e.g., negative or compensating amount) used to fix a discrepancy on a **Locked** Expense without mutating historical records.
-- **Settlement:** A first-class immutable ledger event (`transaction_type: 'SETTLEMENT'`) recording a payment from a debtor (`payer_id`) to a creditor (`recipient_id`) within a single Group (`group_id`). Supports both manual full/partial payments ("Log & Link" + `Mark Settled`) and `AUTO_SETTLED` cycle-reset settlements.
-- **Settlement Handle:** A user's configured payout destination (`Venmo`, `Zelle`, `Cash App`) with a handle/account tag, optional display note, and `is_default` flag used to pre-select and deep-link payments when peers settle up.
+- **Settlement:** A first-class immutable ledger event (`transaction_type: 'SETTLEMENT'`) recording a payment from a debtor (`payer_id`) to a creditor (`recipient_id`) within a single Group (`group_id`). Carries a `status` (`PENDING_CONFIRMATION` or `CONFIRMED`, with `confirmed_by` and `confirmed_at` recorded upon confirmation) and supports both manual full/partial payments ("Log & Link" + `Mark Settled`) and `AUTO_SETTLED` cycle-reset settlements.
+- **Settlement Handle:** A user's configured payout destination across 8 supported providers (`VENMO`, `ZELLE`, `CASH_APP`, `PAYPAL`, `WISE`, `REVOLUT`, `BANK_TRANSFER`, `CUSTOM` — displayed as `Venmo`, `Zelle`, `Cash App`, `PayPal`, `Wise`, `Revolut`, `Bank Transfer`, `Custom`) with a handle/account tag, optional display note, and `is_default` flag used to pre-select and deep-link payments when peers settle up.
 - **Log & Link:** The manual settlement workflow: displaying the recipient's default (or chosen) `SettlementHandle` and opening a payment deep link where supported, followed by recording a `SETTLEMENT` event (`Mark Settled`).
 
 ## Time, Locking & Lifecycle
 
 - **Billing Cycle:** The recurring accounting window for a Group, governed by `cycle_reset_day` (default: `1` / 1st of month). Scopes period spend, category breakdowns, and transaction lists.
 - **Cycle Close (Macro Lock) & Auto-Settle:** Closing a Billing Cycle transitions all Expenses in that cycle window to `LOCKED` (`is_locked = TRUE`). When a group's cycle reset policy is set to **Auto-settle**, the cycle reset job automatically closes the cycle and generates `SETTLEMENT` records (`payment_rail = 'AUTO_SETTLED'`) for all open pairwise balances in that cycle.
-- **Pairwise Settlement Watermark (Micro Lock):** A timestamp boundary created when member A records a `SETTLEMENT` with member B in a Group. Any Expense prior to that timestamp involving that participant pair becomes **Locked** in full (`is_locked = TRUE`).
+- **Pairwise Settlement Watermark (Micro Lock):** A timestamp boundary created when member A records a confirmed `SETTLEMENT` (`status = 'CONFIRMED'`) with member B in a Group. Any Expense prior to that timestamp involving that participant pair becomes **Locked** in full (`is_locked = TRUE`).
 - **Locked Expense:** An Expense frozen by either a Cycle Close or a Pairwise Settlement Watermark. Cannot be edited or soft-deleted; corrections require an Offsetting Adjustment.
 - **Group Policies (Automation & Policies):** Per-group toggles governing member behavior:
   - *Allow any member to add expenses:* When `false`, only Group Owners/Admins can log new expenses.
   - *Require receipt for expenses over $100:* Enforces a receipt attachment before saving an expense when `amount_cents > 10000` (in group base currency).
-  - *Send reminders when cycle closes:* Triggers an automated notification 48 hours prior to the monthly cycle cut-off.
-- **Archived Group:** A read-only Group (`ARCHIVED` status). No new Expenses or Settlements can be logged. Can be **Restored** back to `ACTIVE` by an Owner/Admin, or permanently **Deleted** once all member balances are `$0.00` (with confirmation).
+  - *Send reminders when cycle closes:* Triggers an automated in-app notification 48 hours prior to the monthly cycle cut-off.
+- **Archived Group:** A read-only Group (`ARCHIVED` status). No new Expenses or Settlements can be logged. Can be **Restored** back to `ACTIVE` by an Owner/Admin, or permanently **Deleted** once all member balances reach zero net balance (with confirmation).
 
 ## Money, Splits & Budgets
 
@@ -41,5 +41,5 @@ Canonical domain terminology for **LedgerSplit**, shared across architecture doc
 
 ## Security & Notifications
 
-- **Passkey & Active Sessions:** WebAuthn passkey enrollment (and single-passkey invite registration) paired with Google SSO and an Active Devices session list supporting per-device revocation.
-- **Reminder Cooldown:** A strict 24-hour rate limit per `(creditor_id, debtor_id, group_id)` tuple governing manual settlement nudges.
+- **Passkey & Active Sessions:** WebAuthn passkey enrollment (and single-passkey invite registration) paired with Google SSO, current-device session display, and `"Sign Out All Other Devices"` revocation (`scope: "others"`).
+- **Reminder Log & Cooldown:** Persisted `ReminderLog` entries (`channel`: `'PUSH' | 'EMAIL' | 'SMS'`) enforcing a strict 24-hour rate limit per `(creditor_id, debtor_id, group_id)` tuple governing manual settlement nudges.

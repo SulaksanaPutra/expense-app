@@ -6,7 +6,7 @@
 User (1) ────────< GroupMember >──────── (1) Group
   │                                            │
   ├──< SettlementHandle                        ├──< BillingCycle
-  ├──< UserSession (Active Devices)            ├──< Expense ──< ExpenseRevision
+  ├──< Current Session (Sign out other devices)├──< Expense ──< ExpenseRevision
   │                                            ├──< GroupInvite
   └────────────────────────────────────────────┴──< Settlement
 ```
@@ -20,21 +20,22 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `display_currency`: ISO-4217 `VARCHAR(3)` (rollup currency for `All Groups` Dashboard & Expenses totals)
 - `personal_share_cap_cents`: `BIGINT` (nullable, e.g., `160000` for `$1,600.00`)
 - `auto_include_in_expenses`: boolean (default `true`; pre-selects user in new expense splits)
-- `notification_prefs`: `{ new_expense_added: boolean, settlement_recorded: boolean, cycle_close_reminder: boolean, monthly_summary_digest: boolean }`
+- `notification_prefs`: `{ new_expense_added: boolean, settlement_recorded: boolean, cycle_close_reminder: boolean, monthly_summary_digest: boolean }` (governs in-app notification preferences)
 
 ### `SettlementHandle`
 - `id`: UUID
 - `user_id`: UUID (references `User.id`)
-- `provider`: `'VENMO' | 'ZELLE' | 'CASH_APP'`
-- `handle`: string (username, phone number, email, or `$cashtag`)
+- `provider`: `'VENMO' | 'ZELLE' | 'CASH_APP' | 'PAYPAL' | 'WISE' | 'REVOLUT' | 'BANK_TRANSFER' | 'CUSTOM'`
+- `handle`: string (username, phone number, email, `$cashtag`, IBAN/account, or custom payout tag)
 - `display_note`: string (nullable, e.g., `"Personal Venmo"`)
 - `is_default`: boolean (at most one default handle per user; pre-selected when peers settle up)
 - `created_at`: timestamp
 
-### `Group`
+### `Group` (`SplitGroup`)
 - `id`: UUID
 - `name`: string (e.g., `Apartment 4B Shared`)
 - `slug`: string (unique, e.g., `apt-4b-8x9k`)
+- `group_type`: `'RESIDENTIAL' | 'TRIP' | 'RECURRING'` (structural group type alongside display `category`)
 - `category`: `'HOME' | 'TRIP' | 'DINING' | 'UTILITIES' | 'OTHER'`
 - `status`: `'ACTIVE' | 'NEEDS_RATIO_UPDATE' | 'ARCHIVED'`
 - `archived_at`: timestamp (nullable)
@@ -45,8 +46,8 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `auto_settle_on_reset`: boolean (default `true`; when `true`, cycle reset auto-closes and auto-creates `SETTLEMENT` records)
 - `allow_any_member_add_expense`: boolean (default `true`; when `false`, only `ADMIN`/`OWNER` can log expenses)
 - `require_receipt_over_100`: boolean (default `false`; requires receipt attachment when `amount_cents > 10000`)
-- `send_cycle_close_reminders`: boolean (default `true`; triggers notification 48h prior to cycle cut-off)
-- `invite_token`: signed token for `/join/[slug]?token=...` (14-day expiry, regenerable by Owner/Admin)
+- `send_cycle_close_reminders`: boolean (default `true`; triggers in-app notification 48h prior to cycle cut-off)
+- `invite_token`: raw UUID hex stored in DB (`invite_token_version` integer), used to mint and verify signed 14-day `/join/[slug]?token=...` invite link tokens (regenerable by Owner/Admin)
 
 ### `GroupMember`
 - `group_id`: UUID
@@ -62,8 +63,9 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `group_id`: UUID
 - `invited_email`: string
 - `invited_by`: UUID
-- `token`: string (signed, 14-day expiry)
+- `token`: string (signed 14-day invite link token stored for `/join/[slug]?token=...` URL verification, distinct from `Group.invite_token` raw UUID hex in DB)
 - `status`: `'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED'`
+- `expires_at`: timestamp (14-day expiry)
 - `created_at`: timestamp
 
 ### `Expense`
@@ -97,8 +99,11 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `payer_id`: UUID (debtor paying)
 - `recipient_id`: UUID (creditor receiving)
 - `amount_cents`: `BIGINT NOT NULL` (`> 0`, in `Group.base_currency`, supports partial payments)
-- `payment_rail`: `'VENMO' | 'ZELLE' | 'CASH_APP' | 'CASH' | 'BANK_SETTLEMENT' | 'AUTO_SETTLED' | 'OTHER'`
+- `payment_rail`: `'VENMO' | 'ZELLE' | 'CASH_APP' | 'CASH' | 'BANK_SETTLEMENT' | 'AUTO_SETTLED' | 'APPLE_CARD' | 'OTHER'`
 - `settlement_handle_id`: UUID (nullable, references `SettlementHandle.id` when settled via a configured handle)
+- `status`: `'PENDING_CONFIRMATION' | 'CONFIRMED'` (default `'CONFIRMED'` when recorded by creditor/admin; `'PENDING_CONFIRMATION'` when debtor logs a payment awaiting creditor/admin confirmation—pending settlements do not reduce ledger balances or advance the lock watermark)
+- `confirmed_by`: UUID (nullable, references `User.id` of the creditor or admin who confirmed)
+- `confirmed_at`: timestamp (nullable, set when `status` becomes `'CONFIRMED'`)
 - `settled_at`: timestamp (immutable ledger event)
 
 ### `BillingCycle`
@@ -114,7 +119,7 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `creditor_id`: UUID
 - `debtor_id`: UUID
 - `group_id`: UUID
-- `channel`: `'PUSH' | 'EMAIL'`
+- `channel`: `'PUSH' | 'EMAIL' | 'SMS'`
 - `sent_at`: timestamp
 
 ---
@@ -127,14 +132,14 @@ User (1) ────────< GroupMember >──────── (1) Gro
 2. **Locked (`is_locked = TRUE`)**:
    - Triggered when **either**:
      - The Expense's `BillingCycle` transitions to `CLOSED`, **OR**
-     - Any `Settlement` exists in the same `group_id` with `settled_at >= expense.expense_date` between any pair of participants involved in that Expense (`paid_by` and any member in `split_breakdown`).
+     - Any confirmed `Settlement` (`status = 'CONFIRMED'`) exists in the same `group_id` with `settled_at >= expense.expense_date` between any pair of participants involved in that Expense (`paid_by` and any member in `split_breakdown`).
    - **Terminal immutability:** Locked Expenses cannot be edited or soft-deleted. Discrepancies must be resolved via a new Expense with `adjustment_for_expense_id` set (Offsetting Adjustment).
 
 ### Group Lifecycle
 - `ACTIVE` → `NEEDS_RATIO_UPDATE`: When a new member joins a Group in `PERCENTAGE` or `CUSTOM` mode (new member gets `0%`; ratio-based splits pause until Owner/Admin saves a valid 100% allocation).
 - `ACTIVE` → `ARCHIVED`: Owner/Admin archives the group (permitted even if unsettled balances exist; confirmation modal displays current net ledger and unsettled balance count). Group becomes strictly read-only.
 - `ARCHIVED` → `ACTIVE`: Owner/Admin clicks **`Restore Group`** from the Archived view, resuming expense entry and split rule edits.
-- `ARCHIVED` → **Permanently Deleted**: Owner/Admin clicks **`Delete`** on an archived group. **Blocked** if any member has a non-zero unsettled balance (`net_balance_cents != 0`); requires explicit confirmation when all balances are `$0.00`.
+- `ARCHIVED` → **Permanently Deleted**: Owner/Admin clicks **`Delete`** on an archived group. **Blocked** if any member has a non-zero unsettled balance (`net_balance_cents != 0`); requires explicit confirmation when all balances have a zero net balance.
 
 ### Billing Cycle & Auto-Settle Lifecycle
 - When `Group.auto_settle_on_reset == true`:
@@ -156,7 +161,7 @@ User (1) ────────< GroupMember >──────── (1) Gro
 3. **Group Isolation Boundary:** Debt simplification (always-on per group), settlements, balances, and expense locking operate strictly within a single `group_id`. Cross-group netting is forbidden.
 4. **Single-Currency Ledger vs. Display-Only Rollup:** All `Expense.amount_cents`, `Settlement.amount_cents`, and per-group balance queries operate strictly in `Group.base_currency`. When `All Groups` is selected on Dashboard or Expenses, totals convert to `User.display_currency` at display time only without mutating group ledgers.
 5. **Point-in-Time Snapshot Integrity:** Updating group split rules, changing `default_split_mode`, or onboarding a new member never mutates existing `Expense.split_breakdown` rows.
-6. **Whole-Expense Lock Integrity:** Once any participant pair on an Expense is covered by a `Settlement` watermark or `BillingCycle.status == 'CLOSED'`, the entire Expense is immutable.
+6. **Whole-Expense Lock Integrity:** Once any participant pair on an Expense is covered by a confirmed `Settlement` watermark or `BillingCycle.status == 'CLOSED'`, the entire Expense is immutable.
 7. **Policy Enforcement at Write Time:**
    - If `Group.allow_any_member_add_expense == false`, `POST /api/groups/[groupId]/expenses` rejects non-Admin members with `403 Forbidden`.
    - If `Group.require_receipt_over_100 == true` and `amount_cents > 10000`, saving without a `receipt_url` is rejected with `400 Bad Request`.
@@ -178,5 +183,5 @@ User (1) ────────< GroupMember >──────── (1) Gro
 | Edit Split Rules, Policies & Invite Settings | Yes | No (View only) | No |
 | Send Email Invite / Regenerate Invite Link | Yes | No (Copy link only) | No |
 | Close Billing Cycle / Archive / Restore Group | Yes | No | No |
-| Permanently Delete Archived Group (`$0.00` balance) | Yes | No | No |
+| Permanently Delete Archived Group (zero net balance) | Yes | No | No |
 | Remove Member / Transition to `FORMER_MEMBER` | Yes | No | No |

@@ -20,7 +20,7 @@ export const DESIGN_TOKENS = {
     "on-surface-variant": "#414753",
     "inverse-surface": "#2f3132",
     "inverse-on-surface": "#f0f0f2",
-    outline: "#727784",
+    outline: "#5c616d",
     "outline-variant": "#c1c6d5",
 
     /* Stitch Canonical Brand & Semantic Tokens */
@@ -64,7 +64,7 @@ export const DESIGN_TOKENS = {
     ink: "#1a1c1d",
     body: "#1a1c1d",
     "ink-muted-80": "#414753",
-    "ink-muted-48": "#727784",
+    "ink-muted-48": "#5c616d",
     "divider-soft": "#f0f0f0",
     hairline: "#e0e0e0",
     "primary-on-dark": "#2997ff",
