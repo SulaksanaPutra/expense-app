@@ -3,12 +3,24 @@ module.exports = {
   forbidden: [
     {
       name: "no-circular",
-      severity: "warn",
+      severity: "error",
       comment:
         "Circular dependencies complicate modular reasoning and deterministic bundling.",
       from: {},
       to: {
         circular: true,
+      },
+    },
+    {
+      name: "no-lib-to-components",
+      severity: "error",
+      comment:
+        "Domain and service modules under src/lib must not import UI components under src/components.",
+      from: {
+        path: "^src/lib/",
+      },
+      to: {
+        path: "^src/components/",
       },
     },
     {

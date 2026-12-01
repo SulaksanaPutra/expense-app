@@ -3,7 +3,14 @@
 import * as React from "react";
 import { Check, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { SelectOption } from "./Select";
+
+export interface SelectOption {
+  value: string;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+  icon?: React.ReactNode;
+}
 
 export interface SelectMenuProps {
   menuRef: React.RefObject<HTMLDivElement | null>;

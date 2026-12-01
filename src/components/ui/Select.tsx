@@ -4,7 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { SelectMenu } from "./SelectMenu";
+import { SelectMenu, type SelectOption } from "./SelectMenu";
 import {
   computeFloatingMenuPosition,
   filterSelectOptions,
@@ -15,14 +15,7 @@ import {
 
 export { Dropdown } from "./Dropdown";
 export type { DropdownItem, DropdownProps } from "./Dropdown";
-
-export interface SelectOption {
-  value: string;
-  label: string;
-  description?: string;
-  disabled?: boolean;
-  icon?: React.ReactNode;
-}
+export type { SelectOption };
 
 export type SelectVariant = "default" | "pill-select" | "searchable-select";
 

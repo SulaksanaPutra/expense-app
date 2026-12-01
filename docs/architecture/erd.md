@@ -4,6 +4,12 @@ Deterministically generated from `supabase/migrations/*.sql` via `npm run docs:e
 
 ```mermaid
 erDiagram
+    api_rate_limits {
+        text bucket_key PK
+        integer hit_count
+        timestamptz updated_at
+        timestamptz window_start
+    }
     billing_cycles {
         uuid id PK
         timestamptz closed_at
@@ -136,6 +142,8 @@ erDiagram
     settlements {
         uuid id PK
         bigint amount_cents
+        timestamptz confirmed_at
+        uuid confirmed_by FK
         varchar currency
         uuid group_id FK
         uuid payer_id FK
@@ -143,6 +151,7 @@ erDiagram
         uuid recipient_id FK
         timestamptz settled_at
         uuid settlement_handle_id FK
+        text status
     }
     users {
         uuid id PK,FK
@@ -152,6 +161,8 @@ erDiagram
         varchar display_currency
         text email
         text full_name
+        uuid guest_created_by FK
+        boolean is_guest
         jsonb notification_prefs
         bigint personal_share_cap_cents
         text phone_number
@@ -187,14 +198,17 @@ erDiagram
     users ||--o{ reminder_logs : "creditor_id"
     users ||--o{ reminder_logs : "debtor_id"
     users ||--o{ settlement_handles : "user_id"
+    users |o--o{ settlements : "confirmed_by"
     users ||--o{ settlements : "payer_id"
     users ||--o{ settlements : "recipient_id"
+    users |o--o{ users : "guest_created_by"
 ```
 
 ## Tables Summary
 
 | Table | Schema | Columns | Primary Key | Foreign Keys |
 | --- | --- | ---: | --- | --- |
+| `api_rate_limits` | `public` | 4 | `bucket_key` | - |
 | `billing_cycles` | `public` | 8 | `id` | `closed_by`, `group_id` |
 | `expense_revisions` | `public` | 6 | `id` | `expense_id`, `updated_by` |
 | `expenses` | `public` | 17 | `id` | `adjustment_for_expense_id`, `created_by`, `group_id`, `paid_by` |
@@ -205,8 +219,8 @@ erDiagram
 | `notifications` | `public` | 15 | `id` | `actor_id`, `expense_id`, `group_id`, `revision_id`, `user_id` |
 | `reminder_logs` | `public` | 6 | `id` | `creditor_id`, `debtor_id`, `group_id` |
 | `settlement_handles` | `public` | 8 | `id` | `user_id` |
-| `settlements` | `public` | 9 | `id` | `group_id`, `payer_id`, `recipient_id`, `settlement_handle_id` |
-| `users` | `public` | 13 | `id` | `id` |
+| `settlements` | `public` | 12 | `id` | `confirmed_by`, `group_id`, `payer_id`, `recipient_id`, `settlement_handle_id` |
+| `users` | `public` | 15 | `id` | `guest_created_by`, `id` |
 
 ## External Schema References
 

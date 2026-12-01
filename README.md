@@ -7,7 +7,7 @@
 - **Multi-Group Shared Ledger:** Manage active and archived expense groups (`Home`, `Trip`, `Dining`, `Utilities`, `Other`) with role-based permissions (`Admin` / `Member`) and billing cycle windows.
 - **Deterministic Penny-Accurate Splits:** Integer minor-unit (`*_cents`) arithmetic with deterministic remainder allocation across `Equal`, `Percentage`, `Exact`, and `Shares` split methods.
 - **Simplified Peer Balances:** Always-on per-group debt simplification (`WHO OWES WHOM`) and cross-group `Peer Balances` rollups into each user's display currency.
-- **Settlement Handles & Manual Settlement Rails:** Configure `Venmo`, `Zelle`, and `Cash App` handles with a `Default` rail, deep-link/tag display (`Log & Link`), and immutable `SETTLEMENT` ledger events.
+- **Settlement Handles & Manual Settlement Rails:** Configure payout handles across 8 supported providers (`VENMO`, `ZELLE`, `CASH_APP`, `PAYPAL`, `WISE`, `REVOLUT`, `BANK_TRANSFER`, `CUSTOM`) with a `Default` rail, deep-link/tag display (`Log & Link`), and immutable `SETTLEMENT` ledger events.
 - **Contextual Onboarding & Micro-Help:** First-visit per-page and per-modal spotlight tours (`TourSpotlightOverlay`, `ModalInlineGuide`), `?` replay triggers in the TopBar, modal headers, and Split Rules, plus hover `InfoTooltip`s and sparse persistent `InfoNote`s.
 - **Unified Spring-Glide Motion System:** Consistent CSS spring-glide transitions and reduced-motion fallbacks defined in `src/app/globals.css`.
 
@@ -36,7 +36,7 @@
 
    ```bash
    git clone <your-repo-url>
-   cd expense-app
+   cd ledgersplit
    npm ci
    ```
 
@@ -48,7 +48,7 @@
    cp .env.example .env.local
    ```
 
-   Required variables from `.env.example`:
+   Required and production variables from `.env.example`:
 
    | Variable | Description |
    | --- | --- |
@@ -56,6 +56,8 @@
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Your Supabase project anonymous/public key. |
    | `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase service role key (never expose to client bundles). |
    | `NEXT_PUBLIC_APP_URL` | Application base URL for auth callbacks and signed invite links (e.g. `http://localhost:3000`). |
+   | `INVITE_TOKEN_SECRET` | Server-only HMAC secret used to sign and verify 14-day group invite tokens. |
+   | `CRON_SECRET` | Server-only bearer secret required to authorize scheduled cron endpoints. |
 
 3. **Push database migrations (and optionally seed):**
 
@@ -89,9 +91,18 @@ When enabled, `npm run dev:demo` idempotently seeds a realistic, fully populated
 
 - **Dashboard (`/dashboard`):** View live balance KPIs (`NET SETTLEMENT BALANCE`, `TOTAL SPENT`, `YOU OWE`), monthly category breakdown, simplified `Peer Balances` with `Remind` and one-tap `Settle now` links, `Recent Shared Transactions`, and the TopBar billing cycle switcher (`< November 2026 >`).
 - **Expenses Ledger (`/expenses`):** Track your `YOUR PERSONAL SHARE` monthly share cap meter, filter by category quick-pills, ownership, status, and sort order, inspect itemized splits, create or edit expenses in the `AddEditExpenseModal` (`Equal`, `Percentage`, `Exact`, `Shares`), and press `⌘K` (`Cmd+K`) for global search across expenses and groups.
-- **Split Groups (`/split-groups`):** Browse `Active` and `Archived` group cards, inspect the `Members & Balances` spotlight (`GROUP MEMBERS` and `WHO OWES WHOM`), configure `Split Rules & Invite` (default split ratios, cycle reset day, automation policies, 14-day shareable passkey invite links, and email invites), and review the filterable `Audit Log` modal.
-- **Settings (`/settings`):** Manage `Profile & Identity`, `Display Currency`, `Personal Monthly Share Cap` and auto-include preferences, `Settlement Handles` (`Venmo`, `Zelle`, `Cash App`), `Notifications`, and `Security & Active Sessions` (WebAuthn passkeys and device revocation).
+- **Split Groups (`/split-groups`):** Browse `Active` and `Archived` group cards, inspect the `Members & Balances` spotlight (`GROUP MEMBERS` and `WHO OWES WHOM`), configure `Split Rules & Invite` (default split ratios, cycle reset day, automation policies, 14-day shareable signed invite links, and email invites), and review the filterable `Audit Log` modal.
+- **Settings (`/settings`):** Manage `Profile & Identity`, `Display Currency`, `Personal Monthly Share Cap` and auto-include preferences, `Settlement Handles` (`VENMO`, `ZELLE`, `CASH_APP`, `PAYPAL`, `WISE`, `REVOLUT`, `BANK_TRANSFER`, `CUSTOM`), `Notifications`, and `Security & Active Sessions` (WebAuthn passkeys and device revocation).
 - **Contextual Onboarding & Micro-Help:** Step through first-visit per-page and per-modal spotlight tours, replay any tour via the `?` buttons in the TopBar, modal headers, or Split Rules, and hover `InfoTooltip` icons or read inline `InfoNote` callouts for split math and policy context.
+
+---
+
+## Operations & SRE
+
+- **Liveness Probe (`GET /api/health`):** Dynamic (`force-dynamic`, `Cache-Control: no-store`) endpoint returning HTTP `200` with `{ ok: true, status: "ok", timestamp, uptimeSeconds }`.
+- **Readiness Probe (`GET /api/ready`):** Dynamic (`force-dynamic`, `Cache-Control: no-store`) endpoint that verifies required Supabase environment variables and checks `${NEXT_PUBLIC_SUPABASE_URL}/auth/v1/health` with a `2s` timeout, returning HTTP `200` (`status: "ready"`) when healthy or HTTP `503` (`status: "degraded"`) if configuration is missing or Supabase is unreachable.
+- **API Rate Limiting:** Protected API routes enforce per-user/per-key rate limits via `checkRateLimit`, returning HTTP `429` with a `Retry-After` header when exceeded (for example, `GET /api/fx` is capped at `60` requests per `60s` window).
+- **FX Rate Caching (`GET /api/fx`):** Validates 3-letter ISO-4217 currency codes, deduplicates concurrent in-flight lookups (`fxInFlight`), caches resolved rates in a bounded in-memory map (`500` max entries, `5`-minute TTL) backed by `api.frankfurter.app` (`2s` request timeout), and falls back to deterministic reference rates when upstream is unavailable.
 
 ---
 
@@ -153,8 +164,8 @@ docker run --rm -p 3000:3000 --env-file .env.local ledgersplit:latest
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start the Next.js development server. |
-| `npm run dev:demo` | *(Planned)* Seed demo workspace and start Next.js in demo mode. |
-| `npm run seed:demo` | *(Planned)* Seed or reset (`-- --reset`) demo workspace data. |
+| `npm run dev:demo` | Seed demo workspace and start Next.js in demo mode. |
+| `npm run seed:demo` | Seed or reset (`-- --reset`) demo workspace data. |
 | `npm run db:seed` | Run idempotent seed SQL (`supabase/seed.sql`) against the remote database. |
 | `npm run build` | Build the production Next.js bundle. |
 | `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`). |

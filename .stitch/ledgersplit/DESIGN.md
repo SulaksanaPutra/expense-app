@@ -13,12 +13,12 @@ colors:
   on-surface-variant: '#414753'
   inverse-surface: '#2f3132'
   inverse-on-surface: '#f0f0f2'
-  outline: '#727784'
+  outline: '#5c616d'
   outline-variant: '#c1c6d5'
   surface-tint: '#205daf'
-  primary: '#014e9f'
+  primary: '#0066cc'
   on-primary: '#ffffff'
-  primary-container: '#2e67b9'
+  primary-container: '#0066cc'
   on-primary-container: '#dfe8ff'
   inverse-primary: '#aac7ff'
   secondary: '#075cb9'
@@ -118,7 +118,7 @@ spacing:
   - Hairline border (`outline-variant/60` / `#e0e0e0`): `1px solid`
   - Soft divider (`border-divider-soft`): `1px solid #f0f0f0`
 - **Text Ink:**
-  - Primary (`on-surface`): `#1a1c1d` / `#1d1d1f` | Variant (`on-surface-variant`): `#414753` | Muted (`outline`): `#727784` / `#7a7a7a`
+  - Primary (`on-surface`): `#1a1c1d` / `#1d1d1f` | Variant (`on-surface-variant`): `#414753` | Muted (`outline`): `#5c616d` / `#7a7a7a`
 - **Brand & Semantic:**
   - Primary accent (`primary-container`): `#0066cc` (hover `secondary-container` `#0372e4` / `#0071e3`)
   - Success: `emerald-50` / `emerald-700` / `emerald-200` (active switch `#22c55e`)
@@ -131,11 +131,11 @@ spacing:
 - **Hierarchy:**
   - **Page Eyebrow (optional):** `11px`, semibold `600`, uppercase, tracking-wider, `#0066cc`
   - **Page Title (`<h1>`):** `24px–30px` (`text-2xl sm:text-3xl`), semibold `600`, tracking-tight, `#1a1c1d`
-  - **Page Subtitle:** `14px`, regular `400`, `#727784` (1 concise line)
+  - **Page Subtitle:** `14px`, regular `400`, `#5c616d` (1 concise line)
   - **Section Heading (`<h2>` / `CardTitle`):** `17px`, semibold `600`, tracking `-0.015em`, `#1a1c1d`
   - **Sub-card / Insight Title (`<h3>`):** `14px–16px`, semibold `600`, `#1a1c1d`
   - **Form Label:** `12px`, semibold `600`, tracking-wide, `#414753`
-  - **Body / Helper / Hint:** `13px` body, `12px` `#727784` hints
+  - **Body / Helper / Hint:** `13px` body, `12px` `#5c616d` hints
 - **Numeric Rule:** All currency amounts, counts, and percentages must use `tabular-nums`.
 
 ## 3. Mandatory App Shell & Page Anatomy (Canonical Lock — Match `LedgerSplit Dashboard Overview` 1:1)
@@ -165,7 +165,7 @@ Every `(app)` screen MUST render the exact static App Shell below without adding
     4. User avatar: `w-9 h-9 rounded-full bg-primary-container text-on-primary headline-sm flex items-center justify-center` with `"JD"`.
 
 - **Standardized `<PageHeader />` (`max-w-7xl`):**
-  - Left: Optional uppercase eyebrow (`#0066cc`), `<h1>` + inline `LiveSyncPill` / cycle badge, 1-line subtitle (`#727784`)
+  - Left: Optional uppercase eyebrow (`#0066cc`), `<h1>` + inline `LiveSyncPill` / cycle badge, 1-line subtitle (`#5c616d`)
   - Right: Page-specific `Select`, `SegmentedControl`, and `Button` actions (`whitespace-nowrap`)
 
 ## 4. Standardized UI Components & Variants
@@ -175,7 +175,7 @@ Every `(app)` screen MUST render the exact static App Shell below without adding
 - **`Card` (`rounded-[18px]`, `1px solid #e0e0e0`):**
   - Variants: `kpi`, `section`, `spotlight` (`#ffffff`), `sub-card` (`#f5f5f7` parchment for nested blocks—never ad-hoc `rounded-[14px]` divs)
 - **`Input` & `SearchInput`:**
-  - `Input`: `h-11`, `11px` radius, `1px #e0e0e0`, `#ffffff` bg (`#f5f5f7` 60% when disabled), supports `label`, `hint`, `error`, `prefix`, `suffix`
+  - `Input`: `h-11`, pill (`9999px` / `shape = "pill"`), `1px #e0e0e0`, `#ffffff` bg (`#f5f5f7` 60% when disabled), supports `label`, `hint`, `error`, `prefix`, `suffix`
   - `SearchInput`: pill search bar (`9999px`) with `shortcut` kbd badge (`/`, `⌘K`) and clear button
 - **`Select` & `Dropdown`:**
   - `Select` variants: `default` (forms), `pill-select` (toolbars/headers), `searchable-select`

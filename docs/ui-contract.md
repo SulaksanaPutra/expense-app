@@ -3,14 +3,12 @@
 ## 1. Visual Source Precedence & Resolved Contradictions
 
 - **Governing Token & App-Shell Source:** `.stitch/ledgersplit/DESIGN.md` defines the canonical color tokens (`#f9f9fb` canvas, `#ffffff` cards/shell, `#f3f3f5` nested sub-cards/inputs, `#0066cc` primary accent, `#1a1c1d` / `#414753` / `#727784` ink), `Inter` typography scale (`tabular-nums` on all amounts/counts/percentages), Material Symbols Outlined iconography, radii (`18px` cards, `9999px` pills), and the static App Shell (`Sidebar` + `TopBar`).
-- **Governing Screen & Modal Layout Sources:** The 15 `.stitch/ledgersplit_*/` screen, modal, and popover mockups (`screen.png` and `code.html`) govern exact spatial placement, visible controls, and feature scope:
-  - Dashboard: `.stitch/ledgersplit_dashboard_overview/screen.png`
-  - Expenses: `.stitch/ledgersplit_expenses_ledger/screen.png`
-  - Split Groups (Active, Split Rules & Invite, Archived): `.stitch/ledgersplit_split_groups/screen.png`, `.stitch/ledgersplit_split_groups_split_rules_invite/screen.png`, `.stitch/ledgersplit_split_groups_archived_view/screen.png`
-  - Settings: `.stitch/ledgersplit_settings/screen.png`
-  - Modals & Popovers: `.stitch/ledgersplit_topbar_add_expense_modal_standalone/screen.png`, `.stitch/ledgersplit_split_groups_create_edit_group_modal_standalone/screen.png`, `.stitch/ledgersplit_split_groups_audit_log_modal_standalone/screen.png`, `.stitch/ledgersplit_split_groups_archive_group_confirmation_standalone/screen.png`, `.stitch/ledgersplit_settings_add_edit_settlement_handle_modal_standalone/screen.png`, `.stitch/ledgersplit_topbar_notifications_popover_standalone/screen.png`, `.stitch/ledgersplit_topbar_user_account_menu_standalone/screen.png`, `.stitch/ledgersplit_split_groups_group_card_menu_open_standalone/screen.png`, `.stitch/ledgersplit_settings_settlement_handle_menu_open_standalone/screen.png`
+- **Governing Screen & Modal Layout Sources:** The 20 `.stitch/ledgersplit_*/` mockups (15 desktop screen/modal/popover mockups, 4 mobile screen mockups, and 1 UI component library design sheet; `screen.png` and `code.html`) govern exact spatial placement, visible controls, and feature scope:
+  - Desktop Screens: `.stitch/ledgersplit_dashboard_overview/screen.png`, `.stitch/ledgersplit_expenses_ledger/screen.png`, `.stitch/ledgersplit_split_groups/screen.png`, `.stitch/ledgersplit_split_groups_split_rules_invite/screen.png`, `.stitch/ledgersplit_split_groups_archived_view/screen.png`, `.stitch/ledgersplit_settings/screen.png`
+  - Mobile Screens: `.stitch/ledgersplit_mobile_dashboard_overview/screen.png`, `.stitch/ledgersplit_mobile_expenses_ledger/screen.png`, `.stitch/ledgersplit_mobile_split_groups/screen.png`, `.stitch/ledgersplit_mobile_settings/screen.png`
+  - Modals, Popovers & Design Sheet: `.stitch/ledgersplit_topbar_add_expense_modal_standalone/screen.png`, `.stitch/ledgersplit_split_groups_create_edit_group_modal_standalone/screen.png`, `.stitch/ledgersplit_split_groups_audit_log_modal_standalone/screen.png`, `.stitch/ledgersplit_split_groups_archive_group_confirmation_standalone/screen.png`, `.stitch/ledgersplit_settings_add_edit_settlement_handle_modal_standalone/screen.png`, `.stitch/ledgersplit_topbar_notifications_popover_standalone/screen.png`, `.stitch/ledgersplit_topbar_user_account_menu_standalone/screen.png`, `.stitch/ledgersplit_split_groups_group_card_menu_open_standalone/screen.png`, `.stitch/ledgersplit_settings_settlement_handle_menu_open_standalone/screen.png`, `.stitch/ledgersplit_ui_component_library_design_sheet/screen.png`
 - **Strict Scope & Clean Removal Rule (`docs/adr/0007-v2-product-pivot-and-unified-stitch-spec.md`):** Features absent from the new `.stitch/ledgersplit_*/` screens are **removed** rather than hidden or kept for backward compatibility. Specifically omitted/removed: `LiveSyncPill`, Dashboard `Simplify` switch, `Recurring` tab/rules, per-expense FX rate overrides, `500 MB` receipt quota ring, and `Archive Rules` modal.
-- **Real vs. Simulated Rails:** Payment handles (`Venmo`, `Zelle`, `Cash App`) display the recipient's configured handle/deep-link for "Log & Link" and record a manual `SETTLEMENT` event on `Mark Settled`; no real funds move through LedgerSplit servers.
+- **Real vs. Simulated Rails:** Payment handles (`Venmo`, `Zelle`, `Cash App`, `PayPal`, `Wise`, `Revolut`, `Bank Transfer`, `Custom`) display the recipient's configured handle/deep-link for "Log & Link" and record a manual `SETTLEMENT` event on `Mark Settled`; no real funds move through LedgerSplit servers.
 
 ---
 
@@ -56,9 +54,9 @@ All `(app)` pages, modals, and popovers must consume these shared primitives rat
   - **Policy Gates:** When `Group.allow_any_member_add_expense == false`, non-Admin members are blocked from creating expenses. When `Group.require_receipt_over_100 == true` and `amount_cents > 10000`, displays a required receipt upload field and blocks submit until attached. Respects `User.auto_include_in_expenses` on creation.
 - **`RecordSettlementModal`**:
   - **Triggers:** Dashboard `Peer Balances` `Settle now`, Split Groups `WHO OWES WHOM` `Mark Settled`.
-  - **Behavior:** Scoped to a single `group_id` and `(payer_id, recipient_id)` pair. Pre-fills owed balance in minor units (allows partial payments `> 0`), pre-selects creditor's `Default` `SettlementHandle` (`Venmo`, `Zelle`, `Cash App`) with handle switcher & "Log & Link" info, and records an immutable `SETTLEMENT` on `Mark Settled`.
+  - **Behavior:** Scoped to a single `group_id` and `(payer_id, recipient_id)` pair. Pre-fills owed balance in minor units (allows partial payments `> 0`), pre-selects creditor's `Default` `SettlementHandle` (`Venmo`, `Zelle`, `Cash App`, `PayPal`, `Wise`, `Revolut`, `Bank Transfer`, `Custom`) with handle switcher & "Log & Link" info, and records an immutable `SETTLEMENT` on `Mark Settled`.
 - **`ConfirmDialog`**:
-  - **Triggers:** `Archive Group` (shows `Current Net Ledger` and unsettled balance count), permanent `Delete` of archived group (blocked if any balance != `$0.00`), `Remove` member (`FORMER_MEMBER` warning if balance != `$0.00`), `Leave Group` / `Delete Account` (blocked if balance != `$0.00`), `Revoke` active device session, and soft-delete unlocked expense.
+  - **Triggers:** `Archive Group` (shows `Current Net Ledger` and unsettled balance count), permanent `Delete` of archived group (blocked unless all members have a zero net balance), `Remove` member (`FORMER_MEMBER` warning if non-zero net balance), `Leave Group` / `Delete Account` (blocked if non-zero net balance), `Sign Out All Other Devices`, and soft-delete unlocked expense.
 
 ### Responsive Rules
 - **Desktop (`>= 1024px`):** Fixed left sidebar (`248px` expanded / `72px` collapsed), sticky `64px` TopBar (`left-[248px]`), 3-column KPI grids, 2-column Dashboard mid-row (`Monthly Category Breakdown` + `Peer Balances`), 4-column `Split Groups` card grid, 2-column `Settings` grid.
@@ -105,10 +103,10 @@ All `(app)` pages, modals, and popovers must consume these shared primitives rat
 - **Required Widgets & Interactions:**
   - `Profile & Identity`: Avatar + `Change Photo`, `Full Name`, `Primary Email` (read-only, `Managed via Google SSO`), `Phone Number`, `Timezone` `Select`.
   - `Display Currency & Personal Budget`: `Display Currency` `Select`, `Personal Monthly Share Cap` input, `Auto-include me in new expenses` `Switch`.
-  - `Security & Active Sessions`: `+ Add Passkey` (WebAuthn enrollment), `Google Workspace SSO` status, `ACTIVE DEVICES` list with `This device` badge and `Revoke` action.
-  - `Settlement Handles`: `+ Add Handle` + list of handles (`Venmo`, `Zelle`, `Cash App`) with `Default` badge and `⋮` menu (`Set as Default`, `Edit Handle`, `Delete`) + `Add / Edit Settlement Handle` modal (`Provider`, `Handle / Account Tag`, `Display Note`, `Set as default handle` `Switch`, `Delete`).
-  - `Notifications`: `New expense added`, `Settlement recorded`, `Cycle close reminder`, `Monthly summary digest` switches.
-  - `Data & Account`: `Export Ledger Archive` (`CSV`, `JSON`) + `DANGER ZONE` `Delete Account` (blocked if net balance != `$0.00` across any group).
+  - `Security & Active Sessions`: `+ Add Passkey` (WebAuthn enrollment), `Google Workspace SSO` status, current session card (`This device` badge) + `Sign Out All Other Devices` (`scope: "others"`).
+  - `Settlement Handles`: `+ Add Handle` + list of handles (`Venmo`, `Zelle`, `Cash App`, `PayPal`, `Wise`, `Revolut`, `Bank Transfer`, `Custom`) with `Default` badge and `⋮` menu (`Set as Default`, `Edit Handle`, `Delete`) + `Add / Edit Settlement Handle` modal (`Provider`, `Handle / Account Tag`, `Display Note`, `Set as default handle` `Switch`, `Delete`).
+  - `Notifications`: In-app notification preference switches (`New expense added`, `Settlement recorded`, `Cycle close reminder`, `Monthly summary digest`) surfaced in the TopBar notification feed.
+  - `Data & Account`: `Export Ledger Archive` (`CSV`, `JSON`) + `DANGER ZONE` `Delete Account` (blocked unless all groups have a zero net balance).
 - **Intentional Prototype Omissions / Replacements:** `500 MB` receipt storage quota ring, `Simplify Group Debts` toggle, and `Allow SMS settlement nudges` toggle are omitted.
 
 ### Auth & Group Invite Onboarding (`/login`, `/join/[slug]?token=...`)
