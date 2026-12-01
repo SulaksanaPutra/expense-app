@@ -23,12 +23,12 @@ export default function AppSegmentError({
       <Card
         variant="section"
         padding="lg"
-        className="w-full max-w-md shadow-sm"
+        className="w-full max-w-md"
       >
         <div className="mb-6 flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-primary-container text-on-primary shadow-sm"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-white"
           >
             <Wallet className="h-4 w-4" aria-hidden="true" />
           </span>
@@ -55,7 +55,7 @@ export default function AppSegmentError({
           <Link
             id="app-error-dashboard-link"
             href="/dashboard"
-            className="inline-flex h-10 items-center justify-center rounded-pill border border-hairline bg-canvas px-5 text-sm font-medium text-on-surface transition-colors hover:bg-surface-pearl focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+            className="inline-flex h-10 items-center justify-center rounded-pill border border-hairline bg-surface-container-lowest px-5 text-sm font-semibold text-on-surface transition-colors hover:bg-surface-pearl focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
           >
             Back to Dashboard
           </Link>

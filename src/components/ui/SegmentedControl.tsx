@@ -193,7 +193,7 @@ export function SegmentedControl<T extends string = string>({
                 ? "transition-colors duration-150 motion-reduce:transition-none"
                 : "transition-colors duration-150 motion-reduce:transition-none",
               fullWidth
-                ? "min-w-0 flex-1 truncate px-2 text-label-sm sm:px-4 sm:text-body-sm"
+                ? "min-w-0 flex-1 truncate px-2 text-label-sm sm:px-3 sm:text-body-sm"
                 : "shrink-0 px-4 text-body-sm",
               "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
               isSelected ? activeTabStyle : inactiveTabStyle,

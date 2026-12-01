@@ -63,16 +63,23 @@ export function SelectMenu({
     <div
       ref={menuRef}
       onKeyDown={onKeyDown}
-      style={menuStyle ?? undefined}
+      style={
+        menuStyle
+          ? {
+              ...menuStyle,
+              maxHeight: menuStyle.maxHeight ?? 240,
+            }
+          : undefined
+      }
       className={cn(
-        "z-50 min-w-50 overflow-hidden rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
+        "z-50 flex min-w-50 flex-col overflow-hidden rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
         !menuStyle && "absolute left-0 w-full",
         !menuStyle &&
           (menuPlacement === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"),
       )}
     >
       {isSearchable && (
-        <div className="mb-1.5 flex items-center gap-2 rounded-pill border border-hairline bg-surface-container-low px-3 py-1.5">
+        <div className="mb-1.5 flex shrink-0 items-center gap-2 rounded-pill border border-hairline bg-surface-container-low px-3 py-1.5">
           <Search className="h-3.5 w-3.5 shrink-0 text-outline" aria-hidden="true" />
           <input
             ref={searchInputRef}
@@ -93,7 +100,7 @@ export function SelectMenu({
         aria-labelledby={label ? labelId : undefined}
         aria-label={!label ? ariaLabel ?? placeholder : undefined}
         aria-activedescendant={activeOptionId}
-        className="max-h-60 overflow-y-auto"
+        className="min-h-0 flex-1 max-h-60 overflow-y-auto"
       >
         {filteredOptions.length === 0 ? (
           <li className="px-3 py-2 text-body-sm text-outline">

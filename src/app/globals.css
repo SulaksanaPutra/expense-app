@@ -835,7 +835,13 @@ button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
 }
 
 .dialog-panel-max-h {
-  max-height: 88dvh;
+  max-height: 92dvh;
+}
+
+@media (min-width: 640px) {
+  .dialog-panel-max-h {
+    max-height: 88dvh;
+  }
 }
 
 .tour-layer-backdrop {

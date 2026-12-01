@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { computeFloatingMenuPosition } from "./select-utils";
 
 export interface DateInputProps
   extends Omit<
@@ -69,13 +71,58 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
     const popoverId = `${inputId}-calendar`;
 
     const containerRef = React.useRef<HTMLDivElement>(null);
+    const popoverRef = React.useRef<HTMLDivElement>(null);
     const triggerRef = React.useRef<HTMLButtonElement>(null);
     const [open, setOpen] = React.useState(false);
+    const [popoverStyle, setPopoverStyle] =
+      React.useState<React.CSSProperties | null>(null);
+    const [portalTarget, setPortalTarget] = React.useState<Element | null>(
+      null,
+    );
     const [shaking, setShaking] = React.useState(false);
     const prevErrorRef = React.useRef<string | undefined>(error);
 
+    const computePopoverPosition = React.useCallback(():
+      | React.CSSProperties
+      | null => {
+      const pos = computeFloatingMenuPosition(triggerRef.current, {
+        placement: "bottom",
+        minWidth: 288,
+        minSpaceBelow: 320,
+        zIndex: 60,
+        offset: 8,
+      });
+      if (!pos || typeof window === "undefined") return pos;
+      const viewportWidth = window.innerWidth || 1280;
+      const viewportHeight = window.innerHeight || 800;
+      const maxViewportWidth = Math.max(240, viewportWidth - 16);
+      const desiredWidth =
+        typeof pos.width === "number"
+          ? Math.min(pos.width, maxViewportWidth)
+          : Math.min(288, maxViewportWidth);
+      const clampedLeft = Math.min(
+        typeof pos.left === "number" ? Math.max(8, pos.left) : 8,
+        Math.max(8, viewportWidth - desiredWidth - 8),
+      );
+      const maxHeight =
+        typeof pos.top === "number"
+          ? Math.max(200, viewportHeight - pos.top - 8)
+          : typeof pos.bottom === "number"
+            ? Math.max(200, viewportHeight - pos.bottom - 8)
+            : viewportHeight - 16;
+      return {
+        ...pos,
+        width: desiredWidth,
+        maxWidth: maxViewportWidth,
+        maxHeight,
+        left: clampedLeft,
+      };
+    }, []);
+
     const closePopover = React.useCallback((restoreFocus = false) => {
       setOpen(false);
+      setPopoverStyle(null);
+      setPortalTarget(null);
       if (restoreFocus) {
         triggerRef.current?.focus();
       }
@@ -115,10 +162,10 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
     React.useEffect(() => {
       if (!open) return;
       const handleOutside = (e: MouseEvent) => {
-        if (
-          containerRef.current &&
-          !containerRef.current.contains(e.target as Node)
-        ) {
+        const target = e.target as Node;
+        const inContainer = containerRef.current?.contains(target) ?? false;
+        const inPopover = popoverRef.current?.contains(target) ?? false;
+        if (!inContainer && !inPopover) {
           closePopover(false);
         }
       };
@@ -128,13 +175,20 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
           closePopover(true);
         }
       };
+      const handleReposition = () => {
+        setPopoverStyle(computePopoverPosition());
+      };
       document.addEventListener("mousedown", handleOutside);
       document.addEventListener("keydown", handleEsc);
+      window.addEventListener("scroll", handleReposition, true);
+      window.addEventListener("resize", handleReposition);
       return () => {
         document.removeEventListener("mousedown", handleOutside);
         document.removeEventListener("keydown", handleEsc);
+        window.removeEventListener("scroll", handleReposition, true);
+        window.removeEventListener("resize", handleReposition);
       };
-    }, [closePopover, open]);
+    }, [closePopover, computePopoverPosition, open]);
 
     const describedBy = [error ? errorId : null, hint ? hintId : null]
       .filter(Boolean)
@@ -237,7 +291,21 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
             aria-expanded={open}
             aria-controls={open ? popoverId : undefined}
             onClick={() => {
-              if (!disabled) setOpen((prev) => !prev);
+              if (disabled) return;
+              if (open) {
+                closePopover(false);
+                return;
+              }
+              const pos = computePopoverPosition();
+              setPopoverStyle(pos);
+              if (pos && typeof document !== "undefined") {
+                setPortalTarget(
+                  triggerRef.current?.closest("dialog") ?? document.body,
+                );
+              } else {
+                setPortalTarget(null);
+              }
+              setOpen(true);
             }}
             className={cn(
               "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-outline transition-colors",
@@ -251,12 +319,20 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
           </button>
         </div>
 
-        {open && !disabled && (
+        {open && !disabled && (() => {
+          const popoverElement = (
           <div
+            ref={popoverRef}
             id={popoverId}
             role="dialog"
             aria-label={label ? `${label} calendar` : "Calendar date picker"}
-            className="absolute right-0 top-full z-50 mt-2 w-72 rounded-card border border-hairline bg-canvas p-3.5 shadow-xl"
+            style={popoverStyle ?? undefined}
+            className={cn(
+              "overflow-y-auto rounded-card border border-hairline bg-canvas p-3.5 shadow-xl",
+              popoverStyle
+                ? "z-60"
+                : "absolute right-0 top-full z-50 mt-2 w-72",
+            )}
           >
             <div className="mb-3 flex items-center justify-between gap-2">
               <button
@@ -357,7 +433,11 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
               </button>
             </div>
           </div>
-        )}
+          );
+          return portalTarget && popoverStyle
+            ? createPortal(popoverElement, portalTarget)
+            : popoverElement;
+        })()}
 
         {hint && !error && (
           <p id={hintId} className="text-xs text-outline">

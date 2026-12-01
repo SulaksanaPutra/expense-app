@@ -449,7 +449,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-expanded={mobileDrawerOpen}
               aria-controls="mobile-nav-drawer"
               onClick={() => setMobileDrawerOpen(true)}
-              className="h-8 max-w-28 shrink bg-surface-pearl px-2.5 text-xs font-semibold text-on-surface sm:max-w-36"
+              className="h-8 max-w-24 shrink bg-surface-container-lowest px-2 text-xs font-semibold text-on-surface sm:max-w-36 sm:px-2.5"
             >
               <span
                 aria-hidden="true"
@@ -469,7 +469,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             <div
               role="group"
               aria-label="Billing cycle picker"
-              className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-pill border border-hairline bg-surface-container-lowest px-1 text-xs font-medium text-on-surface-variant tabular-nums"
+              className="inline-flex h-8 shrink-0 items-center gap-0 rounded-pill border border-hairline bg-surface-container-lowest px-0.5 text-xs font-medium text-on-surface-variant tabular-nums"
             >
               <Button
                 id="topbar-mobile-prev-cycle-button"
@@ -478,7 +478,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 size="sm"
                 aria-label="Previous billing cycle"
                 onClick={() => stepCycle(-1)}
-                className="!h-6 !w-6 shrink-0 !px-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
+                style={{ width: 24, height: 24, padding: 0 }}
+                className="h-6 w-6 min-w-0 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
               >
                 <ChevronLeft
                   className="h-3.5 w-3.5 shrink-0"
@@ -488,7 +489,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               </Button>
               <span
                 key={cycle}
-                className="motion-month-swap whitespace-nowrap px-0.5 text-xs font-semibold tracking-tight text-on-surface"
+                className="motion-month-swap whitespace-nowrap px-0.5 text-label-sm font-semibold tracking-tight text-on-surface"
               >
                 {formatCompactCycleLabel(cycle)}
               </span>
@@ -499,7 +500,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 size="sm"
                 aria-label="Next billing cycle"
                 onClick={() => stepCycle(1)}
-                className="!h-6 !w-6 shrink-0 !px-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
+                style={{ width: 24, height: 24, padding: 0 }}
+                className="h-6 w-6 min-w-0 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
               >
                 <ChevronRight
                   className="h-3.5 w-3.5 shrink-0"
@@ -564,7 +566,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
           </div>
           )}
 
-          <div className="flex shrink-0 items-center gap-1.5 lg:gap-3">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-3">
             <Button
               id="topbar-search-trigger-button"
               type="button"
@@ -578,7 +580,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Search className="h-4 w-4 shrink-0 text-outline" aria-hidden="true" />
-                <span className="truncate">Search expenses &amp; groups...</span>
+                <span className="truncate">Search transactions...</span>
               </span>
               <kbd className="rounded border border-outline-variant/60 bg-surface-container-lowest px-1.5 py-0.5 font-sans text-label-sm font-medium text-outline">
                 ⌘K
@@ -593,9 +595,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-label="Search expenses and groups"
               aria-haspopup="dialog"
               onClick={() => setSearchOpen(true)}
+              style={{ width: 32, height: 32, padding: 0 }}
               className={cn(
-                "!h-8 !w-8 border-hairline bg-surface-container-lowest text-on-surface-variant lg:!hidden",
-                !isExpensesRoute && "!hidden",
+                "h-8 w-8 px-0 py-0 border-hairline bg-surface-container-lowest text-on-surface-variant sm:h-9 sm:w-9 lg:hidden",
+                !isExpensesRoute && "hidden",
               )}
             >
               <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -640,7 +643,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   }
                   setNotifOpen((prev) => !prev);
                 }}
-                className="relative !h-8 !w-8 border-hairline bg-surface-container-lowest lg:!h-9 lg:!w-9 lg:border-outline-variant/60"
+                style={!isDesktop ? { width: 32, height: 32, padding: 0 } : undefined}
+                className="relative h-8 w-8 px-0 py-0 border-hairline bg-surface-container-lowest sm:h-9 sm:w-9 lg:border-outline-variant/60"
               >
                 <Bell
                   key={bellSwingEpoch}
@@ -818,14 +822,15 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   setNotifOpen(false);
                   setAccountMenuOpen((prev) => !prev);
                 }}
-                className="!h-8 !w-8 border-transparent bg-transparent p-0 hover:bg-transparent lg:!h-9 lg:!w-9"
+                style={!isDesktop ? { width: 32, height: 32, padding: 0 } : undefined}
+                className="h-8 w-8 px-0 py-0 border-transparent bg-transparent hover:bg-transparent sm:h-9 sm:w-9"
               >
                 <Avatar
                   name={displayName}
                   src={user?.avatarUrl}
                   size="md"
                   toneClassName="bg-primary-container text-on-primary"
-                  className="h-8 w-8 text-label-sm lg:h-9 lg:w-9 lg:text-body-sm"
+                  className="h-8 w-8 text-label-sm sm:h-9 sm:w-9 sm:text-body-sm"
                 />
               </Button>
 

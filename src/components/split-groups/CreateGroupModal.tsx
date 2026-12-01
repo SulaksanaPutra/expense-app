@@ -49,7 +49,7 @@ type ModalSplitMethod = "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM";
 
 const SPLIT_METHOD_OPTIONS: Array<SegmentedOption<ModalSplitMethod>> = [
   { value: "EQUAL", label: "Equal" },
-  { value: "PERCENTAGE", label: "Percentage" },
+  { value: "PERCENTAGE", label: "Percent" },
   { value: "SHARES", label: "Shares" },
   { value: "CUSTOM", label: "Exact" },
 ];
@@ -520,8 +520,8 @@ function CreateGroupModalInner({
             Members ({visibleMemberCount})
           </span>
 
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+            <div className="w-full min-w-0 sm:flex-1">
               <Input
                 id="create-group-member-email-input"
                 type="email"
@@ -551,15 +551,15 @@ function CreateGroupModalInner({
               size="lg"
               leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={handleAddMemberEmail}
-              className="shrink-0 bg-surface-container-low"
+              className="w-full shrink-0 bg-surface-container-low sm:w-auto"
             >
               Add
             </Button>
           </div>
 
           {!isEdit && (
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+              <div className="w-full min-w-0 sm:flex-1">
                 <Input
                   id="create-group-guest-name-input"
                   type="text"
@@ -583,7 +583,7 @@ function CreateGroupModalInner({
                 size="lg"
                 leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={handleAddGuestName}
-                className="shrink-0 bg-surface-container-low"
+                className="w-full shrink-0 bg-surface-container-low sm:w-auto"
               >
                 Add Guest
               </Button>

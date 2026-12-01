@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { MoreVertical } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
@@ -47,11 +48,13 @@ export function Dropdown({
   const [menuStyle, setMenuStyle] = React.useState<React.CSSProperties | null>(
     null,
   );
+  const [portalTarget, setPortalTarget] = React.useState<Element | null>(null);
   const generatedId = React.useId();
   const triggerId = id ?? `${generatedId}-trigger`;
   const menuId = `${generatedId}-menu`;
 
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const itemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -59,6 +62,7 @@ export function Dropdown({
     () =>
       computeFloatingMenuPosition(triggerRef.current, {
         align,
+        minWidth: 180,
         minSpaceBelow: 210,
         requireTopSpaceForFlip: true,
         zIndex: 50,
@@ -67,13 +71,20 @@ export function Dropdown({
   );
 
   const openDropdown = React.useCallback(() => {
-    setMenuStyle(computeMenuPosition());
+    const pos = computeMenuPosition();
+    setMenuStyle(pos);
+    if (pos && typeof document !== "undefined") {
+      setPortalTarget(triggerRef.current?.closest("dialog") ?? document.body);
+    } else {
+      setPortalTarget(null);
+    }
     setOpen(true);
   }, [computeMenuPosition]);
 
   const closeDropdown = React.useCallback(() => {
     setOpen(false);
     setMenuStyle(null);
+    setPortalTarget(null);
   }, []);
 
   React.useEffect(() => {
@@ -110,10 +121,10 @@ export function Dropdown({
     if (!open) return;
 
     const handleOutside = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
+      const target = e.target as Node;
+      const inContainer = containerRef.current?.contains(target) ?? false;
+      const inMenu = menuRef.current?.contains(target) ?? false;
+      if (!inContainer && !inMenu) {
         closeDropdown();
       }
     };
@@ -179,6 +190,70 @@ export function Dropdown({
     }
   };
 
+  const menuNode = open ? (
+    <div
+      ref={menuRef}
+      id={menuId}
+      role="menu"
+      aria-labelledby={triggerId}
+      style={menuStyle ?? undefined}
+      className={cn(
+        "z-40 min-w-45 overflow-y-auto rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
+        !menuStyle && "absolute top-full mt-1.5",
+        !menuStyle && (align === "right" ? "right-0" : "left-0"),
+      )}
+    >
+      {items.map((item) => {
+        if (item.separator) {
+          return (
+            <hr
+              key={item.id}
+              className="my-1 border-t border-divider-soft"
+            />
+          );
+        }
+
+        const currentIdx = actionIndexMap.get(item.id) ?? 0;
+
+        return (
+          <button
+            key={item.id}
+            ref={(el) => {
+              itemRefs.current[currentIdx] = el;
+            }}
+            type="button"
+            role="menuitem"
+            disabled={item.disabled}
+            onClick={() => {
+              if (item.disabled) return;
+              item.onSelect?.();
+              closeDropdown();
+              triggerRef.current?.focus();
+            }}
+            onKeyDown={(e) => handleMenuKeyDown(e, currentIdx)}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-body-sm font-medium transition-colors",
+              "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:-outline-offset-2",
+              item.danger
+                ? "text-danger hover:bg-red-50 focus:bg-red-50"
+                : "text-on-surface hover:bg-surface-container-low focus:bg-surface-container-low",
+              item.disabled
+                ? "opacity-45 cursor-not-allowed"
+                : "cursor-pointer",
+            )}
+          >
+            {item.icon && (
+              <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+                {item.icon}
+              </span>
+            )}
+            <span className="truncate">{item.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  ) : null;
+
   return (
     <div ref={containerRef} className={cn("relative inline-block", className)}>
       <button
@@ -212,68 +287,7 @@ export function Dropdown({
         {trigger ?? <MoreVertical className="h-4 w-4" aria-hidden="true" />}
       </button>
 
-      {open && (
-        <div
-          id={menuId}
-          role="menu"
-          aria-labelledby={triggerId}
-          style={menuStyle ?? undefined}
-          className={cn(
-            "z-40 min-w-45 rounded-panel border border-hairline bg-canvas p-1.5 shadow-lg",
-            !menuStyle && "absolute top-full mt-1.5",
-            !menuStyle && (align === "right" ? "right-0" : "left-0"),
-          )}
-        >
-          {items.map((item) => {
-            if (item.separator) {
-              return (
-                <hr
-                  key={item.id}
-                  className="my-1 border-t border-divider-soft"
-                />
-              );
-            }
-
-            const currentIdx = actionIndexMap.get(item.id) ?? 0;
-
-            return (
-              <button
-                key={item.id}
-                ref={(el) => {
-                  itemRefs.current[currentIdx] = el;
-                }}
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                onClick={() => {
-                  if (item.disabled) return;
-                  item.onSelect?.();
-                  closeDropdown();
-                  triggerRef.current?.focus();
-                }}
-                onKeyDown={(e) => handleMenuKeyDown(e, currentIdx)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-body-sm font-medium transition-colors",
-                  "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:-outline-offset-2",
-                  item.danger
-                    ? "text-danger hover:bg-red-50 focus:bg-red-50"
-                    : "text-on-surface hover:bg-surface-container-low focus:bg-surface-container-low",
-                  item.disabled
-                    ? "opacity-45 cursor-not-allowed"
-                    : "cursor-pointer",
-                )}
-              >
-                {item.icon && (
-                  <span className="inline-flex shrink-0 items-center" aria-hidden="true">
-                    {item.icon}
-                  </span>
-                )}
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {portalTarget && menuNode ? createPortal(menuNode, portalTarget) : menuNode}
     </div>
   );
 }

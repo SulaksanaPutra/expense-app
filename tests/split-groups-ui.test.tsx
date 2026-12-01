@@ -455,7 +455,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     ).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    // Fill fields: Name, Category=Utilities, Default Split Method=Percentage, Currency=EUR, Member email
+    // Fill fields: Name, Category=Utilities, Default Split Method=Percent, Currency=EUR, Member email
     await user.type(
       within(createDialog).getByLabelText(/Group Name/i),
       "Shared Utilities",
@@ -464,7 +464,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       within(createDialog).getByRole("radio", { name: "Utilities" }),
     );
     await user.click(
-      within(createDialog).getByRole("radio", { name: "Percentage" }),
+      within(createDialog).getByRole("radio", { name: "Percent" }),
     );
     await user.click(
       within(createDialog).getByRole("button", { name: /Currency/i }),
