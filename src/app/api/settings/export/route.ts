@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const result = await buildFullLedgerExport(supabase, user.id);
+  const result = await buildFullLedgerExport(supabase, user.id, rawFormat);
   if (!result.ok) {
     return NextResponse.json({ error: result.message }, { status: 500 });
   }

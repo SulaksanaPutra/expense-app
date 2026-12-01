@@ -79,5 +79,7 @@ export async function DELETE() {
     );
   }
 
+  await supabase.auth.signOut?.({ scope: "local" })?.catch?.(() => {});
+
   return NextResponse.json(result, { status: 200 });
 }

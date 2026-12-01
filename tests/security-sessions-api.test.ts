@@ -194,7 +194,6 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     expect(badReqRes.status).toBe(400);
 
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
-    getSessionMock.mockResolvedValueOnce({ data: { session: null } });
 
     const unauthRes = await sessionsDelete(
       new NextRequest("http://localhost:3000/api/settings/sessions", {

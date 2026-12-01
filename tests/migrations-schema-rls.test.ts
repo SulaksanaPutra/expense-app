@@ -58,7 +58,10 @@ describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
   });
 
   it("forbids FLOAT, DOUBLE, and REAL column types across all migrations", () => {
-    expect(fullSql).not.toMatch(/\b(FLOAT|FLOAT4|FLOAT8|DOUBLE|REAL)\b/i);
+    const sqlWithoutComments = fullSql
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/--.*$/gm, "");
+    expect(sqlWithoutComments).not.toMatch(/\b(FLOAT|FLOAT4|FLOAT8|DOUBLE|REAL)\b/i);
   });
 
   it("uses BIGINT for every *_cents monetary column paired with VARCHAR(3) currency code", () => {

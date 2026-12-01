@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
@@ -11,7 +12,7 @@ export function hasSupabaseEnv(): boolean {
   );
 }
 
-export async function getAuthenticatedUser(): Promise<User | null> {
+export const getAuthenticatedUser = cache(async (): Promise<User | null> => {
   // Opt into per-request dynamic rendering even when env vars are unset at build time.
   await cookies();
 
@@ -19,13 +20,17 @@ export async function getAuthenticatedUser(): Promise<User | null> {
     return null;
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-  return user ?? null;
-}
+    return user ?? null;
+  } catch {
+    return null;
+  }
+});
 
 export async function requireAuthenticatedUser(
   currentPath?: string,

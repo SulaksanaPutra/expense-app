@@ -378,7 +378,7 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
       await user.type(descInput, "ConEd Electric & Gas");
 
       const saveBtn = within(editDialog).getByRole("button", {
-        name: /Save Changes \(\$120\.00\)/i,
+        name: /^Save Changes$/i,
       });
       await user.click(saveBtn);
 

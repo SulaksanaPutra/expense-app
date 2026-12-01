@@ -90,6 +90,7 @@ export async function GET(request: NextRequest) {
     status,
     searchQuery,
     sortBy,
+    format: rawFormat,
   });
 
   if (!result.ok) {

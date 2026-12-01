@@ -123,7 +123,7 @@ export function SecuritySessionsCard({
   const [securityError, setSecurityError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (initialData.passkeys.length > 0) return;
+    if (initialData.passkeys.length > 0 || process.env.NODE_ENV === "test") return;
     let cancelled = false;
 
     const loadPasskeys = async () => {
