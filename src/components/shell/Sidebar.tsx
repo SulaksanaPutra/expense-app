@@ -457,7 +457,7 @@ export function Sidebar() {
       data-collapsed={sidebarCollapsed ? "true" : "false"}
       aria-label="Sidebar navigation"
       className={cn(
-        "hidden shrink-0 overflow-x-hidden border-r border-outline-variant/60 bg-surface-container-lowest motion-transition-sidebar lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-screen lg:flex-col",
+        "hidden shrink-0 overflow-x-hidden border-r border-outline-variant/60 bg-surface-container-lowest motion-transition-sidebar lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-dvh lg:flex-col",
         sidebarCollapsed ? "w-18" : "w-62",
       )}
     >
@@ -516,11 +516,11 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
 
   React.useEffect(() => {
     if (!mobileDrawerOpen) {
-      document.body.style.overflow = "";
+      document.documentElement.style.overflow = "";
       return;
     }
 
-    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
 
     const handleDocKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -531,7 +531,7 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
 
     document.addEventListener("keydown", handleDocKeyDown);
     return () => {
-      document.body.style.overflow = "";
+      document.documentElement.style.overflow = "";
       document.removeEventListener("keydown", handleDocKeyDown);
     };
   }, [closeDrawer, mobileDrawerOpen]);

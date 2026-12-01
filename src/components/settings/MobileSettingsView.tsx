@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, Lock, Pencil, Trash2 } from "lucide-react";
+import { CheckCircle2, Lock, LogOut, Pencil, Trash2 } from "lucide-react";
 import {
   AlertBanner,
   Avatar,
@@ -144,14 +144,22 @@ export function MobileSettingsView({
     return formatMinorUnits(parsedPersonalShareCap.cents, displayCurrency);
   }, [displayCurrency, parsedPersonalShareCap, personalShareCapInput]);
 
+  const handleSignOut = () => {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = "/auth/signout";
+    document.body.appendChild(form);
+    form.submit();
+  };
+
   return (
     <div className="flex flex-col gap-4 pb-24 lg:hidden">
-      {/* Sticky Mobile TopBar */}
-      <header className="-mx-4 -mt-4 mb-4 sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-hairline bg-surface-container-lowest px-4">
+      {/* Inline Mobile Page Header */}
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <h1
           ref={headingRef}
           tabIndex={-1}
-          className="text-base font-semibold tracking-tight text-on-surface focus:outline-none"
+          className="font-display text-headline-lg font-semibold tracking-tight text-on-surface focus:outline-none"
         >
           Settings
         </h1>
@@ -580,6 +588,27 @@ export function MobileSettingsView({
                 JSON
               </Button>
             </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 border-t border-divider-soft pt-4">
+            <div className="min-w-0">
+              <div className="text-body-sm font-semibold text-on-surface">
+                Sign Out
+              </div>
+              <p className="mt-0.5 text-label-sm text-outline">
+                End your current session on this device
+              </p>
+            </div>
+            <Button
+              id="mobile-settings-signout-button"
+              type="button"
+              variant="secondary"
+              size="sm"
+              leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={handleSignOut}
+            >
+              Sign Out
+            </Button>
           </div>
 
           <AccountDangerZone

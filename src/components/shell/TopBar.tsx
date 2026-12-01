@@ -152,11 +152,6 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
   const { startTour } = useOnboarding();
   const currentPath = routePathname ?? pathname ?? "";
   const routeTourScope = getRouteTourScope(currentPath);
-  const isSplitGroupsOrSettings =
-    currentPath === "/split-groups" ||
-    currentPath.startsWith("/split-groups/") ||
-    currentPath === "/settings" ||
-    currentPath.startsWith("/settings/");
   const isExpensesRoute =
     currentPath === "/expenses" || currentPath.startsWith("/expenses/");
 
@@ -441,13 +436,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
   return (
     <>
-      <header
-        className={cn(
-          "sticky top-0 z-30 border-b border-hairline bg-surface-container-lowest lg:z-20 lg:border-outline-variant/60 lg:bg-surface-container-lowest/85 lg:backdrop-blur-md",
-          isSplitGroupsOrSettings && "hidden lg:block",
-        )}
-      >
-        <div className="flex h-14 w-full items-center justify-between gap-2 px-3.5 lg:h-16 lg:gap-3 lg:px-8">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-surface-container-lowest lg:z-20 lg:border-outline-variant/60 lg:bg-surface-container-lowest/85 lg:backdrop-blur-md">
+        <div className="flex h-14 w-full items-center justify-between gap-2 px-2.5 sm:px-3.5 lg:h-16 lg:gap-3 lg:px-8">
           <div className="flex min-w-0 flex-1 items-center gap-1.5 lg:hidden">
             <Button
               id="topbar-mobile-menu-button"
@@ -459,7 +449,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-expanded={mobileDrawerOpen}
               aria-controls="mobile-nav-drawer"
               onClick={() => setMobileDrawerOpen(true)}
-              className="h-8 max-w-36 shrink bg-surface-pearl px-2.5 text-xs font-semibold text-on-surface"
+              className="h-8 max-w-28 shrink bg-surface-pearl px-2.5 text-xs font-semibold text-on-surface sm:max-w-36"
             >
               <span
                 aria-hidden="true"
@@ -628,7 +618,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
             <div
               ref={notifContainerRef}
-              className={cn("relative", isExpensesRoute && "hidden lg:block")}
+              className="relative"
             >
               <Button
                 id="topbar-notifications-button"
@@ -845,7 +835,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   ref={accountMenuRef}
                   role="menu"
                   aria-label="User account menu"
-                  className="motion-popover-in fixed inset-x-3 top-17 z-40 overflow-hidden rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72"
+                  className="motion-popover-in fixed inset-x-3 top-17 z-40 max-h-96 overflow-y-auto rounded-card border border-hairline bg-surface-container-lowest shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72"
                 >
                   <div className="flex items-center gap-3 border-b border-divider-soft p-4">
                     <Avatar
