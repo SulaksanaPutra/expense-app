@@ -1903,6 +1903,7 @@ export async function getSplitGroupsPageData(
     const archivedGroups: SplitGroupDetail[] = [];
     const now = new Date();
     const nowIso = now.toISOString();
+    const pendingTripWrites: Array<Promise<unknown>> = [];
 
     for (const g of groupRows) {
       const groupMembers = membersByGroup.get(g.id) ?? [];
@@ -1956,20 +1957,23 @@ export async function getSplitGroupsPageData(
               zero_balance_since: zeroBalanceSince,
             });
             if (updater && typeof updater.eq === "function") {
-              await updater.eq("id", g.id);
-              const autoArchiveEntry = await recordGroupAuditEvent(supabase, {
-                groupId: g.id,
-                actorId: null,
-                actorName: "System",
-                eventType: "GROUP_ARCHIVED",
-                summary: `Auto-archived ${g.name} after ${tripEval.daysAtZeroBalance} days at zero balance`,
-                metadata: {
-                  archive_reason: `Trip auto-archive triggered (${tripEval.daysAtZeroBalance} days at $0.00 balance).`,
-                },
-              });
               const list = auditLogsByGroup.get(g.id) ?? [];
-              list.unshift(autoArchiveEntry);
               auditLogsByGroup.set(g.id, list);
+              pendingTripWrites.push(
+                updater.eq("id", g.id),
+                recordGroupAuditEvent(supabase, {
+                  groupId: g.id,
+                  actorId: null,
+                  actorName: "System",
+                  eventType: "GROUP_ARCHIVED",
+                  summary: `Auto-archived ${g.name} after ${tripEval.daysAtZeroBalance} days at zero balance`,
+                  metadata: {
+                    archive_reason: `Trip auto-archive triggered (${tripEval.daysAtZeroBalance} days at $0.00 balance).`,
+                  },
+                }).then((autoArchiveEntry) => {
+                  list.unshift(autoArchiveEntry);
+                }),
+              );
             }
           } catch {
             // Non-fatal in read-only or partial mock contexts.
@@ -1986,7 +1990,7 @@ export async function getSplitGroupsPageData(
               zero_balance_since: zeroBalanceSince,
             });
             if (updater && typeof updater.eq === "function") {
-              await updater.eq("id", g.id);
+              pendingTripWrites.push(updater.eq("id", g.id));
             }
           } catch {
             // Non-fatal in read-only or partial mock contexts.
@@ -2100,6 +2104,8 @@ export async function getSplitGroupsPageData(
         activeGroups.push(detail);
       }
     }
+
+    await Promise.allSettled(pendingTripWrites);
 
     return {
       activeGroups,

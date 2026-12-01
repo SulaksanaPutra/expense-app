@@ -347,7 +347,7 @@ export function ModalInlineGuide({
     };
   }, [open, isGuideOpen, currentStep, measureCurrentTarget]);
 
-  const handleClose = React.useCallback(() => {
+  const dismissGuide = React.useCallback(() => {
     setIsGuideOpen(false);
     markScopeSeen(scope);
     onActiveSectionChangeRef.current?.(null);
@@ -374,10 +374,15 @@ export function ModalInlineGuide({
       previousFocusRef.current = null;
       if (
         toRestore &&
+        toRestore !== document.body &&
         typeof toRestore.focus === "function" &&
         document.contains(toRestore)
       ) {
         toRestore.focus();
+      } else {
+        const openDialog = document.querySelector<HTMLElement>("dialog[open]");
+        const fallbackFocusables = getVisibleFocusableElements(openDialog);
+        (fallbackFocusables[0] ?? openDialog)?.focus();
       }
     };
   }, [isOverlayOpen]);
@@ -389,7 +394,8 @@ export function ModalInlineGuide({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        handleClose();
+        e.stopImmediatePropagation?.();
+        dismissGuide();
       } else if (e.key === "Tab") {
         const card = cardRef.current;
         if (!card) return;
@@ -418,15 +424,15 @@ export function ModalInlineGuide({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, isGuideOpen, handleClose]);
+  }, [open, isGuideOpen, dismissGuide]);
 
   const handleNext = React.useCallback(() => {
     if (stepIndex < steps.length - 1) {
       setStepIndex((prev) => prev + 1);
     } else {
-      handleClose();
+      dismissGuide();
     }
-  }, [stepIndex, steps.length, handleClose]);
+  }, [stepIndex, steps.length, dismissGuide]);
 
   const handlePrev = React.useCallback(() => {
     setStepIndex((prev) => Math.max(0, prev - 1));
@@ -438,10 +444,12 @@ export function ModalInlineGuide({
 
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === steps.length - 1;
+  const isMobile = viewport.width < 640;
 
-  const popoverPos = spotlightRect
-    ? computePopoverPosition(spotlightRect, viewport.width, viewport.height)
-    : null;
+  const popoverPos =
+    !isMobile && spotlightRect
+      ? computePopoverPosition(spotlightRect, viewport.width, viewport.height)
+      : null;
 
   return (
     <div
@@ -456,7 +464,7 @@ export function ModalInlineGuide({
         aria-hidden="true"
         onClick={(e) => {
           e.stopPropagation();
-          handleClose();
+          dismissGuide();
         }}
         className={cn(
           "fixed inset-0",
@@ -489,14 +497,19 @@ export function ModalInlineGuide({
         role="region"
         aria-label="Quick guide"
         data-testid={`modal-inline-guide-${scope}`}
-        data-placement={spotlightRect ? "anchored" : "centered"}
+        data-placement={isMobile ? "mobile-dock" : spotlightRect ? "anchored" : "centered"}
         className={cn(
-          "tour-card-enter fixed tour-layer-card modal-tour-card-width rounded-card border border-hairline bg-canvas p-4 text-on-surface surface-tour-shadow",
-          !spotlightRect && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",
+          "tour-card-enter fixed tour-layer-card rounded-card border border-hairline bg-canvas p-4 text-on-surface surface-tour-shadow",
+          isMobile
+            ? "inset-x-3 bottom-4 max-w-none"
+            : cn(
+                "modal-tour-card-width",
+                !spotlightRect && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+              ),
           className
         )}
         style={
-          spotlightRect && popoverPos
+          !isMobile && spotlightRect && popoverPos
             ? {
                 top: popoverPos.top,
                 left: popoverPos.left,
@@ -525,9 +538,9 @@ export function ModalInlineGuide({
           <button
             id={`modal-guide-${scope}-dismiss-btn`}
             type="button"
-            onClick={handleClose}
+            onClick={dismissGuide}
             aria-label="Dismiss quick guide"
-            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -539,6 +552,18 @@ export function ModalInlineGuide({
           </span>
 
           <div className="flex items-center gap-1.5">
+            {!isLast && (
+              <Button
+                id={`modal-guide-${scope}-skip-btn`}
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={dismissGuide}
+                className="h-7 px-2.5 text-xs"
+              >
+                Skip
+              </Button>
+            )}
             {!isFirst && (
               <Button
                 id={`modal-guide-${scope}-back-btn`}

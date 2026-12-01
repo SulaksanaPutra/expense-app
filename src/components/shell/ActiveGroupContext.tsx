@@ -473,6 +473,12 @@ export function ActiveGroupProvider({
   const needsCatchupRef = React.useRef(false);
   const pendingRefreshRef = React.useRef(false);
   const channelSeqRef = React.useRef(0);
+  const groupsRef = React.useRef<Set<string>>(
+    new Set(groups.map((g) => g.id)),
+  );
+  React.useEffect(() => {
+    groupsRef.current = new Set(groups.map((g) => g.id));
+  }, [groups]);
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
@@ -624,6 +630,25 @@ export function ActiveGroupProvider({
       },
     ) => {
       if (!active) return;
+      const rawRowGroupId =
+        table === "groups"
+          ? (payload.new?.id ?? payload.old?.id)
+          : (payload.new?.group_id ?? payload.old?.group_id);
+      const rowGroupId =
+        typeof rawRowGroupId === "string" && rawRowGroupId.length > 0
+          ? rawRowGroupId
+          : null;
+      if (rowGroupId !== null) {
+        const isScopedToGroup = Boolean(
+          activeGroupId && activeGroupId !== ALL_GROUPS_VALUE,
+        );
+        const matchesActiveGroup =
+          isScopedToGroup && rowGroupId === activeGroupId;
+        const existsInUserGroups = groupsRef.current.has(rowGroupId);
+        if (!matchesActiveGroup && !existsInUserGroups) {
+          return;
+        }
+      }
       const eventType =
         payload.eventType === "INSERT" ||
         payload.eventType === "UPDATE" ||
@@ -674,6 +699,10 @@ export function ActiveGroupProvider({
       const groupFilter =
         activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
           ? `group_id=eq.${activeGroupId}`
+          : undefined;
+      const groupsTableFilter =
+        activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
+          ? `id=eq.${activeGroupId}`
           : undefined;
 
       channelSeqRef.current += 1;
@@ -726,7 +755,12 @@ export function ActiveGroupProvider({
         )
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table: "groups" },
+          {
+            event: "*",
+            schema: "public",
+            table: "groups",
+            ...(groupsTableFilter ? { filter: groupsTableFilter } : {}),
+          },
           (payload) => handleLedgerTableChange("groups", payload),
         )
         .on(

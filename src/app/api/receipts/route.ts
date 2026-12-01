@@ -29,6 +29,20 @@ const ALLOWED_RECEIPT_EXTENSIONS = new Set([
   "pdf",
 ]);
 
+const HEIF_BRANDS = new Set([
+  "heic",
+  "heix",
+  "heif",
+  "hevc",
+  "hevx",
+  "heim",
+  "heis",
+  "hevm",
+  "hevs",
+  "mif1",
+  "msf1",
+]);
+
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,6 +62,89 @@ export function isAllowedReceiptFile(file: File): boolean {
   }
 
   return hasExtension && ALLOWED_RECEIPT_EXTENSIONS.has(ext);
+}
+
+export function hasValidReceiptMagicBytes(bytes: Uint8Array): boolean {
+  // PDF: %PDF-
+  if (
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
+  ) {
+    return true;
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return true;
+  }
+
+  // JPEG: FF D8 FF
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
+    return true;
+  }
+
+  // GIF87a / GIF89a
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return true;
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return true;
+  }
+
+  // HEIC/HEIF: ISO BMFF ....ftyp<brand>
+  if (
+    bytes.length >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+    if (HEIF_BRANDS.has(brand)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 type StorageListEntry = {
@@ -275,6 +372,24 @@ export async function POST(request: NextRequest) {
       { error: "Receipt file must be 25 MB or smaller." },
       { status: 400 },
     );
+  }
+
+  const headerSource =
+    typeof file.slice === "function" ? file.slice(0, 16) : file;
+  if (typeof headerSource.arrayBuffer === "function") {
+    const headerBytes = new Uint8Array(await headerSource.arrayBuffer()).slice(
+      0,
+      16,
+    );
+    if (!hasValidReceiptMagicBytes(headerBytes)) {
+      return NextResponse.json(
+        {
+          error:
+            "Receipt file contents do not match a supported image (PNG, JPG, WebP, GIF, HEIC) or PDF.",
+        },
+        { status: 400 },
+      );
+    }
   }
 
   if (groupId) {

@@ -168,21 +168,17 @@ const loadShellContext = React.cache(async function loadShellContext(): Promise<
 
     const groupIds = groupRows.map((g) => g.id);
 
-    const [membersRes, expenseCountResults] = await Promise.all([
+    const [membersRes, expenseGroupRowsRes] = await Promise.all([
       supabase
         .from("group_members")
         .select("group_id, user_id, role, status, share_percentage, share_units, joined_at")
         .in("group_id", groupIds)
         .order("joined_at", { ascending: true }),
-      Promise.all(
-        groupIds.map((id) =>
-          supabase
-            .from("expenses")
-            .select("id", { count: "exact", head: true })
-            .eq("group_id", id)
-            .is("deleted_at", null),
-        ),
-      ),
+      supabase
+        .from("expenses")
+        .select("group_id")
+        .in("group_id", groupIds)
+        .is("deleted_at", null),
     ]);
 
     let memberRows = membersRes.data;
@@ -239,9 +235,14 @@ const loadShellContext = React.cache(async function loadShellContext(): Promise<
     }
 
     const splitCountByGroup = new Map<string, number>();
-    groupIds.forEach((id, idx) => {
-      splitCountByGroup.set(id, expenseCountResults[idx]?.count ?? 0);
-    });
+    for (const row of expenseGroupRowsRes.data ?? []) {
+      if (row.group_id) {
+        splitCountByGroup.set(
+          row.group_id,
+          (splitCountByGroup.get(row.group_id) ?? 0) + 1,
+        );
+      }
+    }
 
     const groups: ShellGroupSummary[] = groupRows.map((g) => ({
       id: g.id,
