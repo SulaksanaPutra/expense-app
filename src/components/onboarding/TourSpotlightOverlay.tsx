@@ -125,6 +125,23 @@ function StepIcon({
   }
 }
 
+function getVisibleFocusableElements(container: HTMLElement | null): HTMLElement[] {
+  if (!container) return [];
+  const selector =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
+    (el) => {
+      const style = window.getComputedStyle(el);
+      return (
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        !el.hasAttribute("disabled") &&
+        el.getAttribute("aria-hidden") !== "true"
+      );
+    }
+  );
+}
+
 function findVisibleTarget(selector: string | null): HTMLElement | null {
   if (!selector || typeof document === "undefined") return null;
   const nodes = document.querySelectorAll<HTMLElement>(selector);
@@ -240,6 +257,8 @@ export function TourSpotlightOverlay() {
 
   const [spotlightRect, setSpotlightRect] = React.useState<SpotlightRect | null>(null);
   const [viewport, setViewport] = React.useState({ width: 1280, height: 800 });
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
   // Auto-trigger on first visit per page once hydrated and at least one visible target exists
   React.useEffect(() => {
@@ -385,6 +404,35 @@ export function TourSpotlightOverlay() {
     }
   }, [prevAvailableIndex, goToStep]);
 
+  const isOverlayOpen = isTourOpen && Boolean(activeScope) && Boolean(step);
+
+  React.useEffect(() => {
+    if (!isOverlayOpen) return;
+    const prev =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    previousFocusRef.current = prev;
+
+    const card = cardRef.current;
+    if (card && !card.contains(document.activeElement)) {
+      const focusables = getVisibleFocusableElements(card);
+      (focusables[0] ?? card).focus();
+    }
+
+    return () => {
+      const toRestore = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (
+        toRestore &&
+        typeof toRestore.focus === "function" &&
+        document.contains(toRestore)
+      ) {
+        toRestore.focus();
+      }
+    };
+  }, [isOverlayOpen]);
+
   React.useEffect(() => {
     if (!isTourOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -397,6 +445,27 @@ export function TourSpotlightOverlay() {
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         handlePrev();
+      } else if (e.key === "Tab") {
+        const card = cardRef.current;
+        if (!card) return;
+        const focusables = getVisibleFocusableElements(card);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          card.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const activeEl = document.activeElement;
+        if (e.shiftKey) {
+          if (activeEl === first || !card.contains(activeEl)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (activeEl === last || !card.contains(activeEl)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -462,7 +531,8 @@ export function TourSpotlightOverlay() {
 
       {/* Tour popover card — strictly LedgerSplit Design Sheet (18px card, hairline, Apple overlay shadow) */}
       <div
-        key={step.id}
+        ref={cardRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={step.title}

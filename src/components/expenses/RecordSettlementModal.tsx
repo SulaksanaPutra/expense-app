@@ -192,6 +192,7 @@ function RecordSettlementModalInner({
   );
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const submittingRef = React.useRef(false);
 
   const activeHandle = React.useMemo(
     () =>
@@ -321,6 +322,8 @@ function RecordSettlementModalInner({
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSubmitting || submittingRef.current) return;
+
     setErrorMessage(null);
 
     if (!canRecordSelectedDebt) {
@@ -335,6 +338,7 @@ function RecordSettlementModalInner({
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const requestBody: Record<string, unknown> = {
@@ -364,15 +368,15 @@ function RecordSettlementModalInner({
 
       if (!response.ok || !payload.settlement) {
         setErrorMessage(payload.error || "Unable to record settlement.");
-        setIsSubmitting(false);
         return;
       }
 
-      setIsSubmitting(false);
       onSettled?.(payload.settlement);
       onClose();
     } catch {
       setErrorMessage("Network error while recording settlement.");
+    } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

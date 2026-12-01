@@ -636,9 +636,21 @@ export function computeExpensesKpiSummary(params: {
       ? Math.round((personalShareCents / totalGroupExpensesCents) * 1000) / 10
       : 0;
 
+  const effectivePersonalShareCapCents =
+    personalShareCapCents != null &&
+    !isAllGroups &&
+    normalizedUserCurrency !== displayCurrency
+      ? convertMinorUnitsToCurrency(
+          personalShareCapCents,
+          normalizedUserCurrency,
+          displayCurrency,
+          fxRates,
+        )
+      : personalShareCapCents;
+
   const personalCapPercent =
-    personalShareCapCents !== null && personalShareCapCents > 0
-      ? Math.round((personalShareCents / personalShareCapCents) * 1000) / 10
+    effectivePersonalShareCapCents !== null && effectivePersonalShareCapCents > 0
+      ? Math.round((personalShareCents / effectivePersonalShareCapCents) * 1000) / 10
       : null;
 
   const uniqueMemberIds = new Set<string>();
@@ -738,7 +750,7 @@ export function computeExpensesKpiSummary(params: {
     activeMemberCount: uniqueMemberIds.size,
     personalShareCents,
     personalShareOfTotalPercent,
-    personalShareCapCents,
+    personalShareCapCents: effectivePersonalShareCapCents,
     personalCapPercent,
     unsettledTotalCents,
     pendingItemsCount: resolvedPendingItemsCount,

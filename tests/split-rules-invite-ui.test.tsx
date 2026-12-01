@@ -319,7 +319,7 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
     });
     expect(
       within(spotlight).getByText(
-        /Invitation sent to alex\.lee@example\.com \(14-day expiry\)/i,
+        /Invite link created for alex\.lee@example\.com \(14-day expiry\)/i,
       ),
     ).toBeInTheDocument();
 

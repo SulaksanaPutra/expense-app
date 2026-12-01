@@ -120,7 +120,7 @@ async function fetchGroupMemberLedger(
       .is("deleted_at", null),
     supabase
       .from("settlements")
-      .select("group_id, payer_id, recipient_id, amount_cents")
+      .select("group_id, payer_id, recipient_id, amount_cents, status")
       .eq("group_id", groupId),
   ]);
 
@@ -155,6 +155,7 @@ async function fetchGroupMemberLedger(
     payer_id: row.payer_id,
     recipient_id: row.recipient_id,
     amount_cents: row.amount_cents,
+    status: (row as { status?: string | null }).status,
   }));
 
   const members = memberRows ?? [];
@@ -742,7 +743,7 @@ export async function getUserGroupBalances(
       .is("deleted_at", null),
     supabase
       .from("settlements")
-      .select("group_id, payer_id, recipient_id, amount_cents")
+      .select("group_id, payer_id, recipient_id, amount_cents, status")
       .in("group_id", groupIds),
   ]);
 
@@ -845,6 +846,64 @@ export async function deleteUserAccount(
     };
   }
 
+  const dbClient = adminSupabase ?? supabase;
+
+  // Check for historical ON DELETE RESTRICT references before evicting from groups
+  let hasHistoricalRefs = false;
+  try {
+    const checkHasRows = async (
+      fn: () => PromiseLike<{ data?: unknown[] | null }>,
+    ): Promise<boolean> => {
+      try {
+        const res = await fn();
+        return Array.isArray(res?.data) && res.data.length > 0;
+      } catch {
+        return false;
+      }
+    };
+
+    const refChecks = await Promise.all([
+      checkHasRows(() =>
+        dbClient
+          .from("expenses")
+          .select("id")
+          .or(`created_by.eq.${userId},paid_by.eq.${userId}`)
+          .limit(1),
+      ),
+      checkHasRows(() =>
+        dbClient
+          .from("settlements")
+          .select("id")
+          .or(`payer_id.eq.${userId},recipient_id.eq.${userId}`)
+          .limit(1),
+      ),
+      checkHasRows(() =>
+        dbClient
+          .from("expense_revisions")
+          .select("id")
+          .eq("updated_by", userId)
+          .limit(1),
+      ),
+      checkHasRows(() =>
+        dbClient
+          .from("reminder_logs")
+          .select("id")
+          .or(`creditor_id.eq.${userId},debtor_id.eq.${userId}`)
+          .limit(1),
+      ),
+      checkHasRows(() =>
+        dbClient
+          .from("group_invites")
+          .select("id")
+          .eq("invited_by", userId)
+          .limit(1),
+      ),
+    ]);
+    hasHistoricalRefs = refChecks.some(Boolean);
+  } catch {
+    hasHistoricalRefs = false;
+  }
+
   // Delete zero-balance non-archived memberships first so group splits rebalance cleanly
   for (const membership of balanceResult.balances) {
     if (membership.groupStatus !== "ARCHIVED") {
@@ -852,22 +911,69 @@ export async function deleteUserAccount(
     }
   }
 
-  const dbClient = adminSupabase ?? supabase;
-  const { error: deleteUserError } = await dbClient
-    .from("users")
-    .delete()
-    .eq("id", userId);
+  const anonymizeUserProfile = async () => {
+    const { error: anonymizeError } = await dbClient
+      .from("users")
+      .update({
+        full_name: "Deleted User",
+        email: `deleted+${userId}@deleted.ledgersplit.local`,
+        phone_number: null,
+        phone_verified: false,
+        personal_share_cap_cents: null,
+        auto_include_in_expenses: false,
+      })
+      .eq("id", userId);
+    return anonymizeError;
+  };
 
-  if (deleteUserError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      message:
-        deleteUserError.message ||
-        "Unable to delete user account due to historical ledger references.",
-      unsettledGroups: [],
-    };
+  if (hasHistoricalRefs) {
+    const anonymizeError = await anonymizeUserProfile();
+    if (anonymizeError) {
+      return {
+        ok: false,
+        status: 500,
+        code: "SERVER_ERROR",
+        message:
+          anonymizeError.message ||
+          "Unable to anonymize user account with historical ledger references.",
+        unsettledGroups: [],
+      };
+    }
+  } else {
+    const { error: deleteUserError } = await dbClient
+      .from("users")
+      .delete()
+      .eq("id", userId);
+
+    if (deleteUserError) {
+      const isFkViolation =
+        deleteUserError.code === "23503" ||
+        /foreign key|violates/i.test(deleteUserError.message ?? "");
+      if (isFkViolation) {
+        const anonymizeError = await anonymizeUserProfile();
+        if (anonymizeError) {
+          return {
+            ok: false,
+            status: 500,
+            code: "SERVER_ERROR",
+            message:
+              anonymizeError.message ||
+              "Unable to anonymize user account due to historical ledger references.",
+            unsettledGroups: [],
+          };
+        }
+      } else {
+        return {
+          ok: false,
+          status: 500,
+          code: "SERVER_ERROR",
+          message:
+            deleteUserError.message ||
+            "Unable to delete user account due to historical ledger references.",
+          unsettledGroups: [],
+        };
+      }
+    }
   }
 
   if (adminSupabase?.auth?.admin?.deleteUser) {

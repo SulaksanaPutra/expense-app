@@ -592,6 +592,7 @@ export interface LedgerSettlementInput {
   payer_id: string;
   recipient_id: string;
   amount_cents: number;
+  status?: "PENDING_CONFIRMATION" | "CONFIRMED" | string | null;
 }
 
 export function computeGroupLedgerMetrics(params: {
@@ -677,6 +678,7 @@ export function computeGroupLedgerMetrics(params: {
   }
 
   for (const settlement of settlements) {
+    if (settlement.status === "PENDING_CONFIRMATION") continue;
     const amountCents = Math.trunc(settlement.amount_cents);
     totalSettledCents += amountCents;
     netBalanceByUser.set(
@@ -1605,7 +1607,7 @@ export async function getSplitGroupsPageData(
         .is("deleted_at", null),
       supabase
         .from("settlements")
-        .select("group_id, payer_id, recipient_id, amount_cents")
+        .select("group_id, payer_id, recipient_id, amount_cents, status")
         .in("group_id", groupIds),
       Promise.resolve()
         .then(() =>
@@ -1696,18 +1698,21 @@ export async function getSplitGroupsPageData(
 
     const auditLogsByGroup = new Map<string, GroupAuditLogEntry[]>();
     try {
+      type AuditQueryResult = Promise<{
+        data: Array<
+          Database["public"]["Tables"]["group_audit_logs"]["Row"]
+        > | null;
+        error: { message?: string } | null;
+      }>;
       const auditTable = supabase.from("group_audit_logs") as unknown as {
         select?: (cols: string) => {
           in?: (col: string, vals: string[]) => {
             order?: (
               col: string,
               opts: { ascending: boolean },
-            ) => Promise<{
-              data: Array<
-                Database["public"]["Tables"]["group_audit_logs"]["Row"]
-              > | null;
-              error: { message?: string } | null;
-            }>;
+            ) => {
+              limit?: (count: number) => AuditQueryResult;
+            } & AuditQueryResult;
           };
         };
       };
@@ -1715,10 +1720,11 @@ export async function getSplitGroupsPageData(
         ?.select?.("id, group_id, actor_id, event_type, summary, metadata, created_at")
         ?.in?.("group_id", groupIds);
       if (inQuery && typeof inQuery.order === "function") {
-        const { data: auditRows, error: auditError } = await inQuery.order(
-          "created_at",
-          { ascending: false },
-        );
+        const orderedQuery = inQuery.order("created_at", { ascending: false });
+        const { data: auditRows, error: auditError } =
+          typeof orderedQuery?.limit === "function"
+            ? await orderedQuery.limit(200)
+            : await orderedQuery;
         if (!auditError && Array.isArray(auditRows)) {
           for (const row of auditRows) {
             const actorProfile = row.actor_id

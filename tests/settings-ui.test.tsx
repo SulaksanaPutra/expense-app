@@ -384,7 +384,7 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
       );
       const personalShareCard = screen.getByTestId("kpi-personal-share");
       expect(personalShareCard).toHaveTextContent("$800.00");
-      expect(personalShareCard).toHaveTextContent("40.0%");
+      expect(personalShareCard).toHaveTextContent("36.9%");
     },
   );
 

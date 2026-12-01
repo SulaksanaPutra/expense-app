@@ -583,7 +583,9 @@ export async function createGroupExpense(
                   : null;
               newExpensePrefByUser.set(
                 row.id,
-                prefs?.new_expense === false ? false : true,
+                prefs?.new_expense_added === false || prefs?.new_expense === false
+                  ? false
+                  : true,
               );
             }
           }
@@ -821,17 +823,20 @@ async function loadGroupSettlements(
             amount_cents: number;
             currency: string;
             settled_at: string;
+            status?: string | null;
           }> | null;
           error: { message?: string } | null;
         }>;
       };
     };
     const stQuery = stTable?.select?.(
-      "id, group_id, payer_id, recipient_id, amount_cents, currency, settled_at",
+      "id, group_id, payer_id, recipient_id, amount_cents, currency, settled_at, status",
     );
     if (stQuery && typeof stQuery.eq === "function") {
       const { data: stRows } = await stQuery.eq("group_id", groupId);
-      return (stRows ?? []).map((s) => ({
+      return (stRows ?? [])
+        .filter((s) => s.status !== "PENDING_CONFIRMATION")
+        .map((s) => ({
         id: s.id,
         groupId: s.group_id,
         payerId: s.payer_id,
@@ -982,17 +987,20 @@ async function loadEditableUnlockedExpense(
             amount_cents: number;
             currency: string;
             settled_at: string;
+            status?: string | null;
           }> | null;
           error: { message?: string } | null;
         }>;
       };
     };
     const stQuery = stTable?.select?.(
-      "id, group_id, payer_id, recipient_id, amount_cents, currency, settled_at",
+      "id, group_id, payer_id, recipient_id, amount_cents, currency, settled_at, status",
     );
     if (stQuery && typeof stQuery.eq === "function") {
       const { data: stRows } = await stQuery.eq("group_id", params.groupId);
-      settlements = (stRows ?? []).map((s) => ({
+      settlements = (stRows ?? [])
+        .filter((s) => s.status !== "PENDING_CONFIRMATION")
+        .map((s) => ({
         id: s.id,
         groupId: s.group_id,
         payerId: s.payer_id,
@@ -1630,7 +1638,10 @@ export async function createGroupSettlement(
                   : null;
               prefByUser.set(
                 row.id,
-                prefs?.settlement_confirmation === false ? false : true,
+                prefs?.settlement_recorded === false ||
+                  prefs?.settlement_confirmation === false
+                  ? false
+                  : true,
               );
             }
           }

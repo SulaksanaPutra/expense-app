@@ -438,9 +438,9 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
       "@/app/api/groups/[groupId]/expenses/[expenseId]/route"
     );
 
-    // Bob settles $30.00 with Alice
+    // Alice (creditor/admin) records Bob's $30.00 settlement with Alice
     getUserMock.mockResolvedValueOnce({
-      data: { user: { id: bobId } },
+      data: { user: { id: aliceId } },
       error: null,
     });
     const settleRes = await postSettlement(

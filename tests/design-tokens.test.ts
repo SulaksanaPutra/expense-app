@@ -146,7 +146,7 @@ describe("Unified Stitch Design Tokens & Tailwind Configuration (.stitch/ledgers
     expect(globalsCss).toContain("--color-primary: #0066cc;");
     expect(globalsCss).toContain("--color-on-surface: #1a1c1d;");
     expect(globalsCss).toContain("--color-on-surface-variant: #414753;");
-    expect(globalsCss).toContain("--color-outline: #727784;");
+    expect(globalsCss).toContain("--color-outline: #5c616d;");
     expect(globalsCss).toContain("--radius-panel: 14px;");
     expect(globalsCss).toContain("--radius-card: 18px;");
     expect(globalsCss).toContain("--radius-pill: 9999px;");

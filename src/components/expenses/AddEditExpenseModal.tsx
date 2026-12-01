@@ -461,6 +461,7 @@ function AddEditExpenseModalInner({
   const [touched, setTouched] = React.useState<Record<string, boolean>>({});
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const submittingRef = React.useRef(false);
 
   const baseCurrency = selectedGroup?.baseCurrency ?? currentUser?.displayCurrency ?? "USD";
 
@@ -1120,6 +1121,8 @@ function AddEditExpenseModalInner({
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSubmitting || submittingRef.current) return;
+
     setServerError(null);
     setReceiptError(null);
     setTouched({
@@ -1133,6 +1136,7 @@ function AddEditExpenseModalInner({
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
 
     try {
@@ -1182,7 +1186,6 @@ function AddEditExpenseModalInner({
               uploadPayload?.error ||
                 "Unable to upload receipt file. Please try again.",
             );
-            setIsSubmitting(false);
             return;
           }
         }
@@ -1233,7 +1236,6 @@ function AddEditExpenseModalInner({
         setServerError(
           payload.error || "Unable to save expense. Please try again.",
         );
-        setIsSubmitting(false);
         return;
       }
 
@@ -1271,6 +1273,8 @@ function AddEditExpenseModalInner({
       onClose();
     } catch {
       setServerError("Network error while saving expense. Please try again.");
+    } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -1932,7 +1936,7 @@ function AddEditExpenseModalInner({
                       key={member.id}
                       data-testid={`split-member-row-${member.id}`}
                       className={cn(
-                        "inline-flex items-center gap-2 rounded-pill border py-1.5 pr-3 pl-1.5 text-xs font-medium motion-transition-interactive motion-press select-none",
+                        "inline-flex items-center gap-2 rounded-pill border py-1.5 pr-3 pl-1.5 text-xs font-medium motion-transition-interactive motion-press select-none focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-2",
                         isToggleDisabled ? "cursor-not-allowed" : "cursor-pointer",
                         isIncluded
                           ? "motion-pill-pop border-primary/35 bg-canvas text-on-surface shadow-2xs ring-1 ring-primary/15"
@@ -2196,7 +2200,7 @@ function AddEditExpenseModalInner({
                         !isIncluded && "opacity-50",
                       )}
                     >
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-2">
                         <input
                           id={`expense-modal-member-include-${member.id}`}
                           type="checkbox"

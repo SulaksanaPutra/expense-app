@@ -35,6 +35,10 @@ type RpcClient = {
 
 const inMemoryBuckets = new Map<string, number[]>();
 
+export function clearInMemoryRateLimits(): void {
+  inMemoryBuckets.clear();
+}
+
 export function resetInMemoryRateLimitsForTests(): void {
   inMemoryBuckets.clear();
 }

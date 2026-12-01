@@ -458,6 +458,7 @@ export function ActiveGroupProvider({
   const shouldSubscribeRealtime = Boolean(user?.id) && hasRealtimeEnv;
 
   const needsCatchupRef = React.useRef(false);
+  const pendingRefreshRef = React.useRef(false);
   const channelSeqRef = React.useRef(0);
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = React.useState(false);
@@ -505,11 +506,26 @@ export function ActiveGroupProvider({
       }
       refreshTimer = window.setTimeout(() => {
         refreshTimer = null;
-        if (active) {
-          routerRef.current.refresh?.();
+        if (!active) return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+          pendingRefreshRef.current = true;
+          return;
         }
-      }, 120);
+        pendingRefreshRef.current = false;
+        routerRef.current.refresh?.();
+      }, 350);
     };
+
+    const handleVisibilityChange = () => {
+      if (!active) return;
+      if (document.visibilityState !== "hidden" && pendingRefreshRef.current) {
+        pendingRefreshRef.current = false;
+        routerRef.current.refresh?.();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
 
     const syncNotificationsFromApi = async () => {
       if (!active || typeof fetch !== "function") return;
@@ -636,6 +652,11 @@ export function ActiveGroupProvider({
 
       if (!active) return;
 
+      const groupFilter =
+        activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
+          ? `group_id=eq.${activeGroupId}`
+          : undefined;
+
       channelSeqRef.current += 1;
       channel = supabase
         .channel(`ledgersplit-live-${user.id}-${channelSeqRef.current}`)
@@ -651,7 +672,12 @@ export function ActiveGroupProvider({
         )
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table: "expenses" },
+          {
+            event: "*",
+            schema: "public",
+            table: "expenses",
+            ...(groupFilter ? { filter: groupFilter } : {}),
+          },
           (payload) => handleLedgerTableChange("expenses", payload),
         )
         .on(
@@ -661,12 +687,22 @@ export function ActiveGroupProvider({
         )
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table: "settlements" },
+          {
+            event: "*",
+            schema: "public",
+            table: "settlements",
+            ...(groupFilter ? { filter: groupFilter } : {}),
+          },
           (payload) => handleLedgerTableChange("settlements", payload),
         )
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table: "billing_cycles" },
+          {
+            event: "*",
+            schema: "public",
+            table: "billing_cycles",
+            ...(groupFilter ? { filter: groupFilter } : {}),
+          },
           (payload) => handleLedgerTableChange("billing_cycles", payload),
         )
         .on(
@@ -676,7 +712,12 @@ export function ActiveGroupProvider({
         )
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table: "group_members" },
+          {
+            event: "*",
+            schema: "public",
+            table: "group_members",
+            ...(groupFilter ? { filter: groupFilter } : {}),
+          },
           (payload) => handleLedgerTableChange("group_members", payload),
         )
         .subscribe((status) => {
@@ -698,6 +739,9 @@ export function ActiveGroupProvider({
       if (refreshTimer !== null) {
         window.clearTimeout(refreshTimer);
       }
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
       if (channel) {
         const removable = supabase as unknown as {
           removeChannel?: (ch: typeof channel) => Promise<unknown>;
@@ -707,7 +751,7 @@ export function ActiveGroupProvider({
         }
       }
     };
-  }, [isOnline, shouldSubscribeRealtime, user?.id]);
+  }, [activeGroupId, isOnline, shouldSubscribeRealtime, user?.id]);
 
   const notifications = React.useMemo<ShellNotificationItem[]>(() => {
     const byId = new Map<string, ShellNotificationItem>();
