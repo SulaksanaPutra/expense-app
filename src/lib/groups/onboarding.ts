@@ -206,7 +206,7 @@ export async function previewGroupInvite(
       ok: false,
       status: 500,
       code: "SERVER_CONFIG_ERROR",
-      message: groupError.message || "Unable to verify invitation details.",
+      message: "Unable to verify invitation details.",
     };
   }
 
@@ -259,7 +259,7 @@ export async function previewGroupInvite(
       ok: false,
       status: 500,
       code: "SERVER_CONFIG_ERROR",
-      message: membersError.message || "Unable to inspect group members.",
+      message: "Unable to inspect group members.",
     };
   }
 
