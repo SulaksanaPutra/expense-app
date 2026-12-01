@@ -21,7 +21,6 @@ import {
   Input,
   SegmentedControl,
   Select,
-  Switch,
   useModalInstanceKey,
 } from "@/components/ui";
 import type { SegmentedOption, SelectOption } from "@/components/ui";
@@ -92,6 +91,16 @@ const CATEGORY_OPTIONS: SelectOption[] = EXPENSE_CATEGORIES.map((cat) => ({
 }));
 
 const RECEIPT_POLICY_THRESHOLD_CENTS = 10_000;
+
+function generateIdempotencyKey(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 11)}-${Math.random().toString(36).slice(2, 11)}`;
+}
 
 function getTodayIsoDate(): string {
   const now = new Date();
@@ -462,6 +471,8 @@ function AddEditExpenseModalInner({
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const submittingRef = React.useRef(false);
+  const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
+  const hasSubmittedRef = React.useRef(false);
 
   const baseCurrency = selectedGroup?.baseCurrency ?? currentUser?.displayCurrency ?? "USD";
 
@@ -475,10 +486,13 @@ function AddEditExpenseModalInner({
   const [taxMode, setTaxMode] = React.useState<"percent" | "amount">("percent");
   const [tipInput, setTipInput] = React.useState("");
   const [tipMode, setTipMode] = React.useState<"percent" | "amount">("percent");
-  const [repeatMonthly, setRepeatMonthly] = React.useState(false);
-  const [repeatDayOfMonth, setRepeatDayOfMonth] = React.useState<number>(() =>
-    Math.min(28, new Date().getDate()),
-  );
+
+  React.useEffect(() => {
+    if (open && hasSubmittedRef.current) {
+      idempotencyKeyRef.current = generateIdempotencyKey();
+      hasSubmittedRef.current = false;
+    }
+  }, [open]);
 
   const applyGroupDefaults = React.useCallback(
     (group: ShellGroupSummary | null) => {
@@ -514,8 +528,8 @@ function AddEditExpenseModalInner({
       setTaxTipOpen(false);
       setTaxInput("");
       setTipInput("");
-      setRepeatMonthly(false);
-      setRepeatDayOfMonth(Math.min(28, new Date().getDate()));
+      idempotencyKeyRef.current = generateIdempotencyKey();
+      hasSubmittedRef.current = false;
       applyGroupDefaults(targetGroup);
     },
     [applyGroupDefaults, currentUser?.displayCurrency, nonArchivedGroups],
@@ -1089,7 +1103,9 @@ function AddEditExpenseModalInner({
   const hasReceipt = Boolean(attachedFile || existingReceiptUrl);
   const isMissingRequiredReceipt = isReceiptRequired && !hasReceipt;
 
-  const isDescriptionValid = description.trim().length > 0;
+  const trimmedDescription = description.trim();
+  const isDescriptionValid =
+    trimmedDescription.length > 0 && trimmedDescription.length <= 200;
   const isDateValid = isValidIsoDateInput(expenseDate);
   const isPayerValid =
     Boolean(paidBy) && groupMembers.some((m) => m.id === paidBy);
@@ -1204,15 +1220,22 @@ function AddEditExpenseModalInner({
           ? expense.expenseDate
           : `${expenseDate}T12:00:00.000Z`;
 
+      const requestHeaders: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (!isEditMode) {
+        requestHeaders["Idempotency-Key"] = idempotencyKeyRef.current;
+      }
+
       const response = await fetch(endpoint, {
         method: isEditMode ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: requestHeaders,
         body: JSON.stringify({
           paid_by: paidBy,
           description:
             isForeignEntry && parsedInputAmountCents && parsedInputAmountCents > 0
-              ? `${description.trim()} (Paid ${formatMinorUnits(parsedInputAmountCents, effectiveEntryCurrency)})`.slice(0, 200)
-              : description.trim(),
+              ? `${trimmedDescription} (Paid ${formatMinorUnits(parsedInputAmountCents, effectiveEntryCurrency)})`.slice(0, 200)
+              : trimmedDescription,
           category,
           amount_cents: effectiveBaseAmountCents,
           expense_date: resolvedExpenseDate,
@@ -1247,27 +1270,8 @@ function AddEditExpenseModalInner({
           notifications: payload.notifications,
         });
       } else {
-        if (repeatMonthly && !isAdjustmentMode) {
-          void fetch(
-            `/api/groups/${encodeURIComponent(selectedGroup.id)}/recurring-rules`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                paid_by: paidBy,
-                description: description.trim(),
-                category,
-                amount_cents: effectiveBaseAmountCents,
-                currency: baseCurrency,
-                day_of_month: repeatDayOfMonth,
-                split_rule:
-                  splitMethod === "EQUAL" ? "EQUAL" : "CUSTOM_RATIOS",
-              }),
-            },
-          ).catch(() => {
-            // Non-blocking best-effort recurring template creation.
-          });
-        }
+        hasSubmittedRef.current = true;
+        idempotencyKeyRef.current = generateIdempotencyKey();
         onCreated?.(payload.expense);
         resetAllState(initialGroupId);
       }
@@ -1316,26 +1320,34 @@ function AddEditExpenseModalInner({
     ) {
       return undefined;
     }
-    const digits = getCurrencyMinorDigits(baseCurrency);
+    const digits = getCurrencyMinorDigits(effectiveEntryCurrency);
     const trimmed = amountInput.trim();
     if (digits === 0 && trimmed.includes(".")) {
-      return `${baseCurrency} does not use decimal places. Enter a whole number.`;
+      return `${effectiveEntryCurrency} does not use decimal places. Enter a whole number.`;
     }
     if (digits > 0 && /^\d+\.\d+$/.test(trimmed)) {
       const frac = trimmed.split(".")[1] ?? "";
       if (frac.length > digits) {
-        return `Use up to ${digits} decimal places for ${baseCurrency}.`;
+        return `Use up to ${digits} decimal places for ${effectiveEntryCurrency}.`;
       }
     }
     return isAdjustmentMode
       ? "Enter a non-zero adjustment amount (e.g. -25.00)."
       : "Enter an amount greater than 0.";
-  }, [amountInput, baseCurrency, isAdjustmentMode, parsedInputAmountCents, touched.amount]);
+  }, [
+    amountInput,
+    effectiveEntryCurrency,
+    isAdjustmentMode,
+    parsedInputAmountCents,
+    touched.amount,
+  ]);
 
   const descriptionError =
-    touched.description && !isDescriptionValid
-      ? "Please enter a merchant or description."
-      : undefined;
+    trimmedDescription.length > 200
+      ? "Merchant or description must be 200 characters or fewer."
+      : touched.description && trimmedDescription.length === 0
+        ? "Please enter a merchant or description."
+        : undefined;
   const dateError =
     touched.date && !isDateValid ? "Enter a valid YYYY-MM-DD date." : undefined;
 
@@ -1449,7 +1461,7 @@ function AddEditExpenseModalInner({
                 {attachedFile && (
                   <span className="inline-flex max-w-48 items-center gap-1.5 rounded-pill border border-hairline bg-canvas-parchment py-0.5 pr-1 pl-2.5 text-label-sm font-medium text-ink">
                     <span className="truncate">{attachedFile.name}</span>
-                    <span className="shrink-0 text-ink-muted-48">
+                    <span className="shrink-0 text-ink-muted-48 tabular-nums">
                       ({formatFileSize(attachedFile.size)})
                     </span>
                     <Button
@@ -1462,7 +1474,7 @@ function AddEditExpenseModalInner({
                         uploadedReceiptRef.current = null;
                         setAttachedFile(null);
                       }}
-                      className="h-6 w-6 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-red-600"
+                      className="h-6 w-6 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
                     >
                       <Trash2 className="h-3 w-3" aria-hidden="true" />
                     </Button>
@@ -1478,7 +1490,7 @@ function AddEditExpenseModalInner({
                       size="sm"
                       aria-label="Remove existing receipt"
                       onClick={() => setExistingReceiptUrl(null)}
-                      className="h-6 w-6 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-red-600"
+                      className="h-6 w-6 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
                     >
                       <Trash2 className="h-3 w-3" aria-hidden="true" />
                     </Button>
@@ -1624,6 +1636,10 @@ function AddEditExpenseModalInner({
           onChange={(e) => {
             setDescription(e.target.value);
             setServerError(null);
+            if (hasSubmittedRef.current) {
+              idempotencyKeyRef.current = generateIdempotencyKey();
+              hasSubmittedRef.current = false;
+            }
           }}
           onBlur={() => setTouched((prev) => ({ ...prev, description: true }))}
           error={descriptionError}
@@ -1653,6 +1669,10 @@ function AddEditExpenseModalInner({
                   onChange={(e) => {
                     setAmountInput(e.target.value);
                     setServerError(null);
+                    if (hasSubmittedRef.current) {
+                      idempotencyKeyRef.current = generateIdempotencyKey();
+                      hasSubmittedRef.current = false;
+                    }
                   }}
                   onBlur={() => setTouched((prev) => ({ ...prev, amount: true }))}
                   error={amountError}
@@ -1767,40 +1787,6 @@ function AddEditExpenseModalInner({
             isExpenseCreationBlockedByPolicy
           }
         />
-
-        {!isEditMode && !isAdjustmentMode && selectedGroup && (
-          <Card variant="sub-card" padding="sm" className="rounded-panel">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <Switch
-                  id="expense-modal-repeat-monthly-switch"
-                  checked={repeatMonthly}
-                  onCheckedChange={setRepeatMonthly}
-                  disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
-                  label="Repeat monthly"
-                  description="Auto-log this shared bill every month (rent, Wi-Fi, subscriptions)."
-                />
-              </div>
-              {repeatMonthly && (
-                <div className="w-28 shrink-0">
-                  <Select
-                    id="expense-modal-repeat-day-select"
-                    aria-label="Day of month"
-                    options={Array.from({ length: 28 }, (_, i) => ({
-                      value: String(i + 1),
-                      label: `Day ${i + 1}`,
-                    }))}
-                    value={String(repeatDayOfMonth)}
-                    onChange={(val) =>
-                      setRepeatDayOfMonth(Math.min(28, Math.max(1, Number(val) || 1)))
-                    }
-                    className="h-9 px-2.5 text-xs"
-                  />
-                </div>
-              )}
-            </div>
-          </Card>
-        )}
         </div>
 
         {/* 5. Conditional Receipt Upload when Group.require_receipt_over_100 is active and amount > $100 */}
@@ -1849,7 +1835,7 @@ function AddEditExpenseModalInner({
               </p>
             ) : (
               <div className="flex items-center justify-between gap-2 rounded-pill border border-hairline bg-canvas px-3.5 py-1.5 text-xs">
-                <span className="truncate font-medium text-ink">
+                <span className="truncate font-medium text-ink tabular-nums">
                   {attachedFile
                     ? `${attachedFile.name} (${formatFileSize(attachedFile.size)})`
                     : "Existing receipt attached"}
@@ -1865,7 +1851,7 @@ function AddEditExpenseModalInner({
                     setAttachedFile(null);
                     setExistingReceiptUrl(null);
                   }}
-                  className="h-6 w-6 border-transparent bg-transparent text-ink-muted-48 hover:bg-surface-pearl hover:text-red-600"
+                  className="h-6 w-6 border-transparent bg-transparent text-ink-muted-48 hover:bg-surface-pearl hover:text-danger"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -1905,7 +1891,7 @@ function AddEditExpenseModalInner({
           />
         </div>
 
-        {/* 7. Split Distribution Sub-Card (Option 3: Participant Chips for Equal + Custom Allocation Grid) */}
+        {/* 7. Split Distribution Sub-Card */}
         <div data-modal-tour="allocation">
         <Card variant="sub-card" padding="sm" className="flex flex-col gap-3">
           {groupMembers.length === 0 ? (
@@ -2109,29 +2095,72 @@ function AddEditExpenseModalInner({
                             return;
                           }
 
-                          const parsePctOrCents = (
+                          const validateExtra = (
                             raw: string,
                             modeVal: "percent" | "amount",
-                          ) => {
+                            label: string,
+                          ):
+                            | { ok: true; cents: number }
+                            | { ok: false; error: string } => {
                             const trimmed = raw.trim();
-                            if (!trimmed) return 0;
+                            if (!trimmed) return { ok: true, cents: 0 };
                             if (modeVal === "percent") {
                               const pct = Number(trimmed);
-                              return Number.isFinite(pct) && pct > 0
-                                ? Math.round((subtotalCents * pct) / 100)
-                                : 0;
+                              if (!Number.isFinite(pct) || pct < 0 || pct > 1000) {
+                                return {
+                                  ok: false,
+                                  error: `${label} percentage must be a valid number between 0% and 1000%.`,
+                                };
+                              }
+                              const cents = Math.round((subtotalCents * pct) / 100);
+                              if (!Number.isSafeInteger(cents) || cents < 0) {
+                                return {
+                                  ok: false,
+                                  error: `${label} amount exceeds safe currency limits.`,
+                                };
+                              }
+                              return { ok: true, cents };
                             }
                             const cents = parseCurrencyInputToMinorUnits(
                               trimmed,
                               baseCurrency,
                             );
-                            return cents !== null && cents > 0 ? cents : 0;
+                            if (
+                              cents === null ||
+                              !Number.isSafeInteger(cents) ||
+                              cents < 0
+                            ) {
+                              return {
+                                ok: false,
+                                error: `${label} amount must be a valid non-negative number.`,
+                              };
+                            }
+                            return { ok: true, cents };
                           };
 
-                          const taxCents = parsePctOrCents(taxInput, taxMode);
-                          const tipCents = parsePctOrCents(tipInput, tipMode);
-                          const extrasCents = taxCents + tipCents;
+                          const taxResult = validateExtra(taxInput, taxMode, "Tax");
+                          if (!taxResult.ok) {
+                            setServerError(taxResult.error);
+                            return;
+                          }
+                          const tipResult = validateExtra(tipInput, tipMode, "Tip");
+                          if (!tipResult.ok) {
+                            setServerError(tipResult.error);
+                            return;
+                          }
+
+                          const extrasCents = taxResult.cents + tipResult.cents;
                           const newTotalCents = subtotalCents + extrasCents;
+                          if (
+                            !Number.isSafeInteger(extrasCents) ||
+                            !Number.isSafeInteger(newTotalCents) ||
+                            newTotalCents <= 0
+                          ) {
+                            setServerError(
+                              "Calculated total with tax & tip exceeds safe currency limits.",
+                            );
+                            return;
+                          }
 
                           // Distribute extras proportionally with exact largest-remainder cent allocation
                           const allocations = selectedMemberIds.map((id, idx) => {
@@ -2191,6 +2220,8 @@ function AddEditExpenseModalInner({
                     !isIncluded ||
                     isLockedExpense ||
                     isExpenseCreationBlockedByPolicy;
+                  const isAllocationInvalid =
+                    isAmountValid && !splitEvaluation.ok && isIncluded;
 
                   return (
                     <div
@@ -2248,6 +2279,8 @@ function AddEditExpenseModalInner({
                             <input
                               id={`expense-modal-member-pct-${member.id}`}
                               aria-label={`${member.name} percentage`}
+                              aria-invalid={isAllocationInvalid ? true : undefined}
+                              aria-describedby={selectedGroup ? "split-balance-bar" : undefined}
                               type="text"
                               inputMode="decimal"
                               disabled={isFieldDisabled}
@@ -2277,6 +2310,8 @@ function AddEditExpenseModalInner({
                             <input
                               id={`expense-modal-member-exact-${member.id}`}
                               aria-label={`${member.name} exact amount`}
+                              aria-invalid={isAllocationInvalid ? true : undefined}
+                              aria-describedby={selectedGroup ? "split-balance-bar" : undefined}
                               type="text"
                               inputMode="decimal"
                               placeholder={
@@ -2302,9 +2337,11 @@ function AddEditExpenseModalInner({
 
                         {splitMethod === "SHARES" && (
                           <div className="inline-flex h-8 items-center rounded-pill border border-hairline bg-surface-container-low p-0.5 focus-within:border-primary-focus focus-within:bg-canvas">
-                            <button
+                            <Button
                               id={`expense-modal-member-shares-dec-${member.id}`}
                               type="button"
+                              variant="ghost"
+                              size="sm"
                               aria-label={`Decrease ${member.name} shares`}
                               disabled={isFieldDisabled}
                               onClick={() => {
@@ -2315,13 +2352,15 @@ function AddEditExpenseModalInner({
                                   [member.id]: String(next),
                                 }));
                               }}
-                              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-canvas text-xs font-bold text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40"
+                              className="h-6 w-6 rounded-full bg-canvas p-0 text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
                             >
                               −
-                            </button>
+                            </Button>
                             <input
                               id={`expense-modal-member-shares-${member.id}`}
                               aria-label={`${member.name} shares`}
+                              aria-invalid={isAllocationInvalid ? true : undefined}
+                              aria-describedby={selectedGroup ? "split-balance-bar" : undefined}
                               type="text"
                               inputMode="decimal"
                               disabled={isFieldDisabled}
@@ -2339,9 +2378,11 @@ function AddEditExpenseModalInner({
                               }}
                               className="w-9 bg-transparent text-center text-xs font-semibold text-on-surface tabular-nums focus:outline-none disabled:cursor-not-allowed"
                             />
-                            <button
+                            <Button
                               id={`expense-modal-member-shares-inc-${member.id}`}
                               type="button"
+                              variant="ghost"
+                              size="sm"
                               aria-label={`Increase ${member.name} shares`}
                               disabled={isFieldDisabled}
                               onClick={() => {
@@ -2352,10 +2393,10 @@ function AddEditExpenseModalInner({
                                   [member.id]: String(next),
                                 }));
                               }}
-                              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-canvas text-xs font-bold text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40"
+                              className="h-6 w-6 rounded-full bg-canvas p-0 text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
                             >
                               +
-                            </button>
+                            </Button>
                           </div>
                         )}
                       </div>
@@ -2369,6 +2410,7 @@ function AddEditExpenseModalInner({
           {/* Live Allocation Balance Bar */}
           {selectedGroup && (
             <div
+              id="split-balance-bar"
               role="status"
               aria-live="polite"
               data-testid="split-balance-bar"
@@ -2378,7 +2420,7 @@ function AddEditExpenseModalInner({
                   ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                   : !isAmountValid
                     ? "border-hairline bg-canvas text-outline"
-                    : "border-red-200 bg-red-50 text-red-700",
+                    : "border-red-200 bg-red-50 text-danger",
               )}
             >
               <span className="inline-flex items-center gap-1.5">
@@ -2407,10 +2449,10 @@ function AddEditExpenseModalInner({
                         ? `Remaining: ${formatMinorUnits(remainingCents, baseCurrency)}`
                       : `${formatMinorUnits(
                           splitEvaluation.ok
-                            ? (parsedInputAmountCents ?? 0)
+                            ? (effectiveBaseAmountCents ?? 0)
                             : splitEvaluation.assignedCents,
                           baseCurrency,
-                        )} / ${formatMinorUnits(parsedInputAmountCents ?? 0, baseCurrency)}`}
+                        )} / ${formatMinorUnits(effectiveBaseAmountCents ?? 0, baseCurrency)}`}
                 </span>
               )}
             </div>

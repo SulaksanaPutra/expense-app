@@ -30,7 +30,7 @@ export function parseGroupParam(
   if (!trimmed || trimmed === ALL_GROUPS_VALUE) {
     return ALL_GROUPS_VALUE;
   }
-  if (availableGroupIds && availableGroupIds.length > 0) {
+  if (availableGroupIds) {
     return availableGroupIds.includes(trimmed) ? trimmed : ALL_GROUPS_VALUE;
   }
   return trimmed;

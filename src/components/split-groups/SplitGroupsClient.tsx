@@ -376,7 +376,7 @@ export function SplitGroupsClient({
       />
 
       ) : (
-      /* Desktop Split Groups Layout (100% untouched) */
+      /* Desktop Split Groups Layout */
       <div className="flex flex-col gap-6">
         {/* Page Header */}
         <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -511,7 +511,9 @@ export function SplitGroupsClient({
         )}
 
         {/* Selected Group Spotlight Panel */}
-        {(viewTab === "active" || inspectedArchivedId !== null) && selectedGroup && (
+        {((viewTab === "active" && activeGroups.length > 0) ||
+          inspectedArchivedId !== null) &&
+          selectedGroup && (
           <Card
             variant="spotlight"
             padding="lg"

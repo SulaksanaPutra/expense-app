@@ -63,7 +63,7 @@ function formatMobileSplitMode(group: SplitGroupDetail): string {
 
 function getNetAmountColorClass(amountCents: number): string {
   if (amountCents > 0) return "text-emerald-700";
-  if (amountCents < 0) return "text-red-600";
+  if (amountCents < 0) return "text-danger";
   return "text-outline";
 }
 
@@ -396,13 +396,15 @@ export function MobileSplitGroupsView({
                         : "border-hairline hover:border-outline",
                     )}
                   >
-                    <button
+                    <Button
                       id={`mobile-group-card-select-${group.id}`}
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       aria-pressed={isSelected}
                       aria-label={`Select group ${group.name}`}
                       onClick={() => handleSelectMobileGroup(group.id)}
-                      className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+                      className="h-auto min-w-0 flex-1 justify-between gap-2 rounded-md p-0 text-left whitespace-normal hover:bg-transparent"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-headline-sm font-semibold text-on-surface">
@@ -427,7 +429,7 @@ export function MobileSplitGroupsView({
                           aria-hidden="true"
                         />
                       </div>
-                    </button>
+                    </Button>
                     <div className="shrink-0">
                       <Dropdown
                         id={`mobile-group-card-menu-${group.id}`}

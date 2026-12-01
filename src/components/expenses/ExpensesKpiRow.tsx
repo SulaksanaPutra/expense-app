@@ -161,7 +161,7 @@ export function ExpensesKpiRow({
           <span
             className={
               kpi.unsettledTotalCents > 0
-                ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600"
+                ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-danger"
                 : "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-pearl text-outline"
             }
           >
@@ -172,7 +172,7 @@ export function ExpensesKpiRow({
           <span
             className={
               kpi.unsettledTotalCents > 0
-                ? "text-3xl font-semibold leading-tight tracking-tight text-red-600"
+                ? "text-3xl font-semibold leading-tight tracking-tight text-danger"
                 : "text-3xl font-semibold leading-tight tracking-tight text-ink"
             }
           >

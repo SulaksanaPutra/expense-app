@@ -4,6 +4,7 @@ export interface RateLimitParams {
   key: string;
   limit: number;
   windowSeconds: number;
+  nowMs?: number;
 }
 
 export interface RateLimitResult {
@@ -34,6 +35,7 @@ type RpcClient = {
 };
 
 export const MAX_IN_MEMORY_BUCKETS = 10_000;
+const RATE_LIMIT_RPC_TIMEOUT_MS = 1000;
 
 const inMemoryBuckets = new Map<string, number[]>();
 
@@ -96,17 +98,38 @@ function checkInMemoryRateLimit(
 export async function checkRateLimit(
   params: RateLimitParams,
 ): Promise<RateLimitResult> {
-  const { key, limit, windowSeconds } = params;
+  const { key, limit, windowSeconds, nowMs } = params;
   const safeLimit = Math.max(1, limit);
   const safeWindowSeconds = Math.max(1, windowSeconds);
+  const hasCustomNowMs =
+    typeof nowMs === "number" && Number.isFinite(nowMs);
 
-  if (hasSupabaseAdminEnv() && process.env.NODE_ENV !== "test") {
+  if (
+    !hasCustomNowMs &&
+    hasSupabaseAdminEnv() &&
+    process.env.NODE_ENV !== "test"
+  ) {
     try {
       const admin = createAdminClient() as unknown as RpcClient;
-      const { data, error } = await admin.rpc("consume_rate_limit", {
-        p_bucket_key: key,
-        p_limit: safeLimit,
-        p_window_seconds: safeWindowSeconds,
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new Error("consume_rate_limit RPC timeout")),
+          RATE_LIMIT_RPC_TIMEOUT_MS,
+        );
+      });
+
+      const { data, error } = await Promise.race([
+        admin.rpc("consume_rate_limit", {
+          p_bucket_key: key,
+          p_limit: safeLimit,
+          p_window_seconds: safeWindowSeconds,
+        }),
+        timeoutPromise,
+      ]).finally(() => {
+        if (timeoutId !== undefined) {
+          clearTimeout(timeoutId);
+        }
       });
 
       if (!error && data) {
@@ -126,9 +149,14 @@ export async function checkRateLimit(
         }
       }
     } catch {
-      // Transparently fall back to in-memory sliding window if RPC is unavailable.
+      // Transparently fall back to in-memory sliding window if RPC is unavailable or slow.
     }
   }
 
-  return checkInMemoryRateLimit(key, safeLimit, safeWindowSeconds);
+  return checkInMemoryRateLimit(
+    key,
+    safeLimit,
+    safeWindowSeconds,
+    hasCustomNowMs ? nowMs : Date.now(),
+  );
 }

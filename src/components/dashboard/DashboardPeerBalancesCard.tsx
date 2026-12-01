@@ -60,6 +60,8 @@ export function DashboardPeerBalancesCard({
   const [pendingActionIds, setPendingActionIds] = React.useState<
     Record<string, boolean>
   >({});
+  const inFlightReminderKeysRef = React.useRef<Set<string>>(new Set());
+  const inFlightSettlementIdsRef = React.useRef<Set<string>>(new Set());
   const [nowTickMs, setNowTickMs] = React.useState(() => Date.now());
 
   React.useEffect(() => {
@@ -142,8 +144,11 @@ export function DashboardPeerBalancesCard({
       amountCents: number,
     ) => {
       const key = getReminderCooldownKey(groupId, debtorId);
-      if (sendingReminderKeys[key]) return;
+      if (inFlightReminderKeysRef.current.has(key) || sendingReminderKeys[key]) {
+        return;
+      }
 
+      inFlightReminderKeysRef.current.add(key);
       setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
       try {
         const response = await fetch(
@@ -217,6 +222,7 @@ export function DashboardPeerBalancesCard({
           description: "Unable to send settlement reminder right now.",
         });
       } finally {
+        inFlightReminderKeysRef.current.delete(key);
         setSendingReminderKeys((prev) => {
           const next = { ...prev };
           delete next[key];
@@ -237,7 +243,13 @@ export function DashboardPeerBalancesCard({
       settlement: ExpenseSettlementRecord,
       action: "confirm" | "dismiss",
     ) => {
-      if (pendingActionIds[settlement.id]) return;
+      if (
+        inFlightSettlementIdsRef.current.has(settlement.id) ||
+        pendingActionIds[settlement.id]
+      ) {
+        return;
+      }
+      inFlightSettlementIdsRef.current.add(settlement.id);
       setPendingActionIds((prev) => ({ ...prev, [settlement.id]: true }));
       try {
         const response = await fetch(
@@ -284,6 +296,7 @@ export function DashboardPeerBalancesCard({
           description: "Unable to update settlement right now.",
         });
       } finally {
+        inFlightSettlementIdsRef.current.delete(settlement.id);
         setPendingActionIds((prev) => {
           const next = { ...prev };
           delete next[settlement.id];

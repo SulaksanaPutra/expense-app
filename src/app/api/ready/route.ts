@@ -31,17 +31,32 @@ async function probeSupabaseHealth(
   const timeoutId = setTimeout(() => controller.abort(), 2000);
 
   try {
-    const res = await fetch(`${supabaseUrl}/auth/v1/health`, {
-      method: "GET",
-      headers: {
-        apikey: supabaseAnonKey,
-      },
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    await res.body?.cancel().catch(() => {});
+    const [authRes, restRes] = await Promise.all([
+      fetch(`${supabaseUrl}/auth/v1/health`, {
+        method: "GET",
+        headers: {
+          apikey: supabaseAnonKey,
+        },
+        cache: "no-store",
+        signal: controller.signal,
+      }),
+      fetch(`${supabaseUrl}/rest/v1/`, {
+        method: "HEAD",
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
+        cache: "no-store",
+        signal: controller.signal,
+      }),
+    ]);
 
-    if (!res.ok) {
+    await Promise.all([
+      authRes.body?.cancel().catch(() => {}),
+      restRes.body?.cancel().catch(() => {}),
+    ]);
+
+    if (!authRes.ok || !restRes.ok) {
       return {
         ok: false,
         status: "degraded",

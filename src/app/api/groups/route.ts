@@ -5,6 +5,7 @@ import {
   toShellGroupSummary,
   validateCreateGroupPayload,
 } from "@/lib/groups/service";
+import { withIdempotency } from "@/lib/security/idempotency";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
@@ -51,28 +52,30 @@ export async function POST(request: NextRequest) {
       ? user.user_metadata.full_name
       : null;
 
-  const result = await createSplitGroup(
-    supabase,
-    {
-      id: user.id,
-      email: user.email,
-      fullName: metaName,
-    },
-    validation.data,
-  );
-
-  if (!result.ok) {
-    return NextResponse.json(
-      { error: result.message },
-      { status: result.status },
+  return withIdempotency(request, user.id, "POST:/api/groups", async () => {
+    const result = await createSplitGroup(
+      supabase,
+      {
+        id: user.id,
+        email: user.email,
+        fullName: metaName,
+      },
+      validation.data,
     );
-  }
 
-  return NextResponse.json(
-    {
-      group: result.group,
-      shellGroup: toShellGroupSummary(result.group),
-    },
-    { status: 201 },
-  );
+    if (!result.ok) {
+      return NextResponse.json(
+        { error: result.message },
+        { status: result.status },
+      );
+    }
+
+    return NextResponse.json(
+      {
+        group: result.group,
+        shellGroup: toShellGroupSummary(result.group),
+      },
+      { status: 201 },
+    );
+  });
 }

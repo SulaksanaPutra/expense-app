@@ -8,6 +8,14 @@ interface RouteContext {
   params: Promise<{ groupId: string }>;
 }
 
+const VALID_SPLIT_MODES = new Set<SplitMode>([
+  "EQUAL",
+  "PERCENTAGE",
+  "CUSTOM",
+  "SHARES",
+  "CUSTOM_RATIOS",
+]);
+
 export async function PATCH(request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
@@ -47,9 +55,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       ? record.default_split_mode.trim()
       : "";
 
-  if (rawMode !== "EQUAL" && rawMode !== "CUSTOM_RATIOS") {
+  if (!VALID_SPLIT_MODES.has(rawMode as SplitMode)) {
     return NextResponse.json(
-      { error: "default_split_mode must be EQUAL or CUSTOM_RATIOS." },
+      {
+        error:
+          "default_split_mode must be EQUAL, PERCENTAGE, CUSTOM, SHARES, or CUSTOM_RATIOS.",
+      },
       { status: 400 },
     );
   }

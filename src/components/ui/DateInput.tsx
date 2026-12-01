@@ -328,7 +328,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
             aria-label={label ? `${label} calendar` : "Calendar date picker"}
             style={popoverStyle ?? undefined}
             className={cn(
-              "overflow-y-auto rounded-card border border-hairline bg-canvas p-3.5 shadow-xl",
+              "motion-popover-in overflow-y-auto rounded-card border border-hairline bg-canvas p-3.5 shadow-xl",
               popoverStyle
                 ? "z-60"
                 : "absolute right-0 top-full z-50 mt-2 w-72",

@@ -3,7 +3,10 @@
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell";
-import type { RealtimeLedgerChangeDetail } from "@/components/shell/types";
+import type {
+  RealtimeLedgerChangeDetail,
+  ShellGroupSummary,
+} from "@/components/shell/types";
 import {
   evaluateExpenseLockAndSettlement,
   type ExpenseBillingCycleRecord,
@@ -183,7 +186,11 @@ export function useExpensesFilters() {
         ...updates,
       }));
 
-      const nextParams = new URLSearchParams(searchParams.toString());
+      const baseSearch =
+        typeof window !== "undefined"
+          ? window.location.search
+          : searchParams.toString();
+      const nextParams = new URLSearchParams(baseSearch);
       nextParams.delete("tab");
 
       if (updates.q !== undefined) {
@@ -247,6 +254,7 @@ export function useExpensesFilters() {
 
 export function useExpensesLedgerState(params: {
   initialGroups: ExpenseGroupInfo[];
+  shellGroups?: ShellGroupSummary[];
   initialExpenses: ExpenseLedgerRecord[];
   initialSettlements: ExpenseSettlementRecord[];
   initialBillingCycles: ExpenseBillingCycleRecord[];
@@ -254,6 +262,7 @@ export function useExpensesLedgerState(params: {
 }) {
   const {
     initialGroups,
+    shellGroups,
     initialExpenses,
     initialSettlements,
     initialBillingCycles,
@@ -271,6 +280,46 @@ export function useExpensesLedgerState(params: {
     string | null
   >(null);
   const highlightTimerRef = React.useRef<number | null>(null);
+  const initialExpenseIdsRef = React.useRef<Set<string>>(
+    new Set(initialExpenses.map((e) => e.id)),
+  );
+  React.useEffect(() => {
+    initialExpenseIdsRef.current = new Set(initialExpenses.map((e) => e.id));
+  }, [initialExpenses]);
+
+  const mergedGroups = React.useMemo<ExpenseGroupInfo[]>(() => {
+    if (!shellGroups || shellGroups.length === 0) return initialGroups;
+    const byId = new Map<string, ExpenseGroupInfo>();
+    for (const g of initialGroups) {
+      byId.set(g.id, g);
+    }
+    for (const sg of shellGroups) {
+      if (!byId.has(sg.id)) {
+        byId.set(sg.id, {
+          id: sg.id,
+          name: sg.name,
+          slug: sg.slug ?? sg.id,
+          status: sg.status,
+          baseCurrency: sg.baseCurrency,
+          defaultSplitMode: sg.defaultSplitMode ?? "EQUAL",
+          simplifyDebts: sg.simplifyDebts ?? true,
+          operationalBudgetCents: null,
+          billingCycleAnchorDay: 1,
+          cycleResetDay: 1,
+          autoSettleOnReset: true,
+          currentUserRole: sg.currentUserRole ?? null,
+          currentUserStatus: sg.currentUserStatus ?? null,
+          members: sg.members.map((m) => ({
+            userId: m.id,
+            name: m.name,
+            status: "ACTIVE",
+            instantSettlementTag: null,
+          })),
+        });
+      }
+    }
+    return Array.from(byId.values());
+  }, [initialGroups, shellGroups]);
 
   const triggerExpenseHighlight = React.useCallback((expenseId: string) => {
     if (highlightTimerRef.current !== null) {
@@ -377,7 +426,7 @@ export function useExpensesLedgerState(params: {
       >;
       const created = custom.detail;
       if (!created || !created.id) return;
-      const newRecord = mapDbExpenseToLedgerRecord(created, initialGroups);
+      const newRecord = mapDbExpenseToLedgerRecord(created, mergedGroups);
       setAddedExpenses((prev) =>
         prev.some((item) => item.id === newRecord.id) ? prev : [newRecord, ...prev],
       );
@@ -386,7 +435,7 @@ export function useExpensesLedgerState(params: {
     window.addEventListener("ledgersplit:expense-created", handleCreated);
     return () =>
       window.removeEventListener("ledgersplit:expense-created", handleCreated);
-  }, [initialGroups, triggerExpenseHighlight]);
+  }, [mergedGroups, triggerExpenseHighlight]);
 
   React.useEffect(() => {
     const handleRealtimeChange = (event: Event) => {
@@ -419,7 +468,9 @@ export function useExpensesLedgerState(params: {
           delete next[expId];
           return next;
         });
-        setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+        if (initialExpenseIdsRef.current.has(expId)) {
+          setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+        }
       }
     };
 

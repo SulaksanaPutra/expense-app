@@ -152,8 +152,6 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
   const { startTour } = useOnboarding();
   const currentPath = routePathname ?? pathname ?? "";
   const routeTourScope = getRouteTourScope(currentPath);
-  const isExpensesRoute =
-    currentPath === "/expenses" || currentPath.startsWith("/expenses/");
 
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [bellSwingEpoch, setBellSwingEpoch] = React.useState(0);
@@ -229,6 +227,40 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
         queueMicrotask(() => {
           notifButtonRef.current?.focus();
         });
+        return;
+      }
+
+      if (event.key === "Tab" && notifPopoverRef.current) {
+        const selector =
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        const focusables = Array.from(
+          notifPopoverRef.current.querySelectorAll<HTMLElement>(selector),
+        ).filter((el) => {
+          const style = window.getComputedStyle(el);
+          return (
+            style.display !== "none" &&
+            style.visibility !== "hidden" &&
+            !el.hasAttribute("disabled") &&
+            el.getAttribute("aria-hidden") !== "true"
+          );
+        });
+        if (focusables.length === 0) {
+          event.preventDefault();
+          notifPopoverRef.current.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const activeEl = document.activeElement;
+        if (event.shiftKey) {
+          if (activeEl === first || !notifPopoverRef.current.contains(activeEl)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (activeEl === last || !notifPopoverRef.current.contains(activeEl)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -596,10 +628,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-haspopup="dialog"
               onClick={() => setSearchOpen(true)}
               style={{ width: 32, height: 32, padding: 0 }}
-              className={cn(
-                "h-8 w-8 px-0 py-0 border-hairline bg-surface-container-lowest text-on-surface-variant sm:h-9 sm:w-9 lg:hidden",
-                !isExpensesRoute && "hidden",
-              )}
+              className="h-8 w-8 px-0 py-0 border-hairline bg-surface-container-lowest text-on-surface-variant sm:h-9 sm:w-9 lg:hidden"
             >
               <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </Button>
@@ -685,7 +714,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={markAllNotificationsRead}
+                      onClick={() => {
+                        markAllNotificationsRead();
+                        notifPopoverRef.current?.focus();
+                      }}
                       disabled={unreadNotificationCount === 0}
                       className="h-7 px-2 text-xs font-medium text-primary hover:bg-primary/5 hover:text-primary"
                     >
@@ -933,7 +965,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                       className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
                     >
                       <span className="min-w-0 flex-1 truncate text-left">
-                        Keyboard Shortcuts
+                        Keyboard Shortcuts{" "}
+                        <span className="font-normal text-outline">· Quick Search</span>
                       </span>
                     </Button>
 

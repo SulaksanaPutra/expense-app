@@ -239,7 +239,7 @@ export function InfoTooltip({
         onClick={handleClick}
         onFocus={handleFocus}
         onBlur={handleBlur}
-        className="inline-flex items-center justify-center rounded-full p-0.5 text-outline transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-focus"
+        className="-m-1 inline-flex h-6 w-6 items-center justify-center rounded-full text-outline transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-focus"
       >
         <Info className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
       </button>

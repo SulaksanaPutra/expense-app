@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createGroupSettlement } from "@/lib/groups/ledger-guards";
+import { withIdempotency } from "@/lib/security/idempotency";
 import { createClient } from "@/lib/supabase/server";
 import type { PaymentRail } from "@/types/database";
 
@@ -116,6 +117,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
   }
 
+  const trimmedGroupId = groupId.trim();
   const record = body as Record<string, unknown>;
   const paymentRail =
     record.payment_rail === undefined || record.payment_rail === null
@@ -124,30 +126,37 @@ export async function POST(request: NextRequest, context: RouteContext) {
         ? (record.payment_rail.trim().toUpperCase() as PaymentRail)
         : ("__INVALID__" as PaymentRail);
 
-  const result = await createGroupSettlement(supabase, {
-    groupId: groupId.trim(),
-    userId: user.id,
-    payerId: typeof record.payer_id === "string" ? record.payer_id : "",
-    recipientId:
-      typeof record.recipient_id === "string" ? record.recipient_id : "",
-    amountCents: Number(record.amount_cents),
-    paymentRail,
-    settlementHandleId:
-      typeof record.settlement_handle_id === "string" &&
-      record.settlement_handle_id.trim()
-        ? record.settlement_handle_id.trim()
-        : null,
-  });
+  return withIdempotency(
+    request,
+    user.id,
+    `POST:/api/groups/${trimmedGroupId}/settlements`,
+    async () => {
+      const result = await createGroupSettlement(supabase, {
+        groupId: trimmedGroupId,
+        userId: user.id,
+        payerId: typeof record.payer_id === "string" ? record.payer_id : "",
+        recipientId:
+          typeof record.recipient_id === "string" ? record.recipient_id : "",
+        amountCents: Number(record.amount_cents),
+        paymentRail,
+        settlementHandleId:
+          typeof record.settlement_handle_id === "string" &&
+          record.settlement_handle_id.trim()
+            ? record.settlement_handle_id.trim()
+            : null,
+      });
 
-  if (!result.ok) {
-    return NextResponse.json(
-      { error: result.message, code: result.code },
-      { status: result.status },
-    );
-  }
+      if (!result.ok) {
+        return NextResponse.json(
+          { error: result.message, code: result.code },
+          { status: result.status },
+        );
+      }
 
-  return NextResponse.json(
-    { ok: true, settlement: result.settlement },
-    { status: 201 },
+      return NextResponse.json(
+        { ok: true, settlement: result.settlement },
+        { status: 201 },
+      );
+    },
   );
 }

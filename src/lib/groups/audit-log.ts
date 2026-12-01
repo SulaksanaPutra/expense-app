@@ -41,6 +41,9 @@ export interface RecordGroupAuditEventInput {
   createdAt?: string;
 }
 
+const AUDIT_QUERY_LIMIT = 250;
+const IN_CLAUSE_CHUNK_SIZE = 100;
+
 const RATIO_EVENT_TYPES = new Set<AuditLogDisplayEventType>([
   "RATIOS_UPDATED",
   "SPLIT_MODE_CHANGED",
@@ -436,7 +439,12 @@ export async function getGroupAuditLogs(
           order: (
             col: string,
             opts: { ascending: boolean },
-          ) => Promise<{
+          ) => {
+            limit?: (n: number) => Promise<{
+              data: Array<Database["public"]["Tables"]["group_audit_logs"]["Row"]> | null;
+              error: { message?: string } | null;
+            }>;
+          } & Promise<{
             data: Array<Database["public"]["Tables"]["group_audit_logs"]["Row"]> | null;
             error: { message?: string } | null;
           }>;
@@ -445,10 +453,15 @@ export async function getGroupAuditLogs(
     };
 
     if (auditTable && typeof auditTable.select === "function") {
-      const { data, error } = await auditTable
+      const ordered = auditTable
         .select("id, group_id, actor_id, event_type, summary, metadata, created_at")
         .eq("group_id", groupId)
         .order("created_at", { ascending: false });
+
+      const { data, error } =
+        typeof ordered.limit === "function"
+          ? await ordered.limit(AUDIT_QUERY_LIMIT)
+          : await ordered;
 
       if (!error && Array.isArray(data)) {
         auditRows = data;
@@ -466,7 +479,12 @@ export async function getGroupAuditLogs(
           order: (
             col: string,
             opts: { ascending: boolean },
-          ) => Promise<{
+          ) => {
+            limit?: (n: number) => Promise<{
+              data: Array<Database["public"]["Tables"]["settlements"]["Row"]> | null;
+              error: { message?: string } | null;
+            }>;
+          } & Promise<{
             data: Array<Database["public"]["Tables"]["settlements"]["Row"]> | null;
             error: { message?: string } | null;
           }>;
@@ -475,12 +493,17 @@ export async function getGroupAuditLogs(
     };
 
     if (settlementsTable && typeof settlementsTable.select === "function") {
-      const { data, error } = await settlementsTable
+      const ordered = settlementsTable
         .select(
           "id, group_id, payer_id, recipient_id, amount_cents, currency, payment_rail, settled_at",
         )
         .eq("group_id", groupId)
         .order("settled_at", { ascending: false });
+
+      const { data, error } =
+        typeof ordered.limit === "function"
+          ? await ordered.limit(AUDIT_QUERY_LIMIT)
+          : await ordered;
 
       if (!error && Array.isArray(data)) {
         settlementRows = data;
@@ -502,14 +525,23 @@ export async function getGroupAuditLogs(
     created_at?: string;
     deleted_at?: string | null;
   }> = [];
-  let revisionRows: Array<
+  const revisionRows: Array<
     Database["public"]["Tables"]["expense_revisions"]["Row"]
   > = [];
 
   try {
     const expensesTable = supabase.from("expenses") as unknown as {
       select?: (cols: string) => {
-        eq?: (col: string, val: string) => Promise<{
+        eq?: (col: string, val: string) => {
+          limit?: (n: number) => Promise<{
+            data: Array<{
+              id: string;
+              description?: string;
+              currency?: string;
+            }> | null;
+            error: { message?: string } | null;
+          }>;
+        } & Promise<{
           data: Array<{
             id: string;
             description?: string;
@@ -523,7 +555,11 @@ export async function getGroupAuditLogs(
       "id, description, currency, amount_cents, paid_by, split_method, split_breakdown, expense_date, created_at, deleted_at",
     );
     if (expSel && typeof expSel.eq === "function") {
-      const { data, error } = await expSel.eq("group_id", groupId);
+      const expEq = expSel.eq("group_id", groupId);
+      const { data, error } =
+        typeof expEq.limit === "function"
+          ? await expEq.limit(AUDIT_QUERY_LIMIT)
+          : await expEq;
       if (!error && Array.isArray(data)) {
         expenseRows = data;
       }
@@ -537,7 +573,14 @@ export async function getGroupAuditLogs(
             order?: (
               col: string,
               opts: { ascending: boolean },
-            ) => Promise<{
+            ) => {
+              limit?: (n: number) => Promise<{
+                data: Array<
+                  Database["public"]["Tables"]["expense_revisions"]["Row"]
+                > | null;
+                error: { message?: string } | null;
+              }>;
+            } & Promise<{
               data: Array<
                 Database["public"]["Tables"]["expense_revisions"]["Row"]
               > | null;
@@ -546,15 +589,23 @@ export async function getGroupAuditLogs(
           };
         };
       };
-      const revIn = revisionsTable
-        ?.select?.("id, expense_id, updated_by, old_snapshot, new_snapshot, created_at")
-        ?.in?.("expense_id", expenseIds);
-      if (revIn && typeof revIn.order === "function") {
-        const { data, error } = await revIn.order("created_at", {
-          ascending: false,
-        });
-        if (!error && Array.isArray(data)) {
-          revisionRows = data;
+
+      for (let i = 0; i < expenseIds.length; i += IN_CLAUSE_CHUNK_SIZE) {
+        const chunk = expenseIds.slice(i, i + IN_CLAUSE_CHUNK_SIZE);
+        const revIn = revisionsTable
+          ?.select?.("id, expense_id, updated_by, old_snapshot, new_snapshot, created_at")
+          ?.in?.("expense_id", chunk);
+        if (revIn && typeof revIn.order === "function") {
+          const revOrdered = revIn.order("created_at", {
+            ascending: false,
+          });
+          const { data, error } =
+            typeof revOrdered.limit === "function"
+              ? await revOrdered.limit(AUDIT_QUERY_LIMIT)
+              : await revOrdered;
+          if (!error && Array.isArray(data)) {
+            revisionRows.push(...data);
+          }
         }
       }
     }
@@ -615,14 +666,15 @@ export async function getGroupAuditLogs(
           }>;
         };
       };
-      const selector = usersTable?.select?.("id, full_name, email");
-      if (selector && typeof selector.in === "function") {
-        const { data: userRows } = await selector.in(
-          "id",
-          Array.from(userIds),
-        );
-        for (const u of userRows ?? []) {
-          usersById.set(u.id, { full_name: u.full_name, email: u.email });
+      const allUserIds = Array.from(userIds);
+      for (let i = 0; i < allUserIds.length; i += IN_CLAUSE_CHUNK_SIZE) {
+        const chunk = allUserIds.slice(i, i + IN_CLAUSE_CHUNK_SIZE);
+        const selector = usersTable?.select?.("id, full_name, email");
+        if (selector && typeof selector.in === "function") {
+          const { data: userRows } = await selector.in("id", chunk);
+          for (const u of userRows ?? []) {
+            usersById.set(u.id, { full_name: u.full_name, email: u.email });
+          }
         }
       }
     } catch {

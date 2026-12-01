@@ -293,6 +293,20 @@ export async function buildScopedLedgerExport(
     }),
   );
 
+  const billingCyclesByGroup = new Map<string, ExpenseBillingCycleRecord[]>();
+  for (const bc of billingCycles) {
+    const list = billingCyclesByGroup.get(bc.groupId) ?? [];
+    list.push(bc);
+    billingCyclesByGroup.set(bc.groupId, list);
+  }
+
+  const settlementsByGroup = new Map<string, ExpenseSettlementRecord[]>();
+  for (const s of settlements) {
+    const list = settlementsByGroup.get(s.groupId) ?? [];
+    list.push(s);
+    settlementsByGroup.set(s.groupId, list);
+  }
+
   const ledgerRecords: ExpenseLedgerRecord[] = (expenseRows ?? [])
     .map((row) => {
       const group = groupMap.get(row.group_id);
@@ -310,8 +324,8 @@ export async function buildScopedLedgerExport(
           splitBreakdown: breakdown,
         },
         currentUserId: userId,
-        billingCycles,
-        settlements,
+        billingCycles: billingCyclesByGroup.get(row.group_id) ?? [],
+        settlements: settlementsByGroup.get(row.group_id) ?? [],
       });
 
       return {
@@ -343,8 +357,7 @@ export async function buildScopedLedgerExport(
         isSettledByWatermark: lockEval.isSettledByWatermark,
         isSettledForUser: lockEval.isSettledForUser,
       };
-    })
-;
+    });
 
   const filteredRecords = filterAndSortExpenses({
     expenses: ledgerRecords,

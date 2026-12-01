@@ -330,6 +330,7 @@ async function validateAndNormalizeExpensePayload(
       splitBreakdown: params.splitBreakdown,
       activeMemberIds: activeIds,
       allowNegative,
+      paidBy,
     });
     if (!splitValidation.ok) {
       return {
@@ -446,6 +447,24 @@ export async function createGroupExpense(
   });
   if (!guard.ok) return guard;
 
+  if (
+    guard.group.status === "NEEDS_RATIO_UPDATE" &&
+    (!params.splitBreakdown || params.splitBreakdown.length === 0) &&
+    (params.splitMethod === "PERCENTAGE" ||
+      (!params.splitMethod &&
+        (guard.group.default_split_mode === "PERCENTAGE" ||
+          guard.group.default_split_mode === "CUSTOM" ||
+          guard.group.default_split_mode === "CUSTOM_RATIOS")))
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "NEEDS_RATIO_UPDATE",
+      message:
+        "Group split ratios must be updated to 100% before logging ratio-based expenses.",
+    };
+  }
+
   const adjustmentForExpenseId = params.adjustmentForExpenseId?.trim() || null;
   if (adjustmentForExpenseId) {
     const { data: targetExpense, error: targetError } = await supabase
@@ -527,6 +546,28 @@ export async function createGroupExpense(
   if (!validated.ok) return validated;
 
   const normalized = validated.data;
+
+  if (!adjustmentForExpenseId) {
+    const closedCycles = await loadGroupClosedBillingCycles(
+      supabase,
+      params.groupId,
+    );
+    const targetDateStr = normalized.expenseDateIso.slice(0, 10);
+    const inClosedCycle = closedCycles.some((bc) => {
+      const start = bc.periodStart.slice(0, 10);
+      const end = bc.periodEnd.slice(0, 10);
+      return targetDateStr >= start && targetDateStr <= end;
+    });
+    if (inClosedCycle) {
+      return {
+        ok: false,
+        status: 409,
+        code: "EXPENSE_LOCKED",
+        message:
+          "Expenses cannot be added to a closed billing cycle. Log an Offsetting Adjustment instead.",
+      };
+    }
+  }
 
   const { data: inserted, error: insertError } = await supabase
     .from("expenses")
@@ -888,6 +929,15 @@ async function loadEditableUnlockedExpense(
         periodEnd: string;
         status: "OPEN" | "CLOSED";
       }>;
+      settlements: Array<{
+        id: string;
+        groupId: string;
+        payerId: string;
+        recipientId: string;
+        amountCents: number;
+        currency: string;
+        settledAt: string;
+      }>;
     }
   | { ok: false; status: number; code: string; message: string }
 > {
@@ -938,96 +988,10 @@ async function loadEditableUnlockedExpense(
     };
   }
 
-  let closedBillingCycles: Array<{
-    id: string;
-    groupId: string;
-    periodStart: string;
-    periodEnd: string;
-    status: "OPEN" | "CLOSED";
-  }> = [];
-
-  try {
-    const bcTable = supabase.from("billing_cycles") as unknown as {
-      select?: (cols: string) => {
-        eq?: (col: string, val: string) => Promise<{
-          data: Array<{
-            id: string;
-            group_id: string;
-            period_start: string;
-            period_end: string;
-            status: "OPEN" | "CLOSED";
-          }> | null;
-          error: { message?: string } | null;
-        }>;
-      };
-    };
-    const bcQuery = bcTable?.select?.(
-      "id, group_id, period_start, period_end, status",
-    );
-    if (bcQuery && typeof bcQuery.eq === "function") {
-      const { data: bcRows } = await bcQuery.eq("group_id", params.groupId);
-      closedBillingCycles = (bcRows ?? [])
-        .filter((bc) => bc.status === "CLOSED")
-        .map((bc) => ({
-          id: bc.id,
-          groupId: bc.group_id,
-          periodStart: bc.period_start,
-          periodEnd: bc.period_end,
-          status: bc.status,
-        }));
-    }
-  } catch {
-    // Allow partial unit-test mocks without billing_cycles table.
-  }
-
-  let settlements: Array<{
-    id: string;
-    groupId: string;
-    payerId: string;
-    recipientId: string;
-    amountCents: number;
-    currency: string;
-    settledAt: string;
-  }> = [];
-
-  try {
-    const stTable = supabase.from("settlements") as unknown as {
-      select?: (cols: string) => {
-        eq?: (col: string, val: string) => Promise<{
-          data: Array<{
-            id: string;
-            group_id: string;
-            payer_id: string;
-            recipient_id: string;
-            amount_cents: number;
-            currency: string;
-            settled_at: string;
-            status?: string | null;
-          }> | null;
-          error: { message?: string } | null;
-        }>;
-      };
-    };
-    const stQuery = stTable?.select?.(
-      "id, group_id, payer_id, recipient_id, amount_cents, currency, settled_at, status",
-    );
-    if (stQuery && typeof stQuery.eq === "function") {
-      const { data: stRows } = await stQuery.eq("group_id", params.groupId);
-      settlements = (stRows ?? [])
-        .filter((s) => s.status !== "PENDING_CONFIRMATION")
-        .map((s) => ({
-        id: s.id,
-        groupId: s.group_id,
-        payerId: s.payer_id,
-        recipientId: s.recipient_id,
-        amountCents: Number(s.amount_cents),
-        currency: s.currency,
-        settledAt: s.settled_at,
-      }));
-    }
-  } catch {
-    // Allow partial unit-test mocks without settlements table.
-  }
+  const [closedBillingCycles, settlements] = await Promise.all([
+    loadGroupClosedBillingCycles(supabase, params.groupId),
+    loadGroupSettlements(supabase, params.groupId),
+  ]);
 
   const oldBreakdown: SplitBreakdownItem[] = Array.isArray(
     existing.split_breakdown,
@@ -1066,6 +1030,7 @@ async function loadEditableUnlockedExpense(
     expense: existing,
     oldBreakdown,
     closedBillingCycles,
+    settlements,
   };
 }
 
@@ -1101,7 +1066,13 @@ export async function updateGroupExpense(
   });
   if (!loaded.ok) return loaded;
 
-  const { guard, expense: existing, oldBreakdown, closedBillingCycles } = loaded;
+  const {
+    guard,
+    expense: existing,
+    oldBreakdown,
+    closedBillingCycles,
+    settlements,
+  } = loaded;
 
   const validated = await validateAndNormalizeExpensePayload(supabase, guard, {
     groupId: params.groupId,
@@ -1135,6 +1106,31 @@ export async function updateGroupExpense(
       code: "EXPENSE_LOCKED",
       message:
         "Expense date cannot be moved into a closed billing cycle. Log an Offsetting Adjustment instead.",
+    };
+  }
+
+  // Prevent backdating or modifying participants behind an existing CONFIRMED settlement watermark.
+  const proposedLockEval = evaluateExpenseLockAndSettlement({
+    expense: {
+      id: existing.id,
+      groupId: existing.group_id,
+      paidBy: normalized.paidBy,
+      expenseDate: normalized.expenseDateIso,
+      isLocked: Boolean(existing.is_locked),
+      splitBreakdown: normalized.splitBreakdown,
+    },
+    currentUserId: params.userId,
+    billingCycles: closedBillingCycles,
+    settlements,
+  });
+  if (proposedLockEval.isLocked) {
+    return {
+      ok: false,
+      status: 409,
+      code: "EXPENSE_LOCKED",
+      message: proposedLockEval.isCycleClosed
+        ? "Expense date cannot be moved into a closed billing cycle. Log an Offsetting Adjustment instead."
+        : "Expense cannot be backdated behind a confirmed settlement watermark. Log an Offsetting Adjustment instead.",
     };
   }
 
@@ -1210,6 +1206,24 @@ export async function updateGroupExpense(
     .maybeSingle();
 
   if (revisionError || !revision) {
+    try {
+      await supabase
+        .from("expenses")
+        .update({
+          paid_by: existing.paid_by,
+          description: existing.description,
+          category: existing.category,
+          expense_date: existing.expense_date,
+          amount_cents: existing.amount_cents,
+          split_method: existing.split_method,
+          split_breakdown: existing.split_breakdown,
+          receipt_url: existing.receipt_url,
+        })
+        .eq("id", existing.id)
+        .eq("group_id", params.groupId);
+    } catch {
+      // Best-effort compensating rollback.
+    }
     return {
       ok: false,
       status: 500,
@@ -1821,15 +1835,24 @@ export async function closeGroupBillingCycle(
       })
       .eq("id", existingCycle.id)
       .eq("group_id", params.groupId)
+      .eq("status", "OPEN")
       .select("*")
       .maybeSingle();
 
-    if (updateError || !updatedCycle) {
+    if (updateError) {
       return {
         ok: false,
         status: 500,
         code: "SERVER_ERROR",
-        message: updateError?.message || "Failed to close billing cycle.",
+        message: updateError.message || "Failed to close billing cycle.",
+      };
+    }
+    if (!updatedCycle) {
+      return {
+        ok: false,
+        status: 409,
+        code: "CYCLE_ALREADY_CLOSED",
+        message: "This billing cycle is already closed and locked.",
       };
     }
     closedCycle = updatedCycle;
@@ -1847,12 +1870,28 @@ export async function closeGroupBillingCycle(
       .select("*")
       .maybeSingle();
 
-    if (insertError || !insertedCycle) {
+    if (insertError) {
+      if ((insertError as { code?: string }).code === "23505") {
+        return {
+          ok: false,
+          status: 409,
+          code: "CYCLE_ALREADY_CLOSED",
+          message: "This billing cycle is already closed and locked.",
+        };
+      }
       return {
         ok: false,
         status: 500,
         code: "SERVER_ERROR",
-        message: insertError?.message || "Failed to close billing cycle.",
+        message: insertError.message || "Failed to close billing cycle.",
+      };
+    }
+    if (!insertedCycle) {
+      return {
+        ok: false,
+        status: 500,
+        code: "SERVER_ERROR",
+        message: "Failed to close billing cycle.",
       };
     }
     closedCycle = insertedCycle;

@@ -10,6 +10,7 @@ import type {
 
 export const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
+const TWILIO_FETCH_TIMEOUT_MS = 3000;
 
 export interface ReminderCooldownInfo {
   groupId: string;
@@ -183,6 +184,13 @@ export async function dispatchTwilioSms(params: {
     };
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), TWILIO_FETCH_TIMEOUT_MS);
+  const signal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(TWILIO_FETCH_TIMEOUT_MS)
+      : controller.signal;
+
   try {
     const formBody = new URLSearchParams({
       To: params.to,
@@ -207,6 +215,7 @@ export async function dispatchTwilioSms(params: {
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: formBody.toString(),
+        signal,
       },
     );
 
@@ -238,6 +247,8 @@ export async function dispatchTwilioSms(params: {
           ? err.message
           : "Network failure while dispatching Twilio SMS.",
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -568,27 +579,29 @@ export async function sendSettlementReminder(
       : "";
   const reminderMessage = `${creditorName} sent you a settlement reminder${amountSuffix} in ${groupRow.name}.`;
 
-  // 5. Evaluate SMS consent + phone verification -> dispatch Twilio SMS or Push/in-app fallback
+  // 5. Rate-limit before dispatch for both PUSH and SMS channels
+  const rateLimit = await checkRateLimit({
+    key: `reminder:${creditorId}:${debtorId}:${groupId}`,
+    limit: 1,
+    windowSeconds: 24 * 60 * 60,
+    nowMs: input.nowMs,
+  });
+  if (!rateLimit.allowed) {
+    return {
+      ok: false,
+      status: 429,
+      code: "REMINDER_COOLDOWN",
+      message:
+        "Reminder already sent within the last 24 hours. Please wait before sending another reminder.",
+    };
+  }
+
+  // Evaluate SMS consent + phone verification -> dispatch Twilio SMS or Push/in-app fallback
   const smsGate = shouldDispatchSmsReminder(debtorRow);
   let channel: ReminderChannel = "PUSH";
   let deliveryMode: ReminderDeliveryMode = "push";
 
   if (smsGate.useSms && smsGate.phoneNumber) {
-    const rateLimit = await checkRateLimit({
-      key: `reminder:${creditorId}:${debtorId}:${groupId}`,
-      limit: 1,
-      windowSeconds: 24 * 60 * 60,
-    });
-    if (!rateLimit.allowed) {
-      return {
-        ok: false,
-        status: 429,
-        code: "REMINDER_COOLDOWN",
-        message:
-          "Reminder already sent within the last 24 hours. Please wait before sending another SMS reminder.",
-      };
-    }
-
     const smsResult = await dispatchTwilioSms({
       to: smsGate.phoneNumber,
       body: `LedgerSplit: ${reminderMessage}`,
@@ -681,12 +694,19 @@ export async function sendSettlementReminder(
   }
 
   if (notifPersistError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      message: notifPersistError,
-    };
+    if (channel === "SMS") {
+      console.warn(
+        "[sendSettlementReminder] SMS dispatched and logged, but notification insert failed:",
+        notifPersistError,
+      );
+    } else {
+      return {
+        ok: false,
+        status: 500,
+        code: "SERVER_ERROR",
+        message: notifPersistError,
+      };
+    }
   }
 
   const cooldown = computeReminderCooldown({

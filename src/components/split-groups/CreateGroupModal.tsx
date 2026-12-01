@@ -61,6 +61,16 @@ const CURRENCY_OPTIONS: SelectOption[] = SUPPORTED_CURRENCIES.map((c) => ({
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function generateIdempotencyKey(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 11)}-${Math.random().toString(36).slice(2, 11)}`;
+}
+
 function normalizeSplitMethod(mode?: SplitMode): ModalSplitMethod {
   if (mode === "PERCENTAGE") return "PERCENTAGE";
   if (mode === "SHARES") return "SHARES";
@@ -139,11 +149,13 @@ function CreateGroupModalInner({
   const [errors, setErrors] = React.useState<FieldErrors>({});
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const submittingRef = React.useRef(false);
+  const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
 
   const nameInputRef = React.useRef<HTMLInputElement>(null);
 
   const handleClose = () => {
-    if (isSubmitting) return;
+    if (isSubmitting || submittingRef.current) return;
     onClose();
   };
 
@@ -157,7 +169,7 @@ function CreateGroupModalInner({
 
   const visibleMemberCount = isEdit
     ? existingActiveMembers.length + addedEmails.length
-    : 1 + addedEmails.length;
+    : 1 + addedEmails.length + addedGuests.length;
 
   const validateName = React.useCallback((rawName: string): string | undefined => {
     const trimmed = rawName.trim();
@@ -243,6 +255,8 @@ function CreateGroupModalInner({
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSubmitting || submittingRef.current) return;
+
     setServerError(null);
 
     const nameError = validateName(name);
@@ -253,6 +267,7 @@ function CreateGroupModalInner({
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       if (isEdit && group) {
@@ -284,7 +299,6 @@ function CreateGroupModalInner({
           setServerError(
             payload.error || "Could not update split group. Please try again.",
           );
-          setIsSubmitting(false);
           return;
         }
 
@@ -300,7 +314,10 @@ function CreateGroupModalInner({
 
       const response = await fetch("/api/groups", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKeyRef.current,
+        },
         body: JSON.stringify({
           name: name.trim(),
           category,
@@ -321,10 +338,10 @@ function CreateGroupModalInner({
         setServerError(
           payload.error || "Could not create split group. Please try again.",
         );
-        setIsSubmitting(false);
         return;
       }
 
+      idempotencyKeyRef.current = generateIdempotencyKey();
       onCreated?.({
         group: payload.group,
         shellGroup: payload.shellGroup,
@@ -336,6 +353,8 @@ function CreateGroupModalInner({
           ? "Network error while updating group. Please try again."
           : "Network error while creating group. Please try again.",
       );
+    } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };

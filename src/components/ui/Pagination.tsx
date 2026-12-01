@@ -85,7 +85,7 @@ export function Pagination({
           disabled={safeCurrent <= 1}
           onClick={() => onPageChange(safeCurrent - 1)}
           className={cn(
-            "inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline motion-transition-interactive",
+            "inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline motion-transition-interactive",
             "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
             safeCurrent <= 1
               ? "opacity-45 cursor-not-allowed"
@@ -118,7 +118,7 @@ export function Pagination({
                 aria-label={`Page ${page}`}
                 onClick={() => onPageChange(page)}
                 className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-full text-body-sm font-medium tabular-nums motion-transition-interactive motion-press-pill cursor-pointer",
+                  "inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full text-body-sm font-medium tabular-nums motion-transition-interactive motion-press-pill cursor-pointer",
                   "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
                   isCurrent
                     ? "bg-primary text-on-primary motion-pill-pop"
@@ -137,7 +137,7 @@ export function Pagination({
           disabled={safeCurrent >= safeTotalPages}
           onClick={() => onPageChange(safeCurrent + 1)}
           className={cn(
-            "inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline motion-transition-interactive",
+            "inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full border border-hairline bg-canvas text-outline motion-transition-interactive",
             "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
             safeCurrent >= safeTotalPages
               ? "opacity-45 cursor-not-allowed"

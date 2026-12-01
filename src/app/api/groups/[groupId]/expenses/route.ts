@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createGroupExpense } from "@/lib/groups/ledger-guards";
+import { withIdempotency } from "@/lib/security/idempotency";
 import { createClient } from "@/lib/supabase/server";
 import type {
   ExpenseSplitMethod,
@@ -117,40 +118,54 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
   }
 
+  const trimmedGroupId = groupId.trim();
   const record = body as Record<string, unknown>;
-  const result = await createGroupExpense(supabase, {
-    groupId: groupId.trim(),
-    userId: user.id,
-    paidBy: typeof record.paid_by === "string" ? record.paid_by : undefined,
-    description:
-      typeof record.description === "string" ? record.description : "",
-    category:
-      typeof record.category === "string" ? record.category : "General",
-    amountCents: Number(record.amount_cents),
-    expenseDate:
-      typeof record.expense_date === "string" ? record.expense_date : undefined,
-    splitMethod:
-      typeof record.split_method === "string"
-        ? (record.split_method as ExpenseSplitMethod)
-        : undefined,
-    splitBreakdown: Array.isArray(record.split_breakdown)
-      ? (record.split_breakdown as SplitBreakdownItem[])
-      : undefined,
-    receiptUrl:
-      typeof record.receipt_url === "string" ? record.receipt_url : null,
-    adjustmentForExpenseId:
-      typeof record.adjustment_for_expense_id === "string" &&
-      record.adjustment_for_expense_id.trim()
-        ? record.adjustment_for_expense_id.trim()
-        : null,
-  });
 
-  if (!result.ok) {
-    return NextResponse.json(
-      { error: result.message, code: result.code },
-      { status: result.status },
-    );
-  }
+  return withIdempotency(
+    request,
+    user.id,
+    `POST:/api/groups/${trimmedGroupId}/expenses`,
+    async () => {
+      const result = await createGroupExpense(supabase, {
+        groupId: trimmedGroupId,
+        userId: user.id,
+        paidBy: typeof record.paid_by === "string" ? record.paid_by : undefined,
+        description:
+          typeof record.description === "string" ? record.description : "",
+        category:
+          typeof record.category === "string" ? record.category : "General",
+        amountCents: Number(record.amount_cents),
+        expenseDate:
+          typeof record.expense_date === "string"
+            ? record.expense_date
+            : undefined,
+        splitMethod:
+          typeof record.split_method === "string"
+            ? (record.split_method as ExpenseSplitMethod)
+            : undefined,
+        splitBreakdown: Array.isArray(record.split_breakdown)
+          ? (record.split_breakdown as SplitBreakdownItem[])
+          : undefined,
+        receiptUrl:
+          typeof record.receipt_url === "string" ? record.receipt_url : null,
+        adjustmentForExpenseId:
+          typeof record.adjustment_for_expense_id === "string" &&
+          record.adjustment_for_expense_id.trim()
+            ? record.adjustment_for_expense_id.trim()
+            : null,
+      });
 
-  return NextResponse.json({ ok: true, expense: result.expense }, { status: 201 });
+      if (!result.ok) {
+        return NextResponse.json(
+          { error: result.message, code: result.code },
+          { status: result.status },
+        );
+      }
+
+      return NextResponse.json(
+        { ok: true, expense: result.expense },
+        { status: 201 },
+      );
+    },
+  );
 }

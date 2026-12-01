@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
 const FX_CACHE_TTL_MS = 5 * 60 * 1000;
+const FX_FALLBACK_CACHE_TTL_MS = 20_000;
 const FX_CACHE_MAX_ENTRIES = 500;
 
 interface FxCacheEntry {
@@ -151,7 +152,7 @@ export async function GET(request: NextRequest) {
       };
       setFxCache(cacheKey, {
         ...fallbackResult,
-        expiresAt: Date.now() + FX_CACHE_TTL_MS,
+        expiresAt: Date.now() + FX_FALLBACK_CACHE_TTL_MS,
       });
       return fallbackResult;
     })().finally(() => {

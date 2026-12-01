@@ -83,19 +83,28 @@ function SettlementHandleModalContent({
     initialHandle ? initialHandle.isDefault : defaultIsDefault,
   );
   const [touchedHandle, setTouchedHandle] = React.useState(false);
+  const [touchedNote, setTouchedNote] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
   const formId = React.useId();
   const handleTagInputRef = React.useRef<HTMLInputElement>(null);
+  const noteInputRef = React.useRef<HTMLInputElement>(null);
   const isSubmittingRef = React.useRef(false);
   const isDeletingRef = React.useRef(false);
 
   const trimmedHandle = handleTag.trim();
+  const trimmedNote = displayNote.trim();
   const handleError =
     touchedHandle && !trimmedHandle
       ? "Enter a username, phone number, or email."
+      : touchedHandle && trimmedHandle.length > 120
+        ? "Handle / Account Tag must be 120 characters or fewer."
+        : undefined;
+  const noteError =
+    touchedNote && trimmedNote.length > 120
+      ? "Display Note must be 120 characters or fewer."
       : undefined;
 
   const isBusy = isSubmitting || isDeleting;
@@ -107,10 +116,23 @@ function SettlementHandleModalContent({
     }
     setErrorMessage(null);
     setTouchedHandle(true);
+    setTouchedNote(true);
 
     if (!trimmedHandle) {
       setErrorMessage("Handle / Account Tag is required.");
       handleTagInputRef.current?.focus();
+      return;
+    }
+
+    if (trimmedHandle.length > 120) {
+      setErrorMessage("Handle / Account Tag must be 120 characters or fewer.");
+      handleTagInputRef.current?.focus();
+      return;
+    }
+
+    if (trimmedNote.length > 120) {
+      setErrorMessage("Display Note must be 120 characters or fewer.");
+      noteInputRef.current?.focus();
       return;
     }
 
@@ -122,14 +144,24 @@ function SettlementHandleModalContent({
           ? `/api/settings/settlement-handles/${encodeURIComponent(initialHandle.id)}`
           : "/api/settings/settlement-handles";
       const method = mode === "edit" ? "PATCH" : "POST";
+      const idempotencyKey =
+        method === "POST"
+          ? typeof crypto !== "undefined" &&
+            typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+          : undefined;
 
       const response = await fetch(endpoint, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+        },
         body: JSON.stringify({
           provider,
           handle: trimmedHandle,
-          display_note: displayNote.trim() || null,
+          display_note: trimmedNote || null,
           is_default: isDefault,
         }),
       });
@@ -306,11 +338,14 @@ function SettlementHandleModalContent({
         />
 
         <Input
+          ref={noteInputRef}
           id="settlement-handle-note-input"
           label={provider === "CUSTOM" || provider === "BANK_TRANSFER" ? "Method / Bank Name (Optional)" : "Display Note (Optional)"}
           shape="pill"
           value={displayNote}
           onChange={(e) => setDisplayNote(e.target.value)}
+          onBlur={() => setTouchedNote(true)}
+          error={noteError}
           placeholder={NOTE_PLACEHOLDERS[provider]}
           disabled={isBusy}
         />

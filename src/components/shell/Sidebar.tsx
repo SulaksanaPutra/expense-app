@@ -71,7 +71,7 @@ function BrandMark() {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-primary-container text-on-primary shadow-sm motion-transition-interactive group-hover/brand:scale-105"
+      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-primary-container text-on-primary shadow-sm motion-transition-interactive group-hover/brand:scale-105 motion-reduce:transition-none motion-reduce:transform-none"
     >
       <Wallet className="h-4 w-4" aria-hidden="true" />
     </span>
@@ -201,7 +201,7 @@ function SidebarContent({
       <div className="flex flex-col gap-6">
         <div
           className={cn(
-            "flex items-center py-1 transition-all duration-200",
+            "flex items-center py-1 transition-all duration-200 motion-reduce:transition-none",
             collapsed ? "justify-center px-0" : "justify-between gap-2 px-2",
           )}
         >
@@ -309,7 +309,7 @@ function SidebarContent({
                 >
                   <Icon
                     className={cn(
-                      "h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover/nav:scale-105",
+                      "h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover/nav:scale-105 motion-reduce:transition-none motion-reduce:transform-none",
                       isActive ? "text-on-primary" : "text-outline",
                     )}
                     aria-hidden={true}
@@ -457,7 +457,7 @@ export function Sidebar() {
       data-collapsed={sidebarCollapsed ? "true" : "false"}
       aria-label="Sidebar navigation"
       className={cn(
-        "hidden shrink-0 overflow-x-hidden border-r border-outline-variant/60 bg-surface-container-lowest motion-transition-sidebar lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-dvh lg:flex-col",
+        "hidden shrink-0 overflow-x-hidden border-r border-outline-variant/60 bg-surface-container-lowest motion-transition-sidebar motion-reduce:transition-none lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-dvh lg:flex-col",
         sidebarCollapsed ? "w-18" : "w-62",
       )}
     >
@@ -507,19 +507,24 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
     return () => window.clearTimeout(timer);
   }, [mobileDrawerOpen]);
 
-  const closeDrawer = React.useCallback(() => {
-    setMobileDrawerOpen(false);
-    queueMicrotask(() => {
-      returnFocusRef?.current?.focus();
-    });
-  }, [returnFocusRef, setMobileDrawerOpen]);
+  const closeDrawer = React.useCallback(
+    (options?: { restoreFocus?: boolean }) => {
+      setMobileDrawerOpen(false);
+      if (options?.restoreFocus !== false) {
+        queueMicrotask(() => {
+          returnFocusRef?.current?.focus();
+        });
+      }
+    },
+    [returnFocusRef, setMobileDrawerOpen],
+  );
 
   React.useEffect(() => {
     if (!mobileDrawerOpen) {
-      document.documentElement.style.overflow = "";
       return;
     }
 
+    const previousOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
 
     const handleDocKeyDown = (event: KeyboardEvent) => {
@@ -531,7 +536,7 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
 
     document.addEventListener("keydown", handleDocKeyDown);
     return () => {
-      document.documentElement.style.overflow = "";
+      document.documentElement.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleDocKeyDown);
     };
   }, [closeDrawer, mobileDrawerOpen]);
@@ -613,8 +618,8 @@ export function MobileDrawer({ returnFocusRef }: MobileDrawerProps) {
         <SidebarContent
           collapsed={false}
           isMobile
-          onNavigate={closeDrawer}
-          onCloseMobile={closeDrawer}
+          onNavigate={() => closeDrawer({ restoreFocus: false })}
+          onCloseMobile={() => closeDrawer()}
         />
       </div>
     </div>

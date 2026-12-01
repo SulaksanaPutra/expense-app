@@ -230,10 +230,10 @@
     opacity: 1;
     transform: none;
     transition:
-      opacity 130ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
-      overlay 130ms allow-discrete,
-      display 130ms allow-discrete;
+      opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      overlay 160ms allow-discrete,
+      display 160ms allow-discrete;
   }
 
   @starting-style {
@@ -398,9 +398,21 @@
   animation: tour-card-enter 160ms ease-out both;
 }
 
+.tour-spotlight-transition {
+  transition:
+    top 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tour-card-enter {
     animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .tour-spotlight-transition {
     transition-duration: 0.01ms !important;
   }
 }
@@ -629,6 +641,21 @@
   animation: motion-toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes motion-toast-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.motion-toast-out {
+  animation: motion-toast-out 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @keyframes motion-drawer-item-in {
   0% {
     opacity: 0;
@@ -678,6 +705,7 @@
   .motion-backdrop-in,
   .motion-month-swap,
   .motion-toast-in,
+  .motion-toast-out,
   .motion-drawer-item,
   .motion-mobile-backdrop,
   .motion-mobile-drawer,

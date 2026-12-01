@@ -124,27 +124,30 @@ export function SecuritySessionsCard({
 
   React.useEffect(() => {
     if (initialData.passkeys.length > 0 || process.env.NODE_ENV === "test") return;
-    let cancelled = false;
+    const controller = new AbortController();
 
     const loadPasskeys = async () => {
       try {
-        const res = await fetch("/api/settings/passkeys", { method: "GET" });
-        if (!res.ok || cancelled) return;
+        const res = await fetch("/api/settings/passkeys", {
+          method: "GET",
+          signal: controller.signal,
+        });
+        if (!res.ok || controller.signal.aborted) return;
         const data = (await res.json().catch(() => ({}))) as {
           passkeys?: EnrolledPasskey[];
         };
-        if (!cancelled && Array.isArray(data?.passkeys)) {
+        if (!controller.signal.aborted && Array.isArray(data?.passkeys)) {
           setPasskeys(data.passkeys);
         }
       } catch {
-        // Ignore network/mock errors on mount hydration.
+        // Ignore network/mock/abort errors on mount hydration.
       }
     };
 
     void loadPasskeys();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [initialData.passkeys.length]);
 

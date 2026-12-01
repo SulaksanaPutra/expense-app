@@ -320,13 +320,13 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
                 className="flex items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-1"
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-surface-container-low" />
+                  <div className="h-8 w-8 shrink-0 animate-pulse motion-reduce:animate-none rounded-full bg-surface-container-low" />
                   <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
-                    <div className="h-3.5 w-3/4 animate-pulse rounded-sm bg-hairline" />
-                    <div className="h-3 w-1/2 animate-pulse rounded-sm bg-hairline/70" />
+                    <div className="h-3.5 w-3/4 animate-pulse motion-reduce:animate-none rounded-sm bg-hairline" />
+                    <div className="h-3 w-1/2 animate-pulse motion-reduce:animate-none rounded-sm bg-hairline/70" />
                   </div>
                 </div>
-                <div className="h-5 w-24 shrink-0 animate-pulse rounded-pill bg-surface-container-low" />
+                <div className="h-5 w-24 shrink-0 animate-pulse motion-reduce:animate-none rounded-pill bg-surface-container-low" />
               </div>
             ))}
             <span className="sr-only">Loading audit history...</span>

@@ -286,7 +286,7 @@ export function ExpensesTable({
                   ? "text-emerald-700"
                   : "text-outline"
                 : myShareCents > 0
-                  ? "text-red-600"
+                  ? "text-danger"
                   : "text-outline";
 
               const { Icon, iconColor } = getExpenseCategoryVisual(exp.category);
@@ -347,10 +347,13 @@ export function ExpensesTable({
                       currentUserId,
                     )}
                   </TableCell>
-                  <TableCell
-                    className={`whitespace-nowrap px-2 py-3 text-right font-semibold tabular-nums ${shareColorClass}`}
-                  >
-                    {shareDisplay}
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-right tabular-nums">
+                    <div className={`font-semibold ${shareColorClass}`}>
+                      {shareDisplay}
+                    </div>
+                    <div className="text-label-sm font-normal text-outline tabular-nums">
+                      Total {formatMinorUnits(exp.amountCents, exp.currency)}
+                    </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap px-2 py-3 text-center">
                     {exp.isLocked ? (

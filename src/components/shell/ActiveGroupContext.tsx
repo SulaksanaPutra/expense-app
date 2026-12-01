@@ -366,7 +366,11 @@ export function ActiveGroupProvider({
             : nextCycleParam,
       }));
 
-      const nextHref = mergeShellSearchParams(pathname, searchParams, {
+      const currentSearch =
+        typeof window !== "undefined" && window.location.search
+          ? window.location.search
+          : searchParams;
+      const nextHref = mergeShellSearchParams(pathname, currentSearch, {
         group: nextGroupParam,
         ...(nextCycleParam ? { cycle: nextCycleParam } : {}),
       });
@@ -397,7 +401,11 @@ export function ActiveGroupProvider({
         cycle: normalizedCycle,
       }));
 
-      const nextHref = mergeShellSearchParams(pathname, searchParams, {
+      const currentSearch =
+        typeof window !== "undefined" && window.location.search
+          ? window.location.search
+          : searchParams;
+      const nextHref = mergeShellSearchParams(pathname, currentSearch, {
         ...(nextGroupParam ? { group: nextGroupParam } : {}),
         cycle: normalizedCycle,
       });
@@ -501,6 +509,7 @@ export function ActiveGroupProvider({
 
     let active = true;
     let refreshTimer: number | null = null;
+    let notifAbortController: AbortController | null = null;
     const supabase = createClient();
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
@@ -534,8 +543,13 @@ export function ActiveGroupProvider({
 
     const syncNotificationsFromApi = async () => {
       if (!active || typeof fetch !== "function") return;
+      notifAbortController?.abort();
+      notifAbortController = new AbortController();
       try {
-        const res = await fetch("/api/notifications", { cache: "no-store" });
+        const res = await fetch("/api/notifications", {
+          cache: "no-store",
+          signal: notifAbortController.signal,
+        });
         if (!res.ok || !active) return;
         const data = (await res.json()) as {
           notifications?: DbNotificationSelectRow[];
@@ -544,7 +558,7 @@ export function ActiveGroupProvider({
         const mapped = data.notifications.map(mapDbNotificationToShellItem);
         setRealtimeAddedNotifications(mapped);
       } catch {
-        // Non-fatal on transient network error during reconnect catch-up.
+        // Non-fatal on transient network error or abort during reconnect catch-up.
       }
     };
 
@@ -741,6 +755,7 @@ export function ActiveGroupProvider({
 
     return () => {
       active = false;
+      notifAbortController?.abort();
       if (refreshTimer !== null) {
         window.clearTimeout(refreshTimer);
       }

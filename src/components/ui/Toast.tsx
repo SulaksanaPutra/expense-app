@@ -35,6 +35,8 @@ const TONE_MAP: Record<
   error: { accent: "text-danger", Icon: AlertCircle },
 };
 
+const TOAST_EXIT_MS = 140;
+
 export function Toast({
   id,
   tone = "info",
@@ -45,15 +47,43 @@ export function Toast({
   onDismiss,
 }: ToastProps) {
   const [paused, setPaused] = React.useState(false);
+  const [exiting, setExiting] = React.useState(false);
+  const exitTimerRef = React.useRef<number | null>(null);
   const { accent, Icon } = TONE_MAP[tone];
 
   React.useEffect(() => {
-    if (duration <= 0 || paused) return;
-    const timer = window.setTimeout(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleDismiss = React.useCallback(() => {
+    if (exiting) return;
+    const shouldDismissImmediately =
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function" ||
+      process.env.NODE_ENV === "test" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (shouldDismissImmediately) {
       onDismiss(id);
+      return;
+    }
+    setExiting(true);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      onDismiss(id);
+    }, TOAST_EXIT_MS);
+  }, [exiting, id, onDismiss]);
+
+  React.useEffect(() => {
+    if (duration <= 0 || paused || exiting) return;
+    const timer = window.setTimeout(() => {
+      handleDismiss();
     }, duration);
     return () => window.clearTimeout(timer);
-  }, [duration, id, onDismiss, paused]);
+  }, [duration, exiting, handleDismiss, paused]);
 
   return (
     <div
@@ -63,7 +93,8 @@ export function Toast({
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       className={cn(
-        "motion-toast-in pointer-events-auto flex w-full max-w-sm items-start gap-3 border border-hairline bg-canvas text-on-surface shadow-lg",
+        exiting ? "motion-toast-out" : "motion-toast-in",
+        "pointer-events-auto flex w-full max-w-sm items-start gap-3 border border-hairline bg-canvas text-on-surface shadow-lg",
         description ? "rounded-card p-4" : "rounded-pill px-4 py-2.5 items-center",
       )}
     >
@@ -81,7 +112,7 @@ export function Toast({
       {dismissible && (
         <button
           type="button"
-          onClick={() => onDismiss(id)}
+          onClick={handleDismiss}
           aria-label="Close notification"
           className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
         >

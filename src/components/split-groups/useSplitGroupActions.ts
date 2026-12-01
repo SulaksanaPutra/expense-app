@@ -20,7 +20,12 @@ import type {
 } from "@/lib/groups/types";
 import { simplifyBipartiteGroupDebts } from "@/lib/expenses/debt-simplification";
 import { formatMinorUnits } from "@/lib/money";
-import type { GroupStatus, MemberStatus, SplitMode } from "@/types/database";
+import type {
+  Database,
+  GroupStatus,
+  MemberStatus,
+  SplitMode,
+} from "@/types/database";
 import type { SimplifiedTransfer } from "./SplitGroupMembersTab";
 
 export function buildInvitePath(group: SplitGroupDetail): string {
@@ -154,6 +159,9 @@ export function useSplitGroupActions({
   const [toasts, setToasts] = React.useState<ToastItem[]>([]);
   const toastCounterRef = React.useRef(0);
   const copyTimerRef = React.useRef<number | null>(null);
+  const actionLockRef = React.useRef(false);
+  const restoringLockRef = React.useRef(false);
+  const inFlightReminderKeysRef = React.useRef<Set<string>>(new Set());
 
   const pushToast = React.useCallback((toast: Omit<ToastItem, "id">) => {
     toastCounterRef.current += 1;
@@ -166,10 +174,11 @@ export function useSplitGroupActions({
   }, []);
 
   React.useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNowTickMs(Date.now());
-    }, 60_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
   }, []);
 
   const cooldownMap = React.useMemo(() => {
@@ -182,6 +191,21 @@ export function useSplitGroupActions({
     }
     return map;
   }, [cooldownOverrides, initialReminderCooldowns]);
+
+  const hasActiveCooldown = React.useMemo(() => {
+    return Object.values(cooldownMap).some((info) => {
+      const nextAllowedMs = Date.parse(info.nextAllowedAt);
+      return Number.isFinite(nextAllowedMs) && nextAllowedMs > nowTickMs;
+    });
+  }, [cooldownMap, nowTickMs]);
+
+  React.useEffect(() => {
+    if (!hasActiveCooldown) return;
+    const timer = window.setInterval(() => {
+      setNowTickMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveCooldown]);
 
   const getActiveCooldown = React.useCallback(
     (groupId: string, debtorId: string): ReminderCooldownInfo | null => {
@@ -495,7 +519,8 @@ export function useSplitGroupActions({
   );
 
   const handleArchiveGroupConfirm = React.useCallback(async () => {
-    if (!archiveTargetGroup) return;
+    if (!archiveTargetGroup || actionLockRef.current) return;
+    actionLockRef.current = true;
     setActionLoading(true);
     try {
       const response = await fetch(
@@ -520,7 +545,6 @@ export function useSplitGroupActions({
           title: "Could not archive group",
           description: payload.error || "Failed to archive group.",
         });
-        setActionLoading(false);
         return;
       }
 
@@ -550,7 +574,6 @@ export function useSplitGroupActions({
         setInspectedArchivedId(null);
       }
       setArchiveTargetGroup(null);
-      setActionLoading(false);
       pushToast({
         tone: "success",
         title: "Group archived",
@@ -563,6 +586,8 @@ export function useSplitGroupActions({
         title: "Network error",
         description: "Unable to archive group. Please try again.",
       });
+    } finally {
+      actionLockRef.current = false;
       setActionLoading(false);
     }
   }, [
@@ -578,6 +603,8 @@ export function useSplitGroupActions({
 
   const handleRestoreGroup = React.useCallback(
     async (group: SplitGroupDetail) => {
+      if (restoringLockRef.current) return;
+      restoringLockRef.current = true;
       setRestoringGroupId(group.id);
       try {
         const response = await fetch(
@@ -596,7 +623,6 @@ export function useSplitGroupActions({
             title: "Could not restore group",
             description: payload.error || "Failed to restore group.",
           });
-          setRestoringGroupId(null);
           return;
         }
 
@@ -625,7 +651,6 @@ export function useSplitGroupActions({
         );
         setInspectedArchivedId(null);
         setViewTab("active");
-        setRestoringGroupId(null);
         pushToast({
           tone: "success",
           title: "Group restored",
@@ -638,6 +663,8 @@ export function useSplitGroupActions({
           title: "Network error",
           description: "Unable to restore group. Please try again.",
         });
+      } finally {
+        restoringLockRef.current = false;
         setRestoringGroupId(null);
       }
     },
@@ -652,7 +679,8 @@ export function useSplitGroupActions({
   );
 
   const handleDeleteGroupConfirm = React.useCallback(async () => {
-    if (!deleteTargetGroup) return;
+    if (!deleteTargetGroup || actionLockRef.current) return;
+    actionLockRef.current = true;
     setActionLoading(true);
     try {
       const response = await fetch(
@@ -669,7 +697,6 @@ export function useSplitGroupActions({
           title: "Could not delete group",
           description: payload.error || "Failed to permanently delete group.",
         });
-        setActionLoading(false);
         return;
       }
 
@@ -682,7 +709,6 @@ export function useSplitGroupActions({
         setInspectedArchivedId(null);
       }
       setDeleteTargetGroup(null);
-      setActionLoading(false);
       pushToast({
         tone: "success",
         title: "Group deleted",
@@ -695,6 +721,8 @@ export function useSplitGroupActions({
         title: "Network error",
         description: "Unable to delete group. Please try again.",
       });
+    } finally {
+      actionLockRef.current = false;
       setActionLoading(false);
     }
   }, [
@@ -708,7 +736,8 @@ export function useSplitGroupActions({
   ]);
 
   const handleLeaveGroupConfirm = React.useCallback(async () => {
-    if (!leaveTargetGroup) return;
+    if (!leaveTargetGroup || actionLockRef.current) return;
+    actionLockRef.current = true;
     setActionLoading(true);
     try {
       const response = await fetch(
@@ -726,7 +755,6 @@ export function useSplitGroupActions({
           description:
             payload.error || "Unable to leave group. Please try again.",
         });
-        setActionLoading(false);
         return;
       }
 
@@ -736,7 +764,6 @@ export function useSplitGroupActions({
         prev.includes(departedId) ? prev : [...prev, departedId],
       );
       setLeaveTargetGroup(null);
-      setActionLoading(false);
       pushToast({
         tone: "success",
         title: "Left split group",
@@ -749,13 +776,16 @@ export function useSplitGroupActions({
         title: "Network error",
         description: "Unable to leave group. Please try again.",
       });
+    } finally {
+      actionLockRef.current = false;
       setActionLoading(false);
     }
   }, [leaveTargetGroup, pushToast, router, setDepartedGroupIds, setLeaveTargetGroup]);
 
   const handleRemoveMemberConfirm = React.useCallback(async () => {
-    if (!removeTarget) return;
+    if (!removeTarget || actionLockRef.current) return;
     const { group, member } = removeTarget;
+    actionLockRef.current = true;
     setActionLoading(true);
 
     try {
@@ -782,7 +812,6 @@ export function useSplitGroupActions({
           description:
             payload.error || "Failed to remove member. Please try again.",
         });
-        setActionLoading(false);
         return;
       }
 
@@ -837,7 +866,6 @@ export function useSplitGroupActions({
       });
 
       setRemoveTarget(null);
-      setActionLoading(false);
       pushToast({
         tone: "success",
         title:
@@ -856,12 +884,15 @@ export function useSplitGroupActions({
         title: "Network error",
         description: "Could not remove member. Please try again.",
       });
+    } finally {
+      actionLockRef.current = false;
       setActionLoading(false);
     }
   }, [allGroups, pushToast, removeTarget, router, setGroupOverrides, setRemoveTarget]);
 
   const handleCloseCycleConfirm = React.useCallback(async () => {
-    if (!closeCycleTargetGroup) return;
+    if (!closeCycleTargetGroup || actionLockRef.current) return;
+    actionLockRef.current = true;
     setActionLoading(true);
     try {
       const response = await fetch(
@@ -882,7 +913,6 @@ export function useSplitGroupActions({
           title: "Close cycle failed",
           description: payload.error || "Unable to close billing cycle.",
         });
-        setActionLoading(false);
         return;
       }
 
@@ -901,7 +931,6 @@ export function useSplitGroupActions({
         description: `${label} for ${closeCycleTargetGroup.name} is now CLOSED (${lockedCount} ${lockedCount === 1 ? "expense" : "expenses"} locked).`,
       });
       setCloseCycleTargetGroup(null);
-      setActionLoading(false);
       router.refresh();
     } catch {
       pushToast({
@@ -909,6 +938,8 @@ export function useSplitGroupActions({
         title: "Network error",
         description: "Unable to close billing cycle. Please try again.",
       });
+    } finally {
+      actionLockRef.current = false;
       setActionLoading(false);
     }
   }, [
@@ -923,8 +954,11 @@ export function useSplitGroupActions({
   const handleSendMemberReminder = React.useCallback(
     async (group: SplitGroupDetail, member: SplitGroupMemberDetail) => {
       const key = getReminderCooldownKey(group.id, member.userId);
-      if (sendingReminderKeys[key]) return;
+      if (inFlightReminderKeysRef.current.has(key) || sendingReminderKeys[key]) {
+        return;
+      }
 
+      inFlightReminderKeysRef.current.add(key);
       setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
       try {
         const response = await fetch(
@@ -1021,6 +1055,7 @@ export function useSplitGroupActions({
           description: "Unable to send settlement reminder right now.",
         });
       } finally {
+        inFlightReminderKeysRef.current.delete(key);
         setSendingReminderKeys((prev) => {
           const next = { ...prev };
           delete next[key];
@@ -1041,7 +1076,18 @@ export function useSplitGroupActions({
       currency: string;
       payment_rail: string;
       settled_at: string;
+      status?: Database["public"]["Tables"]["settlements"]["Row"]["status"];
     }) => {
+      if (settlement.status === "PENDING_CONFIRMATION") {
+        pushToast({
+          tone: "info",
+          title: "Payment marked as paid",
+          description: `Logged ${formatMinorUnits(settlement.amount_cents, settlement.currency)} payment pending recipient confirmation.`,
+        });
+        router.refresh();
+        return;
+      }
+
       setGroupOverrides((prev) => {
         const target = allGroups.find((g) => g.id === settlement.group_id);
         if (!target) return prev;

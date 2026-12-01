@@ -345,10 +345,12 @@ export function ExpensesFilterBar({
                       selectedCategory.toLowerCase() ===
                       cat.value.toLowerCase();
                     return (
-                      <button
+                      <Button
                         key={cat.value}
                         id={`expenses-category-filter-${cat.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         role="menuitemradio"
                         aria-label={cat.label}
                         aria-checked={isSelected}
@@ -357,9 +359,9 @@ export function ExpensesFilterBar({
                           setMoreMenuOpen(false);
                         }}
                         className={cn(
-                          "flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-left text-xs font-medium transition-colors",
+                          "h-auto w-full justify-between gap-2 rounded-sm px-2.5 py-2 text-left text-xs font-medium",
                           isSelected
-                            ? "bg-primary/10 text-primary"
+                            ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
                             : "text-on-surface hover:bg-surface-pearl",
                         )}
                       >
@@ -376,7 +378,7 @@ export function ExpensesFilterBar({
                             aria-hidden="true"
                           />
                         )}
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>

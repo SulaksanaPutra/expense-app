@@ -96,6 +96,7 @@ export function ExpensesClient({
     setAddedBillingCycles,
   } = useExpensesLedgerState({
     initialGroups,
+    shellGroups,
     initialExpenses,
     initialSettlements,
     initialBillingCycles,
@@ -824,6 +825,11 @@ export function ExpensesClient({
         onCloseInspect={() => setInspectExpense(null)}
         initialGroups={initialGroups}
         currentUserId={currentUserId}
+        onEditExpense={setEditingExpense}
+        onRequestDeleteExpense={(exp) => {
+          setDeleteExpenseError(null);
+          setDeletingExpense(exp);
+        }}
         onAdjustExpense={setAdjustingExpense}
         closeCycleConfirmOpen={closeCycleConfirmOpen}
         closingCycle={closingCycle}

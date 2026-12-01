@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { sendGroupEmailInvite } from "@/lib/groups/onboarding";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
 interface RouteContext {
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     body &&
     typeof body === "object" &&
     typeof (body as Record<string, unknown>).email === "string"
-      ? (body as Record<string, unknown>).email as string
+      ? ((body as Record<string, unknown>).email as string)
       : "";
 
   const supabase = await createClient();
@@ -53,6 +54,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
   }
 
+  const trimmedGroupId = groupId.trim();
+  const rl = await checkRateLimit({
+    key: `invite:${user.id}:${trimmedGroupId}`,
+    limit: 20,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many invite requests. Please try again shortly." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSeconds) },
+      },
+    );
+  }
+
   const metaName =
     typeof user.user_metadata?.full_name === "string"
       ? user.user_metadata.full_name
@@ -65,7 +82,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       email: user.email,
       fullName: metaName,
     },
-    groupId.trim(),
+    trimmedGroupId,
     rawEmail,
   );
 

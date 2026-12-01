@@ -258,7 +258,9 @@ export function SettingsClient({
   const nameError =
     touched.fullName && fullName.trim().length < 2
       ? "Enter your full name (at least 2 characters)."
-      : undefined;
+      : touched.fullName && fullName.trim().length > 100
+        ? "Full name must be 100 characters or fewer."
+        : undefined;
 
   const phoneError = React.useMemo(() => {
     if (!touched.phoneNumber || !trimmedPhone) return undefined;
@@ -442,6 +444,12 @@ export function SettingsClient({
 
     if (fullName.trim().length < 2) {
       setSaveError("Full name must be at least 2 characters.");
+      fullNameInputRef.current?.focus();
+      return;
+    }
+
+    if (fullName.trim().length > 100) {
+      setSaveError("Full name must be 100 characters or fewer.");
       fullNameInputRef.current?.focus();
       return;
     }

@@ -272,6 +272,20 @@ export async function getExpensesPageData(
       status: bc.status,
     }));
 
+    const billingCyclesByGroup = new Map<string, ExpenseBillingCycleRecord[]>();
+    for (const bc of billingCycles) {
+      const list = billingCyclesByGroup.get(bc.groupId) ?? [];
+      list.push(bc);
+      billingCyclesByGroup.set(bc.groupId, list);
+    }
+
+    const settlementsByGroup = new Map<string, ExpenseSettlementRecord[]>();
+    for (const s of settlements) {
+      const list = settlementsByGroup.get(s.groupId) ?? [];
+      list.push(s);
+      settlementsByGroup.set(s.groupId, list);
+    }
+
     const expenses: ExpenseLedgerRecord[] = (expenseRows ?? []).map((row) => {
       const group = groupMap.get(row.group_id);
       const breakdown: SplitBreakdownItem[] = Array.isArray(row.split_breakdown)
@@ -287,8 +301,8 @@ export async function getExpensesPageData(
           splitBreakdown: breakdown,
         },
         currentUserId,
-        billingCycles,
-        settlements,
+        billingCycles: billingCyclesByGroup.get(row.group_id) ?? [],
+        settlements: settlementsByGroup.get(row.group_id) ?? [],
       });
 
       return {

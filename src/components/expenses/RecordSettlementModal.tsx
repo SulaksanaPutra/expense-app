@@ -10,6 +10,7 @@ import {
   Dialog,
   Input,
   Select,
+  useModalInstanceKey,
 } from "@/components/ui";
 import { InfoNote } from "@/components/ui/InfoNote";
 import type { SelectOption } from "@/components/ui";
@@ -73,6 +74,16 @@ const MANUAL_RAIL_OPTIONS: SelectOption[] = [
   { value: "OTHER", label: "Other" },
 ];
 
+function generateIdempotencyKey(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 11)}-${Math.random().toString(36).slice(2, 11)}`;
+}
+
 function formatMinorPlain(minorUnits: number, currency: string): string {
   const digits = getCurrencyMinorDigits(currency);
   return (minorUnits / 10 ** digits).toFixed(digits);
@@ -135,7 +146,8 @@ export function getSettlementDebtKey(
 }
 
 export function RecordSettlementModal(props: RecordSettlementModalProps) {
-  return <RecordSettlementModalInner {...props} />;
+  const modalKey = useModalInstanceKey(props.open, props.initialDebtKey ?? "default");
+  return <RecordSettlementModalInner key={modalKey} {...props} />;
 }
 
 function RecordSettlementModalInner({
@@ -193,6 +205,13 @@ function RecordSettlementModalInner({
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const submittingRef = React.useRef(false);
+  const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
+
+  React.useEffect(() => {
+    if (open) {
+      idempotencyKeyRef.current = generateIdempotencyKey();
+    }
+  }, [open]);
 
   const activeHandle = React.useMemo(
     () =>
@@ -209,6 +228,7 @@ function RecordSettlementModalInner({
 
   const handleDebtChange = (nextKey: string) => {
     setSelectedKey(nextKey);
+    idempotencyKeyRef.current = generateIdempotencyKey();
     const match = debts.find((d) => getSettlementDebtKey(d) === nextKey) ?? null;
     if (match) {
       setAmountInput(formatMinorPlain(match.amountCents, match.currency));
@@ -355,7 +375,10 @@ function RecordSettlementModalInner({
         `/api/groups/${encodeURIComponent(selectedDebt.groupId)}/settlements`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": idempotencyKeyRef.current,
+          },
           body: JSON.stringify(requestBody),
         },
       );
@@ -371,6 +394,7 @@ function RecordSettlementModalInner({
         return;
       }
 
+      idempotencyKeyRef.current = generateIdempotencyKey();
       onSettled?.(payload.settlement);
       onClose();
     } catch {

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { buildFullLedgerExport } from "@/lib/settings/service";
 import { createClient } from "@/lib/supabase/server";
 
@@ -39,6 +40,21 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       { error: "Authentication required." },
       { status: 401 },
+    );
+  }
+
+  const rl = await checkRateLimit({
+    key: `export-settings:${user.id}`,
+    limit: 10,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many export requests. Please try again shortly." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSeconds) },
+      },
     );
   }
 

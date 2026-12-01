@@ -209,7 +209,7 @@ export function ExpensesMobileList({
     netCents > 0
       ? "text-emerald-700"
       : netCents < 0
-        ? "text-red-600"
+        ? "text-danger"
         : "text-outline";
 
   const categoryChips = React.useMemo(() => {
@@ -329,7 +329,7 @@ export function ExpensesMobileList({
         >
           <span>Filter</span>
           {activeFilterCount > 0 && (
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-label-sm font-semibold text-on-primary">
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-label-sm font-semibold text-on-primary tabular-nums">
               {activeFilterCount}
             </span>
           )}
@@ -470,7 +470,7 @@ export function ExpensesMobileList({
                 ? "text-emerald-700"
                 : "text-outline"
               : myShareCents > 0
-                ? "text-red-600"
+                ? "text-danger"
                 : "text-outline";
 
             const isActionNeeded =
