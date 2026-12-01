@@ -36,6 +36,7 @@ interface PersistedOnboardingState {
 }
 
 const STORAGE_KEY_PREFIX = "ledgersplit:onboarding:v2:";
+const ONBOARDING_STORAGE_EVENT = "ledgersplit:onboarding-change";
 
 export function getOnboardingStorageKey(userId?: string | null): string {
   const normalized = userId && userId.trim().length > 0 ? userId.trim() : "guest";
@@ -59,15 +60,15 @@ const DEFAULT_CONTEXT_VALUE: OnboardingContextValue = {
 
 const OnboardingContext = React.createContext<OnboardingContextValue>(DEFAULT_CONTEXT_VALUE);
 
-function readPersistedState(storageKey: string): PersistedOnboardingState {
-  if (typeof window === "undefined") {
-    return { seenScopes: {} };
+function subscribeNoop(): () => void {
+  return () => {};
+}
+
+function parsePersistedSeenScopes(raw: string | null): SeenScopesMap {
+  if (!raw) {
+    return {};
   }
   try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) {
-      return { seenScopes: {} };
-    }
     const parsed = JSON.parse(raw) as Partial<PersistedOnboardingState>;
     const seenScopes: SeenScopesMap = {};
     if (parsed.seenScopes && typeof parsed.seenScopes === "object") {
@@ -77,9 +78,9 @@ function readPersistedState(storageKey: string): PersistedOnboardingState {
         }
       }
     }
-    return { seenScopes };
+    return seenScopes;
   } catch {
-    return { seenScopes: {} };
+    return {};
   }
 }
 
@@ -99,39 +100,78 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   const [isTourOpen, setIsTourOpen] = React.useState(false);
   const [activeScope, setActiveScope] = React.useState<PageTourScope | null>(null);
   const [activeStepIndex, setActiveStepIndex] = React.useState(0);
-  const [seenScopes, setSeenScopes] = React.useState<SeenScopesMap>({});
-  const [hydrated, setHydrated] = React.useState(false);
 
-  // Read localStorage strictly inside useEffect to prevent SSR hydration mismatches
-  React.useEffect(() => {
-    const persisted = readPersistedState(storageKey);
-    setSeenScopes(persisted.seenScopes);
-    setHydrated(true);
+  const hydrated = React.useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
+
+  const subscribeOnboardingStorage = React.useCallback(
+    (callback: () => void) => {
+      if (typeof window === "undefined") {
+        return () => {};
+      }
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === null || event.key === storageKey) {
+          callback();
+        }
+      };
+      window.addEventListener("storage", onStorage);
+      window.addEventListener(ONBOARDING_STORAGE_EVENT, callback);
+      return () => {
+        window.removeEventListener("storage", onStorage);
+        window.removeEventListener(ONBOARDING_STORAGE_EVENT, callback);
+      };
+    },
+    [storageKey],
+  );
+
+  const getOnboardingSnapshot = React.useCallback(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return window.localStorage.getItem(storageKey);
+    } catch {
+      return null;
+    }
   }, [storageKey]);
+
+  const rawPersisted = React.useSyncExternalStore(
+    subscribeOnboardingStorage,
+    getOnboardingSnapshot,
+    () => null,
+  );
+
+  const seenScopes = React.useMemo(
+    () => parsePersistedSeenScopes(rawPersisted),
+    [rawPersisted],
+  );
 
   const markScopeSeen = React.useCallback(
     (scope: TourScope) => {
-      setSeenScopes((prev) => {
-        if (prev[scope]) return prev;
-        const next: SeenScopesMap = { ...prev, [scope]: true };
-        writePersistedState(storageKey, { seenScopes: next });
-        return next;
-      });
+      const current = parsePersistedSeenScopes(getOnboardingSnapshot());
+      if (current[scope]) return;
+      const next: SeenScopesMap = { ...current, [scope]: true };
+      writePersistedState(storageKey, { seenScopes: next });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event(ONBOARDING_STORAGE_EVENT));
+      }
     },
-    [storageKey]
+    [getOnboardingSnapshot, storageKey],
   );
 
   const resetScope = React.useCallback(
     (scope: TourScope) => {
-      setSeenScopes((prev) => {
-        if (!prev[scope]) return prev;
-        const next: SeenScopesMap = { ...prev };
-        delete next[scope];
-        writePersistedState(storageKey, { seenScopes: next });
-        return next;
-      });
+      const current = parsePersistedSeenScopes(getOnboardingSnapshot());
+      if (!current[scope]) return;
+      const next: SeenScopesMap = { ...current };
+      delete next[scope];
+      writePersistedState(storageKey, { seenScopes: next });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event(ONBOARDING_STORAGE_EVENT));
+      }
     },
-    [storageKey]
+    [getOnboardingSnapshot, storageKey],
   );
 
   const hasSeenScope = React.useCallback(

@@ -137,7 +137,6 @@ function computePopoverPosition(
 export function ModalInlineGuide({
   scope,
   open,
-  activeSection: _activeSection,
   onActiveSectionChange,
   replayEpoch = 0,
   className,
@@ -151,13 +150,36 @@ export function ModalInlineGuide({
     null
   );
   const [viewport, setViewport] = React.useState({ width: 1280, height: 800 });
+  const [prevProps, setPrevProps] = React.useState({
+    open,
+    scope,
+    replayEpoch,
+  });
+
+  if (
+    prevProps.open !== open ||
+    prevProps.scope !== scope ||
+    prevProps.replayEpoch !== replayEpoch
+  ) {
+    const replayTriggered =
+      prevProps.replayEpoch !== replayEpoch && open && replayEpoch > 0;
+    setPrevProps({ open, scope, replayEpoch });
+    if (!open) {
+      setIsGuideOpen(false);
+      setSpotlightRect(null);
+    } else if (replayTriggered) {
+      setStepIndex(0);
+      setIsGuideOpen(true);
+    }
+  }
 
   const onActiveSectionChangeRef = React.useRef(onActiveSectionChange);
-  onActiveSectionChangeRef.current = onActiveSectionChange;
+  React.useEffect(() => {
+    onActiveSectionChangeRef.current = onActiveSectionChange;
+  }, [onActiveSectionChange]);
 
   const autoCheckedForOpenRef = React.useRef(false);
   const prevScopeRef = React.useRef(scope);
-  const prevReplayEpochRef = React.useRef(replayEpoch);
   const cardRef = React.useRef<HTMLDivElement>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
@@ -170,8 +192,6 @@ export function ModalInlineGuide({
 
     if (!open) {
       autoCheckedForOpenRef.current = false;
-      setIsGuideOpen(false);
-      setSpotlightRect(null);
       return;
     }
 
@@ -205,6 +225,7 @@ export function ModalInlineGuide({
       }
     };
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- DOM target visibility check on modal open
     tryAutoOpen();
 
     return () => {
@@ -212,17 +233,6 @@ export function ModalInlineGuide({
       if (timerId !== undefined) window.clearTimeout(timerId);
     };
   }, [open, hydrated, scope, hasSeenScope, steps]);
-
-  // Support external replay trigger via replayEpoch (works even in 0x0 jsdom)
-  React.useEffect(() => {
-    if (replayEpoch !== prevReplayEpochRef.current) {
-      prevReplayEpochRef.current = replayEpoch;
-      if (open && replayEpoch > 0) {
-        setStepIndex(0);
-        setIsGuideOpen(true);
-      }
-    }
-  }, [replayEpoch, open]);
 
   // Notify parent modal of active section while open
   React.useEffect(() => {
@@ -276,7 +286,7 @@ export function ModalInlineGuide({
   }, [open, isGuideOpen, currentStep]);
 
   // Scroll target into view inside .dialog-body-scroll & track geometry
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!open || !isGuideOpen || !currentStep) return;
 
     const el = findModalTourTarget(currentStep.sectionId);
@@ -308,6 +318,7 @@ export function ModalInlineGuide({
       });
     };
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronous DOM layout measurement before paint
     measureCurrentTarget();
     const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
     const settleTimer = window.setTimeout(measureCurrentTarget, 220);

@@ -188,7 +188,7 @@ export function SecuritySessionsCard({
           isPasskeyDisabledError(error)
             ? PASSKEY_DISABLED_MESSAGE
             : error.message ||
-                "Unable to register passkey. Verify that Passkeys are enabled in Supabase Auth.",
+                "Unable to register passkey. Verify that passkeys are enabled for your account.",
         );
         return;
       }
@@ -492,7 +492,7 @@ export function SecuritySessionsCard({
               Other Active Devices
             </div>
             <p className="text-label-sm text-ink-muted-48">
-              Supabase Auth terminates all other active sessions across your
+              Signing out terminates all other active sessions across your
               other browsers and devices at once.
             </p>
           </div>
@@ -518,7 +518,7 @@ export function SecuritySessionsCard({
         }}
         onConfirm={handleConfirmSignOutOthers}
         title="Sign Out All Other Devices?"
-        description="Supabase Auth will immediately terminate all other active sessions across your other browsers and devices. This device will remain signed in."
+        description="Signing out will immediately terminate all other active sessions across your other browsers and devices. This device will remain signed in."
         confirmLabel="Sign Out All Other Devices"
         cancelLabel="Cancel"
         variant="danger"
