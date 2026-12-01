@@ -349,19 +349,52 @@ export function SettingsClient({
     }
   };
 
-  const handleExport = (format: "csv" | "json") => {
-    const url = `/api/settings/export?format=${format}`;
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `ledgersplit-full-ledger-history.${format}`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    pushToast({
-      tone: "success",
-      title: `${format.toUpperCase()} export started`,
-      description: "Downloading full ledger history across all split groups.",
-    });
+  const handleExport = async (format: "csv" | "json") => {
+    try {
+      const response = await fetch(`/api/settings/export?format=${format}`);
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        pushToast({
+          tone: "error",
+          title: "Export failed",
+          description:
+            payload.error ||
+            `Unable to export ${format.toUpperCase()} ledger archive.`,
+        });
+        return;
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const filenameMatch = /filename\*?=(?:UTF-8''|"?)([^";\n]+)"?/i.exec(
+        disposition,
+      );
+      const filename =
+        filenameMatch?.[1]?.trim() || `ledgersplit-export.${format}`;
+
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+
+      pushToast({
+        tone: "success",
+        title: `${format.toUpperCase()} export started`,
+        description: "Downloading full ledger history across all split groups.",
+      });
+    } catch {
+      pushToast({
+        tone: "error",
+        title: "Export failed",
+        description: "Network error while exporting ledger history.",
+      });
+    }
   };
 
   const handleDiscardChanges = () => {

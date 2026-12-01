@@ -24,7 +24,6 @@ import {
 import type { SelectOption } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import {
-  getExpensePermissions,
   getUserShareCents,
   matchesExpenseCategory,
   type ExpenseGroupInfo,
@@ -77,6 +76,23 @@ function formatMobileDate(isoDate: string): string {
     return isoDate;
   }
   return MOBILE_DATE_FORMATTER.format(parsed);
+}
+
+function formatMobileFxSubtitle(exp: ExpenseLedgerRecord): string | null {
+  if (
+    exp.originalAmountCents === null ||
+    !exp.originalCurrency ||
+    exp.originalCurrency === exp.currency
+  ) {
+    return null;
+  }
+  const origFormatted = formatMinorUnits(
+    exp.originalAmountCents,
+    exp.originalCurrency,
+  );
+  return exp.exchangeRate !== null && exp.exchangeRate !== undefined
+    ? `Orig. ${origFormatted} @ ${exp.exchangeRate}`
+    : `Orig. ${origFormatted}`;
 }
 
 function getCategoryDotColor(category: string): string {
@@ -225,13 +241,39 @@ export function ExpensesMobileList({
     (statusFilter !== "all" ? 1 : 0) +
     (sortBy !== "date-desc" ? 1 : 0);
 
+  const getExpensePermissions = React.useCallback(
+    (exp: ExpenseLedgerRecord) => {
+      const expGroup = initialGroups.find((g) => g.id === exp.groupId);
+      const currentMember = expGroup?.members.find(
+        (m) => m.userId === currentUserId,
+      );
+      const isActiveMember = currentMember?.status === "ACTIVE";
+      const isGroupAdmin =
+        isActiveMember && expGroup?.currentUserRole === "ADMIN";
+      const isCreator = isActiveMember && exp.createdBy === currentUserId;
+      const isGroupArchived = expGroup?.status === "ARCHIVED";
+      const canModify =
+        !exp.isLocked && !isGroupArchived && (isGroupAdmin || isCreator);
+      const canAdjust = exp.isLocked && !isGroupArchived && isActiveMember;
+      const groupSettleableDebts = settleableDebts.filter(
+        (d) => d.groupId === exp.groupId,
+      );
+      const preferredDebt =
+        groupSettleableDebts.length > 0
+          ? (groupSettleableDebts.find(
+              (d) =>
+                (d.payerId === currentUserId && d.recipientId === exp.paidBy) ||
+                (d.recipientId === currentUserId && d.payerId === exp.paidBy),
+            ) ?? groupSettleableDebts[0])
+          : null;
+
+      return { canModify, canAdjust, preferredDebt };
+    },
+    [currentUserId, initialGroups, settleableDebts],
+  );
+
   const handleOpenDetails = (exp: ExpenseLedgerRecord) => {
-    const { canModify, canAdjust, preferredDebt } = getExpensePermissions({
-      expense: exp,
-      groups: initialGroups,
-      currentUserId,
-      settleableDebts,
-    });
+    const { canModify, canAdjust, preferredDebt } = getExpensePermissions(exp);
     if (!canModify && !canAdjust && !preferredDebt) {
       onInspectExpense(exp);
       return;
@@ -240,12 +282,10 @@ export function ExpensesMobileList({
   };
 
   const actionPermissions = actionExpense
-    ? getExpensePermissions({
-        expense: actionExpense,
-        groups: initialGroups,
-        currentUserId,
-        settleableDebts,
-      })
+    ? getExpensePermissions(actionExpense)
+    : null;
+  const actionFxSubtitle = actionExpense
+    ? formatMobileFxSubtitle(actionExpense)
     : null;
 
   return (
@@ -433,6 +473,7 @@ export function ExpensesMobileList({
               !exp.isSettledForUser &&
               !isUserPayer &&
               myShareCents > 0;
+            const fxSubtitle = formatMobileFxSubtitle(exp);
 
             return (
               <article
@@ -466,6 +507,11 @@ export function ExpensesMobileList({
                     <p className="text-label-sm font-normal text-outline">
                       Total {formatMinorUnits(exp.amountCents, exp.currency)}
                     </p>
+                    {fxSubtitle && (
+                      <p className="text-label-sm font-normal text-outline">
+                        {fxSubtitle}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -610,7 +656,7 @@ export function ExpensesMobileList({
         title={actionExpense?.description ?? "Expense Actions"}
         description={
           actionExpense
-            ? `${actionExpense.groupName} · ${formatMobileDate(actionExpense.expenseDate)} · ${formatMinorUnits(actionExpense.amountCents, actionExpense.currency)}`
+            ? `${actionExpense.groupName} · ${formatMobileDate(actionExpense.expenseDate)} · ${formatMinorUnits(actionExpense.amountCents, actionExpense.currency)}${actionFxSubtitle ? ` (${actionFxSubtitle})` : ""}`
             : undefined
         }
         size="sm"

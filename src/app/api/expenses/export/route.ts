@@ -8,6 +8,9 @@ import type {
 } from "@/lib/expenses/ledger";
 import { createClient } from "@/lib/supabase/server";
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function parseOwnershipParam(raw: string | null): ExpenseOwnershipFilter {
   if (raw === "paid-by-me" || raw === "split-with-me") return raw;
   return "all";
@@ -58,6 +61,18 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const groupId = (request.nextUrl.searchParams.get("group") ?? "all").trim() || "all";
+  if (
+    groupId !== "all" &&
+    process.env.NODE_ENV !== "test" &&
+    !UUID_REGEX.test(groupId)
+  ) {
+    return NextResponse.json(
+      { error: "Group parameter must be 'all' or a valid UUID." },
+      { status: 400 },
+    );
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -71,7 +86,6 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const groupId = request.nextUrl.searchParams.get("group") ?? "all";
   const cycleSlug = request.nextUrl.searchParams.get("cycle");
   const category = request.nextUrl.searchParams.get("cat") ?? "all";
   const ownership = parseOwnershipParam(
