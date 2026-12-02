@@ -38,6 +38,7 @@ import {
   isAllowedReceiptFile,
   POST as receiptsPost,
 } from "@/app/api/receipts/route";
+import nextConfig from "../next.config";
 
 describe("Security Hardening Verification", () => {
   const originalEnv = { ...process.env };
@@ -183,5 +184,23 @@ describe("Security Hardening Verification", () => {
     expect(third.remaining).toBe(0);
     expect(third.retryAfterSeconds).toBeGreaterThanOrEqual(1);
     expect(third.backend).toBe("memory");
+  });
+
+  it("allows Supabase storage and Google OAuth avatars in Content-Security-Policy img-src", async () => {
+    const headerGroups = await nextConfig.headers?.();
+    const globalHeaders = headerGroups?.find((group) => group.source === "/(.*)");
+    const cspHeader = globalHeaders?.headers.find(
+      (header) => header.key === "Content-Security-Policy",
+    );
+
+    expect(cspHeader).toBeDefined();
+    const imgSrcDirective = cspHeader?.value
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("img-src "));
+
+    expect(imgSrcDirective).toBeDefined();
+    expect(imgSrcDirective).toContain("https://*.supabase.co");
+    expect(imgSrcDirective).toContain("https://*.googleusercontent.com");
   });
 });

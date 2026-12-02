@@ -563,6 +563,81 @@ describe("Card, Badge, Avatar, and MaterialIcon", () => {
     expect(singleEmoji.textContent).not.toMatch(loneSurrogatePattern);
   });
 
+  it("renders external Avatar image with no-referrer policy and falls back to initials on error", () => {
+    render(
+      <Avatar
+        name="Jordan Davis"
+        src="https://lh3.googleusercontent.com/a/example-avatar"
+      />,
+    );
+
+    const img = screen.getByRole("img", { name: "Jordan Davis" });
+    expect(img.tagName).toBe("IMG");
+    expect(img).toHaveAttribute(
+      "src",
+      "https://lh3.googleusercontent.com/a/example-avatar",
+    );
+    expect(img).toHaveAttribute("referrerpolicy", "no-referrer");
+
+    fireEvent.error(img);
+
+    const fallback = screen.getByRole("img", { name: "Jordan Davis" });
+    expect(fallback.tagName).toBe("SPAN");
+    expect(fallback).toHaveTextContent("JD");
+  });
+
+  it("falls back to initials when Avatar image already failed before hydration (complete && naturalWidth === 0)", () => {
+    const completeDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLImageElement.prototype,
+      "complete",
+    );
+    const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLImageElement.prototype,
+      "naturalWidth",
+    );
+
+    Object.defineProperty(HTMLImageElement.prototype, "complete", {
+      configurable: true,
+      get: () => true,
+    });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", {
+      configurable: true,
+      get: () => 0,
+    });
+
+    try {
+      render(
+        <Avatar
+          name="Alex Rivera"
+          src="https://lh3.googleusercontent.com/a/broken-before-hydration"
+        />,
+      );
+
+      const fallback = screen.getByRole("img", { name: "Alex Rivera" });
+      expect(fallback.tagName).toBe("SPAN");
+      expect(fallback).toHaveTextContent("AR");
+    } finally {
+      if (completeDescriptor) {
+        Object.defineProperty(
+          HTMLImageElement.prototype,
+          "complete",
+          completeDescriptor,
+        );
+      } else {
+        delete (HTMLImageElement.prototype as unknown as Record<string, unknown>).complete;
+      }
+      if (naturalWidthDescriptor) {
+        Object.defineProperty(
+          HTMLImageElement.prototype,
+          "naturalWidth",
+          naturalWidthDescriptor,
+        );
+      } else {
+        delete (HTMLImageElement.prototype as unknown as Record<string, unknown>).naturalWidth;
+      }
+    }
+  });
+
   it("renders MaterialIcon with material-symbols-outlined class and optional accessible label", () => {
     render(
       <div>
