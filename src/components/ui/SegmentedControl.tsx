@@ -56,6 +56,7 @@ export function SegmentedControl<T extends string = string>({
   const isRadioGroup = role === "radiogroup";
 
   const activeIndex = options.findIndex((o) => o.value === value);
+  const optionsKey = options.map((o) => `${o.value}:${o.label}`).join("|");
 
   React.useLayoutEffect(() => {
     const activeEl = activeIndex >= 0 ? itemRefs.current[activeIndex] : null;
@@ -71,8 +72,20 @@ export function SegmentedControl<T extends string = string>({
     };
 
     measure();
+    const rafId = requestAnimationFrame(measure);
+    let cancelled = false;
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) measure();
+      });
+    }
 
-    if (!activeEl) return;
+    if (!activeEl) {
+      return () => {
+        cancelled = true;
+        cancelAnimationFrame(rafId);
+      };
+    }
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       observer = new ResizeObserver(measure);
@@ -83,10 +96,12 @@ export function SegmentedControl<T extends string = string>({
     }
     window.addEventListener("resize", measure);
     return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
       observer?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [activeIndex, options.length]);
+  }, [activeIndex, optionsKey]);
 
   const selectAndFocus = (index: number) => {
     const option = options[index];
@@ -195,7 +210,7 @@ export function SegmentedControl<T extends string = string>({
                 ? "transition-colors duration-150 motion-reduce:transition-none"
                 : "transition-colors duration-150 motion-reduce:transition-none",
               fullWidth
-                ? "min-w-0 flex-1 truncate px-2 text-label-sm sm:px-3 sm:text-body-sm"
+                ? "min-w-0 flex-auto truncate px-2 text-label-sm sm:px-3 sm:text-body-sm"
                 : "shrink-0 px-4 text-body-sm",
               "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
               isSelected ? activeTabStyle : inactiveTabStyle,

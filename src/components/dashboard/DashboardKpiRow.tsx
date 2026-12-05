@@ -130,15 +130,17 @@ export function DashboardKpiRow({
               })}
             </p>
             {netSettlementCents === 0 && (
-              <Badge
-                tone="success"
-                size="sm"
-                dot
-                data-testid="kpi-nothing-to-settle-badge"
-                className="hidden shrink-0 lg:inline-flex"
-              >
-                Nothing to settle
-              </Badge>
+              <span className="hidden lg:inline-flex">
+                <Badge
+                  tone="success"
+                  size="sm"
+                  dot
+                  data-testid="kpi-nothing-to-settle-badge"
+                  className="shrink-0"
+                >
+                  Nothing to settle
+                </Badge>
+              </span>
             )}
           </div>
           <div className="flex min-w-0 items-center gap-2 lg:hidden">
