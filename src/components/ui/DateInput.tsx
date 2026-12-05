@@ -175,14 +175,22 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
           closePopover(true);
         }
       };
+      let rafId: number | null = null;
       const handleReposition = () => {
-        setPopoverStyle(computePopoverPosition());
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          setPopoverStyle(computePopoverPosition());
+        });
       };
       document.addEventListener("mousedown", handleOutside);
       document.addEventListener("keydown", handleEsc);
       window.addEventListener("scroll", handleReposition, true);
       window.addEventListener("resize", handleReposition);
       return () => {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+        }
         document.removeEventListener("mousedown", handleOutside);
         document.removeEventListener("keydown", handleEsc);
         window.removeEventListener("scroll", handleReposition, true);

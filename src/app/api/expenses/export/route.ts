@@ -22,6 +22,19 @@ function parseStatusParam(raw: string | null): ExpenseStatusFilter {
   return "all";
 }
 
+function parseCategoryParam(raw: string | null): string {
+  if (!raw) return "all";
+  const cleaned = raw
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
+    .trim()
+    .slice(0, 64)
+    .trim();
+  if (!cleaned || cleaned.toLowerCase() === "all") {
+    return "all";
+  }
+  return cleaned;
+}
+
 function parseSortParam(raw: string | null): ExpenseSortOption {
   if (
     raw === "date-desc" ||
@@ -103,7 +116,7 @@ export async function GET(request: NextRequest) {
   }
 
   const cycleSlug = request.nextUrl.searchParams.get("cycle");
-  const category = request.nextUrl.searchParams.get("cat") ?? "all";
+  const category = parseCategoryParam(request.nextUrl.searchParams.get("cat"));
   const ownership = parseOwnershipParam(
     request.nextUrl.searchParams.get("ownership") ??
       request.nextUrl.searchParams.get("tab"),

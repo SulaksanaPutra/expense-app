@@ -150,28 +150,37 @@ export function ModalInlineGuide({
     null
   );
   const [viewport, setViewport] = React.useState({ width: 1280, height: 800 });
-  const [prevProps, setPrevProps] = React.useState({
-    open,
-    scope,
-    replayEpoch,
-  });
+  const prevReplayEpochRef = React.useRef(replayEpoch);
 
-  if (
-    prevProps.open !== open ||
-    prevProps.scope !== scope ||
-    prevProps.replayEpoch !== replayEpoch
-  ) {
-    const replayTriggered =
-      prevProps.replayEpoch !== replayEpoch && open && replayEpoch > 0;
-    setPrevProps({ open, scope, replayEpoch });
+  React.useEffect(() => {
     if (!open) {
-      setIsGuideOpen(false);
-      setSpotlightRect(null);
-    } else if (replayTriggered) {
-      setStepIndex(0);
-      setIsGuideOpen(true);
+      prevReplayEpochRef.current = replayEpoch;
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setIsGuideOpen(false);
+        setSpotlightRect(null);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
-  }
+
+    const replayTriggered =
+      prevReplayEpochRef.current !== replayEpoch && replayEpoch > 0;
+    prevReplayEpochRef.current = replayEpoch;
+    if (replayTriggered) {
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setStepIndex(0);
+        setIsGuideOpen(true);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [open, scope, replayEpoch]);
 
   const onActiveSectionChangeRef = React.useRef(onActiveSectionChange);
   React.useEffect(() => {
@@ -291,19 +300,24 @@ export function ModalInlineGuide({
     const el = findModalTourTarget(currentStep.sectionId);
     const initialRect = getVisibleTargetRect(el);
     if (el && initialRect && typeof el.scrollIntoView === "function") {
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const scrollBehavior: ScrollBehavior = prefersReducedMotion ? "auto" : "smooth";
       const scrollContainer = el.closest<HTMLElement>(".dialog-body-scroll");
       if (scrollContainer) {
         const cr = scrollContainer.getBoundingClientRect();
         const inContainerView =
           initialRect.top >= cr.top + 16 && initialRect.bottom <= cr.bottom - 16;
         if (!inContainerView) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.scrollIntoView({ behavior: scrollBehavior, block: "center" });
         }
       } else {
         const inView =
           initialRect.top >= 48 && initialRect.bottom <= window.innerHeight - 48;
         if (!inView) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.scrollIntoView({ behavior: scrollBehavior, block: "center" });
         }
       }
     }
@@ -477,15 +491,13 @@ export function ModalInlineGuide({
         <div
           data-testid={`modal-guide-spotlight-${scope}`}
           aria-hidden="true"
-          className="pointer-events-none fixed rounded-panel border-2 border-primary-focus"
+          className="tour-spotlight-transition pointer-events-none fixed rounded-panel border-2 border-primary-focus"
           style={{
             top: spotlightRect.top,
             left: spotlightRect.left,
             width: spotlightRect.width,
             height: spotlightRect.height,
             boxShadow: "0 0 0 9999px rgba(29, 29, 31, 0.36)",
-            transition:
-              "top 200ms cubic-bezier(0.22, 1, 0.36, 1), left 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1)",
           }}
         />
       )}
@@ -504,6 +516,7 @@ export function ModalInlineGuide({
             ? "inset-x-3 bottom-4 max-w-none"
             : cn(
                 "modal-tour-card-width",
+                spotlightRect && "tour-spotlight-transition",
                 !spotlightRect && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
               ),
           className
@@ -513,8 +526,6 @@ export function ModalInlineGuide({
             ? {
                 top: popoverPos.top,
                 left: popoverPos.left,
-                transition:
-                  "top 200ms cubic-bezier(0.22, 1, 0.36, 1), left 200ms cubic-bezier(0.22, 1, 0.36, 1)",
               }
             : undefined
         }
@@ -540,9 +551,9 @@ export function ModalInlineGuide({
             type="button"
             onClick={dismissGuide}
             aria-label="Dismiss quick guide"
-            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-low text-outline transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
           >
-            <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 

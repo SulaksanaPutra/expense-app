@@ -100,6 +100,7 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   const [isTourOpen, setIsTourOpen] = React.useState(false);
   const [activeScope, setActiveScope] = React.useState<PageTourScope | null>(null);
   const [activeStepIndex, setActiveStepIndex] = React.useState(0);
+  const [inMemorySeenByKey, setInMemorySeenByKey] = React.useState<Record<string, SeenScopesMap>>({});
 
   const hydrated = React.useSyncExternalStore(
     subscribeNoop,
@@ -142,13 +143,24 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
     () => null,
   );
 
-  const seenScopes = React.useMemo(
-    () => parsePersistedSeenScopes(rawPersisted),
-    [rawPersisted],
+  const seenScopes = React.useMemo<SeenScopesMap>(
+    () => ({
+      ...parsePersistedSeenScopes(rawPersisted),
+      ...(inMemorySeenByKey[storageKey] ?? {}),
+    }),
+    [rawPersisted, inMemorySeenByKey, storageKey],
   );
 
   const markScopeSeen = React.useCallback(
     (scope: TourScope) => {
+      setInMemorySeenByKey((prev) => {
+        const currentForKey = prev[storageKey];
+        if (currentForKey?.[scope]) return prev;
+        return {
+          ...prev,
+          [storageKey]: { ...currentForKey, [scope]: true },
+        };
+      });
       const current = parsePersistedSeenScopes(getOnboardingSnapshot());
       if (current[scope]) return;
       const next: SeenScopesMap = { ...current, [scope]: true };
@@ -162,6 +174,13 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
 
   const resetScope = React.useCallback(
     (scope: TourScope) => {
+      setInMemorySeenByKey((prev) => {
+        const currentForKey = prev[storageKey];
+        if (!currentForKey?.[scope]) return prev;
+        const nextForKey: SeenScopesMap = { ...currentForKey };
+        delete nextForKey[scope];
+        return { ...prev, [storageKey]: nextForKey };
+      });
       const current = parsePersistedSeenScopes(getOnboardingSnapshot());
       if (!current[scope]) return;
       const next: SeenScopesMap = { ...current };

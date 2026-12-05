@@ -368,7 +368,9 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     expect(totalCard).toHaveTextContent("TOTAL SPENT (NOV 2026)");
     expect(totalCard).toHaveTextContent("$190.00"); // 90 + 60 + 40
     expect(totalCard).toHaveTextContent("+5.6% vs Oct 2026");
-    expect(totalCard).toHaveTextContent("Your share: $70.00 · 3 expenses");
+    expect(totalCard).toHaveTextContent("3 expenses");
+    expect(totalCard).toHaveTextContent("Your share");
+    expect(totalCard).toHaveTextContent("$70.00");
     expect(totalCard).toHaveTextContent("BUDGET UTILIZATION: 4.8%");
 
     // All Groups combined operational budget ($3,000 + $1,000 = $4,000)

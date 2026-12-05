@@ -266,9 +266,20 @@ export function TourSpotlightOverlay() {
   const cardRef = React.useRef<HTMLDivElement>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
+  const prevPathnameRef = React.useRef(pathname);
+  React.useEffect(() => {
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      if (isTourOpen) {
+        closeTour(false);
+      }
+    }
+  }, [pathname, isTourOpen, closeTour]);
+
   // Auto-trigger on first visit per page once hydrated and at least one visible target exists
   React.useEffect(() => {
     if (!hydrated || isTourOpen) return;
+    if (typeof document !== "undefined" && document.querySelector("dialog[open]")) return;
     const scope = getRouteTourScope(pathname ?? "");
     if (!scope || hasSeenScope(scope)) return;
 
@@ -279,6 +290,7 @@ export function TourSpotlightOverlay() {
 
     const tryTrigger = () => {
       if (cancelled) return;
+      if (typeof document !== "undefined" && document.querySelector("dialog[open]")) return;
       const steps = PAGE_TOURS[scope];
       const hasVisibleTarget = steps.some(
         (s) => s.target !== null && findVisibleTarget(s.target) !== null
@@ -356,7 +368,14 @@ export function TourSpotlightOverlay() {
       const r = initialFound.rect;
       const inView = r.top >= 48 && r.bottom <= window.innerHeight - 48;
       if (!inView) {
-        initialFound.el.scrollIntoView({ behavior: "smooth", block: "center" });
+        const prefersReducedMotion =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        initialFound.el.scrollIntoView({
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+          block: "center",
+        });
       }
     }
 
@@ -459,8 +478,10 @@ export function TourSpotlightOverlay() {
   React.useEffect(() => {
     if (!isTourOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (typeof document !== "undefined" && document.querySelector("dialog[open]")) return;
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         closeTour(true);
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
@@ -560,7 +581,7 @@ export function TourSpotlightOverlay() {
         data-testid="tour-tooltip-card"
         data-placement={isMobile ? "mobile-dock" : spotlightRect ? "anchored" : "centered"}
         className={cn(
-          "tour-card-enter fixed overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface surface-tour-shadow",
+          "tour-card-enter fixed tour-layer-card overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface surface-tour-shadow",
           !spotlightRect &&
             "left-1/2 top-1/2 dialog-shell-width max-w-md -translate-x-1/2 -translate-y-1/2",
           spotlightRect && isMobile && "inset-x-3 bottom-4 max-w-none",
@@ -597,9 +618,9 @@ export function TourSpotlightOverlay() {
               size="sm"
               onClick={() => closeTour(true)}
               aria-label="Close product tour"
-              className="h-7 w-7 shrink-0 border-transparent bg-surface text-outline hover:bg-surface-container-high hover:text-on-surface"
+              className="h-9 w-9 min-h-9 min-w-9 shrink-0 border-transparent bg-surface text-outline hover:bg-surface-container-high hover:text-on-surface"
             >
-              <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </Button>
           </div>
 
@@ -659,6 +680,7 @@ export function TourSpotlightOverlay() {
                 variant="ghost"
                 size="sm"
                 onClick={() => closeTour(true)}
+                className="min-h-9 h-10 sm:h-9"
               >
                 Skip
               </Button>
@@ -684,6 +706,7 @@ export function TourSpotlightOverlay() {
                   variant="ghost"
                   size="sm"
                   onClick={() => closeTour(true)}
+                  className="min-h-9 h-10 sm:h-9"
                 >
                   Skip
                 </Button>

@@ -167,7 +167,9 @@ export function SplitRulesInviteTab({
 
   React.useEffect(() => {
     if (!hydrated || isTourOpen || hasSeenScope("split-rules")) return;
+    if (typeof document !== "undefined" && document.querySelector("dialog[open]")) return;
     const timer = window.setTimeout(() => {
+      if (typeof document !== "undefined" && document.querySelector("dialog[open]")) return;
       const target = document.querySelector<HTMLElement>('[data-tour="split-rules-method"]');
       if (!target) return;
       const rect = target.getBoundingClientRect();

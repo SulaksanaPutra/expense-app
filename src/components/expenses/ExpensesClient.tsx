@@ -110,7 +110,6 @@ export function ExpensesClient({
     selectedCategory,
     sortBy,
     currentPage,
-    filterTransitionKey,
     syncQueryParams,
   } = useExpensesFilters();
 
@@ -635,6 +634,17 @@ export function ExpensesClient({
           tone="error"
           title="Unable to load complete ledger"
           description={loadError}
+          action={
+            <Button
+              id="expenses-load-error-retry-btn"
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => router.refresh()}
+            >
+              Retry
+            </Button>
+          }
         />
       )}
 
@@ -652,8 +662,9 @@ export function ExpensesClient({
         kpi={kpi}
         cycleShortLabel={cycleShortLabel}
         cycleLabel={cycleLabel}
+        activeGroupName={activeGroup ? activeGroup.name : "All active groups"}
+        loadError={loadError}
         cycleScopedExpenses={cycleScopedExpenses}
-        filterTransitionKey={filterTransitionKey}
         paginatedExpenses={paginatedExpenses}
         initialGroups={initialGroups}
         currentUserId={currentUserId}
@@ -675,6 +686,7 @@ export function ExpensesClient({
         onSortChange={handleSortChange}
         onClearSearch={() => syncQueryParams({ q: "", page: 1 })}
         onResetFilters={handleResetFilters}
+        onRetry={() => router.refresh()}
         onPageChange={handlePageChange}
         onExportCsv={handleExportCsv}
         onOpenAddExpense={openAddExpense}
@@ -758,6 +770,7 @@ export function ExpensesClient({
         <div className="motion-page-reveal motion-stagger-1 flex flex-col gap-6">
           <ExpensesFilterBar
             transactionCount={kpi.transactionCount}
+            filteredCount={filteredExpenses.length}
             cycleScopedExpenses={cycleScopedExpenses}
             selectedCategory={selectedCategory}
             ownershipFilter={ownershipFilter}
@@ -769,6 +782,7 @@ export function ExpensesClient({
             onStatusChange={handleStatusChange}
             onSortChange={handleSortChange}
             onClearSearch={() => syncQueryParams({ q: "", page: 1 })}
+            onResetFilters={handleResetFilters}
           />
 
           {/* 8-Column Expenses Ledger Table + Pagination */}
@@ -779,17 +793,19 @@ export function ExpensesClient({
             className="overflow-hidden tabular-nums"
           >
             <ExpensesTable
-              filterTransitionKey={filterTransitionKey}
               paginatedExpenses={paginatedExpenses}
               initialGroups={initialGroups}
               currentUserId={currentUserId}
               sortBy={sortBy}
               hasActiveFilters={hasActiveFilters}
               cycleLabel={cycleLabel}
+              activeGroupName={activeGroup ? activeGroup.name : "All active groups"}
+              loadError={loadError}
               highlightedExpenseId={highlightedExpenseId}
               settleableDebts={settleableDebts}
               onSortChange={handleSortChange}
               onResetFilters={handleResetFilters}
+              onRetry={() => router.refresh()}
               onOpenAddExpense={openAddExpense}
               onInspectExpense={setInspectExpense}
               onEditExpense={setEditingExpense}

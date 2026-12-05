@@ -213,10 +213,11 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
           />
           {hasValue && onClear && (
             <button
+              id={`${inputId}-clear`}
               type="button"
               onClick={onClear}
               aria-label="Clear search"
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-outline hover:bg-surface-container hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-outline hover:bg-surface-container hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

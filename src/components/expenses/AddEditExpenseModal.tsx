@@ -21,6 +21,7 @@ import {
   Input,
   SegmentedControl,
   Select,
+  TabPanel,
   useModalInstanceKey,
 } from "@/components/ui";
 import type { SegmentedOption, SelectOption } from "@/components/ui";
@@ -79,10 +80,10 @@ export interface AddEditExpenseModalProps {
 }
 
 const SPLIT_METHOD_OPTIONS: Array<SegmentedOption<ExpenseSplitMethod>> = [
-  { value: "EQUAL", label: "Equal" },
-  { value: "PERCENTAGE", label: "Percentage" },
-  { value: "EXACT", label: "Exact" },
-  { value: "SHARES", label: "Shares" },
+  { value: "EQUAL", label: "Equal", panelId: "expense-modal-split-panel-EQUAL" },
+  { value: "PERCENTAGE", label: "Percentage", panelId: "expense-modal-split-panel-PERCENTAGE" },
+  { value: "EXACT", label: "Exact", panelId: "expense-modal-split-panel-EXACT" },
+  { value: "SHARES", label: "Shares", panelId: "expense-modal-split-panel-SHARES" },
 ];
 
 const CATEGORY_OPTIONS: SelectOption[] = EXPENSE_CATEGORIES.map((cat) => ({
@@ -473,6 +474,7 @@ function AddEditExpenseModalInner({
   const submittingRef = React.useRef(false);
   const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
   const hasSubmittedRef = React.useRef(false);
+  const hasEditedPercentagesRef = React.useRef(false);
 
   const baseCurrency = selectedGroup?.baseCurrency ?? currentUser?.displayCurrency ?? "USD";
 
@@ -503,6 +505,7 @@ function AddEditExpenseModalInner({
       setPercentageInputs(next.percentageInputs);
       setExactInputs(next.exactInputs);
       setShareInputs(next.shareInputs);
+      hasEditedPercentagesRef.current = false;
     },
     [currentUser],
   );
@@ -1031,6 +1034,7 @@ function AddEditExpenseModalInner({
   const handleDistributePercentagesEvenly = () => {
     const ids = selectedMemberIds;
     if (ids.length === 0) return;
+    hasEditedPercentagesRef.current = false;
     const equalMap = computeEqualSharePercentages(ids);
     setPercentageInputs((prev) => {
       const next = { ...prev };
@@ -1044,7 +1048,25 @@ function AddEditExpenseModalInner({
   };
 
   const handleSplitMethodChange = (nextMethod: ExpenseSplitMethod) => {
+    const prevMethod = splitMethod;
     setSplitMethod(nextMethod);
+    if (
+      prevMethod === "EQUAL" &&
+      nextMethod === "PERCENTAGE" &&
+      !hasEditedPercentagesRef.current &&
+      selectedMemberIds.length > 0
+    ) {
+      const equalMap = computeEqualSharePercentages(selectedMemberIds);
+      setPercentageInputs((prev) => {
+        const next = { ...prev };
+        for (const member of groupMembers) {
+          next[member.id] = equalMap.has(member.id)
+            ? String(equalMap.get(member.id))
+            : "0";
+        }
+        return next;
+      });
+    }
     if (
       nextMethod === "EXACT" &&
       effectiveBaseAmountCents &&
@@ -1167,9 +1189,39 @@ function AddEditExpenseModalInner({
       amount: true,
       description: true,
       date: true,
+      receipt: true,
     });
 
     if (!isFormValid || !selectedGroup || effectiveBaseAmountCents === null) {
+      if (typeof document !== "undefined") {
+        let targetId: string | null = null;
+        if (!isDescriptionValid) {
+          targetId = "expense-modal-description-input";
+        } else if (!isAmountValid) {
+          targetId = "expense-modal-amount-input";
+        } else if (!isDateValid) {
+          targetId = "expense-modal-date-input";
+        } else if (!selectedGroup || selectedGroup.status === "ARCHIVED") {
+          targetId = "expense-modal-group-select";
+        } else if (isMissingRequiredReceipt) {
+          targetId = "expense-modal-upload-required-receipt-btn";
+        } else if (!splitEvaluation.ok) {
+          if (selectedMemberIds.length === 0 && groupMembers.length > 0) {
+            targetId = `expense-modal-member-include-${groupMembers[0].id}`;
+          } else if (splitMethod === "PERCENTAGE" && selectedMemberIds.length > 0) {
+            targetId = `expense-modal-member-pct-${selectedMemberIds[0]}`;
+          } else if (splitMethod === "EXACT" && selectedMemberIds.length > 0) {
+            targetId = `expense-modal-member-exact-${selectedMemberIds[0]}`;
+          } else if (splitMethod === "SHARES" && selectedMemberIds.length > 0) {
+            targetId = `expense-modal-member-shares-${selectedMemberIds[0]}`;
+          } else if (groupMembers.length > 0) {
+            targetId = `expense-modal-member-include-${groupMembers[0].id}`;
+          }
+        }
+        if (targetId) {
+          document.getElementById(targetId)?.focus();
+        }
+      }
       return;
     }
 
@@ -1494,9 +1546,9 @@ function AddEditExpenseModalInner({
                         uploadedReceiptRef.current = null;
                         setAttachedFile(null);
                       }}
-                      className="h-6 w-6 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
+                      className="h-8 w-8 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
                     >
-                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                   </span>
                 )}
@@ -1510,9 +1562,9 @@ function AddEditExpenseModalInner({
                       size="sm"
                       aria-label="Remove existing receipt"
                       onClick={() => setExistingReceiptUrl(null)}
-                      className="h-6 w-6 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
+                      className="h-8 w-8 border-transparent bg-transparent text-ink-muted-48 hover:bg-canvas hover:text-danger"
                     >
-                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                   </span>
                 )}
@@ -1538,7 +1590,12 @@ function AddEditExpenseModalInner({
                 variant="primary"
                 size="md"
                 loading={isSubmitting}
-                disabled={!isFormValid || isSubmitting}
+                disabled={
+                  isSubmitting ||
+                  isLockedExpense ||
+                  isFormerMemberInSelectedGroup ||
+                  isExpenseCreationBlockedByPolicy
+                }
                 className="w-full sm:w-auto"
               >
                 {saveLabel}
@@ -1847,6 +1904,8 @@ function AddEditExpenseModalInner({
                   isLockedExpense ||
                   isExpenseCreationBlockedByPolicy
                 }
+                aria-invalid={touched.receipt && !hasReceipt ? true : undefined}
+                aria-describedby={!hasReceipt ? "expense-modal-required-receipt-error" : undefined}
                 leftIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={handleAttachReceiptClick}
               >
@@ -1855,7 +1914,11 @@ function AddEditExpenseModalInner({
             </div>
 
             {!hasReceipt ? (
-              <p className="text-xs text-amber-900">
+              <p
+                id="expense-modal-required-receipt-error"
+                role={touched.receipt ? "alert" : undefined}
+                className="text-xs text-amber-900"
+              >
                 This group requires a receipt attachment for expenses over{" "}
                 {formatMinorUnits(RECEIPT_POLICY_THRESHOLD_CENTS, baseCurrency)}.
               </p>
@@ -1877,7 +1940,7 @@ function AddEditExpenseModalInner({
                     setAttachedFile(null);
                     setExistingReceiptUrl(null);
                   }}
-                  className="h-6 w-6 border-transparent bg-transparent text-ink-muted-48 hover:bg-surface-pearl hover:text-danger"
+                  className="h-8 w-8 border-transparent bg-transparent text-ink-muted-48 hover:bg-surface-pearl hover:text-danger"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -1919,6 +1982,11 @@ function AddEditExpenseModalInner({
 
         {/* 7. Split Distribution Sub-Card */}
         <div data-modal-tour="allocation">
+        <TabPanel
+          id={`expense-modal-split-panel-${splitMethod}`}
+          tabId={`expense-modal-split-method-tab-${splitMethod}`}
+          active
+        >
         <Card variant="sub-card" padding="sm" className="flex flex-col gap-3">
           {groupMembers.length === 0 ? (
             <p className="py-2 text-center text-body-sm text-ink-muted-48">
@@ -1930,7 +1998,7 @@ function AddEditExpenseModalInner({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
-                  Tap to include / exclude ({selectedMemberIds.length}/{groupMembers.length})
+                  {selectedMemberIds.length} of {groupMembers.length} members included
                 </span>
               </div>
 
@@ -1949,11 +2017,11 @@ function AddEditExpenseModalInner({
                       key={member.id}
                       data-testid={`split-member-row-${member.id}`}
                       className={cn(
-                        "inline-flex items-center gap-2 rounded-pill border py-1.5 pr-3 pl-1.5 text-xs font-medium motion-transition-interactive motion-press select-none focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-2",
+                        "inline-flex items-center gap-2 rounded-pill border py-1.5 pr-3 pl-2.5 text-xs font-medium motion-transition-interactive motion-press select-none focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-2",
                         isToggleDisabled ? "cursor-not-allowed" : "cursor-pointer",
                         isIncluded
-                          ? "motion-pill-pop border-primary/35 bg-canvas text-on-surface shadow-2xs ring-1 ring-primary/15"
-                          : "border-hairline bg-transparent text-outline opacity-55",
+                          ? "motion-pill-pop border-primary/50 bg-primary/5 text-on-surface shadow-2xs ring-1 ring-primary/20"
+                          : "border-hairline bg-surface-container-low/60 text-outline opacity-65",
                       )}
                     >
                       <input
@@ -1963,7 +2031,9 @@ function AddEditExpenseModalInner({
                         disabled={isToggleDisabled}
                         onChange={() => handleToggleMember(member.id)}
                         aria-label={`Include ${member.name} in split`}
-                        className="sr-only"
+                        aria-invalid={selectedMemberIds.length === 0 ? true : undefined}
+                        aria-describedby={selectedGroup ? "split-balance-bar" : undefined}
+                        className="h-4 w-4 shrink-0 cursor-pointer rounded-sm border border-hairline accent-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 disabled:cursor-not-allowed"
                       />
                       <Avatar name={member.name} size="sm" className="h-6 w-6 text-label-sm" />
                       <span className={cn("max-w-35 truncate", !isIncluded && "line-through")}>
@@ -1977,6 +2047,13 @@ function AddEditExpenseModalInner({
                           Payer
                         </Badge>
                       )}
+                      <Badge
+                        tone={isIncluded ? "success" : "neutral"}
+                        size="sm"
+                        className="shrink-0"
+                      >
+                        {isIncluded ? "Included" : "Excluded"}
+                      </Badge>
                       <span
                         data-testid={`split-share-${member.id}`}
                         className="text-label-sm font-semibold text-on-surface tabular-nums"
@@ -1995,8 +2072,7 @@ function AddEditExpenseModalInner({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
-                  Custom Allocation ({selectedMemberIds.length}{" "}
-                  {selectedMemberIds.length === 1 ? "Member" : "Members"})
+                  Custom Allocation · {selectedMemberIds.length} of {groupMembers.length} members included
                 </span>
                 {splitMethod === "PERCENTAGE" && selectedMemberIds.length > 0 && (
                   <Button
@@ -2254,8 +2330,10 @@ function AddEditExpenseModalInner({
                       key={member.id}
                       data-testid={`split-member-row-${member.id}`}
                       className={cn(
-                        "flex items-center justify-between gap-3 px-3 py-2.5 transition-opacity",
-                        !isIncluded && "opacity-50",
+                        "flex items-center justify-between gap-3 border-l-2 px-3 py-2.5 transition-colors",
+                        isIncluded
+                          ? "border-l-primary bg-primary/5"
+                          : "border-l-transparent bg-surface-container-low/60 opacity-65",
                       )}
                     >
                       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-2">
@@ -2268,11 +2346,13 @@ function AddEditExpenseModalInner({
                           }
                           onChange={() => handleToggleMember(member.id)}
                           aria-label={`Include ${member.name} in split`}
-                          className="sr-only"
+                          aria-invalid={selectedMemberIds.length === 0 ? true : undefined}
+                          aria-describedby={selectedGroup ? "split-balance-bar" : undefined}
+                          className="h-4 w-4 shrink-0 cursor-pointer rounded-sm border border-hairline accent-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 disabled:cursor-not-allowed"
                         />
                         <Avatar name={member.name} size="sm" className="h-7 w-7 shrink-0" />
                         <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5">
+                          <span className="flex flex-wrap items-center gap-1.5">
                             <span
                               className={cn(
                                 "truncate text-xs font-semibold text-on-surface",
@@ -2289,6 +2369,13 @@ function AddEditExpenseModalInner({
                                 Payer
                               </Badge>
                             )}
+                            <Badge
+                              tone={isIncluded ? "success" : "neutral"}
+                              size="sm"
+                              className="shrink-0"
+                            >
+                              {isIncluded ? "Included" : "Excluded"}
+                            </Badge>
                           </span>
                           <span
                             data-testid={`split-share-${member.id}`}
@@ -2317,6 +2404,7 @@ function AddEditExpenseModalInner({
                               }
                               onChange={(e) => {
                                 const val = e.target.value;
+                                hasEditedPercentagesRef.current = true;
                                 setPercentageInputs((prev) => ({
                                   ...prev,
                                   [member.id]: val,
@@ -2362,7 +2450,7 @@ function AddEditExpenseModalInner({
                         )}
 
                         {splitMethod === "SHARES" && (
-                          <div className="inline-flex h-8 items-center rounded-pill border border-hairline bg-surface-container-low p-0.5 focus-within:border-primary-focus focus-within:bg-canvas">
+                          <div className="inline-flex h-9 items-center rounded-pill border border-hairline bg-surface-container-low p-0.5 focus-within:border-primary-focus focus-within:bg-canvas">
                             <Button
                               id={`expense-modal-member-shares-dec-${member.id}`}
                               type="button"
@@ -2378,7 +2466,7 @@ function AddEditExpenseModalInner({
                                   [member.id]: String(next),
                                 }));
                               }}
-                              className="h-6 w-6 rounded-full bg-canvas p-0 text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
+                              className="h-8 w-8 rounded-full bg-canvas p-0 text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
                             >
                               −
                             </Button>
@@ -2419,7 +2507,7 @@ function AddEditExpenseModalInner({
                                   [member.id]: String(next),
                                 }));
                               }}
-                              className="h-6 w-6 rounded-full bg-canvas p-0 text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
+                              className="h-8 w-8 rounded-full bg-canvas p-0 text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-40"
                             >
                               +
                             </Button>
@@ -2434,56 +2522,63 @@ function AddEditExpenseModalInner({
           )}
 
           {/* Live Allocation Balance Bar */}
-          {selectedGroup && (
-            <div
-              id="split-balance-bar"
-              role="status"
-              aria-live="polite"
-              data-testid="split-balance-bar"
-              className={cn(
-                "flex flex-wrap items-center justify-between gap-2 rounded-pill border px-3.5 py-2 text-xs font-medium",
-                splitEvaluation.ok && isAmountValid
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : !isAmountValid
-                    ? "border-hairline bg-canvas text-outline"
-                    : "border-red-200 bg-red-50 text-danger",
-              )}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                {splitEvaluation.ok && isAmountValid ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
-                ) : !isAmountValid ? (
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-outline/60" aria-hidden="true" />
-                ) : (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+          {selectedGroup && (() => {
+            const isZeroMembers = selectedMemberIds.length === 0;
+            const isSplitError = isZeroMembers || (isAmountValid && !splitEvaluation.ok);
+            return (
+              <div
+                id="split-balance-bar"
+                role={isSplitError ? "alert" : "status"}
+                aria-live={isSplitError ? undefined : "polite"}
+                data-testid="split-balance-bar"
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-2 rounded-pill border px-3.5 py-2 text-xs font-medium",
+                  splitEvaluation.ok && isAmountValid
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : isSplitError
+                      ? "border-red-200 bg-red-50 text-danger"
+                      : "border-hairline bg-canvas text-outline",
                 )}
-                <span>
-                  {!isAmountValid
-                    ? "Enter an amount above to calculate splits"
-                    : splitEvaluation.ok
-                      ? "Fully Balanced"
-                      : splitEvaluation.errorMessage}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {splitEvaluation.ok && isAmountValid ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                  ) : isSplitError ? (
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+                  ) : (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-outline/60" aria-hidden="true" />
+                  )}
+                  <span>
+                    {isZeroMembers
+                      ? (splitEvaluation.errorMessage ?? "Select at least one member to split this expense.")
+                      : !isAmountValid
+                        ? "Enter an amount above to calculate splits"
+                        : splitEvaluation.ok
+                          ? "Fully Balanced"
+                          : splitEvaluation.errorMessage}
+                  </span>
                 </span>
-              </span>
-              {isAmountValid && (
-                <span className="font-semibold tabular-nums">
-                  {splitMethod === "PERCENTAGE"
-                    ? `${(splitEvaluation.totalBps / 100).toFixed(2)}% of 100.00%`
-                    : splitMethod === "EXACT" && remainingCents < 0
-                      ? `Over by ${formatMinorUnits(Math.abs(remainingCents), baseCurrency)}`
-                      : splitMethod === "EXACT" && remainingCents > 0
-                        ? `Remaining: ${formatMinorUnits(remainingCents, baseCurrency)}`
-                      : `${formatMinorUnits(
-                          splitEvaluation.ok
-                            ? (effectiveBaseAmountCents ?? 0)
-                            : splitEvaluation.assignedCents,
-                          baseCurrency,
-                        )} / ${formatMinorUnits(effectiveBaseAmountCents ?? 0, baseCurrency)}`}
-                </span>
-              )}
-            </div>
-          )}
+                {isAmountValid && !isZeroMembers && (
+                  <span className="font-semibold tabular-nums">
+                    {splitMethod === "PERCENTAGE"
+                      ? `${(splitEvaluation.totalBps / 100).toFixed(2)}% of 100.00%`
+                      : splitMethod === "EXACT" && remainingCents < 0
+                        ? `Over by ${formatMinorUnits(Math.abs(remainingCents), baseCurrency)}`
+                        : splitMethod === "EXACT" && remainingCents > 0
+                          ? `Remaining: ${formatMinorUnits(remainingCents, baseCurrency)}`
+                        : `${formatMinorUnits(
+                            splitEvaluation.ok
+                              ? (effectiveBaseAmountCents ?? 0)
+                              : splitEvaluation.assignedCents,
+                            baseCurrency,
+                          )} / ${formatMinorUnits(effectiveBaseAmountCents ?? 0, baseCurrency)}`}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </Card>
+        </TabPanel>
         </div>
 
       </form>

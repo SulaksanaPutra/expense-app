@@ -152,11 +152,22 @@ export function InfoTooltip({
   React.useLayoutEffect(() => {
     if (!open) return;
     computePosition();
-    window.addEventListener("scroll", computePosition, true);
-    window.addEventListener("resize", computePosition);
+    let rafId: number | null = null;
+    const schedulePosition = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        computePosition();
+      });
+    };
+    window.addEventListener("scroll", schedulePosition, true);
+    window.addEventListener("resize", schedulePosition);
     return () => {
-      window.removeEventListener("scroll", computePosition, true);
-      window.removeEventListener("resize", computePosition);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      window.removeEventListener("scroll", schedulePosition, true);
+      window.removeEventListener("resize", schedulePosition);
     };
   }, [open, computePosition]);
 
@@ -232,6 +243,7 @@ export function InfoTooltip({
     >
       <button
         ref={buttonRef}
+        id={`${tooltipId}-trigger`}
         type="button"
         aria-label={label}
         aria-describedby={open ? tooltipId : undefined}
@@ -239,7 +251,7 @@ export function InfoTooltip({
         onClick={handleClick}
         onFocus={handleFocus}
         onBlur={handleBlur}
-        className="-m-1 inline-flex h-6 w-6 items-center justify-center rounded-full text-outline transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-focus"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-outline transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-focus"
       >
         <Info className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
       </button>

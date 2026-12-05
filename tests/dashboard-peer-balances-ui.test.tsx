@@ -375,9 +375,9 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
       expect(screen.queryByRole("dialog", { name: "Record Settlement" })).not.toBeInTheDocument();
     });
 
-    expect(peerCard).toHaveTextContent("All balances settled in Tahoe Ski Trip.");
+    expect(peerCard).toHaveTextContent("No open peer transfers in Tahoe Ski Trip.");
     expect(screen.getByTestId("overall-net-settlement")).toHaveTextContent(
-      "$0.00 all settled",
+      "$0.00 net balance",
     );
   });
 

@@ -76,7 +76,7 @@ export function DashboardKpiRow({
         padding="md"
         data-testid="kpi-net-settlement-balance"
         className={cn(
-          "flex-col justify-between gap-3.5 bg-surface-container-lowest lg:gap-4 lg:bg-canvas",
+          "flex-col justify-between gap-3.5 border-primary/25 bg-surface-container-lowest ring-1 ring-primary/10 shadow-xs lg:gap-4 lg:bg-canvas",
           activeIndex === 0 ? "flex motion-panel-swap lg:animate-none" : "hidden lg:flex",
         )}
       >
@@ -113,21 +113,34 @@ export function DashboardKpiRow({
           </span>
         </div>
 
-        <div className="flex flex-col gap-1.5 lg:gap-1">
-          <p
-            className={cn(
-              "text-3xl leading-tight font-bold tracking-tight tabular-nums",
-              netSettlementCents > 0
-                ? "text-emerald-800"
-                : netSettlementCents < 0
-                  ? "text-danger"
-                  : "text-ink",
+        <div className="flex flex-col gap-1.5 lg:gap-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <p
+              className={cn(
+                "text-3xl leading-tight font-bold tracking-tight tabular-nums",
+                netSettlementCents > 0
+                  ? "text-emerald-800"
+                  : netSettlementCents < 0
+                    ? "text-danger"
+                    : "text-ink",
+              )}
+            >
+              {formatMinorUnits(netSettlementCents, kpi.displayCurrency, {
+                showPlus: true,
+              })}
+            </p>
+            {netSettlementCents === 0 && (
+              <Badge
+                tone="success"
+                size="sm"
+                dot
+                data-testid="kpi-nothing-to-settle-badge"
+                className="hidden shrink-0 lg:inline-flex"
+              >
+                Nothing to settle
+              </Badge>
             )}
-          >
-            {formatMinorUnits(netSettlementCents, kpi.displayCurrency, {
-              showPlus: true,
-            })}
-          </p>
+          </div>
           <div className="flex min-w-0 items-center gap-2 lg:hidden">
             <Badge
               tone={
@@ -135,7 +148,7 @@ export function DashboardKpiRow({
                   ? "success"
                   : netSettlementCents < 0
                     ? "danger"
-                    : "neutral"
+                    : "success"
               }
               size="sm"
               dot
@@ -145,7 +158,7 @@ export function DashboardKpiRow({
                 ? "Owed to you"
                 : netSettlementCents < 0
                   ? "You owe"
-                  : "All settled"}
+                  : "Nothing to settle"}
             </Badge>
             <span className="truncate text-xs text-ink-muted-48 tabular-nums">
               {activeLedgerGroup
@@ -211,8 +224,25 @@ export function DashboardKpiRow({
               </Badge>
             )}
           </div>
-          <div className="flex min-w-0 items-center gap-2 lg:hidden">
-            {kpi.momDeltaPercent !== null ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-divider-soft bg-surface-pearl px-2.5 py-1.5">
+            <span className="text-xs font-medium text-ink-muted-48">
+              Total group spending
+            </span>
+            <span className="text-xs font-semibold text-ink tabular-nums">
+              {kpi.transactionCount}{" "}
+              {kpi.transactionCount === 1 ? "expense" : "expenses"}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-divider-soft bg-surface-pearl px-2.5 py-1.5">
+            <span className="text-xs font-medium text-ink-muted-48">
+              Your share
+            </span>
+            <span className="text-xs font-bold text-ink tabular-nums">
+              {formatMinorUnits(kpi.personalShareCents, kpi.displayCurrency)}
+            </span>
+          </div>
+          {kpi.momDeltaPercent !== null && (
+            <div className="flex items-center lg:hidden">
               <Badge
                 tone={kpi.momDeltaPercent <= 0 ? "success" : "warning"}
                 size="sm"
@@ -221,23 +251,8 @@ export function DashboardKpiRow({
                 {kpi.momDeltaPercent > 0 ? "+" : ""}
                 {kpi.momDeltaPercent.toFixed(1)}% vs {prevShortCycleLabel}
               </Badge>
-            ) : (
-              <Badge tone="neutral" size="sm" dot className="shrink-0 tabular-nums">
-                {kpi.transactionCount}{" "}
-                {kpi.transactionCount === 1 ? "expense" : "expenses"}
-              </Badge>
-            )}
-            <span className="truncate text-xs text-ink-muted-48 tabular-nums">
-              Your share:{" "}
-              {formatMinorUnits(kpi.personalShareCents, kpi.displayCurrency)}
-            </span>
-          </div>
-          <p className="hidden text-body-sm text-ink-muted-48 tabular-nums lg:block">
-            Your share:{" "}
-            {formatMinorUnits(kpi.personalShareCents, kpi.displayCurrency)} ·{" "}
-            {kpi.transactionCount}{" "}
-            {kpi.transactionCount === 1 ? "expense" : "expenses"}
-          </p>
+            </div>
+          )}
         </div>
 
         <div className="hidden border-t border-divider-soft pt-2 lg:block">
@@ -290,7 +305,7 @@ export function DashboardKpiRow({
             >
               {kpi.youOweCents > 0
                 ? `${kpi.youOweCount} pending`
-                : "All settled"}
+                : "No pending debts"}
             </Badge>
             <span className="truncate text-xs text-ink-muted-48 tabular-nums">
               {kpi.youOwePeerCount}{" "}
