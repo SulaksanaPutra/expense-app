@@ -194,7 +194,7 @@ interface NormalizedExpenseInput {
   receiptUrl: string | null;
 }
 
-async function validateAndNormalizeExpensePayload(
+export async function validateAndNormalizeExpensePayload(
   supabase: SupabaseClient<Database>,
   guard: Extract<LedgerWriteGuardResult, { ok: true }>,
   params: {
@@ -316,7 +316,7 @@ async function validateAndNormalizeExpensePayload(
         : "EQUAL");
 
   let splitBreakdown: SplitBreakdownItem[];
-  if (!params.splitBreakdown || params.splitBreakdown.length === 0) {
+  if (params.splitBreakdown === undefined) {
     splitBreakdown = buildDefaultSplitExcludingFormerMembers({
       amountCents,
       paidBy,

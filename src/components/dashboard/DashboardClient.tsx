@@ -575,9 +575,22 @@ export function DashboardClient({
     <div className="flex flex-col gap-4 pb-20 lg:gap-6 lg:pb-12">
       {loadError && (
         <AlertBanner
+          id="dashboard-load-error-banner"
           tone="error"
           title="Could not load all dashboard metrics"
           description={loadError}
+          action={
+            <Button
+              id="dashboard-load-error-retry-btn"
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label="Retry loading dashboard metrics"
+              onClick={() => router.refresh()}
+            >
+              Retry
+            </Button>
+          }
         />
       )}
 
@@ -598,11 +611,14 @@ export function DashboardClient({
               </Badge>
             )}
           </div>
-          <p className="text-sm text-ink-muted-48">
-            {activeGroup
-              ? `${activeGroup.name} · ${cycleLabel}`
-              : `All active groups · ${cycleLabel}`}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <Badge tone="info" size="sm" data-testid="dashboard-active-group-badge">
+              {activeGroup ? activeGroup.name : "All active groups"}
+            </Badge>
+            <Badge tone="neutral" size="sm" data-testid="dashboard-active-cycle-badge">
+              {cycleLabel}
+            </Badge>
+          </div>
         </div>
 
         <div className="hidden shrink-0 items-center gap-2.5 lg:flex">
@@ -665,7 +681,7 @@ export function DashboardClient({
             } else {
               pushToast({
                 tone: "info",
-                title: "All balances settled",
+                title: "No open balances",
                 description:
                   "There are no open peer balances to settle in this scope.",
               });

@@ -18,6 +18,7 @@ import {
   Dialog,
   SearchInput,
   SegmentedControl,
+  TabPanel,
 } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { BadgeTone, SegmentedOption } from "@/components/ui";
@@ -36,10 +37,10 @@ export interface AuditLogDrawerProps {
 }
 
 const FILTER_OPTIONS: Array<SegmentedOption<AuditLogUiFilter>> = [
-  { value: "ALL", label: "All Events" },
-  { value: "EXPENSES", label: "Expenses" },
-  { value: "RULES", label: "Rules" },
-  { value: "SETTLEMENTS", label: "Settlements" },
+  { value: "ALL", label: "All Events", panelId: "audit-log-panel-ALL" },
+  { value: "EXPENSES", label: "Expenses", panelId: "audit-log-panel-EXPENSES" },
+  { value: "RULES", label: "Rules", panelId: "audit-log-panel-RULES" },
+  { value: "SETTLEMENTS", label: "Settlements", panelId: "audit-log-panel-SETTLEMENTS" },
 ];
 
 function getEntryBadgeMeta(entry: GroupAuditLogEntry): {
@@ -286,6 +287,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <SegmentedControl
             id="audit-log-filter-tabs"
+            idPrefix="audit-log-filter-tabs"
             ariaLabel="Filter audit log events"
             variant="pill-tabs"
             options={FILTER_OPTIONS}
@@ -305,6 +307,11 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
           />
         </div>
 
+        <TabPanel
+          id={`audit-log-panel-${filter}`}
+          tabId={`audit-log-filter-tabs-tab-${filter}`}
+          active
+        >
         {showInitialSkeleton && entries.length === 0 && (
           <div
             id="audit-log-loading-skeleton"
@@ -425,6 +432,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
             })}
           </ol>
         )}
+        </TabPanel>
       </div>
     </Dialog>
   );

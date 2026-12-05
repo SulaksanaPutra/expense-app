@@ -123,8 +123,9 @@ export interface ExpensesMobileListProps {
   kpi: ExpensesKpiSummary;
   cycleShortLabel: string;
   cycleLabel: string;
+  activeGroupName?: string | null;
+  loadError?: string | null;
   cycleScopedExpenses: ExpenseLedgerRecord[];
-  filterTransitionKey: string;
   paginatedExpenses: ExpenseLedgerRecord[];
   initialGroups: ExpenseGroupInfo[];
   currentUserId: string;
@@ -146,6 +147,7 @@ export interface ExpensesMobileListProps {
   onSortChange: (nextSort: string) => void;
   onClearSearch: () => void;
   onResetFilters: () => void;
+  onRetry?: () => void;
   onPageChange: (page: number) => void;
   onExportCsv: () => void;
   onOpenAddExpense: () => void;
@@ -160,8 +162,9 @@ export function ExpensesMobileList({
   kpi,
   cycleShortLabel,
   cycleLabel,
+  activeGroupName = null,
+  loadError = null,
   cycleScopedExpenses,
-  filterTransitionKey,
   paginatedExpenses,
   initialGroups,
   currentUserId,
@@ -183,6 +186,7 @@ export function ExpensesMobileList({
   onSortChange,
   onClearSearch,
   onResetFilters,
+  onRetry,
   onPageChange,
   onExportCsv,
   onOpenAddExpense,
@@ -340,6 +344,7 @@ export function ExpensesMobileList({
       <div
         role="group"
         aria-label="Filter by category"
+        data-tour="expenses-filters"
         className="flex gap-1.5 overflow-x-auto pb-0.5"
       >
         <Button
@@ -404,48 +409,79 @@ export function ExpensesMobileList({
 
       {/* Ledger Card Container */}
       <section
-        key={filterTransitionKey}
         aria-label="Mobile expenses ledger"
+        data-tour="expenses-table"
         className="motion-table-swap overflow-hidden rounded-panel border border-hairline bg-surface-container-lowest"
       >
         {paginatedExpenses.length === 0 ? (
           <div className="px-4 py-10 text-center">
             <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
-              <p className="text-sm font-semibold text-on-surface">
-                No matching expenses in this cycle
-              </p>
-              <p className="text-body-sm text-outline">
-                {initialGroups.length === 0
-                  ? "Create or join a split group first to start logging shared expenses."
-                  : hasActiveFilters
-                    ? "Try clearing your category, ownership, status, or search filters."
-                    : `No expenses logged for ${cycleLabel}.`}
-              </p>
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                {hasActiveFilters && (
-                  <Button
-                    id="expenses-mobile-empty-reset-btn"
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={onResetFilters}
-                  >
-                    Reset Filters
-                  </Button>
-                )}
-                {initialGroups.length > 0 && (
-                  <Button
-                    id="expenses-mobile-empty-add-btn"
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-                    onClick={onOpenAddExpense}
-                  >
-                    Add Expense
-                  </Button>
-                )}
-              </div>
+              {loadError ? (
+                <>
+                  <p className="text-sm font-semibold text-on-surface">
+                    Unable to load expenses
+                  </p>
+                  <p className="text-body-sm text-outline">{loadError}</p>
+                  {onRetry && (
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        id="expenses-mobile-retry-btn"
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={onRetry}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  )}
+                </>
+              ) : hasActiveFilters ? (
+                <>
+                  <p className="text-sm font-semibold text-on-surface">
+                    No matching expenses
+                  </p>
+                  <p className="text-body-sm text-outline">
+                    Try clearing your category, ownership, status, or search filters.
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      id="expenses-mobile-empty-reset-btn"
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={onResetFilters}
+                    >
+                      Clear all filters
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-on-surface">
+                    No expenses in this cycle
+                  </p>
+                  <p className="text-body-sm text-outline">
+                    {initialGroups.length === 0
+                      ? "Create or join a split group first to start logging shared expenses."
+                      : `No expenses logged for ${activeGroupName ?? "all active groups"} in ${cycleLabel}.`}
+                  </p>
+                  {initialGroups.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        id="expenses-mobile-empty-add-btn"
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                        onClick={onOpenAddExpense}
+                      >
+                        Add Expense
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
         ) : (
@@ -600,7 +636,7 @@ export function ExpensesMobileList({
               leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={onResetFilters}
             >
-              Reset
+              Clear all filters
             </Button>
             <Button
               id="expenses-mobile-filter-done-btn"

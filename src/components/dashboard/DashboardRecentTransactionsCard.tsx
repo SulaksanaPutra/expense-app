@@ -234,6 +234,9 @@ export function DashboardRecentTransactionsCard({
       {/* Desktop Table (>= lg) */}
       <div className="hidden lg:block">
         <Table aria-label="Recent Shared Transactions">
+          <caption className="sr-only">
+            Recent shared transactions for {cycleLabel}
+          </caption>
           <TableHeader>
             <TableRow>
               <TableHead className="pl-3.5 pr-2">DATE</TableHead>

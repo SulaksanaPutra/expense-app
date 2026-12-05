@@ -36,6 +36,7 @@ export function ConfirmDialog({
   disabled = false,
   blockedReason,
 }: ConfirmDialogProps) {
+  const descId = React.useId();
   const isDanger = variant === "danger";
   const isConfirmDisabled = disabled || Boolean(blockedReason);
 
@@ -44,6 +45,7 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       title={title}
+      ariaDescribedBy={description ? descId : undefined}
       size="sm"
       closeOnBackdropClick={!loading}
       closeOnEscape={!loading}
@@ -70,7 +72,7 @@ export function ConfirmDialog({
     >
       <div className="flex flex-col gap-4">
         {description && (
-          <p className="text-sm leading-relaxed text-ink-muted-80">
+          <p id={descId} className="text-sm leading-relaxed text-ink-muted-80">
             {description}
           </p>
         )}

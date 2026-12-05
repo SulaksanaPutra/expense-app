@@ -11,6 +11,7 @@ export interface DialogProps {
   onClose: () => void;
   title: string;
   description?: string;
+  ariaDescribedBy?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
   headerActions?: React.ReactNode;
@@ -92,6 +93,7 @@ export function Dialog({
   onClose,
   title,
   description,
+  ariaDescribedBy,
   children,
   footer,
   headerActions,
@@ -103,12 +105,8 @@ export function Dialog({
   className,
 }: DialogProps) {
   const dialogRef = React.useRef<HTMLDialogElement>(null);
-  const contentInnerRef = React.useRef<HTMLDivElement>(null);
   const pointerDownTargetRef = React.useRef<EventTarget | null>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
-  const [contentHeight, setContentHeight] = React.useState<number | undefined>(
-    undefined,
-  );
   const titleId = React.useId();
   const descriptionId = React.useId();
   const [rendered, setRendered] = React.useState(open);
@@ -192,28 +190,9 @@ export function Dialog({
     // Keep inner panel mounted briefly so the native <dialog> exit transition plays cleanly
     const timer = window.setTimeout(() => {
       setRendered(false);
-      setContentHeight(undefined);
     }, 180);
     return () => window.clearTimeout(timer);
   }, [open]);
-
-  React.useEffect(() => {
-    if (!rendered || typeof ResizeObserver === "undefined") return;
-    const innerEl = contentInnerRef.current;
-    if (!innerEl) return;
-
-    const updateHeight = () => {
-      const next = Math.ceil(innerEl.getBoundingClientRect().height);
-      if (next > 0) {
-        setContentHeight((prev) => (prev === next ? prev : next));
-      }
-    };
-
-    updateHeight();
-    const observer = new ResizeObserver(updateHeight);
-    observer.observe(innerEl);
-    return () => observer.disconnect();
-  }, [rendered]);
 
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement>) => {
     e.preventDefault();
@@ -278,7 +257,7 @@ export function Dialog({
       ref={dialogRef}
       aria-modal="true"
       aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
+      aria-describedby={ariaDescribedBy ?? (description ? descriptionId : undefined)}
       onCancel={handleCancel}
       onClose={() => {
         if (open) onClose();
@@ -321,10 +300,11 @@ export function Dialog({
                 {headerActions}
                 {showCloseButton && (
                   <button
+                    id={`${titleId}-close`}
                     type="button"
                     onClick={onClose}
                     aria-label="Close dialog"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -334,12 +314,7 @@ export function Dialog({
           </div>
 
           <div className="dialog-body-scroll flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
-            <div
-              className="dialog-height-shell"
-              style={contentHeight !== undefined ? { height: contentHeight } : undefined}
-            >
-              <div ref={contentInnerRef}>{children}</div>
-            </div>
+            {children}
           </div>
 
           {footer && (

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell";
 import type {
   RealtimeLedgerChangeDetail,
@@ -50,6 +50,41 @@ export function parsePageParam(raw: string | null): number {
   if (!raw) return 1;
   const parsed = Number.parseInt(raw, 10);
   return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+export function parseCategoryParam(raw: string | null): string {
+  if (!raw) return "all";
+  const cleaned = raw
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
+    .trim()
+    .slice(0, 64)
+    .trim();
+  if (!cleaned || cleaned.toLowerCase() === "all") {
+    return "all";
+  }
+  return cleaned;
+}
+
+interface ExpensesFilterState {
+  q: string;
+  ownership: ExpenseOwnershipFilter;
+  status: ExpenseStatusFilter;
+  cat: string;
+  sort: ExpenseSortOption;
+  page: number;
+}
+
+function parseFiltersFromSearchParams(
+  params: Pick<URLSearchParams, "get">,
+): ExpensesFilterState {
+  return {
+    q: params.get("q") ?? "",
+    ownership: parseOwnershipParam(params.get("ownership") ?? params.get("tab")),
+    status: parseStatusParam(params.get("status")),
+    cat: parseCategoryParam(params.get("cat")),
+    sort: parseSortParam(params.get("sort")),
+    page: parsePageParam(params.get("page")),
+  };
 }
 
 export function mapDbExpenseToLedgerRecord(
@@ -119,57 +154,54 @@ export function mapDbExpenseToLedgerRecord(
 }
 
 export function useExpensesFilters() {
-  const router = useRouter();
   const pathname = usePathname() || "/expenses";
   const searchParams = useSearchParams();
-
   const searchKey = searchParams.toString();
-  const urlQ = searchParams.get("q") ?? "";
-  const urlOwnership = parseOwnershipParam(
-    searchParams.get("ownership") ?? searchParams.get("tab"),
-  );
-  const urlStatus = parseStatusParam(searchParams.get("status"));
-  const urlCat = searchParams.get("cat") ?? "all";
-  const urlSort = parseSortParam(searchParams.get("sort"));
-  const urlPage = parsePageParam(searchParams.get("page"));
 
-  const [optimisticFilters, setOptimisticFilters] = React.useState<{
+  const [filterOverride, setFilterOverride] = React.useState<{
     forSearchKey: string;
-    q?: string;
-    ownership?: ExpenseOwnershipFilter;
-    status?: ExpenseStatusFilter;
-    cat?: string;
-    sort?: ExpenseSortOption;
-    page?: number;
-  }>({ forSearchKey: searchKey });
+    filters: ExpensesFilterState;
+  } | null>(null);
+  const hasSyncedUrlRef = React.useRef(false);
 
-  const isOptimistic = optimisticFilters.forSearchKey === searchKey;
-  const searchQuery =
-    isOptimistic && optimisticFilters.q !== undefined
-      ? optimisticFilters.q
-      : urlQ;
-  const ownershipFilter =
-    isOptimistic && optimisticFilters.ownership !== undefined
-      ? optimisticFilters.ownership
-      : urlOwnership;
-  const statusFilter =
-    isOptimistic && optimisticFilters.status !== undefined
-      ? optimisticFilters.status
-      : urlStatus;
-  const selectedCategory =
-    isOptimistic && optimisticFilters.cat !== undefined
-      ? optimisticFilters.cat
-      : urlCat;
-  const sortBy =
-    isOptimistic && optimisticFilters.sort !== undefined
-      ? optimisticFilters.sort
-      : urlSort;
-  const currentPage =
-    isOptimistic && optimisticFilters.page !== undefined
-      ? optimisticFilters.page
-      : urlPage;
+  React.useEffect(() => {
+    hasSyncedUrlRef.current = false;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setFilterOverride((prev) =>
+          prev && prev.forSearchKey !== searchKey ? null : prev,
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchKey]);
 
-  const filterTransitionKey = `${selectedCategory}|${ownershipFilter}|${statusFilter}|${sortBy}|${currentPage}`;
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handlePopState = () => {
+      hasSyncedUrlRef.current = true;
+      const urlParams = new URLSearchParams(window.location.search);
+      setFilterOverride({
+        forSearchKey: searchKey,
+        filters: parseFiltersFromSearchParams(urlParams),
+      });
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [searchKey]);
+
+  const filters = React.useMemo(
+    () =>
+      filterOverride && filterOverride.forSearchKey === searchKey
+        ? filterOverride.filters
+        : parseFiltersFromSearchParams(searchParams),
+    [filterOverride, searchKey, searchParams],
+  );
+
+  const filterTransitionKey = `${filters.cat}|${filters.ownership}|${filters.status}|${filters.sort}|${filters.page}`;
 
   const syncQueryParams = React.useCallback(
     (updates: {
@@ -180,73 +212,114 @@ export function useExpensesFilters() {
       sort?: ExpenseSortOption;
       page?: number;
     }) => {
-      setOptimisticFilters((prev) => ({
-        ...(prev.forSearchKey === searchKey ? prev : {}),
-        forSearchKey: searchKey,
-        ...updates,
-      }));
-
       const baseSearch =
-        typeof window !== "undefined"
+        typeof window !== "undefined" &&
+        (hasSyncedUrlRef.current || window.location.search.length > 0)
           ? window.location.search
           : searchParams.toString();
       const nextParams = new URLSearchParams(baseSearch);
       nextParams.delete("tab");
 
+      const nextStatePatch: Partial<ExpensesFilterState> = {};
+
       if (updates.q !== undefined) {
         const trimmed = updates.q.trim();
-        if (trimmed) nextParams.set("q", trimmed);
-        else nextParams.delete("q");
+        if (trimmed) {
+          nextParams.set("q", trimmed);
+          nextStatePatch.q = updates.q;
+        } else {
+          nextParams.delete("q");
+          nextStatePatch.q = "";
+        }
       }
       if (updates.ownership !== undefined) {
-        if (updates.ownership !== "all") {
-          nextParams.set("ownership", updates.ownership);
+        const normalizedOwnership = parseOwnershipParam(updates.ownership);
+        nextStatePatch.ownership = normalizedOwnership;
+        if (normalizedOwnership !== "all") {
+          nextParams.set("ownership", normalizedOwnership);
         } else {
           nextParams.delete("ownership");
         }
       }
       if (updates.status !== undefined) {
-        if (updates.status !== "all") {
-          nextParams.set("status", updates.status);
+        const normalizedStatus = parseStatusParam(updates.status);
+        nextStatePatch.status = normalizedStatus;
+        if (normalizedStatus !== "all") {
+          nextParams.set("status", normalizedStatus);
         } else {
           nextParams.delete("status");
         }
       }
       if (updates.cat !== undefined) {
-        if (updates.cat && updates.cat !== "all") {
-          nextParams.set("cat", updates.cat);
+        const normalizedCat = parseCategoryParam(updates.cat);
+        nextStatePatch.cat = normalizedCat;
+        if (normalizedCat !== "all") {
+          nextParams.set("cat", normalizedCat);
         } else {
           nextParams.delete("cat");
         }
       }
       if (updates.sort !== undefined) {
-        if (updates.sort !== "date-desc") {
-          nextParams.set("sort", updates.sort);
+        const normalizedSort = parseSortParam(updates.sort);
+        nextStatePatch.sort = normalizedSort;
+        if (normalizedSort !== "date-desc") {
+          nextParams.set("sort", normalizedSort);
         } else {
           nextParams.delete("sort");
         }
       }
       if (updates.page !== undefined) {
-        if (updates.page > 1) {
-          nextParams.set("page", String(updates.page));
+        const normalizedPage =
+          Number.isFinite(updates.page) && updates.page >= 1
+            ? Math.trunc(updates.page)
+            : 1;
+        nextStatePatch.page = normalizedPage;
+        if (normalizedPage > 1) {
+          nextParams.set("page", String(normalizedPage));
         } else {
           nextParams.delete("page");
         }
       }
 
+      setFilterOverride((prev) => {
+        const current =
+          prev && prev.forSearchKey === searchKey
+            ? prev.filters
+            : parseFiltersFromSearchParams(searchParams);
+        return {
+          forSearchKey: searchKey,
+          filters: { ...current, ...nextStatePatch },
+        };
+      });
+
       const qs = nextParams.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      const nextUrl = qs ? `${pathname}?${qs}` : pathname;
+      if (typeof window !== "undefined") {
+        hasSyncedUrlRef.current = true;
+        const currentUrl = `${window.location.pathname}${window.location.search}`;
+        if (nextUrl !== currentUrl) {
+          const isDiscreteFilterChange =
+            updates.cat !== undefined ||
+            updates.ownership !== undefined ||
+            updates.status !== undefined;
+          if (isDiscreteFilterChange) {
+            window.history.pushState(null, "", nextUrl);
+          } else {
+            window.history.replaceState(null, "", nextUrl);
+          }
+        }
+      }
     },
-    [pathname, router, searchKey, searchParams],
+    [pathname, searchKey, searchParams],
   );
 
   return {
-    searchQuery,
-    ownershipFilter,
-    statusFilter,
-    selectedCategory,
-    sortBy,
-    currentPage,
+    searchQuery: filters.q,
+    ownershipFilter: filters.ownership,
+    statusFilter: filters.status,
+    selectedCategory: filters.cat,
+    sortBy: filters.sort,
+    currentPage: filters.page,
     filterTransitionKey,
     syncQueryParams,
   };

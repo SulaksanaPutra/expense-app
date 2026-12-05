@@ -598,7 +598,7 @@ export function DashboardPeerBalancesCard({
           ) : activeLedgerGroup ? (
             debtsByGroup[0]?.edges.length === 0 ? (
               <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
-                All balances settled in {activeLedgerGroup.name}.
+                No open peer transfers in {activeLedgerGroup.name}.
               </div>
             ) : (
               debtsByGroup[0].edges.map((edge) =>
@@ -624,7 +624,7 @@ export function DashboardPeerBalancesCard({
                 </div>
                 {edges.length === 0 ? (
                   <p className="text-xs text-ink-muted-48">
-                    All balances settled in this group.
+                    No open peer transfers.
                   </p>
                 ) : (
                   <div className="flex flex-col gap-2">
@@ -659,7 +659,7 @@ export function DashboardPeerBalancesCard({
             ? `${formatMinorUnits(netSettlementCents, displayCurrency, { showPlus: true })} in your favor`
             : netSettlementCents < 0
               ? `${formatMinorUnits(netSettlementCents, displayCurrency)} net you owe`
-              : `${formatMinorUnits(0, displayCurrency)} all settled`}
+              : `${formatMinorUnits(0, displayCurrency)} net balance`}
         </span>
       </div>
     </Card>

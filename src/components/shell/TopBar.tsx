@@ -301,6 +301,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
         });
         return;
       }
+      if (event.key === "Tab") {
+        setAccountMenuOpen(false);
+        return;
+      }
       const currentMenu = accountMenuRef.current;
       if (!currentMenu) return;
       const items = Array.from(
@@ -481,7 +485,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-expanded={mobileDrawerOpen}
               aria-controls="mobile-nav-drawer"
               onClick={() => setMobileDrawerOpen(true)}
-              className="h-8 max-w-24 shrink bg-surface-container-lowest px-2 text-xs font-semibold text-on-surface sm:max-w-36 sm:px-2.5"
+              className="h-9 max-w-24 shrink bg-surface-container-lowest px-2 text-xs font-semibold text-on-surface sm:max-w-36 sm:px-2.5"
             >
               <span
                 aria-hidden="true"
@@ -501,7 +505,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             <div
               role="group"
               aria-label="Billing cycle picker"
-              className="inline-flex h-8 shrink-0 items-center gap-0 rounded-pill border border-hairline bg-surface-container-lowest px-0.5 text-xs font-medium text-on-surface-variant tabular-nums"
+              className="inline-flex h-9 shrink-0 items-center gap-0 rounded-pill border border-hairline bg-surface-container-lowest px-0.5 text-xs font-medium text-on-surface-variant tabular-nums"
             >
               <Button
                 id="topbar-mobile-prev-cycle-button"
@@ -510,8 +514,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 size="sm"
                 aria-label="Previous billing cycle"
                 onClick={() => stepCycle(-1)}
-                style={{ width: 24, height: 24, padding: 0 }}
-                className="h-6 w-6 min-w-0 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
+                className="h-9 w-9 min-h-9 min-w-9 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
               >
                 <ChevronLeft
                   className="h-3.5 w-3.5 shrink-0"
@@ -532,8 +535,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 size="sm"
                 aria-label="Next billing cycle"
                 onClick={() => stepCycle(1)}
-                style={{ width: 24, height: 24, padding: 0 }}
-                className="h-6 w-6 min-w-0 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
+                className="h-9 w-9 min-h-9 min-w-9 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
               >
                 <ChevronRight
                   className="h-3.5 w-3.5 shrink-0"
@@ -627,8 +629,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-label="Search expenses and groups"
               aria-haspopup="dialog"
               onClick={() => setSearchOpen(true)}
-              style={{ width: 32, height: 32, padding: 0 }}
-              className="h-8 w-8 px-0 py-0 border-hairline bg-surface-container-lowest text-on-surface-variant sm:h-9 sm:w-9 lg:hidden"
+              className="h-9 w-9 min-h-9 min-w-9 px-0 py-0 border-hairline bg-surface-container-lowest text-on-surface-variant lg:hidden"
             >
               <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </Button>
@@ -664,7 +665,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                     : "Notifications"
                 }
                 aria-expanded={notifOpen}
-                aria-controls="topbar-notifications-popover"
+                aria-controls={notifOpen ? "topbar-notifications-popover" : undefined}
                 onClick={() => {
                   setAccountMenuOpen(false);
                   if (!notifOpen) {
@@ -672,8 +673,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   }
                   setNotifOpen((prev) => !prev);
                 }}
-                style={!isDesktop ? { width: 32, height: 32, padding: 0 } : undefined}
-                className="relative h-8 w-8 px-0 py-0 border-hairline bg-surface-container-lowest sm:h-9 sm:w-9 lg:border-outline-variant/60"
+                className="relative h-9 w-9 min-h-9 min-w-9 px-0 py-0 border-hairline bg-surface-container-lowest lg:border-outline-variant/60"
               >
                 <Bell
                   key={bellSwingEpoch}
@@ -849,13 +849,12 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 aria-label="User profile menu"
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
-                aria-controls="topbar-account-menu"
+                aria-controls={accountMenuOpen ? "topbar-account-menu" : undefined}
                 onClick={() => {
                   setNotifOpen(false);
                   setAccountMenuOpen((prev) => !prev);
                 }}
-                style={!isDesktop ? { width: 32, height: 32, padding: 0 } : undefined}
-                className="h-8 w-8 px-0 py-0 border-transparent bg-transparent hover:bg-transparent sm:h-9 sm:w-9"
+                className="h-9 w-9 min-h-9 min-w-9 px-0 py-0 border-transparent bg-transparent hover:bg-transparent"
               >
                 <Avatar
                   name={displayName}

@@ -50,6 +50,7 @@ export function Toast({
   const [exiting, setExiting] = React.useState(false);
   const exitTimerRef = React.useRef<number | null>(null);
   const { accent, Icon } = TONE_MAP[tone];
+  const isError = tone === "error";
 
   React.useEffect(() => {
     return () => {
@@ -87,7 +88,8 @@ export function Toast({
 
   return (
     <div
-      role="status"
+      role={isError ? "alert" : "status"}
+      aria-live={isError ? "assertive" : "polite"}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -111,10 +113,11 @@ export function Toast({
       </div>
       {dismissible && (
         <button
+          id={`${id}-close`}
           type="button"
           onClick={handleDismiss}
           aria-label="Close notification"
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-outline hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

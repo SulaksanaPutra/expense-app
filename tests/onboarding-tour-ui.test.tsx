@@ -431,6 +431,125 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(screen.queryByTestId("tour-confetti-celebration")).not.toBeInTheDocument();
       expect(screen.getByTestId("probe-seen")).toHaveTextContent("true");
     });
+
+    it("does not re-trigger after Skip even when localStorage.setItem throws", () => {
+      vi.useFakeTimers();
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("QuotaExceededError");
+      });
+
+      renderTourHarness({ pathname: "/dashboard" });
+
+      act(() => {
+        vi.advanceTimersByTime(350);
+      });
+
+      expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Skip$/i }));
+      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      expect(screen.getByTestId("probe-seen")).toHaveTextContent("true");
+
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+    });
+
+    it("blocks tour auto-trigger and ignores Escape keydown when an open <dialog open> is present", () => {
+      vi.useFakeTimers();
+      const { rerender } = render(
+        <OnboardingProvider userId="usr-dialog-guard">
+          <ContextProbe checkScope="dashboard" />
+          <div
+            data-tour="dashboard-kpis"
+            ref={(el) => {
+              if (el) mockElementRect(el, { top: 120, left: 240, width: 220, height: 48 });
+            }}
+          >
+            dashboard-kpis
+          </div>
+          <dialog open>Open modal</dialog>
+          <TourSpotlightOverlay />
+        </OnboardingProvider>
+      );
+      mockPathname = "/dashboard";
+      rerender(
+        <OnboardingProvider userId="usr-dialog-guard">
+          <ContextProbe checkScope="dashboard" />
+          <div
+            data-tour="dashboard-kpis"
+            ref={(el) => {
+              if (el) mockElementRect(el, { top: 120, left: 240, width: 220, height: 48 });
+            }}
+          >
+            dashboard-kpis
+          </div>
+          <dialog open>Open modal</dialog>
+          <TourSpotlightOverlay />
+        </OnboardingProvider>
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+
+      // Manually open tour, then verify Escape is ignored while <dialog open> is present
+      fireEvent.click(screen.getByText("probe-start-default"));
+      expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
+    });
+
+    it("passes behavior: 'auto' to scrollIntoView when prefers-reduced-motion: reduce matches", async () => {
+      window.localStorage.setItem(
+        "ledgersplit:onboarding:v2:usr-1",
+        JSON.stringify({ seenScopes: { dashboard: true } })
+      );
+      const matchMediaSpy = vi.fn().mockImplementation((query: string) => ({
+        matches: query === "(prefers-reduced-motion: reduce)",
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: matchMediaSpy,
+      });
+
+      const scrollIntoViewSpy = vi.fn();
+      mockPathname = "/dashboard";
+      const user = userEvent.setup();
+      render(
+        <OnboardingProvider userId="usr-1">
+          <ContextProbe checkScope="dashboard" />
+          <div
+            data-tour="dashboard-kpis"
+            ref={(el) => {
+              if (!el) return;
+              mockElementRect(el, { top: 2000, left: 240, width: 220, height: 48 });
+              el.scrollIntoView = scrollIntoViewSpy;
+            }}
+          >
+            dashboard-kpis
+          </div>
+          <TourSpotlightOverlay />
+        </OnboardingProvider>
+      );
+
+      await user.click(screen.getByText("probe-start-default"));
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({
+        behavior: "auto",
+        block: "center",
+      });
+    });
   });
 
   describe("ModalInlineGuide (Floating Top-Layer Spotlight Overlay)", () => {

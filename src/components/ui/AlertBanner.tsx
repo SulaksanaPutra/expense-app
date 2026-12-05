@@ -56,6 +56,7 @@ export function AlertBanner({
   children,
   ...props
 }: AlertBannerProps) {
+  const bannerId = React.useId();
   const { container, iconColor, Icon } = TONE_STYLES[tone];
   const isUrgent = tone === "error" || tone === "warning";
 
@@ -87,10 +88,11 @@ export function AlertBanner({
       {action && <div className="shrink-0">{action}</div>}
       {onDismiss && (
         <button
+          id={`${props.id ?? bannerId}-dismiss`}
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss alert"
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full opacity-70 hover:bg-black/5 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-primary-focus"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-70 hover:bg-black/5 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-primary-focus"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

@@ -148,14 +148,22 @@ export function Select({
       }
     };
 
+    let rafId: number | null = null;
     const handleReposition = () => {
-      setMenuStyle(computeMenuPosition());
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        setMenuStyle(computeMenuPosition());
+      });
     };
 
     document.addEventListener("mousedown", handleOutsideClick);
     window.addEventListener("scroll", handleReposition, true);
     window.addEventListener("resize", handleReposition);
     return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
       document.removeEventListener("mousedown", handleOutsideClick);
       window.removeEventListener("scroll", handleReposition, true);
       window.removeEventListener("resize", handleReposition);

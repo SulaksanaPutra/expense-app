@@ -44,6 +44,7 @@ vi.mock("next/link", () => ({
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
 import { ExpensesClient } from "@/components/expenses";
+import { validateAndNormalizeExpensePayload } from "@/lib/groups/ledger-guards";
 import type {
   ExpenseGroupInfo,
   ExpenseLedgerRecord,
@@ -157,6 +158,7 @@ afterEach(() => {
 beforeEach(() => {
   mockPathname = "/expenses";
   mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+  window.history.replaceState(null, "", "/expenses?group=grp-apt4b&cycle=2026-11");
   replaceMock.mockReset();
   pushMock.mockReset();
   refreshMock.mockReset();
@@ -467,5 +469,170 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     await user.click(rentBtn);
     expect(within(table).getByText("Monthly Apartment Rent")).toBeInTheDocument();
     expect(within(table).queryByText("Paper Towels")).not.toBeInTheDocument();
+  });
+
+  it("updates URL atomically on category/filter changes, handles rapid filter updates, removes cat on Clear all filters, and syncs on popstate", async () => {
+    const user = userEvent.setup();
+    const expenses = makeExpenses(8);
+
+    render(
+      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
+        <ExpensesClient
+          currentUserId="u-alex"
+          userBaseCurrency="USD"
+          personalShareCapCents={100000}
+          initialGroups={EXPENSE_GROUPS}
+          initialExpenses={expenses}
+          initialSettlements={[]}
+          initialBillingCycles={[]}
+        />
+      </AppShell>,
+    );
+
+    const categoryGroup = screen.getByRole("group", { name: "Filter by category" });
+    await user.click(within(categoryGroup).getByRole("button", { name: "Utilities" }));
+
+    expect(new URLSearchParams(window.location.search).get("cat")).toBe("Utilities");
+    expect(screen.getByTestId("expenses-filtered-count")).toHaveTextContent(
+      "Showing 2 of 8 expenses",
+    );
+
+    // Rapid back-to-back filter changes preserve earlier params
+    await user.click(screen.getByRole("button", { name: "Ownership" }));
+    await user.click(screen.getByRole("option", { name: "Paid by Me" }));
+
+    await user.click(screen.getByRole("button", { name: "Status" }));
+    await user.click(screen.getByRole("option", { name: "Pending" }));
+
+    const rapidParams = new URLSearchParams(window.location.search);
+    expect(rapidParams.get("cat")).toBe("Utilities");
+    expect(rapidParams.get("ownership")).toBe("paid-by-me");
+    expect(rapidParams.get("status")).toBe("pending");
+    expect(replaceMock).not.toHaveBeenCalled();
+
+    // Clear all filters completely removes cat, ownership, status from URL
+    await user.click(
+      within(screen.getByTestId("expenses-active-filters")).getByRole(
+        "button",
+        { name: "Clear all filters" },
+      ),
+    );
+    const clearedParams = new URLSearchParams(window.location.search);
+    expect(clearedParams.has("cat")).toBe(false);
+    expect(clearedParams.has("ownership")).toBe(false);
+    expect(clearedParams.has("status")).toBe(false);
+    expect(screen.queryByTestId("expenses-active-filters")).not.toBeInTheDocument();
+
+    // Browser Back/Forward (popstate) restores matching UI state
+    window.history.replaceState(
+      null,
+      "",
+      "/expenses?group=grp-apt4b&cycle=2026-11&cat=Utilities",
+    );
+    fireEvent(window, new PopStateEvent("popstate"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("expenses-filtered-count")).toHaveTextContent(
+        "Showing 2 of 8 expenses",
+      );
+    });
+    const table = screen.getByRole("table", { name: "Expenses Ledger" });
+    expect(within(table).getByText("Utilities Entry #2")).toBeInTheDocument();
+    expect(within(table).queryByText("Groceries Entry #1")).not.toBeInTheDocument();
+  });
+
+  it("renders Retry button instead of Add Expense CTA when loadError is present", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
+        <ExpensesClient
+          currentUserId="u-alex"
+          userBaseCurrency="USD"
+          personalShareCapCents={100000}
+          initialGroups={EXPENSE_GROUPS}
+          initialExpenses={[]}
+          initialSettlements={[]}
+          initialBillingCycles={[]}
+          loadError="Failed to fetch expenses from server."
+        />
+      </AppShell>,
+    );
+
+    const retryButtons = screen.getAllByRole("button", { name: "Retry" });
+    expect(retryButtons.length).toBeGreaterThanOrEqual(2);
+    expect(
+      within(screen.getByRole("main")).queryByRole("button", {
+        name: "Add Expense",
+      }),
+    ).not.toBeInTheDocument();
+
+    await user.click(retryButtons[0]);
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("validateAndNormalizeExpensePayload rejects explicit empty splitBreakdown with NO_PARTICIPANTS", async () => {
+    const mockSupabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            order: async () => ({
+              data: [
+                {
+                  user_id: "u-alex",
+                  status: "ACTIVE",
+                  share_percentage: 50,
+                  share_units: 1,
+                },
+                {
+                  user_id: "u-elena",
+                  status: "ACTIVE",
+                  share_percentage: 50,
+                  share_units: 1,
+                },
+              ],
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    };
+
+    const result = await validateAndNormalizeExpensePayload(
+      mockSupabase as never,
+      {
+        ok: true,
+        group: {
+          id: "grp-apt4b",
+          name: "Apt 4B Roommates",
+          status: "ACTIVE",
+          base_currency: "USD",
+          default_split_mode: "EQUAL",
+          billing_cycle_anchor_day: 1,
+          allow_any_member_add_expense: true,
+          require_receipt_over_100: false,
+        },
+        member: {
+          role: "ADMIN",
+          status: "ACTIVE",
+        },
+      },
+      {
+        groupId: "grp-apt4b",
+        defaultPaidBy: "u-alex",
+        description: "Test Expense",
+        category: "Groceries",
+        amountCents: 2000,
+        splitMethod: "EQUAL",
+        splitBreakdown: [],
+      },
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      status: 400,
+      code: "NO_PARTICIPANTS",
+      message: "Split breakdown must include at least one active group member.",
+    });
   });
 });

@@ -89,17 +89,19 @@ export function formatShortDate(isoDate: string): string {
 }
 
 export interface ExpensesTableProps {
-  filterTransitionKey: string;
   paginatedExpenses: ExpenseLedgerRecord[];
   initialGroups: ExpenseGroupInfo[];
   currentUserId: string;
   sortBy: ExpenseSortOption;
   hasActiveFilters: boolean;
   cycleLabel: string;
+  activeGroupName?: string | null;
+  loadError?: string | null;
   highlightedExpenseId: string | null;
   settleableDebts: SimplifiedDebtEdge[];
   onSortChange: (nextSort: string) => void;
   onResetFilters: () => void;
+  onRetry?: () => void;
   onOpenAddExpense: () => void;
   onInspectExpense: (exp: ExpenseLedgerRecord) => void;
   onEditExpense: (exp: ExpenseLedgerRecord) => void;
@@ -109,17 +111,19 @@ export interface ExpensesTableProps {
 }
 
 export function ExpensesTable({
-  filterTransitionKey,
   paginatedExpenses,
   initialGroups,
   currentUserId,
   sortBy,
   hasActiveFilters,
   cycleLabel,
+  activeGroupName = null,
+  loadError = null,
   highlightedExpenseId,
   settleableDebts,
   onSortChange,
   onResetFilters,
+  onRetry,
   onOpenAddExpense,
   onInspectExpense,
   onEditExpense,
@@ -133,6 +137,10 @@ export function ExpensesTable({
   return (
     <div className="hidden md:block">
       <Table aria-label="Expenses Ledger" bordered={false}>
+        <caption className="sr-only">
+          Expenses ledger for {activeGroupName ?? "all active groups"} in{" "}
+          {cycleLabel}
+        </caption>
         <TableHeader>
           <TableRow>
             <TableHead
@@ -164,20 +172,33 @@ export function ExpensesTable({
             </TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody key={filterTransitionKey} className="motion-table-swap text-body-sm">
+        <TableBody className="motion-table-swap text-body-sm">
           {paginatedExpenses.length === 0 ? (
-            <TableEmpty
-              colSpan={8}
-              title="No matching expenses in this cycle"
-              description={
-                initialGroups.length === 0
-                  ? "Create or join a split group first to start logging shared expenses."
-                  : hasActiveFilters
-                    ? "Try clearing your category pill, ownership, status, or search filters."
-                    : `No expenses logged for ${cycleLabel}.`
-              }
-              action={
-                hasActiveFilters ? (
+            loadError ? (
+              <TableEmpty
+                colSpan={8}
+                title="Unable to load expenses"
+                description={loadError}
+                action={
+                  onRetry ? (
+                    <Button
+                      id="expenses-table-retry-btn"
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={onRetry}
+                    >
+                      Retry
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : hasActiveFilters ? (
+              <TableEmpty
+                colSpan={8}
+                title="No matching expenses"
+                description="Try clearing your category, ownership, status, or search filters."
+                action={
                   <Button
                     id="expenses-empty-reset-filters-btn"
                     type="button"
@@ -185,22 +206,35 @@ export function ExpensesTable({
                     size="sm"
                     onClick={onResetFilters}
                   >
-                    Reset Filters
+                    Clear all filters
                   </Button>
-                ) : initialGroups.length > 0 ? (
-                  <Button
-                    id="expenses-empty-add-expense-btn"
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-                    onClick={onOpenAddExpense}
-                  >
-                    Add Expense
-                  </Button>
-                ) : undefined
-              }
-            />
+                }
+              />
+            ) : (
+              <TableEmpty
+                colSpan={8}
+                title="No expenses in this cycle"
+                description={
+                  initialGroups.length === 0
+                    ? "Create or join a split group first to start logging shared expenses."
+                    : `No expenses logged for ${activeGroupName ?? "all active groups"} in ${cycleLabel}.`
+                }
+                action={
+                  initialGroups.length > 0 ? (
+                    <Button
+                      id="expenses-empty-add-expense-btn"
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                      onClick={onOpenAddExpense}
+                    >
+                      Add Expense
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )
           ) : (
             paginatedExpenses.map((exp) => {
               const myShareCents = getUserShareCents(exp, currentUserId);
@@ -295,6 +329,7 @@ export function ExpensesTable({
                 <TableRow
                   key={exp.id}
                   data-testid={`expense-row-${exp.id}`}
+                  onClick={() => onInspectExpense(exp)}
                   className={
                     highlightedExpenseId === exp.id
                       ? "motion-row-highlight"
@@ -371,7 +406,11 @@ export function ExpensesTable({
                       </Badge>
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap py-3 pl-1.5 pr-3 text-center">
+                  <TableCell
+                    className="whitespace-nowrap py-3 pl-1.5 pr-3 text-center"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
                     <Dropdown
                       id={`expense-row-action-${exp.id}`}
                       variant="action-menu"

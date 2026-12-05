@@ -159,7 +159,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     const submitBtn = within(dialog).getByRole("button", {
       name: /Add Expense/i,
     });
-    expect(submitBtn).toBeDisabled();
+    expect(submitBtn).toBeEnabled();
 
     // Enter $100.00 -> 3-way Equal assigns $33.34 to payer Alex and $33.33 to Elena & Marcus
     await user.type(within(dialog).getByLabelText(/Amount/i), "100.00");
@@ -217,8 +217,9 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     ]);
   });
 
-  it("disables submit on Percentage / Exact mismatch and enables once balanced", async () => {
+  it("blocks submit with role=alert on Percentage / Exact mismatch and succeeds once balanced", async () => {
     const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
 
     render(
       <AppShell groups={THREE_MEMBER_GROUPS} user={CURRENT_USER}>
@@ -246,7 +247,13 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     await user.clear(alexExact);
     await user.type(alexExact, "50.00");
 
-    expect(submitBtn).toBeDisabled();
+    expect(submitBtn).toBeEnabled();
+    await user.click(submitBtn);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(within(dialog).getByTestId("split-balance-bar")).toHaveAttribute(
+      "role",
+      "alert",
+    );
     expect(within(dialog).getByTestId("split-balance-bar")).toHaveTextContent(
       "Over by $10.00",
     );
@@ -264,7 +271,12 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     const alexPct = within(dialog).getByLabelText("Alex Rivera percentage");
     await user.clear(alexPct);
     await user.type(alexPct, "50");
-    expect(submitBtn).toBeDisabled();
+    await user.click(submitBtn);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(within(dialog).getByTestId("split-balance-bar")).toHaveAttribute(
+      "role",
+      "alert",
+    );
     expect(within(dialog).getByTestId("split-balance-bar")).toHaveTextContent(
       "116.66% of 100.00%",
     );
@@ -408,7 +420,11 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     expect(
       within(dialog).getByTestId("required-receipt-section"),
     ).toBeInTheDocument();
-    expect(submitBtn).toBeDisabled();
+    await user.click(submitBtn);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByRole("button", { name: /Upload Receipt/i }),
+    ).toHaveFocus();
 
     // Upload receipt -> submit becomes enabled and sends receipt_url
     const fileInput = within(dialog).getByLabelText("Upload receipt file") as HTMLInputElement;
@@ -429,5 +445,152 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     expect(sentBody.receipt_url).toBe(
       "receipts://usr-alex/grp-cabin/1700000000-cabin.png",
     );
+  });
+
+  it("focuses the first invalid field and renders aria-invalid and role=alert on invalid submit", async () => {
+    const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    render(
+      <AppShell groups={THREE_MEMBER_GROUPS} user={CURRENT_USER}>
+        <div>Workspace</div>
+      </AppShell>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    const dialog = screen.getByRole("dialog", { name: "Add Expense" });
+
+    const submitBtn = within(dialog).getByRole("button", { name: /Add Expense/i });
+    expect(submitBtn).toBeEnabled();
+    await user.click(submitBtn);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const descInput = within(dialog).getByLabelText(/Merchant \/ Description/i);
+    expect(descInput).toHaveFocus();
+    expect(descInput).toHaveAttribute("aria-invalid", "true");
+    const descDescribedBy = descInput.getAttribute("aria-describedby");
+    expect(descDescribedBy).toBeTruthy();
+    const descAlert = document.getElementById(descDescribedBy!.split(" ")[0]);
+    expect(descAlert).toHaveAttribute("role", "alert");
+    expect(descAlert).toHaveTextContent("Please enter a merchant or description.");
+
+    // Fill description, leave amount blank -> amount becomes first invalid field
+    await user.type(descInput, "Trader Joe's");
+    await user.click(submitBtn);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const amountInput = within(dialog).getByLabelText(/Amount/i);
+    expect(amountInput).toHaveFocus();
+    expect(amountInput).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("displays 0 of N members included and announces zero-member error via role=alert even when amount is blank", async () => {
+    const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    render(
+      <AppShell groups={THREE_MEMBER_GROUPS} user={CURRENT_USER}>
+        <div>Workspace</div>
+      </AppShell>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    const dialog = screen.getByRole("dialog", { name: "Add Expense" });
+
+    expect(within(dialog).getByText("3 of 3 members included")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByLabelText("Include Alex Rivera in split"));
+    await user.click(within(dialog).getByLabelText("Include Elena Rostova in split"));
+    await user.click(within(dialog).getByLabelText("Include Marcus Vance in split"));
+
+    expect(within(dialog).getByText("0 of 3 members included")).toBeInTheDocument();
+
+    const balanceBar = within(dialog).getByTestId("split-balance-bar");
+    expect(balanceBar).toHaveAttribute("role", "alert");
+    expect(balanceBar).toHaveTextContent(
+      "Select at least one member to split this expense.",
+    );
+
+    await user.type(
+      within(dialog).getByLabelText(/Merchant \/ Description/i),
+      "Coffee Run",
+    );
+    await user.type(within(dialog).getByLabelText(/Amount/i), "12.00");
+    await user.click(within(dialog).getByRole("button", { name: /Add Expense/i }));
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByLabelText("Include Alex Rivera in split"),
+    ).toHaveFocus();
+  });
+
+  it("links split-method tabs via aria-controls to a matching role=tabpanel with aria-labelledby", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <AppShell groups={THREE_MEMBER_GROUPS} user={CURRENT_USER}>
+        <div>Workspace</div>
+      </AppShell>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    const dialog = screen.getByRole("dialog", { name: "Add Expense" });
+
+    const equalTab = within(dialog).getByRole("tab", { name: "Equal" });
+    const equalControls = equalTab.getAttribute("aria-controls");
+    expect(equalControls).toBeTruthy();
+
+    const equalPanel = within(dialog).getByRole("tabpanel");
+    expect(equalPanel).toHaveAttribute("id", equalControls!);
+    expect(equalPanel).toHaveAttribute("aria-labelledby", equalTab.id);
+
+    const pctTab = within(dialog).getByRole("tab", { name: "Percentage" });
+    await user.click(pctTab);
+    const pctControls = pctTab.getAttribute("aria-controls");
+    expect(pctControls).toBeTruthy();
+    const pctPanel = within(dialog).getByRole("tabpanel");
+    expect(pctPanel).toHaveAttribute("id", pctControls!);
+    expect(pctPanel).toHaveAttribute("aria-labelledby", pctTab.id);
+  });
+
+  it("displays explicit Included and Excluded badges on member rows and re-seeds percentages evenly when switching from Equal", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <AppShell groups={THREE_MEMBER_GROUPS} user={CURRENT_USER}>
+        <div>Workspace</div>
+      </AppShell>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add Expense" }));
+    const dialog = screen.getByRole("dialog", { name: "Add Expense" });
+
+    const marcusRow = within(dialog).getByTestId("split-member-row-usr-marcus");
+    expect(within(marcusRow).getByText("Included")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByLabelText("Include Marcus Vance in split"));
+    expect(within(marcusRow).getByText("Excluded")).toBeInTheDocument();
+    expect(within(dialog).getByText("2 of 3 members included")).toBeInTheDocument();
+
+    // Switch from Equal to Percentage -> re-seeds 50 / 50 / 0 across included members
+    await user.click(within(dialog).getByRole("tab", { name: "Percentage" }));
+
+    const alexPct = within(dialog).getByLabelText(
+      "Alex Rivera percentage",
+    ) as HTMLInputElement;
+    const elenaPct = within(dialog).getByLabelText(
+      "Elena Rostova percentage",
+    ) as HTMLInputElement;
+    const marcusPct = within(dialog).getByLabelText(
+      "Marcus Vance percentage",
+    ) as HTMLInputElement;
+
+    expect(alexPct.value).toBe("50");
+    expect(elenaPct.value).toBe("50");
+    expect(marcusPct.value).toBe("0");
+    expect(
+      within(within(dialog).getByTestId("split-member-row-usr-marcus")).getByText(
+        "Excluded",
+      ),
+    ).toBeInTheDocument();
   });
 });
