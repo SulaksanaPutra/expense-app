@@ -1,0 +1,58 @@
+# verifications/tier1/api/schemathesis.toml
+# Protected Tier 1 Schemathesis v4 configuration targeting LedgerSplit's OpenAPI 3.1 schema
+# (docs/architecture/openapi.json).
+
+continue-on-failure = true
+rate-limit = "100/s"
+request-timeout = 5
+max-response-time = 1.5
+
+headers = { Authorization = "Bearer ${API_TOKEN_TENANT_A}" }
+
+[generation]
+max-examples = 100
+
+[phases.examples]
+enabled = true
+
+[phases.coverage]
+enabled = true
+# Probe undocumented HTTP verbs on every documented route
+unexpected-methods = ["get", "post", "put", "delete", "patch"]
+
+[phases.fuzzing]
+enabled = true
+
+[phases.stateful]
+enabled = true
+max-steps = 10
+
+[warnings]
+fail-on = ["missing_auth", "rate_limited", "missing_test_data", "validation_mismatch"]
+
+[reports.junit]
+enabled = true
+
+[checks]
+not_a_server_error.enabled = true
+status_code_conformance.enabled = true
+content_type_conformance.enabled = true
+response_schema_conformance.enabled = true
+negative_data_rejection.enabled = true
+positive_data_acceptance.enabled = true
+
+[checks.EnsureReachability]
+ignore_operations = [
+  "GET /api/dev/demo-login",
+  "GET /api/cron/cycle-reset",
+  "POST /api/cron/cycle-reset",
+  "DELETE /api/account",
+]
+
+[[operations]]
+include-name = "POST /api/groups"
+checks.positive_data_acceptance.expected-statuses = [200, 201]
+
+[[operations]]
+include-name = "POST /api/settings/settlement-handles"
+checks.positive_data_acceptance.expected-statuses = [200, 201]

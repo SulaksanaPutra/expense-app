@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "purpose": "Few-shot calibration anchors for the skeptical Tier 3 Playwright MCP evaluator on LedgerSplit.",
+  "examples": [
+    {
+      "example_id": "cal-ui-mobile-cta-clipping",
+      "category": "true_positive_ui_geometry",
+      "expected_verdict": "FAIL",
+      "scenario_id": "expense-modal-mobile-390x844",
+      "db_parity_ok": true,
+      "criterion_result": {
+        "id": "UI-06",
+        "constraint": "must_have",
+        "pre_verdict_reasoning": "At 390x844 mobile viewport, opening the Add Expense modal on /split-groups rendered the form fields, but the Save Expense button [ref=e41] had bottom edge y2=838px while the sticky mobile footer occupied y1=788..844px, intercepting pointer clicks.",
+        "answer": "NO",
+        "repro_steps": [
+          "Resize viewport to 390x844",
+          "Navigate to /split-groups and click Add Expense [ref=e12]",
+          "Fill description 'Groceries' and amount '100.00', then click Save Expense [ref=e41]"
+        ],
+        "observed_evidence": "Button [ref=e41] bounding box y2=838px overlaps sticky footer y1=788px; click intercepted in trace.zip frame #18.",
+        "ambiguity_reason": null
+      }
+    },
+    {
+      "example_id": "cal-bl-split-conservation-failure",
+      "category": "true_positive_ledger_conservation",
+      "expected_verdict": "FAIL",
+      "scenario_id": "three-way-equal-split-and-settlement",
+      "db_parity_ok": false,
+      "criterion_result": {
+        "id": "BL-01",
+        "constraint": "must_have",
+        "pre_verdict_reasoning": "Submitted a $100.00 (10000 cents) EQUAL split across 3 members, but db-outcome-diff.json shows split_breakdown shares [3333, 3333, 3333] summing to 9999 cents instead of 10000 cents, violating Domain Invariant #2 (Zero Penny-Bleed Conservation Law).",
+        "answer": "NO",
+        "repro_steps": [
+          "Create a $100.00 EQUAL expense paid by Alice with participants [Alice, Bob, Carol]",
+          "Inspect expenses.split_breakdown via read-only verifier_ro snapshot"
+        ],
+        "observed_evidence": "SUM(share_cents)=9999 != amount_cents=10000 in db-outcome-diff.json; 1 cent lost.",
+        "ambiguity_reason": null
+      }
+    },
+    {
+      "example_id": "cal-unknown-spec-ambiguity",
+      "category": "unknown_spec_ambiguity_escalation",
+      "expected_verdict": "UNKNOWN_FLAG_HUMAN",
+      "scenario_id": "archived-group-export-behavior",
+      "db_parity_ok": true,
+      "criterion_result": {
+        "id": "BL-05",
+        "constraint": "must_have",
+        "pre_verdict_reasoning": "Archived group view correctly blocked new expenses and settlements, and CSV export downloaded with HTTP 200, but included PENDING_CONFIRMATION settlements in the totals column without documenting whether pending settlements belong in archived CSV exports.",
+        "answer": "UNKNOWN",
+        "repro_steps": [
+          "Archive a group that has one PENDING_CONFIRMATION settlement",
+          "Click Export CSV [ref=e52] and inspect totals row"
+        ],
+        "observed_evidence": "Exported CSV totals include a PENDING_CONFIRMATION settlement while docs/specs/ledger-invariants.md only states pending settlements do not reduce ledger balances.",
+        "ambiguity_reason": "docs/specs/ledger-invariants.md does not specify whether archived group CSV exports should exclude PENDING_CONFIRMATION settlements or display them in a separate pending column."
+      }
+    }
+  ]
+}

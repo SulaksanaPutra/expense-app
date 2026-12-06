@@ -41,5 +41,6 @@ next-env.d.ts
 .verification/
 playwright-report/
 test-results/
+reports/
 
 .hook

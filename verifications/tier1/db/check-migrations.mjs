@@ -1,0 +1,542 @@
+#!/usr/bin/env node
+/**
+ * verifications/tier1/db/check-migrations.mjs
+ *
+ * Zero-dependency deterministic offline PostgreSQL 17 migration auditor for
+ * LedgerSplit (`supabase/migrations/*.sql`).
+ *
+ * Exports:
+ *   - auditMigrationSql(filename, sql, options)
+ *   - runMigrationAudit(dirPath, options)
+ *
+ * CLI usage:
+ *   node verifications/tier1/db/check-migrations.mjs [--dir=supabase/migrations] [--file=path.sql] [--json] [--strict] [--changed-only] [--fail-on-violation]
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const LEGACY_DUPLICATE_PREFIXES = new Set(["20261127000003"]);
+
+const SUPPRESSION_DIRECTIVE_RE = /\b(squawk-ignore|atlas:nolint)\b/gi;
+const CREATE_TABLE_RE =
+  /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+const CREATE_INDEX_RE =
+  /\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?\s+)?ON\s+(?:ONLY\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+const ALTER_ADD_NOT_NULL_RE =
+  /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+ADD\s+(?!CONSTRAINT\b)(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?([^;]+)/gi;
+const DROP_TABLE_RE =
+  /\bDROP\s+TABLE\s+(IF\s+EXISTS\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+const DROP_COLUMN_RE =
+  /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+DROP\s+(?!CONSTRAINT\b|POLICY\b|DEFAULT\b|RULE\b|TRIGGER\b)(?:COLUMN\s+)?(IF\s+EXISTS\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+const TRUNCATE_RE = /\bTRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+const ENABLE_RLS_RE =
+  /(?:^|;)\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/gi;
+
+const DOLLAR_QUOTE_TAG_RE = /^\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$/;
+
+/**
+ * Strips SQL comments (line `--` and nested `/* /* ... *\/ *\/` block comments)
+ * and masks single-quoted (`'...'`) and PostgreSQL dollar-quoted (`$$...$$`,
+ * `$tag$...$tag$`) string literal contents with spaces while preserving
+ * newlines and exact character offsets.
+ *
+ * @param {string} sql
+ * @returns {string}
+ */
+function stripSqlComments(sql) {
+  let out = "";
+  let i = 0;
+  const len = sql.length;
+
+  while (i < len) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    // Single-quoted string literal (mask contents with spaces, preserve newlines)
+    if (ch === "'") {
+      out += "'";
+      i += 1;
+      while (i < len) {
+        if (sql[i] === "'" && sql[i + 1] === "'") {
+          out += "  ";
+          i += 2;
+          continue;
+        }
+        if (sql[i] === "'") {
+          out += "'";
+          i += 1;
+          break;
+        }
+        out += sql[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      continue;
+    }
+
+    // PostgreSQL dollar-quoted string literal ($$...$$ or $tag$...$tag$)
+    if (ch === "$") {
+      const tagMatch = DOLLAR_QUOTE_TAG_RE.exec(sql.slice(i));
+      if (tagMatch) {
+        const tag = tagMatch[0];
+        out += tag;
+        i += tag.length;
+        while (i < len) {
+          if (sql.startsWith(tag, i)) {
+            out += tag;
+            i += tag.length;
+            break;
+          }
+          out += sql[i] === "\n" ? "\n" : " ";
+          i += 1;
+        }
+        continue;
+      }
+    }
+
+    // Line comment -- ...
+    if (ch === "-" && next === "-") {
+      while (i < len && sql[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+
+    // Nested block comment /* /* ... */ */
+    if (ch === "/" && next === "*") {
+      let depth = 1;
+      out += "  ";
+      i += 2;
+      while (i < len && depth > 0) {
+        if (sql[i] === "/" && sql[i + 1] === "*") {
+          depth += 1;
+          out += "  ";
+          i += 2;
+          continue;
+        }
+        if (sql[i] === "*" && sql[i + 1] === "/") {
+          depth -= 1;
+          out += "  ";
+          i += 2;
+          continue;
+        }
+        out += sql[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
+/**
+ * Computes 1-based line number for a character offset in text.
+ * @param {string} text
+ * @param {number} index
+ * @returns {number}
+ */
+function lineNumberAt(text, index) {
+  let line = 1;
+  for (let i = 0; i < index && i < text.length; i += 1) {
+    if (text[i] === "\n") line += 1;
+  }
+  return line;
+}
+
+/**
+ * Normalizes schema + table identifier to lowercase "schema.table".
+ * @param {string | undefined} schema
+ * @param {string | undefined} table
+ * @returns {string}
+ */
+function normalizeTableKey(schema, table) {
+  if (!table) return "";
+  const s = (schema || "public").toLowerCase();
+  return `${s}.${table.toLowerCase()}`;
+}
+
+/**
+ * Audits a single PostgreSQL 17 migration SQL file.
+ *
+ * @param {string} filename
+ * @param {string} sql
+ * @param {{ strict?: boolean }} [options]
+ * @returns {{ file: string, findings: Array<{ file: string, line: number, rule: string, severity: "error" | "warn", message: string }>, errors: number, warnings: number }}
+ */
+export function auditMigrationSql(filename, sql, options = {}) {
+  const strict = Boolean(options.strict);
+  const advisorySeverity = strict ? "error" : "warn";
+  const findings = [];
+  const raw = typeof sql === "string" ? sql : "";
+
+  // 1. Reject inline suppression directives (always error)
+  SUPPRESSION_DIRECTIVE_RE.lastIndex = 0;
+  let suppressionMatch;
+  while ((suppressionMatch = SUPPRESSION_DIRECTIVE_RE.exec(raw)) !== null) {
+    findings.push({
+      file: filename,
+      line: lineNumberAt(raw, suppressionMatch.index),
+      rule: "no-inline-suppression",
+      severity: "error",
+      message: `Inline migration suppression directive "${suppressionMatch[1]}" is forbidden without explicit DBA review.`,
+    });
+  }
+
+  const stripped = stripSqlComments(raw);
+  if (!stripped.trim()) {
+    findings.push({
+      file: filename,
+      line: 1,
+      rule: "non-empty-migration",
+      severity: "error",
+      message: "Migration SQL file contains no executable SQL statements.",
+    });
+    return {
+      file: filename,
+      findings,
+      errors: findings.filter((f) => f.severity === "error").length,
+      warnings: findings.filter((f) => f.severity === "warn").length,
+    };
+  }
+
+  // Collect tables created in this migration file
+  const createdTables = new Map();
+  CREATE_TABLE_RE.lastIndex = 0;
+  let createTableMatch;
+  while ((createTableMatch = CREATE_TABLE_RE.exec(stripped)) !== null) {
+    const schema = (createTableMatch[1] || "public").toLowerCase();
+    const table = createTableMatch[2].toLowerCase();
+    const key = normalizeTableKey(schema, table);
+    if (key && !createdTables.has(key)) {
+      createdTables.set(key, {
+        schema,
+        table,
+        line: lineNumberAt(stripped, createTableMatch.index),
+      });
+    }
+  }
+
+  // Collect tables with RLS enabled in this migration file
+  const rlsEnabledTables = new Set();
+  ENABLE_RLS_RE.lastIndex = 0;
+  let rlsMatch;
+  while ((rlsMatch = ENABLE_RLS_RE.exec(stripped)) !== null) {
+    const key = normalizeTableKey(rlsMatch[1], rlsMatch[2]);
+    if (key) {
+      rlsEnabledTables.add(key);
+    }
+  }
+
+  // 2. Non-concurrent CREATE INDEX on existing tables (tables not created in this same migration)
+  CREATE_INDEX_RE.lastIndex = 0;
+  let indexMatch;
+  while ((indexMatch = CREATE_INDEX_RE.exec(stripped)) !== null) {
+    const hasConcurrently = Boolean(indexMatch[1]);
+    const targetKey = normalizeTableKey(indexMatch[2], indexMatch[3]);
+    if (!hasConcurrently && !createdTables.has(targetKey)) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(stripped, indexMatch.index),
+        rule: "require-concurrent-index",
+        severity: advisorySeverity,
+        message: `CREATE INDEX on existing table "${targetKey}" without CONCURRENTLY acquires a write-blocking SHARE lock.`,
+      });
+    }
+  }
+
+  // 3. ALTER TABLE ... ADD COLUMN ... NOT NULL without DEFAULT
+  ALTER_ADD_NOT_NULL_RE.lastIndex = 0;
+  let addColMatch;
+  while ((addColMatch = ALTER_ADD_NOT_NULL_RE.exec(stripped)) !== null) {
+    const tableName = addColMatch[1];
+    const clause = addColMatch[2];
+    if (/\bNOT\s+NULL\b/i.test(clause) && !/\bDEFAULT\b/i.test(clause)) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(stripped, addColMatch.index),
+        rule: "adding-not-null-without-default",
+        severity: advisorySeverity,
+        message: `ALTER TABLE "${tableName}" adds a NOT NULL column without a DEFAULT value, risking lock/data failures on existing rows.`,
+      });
+    }
+  }
+
+  // 4. Destructive DROP TABLE / DROP COLUMN / TRUNCATE
+  DROP_TABLE_RE.lastIndex = 0;
+  let dropTableMatch;
+  while ((dropTableMatch = DROP_TABLE_RE.exec(stripped)) !== null) {
+    const hasIfExists = Boolean(dropTableMatch[1]);
+    const tableName = dropTableMatch[3];
+    if (!hasIfExists) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(stripped, dropTableMatch.index),
+        rule: "unguarded-drop-table",
+        severity: "error",
+        message: `Unguarded DROP TABLE "${tableName}" without IF EXISTS is forbidden.`,
+      });
+    } else if (!/^drop_/i.test(tableName)) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(stripped, dropTableMatch.index),
+        rule: "ban-drop-table-without-prefix",
+        severity: advisorySeverity,
+        message: `DROP TABLE "${tableName}" lacks the contract-phase "drop_" prefix required by Atlas destructive policy.`,
+      });
+    }
+  }
+
+  DROP_COLUMN_RE.lastIndex = 0;
+  let dropColMatch;
+  while ((dropColMatch = DROP_COLUMN_RE.exec(stripped)) !== null) {
+    const tableName = dropColMatch[1];
+    const colName = dropColMatch[3];
+    if (!/^drop_/i.test(colName)) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(stripped, dropColMatch.index),
+        rule: "ban-drop-column-without-prefix",
+        severity: advisorySeverity,
+        message: `ALTER TABLE "${tableName}" DROP COLUMN "${colName}" lacks the contract-phase "drop_" prefix.`,
+      });
+    }
+  }
+
+  TRUNCATE_RE.lastIndex = 0;
+  let truncMatch;
+  while ((truncMatch = TRUNCATE_RE.exec(stripped)) !== null) {
+    findings.push({
+      file: filename,
+      line: lineNumberAt(stripped, truncMatch.index),
+      rule: "ban-truncate-in-migration",
+      severity: "error",
+      message: `Destructive TRUNCATE on "${truncMatch[1]}" is forbidden inside schema migrations.`,
+    });
+  }
+
+  // 5. Missing RLS enablement on newly created public tables
+  for (const [key, info] of createdTables.entries()) {
+    if (info.schema === "public" && !rlsEnabledTables.has(key)) {
+      findings.push({
+        file: filename,
+        line: info.line,
+        rule: "require-rls-on-new-table",
+        severity: advisorySeverity,
+        message: `New table "${key}" does not enable Row Level Security (ALTER TABLE ... ENABLE ROW LEVEL SECURITY) in the same migration.`,
+      });
+    }
+  }
+
+  return {
+    file: filename,
+    findings,
+    errors: findings.filter((f) => f.severity === "error").length,
+    warnings: findings.filter((f) => f.severity === "warn").length,
+  };
+}
+
+/**
+ * Returns changed and untracked SQL migration basenames when --changed-only is active.
+ * @param {string} dirPath
+ * @returns {Set<string> | null}
+ */
+function getChangedMigrationFiles(dirPath) {
+  try {
+    const relDir = path.relative(process.cwd(), dirPath).replace(/\\/g, "/");
+    const files = new Set();
+
+    const diffOutput = execFileSync(
+      "git",
+      ["diff", "--name-only", "--diff-filter=AM", "HEAD", "--", relDir],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+    for (const line of diffOutput.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.endsWith(".sql")) {
+        files.add(path.basename(trimmed));
+      }
+    }
+
+    const untrackedOutput = execFileSync(
+      "git",
+      ["ls-files", "--others", "--exclude-standard", "--", relDir],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+    for (const line of untrackedOutput.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.endsWith(".sql")) {
+        files.add(path.basename(trimmed));
+      }
+    }
+
+    return files;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Audits all `.sql` migration files in a directory.
+ *
+ * @param {string} dirPath
+ * @param {{ strict?: boolean, changedOnly?: boolean }} [options]
+ */
+export function runMigrationAudit(dirPath, options = {}) {
+  const resolvedDir = path.resolve(dirPath);
+  const findings = [];
+  const auditedFiles = [];
+
+  if (!fs.existsSync(resolvedDir)) {
+    return {
+      ok: true,
+      directory: resolvedDir,
+      filesChecked: 0,
+      errors: 0,
+      warnings: 0,
+      findings: [],
+    };
+  }
+
+  const sqlFiles = fs
+    .readdirSync(resolvedDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".sql"))
+    .map((entry) => entry.name);
+
+  // Check chronological ordering (numeric/timestamp prefix monotonicity)
+  const sorted = [...sqlFiles].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const seenPrefixes = new Map();
+  for (const name of sorted) {
+    const prefixMatch = name.match(/^(\d+)[_-]/);
+    if (!prefixMatch) {
+      findings.push({
+        file: name,
+        line: 1,
+        rule: "chronological-ordering",
+        severity: options.strict ? "error" : "warn",
+        message: `Migration filename "${name}" does not start with a sortable numeric/timestamp prefix.`,
+      });
+    } else {
+      const prefix = prefixMatch[1];
+      if (seenPrefixes.has(prefix)) {
+        const isLegacyBaselineCollision =
+          LEGACY_DUPLICATE_PREFIXES.has(prefix) &&
+          !options.strict &&
+          !options.changedOnly;
+        findings.push({
+          file: name,
+          line: 1,
+          rule: "chronological-ordering",
+          severity: isLegacyBaselineCollision ? "warn" : "error",
+          message: `Duplicate migration timestamp prefix "${prefix}" collides with "${seenPrefixes.get(prefix)}".`,
+        });
+      } else {
+        seenPrefixes.set(prefix, name);
+      }
+    }
+  }
+
+  const changedSet = options.changedOnly ? getChangedMigrationFiles(resolvedDir) : null;
+
+  for (const name of sorted) {
+    if (changedSet && !changedSet.has(name)) {
+      continue;
+    }
+    const fullPath = path.join(resolvedDir, name);
+    const sql = fs.readFileSync(fullPath, "utf8");
+    const isStrictFile = Boolean(options.strict || (changedSet && changedSet.has(name)));
+    const result = auditMigrationSql(name, sql, { strict: isStrictFile });
+    auditedFiles.push(name);
+    findings.push(...result.findings);
+  }
+
+  const errors = findings.filter((f) => f.severity === "error").length;
+  const warnings = findings.filter((f) => f.severity === "warn").length;
+
+  return {
+    ok: errors === 0,
+    directory: resolvedDir,
+    filesChecked: auditedFiles.length,
+    errors,
+    warnings,
+    findings,
+  };
+}
+
+function parseCliArgs(argv) {
+  const args = {
+    dir: path.join(process.cwd(), "supabase", "migrations"),
+    file: null,
+    json: false,
+    strict: false,
+    changedOnly: false,
+    failOnViolation: false,
+  };
+
+  for (const arg of argv) {
+    if (arg === "--json") args.json = true;
+    else if (arg === "--strict") args.strict = true;
+    else if (arg === "--changed-only") args.changedOnly = true;
+    else if (arg === "--fail-on-violation") args.failOnViolation = true;
+    else if (arg.startsWith("--dir=")) args.dir = arg.slice("--dir=".length);
+    else if (arg.startsWith("--file=")) args.file = arg.slice("--file=".length);
+  }
+
+  return args;
+}
+
+function main() {
+  const args = parseCliArgs(process.argv.slice(2));
+  let report;
+
+  if (args.file) {
+    const resolvedFile = path.resolve(args.file);
+    const sql = fs.readFileSync(resolvedFile, "utf8");
+    const single = auditMigrationSql(path.basename(resolvedFile), sql, {
+      strict: args.strict,
+    });
+    report = {
+      ok: single.errors === 0,
+      file: resolvedFile,
+      filesChecked: 1,
+      errors: single.errors,
+      warnings: single.warnings,
+      findings: single.findings,
+    };
+  } else {
+    report = runMigrationAudit(args.dir, {
+      strict: args.strict,
+      changedOnly: args.changedOnly,
+    });
+  }
+
+  if (args.json) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log(
+      `[tier1:db] Audited ${report.filesChecked} migration file(s): ${report.errors} error(s), ${report.warnings} warning(s).`,
+    );
+    for (const f of report.findings) {
+      const level = f.severity.toUpperCase();
+      console.log(`  [${level}] ${f.file}:${f.line} (${f.rule}) ${f.message}`);
+    }
+  }
+
+  const shouldFail =
+    report.errors > 0 || (args.failOnViolation && report.findings.length > 0);
+  process.exit(shouldFail ? 1 : 0);
+}
+
+const isDirectExecution =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectExecution) {
+  main();
+}

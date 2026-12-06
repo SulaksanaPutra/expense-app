@@ -1,0 +1,39 @@
+aspect: backend-api
+schema_version: "1.0"
+owner_team: "@ledgersplit/qa-verification-owners"
+spec_anchor: "docs/specs/tenant-isolation.md"
+path_triggers:
+  - "src/app/api/**"
+  - "docs/architecture/openapi.json"
+  - "src/lib/supabase/**"
+  - "src/lib/auth/**"
+
+criteria:
+  - id: API-01
+    constraint: must_have
+    tier: 1
+    verifier: openapi-contract-check
+    question: "Does docs/architecture/openapi.json match every route handler under src/app/api/**/route.ts with valid OpenAPI 3.1 schema definitions, declared error status codes, and zero undocumented endpoints?"
+    evidence_required: "CLI exit code 0 from verifications/tier1/api/openapi-contract-check.mjs"
+
+  - id: API-02
+    constraint: must_have
+    tier: 1
+    verifier: schemathesis-v4
+    question: "Do all documented Next.js API endpoints pass Schemathesis v4 examples, coverage, fuzzing, and stateful phases with zero 5xx errors, zero response schema violations, and zero undocumented status leaks?"
+    evidence_required: "reports/schemathesis JUnit XML and JSON report"
+
+  - id: API-03
+    constraint: must_have
+    tier: 1
+    verifier: schemathesis-custom
+    question: "Do all 4xx/5xx API responses contain zero stack traces, raw PostgreSQL/PostgREST error internals, or server filesystem paths, and do all mutating group operations enforce authentication and audit logging?"
+    evidence_required: "schemathesis_hooks.py custom check pass log"
+    anti_gaming_note: "Verifies live error payloads across malformed JSON, invalid UUIDs, locked-expense edits, and unauthorized requests."
+
+  - id: API-04
+    constraint: must_have
+    tier: 1
+    verifier: next-typecheck-build
+    question: "Do all API route handlers pass strict TypeScript compilation (npm run typecheck) and production Next.js bundling (npm run build) without errors?"
+    evidence_required: "Exit code 0 from npm run typecheck and npm run build"

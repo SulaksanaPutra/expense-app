@@ -1,0 +1,46 @@
+aspect: database
+schema_version: "1.0"
+owner_team: "@ledgersplit/dba-owners"
+spec_anchor: "docs/specs/ledger-invariants.md"
+path_triggers:
+  - "supabase/migrations/**"
+  - "supabase/seed.sql"
+  - "scripts/test-rls.mjs"
+
+criteria:
+  - id: DB-01
+    constraint: must_have
+    tier: 1
+    verifier: squawk
+    question: "Do all Supabase SQL migrations pass PostgreSQL 17 lock-safety rules (require-concurrent-index-creation, adding-not-null-field, ban-drop-column) with zero unapproved squawk-ignore or atlas:nolint directives?"
+    evidence_required: "Squawk CLI exit code 0 + suppression-directive check"
+    anti_gaming_note: "Inline suppression comments in new migrations are rejected in CI unless explicitly reviewed by DBA CODEOWNERS."
+
+  - id: DB-02
+    constraint: must_have
+    tier: 1
+    verifier: check-migrations
+    question: "Do all migrations pass LedgerSplit deterministic migration checks (BIGINT minor-unit money columns, RLS enabled on multi-user tables, monotonic timestamps, and no destructive schema drops)?"
+    evidence_required: "Exit code 0 from verifications/tier1/db/check-migrations.mjs"
+
+  - id: DB-03
+    constraint: must_have
+    tier: 1
+    verifier: atlas-migrate-lint
+    question: "When Atlas linting is enabled, do migrations pass destructive, data_depend, incompatible, concurrent_index, and non_linear analyzers against a clean PostgreSQL 17 dev database?"
+    evidence_required: "Atlas migrate lint exit code 0"
+
+  - id: DB-04
+    constraint: must_have
+    tier: 1
+    verifier: supabase-rls-integration
+    question: "Do all PostgreSQL RLS policies and check constraints pass live principal isolation tests (admin, member, outsider) via npm run test:rls?"
+    evidence_required: "scripts/test-rls.mjs pass summary with zero cross-group leaks"
+
+  - id: DB-05
+    constraint: advisory
+    tier: 2
+    verifier: explain-hypopg-audit
+    question: "Do modified hot ledger queries (group expenses, peer balances, simplified debts, audit log) avoid full sequential scan regressions (>2x planner cost or >100 ms execution time), and do proposed B-tree indexes reduce planner cost under hypopg?"
+    evidence_required: "reports/tier2-db/explain-hypopg-report.json"
+    anti_gaming_note: "Runs strictly through a read-only pg_monitor role; candidate index DDL is validated only in session memory via hypopg and never auto-applied."

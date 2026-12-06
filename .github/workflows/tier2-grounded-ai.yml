@@ -1,0 +1,152 @@
+name: Tier 2 Grounded AI Advisory Audits
+
+on:
+  push:
+    branches: [main, "release/*"]
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: "Branch or SHA to audit"
+        default: "main"
+      preview_url:
+        description: "Optional deployed preview URL for visual audit"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tier2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tier2-visual-audit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout target revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.target_ref || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+
+      - name: Checkout trusted checklists & Tier 2 visual harness from main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/checklists
+            verifications/tier2
+          persist-credentials: false
+
+      - name: Run grounded multimodal visual audit (375x812 & 390x844)
+        env:
+          PREVIEW_URL: ${{ inputs.preview_url || vars.STAGING_PREVIEW_URL || 'http://127.0.0.1:3000' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CHECKLIST_PATH: _trusted_verifications/verifications/checklists/ui-ux.yaml
+          OUTPUT_DIR: reports/tier2-visual
+        run: |
+          mkdir -p "$OUTPUT_DIR"
+          node _trusted_verifications/verifications/tier2/visual-audit.mjs \
+            --checklist "$CHECKLIST_PATH" \
+            --report-dir "$OUTPUT_DIR"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tier2-visual-audit-${{ github.run_id }}
+          path: reports/tier2-visual/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tier2-db-explain-hypopg:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout target revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.target_ref || github.sha }}
+          persist-credentials: false
+
+      - name: Checkout trusted Tier 2 DB audit harness from main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/checklists
+            verifications/tier2
+          persist-credentials: false
+
+      - name: Run grounded EXPLAIN (ANALYZE, BUFFERS) + hypopg audit
+        if: ${{ secrets.STAGING_DB_RO_URI != '' }}
+        env:
+          STAGING_DB_RO_URI: ${{ secrets.STAGING_DB_RO_URI }}
+          OUTPUT_PATH: reports/tier2-db/explain-hypopg-report.json
+        run: |
+          mkdir -p reports/tier2-db
+          python3 -m pip install --quiet psycopg[binary]
+          python3 _trusted_verifications/verifications/tier2/db-explain-hypopg.py --output "$OUTPUT_PATH"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tier2-db-explain-hypopg-${{ github.run_id }}
+          path: reports/tier2-db/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tier2-security-triage:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout target revision
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.target_ref || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Checkout trusted Tier 2 security triage harness from main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/checklists
+            verifications/tier2
+          persist-credentials: false
+
+      - name: Run call-graph-anchored security triage
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BASE_SHA: ${{ github.event.before || 'HEAD~1' }}
+          HEAD_SHA: ${{ github.sha }}
+          CHECKLIST_PATH: _trusted_verifications/verifications/checklists/security.yaml
+          OUTPUT_PATH: reports/tier2-security/security-triage-report.json
+        run: |
+          mkdir -p reports/tier2-security
+          node _trusted_verifications/verifications/tier2/security-triage.mjs --base-ref "$BASE_SHA" --output "$OUTPUT_PATH"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tier2-security-triage-${{ github.run_id }}
+          path: reports/tier2-security/
+          if-no-files-found: ignore
+          retention-days: 14

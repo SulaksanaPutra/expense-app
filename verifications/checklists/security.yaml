@@ -1,0 +1,46 @@
+aspect: security
+schema_version: "1.0"
+owner_team: "@ledgersplit/appsec-owners"
+spec_anchor: "docs/specs/tenant-isolation.md"
+path_triggers:
+  - "src/**"
+  - "supabase/migrations/**"
+  - "scripts/**"
+
+criteria:
+  - id: SEC-01
+    constraint: must_have
+    tier: 1
+    verifier: semgrep-taint
+    question: "Are all changed TypeScript and JavaScript files free of error-level taint flows from untrusted HTTP/URL inputs to raw SQL execution, unsafe HTML sinks (dangerouslySetInnerHTML), or open redirects without an approved sanitizer?"
+    evidence_required: "semgrep.sarif uploaded to GitHub Code Scanning with zero new error findings"
+
+  - id: SEC-02
+    constraint: must_have
+    tier: 1
+    verifier: semgrep-taint
+    question: "Is SUPABASE_SERVICE_ROLE_KEY and the admin Supabase client strictly isolated to server-only code and never imported in client components or NEXT_PUBLIC_* variables (ISO-3)?"
+    evidence_required: "Semgrep + dependency-cruiser exit code 0"
+
+  - id: SEC-03
+    constraint: must_have
+    tier: 1
+    verifier: anti-mocking-audit
+    question: "Are test suites free of agentic reward-hacking patterns (skipping assertions, blanket mocking of domain/auth modules under test, or weakening verification thresholds)?"
+    evidence_required: "Exit code 0 from verifications/tier1/semgrep/check-anti-mocking.mjs"
+    anti_gaming_note: "Detects excessive vi.mock() / jest.mock() on core ledger/auth modules and test.skip / it.only smuggling."
+
+  - id: SEC-04
+    constraint: must_have
+    tier: 1
+    verifier: schemathesis-idor
+    question: "When authenticated as a member of Group A, does every request referencing a Group B UUID or outsider-owned resource return 403/404 and leak zero Group B fields (ISO-2)?"
+    evidence_required: "schemathesis_hooks.py cross-group IDOR check pass + npm run test:rls"
+
+  - id: SEC-05
+    constraint: advisory
+    tier: 2
+    verifier: security-ai-triage
+    question: "Are non-trivial authorization, invite-token, RLS, or financial business-logic diffs triaged with call-graph evidence into TRUE_POSITIVE, FALSE_POSITIVE, or UNKNOWN, routing non-false findings to AppSec?"
+    evidence_required: "reports/tier2-security/security-triage-report.json"
+    anti_gaming_note: "Advisory only; grounds every finding in concrete diff hunks and call-graph paths without blocking PR merges."

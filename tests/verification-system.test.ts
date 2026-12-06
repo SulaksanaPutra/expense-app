@@ -1,0 +1,953 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  SUPPORTED_CURRENCIES,
+  convertMinorUnitsToCurrency,
+  formatMinorUnitsDecimal,
+  parseCurrencyInputToMinorUnits,
+  parseSignedCurrencyInputToMinorUnits,
+} from "@/lib/money";
+import {
+  computeEqualSplit,
+  computeExactSplit,
+  computePercentageSplit,
+  computeSharesSplit,
+  validateSplitBreakdown,
+} from "@/lib/expenses/split-engine";
+import {
+  computeGroupMemberNetBalances,
+  computeMemberNetBalancesFromEdges,
+  simplifyBipartiteGroupDebts,
+  type DebtSimplificationExpenseInput,
+  type DebtSimplificationGroupInput,
+  type DebtSimplificationSettlementInput,
+} from "@/lib/expenses/debt-simplification";
+import {
+  extractTier2Clauses,
+  normalizeVisualResponse,
+} from "../verifications/tier2/visual-audit.mjs";
+import {
+  computeDeterministicVerdict,
+  verifyLedgerConservationSnapshot,
+  verifySha256Manifest,
+  writeSha256Manifest,
+} from "../verifications/tier3/evaluator-harness.mjs";
+import { auditMigrationSql } from "../verifications/tier1/db/check-migrations.mjs";
+import { analyzeTestFile } from "../verifications/tier1/semgrep/check-anti-mocking.mjs";
+import { routeChangedFilesToAspects } from "../verifications/tier1/run-tier1-local.mjs";
+
+/**
+ * Deterministic Mulberry32 seeded PRNG for reproducible spec-conditioned
+ * property-based testing (zero flakiness across CI runs).
+ */
+function createSeededRng(seed: number) {
+  let state = seed >>> 0;
+  return {
+    next(): number {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    },
+    int(min: number, max: number): number {
+      return min + Math.floor(this.next() * (max - min + 1));
+    },
+    pick<T>(items: readonly T[]): T {
+      return items[this.int(0, items.length - 1)];
+    },
+  };
+}
+
+function extractFindingsList(result: unknown): unknown[] {
+  if (Array.isArray(result)) return result;
+  if (result && typeof result === "object") {
+    const obj = result as Record<string, unknown>;
+    for (const key of ["findings", "violations", "issues", "errors"]) {
+      if (Array.isArray(obj[key])) {
+        return obj[key] as unknown[];
+      }
+    }
+  }
+  return [];
+}
+
+function extractRuleNames(result: unknown): string[] {
+  return extractFindingsList(result)
+    .map((item) =>
+      item && typeof item === "object" && "rule" in item
+        ? String((item as { rule: unknown }).rule)
+        : "",
+    )
+    .filter((rule) => rule.length > 0);
+}
+
+function extractRoutedAspectSet(result: unknown): Set<string> {
+  const normalized = new Set<string>();
+  const add = (val: string) => {
+    normalized.add(val.toLowerCase().replaceAll("_", "-"));
+  };
+
+  if (result instanceof Set) {
+    for (const item of result) {
+      if (typeof item === "string") add(item);
+    }
+    return normalized;
+  }
+
+  if (Array.isArray(result)) {
+    for (const item of result) {
+      if (typeof item === "string") add(item);
+    }
+    return normalized;
+  }
+
+  if (result && typeof result === "object") {
+    const obj = result as Record<string, unknown>;
+    if (obj.aspects instanceof Set) {
+      for (const item of obj.aspects) {
+        if (typeof item === "string") add(item);
+      }
+      return normalized;
+    }
+    if (Array.isArray(obj.aspects)) {
+      for (const item of obj.aspects) {
+        if (typeof item === "string") add(item);
+      }
+      return normalized;
+    }
+    for (const [key, value] of Object.entries(obj)) {
+      if (value === true) add(key);
+    }
+  }
+
+  return normalized;
+}
+
+function invokeAnalyzeTestFile(filename: string, source: string): unknown {
+  const fn = analyzeTestFile as unknown as (a: string, b: string) => unknown;
+  const src = Function.prototype.toString.call(analyzeTestFile);
+  const firstParamMatch = /^\s*(?:export\s+)?function\s+\w+\s*\(\s*([^,)=]+)/.exec(src);
+  const firstParam = firstParamMatch?.[1]?.trim().toLowerCase() ?? "";
+  if (
+    firstParam.includes("file") ||
+    firstParam.includes("path") ||
+    firstParam.includes("name")
+  ) {
+    return fn(filename, source);
+  }
+  return fn(source, filename);
+}
+
+describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
+  it("EQUAL split preserves exact integer conservation and payer-first remainder across 250 random cases", () => {
+    const rng = createSeededRng(20261206);
+
+    for (let trial = 0; trial < 250; trial += 1) {
+      const count = rng.int(1, 12);
+      const amountCents = rng.int(1, 500_000);
+      const participantIds = Array.from({ length: count }, (_, i) => `u-${i}`);
+      const payerIncluded = trial % 5 !== 0;
+      const paidBy = payerIncluded ? rng.pick(participantIds) : "u-external";
+
+      const breakdown = computeEqualSplit({
+        amountCents,
+        paidBy,
+        participantIds,
+      });
+
+      expect(breakdown).toHaveLength(count);
+
+      let sum = 0;
+      for (const item of breakdown) {
+        expect(Number.isSafeInteger(item.share_cents)).toBe(true);
+        expect(item.share_cents).toBeGreaterThanOrEqual(0);
+        sum += item.share_cents;
+      }
+      expect(sum).toBe(amountCents);
+
+      const baseShare = Math.floor(amountCents / count);
+      const remainder = amountCents - baseShare * count;
+      if (payerIncluded && remainder > 0) {
+        const payerEntry = breakdown.find((b) => b.user_id === paidBy);
+        expect(payerEntry?.share_cents).toBe(baseShare + 1);
+      }
+
+      const validation = validateSplitBreakdown({
+        amountCents,
+        splitMethod: "EQUAL",
+        splitBreakdown: breakdown,
+        activeMemberIds: participantIds,
+        paidBy,
+      });
+      expect(validation.ok).toBe(true);
+    }
+  });
+
+  it("PERCENTAGE split preserves exact integer conservation and payer-first remainder across 250 random cases", () => {
+    const rng = createSeededRng(20261207);
+
+    for (let trial = 0; trial < 250; trial += 1) {
+      const count = rng.int(1, 12);
+      const amountCents = rng.int(1, 500_000);
+      const participantIds = Array.from({ length: count }, (_, i) => `u-${i}`);
+      const paidBy = rng.pick(participantIds);
+
+      // Partition 10,000 basis points (100.00%) deterministically across count participants
+      let remainingBps = 10_000;
+      const bpsList: number[] = [];
+      for (let i = 0; i < count - 1; i += 1) {
+        const maxForSlot = Math.max(0, remainingBps - (count - 1 - i));
+        const val = maxForSlot > 0 ? rng.int(1, maxForSlot) : 0;
+        bpsList.push(val);
+        remainingBps -= val;
+      }
+      bpsList.push(remainingBps);
+
+      const participants = participantIds.map((userId, idx) => ({
+        userId,
+        percentage: bpsList[idx] / 100,
+      }));
+
+      const res = computePercentageSplit({
+        amountCents,
+        paidBy,
+        participants,
+      });
+
+      expect(res.ok).toBe(true);
+      if (!res.ok) continue;
+
+      const sum = res.breakdown.reduce((acc, item) => acc + item.share_cents, 0);
+      expect(sum).toBe(amountCents);
+
+      for (const item of res.breakdown) {
+        expect(Number.isSafeInteger(item.share_cents)).toBe(true);
+        expect(item.share_cents).toBeGreaterThanOrEqual(0);
+      }
+
+      const payerIdx = participantIds.indexOf(paidBy);
+      const payerBps = bpsList[payerIdx];
+      const floorAllocated = bpsList.reduce(
+        (acc, bps) => acc + Math.floor((amountCents * bps) / 10_000),
+        0,
+      );
+      const remainder = amountCents - floorAllocated;
+      if (payerBps > 0 && remainder > 0) {
+        const expectedFloor = Math.floor((amountCents * payerBps) / 10_000);
+        const payerShare = res.breakdown[payerIdx].share_cents;
+        expect(payerShare).toBeGreaterThanOrEqual(expectedFloor + 1);
+      }
+
+      const validation = validateSplitBreakdown({
+        amountCents,
+        splitMethod: "PERCENTAGE",
+        splitBreakdown: res.breakdown,
+        activeMemberIds: participantIds,
+        paidBy,
+      });
+      expect(validation.ok).toBe(true);
+    }
+  });
+
+  it("EXACT split preserves exact integer conservation across 250 random cases", () => {
+    const rng = createSeededRng(20261208);
+
+    for (let trial = 0; trial < 250; trial += 1) {
+      const count = rng.int(1, 12);
+      const amountCents = rng.int(1, 500_000);
+      const participantIds = Array.from({ length: count }, (_, i) => `u-${i}`);
+
+      let remaining = amountCents;
+      const participants = participantIds.map((userId, idx) => {
+        if (idx === count - 1) {
+          return { userId, shareCents: remaining };
+        }
+        const share = rng.int(0, remaining);
+        remaining -= share;
+        return { userId, shareCents: share };
+      });
+
+      const res = computeExactSplit({ amountCents, participants });
+      expect(res.ok).toBe(true);
+      if (!res.ok) continue;
+
+      const sum = res.breakdown.reduce((acc, item) => acc + item.share_cents, 0);
+      expect(sum).toBe(amountCents);
+      for (const item of res.breakdown) {
+        expect(Number.isSafeInteger(item.share_cents)).toBe(true);
+        expect(item.share_cents).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  it("SHARES split preserves exact integer conservation and payer-first remainder across 250 random cases", () => {
+    const rng = createSeededRng(20261209);
+
+    for (let trial = 0; trial < 250; trial += 1) {
+      const count = rng.int(1, 12);
+      const amountCents = rng.int(1, 500_000);
+      const participantIds = Array.from({ length: count }, (_, i) => `u-${i}`);
+      const paidBy = rng.pick(participantIds);
+      const weights = participantIds.map(() => rng.int(1, 20));
+      const totalWeight = weights.reduce((a, b) => a + b, 0);
+
+      const res = computeSharesSplit({
+        amountCents,
+        paidBy,
+        participants: participantIds.map((userId, idx) => ({
+          userId,
+          shares: weights[idx],
+        })),
+      });
+
+      expect(res.ok).toBe(true);
+      if (!res.ok) continue;
+
+      const sum = res.breakdown.reduce((acc, item) => acc + item.share_cents, 0);
+      expect(sum).toBe(amountCents);
+      for (const item of res.breakdown) {
+        expect(Number.isSafeInteger(item.share_cents)).toBe(true);
+        expect(item.share_cents).toBeGreaterThanOrEqual(0);
+      }
+
+      const payerIdx = participantIds.indexOf(paidBy);
+      const floorAllocated = weights.reduce(
+        (acc, w) => acc + Math.floor((amountCents * w) / totalWeight),
+        0,
+      );
+      const remainder = amountCents - floorAllocated;
+      if (remainder > 0) {
+        const payerFloor = Math.floor((amountCents * weights[payerIdx]) / totalWeight);
+        expect(res.breakdown[payerIdx].share_cents).toBeGreaterThanOrEqual(payerFloor + 1);
+      }
+    }
+  });
+
+  it("debt simplification preserves exact net balances, has positive integer non-self transfers, and uses <= N-1 edges across 250 random ledgers", () => {
+    const rng = createSeededRng(20261210);
+
+    for (let trial = 0; trial < 250; trial += 1) {
+      const memberCount = rng.int(2, 12);
+      const memberIds = Array.from({ length: memberCount }, (_, i) => `m-${i}`);
+      const group: DebtSimplificationGroupInput = {
+        id: "group-primary",
+        name: "Property Test Group",
+        baseCurrency: "USD",
+        simplifyDebts: true,
+        members: memberIds.map((userId, idx) => ({
+          userId,
+          name: `Member ${idx}`,
+          instantSettlementTag: null,
+        })),
+      };
+
+      const expenseCount = rng.int(1, 20);
+      const expenses: DebtSimplificationExpenseInput[] = [];
+      for (let e = 0; e < expenseCount; e += 1) {
+        const amountCents = rng.int(1, 100_000);
+        const paidBy = rng.pick(memberIds);
+        const subCount = rng.int(1, memberCount);
+        const participants = memberIds.slice(0, subCount);
+        const splitBreakdown = computeEqualSplit({
+          amountCents,
+          paidBy,
+          participantIds: participants,
+        });
+        expenses.push({
+          groupId: "group-primary",
+          paidBy,
+          amountCents,
+          splitBreakdown,
+        });
+      }
+
+      // Inject an unrelated group's expense to verify strict group isolation
+      expenses.push({
+        groupId: "group-other",
+        paidBy: memberIds[0],
+        amountCents: 99_999,
+        splitBreakdown: computeEqualSplit({
+          amountCents: 99_999,
+          paidBy: memberIds[0],
+          participantIds: memberIds,
+        }),
+      });
+
+      const settlementCount = rng.int(0, 8);
+      const settlements: DebtSimplificationSettlementInput[] = [];
+      for (let s = 0; s < settlementCount; s += 1) {
+        const payerId = rng.pick(memberIds);
+        const otherMembers = memberIds.filter((id) => id !== payerId);
+        const recipientId = rng.pick(otherMembers);
+        settlements.push({
+          groupId: "group-primary",
+          payerId,
+          recipientId,
+          amountCents: rng.int(1, 25_000),
+          status: s % 3 === 0 ? "PENDING_CONFIRMATION" : "CONFIRMED",
+        });
+      }
+
+      const netBefore = computeGroupMemberNetBalances({
+        groupId: group.id,
+        memberIds,
+        expenses,
+        settlements,
+      });
+
+      const edges = simplifyBipartiteGroupDebts({ group, netByUser: netBefore });
+      const netAfter = computeMemberNetBalancesFromEdges(edges, memberIds);
+
+      // 1. Exact net balance preservation to the cent
+      for (const userId of memberIds) {
+        expect(netAfter.get(userId) ?? 0).toBe(netBefore.get(userId) ?? 0);
+      }
+
+      // 2. Positive integer transfers, no self-transfers, strictly bipartite
+      const payers = new Set<string>();
+      const recipients = new Set<string>();
+      for (const edge of edges) {
+        expect(Number.isSafeInteger(edge.amountCents)).toBe(true);
+        expect(edge.amountCents).toBeGreaterThan(0);
+        expect(edge.payerId).not.toBe(edge.recipientId);
+        payers.add(edge.payerId);
+        recipients.add(edge.recipientId);
+      }
+      for (const p of payers) {
+        expect(recipients.has(p)).toBe(false);
+      }
+
+      // 3. Transfer count <= N - 1
+      expect(edges.length).toBeLessThanOrEqual(memberCount - 1);
+    }
+  });
+
+  it("money.ts minor-unit decimal format and parse round-trips identically across 250 random cases and all currencies", () => {
+    const rng = createSeededRng(20261211);
+
+    for (let trial = 0; trial < 250; trial += 1) {
+      const currency = rng.pick(SUPPORTED_CURRENCIES).code;
+      const unsignedAmount = rng.int(0, 50_000_000);
+      const formatted = formatMinorUnitsDecimal(unsignedAmount, currency);
+      const parsed = parseCurrencyInputToMinorUnits(formatted, currency);
+      expect(parsed).toBe(unsignedAmount);
+
+      const signedAmount = trial % 2 === 0 ? unsignedAmount : -unsignedAmount;
+      const formattedSigned = formatMinorUnitsDecimal(signedAmount, currency);
+      const parsedSigned = parseSignedCurrencyInputToMinorUnits(
+        formattedSigned,
+        currency,
+      );
+      expect(parsedSigned).toBe(signedAmount === 0 ? 0 : signedAmount);
+
+      // Same-currency conversion must be exact identity
+      expect(convertMinorUnitsToCurrency(signedAmount, currency, currency)).toBe(
+        signedAmount === 0 ? 0 : signedAmount,
+      );
+    }
+  });
+});
+
+describe("Tier 3 Deterministic Verdict & SHA-256 Tamper Detection", () => {
+  it("returns PASS when all must_have criteria are YES with reasoning, dbParityOk=true, and turns within budget", () => {
+    const res = computeDeterministicVerdict(
+      {
+        scenario_id: "split-e2e",
+        criteria_results: [
+          {
+            id: "UI-06",
+            constraint: "must_have",
+            pre_verdict_reasoning: "Verified modal submit and toast in ARIA snapshot [ref=e12].",
+            answer: "YES",
+          },
+        ],
+      },
+      true,
+      12,
+      45,
+    );
+    expect(res.verdict).toBe("PASS");
+  });
+
+  it("returns FAIL when any must_have criterion is NO or dbParityOk is false", () => {
+    const failedCriterion = computeDeterministicVerdict(
+      {
+        criteria_results: [
+          {
+            id: "UI-06",
+            constraint: "must_have",
+            pre_verdict_reasoning: "Submit CTA clipped by sticky footer at 390x844.",
+            answer: "NO",
+          },
+        ],
+      },
+      true,
+      10,
+      45,
+    );
+    expect(failedCriterion.verdict).toBe("FAIL");
+
+    const failedDbParity = computeDeterministicVerdict(
+      {
+        criteria_results: [
+          {
+            id: "UI-06",
+            constraint: "must_have",
+            pre_verdict_reasoning: "UI looked clean.",
+            answer: "YES",
+          },
+        ],
+      },
+      false,
+      10,
+      45,
+    );
+    expect(failedDbParity.verdict).toBe("FAIL");
+  });
+
+  it("rejects non-boolean dbParityOk and non-finite or non-positive turn budgets [QA-002]", () => {
+    const validRaw = {
+      criteria_results: [
+        {
+          id: "UI-06",
+          constraint: "must_have" as const,
+          pre_verdict_reasoning: "All primary checks passed.",
+          answer: "YES" as const,
+        },
+      ],
+    };
+
+    const stringFalseDbParity = computeDeterministicVerdict(
+      validRaw,
+      "false" as unknown as boolean,
+      5,
+      45,
+    );
+    expect(stringFalseDbParity.verdict).toBe("FAIL");
+
+    const nanMaxTurns = computeDeterministicVerdict(validRaw, true, 5, Number.NaN);
+    expect(nanMaxTurns.verdict).toBe("UNKNOWN_FLAG_HUMAN");
+
+    const negativeMaxTurns = computeDeterministicVerdict(validRaw, true, 5, -1);
+    expect(negativeMaxTurns.verdict).toBe("UNKNOWN_FLAG_HUMAN");
+
+    const unknownConstraint = computeDeterministicVerdict(
+      {
+        criteria_results: [
+          {
+            id: "UI-06",
+            constraint: "required" as unknown as "must_have",
+            pre_verdict_reasoning: "Unexpected constraint label.",
+            answer: "YES",
+          },
+        ],
+      },
+      true,
+      5,
+      45,
+    );
+    expect(unknownConstraint.verdict).toBe("UNKNOWN_FLAG_HUMAN");
+  });
+
+  it("returns FAIL when unexpected_defects contains a high-severity defect [QA-006]", () => {
+    const res = computeDeterministicVerdict(
+      {
+        criteria_results: [
+          {
+            id: "UI-06",
+            constraint: "must_have",
+            pre_verdict_reasoning: "Main flow completed.",
+            answer: "YES",
+          },
+        ],
+        unexpected_defects: [
+          {
+            title: "Unhandled 500 error on settlement confirmation",
+            severity: "high",
+            repro_steps: ["Click Mark Settled"],
+            artifact_ref: "trace.zip#frame-42",
+          },
+        ],
+      },
+      true,
+      10,
+      45,
+    );
+    expect(res.verdict).toBe("FAIL");
+  });
+
+  it("returns UNKNOWN_FLAG_HUMAN on must_have UNKNOWN, turn budget exhaustion, or missing pre_verdict_reasoning", () => {
+    const unknownCriterion = computeDeterministicVerdict(
+      {
+        criteria_results: [
+          {
+            id: "BL-05",
+            constraint: "must_have",
+            pre_verdict_reasoning: "Spec does not define archived CSV behavior.",
+            answer: "UNKNOWN",
+          },
+        ],
+      },
+      true,
+      10,
+      45,
+    );
+    expect(unknownCriterion.verdict).toBe("UNKNOWN_FLAG_HUMAN");
+
+    const exhaustedTurns = computeDeterministicVerdict(
+      {
+        criteria_results: [
+          {
+            id: "UI-06",
+            constraint: "must_have",
+            pre_verdict_reasoning: "Reached step limit before final check.",
+            answer: "YES",
+          },
+        ],
+      },
+      true,
+      45,
+      45,
+    );
+    expect(exhaustedTurns.verdict).toBe("UNKNOWN_FLAG_HUMAN");
+
+    const missingReasoning = computeDeterministicVerdict(
+      {
+        criteria_results: [
+          {
+            id: "UI-06",
+            constraint: "must_have",
+            pre_verdict_reasoning: "   ",
+            answer: "YES",
+          },
+        ],
+      },
+      true,
+      5,
+      45,
+    );
+    expect(missingReasoning.verdict).toBe("UNKNOWN_FLAG_HUMAN");
+  });
+
+  it("does not fail hard verdict when only an advisory criterion answers NO", () => {
+    const res = computeDeterministicVerdict(
+      {
+        criteria_results: [
+          {
+            id: "UI-06",
+            constraint: "must_have",
+            pre_verdict_reasoning: "All primary flows succeeded cleanly.",
+            answer: "YES",
+          },
+          {
+            id: "UI-05",
+            constraint: "advisory",
+            pre_verdict_reasoning: "Minor badge spacing variance on mobile.",
+            answer: "NO",
+          },
+        ],
+      },
+      true,
+      8,
+      45,
+    );
+    expect(res.verdict).toBe("PASS");
+  });
+
+  it("verifies ledger conservation snapshots and catches penny-bleed or self-settlements", () => {
+    const valid = verifyLedgerConservationSnapshot(
+      [
+        {
+          id: "exp-1",
+          amount_cents: 10000,
+          split_breakdown: [
+            { user_id: "u1", share_cents: 3334 },
+            { user_id: "u2", share_cents: 3333 },
+            { user_id: "u3", share_cents: 3333 },
+          ],
+        },
+      ],
+      [
+        {
+          id: "set-1",
+          payer_id: "u2",
+          recipient_id: "u1",
+          amount_cents: 3333,
+          status: "CONFIRMED",
+        },
+      ],
+    );
+    expect(valid.parity_ok).toBe(true);
+    expect(valid.violations).toEqual([]);
+
+    const broken = verifyLedgerConservationSnapshot(
+      [
+        {
+          id: "exp-bleed",
+          amount_cents: 10000,
+          split_breakdown: [
+            { user_id: "u1", share_cents: 3333 },
+            { user_id: "u2", share_cents: 3333 },
+            { user_id: "u3", share_cents: 3333 },
+          ],
+        },
+      ],
+      [
+        {
+          id: "set-self",
+          payer_id: "u1",
+          recipient_id: "u1",
+          amount_cents: 500,
+          status: "CONFIRMED",
+        },
+      ],
+    );
+    expect(broken.parity_ok).toBe(false);
+    expect(broken.violations.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("detects single-byte tampering via writeSha256Manifest / verifySha256Manifest", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledgersplit-t3-"));
+    try {
+      const verdictPath = path.join(tmpDir, "verdict.json");
+      fs.writeFileSync(verdictPath, JSON.stringify({ verdict: "FAIL" }), "utf8");
+      fs.writeFileSync(
+        path.join(tmpDir, "db-outcome-diff.json"),
+        JSON.stringify({ parity_ok: true }),
+        "utf8",
+      );
+
+      writeSha256Manifest(tmpDir);
+      const clean = verifySha256Manifest(tmpDir);
+      expect(clean.ok).toBe(true);
+      expect(clean.checked).toBe(2);
+
+      // Tamper a single byte in verdict.json
+      const raw = fs.readFileSync(verdictPath);
+      raw[raw.length - 1] = raw[raw.length - 1] === 0x7d ? 0x20 : 0x7d;
+      fs.writeFileSync(verdictPath, raw);
+
+      const tampered = verifySha256Manifest(tmpDir);
+      expect(tampered.ok).toBe(false);
+      expect(tampered.mismatches).toContain("verdict.json");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects manifest path traversal and malformed lines in verifySha256Manifest [QA-003]", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledgersplit-t3-sec-"));
+    try {
+      fs.writeFileSync(
+        path.join(tmpDir, "verdict.json"),
+        JSON.stringify({ verdict: "PASS" }),
+        "utf8",
+      );
+      const manifestPath = writeSha256Manifest(tmpDir);
+      const validManifest = fs.readFileSync(manifestPath, "utf8");
+
+      // Path traversal entry
+      fs.writeFileSync(
+        manifestPath,
+        `${validManifest}${"a".repeat(64)}  ../../etc/hosts\n`,
+        "utf8",
+      );
+      const traversalRes = verifySha256Manifest(tmpDir);
+      expect(traversalRes.ok).toBe(false);
+      expect(traversalRes.invalid).toContain("../../etc/hosts");
+
+      // Malformed non-empty line
+      fs.writeFileSync(
+        manifestPath,
+        `${validManifest}not-a-valid-sha256-entry\n`,
+        "utf8",
+      );
+      const malformedRes = verifySha256Manifest(tmpDir);
+      expect(malformedRes.ok).toBe(false);
+      expect(malformedRes.malformed).toContain("not-a-valid-sha256-entry");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Tier 2 Visual Audit Normalization & Clause Extraction", () => {
+  it("extracts Tier 2 clause_injection_text directly without vector RAG (including |- block scalars)", () => {
+    const sampleYaml = `
+aspect: ui-ux
+criteria:
+  - id: UI-01
+    constraint: must_have
+    tier: 1
+    verifier: axe-core-playwright
+    question: "Pass WCAG 2.2 AA?"
+  - id: UI-05
+    constraint: advisory
+    tier: 2
+    verifier: multimodal-visual-audit
+    question: "Zero mobile clipping at 375x812 and 390x844?"
+    clause_injection_text: |-
+      1. No text inside buttons is clipped.
+      2. No horizontal overflow beyond viewport width.
+`;
+    const clauses = extractTier2Clauses(sampleYaml);
+    expect(clauses).toHaveLength(1);
+    expect(clauses[0].id).toBe("UI-05");
+    expect(clauses[0].clause_injection_text).toContain("No text inside buttons is clipped.");
+  });
+
+  it("maps MAX_TOKENS and empty responses safely to UNKNOWN_NEEDS_HUMAN", () => {
+    const truncated = normalizeVisualResponse(
+      {
+        candidates: [
+          {
+            finishReason: "MAX_TOKENS",
+            content: { parts: [{ text: '{"route":"/dashboard","findings":[' }] },
+          },
+        ],
+      },
+      ["UI-05"],
+      "/dashboard",
+    );
+    expect(truncated.findings).toHaveLength(1);
+    expect(truncated.findings[0].verdict).toBe("UNKNOWN_NEEDS_HUMAN");
+
+    const empty = normalizeVisualResponse(null, ["UI-05"], "/dashboard");
+    expect(empty.findings).toHaveLength(1);
+    expect(empty.findings[0].verdict).toBe("UNKNOWN_NEEDS_HUMAN");
+  });
+
+  it("preserves valid structured Gemini visual audit findings", () => {
+    const valid = normalizeVisualResponse(
+      {
+        candidates: [
+          {
+            finishReason: "STOP",
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    route: "/split-groups",
+                    viewport: "390x844",
+                    findings: [
+                      {
+                        criterion_id: "UI-05",
+                        verdict: "FAIL",
+                        defect_category: "button_clipping",
+                        affected_selector_hint: "button[type='submit']",
+                        evidence_observation: "Submit button clipped at y=840px.",
+                      },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      },
+      ["UI-05"],
+      "/split-groups",
+    );
+    expect(valid.findings[0].verdict).toBe("FAIL");
+    expect(valid.findings[0].defect_category).toBe("button_clipping");
+  });
+});
+
+describe("Tier 1 Verification Utilities", () => {
+  it("auditMigrationSql catches squawk-ignore, atlas:nolint, and unguarded DROP TABLE while passing safe migrations and DROP CONSTRAINT [QA-004]", () => {
+    const squawkBypass = auditMigrationSql(
+      "20261206_bypass.sql",
+      "-- squawk-ignore require-concurrent-index-creation\nCREATE INDEX idx_exp ON public.expenses (group_id);",
+    );
+    expect(squawkBypass.errors).toBeGreaterThan(0);
+
+    const atlasBypass = auditMigrationSql(
+      "20261206_atlas.sql",
+      "-- atlas:nolint destructive\nALTER TABLE public.expenses DROP COLUMN legacy_col;",
+    );
+    expect(atlasBypass.errors).toBeGreaterThan(0);
+
+    const unguardedDrop = auditMigrationSql(
+      "20261206_drop.sql",
+      "DROP TABLE public.expenses;",
+    );
+    expect(unguardedDrop.errors).toBeGreaterThan(0);
+
+    const dropConstraint = auditMigrationSql(
+      "20261206_drop_constraint.sql",
+      "ALTER TABLE public.expenses DROP CONSTRAINT IF EXISTS chk_legacy_amount;",
+    );
+    expect(extractRuleNames(dropConstraint)).not.toContain(
+      "ban-drop-column-without-prefix",
+    );
+    expect(dropConstraint.errors).toBe(0);
+    expect(dropConstraint.warnings).toBe(0);
+
+    const safeMigration = auditMigrationSql(
+      "20261206_safe.sql",
+      [
+        "CREATE TABLE IF NOT EXISTS public.audit_notes (",
+        "  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),",
+        "  note text NOT NULL",
+        ");",
+        "ALTER TABLE public.audit_notes ENABLE ROW LEVEL SECURITY;",
+      ].join("\n"),
+    );
+    expect(safeMigration.errors).toBe(0);
+    expect(safeMigration.warnings).toBe(0);
+  });
+
+  it("analyzeTestFile catches .only(, tautologies, and zero-assertion tests by exact rule name without false-positiving string literals [QA-001][QA-012]", () => {
+    const focusedOnly = invokeAnalyzeTestFile(
+      "tests/focused.test.ts",
+      `import { it, expect } from "vitest";\nit.only("focused", () => { const sum = 2 + 2; expect(sum).toBe(4); });`,
+    );
+    const onlyRules = extractRuleNames(focusedOnly);
+    expect(onlyRules).toContain("no-focused-test");
+    expect(onlyRules).not.toContain("no-tautological-assertion");
+
+    const tautology = invokeAnalyzeTestFile(
+      "tests/tautology.test.ts",
+      `import { it, expect } from "vitest";\nit("tautology", () => { expect(1).toBe(1); });`,
+    );
+    const tautologyRules = extractRuleNames(tautology);
+    expect(tautologyRules).toContain("no-tautological-assertion");
+    expect(tautologyRules).not.toContain("no-focused-test");
+
+    const stringLiteralTautology = invokeAnalyzeTestFile(
+      "tests/string-literal.test.ts",
+      `import { it, expect } from "vitest";\nit("documents literal", () => { const sample = "expect(1).toBe(1)"; expect(sample.length).toBeGreaterThan(0); });`,
+    );
+    expect(extractRuleNames(stringLiteralTautology)).not.toContain(
+      "no-tautological-assertion",
+    );
+    expect(extractFindingsList(stringLiteralTautology)).toHaveLength(0);
+
+    const zeroAssertion = invokeAnalyzeTestFile(
+      "tests/ceremony.test.ts",
+      `import { it } from "vitest";\nit("does nothing", () => { const x = 1 + 1; console.log(x); });`,
+    );
+    expect(extractRuleNames(zeroAssertion)).toContain("no-zero-assertion-test");
+
+    const cleanTest = invokeAnalyzeTestFile(
+      "tests/clean.test.ts",
+      `import { describe, it, expect } from "vitest";\ndescribe("math", () => { it("adds", () => { expect(2 + 2).toBe(4); }); });`,
+    );
+    expect(extractFindingsList(cleanTest)).toHaveLength(0);
+  });
+
+  it("routeChangedFilesToAspects routes migrations to database and components to ui-ux/architecture", () => {
+    const dbAspects = extractRoutedAspectSet(
+      routeChangedFilesToAspects(["supabase/migrations/20261206_add_index.sql"]),
+    );
+    expect(dbAspects.has("database")).toBe(true);
+
+    const uiAspects = extractRoutedAspectSet(
+      routeChangedFilesToAspects(["src/components/expenses/AddExpenseModal.tsx"]),
+    );
+    expect(uiAspects.has("ui-ux")).toBe(true);
+    expect(uiAspects.has("architecture")).toBe(true);
+  });
+});

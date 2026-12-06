@@ -1,0 +1,33 @@
+# Canonical LedgerSplit CODEOWNERS (no root or docs/ CODEOWNERS).
+# Last-match wins: global fallback first, strictest verification & control-plane rules last.
+# Every listed team must hold explicit Write or Maintain permission on the repository.
+
+# 1. Global fallback
+*                                                   @ledgersplit/core-maintainers
+
+# 2. Application code (untrusted relative to verification gates)
+/src/                                               @ledgersplit/app-eng
+/src/app/api/                                       @ledgersplit/backend-eng
+/src/components/                                    @ledgersplit/frontend-eng
+/src/lib/                                           @ledgersplit/core-maintainers
+/supabase/migrations/                               @ledgersplit/data-eng
+
+# 3. Protected behavioral specifications & API contracts (prevents silent spec weakening / drift)
+/docs/specs/                                        @ledgersplit/product-spec-owners @ledgersplit/qa-verification-owners
+/docs/specs/tenant-isolation.md                     @ledgersplit/appsec-owners
+/docs/architecture/openapi.json                     @ledgersplit/qa-verification-owners
+
+# 4. Protected verification harnesses, scripts, checklists, and tool policies (last-match wins)
+/scripts/                                           @ledgersplit/qa-verification-owners
+/verifications/checklists/                          @ledgersplit/qa-verification-owners
+/verifications/tier1/                               @ledgersplit/qa-verification-owners
+/verifications/tier1/db/                            @ledgersplit/dba-owners @ledgersplit/qa-verification-owners
+/verifications/tier1/semgrep/                       @ledgersplit/appsec-owners
+/verifications/tier2/                               @ledgersplit/qa-verification-owners @ledgersplit/dba-owners
+/verifications/tier2/security-triage.mjs            @ledgersplit/appsec-owners
+/verifications/tier3/                               @ledgersplit/qa-verification-owners @ledgersplit/platform-sec
+
+# 5. Control plane & CODEOWNERS self-protection
+/.github/workflows/                                 @ledgersplit/pipeline-owners
+/.github/CODEOWNERS                                 @ledgersplit/pipeline-owners
+/.github/ruleset-main-verification-perimeter.json   @ledgersplit/pipeline-owners

@@ -1,0 +1,118 @@
+// verifications/tier1/arch/.dependency-cruiser.mjs
+// Protected Tier 1 architecture boundary rules for LedgerSplit (hardened from .dependency-cruiser.cjs).
+
+/** @type {import("dependency-cruiser").IConfiguration} */
+const config = {
+  forbidden: [
+    {
+      name: "no-circular",
+      severity: "error",
+      comment:
+        "Circular dependencies complicate modular reasoning and deterministic bundling.",
+      from: {},
+      to: {
+        circular: true,
+      },
+    },
+    {
+      name: "not-to-unresolvable",
+      severity: "error",
+      comment: "Prevent broken or missing module references.",
+      from: {},
+      to: {
+        couldNotResolve: true,
+        pathNot: "\\?url$",
+      },
+    },
+    {
+      name: "no-lib-to-components",
+      severity: "error",
+      comment:
+        "Domain and service modules under src/lib/ must not import UI components under src/components/ or routes under src/app/.",
+      from: {
+        path: "^src/lib/",
+      },
+      to: {
+        path: "^src/(components|app)/",
+      },
+    },
+    {
+      name: "ui-primitives-must-be-pure",
+      severity: "error",
+      comment:
+        "Presentational UI primitives under src/components/ui/ must not import Supabase clients or Next.js route modules.",
+      from: {
+        path: "^src/components/ui/",
+      },
+      to: {
+        path: "^src/(lib/supabase|app)/",
+      },
+    },
+    {
+      name: "no-service-role-in-client",
+      severity: "error",
+      comment:
+        "Client UI components under src/components/ must never import the privileged Supabase admin client ('use client' files under src/app/ are enforced by Semgrep ledgersplit-service-role-client-leak).",
+      from: {
+        path: "^src/components/",
+      },
+      to: {
+        path: "^src/lib/supabase/admin",
+      },
+    },
+    {
+      name: "no-non-package-json",
+      severity: "error",
+      comment: "Do not depend on packages not declared in package.json.",
+      from: {},
+      to: {
+        dependencyTypes: ["npm-no-pkg", "npm-unknown"],
+      },
+    },
+    {
+      name: "not-to-deprecated",
+      severity: "warn",
+      comment: "Avoid depending on deprecated core or npm modules.",
+      from: {},
+      to: {
+        dependencyTypes: ["deprecated"],
+      },
+    },
+  ],
+  options: {
+    doNotFollow: {
+      path: [
+        "(^|/)node_modules(/|$)",
+        "(^|/)\\.next(/|$)",
+        "(^|/)out(/|$)",
+        "(^|/)build(/|$)",
+        "(^|/)coverage(/|$)",
+      ],
+    },
+    exclude: {
+      path: [
+        "^node_modules/",
+        "^\\.next/",
+        "\\.(test|spec)\\.(ts|tsx|js|jsx|mjs|cjs)$",
+        "^src/.*\\.d\\.ts$",
+      ],
+    },
+    includeOnly: "^src/",
+    tsPreCompilationDeps: true,
+    tsConfig: {
+      fileName: "tsconfig.json",
+    },
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["import", "require", "node", "default"],
+      mainFields: ["module", "main", "types", "typings"],
+    },
+    reporterOptions: {
+      dot: {
+        collapsePattern: "^src/[^/]+",
+      },
+    },
+  },
+};
+
+export default config;

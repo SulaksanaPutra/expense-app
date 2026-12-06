@@ -1,0 +1,82 @@
+# verifications/tier3/docker-compose.preview.yaml
+# Ephemeral isolated preview stack for LedgerSplit Tier 3 exploratory evaluation.
+# - preview-web and preview-db operate exclusively on `preview_app_net` (internal: true)
+#   with zero direct internet egress and zero access to egress-proxy.
+# - egress-proxy attaches only to `evaluator_proxy_net` (internal: true, shared with
+#   the evaluator container) and `ledgersplit_egress` (outbound to Gemini API allowlist).
+# - The evaluator container attaches to both `preview_app_net` and `evaluator_proxy_net`.
+
+services:
+  preview-db:
+    build:
+      context: ../tier2
+      dockerfile: Dockerfile.pg17-hypopg
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_preload_libraries=pg_stat_statements"
+      - "-c"
+      - "pg_stat_statements.track=all"
+    environment:
+      POSTGRES_DB: ledgersplit_staging
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PREVIEW_DB_PASSWORD:-ephemeral_preview_password}
+    volumes:
+      - ../tier2/init-pg17-readonly-verifier.sql:/docker-entrypoint-initdb.d/01-init-verifier.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ledgersplit_staging"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - preview_app_net
+
+  preview-web:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    command: ["npm", "run", "dev:demo"]
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      NEXT_PUBLIC_DEMO_MODE: "true"
+      PREVIEW_DB_URL: postgresql://postgres:${PREVIEW_DB_PASSWORD:-ephemeral_preview_password}@preview-db:5432/ledgersplit_staging
+    volumes:
+      - ${TARGET_APP_DIR:-../../target-app}:/app:ro
+    tmpfs:
+      - /app/.next
+    depends_on:
+      preview-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - preview_app_net
+
+  egress-proxy:
+    image: ubuntu/squid:6.6-24.04_beta
+    volumes:
+      - ./squid-egress.conf:/etc/squid/squid.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "squid -k check || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+    networks:
+      - evaluator_proxy_net
+      - ledgersplit_egress
+
+networks:
+  preview_app_net:
+    name: preview_app_net
+    driver: bridge
+    internal: true
+  evaluator_proxy_net:
+    name: evaluator_proxy_net
+    driver: bridge
+    internal: true
+  ledgersplit_egress:
+    driver: bridge
