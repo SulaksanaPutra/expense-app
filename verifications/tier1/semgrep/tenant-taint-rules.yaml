@@ -1,0 +1,94 @@
+# verifications/tier1/semgrep/tenant-taint-rules.yaml
+# Protected Tier 1 Semgrep static & taint-mode security rules for LedgerSplit (TypeScript / Next.js / Supabase).
+
+rules:
+  - id: ledgersplit-dom-xss-taint
+    mode: taint
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Untrusted URL, query parameter, or API input reaches an unsafe HTML sink without sanitization."
+    metadata:
+      cwe: "CWE-79"
+      owasp: "A03:2021"
+      category: security
+    pattern-sources:
+      - pattern: window.location.search
+      - pattern: window.location.hash
+      - pattern: searchParams.get(...)
+      - pattern: request.nextUrl.searchParams.get(...)
+      - pattern: url.searchParams.get(...)
+    pattern-sanitizers:
+      - pattern: DOMPurify.sanitize(...)
+      - pattern: escapeHtml(...)
+    pattern-sinks:
+      - pattern: dangerouslySetInnerHTML={{ __html: $SINK }}
+        focus-metavariable: $SINK
+      - pattern: $EL.innerHTML = $SINK
+        focus-metavariable: $SINK
+
+  - id: ledgersplit-postgrest-filter-injection
+    mode: taint
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Untrusted user input flows into a PostgREST .or() or .filter() call without PostgREST-safe escaping or UUID validation."
+    metadata:
+      cwe: "CWE-89"
+      owasp: "A03:2021"
+      category: security
+    pattern-sources:
+      - pattern: request.nextUrl.searchParams.get(...)
+      - pattern: url.searchParams.get(...)
+      - pattern: searchParams.get(...)
+      - pattern: await request.json()
+    pattern-sanitizers:
+      - pattern: sanitizePostgrestFilter(...)
+      - pattern: escapePostgrestValue(...)
+      - pattern: isValidUuid(...)
+    pattern-sinks:
+      - pattern: $QUERY.or($SINK)
+        focus-metavariable: $SINK
+      - pattern: $QUERY.filter($COL, $OP, $SINK)
+        focus-metavariable: $SINK
+
+  - id: ledgersplit-service-role-client-leak
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Client component ('use client') must never import src/lib/supabase/admin or reference SUPABASE_SERVICE_ROLE_KEY."
+    metadata:
+      cwe: "CWE-798"
+      owasp: "A01:2021"
+      category: security
+    patterns:
+      - pattern-inside: |
+          "use client";
+          ...
+      - pattern-either:
+          - pattern: import ... from "@/lib/supabase/admin"
+          - pattern: import ... from ".../supabase/admin"
+          - pattern: process.env.SUPABASE_SERVICE_ROLE_KEY
+
+  - id: ledgersplit-unsafe-redirect-taint
+    mode: taint
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Untrusted query/parameter value reaches a redirect sink without sanitizeRedirectPath/resolveRedirectParam validation."
+    metadata:
+      cwe: "CWE-601"
+      owasp: "A01:2021"
+      category: security
+    pattern-sources:
+      - pattern: searchParams.get(...)
+      - pattern: request.nextUrl.searchParams.get(...)
+      - pattern: url.searchParams.get(...)
+    pattern-sanitizers:
+      - pattern: sanitizeRedirectPath(...)
+      - pattern: resolveRedirectParam(...)
+    pattern-sinks:
+      - pattern: redirect($SINK)
+        focus-metavariable: $SINK
+      - pattern: NextResponse.redirect($SINK)
+        focus-metavariable: $SINK
+      - pattern: window.location.assign($SINK)
+        focus-metavariable: $SINK
+      - pattern: window.location.href = $SINK
+        focus-metavariable: $SINK

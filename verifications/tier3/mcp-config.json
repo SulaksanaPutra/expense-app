@@ -1,0 +1,35 @@
+{
+  "browser": {
+    "browserName": "chromium",
+    "isolated": true,
+    "launchOptions": {
+      "headless": true
+    },
+    "contextOptions": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "recordVideo": {
+        "dir": "/artifacts/mcp/videos",
+        "size": {
+          "width": 1280,
+          "height": 720
+        }
+      }
+    }
+  },
+  "network": {
+    "allowedOrigins": [
+      "http://preview-web:3000"
+    ]
+  },
+  "capabilities": [
+    "testing",
+    "devtools"
+  ],
+  "outputDir": "/artifacts/mcp",
+  "snapshot": {
+    "mode": "full"
+  }
+}

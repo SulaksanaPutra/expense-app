@@ -56,7 +56,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     }, [error]);
 
     const describedBy =
-      [error ? errorId : null, hint ? hintId : null, ariaDescribedBy]
+      [error ? errorId : null, hint && !error ? hintId : null, ariaDescribedBy]
         .filter(Boolean)
         .join(" ") || undefined;
 

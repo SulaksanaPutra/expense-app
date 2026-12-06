@@ -1,0 +1,7 @@
+# verifications/tier2/Dockerfile.pg17-hypopg
+# PostgreSQL 17 staging/preview image with HypoPG hypothetical index extension
+FROM postgres:17-bookworm
+
+RUN apt-get update -q \
+    && apt-get install -y -q --no-install-recommends postgresql-17-hypopg \
+    && rm -rf /var/lib/apt/lists/*

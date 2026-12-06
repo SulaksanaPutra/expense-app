@@ -1,0 +1,480 @@
+name: Tier 1 Aspect-Routed Deterministic Verification
+
+on:
+  pull_request:
+    branches: [main, "release/*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tier1-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  route-aspects:
+    runs-on: ubuntu-latest
+    outputs:
+      database: ${{ steps.filter.outputs.database }}
+      backend_api: ${{ steps.filter.outputs.backend_api }}
+      business_logic: ${{ steps.filter.outputs.business_logic }}
+      architecture: ${{ steps.filter.outputs.architecture }}
+      ui_ux: ${{ steps.filter.outputs.ui_ux }}
+      security: ${{ steps.filter.outputs.security }}
+      verifications_touched: ${{ steps.filter.outputs.verifications_touched }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect affected verification aspects
+        uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+          filters: |
+            database:
+              - 'supabase/migrations/**'
+              - 'supabase/seed.sql'
+              - 'supabase/config.jsonc'
+              - 'scripts/test-rls.mjs'
+            backend_api:
+              - 'src/app/api/**'
+              - 'src/proxy.ts'
+              - 'docs/architecture/openapi.json'
+              - 'src/lib/supabase/**'
+              - 'src/lib/auth/**'
+            business_logic:
+              - 'src/lib/expenses/**'
+              - 'src/lib/groups/**'
+              - 'src/lib/settings/**'
+              - 'src/lib/*.ts'
+              - 'src/types/**'
+              - 'package.json'
+              - 'package-lock.json'
+            architecture:
+              - 'src/**'
+              - 'src/proxy.ts'
+              - 'tsconfig.json'
+              - 'next.config.*'
+              - 'package.json'
+              - 'package-lock.json'
+            ui_ux:
+              - 'src/app/(app)/**'
+              - 'src/app/login/**'
+              - 'src/app/join/**'
+              - 'src/components/**'
+              - 'src/app/globals.css'
+            security:
+              - 'src/**'
+              - 'src/proxy.ts'
+              - 'supabase/migrations/**'
+              - 'supabase/config.jsonc'
+              - 'scripts/**'
+              - 'package.json'
+              - 'package-lock.json'
+            verifications_touched:
+              - 'verifications/**'
+              - 'docs/specs/**'
+              - '.github/workflows/**'
+
+  tier1-database:
+    needs: route-aspects
+    if: needs.route-aspects.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres-dev:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: atlas_dev_password
+          POSTGRES_DB: ledgersplit_dev
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Checkout trusted DB verification policies from base SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier1/db
+          persist-credentials: false
+
+      - name: Reject unapproved inline migration suppression directives
+        run: |
+          if git diff -z --name-only --diff-filter=AM ${{ github.event.pull_request.base.sha }}...HEAD -- 'supabase/migrations/*.sql' | xargs -0 -r grep -Ein "squawk-ignore|atlas:nolint"; then
+            echo "::error::Inline migration suppression found. Requires explicit DBA CODEOWNER review."
+            exit 1
+          fi
+
+      - name: Run LedgerSplit deterministic migration safety checks
+        run: node _trusted_verifications/verifications/tier1/db/check-migrations.mjs
+
+      - name: Run Squawk PostgreSQL 17 lock-safety linter
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            ghcr.io/sbdchd/squawk:latest \
+            --config /workspace/_trusted_verifications/verifications/tier1/db/.squawk.toml \
+            /workspace/supabase/migrations/*.sql
+
+      - name: Setup Atlas CLI (optional when ATLAS_CLOUD_TOKEN is configured)
+        if: ${{ secrets.ATLAS_CLOUD_TOKEN != '' }}
+        uses: ariga/setup-atlas@v0
+        with:
+          cloud-token: ${{ secrets.ATLAS_CLOUD_TOKEN }}
+
+      - name: Run Atlas migration lint against clean PG 17 dev DB
+        if: ${{ secrets.ATLAS_CLOUD_TOKEN != '' }}
+        uses: ariga/atlas-action/migrate/lint@v1
+        env:
+          ATLAS_DEV_URL: postgres://postgres:atlas_dev_password@localhost:5432/ledgersplit_dev?sslmode=disable&search_path=public
+        with:
+          config: file://_trusted_verifications/verifications/tier1/db/atlas.hcl
+          env: ci
+          dir: file://supabase/migrations
+          dir-name: ledgersplit-db
+          dev-url: postgres://postgres:atlas_dev_password@localhost:5432/ledgersplit_dev?sslmode=disable&search_path=public
+          git-base: origin/${{ github.base_ref }}
+
+      - name: Run RLS policy integration tests (optional when staging Supabase secrets are configured)
+        if: ${{ secrets.STAGING_SUPABASE_URL != '' && secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY != '' }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          npm ci --ignore-scripts
+          npm run test:rls
+
+  tier1-backend-api:
+    needs: route-aspects
+    if: needs.route-aspects.outputs.backend_api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Checkout trusted API verification policies from base SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier1/api
+          persist-credentials: false
+
+      - run: npm run typecheck
+      - run: npm run build
+
+      - name: Run deterministic OpenAPI contract check
+        run: node _trusted_verifications/verifications/tier1/api/openapi-contract-check.mjs
+
+      - name: Start ephemeral Next.js server for Schemathesis v4
+        if: ${{ vars.ENABLE_SCHEMATHESIS_LIVE == 'true' }}
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.EPHEMERAL_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EPHEMERAL_SUPABASE_ANON_KEY }}
+        run: |
+          nohup npm run start -- --hostname 127.0.0.1 --port 3000 > reports-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/api/health > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Next.js server failed to become healthy on :3000"
+          exit 1
+
+      - name: Run Schemathesis v4 OpenAPI contract & fuzzing suite
+        if: ${{ vars.ENABLE_SCHEMATHESIS_LIVE == 'true' }}
+        uses: schemathesis/action@v3
+        env:
+          API_TOKEN_USER_A: ${{ secrets.EPHEMERAL_USER_A_JWT }}
+          GROUP_B_ID: ${{ vars.EPHEMERAL_GROUP_B_ID }}
+          SCHEMATHESIS_HOOKS: _trusted_verifications/verifications/tier1/api/schemathesis_hooks.py
+        with:
+          schema: docs/architecture/openapi.json
+          base-url: http://127.0.0.1:3000
+          wait-for-schema: 15
+          args: >-
+            --config-file _trusted_verifications/verifications/tier1/api/schemathesis.toml
+            --report junit,html,json
+            --report-dir reports/schemathesis
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tier1-api-reports
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tier1-business-logic:
+    needs: route-aspects
+    if: needs.route-aspects.outputs.business_logic == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Checkout trusted business logic policies from base SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier1/stryker
+            verifications/tier1/pbt
+          persist-credentials: false
+
+      - run: npm run typecheck
+      - run: npm run test
+
+      - name: Restore StrykerJS incremental mutation cache
+        uses: actions/cache@v5
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            stryker-${{ runner.os }}-
+
+      - name: Run StrykerJS incremental mutation testing on core ledger domain
+        run: |
+          npx stryker run \
+            _trusted_verifications/verifications/tier1/stryker/stryker.config.mjs \
+            --incremental
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tier1-business-logic-reports
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tier1-architecture:
+    needs: route-aspects
+    if: needs.route-aspects.outputs.architecture == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Checkout trusted architecture rules from base SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier1/arch
+          persist-credentials: false
+
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+
+      - name: Run dependency-cruiser architecture boundary rules
+        run: |
+          npx depcruise \
+            --config _trusted_verifications/verifications/tier1/arch/.dependency-cruiser.mjs \
+            src
+
+  tier1-ui-a11y:
+    needs: route-aspects
+    if: needs.route-aspects.outputs.ui_ux == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Checkout trusted UI, a11y specs & audit scripts from base SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier1/a11y
+            scripts
+          persist-credentials: false
+
+      - run: npm run typecheck
+      - run: npm run lint
+
+      - name: Audit deterministic DOM IDs for accessibility
+        run: node _trusted_verifications/scripts/audit-a11y-dom-ids.mjs --fail-on-violation
+
+      - name: Audit arbitrary Tailwind utility classes
+        run: node _trusted_verifications/scripts/audit-arbitrary-classes.mjs --fail-on-match
+
+      - run: npm run build
+
+      - name: Install Playwright Chromium and run a11y + mobile geometry suite
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          npx --no-install next start -H 127.0.0.1 -p 3000 > next-a11y-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/login > /dev/null; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "::error::Next.js server failed to become ready on http://127.0.0.1:3000/login"
+            cat next-a11y-server.log || true
+            exit 1
+          fi
+          A11Y_BASE_URL=http://127.0.0.1:3000 npx --no-install playwright test \
+            --config _trusted_verifications/verifications/tier1/a11y/playwright.a11y.config.ts \
+            --shuffle
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tier1-ui-a11y-report
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tier1-security-sast:
+    needs: route-aspects
+    if: needs.route-aspects.outputs.security == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Checkout trusted security & anti-mocking policies from base SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier1/semgrep
+          persist-credentials: false
+
+      - name: Check test suites for over-mocking and assertion tampering
+        run: node _trusted_verifications/verifications/tier1/semgrep/check-anti-mocking.mjs
+
+      - name: Run Semgrep taint rules (diff-aware against base SHA)
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
+            semgrep scan \
+            --config _trusted_verifications/verifications/tier1/semgrep/tenant-taint-rules.yaml \
+            --baseline-commit ${{ github.event.pull_request.base.sha }} \
+            --error --sarif --output semgrep.sarif
+
+      - name: Upload Semgrep SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: semgrep.sarif
+          category: ledgersplit-semgrep-taint
+
+  tier1-verification-self-test:
+    needs: route-aspects
+    if: needs.route-aspects.outputs.verifications_touched == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Run verification system self-test suite
+        run: npm run test -- tests/verification-system.test.ts
+
+  # Single required status check registered in Repository Rulesets
+  verification-gate-summary:
+    if: always()
+    needs:
+      - route-aspects
+      - tier1-database
+      - tier1-backend-api
+      - tier1-business-logic
+      - tier1-architecture
+      - tier1-ui-a11y
+      - tier1-security-sast
+      - tier1-verification-self-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all triggered aspect gates succeeded
+        env:
+          RESULTS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["RESULTS_JSON"])
+          failed = [k for k, v in needs.items() if v["result"] not in ("success", "skipped")]
+          if failed:
+              print(f"::error::Blocking Tier 1 aspect gate(s) failed: {', '.join(failed)}")
+              sys.exit(1)
+          print("All routed Tier 1 verification gates passed.")
+          PY

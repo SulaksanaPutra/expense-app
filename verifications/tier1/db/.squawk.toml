@@ -1,0 +1,15 @@
+# verifications/tier1/db/.squawk.toml
+# Protected Tier 1 PostgreSQL 17.0 migration lock-safety policy for LedgerSplit.
+
+pg_version = "17.0"
+
+# Supabase migrations execute inside a transaction unless explicitly overridden via:
+#   -- squawk-disable-assume-in-transaction
+# (required for standalone CREATE INDEX CONCURRENTLY files).
+assume_in_transaction = true
+
+included_rules = [
+  "require-table-schema",
+]
+
+excluded_rules = []

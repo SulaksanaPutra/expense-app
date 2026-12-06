@@ -1,0 +1,38 @@
+aspect: architecture
+schema_version: "1.0"
+owner_team: "@ledgersplit/qa-verification-owners"
+spec_anchor: "docs/specs/tenant-isolation.md"
+path_triggers:
+  - "src/**"
+  - "tsconfig.json"
+  - "next.config.*"
+
+criteria:
+  - id: ARCH-01
+    constraint: must_have
+    tier: 1
+    verifier: dependency-cruiser
+    question: "Is src/ free of circular module dependencies and unresolvable imports?"
+    evidence_required: "Exit code 0 from npx depcruise --config verifications/tier1/arch/.dependency-cruiser.mjs src"
+
+  - id: ARCH-02
+    constraint: must_have
+    tier: 1
+    verifier: dependency-cruiser
+    question: "Do pure domain modules under src/lib/expenses/ and src/lib/groups/ avoid importing React UI components (src/components/**) or Next.js route handlers (src/app/api/**)?"
+    evidence_required: "Exit code 0 from dependency-cruiser domain-purity rule"
+
+  - id: ARCH-03
+    constraint: must_have
+    tier: 1
+    verifier: dependency-cruiser
+    question: "Do presentational UI primitives (src/components/ui/**) avoid importing feature modules, server-only Supabase clients, or service-role admin helpers?"
+    evidence_required: "Exit code 0 from dependency-cruiser ui-isolation and server-only boundary rules"
+    anti_gaming_note: "Prevents client bundles from accidentally importing SUPABASE_SERVICE_ROLE_KEY or admin Supabase factories."
+
+  - id: ARCH-04
+    constraint: must_have
+    tier: 1
+    verifier: eslint-tsc-build
+    question: "Does the application pass npm run typecheck, npm run lint, and npm run build cleanly under TypeScript 5.9 and Next.js 16?"
+    evidence_required: "Exit code 0 from typecheck, lint, and build"

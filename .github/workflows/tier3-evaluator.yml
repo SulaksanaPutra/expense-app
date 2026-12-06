@@ -1,0 +1,123 @@
+name: Tier 3 Isolated Playwright MCP Evaluator
+
+on:
+  schedule:
+    - cron: "0 2 * * 1-5"
+  push:
+    tags:
+      - "rc-*"
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: "Branch, tag, or SHA to evaluate"
+        default: "main"
+      scenario_id:
+        description: "Evaluator scenario identifier"
+        default: "expense-split-settlement-e2e"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  tier3-mcp-sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout target app revision into isolated preview directory
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.target_ref || github.sha }}
+          path: target-app
+          persist-credentials: false
+
+      - name: Checkout protected Tier 3 harness strictly from main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: trusted-harness
+          sparse-checkout: |
+            verifications/checklists
+            verifications/tier2
+            verifications/tier3
+            docs/specs
+          persist-credentials: false
+
+      - name: Boot ephemeral seeded preview stack
+        env:
+          TARGET_APP_DIR: ${{ github.workspace }}/target-app
+        run: |
+          docker compose -f trusted-harness/verifications/tier3/docker-compose.preview.yaml up -d --wait
+
+      - name: Execute isolated read-only Playwright MCP evaluator container
+        id: eval
+        continue-on-error: true
+        env:
+          TARGET_SHA: ${{ github.sha }}
+          SCENARIO_ID: ${{ inputs.scenario_id || 'expense-split-settlement-e2e' }}
+          EVALUATOR_API_KEY: ${{ secrets.EVALUATOR_MODEL_API_KEY }}
+          PREVIEW_DB_RO_URI: postgresql://verifier_ro:ephemeral_ro_secret@preview-db:5432/ledgersplit_staging
+        run: |
+          mkdir -p artifacts/tier3
+          CID=$(docker create \
+            --user 10001:10001 \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --tmpfs /tmp:size=512m \
+            --network preview_app_net \
+            -v "${{ github.workspace }}/trusted-harness/verifications:/readonly:ro" \
+            -v "${{ github.workspace }}/trusted-harness/docs/specs:/specs:ro" \
+            -v "${{ github.workspace }}/artifacts/tier3:/artifacts" \
+            -e TARGET_SHA -e SCENARIO_ID -e EVALUATOR_API_KEY -e PREVIEW_DB_RO_URI \
+            -e EGRESS_PROXY_URL=http://egress-proxy:3128 \
+            -e HTTP_PROXY=http://egress-proxy:3128 \
+            -e HTTPS_PROXY=http://egress-proxy:3128 \
+            -e NO_PROXY=preview-web,preview-db \
+            ledgersplit/tier3-evaluator:1.65.1 \
+            --scenario "${SCENARIO_ID}" \
+            --checklist /readonly/checklists/ui-ux.yaml \
+            --calibration /readonly/tier3/calibration-examples.json \
+            --artifact-dir /artifacts)
+          trap 'docker rm -f "$CID" >/dev/null 2>&1 || true' EXIT
+          docker network connect evaluator_proxy_net "$CID"
+          set +e
+          docker start -a "$CID"
+          rc=$?
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+
+      - name: Tear down ephemeral preview stack
+        if: always()
+        env:
+          TARGET_APP_DIR: ${{ github.workspace }}/target-app
+        run: |
+          docker compose -f trusted-harness/verifications/tier3/docker-compose.preview.yaml down -v
+
+      - name: Upload immutable Tier 3 evidence bundle
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tier3-evidence-${{ github.run_id }}
+          path: artifacts/tier3/
+          retention-days: 30
+
+      - name: Open structured triage issue on FAIL (exit 1) or UNKNOWN_FLAG_HUMAN (exit 2)
+        if: steps.eval.outputs.exit_code == '1' || steps.eval.outputs.exit_code == '2'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXIT_CODE: ${{ steps.eval.outputs.exit_code }}
+          SCENARIO_ID: ${{ inputs.scenario_id || 'expense-split-settlement-e2e' }}
+        run: |
+          RAW_VERDICT=$(jq -r '.verdict // "UNKNOWN_FLAG_HUMAN"' artifacts/tier3/verdict.json 2>/dev/null || echo "UNKNOWN_FLAG_HUMAN")
+          case "$RAW_VERDICT" in
+            PASS|FAIL|UNKNOWN_FLAG_HUMAN) VERDICT="$RAW_VERDICT" ;;
+            *) VERDICT="UNKNOWN_FLAG_HUMAN" ;;
+          esac
+          RAW_RATIONALE=$(jq -r '.rationale // "Evaluator exited non-zero without a structured rationale."' artifacts/tier3/verdict.json 2>/dev/null || echo "Missing verdict.json")
+          SAFE_RATIONALE=$(printf '%s' "$RAW_RATIONALE" | sed -e 's/@/[at]/g' -e 's/```/` ` `/g')
+          LABEL=$([ "$EXIT_CODE" = "2" ] && echo "needs-human-adjudication" || echo "tier3-defect-candidate")
+          gh issue create \
+            --title "[Tier 3 ${VERDICT}] ${SCENARIO_ID} @ ${GITHUB_SHA:0:8}" \
+            --label "$LABEL" \
+            --body "$(printf 'Verdict: **%s**\nExit Code: `%s`\nEvidence Artifact: `tier3-evidence-%s` (Run #%s)\n\nRationale:\n```text\n%s\n```\n' "$VERDICT" "$EXIT_CODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER" "$SAFE_RATIONALE")"

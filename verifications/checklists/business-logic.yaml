@@ -1,0 +1,62 @@
+aspect: business-logic
+schema_version: "1.0"
+owner_team: "@ledgersplit/qa-verification-owners"
+spec_anchor: "docs/specs/ledger-invariants.md"
+path_triggers:
+  - "src/lib/expenses/**"
+  - "src/lib/groups/**"
+  - "src/lib/settings/**"
+  - "src/lib/*.ts"
+  - "src/types/**"
+
+criteria:
+  - id: BL-01
+    constraint: must_have
+    tier: 1
+    verifier: vitest-pbt-invariants
+    question: "Across arbitrary integer minor-unit amounts, member counts, and split methods (EQUAL, PERCENTAGE, EXACT, SHARES), does SUM(split_breakdown[].share_cents) always equal amount_cents with deterministic residual assignment and zero floating-point drift (INV-1, INV-2)?"
+    evidence_required: "Vitest property-based test output from npm run test"
+    anti_gaming_note: "Property tests must be derived from docs/specs/ledger-invariants.md and never mock the split calculator under test."
+
+  - id: BL-02
+    constraint: must_have
+    tier: 1
+    verifier: vitest-pbt-invariants
+    question: "Does per-group debt simplification preserve every member's exact net balance, maintain zero-sum group conservation, and produce an acyclic transfer graph with strictly positive integer amounts (INV-3)?"
+    evidence_required: "Vitest property-based test output from npm run test"
+
+  - id: BL-03
+    constraint: must_have
+    tier: 1
+    verifier: vitest-state-machine
+    question: "Do hybrid expense locking (INV-4: closed billing cycle OR confirmed settlement watermark prevents mutation/deletion) and pending settlement isolation (INV-5: PENDING_CONFIRMATION settlements never alter confirmed balances or lock watermarks) hold across multi-step ledger sequences?"
+    evidence_required: "Vitest state-machine test output from npm run test"
+
+  - id: BL-04
+    constraint: must_have
+    tier: 1
+    verifier: stryker-mutation
+    question: "Does the core ledger domain test suite achieve at least 70% mutation score (break threshold) against pure split, balance, locking, and debt-simplification modules under src/lib/?"
+    evidence_required: "reports/stryker-incremental.json"
+    anti_gaming_note: "StrykerJS mutates production domain code directly so tautological or over-mocked Vitest tests cannot pass the 70% kill threshold."
+
+  - id: BL-05
+    constraint: must_have
+    tier: 3
+    verifier: playwright-mcp-evaluator
+    question: "After multi-step expense creation, split edits, and partial/full settlements in an ephemeral preview environment, does direct read-only PostgreSQL verification confirm exact minor-unit conservation and lock-watermark integrity?"
+    evidence_required: "db-outcome-diff.json + verdict.json + sha256sums.txt"
+
+  - id: BL-06
+    constraint: must_have
+    tier: 1
+    verifier: vitest-state-machine
+    question: "Does idempotent replay handling (INV-6) guarantee that replaying an identical Idempotency-Key returns the original resource without duplicating ledger entries, while rejecting conflicting payloads with HTTP 409?"
+    evidence_required: "Vitest state-machine test output from npm run test"
+
+  - id: BL-07
+    constraint: must_have
+    tier: 1
+    verifier: vitest-state-machine
+    question: "Do group membership lifecycle guards (INV-7) block leaving, archiving, or deleting a group whenever unsettled non-zero member balances or pending settlements remain?"
+    evidence_required: "Vitest state-machine test output from npm run test"

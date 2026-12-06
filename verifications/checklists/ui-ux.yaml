@@ -1,0 +1,62 @@
+aspect: ui-ux
+schema_version: "1.0"
+owner_team: "@ledgersplit/qa-verification-owners"
+spec_anchor: "docs/specs/ui-ux-contract.md"
+path_triggers:
+  - "src/app/(app)/**"
+  - "src/app/login/**"
+  - "src/app/join/**"
+  - "src/components/**"
+  - "src/app/globals.css"
+
+criteria:
+  - id: UI-01
+    constraint: must_have
+    tier: 1
+    verifier: axe-core-playwright
+    question: "Do all primary routes (/dashboard, /expenses, /split-groups, /settings, /login, /join/[slug]) and interactive modal/drawer states (AddEditExpenseModal, RecordSettlementModal, ConfirmDialog, Notifications popover) pass WCAG 2.0/2.1/2.2 A & AA rules with zero serious or critical violations?"
+    evidence_required: "playwright-report + axe-results.json attachment"
+    anti_gaming_note: "Must scan post-interaction DOM states (open modals, validation error alerts, mobile drawer), not merely initial page load."
+
+  - id: UI-02
+    constraint: must_have
+    tier: 1
+    verifier: playwright-geometry
+    question: "At 375x812 and 390x844 mobile viewports, do all primary routes and open modals maintain zero horizontal page overflow (scrollWidth <= innerWidth) and zero sticky-bar overlap over primary submit CTAs?"
+    evidence_required: "playwright-geometry bounding-box assertion trace"
+    anti_gaming_note: "Must assert live bounding boxes on open AddEditExpenseModal and RecordSettlementModal submit buttons at both 375x812 and 390x844."
+
+  - id: UI-03
+    constraint: must_have
+    tier: 1
+    verifier: audit-a11y-dom-ids
+    question: "Does the codebase pass deterministic accessibility DOM ID validation (node scripts/audit-a11y-dom-ids.mjs --fail-on-violation) with zero duplicate or non-deterministic IDs?"
+    evidence_required: "CLI exit code 0 from audit-a11y-dom-ids.mjs"
+
+  - id: UI-04
+    constraint: must_have
+    tier: 1
+    verifier: audit-arbitrary-classes
+    question: "Does the codebase pass design-token discipline (node scripts/audit-arbitrary-classes.mjs --fail-on-match) with zero unapproved arbitrary Tailwind utility classes?"
+    evidence_required: "CLI exit code 0 from audit-arbitrary-classes.mjs"
+
+  - id: UI-05
+    constraint: advisory
+    tier: 2
+    verifier: multimodal-visual-audit
+    question: "Do rendered 375x812 and 390x844 mobile screenshots of primary routes and open modals show zero horizontal overflow, zero truncated button or badge labels, and zero overlapping form labels or sticky footers?"
+    clause_injection_text: |
+      Inspect ONLY rendered visual geometry in the attached mobile (375x812 and 390x844) screenshots and DOM bounding-box JSON:
+      1. No text inside buttons, pills, or badges is clipped or overflows its container bounds.
+      2. No horizontal scrollbar or off-screen element clips content beyond the viewport width.
+      3. No modal footer, sticky summary bar, or TopBar obscures an active input field or primary submit CTA.
+      4. Monetary amounts and split previews align cleanly without wrapping collisions.
+      Do NOT evaluate color contrast or ARIA attributes (covered deterministically by axe-core).
+    evidence_required: "tier2-mobile-screenshots + structured JSON visual audit report"
+
+  - id: UI-06
+    constraint: must_have
+    tier: 3
+    verifier: playwright-mcp-evaluator
+    question: "Can an authenticated group member navigate Dashboard -> + Add Expense -> Split Groups -> Mark Settled on desktop and mobile viewports, observe updated balances and toast confirmation without console errors, and maintain database conservation parity?"
+    evidence_required: "trace.zip + session.webm + aria-snapshots + db-outcome-diff.json + verdict.json"
