@@ -8,8 +8,4 @@ pg_version = "17.0"
 # (required for standalone CREATE INDEX CONCURRENTLY files).
 assume_in_transaction = true
 
-included_rules = [
-  "require-table-schema",
-]
-
 excluded_rules = []

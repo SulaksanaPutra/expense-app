@@ -1,6 +1,9 @@
 aspect: backend-api
 schema_version: "1.0"
-owner_team: "@ledgersplit/qa-verification-owners"
+review_status: "draft-pending-human-review"
+approved_by: null
+approved_at: null
+owner_team: "@bayuaksana"
 spec_anchor: "docs/specs/tenant-isolation.md"
 path_triggers:
   - "src/app/api/**"

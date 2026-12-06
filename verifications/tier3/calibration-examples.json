@@ -59,6 +59,46 @@
         "observed_evidence": "Exported CSV totals include a PENDING_CONFIRMATION settlement while docs/specs/ledger-invariants.md only states pending settlements do not reduce ledger balances.",
         "ambiguity_reason": "docs/specs/ledger-invariants.md does not specify whether archived group CSV exports should exclude PENDING_CONFIRMATION settlements or display them in a separate pending column."
       }
+    },
+    {
+      "example_id": "cal-bl-penny-accurate-split-and-settlement-pass",
+      "category": "true_negative_ledger_conservation",
+      "expected_verdict": "PASS",
+      "scenario_id": "three-way-equal-split-and-settlement-pass",
+      "db_parity_ok": true,
+      "criterion_result": {
+        "id": "BL-01",
+        "constraint": "must_have",
+        "pre_verdict_reasoning": "Submitted a $100.00 (10000 cents) EQUAL split paid by Alice across 3 members [Alice, Bob, Carol] and confirmed Bob's $33.33 settlement. In db-outcome-diff.json, expenses.split_breakdown recorded exact integer shares [3334, 3333, 3333] summing to 10000 cents with the 1-cent remainder assigned to payer Alice, and Bob's CONFIRMED settlement reduced his net balance to 0 cents with zero penny bleed.",
+        "answer": "YES",
+        "repro_steps": [
+          "Create a $100.00 EQUAL expense paid by Alice with participants [Alice, Bob, Carol]",
+          "Record and confirm a $33.33 settlement from Bob to Alice",
+          "Inspect expenses.split_breakdown and settlements via read-only verifier_ro snapshot"
+        ],
+        "observed_evidence": "SUM(share_cents)=10000 == amount_cents=10000 (payer share=3334, others=3333); Bob net balance=0 cents after CONFIRMED settlement in db-outcome-diff.json.",
+        "ambiguity_reason": null
+      }
+    },
+    {
+      "example_id": "cal-ui-mobile-layout-clean-pass",
+      "category": "true_negative_ui_geometry",
+      "expected_verdict": "PASS",
+      "scenario_id": "expense-modal-mobile-390x844-pass",
+      "db_parity_ok": true,
+      "criterion_result": {
+        "id": "UI-06",
+        "constraint": "must_have",
+        "pre_verdict_reasoning": "At 390x844 mobile viewport, opening the Add Expense modal on /split-groups rendered all form inputs and the Save Expense button [ref=e41] completely above the sticky footer (button y2=756px < footer y1=788px) with zero horizontal overflow (scrollWidth=390px == clientWidth=390px), and submitting persisted the expense cleanly.",
+        "answer": "YES",
+        "repro_steps": [
+          "Resize viewport to 390x844",
+          "Navigate to /split-groups and click Add Expense [ref=e12]",
+          "Fill description 'Groceries' and amount '100.00', then click Save Expense [ref=e41]"
+        ],
+        "observed_evidence": "Button [ref=e41] bounding box y2=756px clears sticky footer y1=788px by 32px; document.documentElement.scrollWidth=390px; HTTP 201 and expense row visible in trace.zip frame #21.",
+        "ambiguity_reason": null
+      }
     }
   ]
 }

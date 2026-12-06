@@ -21,7 +21,11 @@
     "docs:api": "node scripts/docs-api.mjs",
     "docs:module-map": "node scripts/docs-module-map.mjs",
     "docs:all": "npm run docs:erd && npm run docs:api && npm run docs:module-map",
-    "test:rls": "node scripts/test-rls.mjs"
+    "test:rls": "node scripts/test-rls.mjs",
+    "verify:tier1": "node verifications/tier1/run-tier1-local.mjs",
+    "verify:tier1:all": "node verifications/tier1/run-tier1-local.mjs --aspect=all",
+    "test:mutation": "stryker run verifications/tier1/business-logic/stryker.config.mjs --incremental",
+    "test:a11y": "playwright test --config verifications/tier1/a11y/playwright.a11y.config.ts --shuffle"
   },
   "dependencies": {
     "@supabase/ssr": "^0.9.0",
@@ -32,7 +36,10 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -44,6 +51,7 @@
     "dependency-cruiser": "^18.9.0",
     "eslint": "^9.39.0",
     "eslint-config-next": "^16.4.6",
+    "fast-check": "^4.11.0",
     "jsdom": "^28.0.0",
     "supabase": "^3.4.0",
     "tailwindcss": "^4.3.5",

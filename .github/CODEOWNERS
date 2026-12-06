@@ -1,33 +1,34 @@
 # Canonical LedgerSplit CODEOWNERS (no root or docs/ CODEOWNERS).
 # Last-match wins: global fallback first, strictest verification & control-plane rules last.
-# Every listed team must hold explicit Write or Maintain permission on the repository.
+# Currently scoped to @bayuaksana; refine to @bayuaksana/<team> once org teams are created and verified.
+# Every listed owner/team must hold explicit Write or Maintain permission on the repository.
 
 # 1. Global fallback
-*                                                   @ledgersplit/core-maintainers
+*                                                   @bayuaksana
 
 # 2. Application code (untrusted relative to verification gates)
-/src/                                               @ledgersplit/app-eng
-/src/app/api/                                       @ledgersplit/backend-eng
-/src/components/                                    @ledgersplit/frontend-eng
-/src/lib/                                           @ledgersplit/core-maintainers
-/supabase/migrations/                               @ledgersplit/data-eng
+/src/                                               @bayuaksana
+/src/app/api/                                       @bayuaksana
+/src/components/                                    @bayuaksana
+/src/lib/                                           @bayuaksana
+/supabase/migrations/                               @bayuaksana
 
 # 3. Protected behavioral specifications & API contracts (prevents silent spec weakening / drift)
-/docs/specs/                                        @ledgersplit/product-spec-owners @ledgersplit/qa-verification-owners
-/docs/specs/tenant-isolation.md                     @ledgersplit/appsec-owners
-/docs/architecture/openapi.json                     @ledgersplit/qa-verification-owners
+/docs/specs/                                        @bayuaksana
+/docs/specs/tenant-isolation.md                     @bayuaksana
+/docs/architecture/openapi.json                     @bayuaksana
 
 # 4. Protected verification harnesses, scripts, checklists, and tool policies (last-match wins)
-/scripts/                                           @ledgersplit/qa-verification-owners
-/verifications/checklists/                          @ledgersplit/qa-verification-owners
-/verifications/tier1/                               @ledgersplit/qa-verification-owners
-/verifications/tier1/db/                            @ledgersplit/dba-owners @ledgersplit/qa-verification-owners
-/verifications/tier1/semgrep/                       @ledgersplit/appsec-owners
-/verifications/tier2/                               @ledgersplit/qa-verification-owners @ledgersplit/dba-owners
-/verifications/tier2/security-triage.mjs            @ledgersplit/appsec-owners
-/verifications/tier3/                               @ledgersplit/qa-verification-owners @ledgersplit/platform-sec
+/scripts/                                           @bayuaksana
+/verifications/checklists/                          @bayuaksana
+/verifications/tier1/                               @bayuaksana
+/verifications/tier1/db/                            @bayuaksana
+/verifications/tier1/semgrep/                       @bayuaksana
+/verifications/tier2/                               @bayuaksana
+/verifications/tier2/security-triage.mjs            @bayuaksana
+/verifications/tier3/                               @bayuaksana
 
 # 5. Control plane & CODEOWNERS self-protection
-/.github/workflows/                                 @ledgersplit/pipeline-owners
-/.github/CODEOWNERS                                 @ledgersplit/pipeline-owners
-/.github/ruleset-main-verification-perimeter.json   @ledgersplit/pipeline-owners
+/.github/workflows/                                 @bayuaksana
+/.github/CODEOWNERS                                 @bayuaksana
+/.github/ruleset-main-verification-perimeter.json   @bayuaksana

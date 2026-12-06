@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0",
+  "status": "proposal-pending-human-review",
+  "target_false_positive_rate_max": 0.10,
+  "metrics": {
+    "net_new_confirmed_bugs": 0,
+    "total_shadow_findings": 0,
+    "false_positives": 0,
+    "effective_false_positive_rate": 0,
+    "mean_time_to_triage_minutes": null,
+    "cost_per_confirmed_bug_usd": null
+  },
+  "gates": {
+    "tier1-architecture": {
+      "tier": 1,
+      "aspect": "architecture",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    },
+    "tier1-backend-api": {
+      "tier": 1,
+      "aspect": "backend-api",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    },
+    "tier1-business-logic": {
+      "tier": 1,
+      "aspect": "business-logic",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    },
+    "tier1-database": {
+      "tier": 1,
+      "aspect": "database",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    },
+    "tier1-security": {
+      "tier": 1,
+      "aspect": "security",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    },
+    "tier1-ui-ux": {
+      "tier": 1,
+      "aspect": "ui-ux",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    },
+    "tier2-visual-audit": {
+      "tier": 2,
+      "aspect": "ui-ux",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    },
+    "tier2-db-explain-hypopg": {
+      "tier": 2,
+      "aspect": "database",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    },
+    "tier2-security-triage": {
+      "tier": 2,
+      "aspect": "security",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    },
+    "tier3-playwright-mcp-evaluator": {
+      "tier": 3,
+      "aspect": "ui-ux",
+      "status": "shadow",
+      "approved_by": null,
+      "approved_at": null
+    }
+  },
+  "graduated_regressions": [],
+  "shadow_runs": []
+}

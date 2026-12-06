@@ -385,7 +385,7 @@ function buildGateRegistry(rootDir) {
           name: "arbitrary-classes",
           type: "command",
           cmd: nodeCmd,
-          args: ["scripts/audit-arbitrary-classes.mjs"],
+          args: ["scripts/audit-arbitrary-classes.mjs", "--fail-on-match"],
         }
       : {
           name: "arbitrary-classes",

@@ -23,13 +23,13 @@ jobs:
       security: ${{ steps.filter.outputs.security }}
       verifications_touched: ${{ steps.filter.outputs.verifications_touched }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Detect affected verification aspects
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@v3
         id: filter
         with:
           base: ${{ github.event.pull_request.base.sha }}
@@ -83,6 +83,8 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.database == 'true'
     runs-on: ubuntu-latest
+    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
+    continue-on-error: true
     services:
       postgres-dev:
         image: postgres:17-alpine
@@ -96,18 +98,18 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
 
       - name: Checkout trusted DB verification policies from base SHA
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: _trusted_verifications
@@ -166,12 +168,14 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.backend_api == 'true'
     runs-on: ubuntu-latest
+    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
+    continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
@@ -179,7 +183,7 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: Checkout trusted API verification policies from base SHA
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: _trusted_verifications
@@ -213,8 +217,9 @@ jobs:
         if: ${{ vars.ENABLE_SCHEMATHESIS_LIVE == 'true' }}
         uses: schemathesis/action@v3
         env:
-          API_TOKEN_USER_A: ${{ secrets.EPHEMERAL_USER_A_JWT }}
-          GROUP_B_ID: ${{ vars.EPHEMERAL_GROUP_B_ID }}
+          API_TOKEN_TENANT_A: ${{ secrets.EPHEMERAL_USER_A_JWT }}
+          TENANT_B_GROUP_ID: ${{ vars.EPHEMERAL_GROUP_B_ID }}
+          TENANT_B_EXPENSE_ID: ${{ vars.EPHEMERAL_EXPENSE_B_ID }}
           SCHEMATHESIS_HOOKS: _trusted_verifications/verifications/tier1/api/schemathesis_hooks.py
         with:
           schema: docs/architecture/openapi.json
@@ -225,7 +230,7 @@ jobs:
             --report junit,html,json
             --report-dir reports/schemathesis
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tier1-api-reports
@@ -237,12 +242,14 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.business_logic == 'true'
     runs-on: ubuntu-latest
+    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
+    continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
@@ -250,20 +257,19 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: Checkout trusted business logic policies from base SHA
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: _trusted_verifications
           sparse-checkout: |
-            verifications/tier1/stryker
-            verifications/tier1/pbt
+            verifications/tier1/business-logic
           persist-credentials: false
 
       - run: npm run typecheck
       - run: npm run test
 
       - name: Restore StrykerJS incremental mutation cache
-        uses: actions/cache@v5
+        uses: actions/cache@v4
         with:
           path: reports/stryker-incremental.json
           key: stryker-${{ runner.os }}-${{ github.sha }}
@@ -273,10 +279,10 @@ jobs:
       - name: Run StrykerJS incremental mutation testing on core ledger domain
         run: |
           npx stryker run \
-            _trusted_verifications/verifications/tier1/stryker/stryker.config.mjs \
+            _trusted_verifications/verifications/tier1/business-logic/stryker.config.mjs \
             --incremental
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tier1-business-logic-reports
@@ -288,12 +294,14 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.architecture == 'true'
     runs-on: ubuntu-latest
+    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
+    continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
@@ -301,7 +309,7 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: Checkout trusted architecture rules from base SHA
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: _trusted_verifications
@@ -323,12 +331,14 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.ui_ux == 'true'
     runs-on: ubuntu-latest
+    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
+    continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
@@ -336,7 +346,7 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: Checkout trusted UI, a11y specs & audit scripts from base SHA
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: _trusted_verifications
@@ -379,7 +389,7 @@ jobs:
             --config _trusted_verifications/verifications/tier1/a11y/playwright.a11y.config.ts \
             --shuffle
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tier1-ui-a11y-report
@@ -391,22 +401,24 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.security == 'true'
     runs-on: ubuntu-latest
+    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
+    continue-on-error: true
     permissions:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
 
       - name: Checkout trusted security & anti-mocking policies from base SHA
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: _trusted_verifications
@@ -426,7 +438,7 @@ jobs:
             --error --sarif --output semgrep.sarif
 
       - name: Upload Semgrep SARIF to GitHub Code Scanning
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
           sarif_file: semgrep.sarif
@@ -436,12 +448,14 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.verifications_touched == 'true'
     runs-on: ubuntu-latest
+    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
+    continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm

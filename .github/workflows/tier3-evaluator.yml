@@ -1,11 +1,12 @@
 name: Tier 3 Isolated Playwright MCP Evaluator
 
 on:
-  schedule:
-    - cron: "0 2 * * 1-5"
-  push:
-    tags:
-      - "rc-*"
+  # Schedule and tag triggers disabled until ledgersplit/tier3-evaluator image is built and owner signs off.
+  # schedule:
+  #   - cron: "0 2 * * 1-5"
+  # push:
+  #   tags:
+  #     - "rc-*"
   workflow_dispatch:
     inputs:
       target_ref:
@@ -25,14 +26,14 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout target app revision into isolated preview directory
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           ref: ${{ inputs.target_ref || github.sha }}
           path: target-app
           persist-credentials: false
 
       - name: Checkout protected Tier 3 harness strictly from main
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           ref: main
           path: trusted-harness
@@ -95,7 +96,7 @@ jobs:
           docker compose -f trusted-harness/verifications/tier3/docker-compose.preview.yaml down -v
 
       - name: Upload immutable Tier 3 evidence bundle
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tier3-evidence-${{ github.run_id }}
