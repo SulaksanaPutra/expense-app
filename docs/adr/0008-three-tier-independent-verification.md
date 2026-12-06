@@ -23,8 +23,8 @@ LedgerSplit handles integer minor-unit financial splits, debt simplification, hy
    - **Tier 3 — Isolated Exploratory Evaluator (`.github/workflows/tier3-evaluator.yml`):** Sandboxed read-only Playwright MCP evaluator with hard cost/runtime caps (`maxTurns = 45`, `timeout-minutes: 25`), deterministic 3-state verdict scoring (`PASS` / `FAIL` / `UNKNOWN_FLAG_HUMAN`), SHA-256 evidence bundles, automatic GitHub Issue creation, and Tier 1 regression graduation (`graduate-ratchet.mjs`). Kept on manual `workflow_dispatch` only until the evaluator container is built and justified.
 
 3. **Environment & Staging Strategy:**
-   - Because development is currently local-first with a single Vercel + Supabase deployment on `main`, `main` serves as the staging/preview target (`STAGING_PREVIEW_URL`) rather than provisioning a separate staging Vercel environment, Supabase project, and OAuth configuration.
-   - CI RLS seeding secrets (`STAGING_SUPABASE_SERVICE_ROLE_KEY`) remain unset against the shared database to avoid mutating live data during automated runs.
+   - `main` (the current Vercel + Supabase deployment) is designated as the **staging environment** (`STAGING_PREVIEW_URL` and `STAGING_SUPABASE_*` secrets), while production will be isolated under a separate `release` / versioning deployment later.
+   - Live RLS integration tests (`npm run test:rls`) and full read-write Tier 3 exploratory E2E flows run against the `main` staging Supabase project using ephemeral test fixtures (`[TIER3-E2E]` / temporary RLS test users) with deterministic `finally` cleanup.
 
 4. **Shadow-to-Blocking Rollout:**
    - All Tier 1 gates launch in non-blocking shadow mode (`continue-on-error: true`, ruleset `enforcement: "evaluate"` with admin bypass) and track false positives in `verifications/shadow-audit-ledger.json`. Gates graduate from `shadow` to `blocking` only once observed false-positive rates stay `<= 10%` and baseline checklists are owner-approved.
@@ -32,4 +32,4 @@ LedgerSplit handles integer minor-unit financial splits, debt simplification, hy
 ## Consequences
 
 - **Positive:** Prevents AI or human PRs from silently weakening verification gates; keeps local pre-flight checks (`npm run verify:tier1`) fast and pure Node.js while offloading heavier Docker/Python/Stryker checks to PR CI; isolates API keys and DB credentials from PRs; establishes an Explore -> Confirm -> Graduate ratchet so confirmed defects become permanent Tier 1 regression tests.
-- **Negative:** Adds maintenance overhead across `verifications/` and `.github/workflows/`; requires optional GitHub Secrets/Variables (`GEMINI_API_KEY`, `STAGING_PREVIEW_URL`) to activate live Tier 2 AI/visual audits; treating `main` as staging defers live CI RLS seeding until a dedicated staging Supabase project is provisioned.
+- **Negative:** Adds maintenance overhead across `verifications/` and `.github/workflows/`; requires GitHub Secrets/Variables (`STAGING_SUPABASE_*`, `GEMINI_API_KEY`, `STAGING_PREVIEW_URL`) to activate live RLS and Tier 2 AI/visual audits; requires provisioning a separate production Vercel + Supabase environment once `release` versioning is introduced.
