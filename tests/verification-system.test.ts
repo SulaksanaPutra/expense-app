@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   SUPPORTED_CURRENCIES,
@@ -323,6 +324,63 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
         expect(res.breakdown[payerIdx].share_cents).toBeGreaterThanOrEqual(payerFloor + 1);
       }
     }
+  });
+
+  it("fast-check property: penny-accurate integer minor-unit split conservation (sum(shares) === total_cents)", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 10_000_000 }),
+        fc.array(fc.integer({ min: 1, max: 100 }), { minLength: 1, maxLength: 15 }),
+        fc.nat(),
+        (totalCents, weights, payerSeed) => {
+          const participantIds = weights.map((_, idx) => `fc-u-${idx}`);
+          const paidBy = participantIds[payerSeed % participantIds.length];
+
+          const equalBreakdown = computeEqualSplit({
+            amountCents: totalCents,
+            paidBy,
+            participantIds,
+          });
+          const equalSum = equalBreakdown.reduce((acc, item) => acc + item.share_cents, 0);
+          expect(equalSum).toBe(totalCents);
+          for (const item of equalBreakdown) {
+            expect(Number.isSafeInteger(item.share_cents)).toBe(true);
+            expect(item.share_cents).toBeGreaterThanOrEqual(0);
+          }
+          expect(
+            validateSplitBreakdown({
+              amountCents: totalCents,
+              splitMethod: "EQUAL",
+              splitBreakdown: equalBreakdown,
+              activeMemberIds: participantIds,
+              paidBy,
+            }).ok,
+          ).toBe(true);
+
+          const sharesRes = computeSharesSplit({
+            amountCents: totalCents,
+            paidBy,
+            participants: participantIds.map((userId, idx) => ({
+              userId,
+              shares: weights[idx],
+            })),
+          });
+          expect(sharesRes.ok).toBe(true);
+          if (sharesRes.ok) {
+            const sharesSum = sharesRes.breakdown.reduce(
+              (acc, item) => acc + item.share_cents,
+              0,
+            );
+            expect(sharesSum).toBe(totalCents);
+            for (const item of sharesRes.breakdown) {
+              expect(Number.isSafeInteger(item.share_cents)).toBe(true);
+              expect(item.share_cents).toBeGreaterThanOrEqual(0);
+            }
+          }
+        },
+      ),
+      { numRuns: 200, seed: 20261206 },
+    );
   });
 
   it("debt simplification preserves exact net balances, has positive integer non-self transfers, and uses <= N-1 edges across 250 random ledgers", () => {
@@ -949,5 +1007,128 @@ describe("Tier 1 Verification Utilities", () => {
     );
     expect(uiAspects.has("ui-ux")).toBe(true);
     expect(uiAspects.has("architecture")).toBe(true);
+  });
+});
+
+describe("Verification Governance Artifacts & Shadow-Audit Ledger", () => {
+  const repoRoot = process.cwd();
+
+  it("all 6 checklists carry draft review metadata and @bayuaksana owner_team without stale @ledgersplit handles", () => {
+    const checklistNames = [
+      "architecture.yaml",
+      "backend-api.yaml",
+      "business-logic.yaml",
+      "database.yaml",
+      "security.yaml",
+      "ui-ux.yaml",
+    ];
+
+    for (const filename of checklistNames) {
+      const fullPath = path.join(repoRoot, "verifications", "checklists", filename);
+      const raw = fs.readFileSync(fullPath, "utf8");
+      expect(raw).toMatch(/^review_status:\s*"draft-pending-human-review"/m);
+      expect(raw).toMatch(/^approved_by:\s*null/m);
+      expect(raw).toMatch(/^approved_at:\s*null/m);
+      expect(raw).toMatch(/^owner_team:\s*"@bayuaksana"/m);
+      expect(raw).not.toContain("@ledgersplit/");
+    }
+
+    const uiUxYaml = fs.readFileSync(
+      path.join(repoRoot, "verifications", "checklists", "ui-ux.yaml"),
+      "utf8",
+    );
+    const extracted = extractTier2Clauses(uiUxYaml);
+    expect(extracted.some((c) => c.id === "UI-05")).toBe(true);
+  });
+
+  it("calibration-examples.json examples agree with computeDeterministicVerdict (including PASS, FAIL, and UNKNOWN_FLAG_HUMAN)", () => {
+    const calPath = path.join(
+      repoRoot,
+      "verifications",
+      "tier3",
+      "calibration-examples.json",
+    );
+    const parsed = JSON.parse(fs.readFileSync(calPath, "utf8")) as {
+      schema_version: string;
+      examples: Array<{
+        example_id: string;
+        expected_verdict: "PASS" | "FAIL" | "UNKNOWN_FLAG_HUMAN";
+        db_parity_ok: boolean;
+        criterion_result: {
+          id: string;
+          constraint: "must_have" | "advisory";
+          pre_verdict_reasoning: string;
+          answer: "YES" | "NO" | "UNKNOWN";
+        };
+      }>;
+    };
+
+    expect(typeof parsed.schema_version).toBe("string");
+    expect(Array.isArray(parsed.examples)).toBe(true);
+    expect(parsed.examples.length).toBeGreaterThanOrEqual(3);
+
+    for (const example of parsed.examples) {
+      const computed = computeDeterministicVerdict(
+        { criteria_results: [example.criterion_result] },
+        example.db_parity_ok,
+        10,
+        45,
+      );
+      expect(computed.verdict).toBe(example.expected_verdict);
+    }
+  });
+
+  it("verifications/shadow-audit-ledger.json conforms to the Step 4 shadow-audit schema", () => {
+    const ledgerPath = path.join(repoRoot, "verifications", "shadow-audit-ledger.json");
+    const ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8")) as {
+      schema_version: unknown;
+      status: unknown;
+      target_false_positive_rate_max: unknown;
+      metrics: Record<string, unknown>;
+      gates: Record<
+        string,
+        {
+          tier: unknown;
+          aspect: unknown;
+          status: unknown;
+          approved_by: unknown;
+          approved_at: unknown;
+        }
+      >;
+      graduated_regressions: unknown;
+      shadow_runs: unknown;
+    };
+
+    expect(typeof ledger.schema_version).toBe("string");
+    expect(ledger.status).toBe("proposal-pending-human-review");
+    expect(ledger.target_false_positive_rate_max).toBe(0.1);
+
+    const requiredMetrics = [
+      "net_new_confirmed_bugs",
+      "total_shadow_findings",
+      "false_positives",
+      "effective_false_positive_rate",
+      "mean_time_to_triage_minutes",
+      "cost_per_confirmed_bug_usd",
+    ];
+    for (const key of requiredMetrics) {
+      expect(Object.prototype.hasOwnProperty.call(ledger.metrics, key)).toBe(true);
+      const val = ledger.metrics[key];
+      expect(val === null || typeof val === "number").toBe(true);
+    }
+
+    const validGateStatuses = new Set(["shadow", "blocking", "quarantined"]);
+    const gateEntries = Object.entries(ledger.gates);
+    expect(gateEntries.length).toBeGreaterThanOrEqual(10);
+    for (const [, gate] of gateEntries) {
+      expect([1, 2, 3]).toContain(gate.tier);
+      expect(typeof gate.aspect).toBe("string");
+      expect(validGateStatuses.has(String(gate.status))).toBe(true);
+      expect(gate.approved_by === null || typeof gate.approved_by === "string").toBe(true);
+      expect(gate.approved_at === null || typeof gate.approved_at === "string").toBe(true);
+    }
+
+    expect(Array.isArray(ledger.graduated_regressions)).toBe(true);
+    expect(Array.isArray(ledger.shadow_runs)).toBe(true);
   });
 });

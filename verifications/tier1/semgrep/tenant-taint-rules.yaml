@@ -59,9 +59,19 @@ rules:
       owasp: "A01:2021"
       category: security
     patterns:
-      - pattern-inside: |
-          "use client";
-          ...
+      - pattern-either:
+          - pattern-inside: |
+              "use client";
+              ...
+          - pattern-inside: |
+              "use client"
+              ...
+          - pattern-inside: |
+              'use client';
+              ...
+          - pattern-inside: |
+              'use client'
+              ...
       - pattern-either:
           - pattern: import ... from "@/lib/supabase/admin"
           - pattern: import ... from ".../supabase/admin"
