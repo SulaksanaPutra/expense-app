@@ -156,10 +156,16 @@ async function handleCycleResetCron(request: NextRequest) {
   return NextResponse.json({ ok: true, ...result.summary }, { status: 200 });
 }
 
+/**
+ * Run billing cycle reset and 48h pre-close reminders via cron bearer token or authenticated group admin.
+ */
 export async function GET(request: NextRequest) {
   return handleCycleResetCron(request);
 }
 
+/**
+ * Trigger billing cycle reset and 48h pre-close reminders via cron bearer token or authenticated group admin.
+ */
 export async function POST(request: NextRequest) {
   return handleCycleResetCron(request);
 }

@@ -44,6 +44,22 @@ import { SettingsClient } from "@/components/settings";
 import type { SettingsUserProfile } from "@/lib/settings/service";
 import type { SettlementHandleItem } from "@/lib/settings/settlement-handles";
 
+const originalFetch = globalThis.fetch;
+
+function stubFetch(...responses: Response[]) {
+  let idx = 0;
+  const fn = vi.fn<typeof fetch>(async () => {
+    const res = responses[idx];
+    idx += 1;
+    if (!res) {
+      throw new Error("Unexpected fetch call in test");
+    }
+    return res;
+  });
+  globalThis.fetch = fn as unknown as typeof fetch;
+  return fn;
+}
+
 const INITIAL_PROFILE: SettingsUserProfile = {
   id: "u-jordan",
   fullName: "Jordan Doe",
@@ -132,7 +148,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
+  globalThis.fetch = originalFetch;
 });
 
 describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => {
@@ -171,7 +187,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
       updatedAt: "2026-11-03T10:00:00.000Z",
     };
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+    const fetchStub = stubFetch({
       ok: true,
       json: async () => ({
         ok: true,
@@ -226,7 +242,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     await user.click(within(dialog).getByRole("button", { name: "Save Handle" }));
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
+      expect(fetchStub).toHaveBeenCalledWith(
         "/api/settings/settlement-handles",
         expect.objectContaining({
           method: "POST",
@@ -234,7 +250,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
       );
     });
 
-    const sentBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body));
+    const sentBody = JSON.parse(String(fetchStub.mock.calls[0]?.[1]?.body));
     expect(sentBody).toEqual({
       provider: "CASH_APP",
       handle: "$jordandavis",
@@ -251,7 +267,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
   it("switches default handle via ⋮ menu Set as Default action", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+    const fetchStub = stubFetch({
       ok: true,
       json: async () => ({
         ok: true,
@@ -276,7 +292,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     await user.click(setDefaultItem);
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
+      expect(fetchStub).toHaveBeenCalledWith(
         "/api/settings/settlement-handles/sh-zelle",
         expect.objectContaining({
           method: "PATCH",
@@ -298,24 +314,24 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
       handle: "@jordan-updated",
     };
 
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce({
+    const fetchStub = stubFetch(
+      {
         ok: true,
         json: async () => ({
           ok: true,
           handle: updatedVenmo,
           handles: [updatedVenmo, INITIAL_HANDLES[1]],
         }),
-      } as Response)
-      .mockResolvedValueOnce({
+      } as Response,
+      {
         ok: true,
         json: async () => ({
           ok: true,
           deletedId: "sh-venmo",
           handles: [INITIAL_HANDLES[1]],
         }),
-      } as Response);
+      } as Response,
+    );
 
     renderSettings();
 
@@ -338,7 +354,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     await user.click(within(dialog).getByRole("button", { name: "Save Handle" }));
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
+      expect(fetchStub).toHaveBeenCalledWith(
         "/api/settings/settlement-handles/sh-venmo",
         expect.objectContaining({ method: "PATCH" }),
       );
@@ -357,7 +373,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     await user.click(within(editDialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
+      expect(fetchStub).toHaveBeenCalledWith(
         "/api/settings/settlement-handles/sh-venmo",
         expect.objectContaining({ method: "DELETE" }),
       );
@@ -373,7 +389,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
   it("deletes a handle directly from the ⋮ menu and renders empty state when none remain", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+    const fetchStub = stubFetch({
       ok: true,
       json: async () => ({
         ok: true,
@@ -390,7 +406,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
+      expect(fetchStub).toHaveBeenCalledWith(
         "/api/settings/settlement-handles/sh-venmo",
         expect.objectContaining({ method: "DELETE" }),
       );

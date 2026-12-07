@@ -43,6 +43,22 @@ import type {
   SplitGroupsPageData,
 } from "@/lib/groups/types";
 
+const originalFetch = globalThis.fetch;
+
+function stubFetch(...responses: Response[]) {
+  let idx = 0;
+  const fn = vi.fn<typeof fetch>(async () => {
+    const res = responses[idx];
+    idx += 1;
+    if (!res) {
+      throw new Error("Unexpected fetch call in test");
+    }
+    return res;
+  });
+  globalThis.fetch = fn as unknown as typeof fetch;
+  return fn;
+}
+
 const CURRENT_USER: ShellUserSummary = {
   id: "usr-1",
   fullName: "Jordan Doe",
@@ -226,11 +242,11 @@ beforeEach(() => {
   replaceMock.mockReset();
   pushMock.mockReset();
   refreshMock.mockReset();
-  vi.restoreAllMocks();
 });
 
 afterEach(() => {
   cleanup();
+  globalThis.fetch = originalFetch;
 });
 
 describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card Menu", () => {
@@ -417,28 +433,24 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       defaultSplitMode: "CUSTOM",
     };
 
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            group: createdGroup,
-            shellGroup: toShellGroupSummary(createdGroup),
-          }),
-          { status: 201, headers: { "Content-Type": "application/json" } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            group: updatedGroup,
-            shellGroup: toShellGroupSummary(updatedGroup),
-            invitedEmails: [],
-            removedMemberIds: [],
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
-      );
+    const fetchStub = stubFetch(
+      new Response(
+        JSON.stringify({
+          group: createdGroup,
+          shellGroup: toShellGroupSummary(createdGroup),
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+      new Response(
+        JSON.stringify({
+          group: updatedGroup,
+          shellGroup: toShellGroupSummary(updatedGroup),
+          invitedEmails: [],
+          removedMemberIds: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     renderSplitGroupsPage();
 
@@ -453,7 +465,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     expect(
       within(createDialog).getByText("Please enter a group name."),
     ).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchStub).not.toHaveBeenCalled();
 
     // Fill fields: Name, Category=Utilities, Default Split Method=Percent, Currency=EUR, Member email
     await user.type(
@@ -482,8 +494,8 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       within(createDialog).getByRole("button", { name: "Create Group" }),
     );
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body))).toEqual({
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetchStub.mock.calls[0][1]?.body))).toEqual({
       name: "Shared Utilities",
       category: "UTILITIES",
       default_split_mode: "PERCENTAGE",
@@ -514,9 +526,9 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       within(editDialog).getByRole("button", { name: "Save Group" }),
     );
 
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(fetchSpy.mock.calls[1][0]).toBe("/api/groups/grp-utilities");
-    expect(fetchSpy.mock.calls[1][1]?.method).toBe("PATCH");
+    expect(fetchStub).toHaveBeenCalledTimes(2);
+    expect(fetchStub.mock.calls[1][0]).toBe("/api/groups/grp-utilities");
+    expect(fetchStub.mock.calls[1][1]?.method).toBe("PATCH");
     expect(within(newCard).getByText("Utilities & Fiber")).toBeInTheDocument();
     expect(within(newCard).getByText("Other")).toBeInTheDocument();
   });

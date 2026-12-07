@@ -41,6 +41,22 @@ import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/lib/expenses/ledge
 import type { ReminderCooldownInfo } from "@/lib/groups/reminders";
 import type { SplitGroupsPageData } from "@/lib/groups/types";
 
+const originalFetch = globalThis.fetch;
+
+function stubFetch(...responses: Response[]) {
+  let idx = 0;
+  const fn = vi.fn<typeof fetch>(async () => {
+    const res = responses[idx];
+    idx += 1;
+    if (!res) {
+      throw new Error("Unexpected fetch call in test");
+    }
+    return res;
+  });
+  globalThis.fetch = fn as unknown as typeof fetch;
+  return fn;
+}
+
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {
     id: "grp-apt4b",
@@ -178,7 +194,7 @@ const EXPENSES: ExpenseLedgerRecord[] = [
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
+  globalThis.fetch = originalFetch;
 });
 
 beforeEach(() => {
@@ -214,30 +230,26 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
       remainingHours: 24,
     };
 
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            ok: true,
-            channel: "PUSH",
-            deliveryMode: "push",
-            cooldown: elenaCooldown,
-          }),
-          { status: 201, headers: { "Content-Type": "application/json" } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            ok: true,
-            channel: "SMS",
-            deliveryMode: "sms",
-            cooldown: marcusCooldown,
-          }),
-          { status: 201, headers: { "Content-Type": "application/json" } },
-        ),
-      );
+    const fetchStub = stubFetch(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          channel: "PUSH",
+          deliveryMode: "push",
+          cooldown: elenaCooldown,
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+      new Response(
+        JSON.stringify({
+          ok: true,
+          channel: "SMS",
+          deliveryMode: "sms",
+          cooldown: marcusCooldown,
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     render(
       <AppShell
@@ -279,12 +291,12 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     });
     expect(marcusRemindBtn).toHaveTextContent("Reminded today (24h remaining)");
 
-    expect(fetchSpy).toHaveBeenNthCalledWith(
+    expect(fetchStub).toHaveBeenNthCalledWith(
       1,
       "/api/groups/grp-apt4b/reminders",
       expect.objectContaining({ method: "POST" }),
     );
-    expect(fetchSpy).toHaveBeenNthCalledWith(
+    expect(fetchStub).toHaveBeenNthCalledWith(
       2,
       "/api/groups/grp-tahoe/reminders",
       expect.objectContaining({
@@ -313,7 +325,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
       },
     ];
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    stubFetch(
       new Response(
         JSON.stringify({
           error: "Reminder already sent within the last 24 hours (19h remaining).",
@@ -364,8 +376,6 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     });
     expect(marcusRemindBtn).toHaveTextContent("Reminded today (19h remaining)");
     expect(screen.getByText("Reminder cooldown active")).toBeInTheDocument();
-
-
   });
 
   it("wires Remind pill with 24h cooldown on Split Groups Spotlight member cards", async () => {
@@ -374,7 +384,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     const user = userEvent.setup();
     const now = Date.now();
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    stubFetch(
       new Response(
         JSON.stringify({
           ok: true,

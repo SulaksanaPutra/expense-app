@@ -100,6 +100,8 @@ const SETTINGS_PROFILE: SettingsUserProfile = {
 
 describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Settings", () => {
   let clickedLinks: Array<{ href: string; download: string }> = [];
+  const originalFetch = globalThis.fetch;
+  const originalAnchorClick = HTMLAnchorElement.prototype.click;
   const originalCreateObjectURL = URL.createObjectURL;
   const originalRevokeObjectURL = URL.revokeObjectURL;
 
@@ -107,20 +109,18 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     clickedLinks = [];
     mockPathname = "/dashboard";
     mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-10");
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
       clickedLinks.push({
         href: this.getAttribute("href") ?? "",
         download: this.getAttribute("download") ?? "",
       });
-    });
+    };
   });
 
   afterEach(() => {
     cleanup();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
+    globalThis.fetch = originalFetch;
+    HTMLAnchorElement.prototype.click = originalAnchorClick;
     URL.createObjectURL = originalCreateObjectURL;
     URL.revokeObjectURL = originalRevokeObjectURL;
   });
@@ -185,7 +185,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     const user = userEvent.setup();
     mockPathname = "/settings";
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/settings/export?format=csv") {
         return {
@@ -214,7 +214,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       }
       throw new Error(`Unexpected fetch URL: ${url}`);
     });
-    vi.stubGlobal("fetch", fetchMock);
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const createObjectURLMock = vi
       .fn()
@@ -267,7 +267,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     const user = userEvent.setup();
     mockPathname = "/settings";
 
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
       return {
         ok: false,
         status: 500,
@@ -275,7 +275,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
         json: async () => ({ error: "Export service unavailable" }),
       } as Response;
     });
-    vi.stubGlobal("fetch", fetchMock);
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     render(
       <AppShell

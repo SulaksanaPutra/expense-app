@@ -41,6 +41,22 @@ import type {
   SplitGroupsPageData,
 } from "@/lib/groups/types";
 
+const originalFetch = globalThis.fetch;
+
+function stubFetch(...responses: Response[]) {
+  let idx = 0;
+  const fn = vi.fn<typeof fetch>(async () => {
+    const res = responses[idx];
+    idx += 1;
+    if (!res) {
+      throw new Error("Unexpected fetch call in test");
+    }
+    return res;
+  });
+  globalThis.fetch = fn as unknown as typeof fetch;
+  return fn;
+}
+
 const CURRENT_USER: ShellUserSummary = {
   id: "usr-1",
   fullName: "Jordan Doe",
@@ -174,11 +190,11 @@ beforeEach(() => {
   replaceMock.mockReset();
   pushMock.mockReset();
   refreshMock.mockReset();
-  vi.restoreAllMocks();
 });
 
 afterEach(() => {
   cleanup();
+  globalThis.fetch = originalFetch;
 });
 
 describe("Issue #110 — Split Rules & Invite Tab UI", () => {
@@ -200,7 +216,7 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
       ],
     };
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
           group: updatedGroup,
@@ -236,7 +252,7 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
     expect(
       within(spotlight).getByText(/must sum to 100\.00%/i),
     ).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchStub).not.toHaveBeenCalled();
 
     // 2. Switch to Shares and set 3x / 1x
     await user.click(within(spotlight).getByRole("radio", { name: "Shares" }));
@@ -262,14 +278,14 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
       within(spotlight).getByRole("button", { name: "Save Rules" }),
     );
 
-    expect(fetchSpy).toHaveBeenCalledWith(
+    expect(fetchStub).toHaveBeenCalledWith(
       "/api/groups/grp-apt-4b",
       expect.objectContaining({
         method: "PATCH",
       }),
     );
     const body = JSON.parse(
-      (fetchSpy.mock.calls[0]?.[1] as RequestInit).body as string,
+      (fetchStub.mock.calls[0]?.[1] as RequestInit).body as string,
     );
     expect(body.default_split_mode).toBe("SHARES");
     expect(body.allow_any_member_add_expense).toBe(false);
@@ -283,7 +299,7 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
   it("allows ADMIN to send Email Invites and enforces MEMBER view-only gates", async () => {
     const user = userEvent.setup({ delay: null });
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
           invite: {
@@ -312,7 +328,7 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
       within(spotlight).getByRole("button", { name: "Send Invite" }),
     );
 
-    expect(fetchSpy).toHaveBeenCalledWith("/api/groups/grp-apt-4b/invite", {
+    expect(fetchStub).toHaveBeenCalledWith("/api/groups/grp-apt-4b/invite", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "alex.lee@example.com" }),

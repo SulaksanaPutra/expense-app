@@ -50,6 +50,9 @@ import type {
   ExpenseLedgerRecord,
 } from "@/lib/expenses/ledger";
 
+const originalFetch = globalThis.fetch;
+const originalAnchorClick = HTMLAnchorElement.prototype.click;
+
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {
     id: "grp-apt4b",
@@ -152,7 +155,8 @@ function makeExpenses(count: number): ExpenseLedgerRecord[] {
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
+  globalThis.fetch = originalFetch;
+  HTMLAnchorElement.prototype.click = originalAnchorClick;
 });
 
 beforeEach(() => {
@@ -186,14 +190,12 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       ];
 
       const clickedLinks: Array<{ href: string; download: string }> = [];
-      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-        this: HTMLAnchorElement,
-      ) {
+      HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
         clickedLinks.push({
           href: this.getAttribute("href") ?? "",
           download: this.getAttribute("download") ?? "",
         });
-      });
+      };
 
       render(
         <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
@@ -338,7 +340,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     { timeout: 15000 },
     async () => {
       const user = userEvent.setup();
-      const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      const fetchMock = vi.fn(async () => ({
         ok: true,
         json: async () => ({
           groups: [
@@ -364,7 +366,8 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
             },
           ],
         }),
-      } as Response);
+      }) as Response);
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
 
       render(
         <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
