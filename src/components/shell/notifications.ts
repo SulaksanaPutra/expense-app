@@ -1,5 +1,4 @@
-import type { Database, NotificationType } from "@/types/database";
-import type { ShellNotificationItem } from "./types";
+import type { NotificationResource } from "@/dto/notifications";
 
 export const REALTIME_LEDGER_CHANGE_EVENT = "ledgersplit:realtime-change";
 
@@ -16,7 +15,7 @@ export function formatNotificationTimestamp(isoString: string): string {
 }
 
 export function getNotificationTypeLabel(
-  type?: NotificationType,
+  type?: NotificationResource["type"],
 ): string | null {
   switch (type) {
     case "NEW_EXPENSE":
@@ -34,37 +33,4 @@ export function getNotificationTypeLabel(
     default:
       return null;
   }
-}
-
-export type DbNotificationSelectRow = Pick<
-  Database["public"]["Tables"]["notifications"]["Row"],
-  | "id"
-  | "type"
-  | "title"
-  | "description"
-  | "delta_cents"
-  | "currency"
-  | "href"
-  | "is_read"
-  | "created_at"
->;
-
-export function mapDbNotificationToShellItem(
-  row: DbNotificationSelectRow,
-): ShellNotificationItem {
-  return {
-    id: row.id,
-    type: row.type,
-    title: row.title,
-    description: row.description,
-    timestamp: formatNotificationTimestamp(row.created_at),
-    createdAt: row.created_at,
-    unread: !row.is_read,
-    href: row.href ?? undefined,
-    deltaCents:
-      row.delta_cents !== null && row.delta_cents !== undefined
-        ? Number(row.delta_cents)
-        : null,
-    currency: row.currency ?? null,
-  };
 }

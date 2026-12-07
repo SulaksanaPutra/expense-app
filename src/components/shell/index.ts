@@ -33,7 +33,6 @@ export {
   REALTIME_LEDGER_CHANGE_EVENT,
   formatNotificationTimestamp,
   getNotificationTypeLabel,
-  mapDbNotificationToShellItem,
 } from "./notifications";
 
 export {
