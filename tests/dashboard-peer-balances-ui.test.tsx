@@ -34,8 +34,13 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
+import { DashboardMobileInsightsCard } from "@/components/dashboard/DashboardMobileInsightsCard";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
-import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/lib/expenses/ledger";
+import {
+  computeExpensesKpiSummary,
+  type ExpenseGroupInfo,
+  type ExpenseLedgerRecord,
+} from "@/lib/expenses/ledger";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {
@@ -431,5 +436,190 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     expect(payerSpan).toHaveClass("min-w-0", "truncate");
     expect(recipientSpan).toHaveClass("min-w-0", "truncate");
     expect(row).toHaveTextContent("→");
+  });
+
+  it("displays full tabular-nums monetary figures without truncation and stacks mobile action rows cleanly", () => {
+    mockSearchParams = new URLSearchParams("group=all&cycle=2026-11");
+
+    render(
+      <AppShell
+        groups={SHELL_GROUPS}
+        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+      >
+        <DashboardClient
+          initialExpenses={SAMPLE_EXPENSES}
+          currentUserId="u-alex"
+          userBaseCurrency="USD"
+          initialGroups={makeInitialGroups("ADMIN")}
+          initialSettlements={[
+            {
+              id: "set-pending-1",
+              groupId: "grp-apt4b",
+              payerId: "u-elena",
+              recipientId: "u-alex",
+              amountCents: 2500,
+              currency: "USD",
+              status: "PENDING_CONFIRMATION",
+              settledAt: "2026-11-16T12:00:00.000Z",
+            },
+          ]}
+          initialBillingCycles={[]}
+        />
+      </AppShell>,
+    );
+
+    const owedRow = screen.getByTestId("peer-balance-row-grp-apt4b-u-elena-u-alex");
+    expect(owedRow).toHaveClass("flex-col", "sm:flex-row");
+
+    const owedAmount = within(owedRow).getByTestId("peer-balance-amount-u-elena-u-alex");
+    expect(owedAmount).toHaveTextContent("+$10.00");
+    expect(owedAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(owedAmount).not.toHaveClass("truncate", "text-ellipsis");
+    expect(owedAmount.parentElement).not.toHaveClass("truncate", "text-ellipsis");
+
+    const remindBtn = within(owedRow).getByRole("button", { name: /Remind Elena Rostova/i });
+    const settleBtn = within(owedRow).getByRole("button", { name: "Settle" });
+    expect(remindBtn).toHaveClass("h-9", "sm:h-8", "whitespace-nowrap");
+    expect(settleBtn).toHaveClass("h-9", "sm:h-8", "whitespace-nowrap");
+
+    const oweRow = screen.getByTestId("peer-balance-row-grp-tahoe-u-alex-u-elena");
+    expect(oweRow).toHaveClass("flex-col", "sm:flex-row");
+    const oweAmount = within(oweRow).getByTestId("peer-balance-amount-u-alex-u-elena");
+    expect(oweAmount).toHaveTextContent("-$20.00");
+    expect(oweAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(oweAmount).not.toHaveClass("truncate", "text-ellipsis");
+
+    const pendingRow = screen.getByTestId("pending-settlement-row-set-pending-1");
+    expect(pendingRow).toHaveClass("flex-col", "sm:flex-row");
+    const pendingAmount = within(pendingRow).getByText("$25.00");
+    expect(pendingAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(pendingAmount).not.toHaveClass("truncate", "text-ellipsis");
+    expect(pendingAmount.parentElement).not.toHaveClass("truncate", "text-ellipsis");
+  });
+
+  it("renders DashboardMobileInsightsCard on 375x812 with unobstructed tabular-nums amounts, h-9 action buttons, and both mobile tour targets", () => {
+    Object.defineProperty(window, "innerWidth", {
+      writable: true,
+      configurable: true,
+      value: 375,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      writable: true,
+      configurable: true,
+      value: 812,
+    });
+
+    const groups = makeInitialGroups("ADMIN");
+    const kpi = computeExpensesKpiSummary({
+      expenses: SAMPLE_EXPENSES,
+      groups,
+      settlements: [],
+      activeGroupId: "all",
+      cycleSlug: "2026-11",
+      currentUserId: "u-alex",
+      userBaseCurrency: "USD",
+      personalShareCapCents: null,
+      fxRates: undefined,
+    });
+
+    render(
+      <DashboardMobileInsightsCard
+        isDesktop={false}
+        currentUserId="u-alex"
+        scopedGroups={groups}
+        debtsByGroup={[
+          {
+            group: groups[0],
+            edges: [
+              {
+                groupId: "grp-apt4b",
+                groupName: "Apt 4B Roommates",
+                payerId: "u-elena",
+                payerName: "Elena Rostova",
+                recipientId: "u-alex",
+                recipientName: "Alex Rivera",
+                recipientInstantTag: null,
+                amountCents: 123456,
+                currency: "USD",
+              },
+            ],
+          },
+          {
+            group: groups[1],
+            edges: [
+              {
+                groupId: "grp-tahoe",
+                groupName: "Tahoe Ski Trip",
+                payerId: "u-alex",
+                payerName: "Alex Rivera",
+                recipientId: "u-elena",
+                recipientName: "Elena Rostova",
+                recipientInstantTag: null,
+                amountCents: 2000,
+                currency: "USD",
+              },
+            ],
+          },
+        ]}
+        kpi={kpi}
+        cycleLabel="November 2026"
+        cycleRangePill="Cycle: Nov 1-30"
+        initialReminderCooldowns={[]}
+        pendingSettlements={[
+          {
+            id: "set-mobile-pending-1",
+            groupId: "grp-apt4b",
+            payerId: "u-elena",
+            recipientId: "u-alex",
+            amountCents: 2500,
+            currency: "USD",
+            status: "PENDING_CONFIRMATION",
+            settledAt: "2026-11-16T12:00:00.000Z",
+          },
+        ]}
+        onSettleEdge={vi.fn()}
+        onPushToast={vi.fn()}
+        onRefresh={vi.fn()}
+        buildNavHref={(path) => path}
+      />,
+    );
+
+    const mobileCard = screen.getByTestId("peer-balances-card");
+    expect(mobileCard).toHaveAttribute("data-tour", "peer-balances");
+
+    const categoriesTab = screen.getByRole("tab", { name: /Categories/i });
+    expect(categoriesTab).toHaveAttribute("data-tour", "category-breakdown");
+
+    const owedRow = screen.getByTestId("mobile-peer-balance-row-grp-apt4b-u-elena-u-alex");
+    expect(owedRow).toHaveClass("flex-col");
+
+    const owedAmount = within(owedRow).getByTestId("mobile-peer-balance-amount-u-elena-u-alex");
+    expect(owedAmount).toHaveTextContent("+$1,234.56");
+    expect(owedAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(owedAmount).not.toHaveClass("truncate", "text-ellipsis");
+    expect(owedAmount.parentElement).not.toHaveClass("truncate", "text-ellipsis");
+
+    const remindBtn = within(owedRow).getByRole("button", { name: /Remind Elena Rostova/i });
+    const recordBtn = within(owedRow).getByRole("button", { name: /Record/i });
+    expect(remindBtn).toHaveClass("h-9", "whitespace-nowrap");
+    expect(recordBtn).toHaveClass("h-9", "whitespace-nowrap");
+
+    const oweRow = screen.getByTestId("mobile-peer-balance-row-grp-tahoe-u-alex-u-elena");
+    expect(oweRow).toHaveClass("flex-col");
+    const oweAmount = within(oweRow).getByTestId("mobile-peer-balance-amount-u-alex-u-elena");
+    expect(oweAmount).toHaveTextContent("-$20.00");
+    expect(oweAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(oweAmount).not.toHaveClass("truncate", "text-ellipsis");
+    expect(within(oweRow).getByRole("button", { name: /Settle/i })).toHaveClass(
+      "h-9",
+      "whitespace-nowrap",
+    );
+
+    const pendingRow = screen.getByTestId("mobile-pending-settlement-row-set-mobile-pending-1");
+    expect(pendingRow).toHaveClass("flex-col");
+    const pendingAmount = within(pendingRow).getByText("$25.00");
+    expect(pendingAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(pendingAmount).not.toHaveClass("truncate", "text-ellipsis");
+    expect(pendingAmount.parentElement).not.toHaveClass("truncate", "text-ellipsis");
   });
 });

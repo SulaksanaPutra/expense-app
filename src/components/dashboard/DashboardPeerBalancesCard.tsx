@@ -357,9 +357,9 @@ export function DashboardPeerBalancesCard({
       <div
         key={`${edge.groupId}::${edge.payerId}::${edge.recipientId}`}
         data-testid={`peer-balance-row-${edge.groupId}-${edge.payerId}-${edge.recipientId}`}
-        className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-hairline bg-canvas-parchment p-3 transition-colors hover:border-outline-variant"
+        className="flex flex-col gap-2.5 rounded-panel border border-hairline bg-canvas-parchment p-3 transition-colors hover:border-outline-variant sm:flex-row sm:items-center sm:justify-between sm:gap-3"
       >
-        <div className="flex min-w-35 flex-1 items-center gap-3">
+        <div className="flex min-w-0 w-full items-center gap-3 sm:w-auto sm:flex-1">
           <Avatar name={avatarName} size="md" />
           <div className="min-w-0 flex-1">
             {isThirdPartyTransfer ? (
@@ -392,10 +392,10 @@ export function DashboardPeerBalancesCard({
           </div>
         </div>
 
-        <div className="flex max-w-full flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
           <span
             data-testid={`peer-balance-amount-${edge.payerId}-${edge.recipientId}`}
-            className={`text-body-sm font-semibold tabular-nums ${
+            className={`shrink-0 whitespace-nowrap text-body-sm font-semibold tabular-nums ${
               isYouOwe
                 ? "text-danger"
                 : isOwedToYou
@@ -405,48 +405,52 @@ export function DashboardPeerBalancesCard({
           >
             {amountDisplay}
           </span>
-          {canRemind && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              data-testid={`remind-peer-btn-${edge.groupId}-${edge.payerId}`}
-              loading={isSendingReminder}
-              disabled={Boolean(reminderCooldown) || isSendingReminder}
-              aria-label={
-                reminderCooldown
-                  ? `${formatCooldownLabel(reminderCooldown.remainingHours)} for ${edge.payerName}`
-                  : `Remind ${edge.payerName}`
-              }
-              onClick={() =>
-                void handleSendSingleReminder(
-                  edge.groupId,
-                  edge.payerId,
-                  edge.payerName,
-                  edge.amountCents,
-                )
-              }
-              className={cn(
-                "h-8 px-3 text-xs whitespace-nowrap",
-                reminderCooldown ? "text-ink-muted-48" : "text-primary",
+          {(canRemind || canSettle) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canRemind && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  data-testid={`remind-peer-btn-${edge.groupId}-${edge.payerId}`}
+                  loading={isSendingReminder}
+                  disabled={Boolean(reminderCooldown) || isSendingReminder}
+                  aria-label={
+                    reminderCooldown
+                      ? `${formatCooldownLabel(reminderCooldown.remainingHours)} for ${edge.payerName}`
+                      : `Remind ${edge.payerName}`
+                  }
+                  onClick={() =>
+                    void handleSendSingleReminder(
+                      edge.groupId,
+                      edge.payerId,
+                      edge.payerName,
+                      edge.amountCents,
+                    )
+                  }
+                  className={cn(
+                    "h-9 px-3 text-xs whitespace-nowrap sm:h-8",
+                    reminderCooldown ? "text-ink-muted-48" : "text-primary",
+                  )}
+                >
+                  {reminderCooldown
+                    ? formatCooldownLabel(reminderCooldown.remainingHours)
+                    : "Remind"}
+                </Button>
               )}
-            >
-              {reminderCooldown
-                ? formatCooldownLabel(reminderCooldown.remainingHours)
-                : "Remind"}
-            </Button>
-          )}
-          {canSettle && (
-            <Button
-              type="button"
-              variant={isYouOwe ? "primary" : "secondary"}
-              size="sm"
-              data-testid={`settle-peer-btn-${edge.groupId}-${edge.recipientId}`}
-              onClick={() => onSettleEdge(edge)}
-              className="h-8 px-3 text-xs whitespace-nowrap"
-            >
-              {isYouOwe ? "Settle now" : "Settle"}
-            </Button>
+              {canSettle && (
+                <Button
+                  type="button"
+                  variant={isYouOwe ? "primary" : "secondary"}
+                  size="sm"
+                  data-testid={`settle-peer-btn-${edge.groupId}-${edge.recipientId}`}
+                  onClick={() => onSettleEdge(edge)}
+                  className="h-9 px-3 text-xs whitespace-nowrap sm:h-8"
+                >
+                  {isYouOwe ? "Settle now" : "Settle"}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -528,21 +532,26 @@ export function DashboardPeerBalancesCard({
                   <div
                     key={settlement.id}
                     data-testid={`pending-settlement-row-${settlement.id}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-amber-200/80 bg-canvas p-2.5"
+                    className="flex flex-col gap-2 rounded-panel border border-amber-200/80 bg-canvas p-2.5 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-body-sm font-semibold text-ink">
                         {payerName} → {recipientName}
                       </div>
-                      <div className="truncate text-xs text-ink-muted-48">
-                        {formatMinorUnits(
-                          settlement.amountCents,
-                          settlement.currency,
-                        )}{" "}
-                        · {group?.name ?? "Split Group"}
+                      <div className="flex min-w-0 items-center gap-1 text-xs text-ink-muted-48">
+                        <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-ink">
+                          {formatMinorUnits(
+                            settlement.amountCents,
+                            settlement.currency,
+                          )}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="min-w-0 truncate">
+                          {group?.name ?? "Split Group"}
+                        </span>
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                       {!canConfirm && (
                         <Badge tone="warning" size="sm">
                           Awaiting confirmation
