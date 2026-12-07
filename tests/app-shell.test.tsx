@@ -295,6 +295,35 @@ describe("AppShell v2", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("renders full All Groups label in mobile TopBar without overly narrow max-width truncation across routes", () => {
+    const routes = ["/dashboard", "/expenses", "/split-groups", "/settings"];
+
+    for (const route of routes) {
+      mockPathname = route;
+      mockSearchParams = new URLSearchParams("group=all&cycle=2026-11");
+      renderShell({ initialGroupId: "all" });
+
+      const header = document.querySelector("header");
+      expect(header).not.toBeNull();
+
+      const mobileGroupBtn = within(header!).getByRole("button", {
+        name: "Open navigation menu",
+      });
+      expect(mobileGroupBtn).toHaveTextContent("All Groups");
+      expect(mobileGroupBtn).toHaveClass("max-w-36", "shrink-0");
+      expect(mobileGroupBtn).not.toHaveClass("max-w-24", "shrink");
+
+      expect(
+        within(header!).getByRole("group", { name: "Billing cycle picker" }),
+      ).toBeInTheDocument();
+      expect(
+        within(header!).getByRole("button", { name: "User profile menu" }),
+      ).toBeInTheDocument();
+
+      cleanup();
+    }
+  });
+
   it("updates ?group= and ?cycle= URL params and preserves them across nav links", async () => {
     const user = userEvent.setup();
     mockPathname = "/dashboard";

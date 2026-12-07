@@ -473,8 +473,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-hairline bg-surface-container-lowest lg:z-20 lg:border-outline-variant/60 lg:bg-surface-container-lowest/85 lg:backdrop-blur-md">
-        <div className="flex h-14 w-full items-center justify-between gap-2 px-2.5 sm:px-3.5 lg:h-16 lg:gap-3 lg:px-8">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 lg:hidden">
+        <div className="flex h-14 w-full items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-3.5 lg:h-16 lg:gap-3 lg:px-8">
+          <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-1.5 lg:hidden">
             <Button
               id="topbar-mobile-menu-button"
               ref={mobileMenuButtonRef}
@@ -485,7 +485,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               aria-expanded={mobileDrawerOpen}
               aria-controls="mobile-nav-drawer"
               onClick={() => setMobileDrawerOpen(true)}
-              className="h-9 max-w-24 shrink bg-surface-container-lowest px-2 text-xs font-semibold text-on-surface sm:max-w-36 sm:px-2.5"
+              className={cn(
+                "h-9 min-w-0 gap-1 bg-surface-container-lowest px-2 text-xs font-semibold text-on-surface sm:max-w-44 sm:gap-1.5 sm:px-2.5",
+                activeGroup ? "max-w-36 shrink" : "max-w-36 shrink-0",
+              )}
             >
               <span
                 aria-hidden="true"
@@ -514,7 +517,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 size="sm"
                 aria-label="Previous billing cycle"
                 onClick={() => stepCycle(-1)}
-                className="h-9 w-9 min-h-9 min-w-9 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
+                className="h-9 w-8 min-h-9 min-w-8 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface sm:w-9 sm:min-w-9"
               >
                 <ChevronLeft
                   className="h-3.5 w-3.5 shrink-0"
@@ -535,7 +538,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 size="sm"
                 aria-label="Next billing cycle"
                 onClick={() => stepCycle(1)}
-                className="h-9 w-9 min-h-9 min-w-9 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface"
+                className="h-9 w-8 min-h-9 min-w-8 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface sm:w-9 sm:min-w-9"
               >
                 <ChevronRight
                   className="h-3.5 w-3.5 shrink-0"
