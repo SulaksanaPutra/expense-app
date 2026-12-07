@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { createGroupExpense } from "@/lib/groups/ledger-guards";
+import { createGroupExpense } from "@/services/groups/ledger-guards";
 import { withIdempotency } from "@/lib/security/idempotency";
 import { createClient } from "@/lib/supabase/server";
 import type {

@@ -40,8 +40,8 @@ import {
   computePercentageSplit,
   computeSharesSplit,
   validateSplitBreakdown,
-} from "@/lib/expenses/split-engine";
-import { computeEqualSharePercentages } from "@/lib/groups/invite-utils";
+} from "@/utils/split-engine";
+import { computeEqualSharePercentages } from "@/utils/group-helpers";
 import { CreateGroupModal } from "@/components/split-groups/CreateGroupModal";
 import {
   SUPPORTED_CURRENCIES,
@@ -53,7 +53,7 @@ import {
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
 } from "@/utils/money";
-import type { ExpenseLedgerRecord } from "@/lib/expenses/ledger";
+import type { ExpenseLedgerRecord } from "@/services/expenses/ledger";
 import type {
   Database,
   ExpenseSplitMethod,

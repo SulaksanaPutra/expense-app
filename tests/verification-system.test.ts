@@ -16,7 +16,7 @@ import {
   computePercentageSplit,
   computeSharesSplit,
   validateSplitBreakdown,
-} from "@/lib/expenses/split-engine";
+} from "@/services/expenses/split-engine";
 import {
   computeGroupMemberNetBalances,
   computeMemberNetBalancesFromEdges,
@@ -24,7 +24,7 @@ import {
   type DebtSimplificationExpenseInput,
   type DebtSimplificationGroupInput,
   type DebtSimplificationSettlementInput,
-} from "@/lib/expenses/debt-simplification";
+} from "@/services/expenses/debt-simplification";
 import {
   extractTier2Clauses,
   normalizeVisualResponse,

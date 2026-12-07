@@ -10,8 +10,8 @@ import {
   type DebtSimplificationGroupInput,
   type DebtSimplificationSettlementInput,
   type MemberSettlementHandle,
-} from "@/lib/expenses/debt-simplification";
-import { computeEqualSplit } from "@/lib/expenses/split-engine";
+} from "@/services/expenses";
+import { computeEqualSplit } from "@/services/expenses";
 
 function createDeterministicRng(seed: number) {
   let state = seed >>> 0;

@@ -14,7 +14,7 @@ import {
   type ExpenseGroupInfo,
   type ExpenseLedgerRecord,
   type ExpenseSettlementRecord,
-} from "@/lib/expenses/ledger";
+} from "@/services/expenses";
 
 const getUserMock = vi.fn();
 

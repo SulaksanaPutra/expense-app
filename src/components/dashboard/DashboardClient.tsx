@@ -29,10 +29,10 @@ import {
   type ExpenseLedgerRecord,
   type ExpenseSettlementRecord,
   type SimplifiedDebtEdge,
-} from "@/lib/expenses/ledger";
+} from "@/utils/expense-ledger";
 import { cn } from "@/utils/cn";
-import type { ReminderCooldownInfo } from "@/lib/groups/reminders";
-import { getBillingCycleWindow } from "@/lib/groups/service";
+import type { ReminderCooldownInfo } from "@/services/groups/reminders";
+import { getBillingCycleWindow } from "@/utils/group-helpers";
 import { formatMinorUnits } from "@/utils/money";
 import type { Database } from "@/types/database";
 import { DashboardCategoryBreakdownCard } from "./DashboardCategoryBreakdownCard";

@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Badge, Card, ProgressBar } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
-import { computeExpensesKpiSummary } from "@/lib/expenses/ledger";
+import { computeExpensesKpiSummary } from "@/utils/expense-ledger";
 import { formatMinorUnits } from "@/utils/money";
 
 const CATEGORY_COLORS: Record<string, string> = {

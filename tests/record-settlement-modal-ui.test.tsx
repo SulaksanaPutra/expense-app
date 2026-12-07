@@ -50,7 +50,7 @@ import type {
   ExpenseGroupInfo,
   ExpenseLedgerRecord,
   SimplifiedDebtEdge,
-} from "@/lib/expenses/ledger";
+} from "@/services/expenses/ledger";
 
 const DEBTS: SimplifiedDebtEdge[] = [
   {

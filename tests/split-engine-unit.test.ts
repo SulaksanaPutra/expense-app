@@ -7,7 +7,7 @@ import {
   computeSharesSplit,
   convertForeignAmountToBaseMinorUnits,
   validateSplitBreakdown,
-} from "@/lib/expenses/split-engine";
+} from "@/services/expenses";
 import type { ExpenseSplitMethod, SplitBreakdownItem } from "@/types/database";
 
 describe("EXPENSE_CATEGORIES", () => {

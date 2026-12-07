@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { buildScopedLedgerExport } from "@/lib/expenses/export";
+import { buildScopedLedgerExport } from "@/services/expenses";
 import type {
   ExpenseOwnershipFilter,
   ExpenseSortOption,
   ExpenseStatusFilter,
-} from "@/lib/expenses/ledger";
+} from "@/dto/expenses";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 

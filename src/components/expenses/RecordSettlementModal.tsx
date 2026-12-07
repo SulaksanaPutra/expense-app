@@ -17,7 +17,7 @@ import type { SelectOption } from "@/components/ui";
 import type {
   MemberSettlementHandle,
   SimplifiedDebtEdge,
-} from "@/lib/expenses/ledger";
+} from "@/services/expenses/ledger";
 import {
   formatMinorUnits,
   getCurrencyMinorDigits,

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AddEditExpenseModal } from "@/components/expenses/AddEditExpenseModal";
 import { ExpensesClient } from "@/components/expenses/ExpensesClient";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
-import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/lib/expenses/ledger";
+import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/services/expenses";
 
 const pushMock = vi.fn();
 const replaceMock = vi.fn();

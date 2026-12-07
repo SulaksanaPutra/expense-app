@@ -40,7 +40,7 @@ import type {
   ExpenseGroupInfo,
   ExpenseLedgerRecord,
   ExpenseSettlementRecord,
-} from "@/lib/expenses/ledger";
+} from "@/services/expenses/ledger";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {

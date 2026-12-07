@@ -2,13 +2,13 @@
 
 import * as React from "react";
 import type { ToastItem } from "@/components/ui";
-import type { ExpenseSettlementRecord } from "@/lib/expenses/ledger";
+import type { ExpenseSettlementRecord } from "@/services/expenses/ledger";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
-  type ReminderCooldownInfo,
-} from "@/lib/groups/reminders";
+} from "@/utils/group-helpers";
+import type { ReminderCooldownInfo } from "@/services/groups/reminders";
 import { formatMinorUnits } from "@/utils/money";
 
 export interface UseDashboardMobileActionsParams {

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { computePerGroupDebtEdges } from "@/lib/expenses/ledger";
+import { computePerGroupDebtEdges } from "@/services/expenses";
 
 const getUserMock = vi.fn();
 

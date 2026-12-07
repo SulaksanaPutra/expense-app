@@ -12,7 +12,7 @@ import {
 import type {
   ExpenseGroupInfo,
   ExpenseLedgerRecord,
-} from "@/lib/expenses/ledger";
+} from "@/services/expenses/ledger";
 import { formatMinorUnits } from "@/utils/money";
 import { formatShortDate } from "./ExpensesTable";
 
