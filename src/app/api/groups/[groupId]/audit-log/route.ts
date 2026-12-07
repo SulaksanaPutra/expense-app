@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { getGroupAuditLogs } from "@/lib/groups/audit-log";
+import { getGroupAuditLogs } from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
 
 interface RouteContext {

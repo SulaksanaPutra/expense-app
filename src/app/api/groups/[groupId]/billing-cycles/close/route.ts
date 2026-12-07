@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { closeGroupBillingCycle } from "@/lib/groups/ledger-guards";
+import { closeGroupBillingCycle } from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
 
 interface RouteContext {

@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSignedInviteToken,
   verifySignedInviteToken,
-} from "@/lib/groups/invite-token";
+} from "@/services/groups";
 import {
   buildInviteJoinPath,
   buildInviteJoinUrl,
   computeEqualSharePercentages,
   validateCustomRatios,
-} from "@/lib/groups/invite-utils";
+} from "@/services/groups";
 
 const getUserMock = vi.fn();
 

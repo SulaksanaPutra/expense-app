@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { updateGroupSplitRatios } from "@/lib/groups/onboarding";
+import { updateGroupSplitRatios } from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
 import type { SplitMode } from "@/types/database";
 

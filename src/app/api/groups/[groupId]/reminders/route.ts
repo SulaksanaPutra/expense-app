@@ -4,7 +4,7 @@ import {
   getActiveReminderCooldowns,
   sendBatchSettlementReminders,
   sendSettlementReminder,
-} from "@/lib/groups/reminders";
+} from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
 
 interface RouteContext {

@@ -38,11 +38,11 @@ import { AccountDangerZone } from "@/components/settings/AccountDangerZone";
 import { AppShell } from "@/components/shell";
 import type { ShellUserSummary } from "@/components/shell";
 import { SplitGroupsClient } from "@/components/split-groups";
-import { toShellGroupSummary } from "@/lib/groups/service";
+import { toShellGroupSummary } from "@/services/groups/service";
 import type {
   SplitGroupDetail,
   SplitGroupsPageData,
-} from "@/lib/groups/types";
+} from "@/services/groups/types";
 
 const CURRENT_USER: ShellUserSummary = {
   id: "usr-1",
@@ -204,6 +204,7 @@ function renderSplitGroups(overrides?: Partial<SplitGroupsPageData>) {
     activeGroups: ACTIVE_GROUPS_FIXTURE,
     archivedGroups: [ARCHIVED_GROUP_FIXTURE],
     cycleSlug: "2026-11",
+    reminderCooldowns: [],
     loadError: null,
     ...overrides,
   };

@@ -4,7 +4,7 @@ import {
   computeGroupLedgerMetrics,
   getSplitGroupsPageData,
   validateCreateGroupPayload,
-} from "@/lib/groups/service";
+} from "@/services/groups";
 import {
   formatMinorUnits,
   parseCurrencyInputToMinorUnits,
@@ -476,7 +476,7 @@ describe("POST /api/groups Integration", () => {
 
 
 import { PATCH as updateGroupPatch } from "@/app/api/groups/[groupId]/route";
-import { validateUpdateGroupPayload } from "@/lib/groups/service";
+import { validateUpdateGroupPayload } from "@/services/groups";
 
 describe("v2 Group Category Validation & PATCH /api/groups/[groupId]", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

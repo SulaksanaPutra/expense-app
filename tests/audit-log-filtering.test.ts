@@ -3,8 +3,8 @@ import {
   buildAuditLogExportPayload,
   filterAuditLogEntries,
   type GroupAuditLogEntry,
-} from "@/lib/groups/audit-log";
-import { simplifyBipartiteGroupDebts } from "@/lib/expenses/debt-simplification";
+} from "@/services/groups";
+import { simplifyBipartiteGroupDebts } from "@/services/expenses";
 
 const SAMPLE_ENTRIES: GroupAuditLogEntry[] = [
   {

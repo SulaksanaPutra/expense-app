@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { acceptGroupInvite } from "@/lib/groups/onboarding";
+import { acceptGroupInvite } from "@/services/groups";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";

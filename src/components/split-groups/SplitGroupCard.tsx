@@ -21,8 +21,8 @@ import {
 } from "@/components/ui";
 import type { DropdownItem } from "@/components/ui";
 import { cn } from "@/utils/cn";
-import { resolveGroupCategory } from "@/lib/groups/service";
-import type { SplitGroupDetail } from "@/lib/groups/types";
+import { resolveGroupCategory } from "@/utils/group-helpers";
+import type { SplitGroupDetail } from "@/services/groups/types";
 import { formatCompactMinorUnits, formatMinorUnits, getCurrencyMinorDigits } from "@/utils/money";
 import type { GroupCategory } from "@/types/database";
 

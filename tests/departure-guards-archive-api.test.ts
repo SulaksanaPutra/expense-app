@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildDefaultSplitExcludingFormerMembers } from "@/lib/groups/invite-utils";
+import { buildDefaultSplitExcludingFormerMembers } from "@/services/groups";
 
 const getUserMock = vi.fn();
 const deleteAuthUserMock = vi.fn();

@@ -14,9 +14,9 @@ import {
 import {
   computeEqualSharePercentages,
   validateShareUnits,
-} from "@/lib/groups/invite-utils";
-import type { GroupAuditLogEntry } from "@/lib/groups/audit-log";
-import type { SplitGroupDetail } from "@/lib/groups/types";
+} from "@/utils/group-helpers";
+import type { GroupAuditLogEntry } from "@/services/groups/audit-log";
+import type { SplitGroupDetail } from "@/services/groups/types";
 import type { GroupStatus, SplitMode } from "@/types/database";
 
 export interface EditRatiosModalProps {

@@ -244,7 +244,7 @@ import {
 import {
   computeReminderCooldown,
   sendSettlementReminder,
-} from "@/lib/groups/reminders";
+} from "@/services/groups";
 
 beforeEach(() => {
   clearInMemoryRateLimits();

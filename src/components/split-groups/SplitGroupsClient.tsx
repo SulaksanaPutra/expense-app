@@ -21,9 +21,9 @@ import type {
   SplitGroupDetail,
   SplitGroupMemberDetail,
   SplitGroupsPageData,
-} from "@/lib/groups/types";
+} from "@/services/groups/types";
 import { RecordSettlementModal } from "@/components/expenses/RecordSettlementModal";
-import type { SimplifiedDebtEdge } from "@/lib/expenses/debt-simplification";
+import type { SimplifiedDebtEdge } from "@/services/expenses/debt-simplification";
 import { AuditLogDrawer } from "./AuditLogDrawer";
 import { CreateGroupModal } from "./CreateGroupModal";
 import { MobileSplitGroupsView } from "./MobileSplitGroupsView";

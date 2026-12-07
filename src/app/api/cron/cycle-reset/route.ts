@@ -4,7 +4,7 @@ import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   isValidIsoDateString,
   runCycleResetAndReminders,
-} from "@/lib/groups/cycle-reset";
+} from "@/services/groups";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 

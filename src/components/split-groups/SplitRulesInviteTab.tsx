@@ -23,11 +23,11 @@ import {
   computeEqualSharePercentages,
   validateCustomRatios,
   validateShareUnits,
-} from "@/lib/groups/invite-utils";
+} from "@/utils/group-helpers";
 import type {
   SplitGroupDetail,
   SplitGroupMemberDetail,
-} from "@/lib/groups/types";
+} from "@/services/groups/types";
 import type { SplitMode } from "@/types/database";
 
 type UiSplitMethod = "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM";
