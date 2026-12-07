@@ -43,3 +43,11 @@ Canonical domain terminology for **LedgerSplit**, shared across architecture doc
 
 - **Passkey & Active Sessions:** WebAuthn passkey enrollment (and single-passkey invite registration) paired with Google SSO, current-device session display, and `"Sign Out All Other Devices"` revocation (`scope: "others"`).
 - **Reminder Log & Cooldown:** Persisted `ReminderLog` entries (`channel`: `'PUSH' | 'EMAIL' | 'SMS'`) enforcing a strict 24-hour rate limit per `(creditor_id, debtor_id, group_id)` tuple governing manual settlement nudges.
+
+## Architecture & Layer Contracts (ADR-0009)
+
+- **Internal BFF (Backend-for-Frontend):** The Next.js App Router Route Handler layer (`src/app/api/**`) serving as the sole HTTP transport boundary for all client-side reads, mutations, auth initiation, and live sync updates, returning a canonical `{ data, meta? }` / `{ error, code?, details? }` envelope.
+- **6-Tier Domain DTO (`src/dto/<domain>.ts`):** A pure type-only contract module per domain separating `<Op><Domain>Request` (API input), `<Op><Domain>Input` (service input), `<Domain>` (1:1 Supabase row), `<Op><Domain>Output` (service output), `<Domain>Resource` (per-row API item), and `<Op><Domain>Response` (API envelope).
+- **Domain Service (`src/services/<domain>/`):** Server-only module owning authoritative business logic, financial calculations, validations, and Supabase queries, invoked directly by SSR pages/layouts on initial render and by BFF routes on client interactions.
+- **Client-Safe Utility (`src/lib/utils/`):** Pure, stateless helper function (formatters, class merging, URL param parsing, or non-authoritative visual typing preview) containing zero business logic, database access, or validation authority.
+- **Deterministic Layer Gate:** Automated, zero-LLM static verification (`dependency-cruiser`, ESLint `no-restricted-imports`, and `verifications/tier1/architecture/verify-layer-boundaries.mjs`) that fails CI/local builds if any client component touches Supabase or violates layer boundaries.

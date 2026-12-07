@@ -1,6 +1,6 @@
 # ADR-0001: Tech Stack and Supabase Backend Architecture
 
-- **Status:** Accepted
+- **Status:** Accepted (Amended by [ADR-0009](./0009-modular-layered-architecture-and-dto-contract.md) — browser Supabase client removed; Auth initiation and Live Sync routed via Next.js BFF)
 - **Date:** 2026-11-26
 
 ## Context
