@@ -20,7 +20,7 @@ import {
   SegmentedControl,
   TabPanel,
 } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import type { BadgeTone, SegmentedOption } from "@/components/ui";
 import {
   buildAuditLogExportPayload,

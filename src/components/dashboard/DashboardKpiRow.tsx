@@ -10,12 +10,12 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import {
   computeExpensesKpiSummary,
   type ExpenseGroupInfo,
 } from "@/lib/expenses/ledger";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 
 export interface DashboardKpiRowProps {
   kpi: ReturnType<typeof computeExpensesKpiSummary>;

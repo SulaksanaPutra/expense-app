@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { getFallbackFxRate, isValidCurrencyCode } from "@/lib/money";
+import { getFallbackFxRate, isValidCurrencyCode } from "@/utils/money";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 

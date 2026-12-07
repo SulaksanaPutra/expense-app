@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 
 export type SegmentedControlVariant = "pill-tabs" | "split-method";
 export type SegmentedControlRole = "tablist" | "radiogroup";

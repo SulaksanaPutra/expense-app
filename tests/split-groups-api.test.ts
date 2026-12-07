@@ -8,7 +8,7 @@ import {
 import {
   formatMinorUnits,
   parseCurrencyInputToMinorUnits,
-} from "@/lib/money";
+} from "@/utils/money";
 
 const getUserMock = vi.fn();
 const fromMock = vi.fn();

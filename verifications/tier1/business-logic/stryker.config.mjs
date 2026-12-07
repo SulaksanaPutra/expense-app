@@ -11,10 +11,10 @@ const config = {
   },
   // Focus mutation budget on compact, high-value pure domain money, split, and cycle modules
   mutate: [
-    "src/lib/money.ts",
+    "src/utils/money.ts",
     "src/lib/expenses/split-engine.ts",
     "src/lib/expenses/debt-simplification.ts",
-    "src/lib/cycles.ts",
+    "src/utils/cycles.ts",
   ],
   incremental: true,
   incrementalFile: "reports/stryker-incremental.json",

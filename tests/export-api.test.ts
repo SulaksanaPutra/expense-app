@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildExpensesCsv } from "@/lib/expenses/ledger";
-import { formatMinorUnits, formatMinorUnitsDecimal } from "@/lib/money";
+import { formatMinorUnits, formatMinorUnitsDecimal } from "@/utils/money";
 
 const getUserMock = vi.fn();
 

@@ -12,7 +12,7 @@ import {
 import type { DropdownItem } from "@/components/ui";
 import { resolveGroupCategory } from "@/lib/groups/service";
 import type { SplitGroupDetail } from "@/lib/groups/types";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import { formatSplitRuleLabel, GROUP_CATEGORY_LABELS } from "./SplitGroupCard";
 
 export function formatArchivedDate(

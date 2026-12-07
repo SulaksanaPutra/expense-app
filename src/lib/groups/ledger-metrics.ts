@@ -1,4 +1,4 @@
-import { parseCycleParam } from "@/lib/cycles";
+import { parseCycleParam } from "@/utils/cycles";
 import type { SplitBreakdownItem } from "@/types/database";
 
 const ISO_DATE_REGEX = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;

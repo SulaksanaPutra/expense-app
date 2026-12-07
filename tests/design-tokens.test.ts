@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import tailwindConfig from "../tailwind.config";
-import { DESIGN_TOKENS } from "../src/lib/design-tokens";
+import { DESIGN_TOKENS } from "../src/utils/design-tokens";
 
 const ROOT = path.resolve(__dirname, "..");
 

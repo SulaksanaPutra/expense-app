@@ -1,10 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseCycleParam } from "@/lib/cycles";
+import { parseCycleParam } from "@/utils/cycles";
 import {
   isBillingCycleClosedForWindow,
   type ExpenseBillingCycleRecord,
 } from "@/lib/expenses/ledger";
-import { formatMinorUnits, isValidCurrencyCode } from "@/lib/money";
+import { formatMinorUnits, isValidCurrencyCode } from "@/utils/money";
 import type {
   Database,
   GroupCategory,

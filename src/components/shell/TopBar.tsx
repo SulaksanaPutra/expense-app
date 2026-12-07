@@ -33,8 +33,8 @@ import type { SegmentedOption, ToastItem } from "@/components/ui";
 import { AddEditExpenseModal } from "@/components/expenses/AddEditExpenseModal";
 import { getRouteTourScope, useOnboarding } from "@/components/onboarding";
 import { sanitizeRedirectPath } from "@/lib/auth/redirects";
-import { cn } from "@/lib/cn";
-import { formatMinorUnits } from "@/lib/money";
+import { cn } from "@/utils/cn";
+import { formatMinorUnits } from "@/utils/money";
 import { useActiveGroup } from "./ActiveGroupContext";
 import { useIsDesktop } from "./useIsDesktop";
 import { getNotificationTypeLabel } from "./notifications";
@@ -44,7 +44,7 @@ import {
   formatCycleLabel,
   getCyclePickerOptions,
   parseCycleParam,
-} from "./url-state";
+} from "@/utils/url-state";
 
 interface GlobalSearchExpenseResult {
   id: string;

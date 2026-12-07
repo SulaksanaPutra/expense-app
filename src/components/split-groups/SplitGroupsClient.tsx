@@ -16,7 +16,7 @@ import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
 import { useIsDesktop } from "@/components/shell/useIsDesktop";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/notifications";
 import type { RealtimeLedgerChangeDetail } from "@/components/shell/types";
-import { formatCycleLabel } from "@/components/shell/url-state";
+import { formatCycleLabel } from "@/utils/url-state";
 import type {
   SplitGroupDetail,
   SplitGroupMemberDetail,

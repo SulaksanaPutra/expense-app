@@ -1,4 +1,4 @@
-import { getCurrencyMinorDigits, isValidCurrencyCode } from "@/lib/money";
+import { getCurrencyMinorDigits, isValidCurrencyCode } from "@/utils/money";
 import type { ExpenseSplitMethod, SplitBreakdownItem } from "@/types/database";
 
 export const EXPENSE_CATEGORIES = [

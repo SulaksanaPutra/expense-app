@@ -3,7 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import { SelectMenu, type SelectOption } from "./SelectMenu";
 import {
   computeFloatingMenuPosition,

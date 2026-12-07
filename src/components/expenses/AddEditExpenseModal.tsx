@@ -32,7 +32,7 @@ import {
   ModalSpotlightOverlay,
 } from "@/components/onboarding";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import {
   EXPENSE_CATEGORIES,
   computeEqualSplit,
@@ -52,7 +52,7 @@ import {
   getFallbackFxRate,
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
-} from "@/lib/money";
+} from "@/utils/money";
 import type { ExpenseLedgerRecord } from "@/lib/expenses/ledger";
 import type {
   Database,

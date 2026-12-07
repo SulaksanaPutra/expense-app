@@ -8,7 +8,7 @@ import {
   Info,
   X,
 } from "lucide-react";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 
 export type ToastTone = "info" | "warning" | "error" | "success";
 

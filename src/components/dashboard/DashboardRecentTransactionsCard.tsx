@@ -24,12 +24,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import {
   getUserShareCents,
   type ExpenseLedgerRecord,
 } from "@/lib/expenses/ledger";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import type { ExpenseSplitMethod, SplitBreakdownItem } from "@/types/database";
 
 function formatSplitLabel(

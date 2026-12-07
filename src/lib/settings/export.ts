@@ -8,7 +8,7 @@ import {
   type ExpenseSettlementRecord,
   type FullLedgerCsvSettlementItem,
 } from "@/lib/expenses/ledger";
-import { formatMinorUnits, formatMinorUnitsDecimal } from "@/lib/money";
+import { formatMinorUnits, formatMinorUnitsDecimal } from "@/utils/money";
 import type { Database, SplitBreakdownItem } from "@/types/database";
 
 export async function buildFullLedgerExport(

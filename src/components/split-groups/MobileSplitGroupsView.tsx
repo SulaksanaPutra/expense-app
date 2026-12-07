@@ -28,7 +28,7 @@ import {
 import type { DropdownItem, SegmentedOption } from "@/components/ui";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import { getSettlementDebtKey } from "@/components/expenses/RecordSettlementModal";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
@@ -38,7 +38,7 @@ import type {
   SplitGroupDetail,
   SplitGroupMemberDetail,
 } from "@/lib/groups/types";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import { formatArchivedDate } from "./ArchivedGroupCard";
 import type { SimplifiedTransfer } from "./SplitGroupMembersTab";
 import type { SpotlightTab } from "./SplitGroupSpotlightHeader";

@@ -1,9 +1,9 @@
-import { parseCycleParam } from "@/lib/cycles";
+import { parseCycleParam } from "@/utils/cycles";
 import {
   convertMinorUnitsToCurrency,
   formatMinorUnits,
   formatMinorUnitsDecimal,
-} from "@/lib/money";
+} from "@/utils/money";
 import {
   computeGroupMemberNetBalances,
   computeMemberNetBalancesFromEdges,

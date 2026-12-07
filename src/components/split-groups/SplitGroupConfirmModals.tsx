@@ -6,7 +6,7 @@ import type {
   SplitGroupDetail,
   SplitGroupMemberDetail,
 } from "@/lib/groups/types";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 
 export interface SplitGroupConfirmModalsProps {
   actionLoading: boolean;

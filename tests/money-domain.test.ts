@@ -14,7 +14,7 @@ import {
   parseSignedCurrencyInputToMinorUnits,
   type CurrencyOption,
   type FormatMinorUnitsOptions,
-} from "@/lib/money";
+} from "@/utils/money";
 
 describe("money domain module", () => {
   describe("SUPPORTED_CURRENCIES and DEFAULT_USD_PER_UNIT", () => {

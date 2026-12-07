@@ -40,8 +40,8 @@ const DEFAULT_ASPECT_TRIGGERS = {
   database: ["supabase/migrations/**", "supabase/seed.sql"],
   "backend-api": ["src/app/api/**", "docs/architecture/openapi.json"],
   "business-logic": [
-    "src/lib/money.ts",
-    "src/lib/cycles.ts",
+    "src/utils/money.ts",
+    "src/utils/cycles.ts",
     "src/lib/expenses/**",
     "src/lib/groups/**",
     "tests/**",

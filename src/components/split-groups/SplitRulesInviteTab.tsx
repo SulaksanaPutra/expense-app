@@ -17,8 +17,8 @@ import type { SegmentedOption, SelectOption } from "@/components/ui";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { useOnboarding } from "@/components/onboarding";
 import type { ShellGroupSummary } from "@/components/shell/types";
-import { cn } from "@/lib/cn";
-import { getCurrencySymbol } from "@/lib/money";
+import { cn } from "@/utils/cn";
+import { getCurrencySymbol } from "@/utils/money";
 import {
   computeEqualSharePercentages,
   validateCustomRatios,

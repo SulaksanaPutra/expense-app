@@ -3,7 +3,7 @@
 import * as React from "react";
 import { ArrowRight, UserMinus } from "lucide-react";
 import { Avatar, Badge, Button, Card } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
@@ -14,7 +14,7 @@ import type {
   SplitGroupMemberDetail,
 } from "@/lib/groups/types";
 import { getSettlementDebtKey } from "@/components/expenses/RecordSettlementModal";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 
 export interface SimplifiedTransfer {
   payer: SplitGroupMemberDetail;

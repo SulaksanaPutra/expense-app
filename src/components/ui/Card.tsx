@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 
 export type CardVariant = "kpi" | "section" | "sub-card" | "spotlight";
 export type CardPadding = "none" | "sm" | "md" | "lg";
