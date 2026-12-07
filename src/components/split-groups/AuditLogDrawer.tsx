@@ -25,10 +25,12 @@ import type { BadgeTone, SegmentedOption } from "@/components/ui";
 import {
   buildAuditLogExportPayload,
   filterAuditLogEntries,
-  type AuditLogUiFilter,
-  type GroupAuditLogEntry,
-} from "@/lib/groups/audit-log";
-import type { SplitGroupDetail } from "@/lib/groups/types";
+} from "@/utils/group-helpers";
+import type {
+  AuditLogUiFilter,
+  GroupAuditLogEntry,
+} from "@/services/groups/audit-log";
+import type { SplitGroupDetail } from "@/services/groups/types";
 
 export interface AuditLogDrawerProps {
   open: boolean;

@@ -5,7 +5,7 @@ import {
   sendBatchSettlementReminders,
   sendSettlementReminder,
   type BatchReminderTarget,
-} from "@/lib/groups/reminders";
+} from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
 
 /**

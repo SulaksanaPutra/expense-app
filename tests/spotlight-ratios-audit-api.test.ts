@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignedInviteToken } from "@/lib/groups/invite-token";
-import { buildDefaultSplitBreakdownFromGroup } from "@/lib/groups/invite-utils";
+import { createSignedInviteToken } from "@/services/groups";
+import { buildDefaultSplitBreakdownFromGroup } from "@/services/groups";
 
 const getUserMock = vi.fn();
 

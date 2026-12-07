@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { removeGroupMember } from "@/lib/groups/departure";
+import { removeGroupMember } from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
 
 interface RouteContext {

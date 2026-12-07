@@ -37,9 +37,9 @@ vi.mock("next/link", () => ({
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
 import { SplitGroupsClient } from "@/components/split-groups";
-import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/lib/expenses/ledger";
-import type { ReminderCooldownInfo } from "@/lib/groups/reminders";
-import type { SplitGroupsPageData } from "@/lib/groups/types";
+import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/services/expenses/ledger";
+import type { ReminderCooldownInfo } from "@/services/groups/reminders";
+import type { SplitGroupsPageData } from "@/services/groups/types";
 
 const originalFetch = globalThis.fetch;
 

@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { deleteArchivedGroup } from "@/lib/groups/archive";
+import { deleteArchivedGroup } from "@/services/groups";
 import {
   toShellGroupSummary,
   updateSplitGroup,
   validateUpdateGroupPayload,
-} from "@/lib/groups/service";
+} from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
 
 interface RouteContext {

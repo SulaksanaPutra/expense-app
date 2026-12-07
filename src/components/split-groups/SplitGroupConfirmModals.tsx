@@ -5,7 +5,7 @@ import { ConfirmDialog } from "@/components/ui";
 import type {
   SplitGroupDetail,
   SplitGroupMemberDetail,
-} from "@/lib/groups/types";
+} from "@/services/groups/types";
 import { formatMinorUnits } from "@/utils/money";
 
 export interface SplitGroupConfirmModalsProps {

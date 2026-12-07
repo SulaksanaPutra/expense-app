@@ -40,11 +40,11 @@ import {
   JoinGroupClient,
   SplitGroupsClient,
 } from "@/components/split-groups";
-import { toShellGroupSummary } from "@/lib/groups/service";
+import { toShellGroupSummary } from "@/services/groups/service";
 import type {
   SplitGroupDetail,
   SplitGroupsPageData,
-} from "@/lib/groups/types";
+} from "@/services/groups/types";
 
 const CURRENT_USER: ShellUserSummary = {
   id: "usr-1",
@@ -161,6 +161,7 @@ function renderSplitGroups(groups: SplitGroupDetail[] = GROUPS_FIXTURE) {
     activeGroups: groups,
     archivedGroups: [],
     cycleSlug: "2026-11",
+    reminderCooldowns: [],
     loadError: null,
   };
   return render(

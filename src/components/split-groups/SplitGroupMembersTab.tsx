@@ -7,12 +7,12 @@ import { cn } from "@/utils/cn";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
-  type ReminderCooldownInfo,
-} from "@/lib/groups/reminders";
+} from "@/utils/group-helpers";
+import type { ReminderCooldownInfo } from "@/services/groups/reminders";
 import type {
   SplitGroupDetail,
   SplitGroupMemberDetail,
-} from "@/lib/groups/types";
+} from "@/services/groups/types";
 import { getSettlementDebtKey } from "@/components/expenses/RecordSettlementModal";
 import { formatMinorUnits } from "@/utils/money";
 

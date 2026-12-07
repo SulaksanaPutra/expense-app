@@ -2,14 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { computeGroupMemberNetBalances } from "@/lib/expenses/debt-simplification";
+import { computeGroupMemberNetBalances } from "@/services/expenses";
 import {
   buildCycleCloseReminderDedupeKey,
   getCycleClosingOnResetDate,
   getPreCloseReminderTarget,
   isCycleResetDay,
   runCycleResetAndReminders,
-} from "@/lib/groups/cycle-reset";
+} from "@/services/groups";
 
 const mockCreateClient = vi.fn();
 const mockCreateAdminClient = vi.fn();

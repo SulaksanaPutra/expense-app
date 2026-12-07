@@ -35,11 +35,11 @@ vi.mock("next/link", () => ({
 import { AppShell } from "@/components/shell";
 import type { ShellUserSummary } from "@/components/shell";
 import { SplitGroupsClient } from "@/components/split-groups";
-import { toShellGroupSummary } from "@/lib/groups/service";
+import { toShellGroupSummary } from "@/services/groups/service";
 import type {
   SplitGroupDetail,
   SplitGroupsPageData,
-} from "@/lib/groups/types";
+} from "@/services/groups/types";
 
 const originalFetch = globalThis.fetch;
 
@@ -177,6 +177,7 @@ function renderSplitGroups(groups: SplitGroupDetail[] = GROUPS_FIXTURE) {
     activeGroups: groups,
     archivedGroups: [],
     cycleSlug: "2026-11",
+    reminderCooldowns: [],
     loadError: null,
   };
   return render(

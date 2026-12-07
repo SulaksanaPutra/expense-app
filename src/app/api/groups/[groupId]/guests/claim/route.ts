@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
+import { claimGroupGuestMember } from "@/services/groups";
 
 interface RouteContext {
   params: Promise<{ groupId: string }>;
@@ -61,15 +62,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
   }
 
-  const { error } = await supabase.rpc("claim_group_guest_member", {
-    p_group_id: trimmedGroupId,
-    p_guest_user_id: guestUserId,
+  const result = await claimGroupGuestMember(supabase, {
+    groupId: trimmedGroupId,
+    guestUserId,
   });
 
-  if (error) {
+  if (!result.ok) {
     return NextResponse.json(
-      { error: error.message || "Unable to claim guest profile." },
-      { status: 400 },
+      { error: result.message },
+      { status: result.status },
     );
   }
 

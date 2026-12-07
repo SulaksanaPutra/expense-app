@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { assertGroupWritableForLedger } from "@/lib/groups/ledger-guards";
+import { assertGroupWritableForLedger } from "@/services/groups/ledger-guards";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 

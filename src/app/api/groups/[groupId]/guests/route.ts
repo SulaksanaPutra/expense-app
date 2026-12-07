@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
+import { createGroupGuestMember } from "@/services/groups";
 
 interface RouteContext {
   params: Promise<{ groupId: string }>;
@@ -58,37 +59,23 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
   }
 
-  const { data, error } = await supabase.rpc("create_group_guest_member", {
-    p_group_id: trimmedGroupId,
-    p_name: rawName,
+  const result = await createGroupGuestMember(supabase, {
+    actorUserId: user.id,
+    groupId: trimmedGroupId,
+    name: rawName,
   });
 
-  if (error) {
-    const message = error.message || "Unable to add guest member.";
-    const status = message.toLowerCase().includes("only active")
-      ? 403
-      : message.toLowerCase().includes("archived")
-        ? 409
-        : 400;
-    return NextResponse.json({ error: message }, { status });
-  }
-
-  const row = Array.isArray(data) ? data[0] : data;
-  if (!row || !row.user_id) {
+  if (!result.ok) {
     return NextResponse.json(
-      { error: "Unable to create guest member." },
-      { status: 500 },
+      { error: result.message },
+      { status: result.status },
     );
   }
 
   return NextResponse.json(
     {
       ok: true,
-      guest: {
-        userId: row.user_id,
-        fullName: row.full_name,
-        isGuest: Boolean(row.is_guest ?? true),
-      },
+      guest: result.guest,
     },
     { status: 201 },
   );

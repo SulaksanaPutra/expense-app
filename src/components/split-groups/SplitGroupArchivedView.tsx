@@ -15,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
-import type { SplitGroupDetail } from "@/lib/groups/types";
+import type { SplitGroupDetail } from "@/services/groups/types";
 import { formatMinorUnits } from "@/utils/money";
 import { ArchivedGroupCard, formatArchivedDate } from "./ArchivedGroupCard";
 import { formatSplitRuleLabel } from "./SplitGroupCard";

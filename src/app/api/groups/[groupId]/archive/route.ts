@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { archiveGroup } from "@/lib/groups/archive";
+import { archiveGroup } from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
 
 interface RouteContext {

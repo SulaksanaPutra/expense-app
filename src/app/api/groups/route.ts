@@ -4,7 +4,7 @@ import {
   createSplitGroup,
   toShellGroupSummary,
   validateCreateGroupPayload,
-} from "@/lib/groups/service";
+} from "@/services/groups";
 import { withIdempotency } from "@/lib/security/idempotency";
 import { createClient } from "@/lib/supabase/server";
 

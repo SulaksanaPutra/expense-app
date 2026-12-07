@@ -5,20 +5,20 @@ import { useRouter } from "next/navigation";
 import type { ToastItem } from "@/components/ui";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import { formatCycleLabel } from "@/utils/url-state";
-import type { GroupAuditLogEntry } from "@/lib/groups/audit-log";
-import { buildInviteJoinUrl } from "@/lib/groups/invite-utils";
+import type { GroupAuditLogEntry } from "@/services/groups/audit-log";
+import { buildInviteJoinUrl } from "@/utils/group-helpers";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
-  type ReminderCooldownInfo,
-} from "@/lib/groups/reminders";
-import { toShellGroupSummary } from "@/lib/groups/service";
+} from "@/utils/group-helpers";
+import type { ReminderCooldownInfo } from "@/services/groups/reminders";
+import { toShellGroupSummary } from "@/utils/group-helpers";
 import type {
   SplitGroupDetail,
   SplitGroupMemberDetail,
-} from "@/lib/groups/types";
-import { simplifyBipartiteGroupDebts } from "@/lib/expenses/debt-simplification";
+} from "@/services/groups/types";
+import { simplifyBipartiteGroupDebts } from "@/utils/debt-simplification";
 import { formatMinorUnits } from "@/utils/money";
 import type {
   Database,

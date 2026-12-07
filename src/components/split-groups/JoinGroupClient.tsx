@@ -14,8 +14,8 @@ import {
 } from "lucide-react";
 import { AlertBanner, Badge, Button, Card, Input } from "@/components/ui";
 import type { BadgeTone } from "@/components/ui";
-import { buildInviteJoinPath } from "@/lib/groups/invite-utils";
-import type { GroupInvitePreview } from "@/lib/groups/onboarding";
+import { buildInviteJoinPath } from "@/utils/group-helpers";
+import type { GroupInvitePreview } from "@/services/groups/onboarding";
 import { createClient } from "@/lib/supabase/client";
 import type { GroupType, SplitMode } from "@/types/database";
 

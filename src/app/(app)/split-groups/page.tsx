@@ -1,9 +1,7 @@
 import { SplitGroupsClient } from "@/components/split-groups";
 import { parseCycleParam } from "@/utils/url-state";
-import { hasSupabaseEnv, requireAuthenticatedUser } from "@/lib/auth/guards";
-import { getSplitGroupsPageData } from "@/lib/groups/service";
-import type { SplitGroupsPageData } from "@/lib/groups/types";
-import { createClient } from "@/lib/supabase/server";
+import { requireAuthenticatedUser } from "@/lib/auth/guards";
+import { loadSplitGroupsPage } from "@/services/groups";
 
 interface SplitGroupsPageProps {
   searchParams?: Promise<{
@@ -19,35 +17,15 @@ export default async function SplitGroupsPage({
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const cycleSlug = parseCycleParam(resolvedSearchParams.cycle);
 
-  let defaultCurrency = "USD";
-  let pageData: SplitGroupsPageData = {
-    activeGroups: [],
-    archivedGroups: [],
+  const pageData = await loadSplitGroupsPage({
+    actorUserId: user.id,
     cycleSlug,
-    loadError: null,
-  };
-
-  if (hasSupabaseEnv()) {
-    const supabase = await createClient();
-    const [{ data: profile }, groupsData] = await Promise.all([
-      supabase
-        .from("users")
-        .select("base_currency")
-        .eq("id", user.id)
-        .maybeSingle(),
-      getSplitGroupsPageData(supabase, user.id, cycleSlug),
-    ]);
-
-    if (profile?.base_currency) {
-      defaultCurrency = profile.base_currency;
-    }
-    pageData = groupsData;
-  }
+  });
 
   return (
     <SplitGroupsClient
       initialData={pageData}
-      defaultCurrency={defaultCurrency}
+      defaultCurrency={pageData.defaultCurrency ?? "USD"}
     />
   );
 }
