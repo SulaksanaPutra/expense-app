@@ -49,6 +49,7 @@ const SPOTLIGHT_PADDING = 8;
 const TOOLTIP_WIDTH_DESKTOP = 368;
 const TOOLTIP_EST_HEIGHT = 232;
 const VIEWPORT_MARGIN = 16;
+const MOBILE_BOTTOM_NAV_CLEARANCE = 104;
 const AUTO_TRIGGER_DELAY_MS = 350;
 
 const TONE_STYLES: Record<
@@ -179,23 +180,65 @@ function findNextAvailableStepIndex(
   return null;
 }
 
+function measureMobileBottomClearance(vh: number): number {
+  if (typeof document === "undefined") return MOBILE_BOTTOM_NAV_CLEARANCE;
+  let obstacleTop = vh;
+  const nav = document.querySelector<HTMLElement>(
+    'nav[aria-label="Mobile primary navigation"]'
+  );
+  if (nav) {
+    const navRect = nav.getBoundingClientRect();
+    if (navRect.height > 0 && navRect.top < vh) {
+      obstacleTop = Math.min(obstacleTop, navRect.top);
+    }
+  }
+  const fab = document.getElementById("mobile-bottom-nav-add-expense-button");
+  if (fab) {
+    const fabRect = fab.getBoundingClientRect();
+    if (fabRect.height > 0 && fabRect.top < vh) {
+      obstacleTop = Math.min(obstacleTop, fabRect.top - 4);
+    }
+  }
+  if (obstacleTop < vh) {
+    return Math.max(
+      MOBILE_BOTTOM_NAV_CLEARANCE,
+      Math.ceil(vh - obstacleTop + VIEWPORT_MARGIN)
+    );
+  }
+  return MOBILE_BOTTOM_NAV_CLEARANCE;
+}
+
 function computeTooltipPosition(
   rect: SpotlightRect,
   preferred: TourStep["preferredPlacement"] = "bottom",
   vw: number,
-  vh: number
+  vh: number,
+  cardWidth: number = TOOLTIP_WIDTH_DESKTOP,
+  cardHeight: number = TOOLTIP_EST_HEIGHT
 ): TooltipPosition {
   const gap = 14;
+  const effectiveWidth = Math.min(
+    cardWidth > 0 ? cardWidth : TOOLTIP_WIDTH_DESKTOP,
+    Math.max(0, vw - VIEWPORT_MARGIN * 2)
+  );
+  const effectiveHeight = Math.min(
+    cardHeight > 0 ? cardHeight : TOOLTIP_EST_HEIGHT,
+    Math.max(0, vh - VIEWPORT_MARGIN * 2)
+  );
+
+  const maxLeft = Math.max(
+    VIEWPORT_MARGIN,
+    vw - effectiveWidth - VIEWPORT_MARGIN
+  );
+  const maxTop = Math.max(
+    VIEWPORT_MARGIN,
+    vh - effectiveHeight - VIEWPORT_MARGIN
+  );
+
   const clampX = (x: number) =>
-    Math.max(
-      VIEWPORT_MARGIN,
-      Math.min(x, vw - TOOLTIP_WIDTH_DESKTOP - VIEWPORT_MARGIN)
-    );
+    Math.max(VIEWPORT_MARGIN, Math.min(x, maxLeft));
   const clampY = (y: number) =>
-    Math.max(
-      VIEWPORT_MARGIN,
-      Math.min(y, vh - TOOLTIP_EST_HEIGHT - VIEWPORT_MARGIN)
-    );
+    Math.max(VIEWPORT_MARGIN, Math.min(y, maxTop));
 
   const candidates: Array<{
     side: "top" | "bottom" | "left" | "right";
@@ -204,34 +247,34 @@ function computeTooltipPosition(
   }> = [
     {
       side: "bottom",
-      fits: rect.top + rect.height + gap + TOOLTIP_EST_HEIGHT + VIEWPORT_MARGIN <= vh,
+      fits: rect.top + rect.height + gap + effectiveHeight + VIEWPORT_MARGIN <= vh,
       pos: {
         top: rect.top + rect.height + gap,
-        left: clampX(rect.left + rect.width / 2 - TOOLTIP_WIDTH_DESKTOP / 2),
+        left: clampX(rect.left + rect.width / 2 - effectiveWidth / 2),
       },
     },
     {
       side: "top",
-      fits: rect.top - gap - TOOLTIP_EST_HEIGHT - VIEWPORT_MARGIN >= 0,
+      fits: rect.top - gap - effectiveHeight - VIEWPORT_MARGIN >= 0,
       pos: {
-        top: rect.top - gap - TOOLTIP_EST_HEIGHT,
-        left: clampX(rect.left + rect.width / 2 - TOOLTIP_WIDTH_DESKTOP / 2),
+        top: rect.top - gap - effectiveHeight,
+        left: clampX(rect.left + rect.width / 2 - effectiveWidth / 2),
       },
     },
     {
       side: "right",
-      fits: rect.left + rect.width + gap + TOOLTIP_WIDTH_DESKTOP + VIEWPORT_MARGIN <= vw,
+      fits: rect.left + rect.width + gap + effectiveWidth + VIEWPORT_MARGIN <= vw,
       pos: {
-        top: clampY(rect.top + rect.height / 2 - TOOLTIP_EST_HEIGHT / 2),
+        top: clampY(rect.top + rect.height / 2 - effectiveHeight / 2),
         left: rect.left + rect.width + gap,
       },
     },
     {
       side: "left",
-      fits: rect.left - gap - TOOLTIP_WIDTH_DESKTOP - VIEWPORT_MARGIN >= 0,
+      fits: rect.left - gap - effectiveWidth - VIEWPORT_MARGIN >= 0,
       pos: {
-        top: clampY(rect.top + rect.height / 2 - TOOLTIP_EST_HEIGHT / 2),
-        left: rect.left - gap - TOOLTIP_WIDTH_DESKTOP,
+        top: clampY(rect.top + rect.height / 2 - effectiveHeight / 2),
+        left: rect.left - gap - effectiveWidth,
       },
     },
   ];
@@ -263,6 +306,13 @@ export function TourSpotlightOverlay() {
 
   const [spotlightRect, setSpotlightRect] = React.useState<SpotlightRect | null>(null);
   const [viewport, setViewport] = React.useState({ width: 1280, height: 800 });
+  const [cardSize, setCardSize] = React.useState({
+    width: TOOLTIP_WIDTH_DESKTOP,
+    height: TOOLTIP_EST_HEIGHT,
+  });
+  const [mobileBottomOffset, setMobileBottomOffset] = React.useState(
+    MOBILE_BOTTOM_NAV_CLEARANCE
+  );
   const cardRef = React.useRef<HTMLDivElement>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
@@ -323,13 +373,34 @@ export function TourSpotlightOverlay() {
 
   const measureCurrentTarget = React.useCallback(() => {
     if (typeof window === "undefined") return;
-    const nextW = window.innerWidth;
-    const nextH = window.innerHeight;
+    const clientW = document.documentElement?.clientWidth ?? 0;
+    const clientH = document.documentElement?.clientHeight ?? 0;
+    const nextW = clientW > 0 ? Math.min(window.innerWidth, clientW) : window.innerWidth;
+    const nextH = clientH > 0 ? Math.min(window.innerHeight, clientH) : window.innerHeight;
     setViewport((prev) =>
       prev.width === nextW && prev.height === nextH
         ? prev
         : { width: nextW, height: nextH }
     );
+
+    const nextBottomOffset = measureMobileBottomClearance(nextH);
+    setMobileBottomOffset((prev) =>
+      prev === nextBottomOffset ? prev : nextBottomOffset
+    );
+
+    const cardEl = cardRef.current;
+    if (cardEl) {
+      const cardRect = cardEl.getBoundingClientRect();
+      if (cardRect.width > 0 && cardRect.height > 0) {
+        const measuredW = Math.ceil(cardRect.width);
+        const measuredH = Math.ceil(cardRect.height);
+        setCardSize((prev) =>
+          prev.width === measuredW && prev.height === measuredH
+            ? prev
+            : { width: measuredW, height: measuredH }
+        );
+      }
+    }
 
     if (!isTourOpen || !step || step.target === null) {
       setSpotlightRect((prev) => (prev === null ? prev : null));
@@ -418,19 +489,36 @@ export function TourSpotlightOverlay() {
     };
   }, [isTourOpen, step, measureCurrentTarget]);
 
+  const availableSteps = React.useMemo(() => {
+    if (!isTourOpen) return [];
+    return steps.filter(
+      (s) => s.target === null || findVisibleTarget(s.target) !== null
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTourOpen, steps, viewport.width, viewport.height]);
+
   const nextAvailableIndex = React.useMemo(
     () => (isTourOpen ? findNextAvailableStepIndex(steps, activeStepIndex, 1) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTourOpen, steps, activeStepIndex, viewport.width]
+    [isTourOpen, steps, activeStepIndex, viewport.width, viewport.height]
   );
   const prevAvailableIndex = React.useMemo(
     () => (isTourOpen ? findNextAvailableStepIndex(steps, activeStepIndex, -1) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTourOpen, steps, activeStepIndex, viewport.width]
+    [isTourOpen, steps, activeStepIndex, viewport.width, viewport.height]
   );
 
   const isFirstStep = prevAvailableIndex === null;
   const isLastStep = nextAvailableIndex === null;
+
+  const progressSteps =
+    availableSteps.length > 0 ? availableSteps : step ? [step] : [];
+  const currentProgressIndex = Math.max(
+    0,
+    progressSteps.findIndex((s) => s.id === step?.id)
+  );
+  const displayStepNumber = currentProgressIndex + 1;
+  const displayTotalSteps = progressSteps.length;
 
   const handleNext = React.useCallback(() => {
     if (nextAvailableIndex !== null) {
@@ -521,6 +609,10 @@ export function TourSpotlightOverlay() {
   }
 
   const toneStyle = TONE_STYLES[step.tone];
+  const formattedEyebrow = step.eyebrow.replace(
+    /\d+\s+OF\s+\d+/i,
+    `${displayStepNumber} OF ${displayTotalSteps}`
+  );
 
   const tooltipPos =
     !isMobile && spotlightRect
@@ -528,9 +620,13 @@ export function TourSpotlightOverlay() {
           spotlightRect,
           step.preferredPlacement,
           viewport.width,
-          viewport.height
+          viewport.height,
+          cardSize.width,
+          cardSize.height
         )
       : null;
+
+  const maxCardWidth = Math.max(0, viewport.width - VIEWPORT_MARGIN * 2);
 
   return (
     <div
@@ -584,7 +680,7 @@ export function TourSpotlightOverlay() {
           "tour-card-enter fixed tour-layer-card overflow-hidden rounded-card border border-hairline bg-canvas text-on-surface surface-tour-shadow",
           !spotlightRect &&
             "left-1/2 top-1/2 dialog-shell-width max-w-md -translate-x-1/2 -translate-y-1/2",
-          spotlightRect && isMobile && "inset-x-3 bottom-4 max-w-none",
+          spotlightRect && isMobile && "inset-x-3 max-w-none",
           spotlightRect && !isMobile && "tour-card-width tour-spotlight-transition"
         )}
         style={
@@ -592,13 +688,21 @@ export function TourSpotlightOverlay() {
             ? {
                 top: tooltipPos.top,
                 left: tooltipPos.left,
+                maxWidth: maxCardWidth,
               }
-            : undefined
+            : spotlightRect && isMobile
+              ? {
+                  bottom: mobileBottomOffset,
+                  maxWidth: maxCardWidth,
+                }
+              : {
+                  maxWidth: maxCardWidth,
+                }
         }
       >
         <div className="p-5">
           <div className="sr-only" aria-live="polite" aria-atomic="true">
-            {`Step ${activeStepIndex + 1} of ${steps.length}: ${step.title}`}
+            {`Step ${displayStepNumber} of ${displayTotalSteps}: ${step.title}`}
           </div>
 
           {/* Top eyebrow + close button */}
@@ -609,7 +713,7 @@ export function TourSpotlightOverlay() {
                 toneStyle.eyebrow
               )}
             >
-              {step.eyebrow}
+              {formattedEyebrow}
             </span>
             <Button
               id="tour-spotlight-close-btn"
@@ -650,11 +754,11 @@ export function TourSpotlightOverlay() {
           {/* Step progress pills */}
           <div
             className="mt-4 flex items-center justify-between gap-2"
-            aria-label={`Step ${activeStepIndex + 1} of ${steps.length}`}
+            aria-label={`Step ${displayStepNumber} of ${displayTotalSteps}`}
           >
             <div className="flex items-center gap-1.5">
-              {steps.map((s, idx) => {
-                const isActive = idx === activeStepIndex;
+              {progressSteps.map((s) => {
+                const isActive = s.id === step.id;
                 return (
                   <span
                     key={s.id}
@@ -667,7 +771,7 @@ export function TourSpotlightOverlay() {
               })}
             </div>
             <span className="text-label-sm font-medium tabular-nums text-outline">
-              {activeStepIndex + 1} / {steps.length}
+              {displayStepNumber} / {displayTotalSteps}
             </span>
           </div>
 
