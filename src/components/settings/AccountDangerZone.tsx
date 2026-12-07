@@ -13,7 +13,7 @@ import {
   CardTitle,
   ConfirmDialog,
 } from "@/components/ui";
-import type { UserGroupBalanceSummary } from "@/lib/groups/departure";
+import type { UserGroupBalanceSummary } from "@/services/groups/departure";
 import { formatMinorUnits } from "@/utils/money";
 
 export interface AccountDangerZoneProps {

@@ -1,33 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import type { EnrolledPasskey } from "@/lib/settings/security";
 import { createClient } from "@/lib/supabase/server";
-
-async function listSupabasePasskeys(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-): Promise<EnrolledPasskey[]> {
-  if (typeof supabase.auth.passkey?.list !== "function") {
-    return [];
-  }
-
-  try {
-    const { data, error } = await supabase.auth.passkey.list();
-    if (error || !Array.isArray(data)) {
-      return [];
-    }
-
-    return data.map((item) => ({
-      id: item.id,
-      credentialId: item.id,
-      name: item.friendly_name?.trim() || "Passkey",
-      createdAt: item.created_at,
-      lastUsedAt: item.last_used_at ?? null,
-      provider: "supabase",
-    }));
-  } catch {
-    return [];
-  }
-}
+import {
+  deleteSupabasePasskey,
+  listSupabasePasskeys,
+} from "@/services/settings";
 
 export async function GET() {
   if (!hasSupabaseEnv()) {
@@ -137,34 +114,19 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  if (typeof supabase.auth.passkey?.delete !== "function") {
+  const result = await deleteSupabasePasskey(supabase, passkeyId);
+  if (!result.ok) {
     return NextResponse.json(
-      {
-        error:
-          "Passkey deletion is managed via Supabase Auth (supabase.auth.passkey.delete).",
-      },
-      { status: 501 },
+      { error: result.message },
+      { status: result.status },
     );
   }
-
-  const { error: deleteError } = await supabase.auth.passkey.delete({
-    passkeyId,
-  });
-
-  if (deleteError) {
-    return NextResponse.json(
-      { error: deleteError.message || "Failed to remove passkey." },
-      { status: 400 },
-    );
-  }
-
-  const passkeys = await listSupabasePasskeys(supabase);
 
   return NextResponse.json(
     {
       ok: true,
-      removedPasskeyId: passkeyId,
-      passkeys,
+      removedPasskeyId: result.removedPasskeyId,
+      passkeys: result.passkeys,
       managedBy: "supabase_auth",
     },
     { status: 200 },

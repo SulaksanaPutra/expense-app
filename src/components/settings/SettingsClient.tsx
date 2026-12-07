@@ -17,19 +17,19 @@ import {
 import type { SelectOption, ToastItem } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { useActiveGroup, useIsDesktop } from "@/components/shell";
-import type { UserGroupBalanceSummary } from "@/lib/groups/departure";
+import type { UserGroupBalanceSummary } from "@/services/groups/departure";
 import {
   SUPPORTED_CURRENCIES,
   getCurrencyMinorDigits,
   getCurrencySymbol,
   parseCurrencyInputToMinorUnits,
 } from "@/utils/money";
-import type { SettingsUserProfile } from "@/lib/settings/service";
-import type { SecuritySessionsData } from "@/lib/settings/security";
-import {
-  PROVIDER_LABELS,
-  type SettlementHandleItem,
-} from "@/lib/settings/settlement-handles";
+import type {
+  SecuritySessionsResource as SecuritySessionsData,
+  SettlementHandleResource as SettlementHandleItem,
+} from "@/dto/settings";
+import { PROVIDER_LABELS } from "./constants";
+import type { SettingsUserProfile } from "./types";
 import { AccountDangerZone } from "./AccountDangerZone";
 import { MobileSettingsView } from "./MobileSettingsView";
 import { SecuritySessionsCard } from "./SecuritySessionsCard";

@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import { createClient } from "@/lib/supabase/server";
 import {
   buildSecuritySessionsData,
   extractSessionIdFromJwt,
   resolveCurrentSessionId,
   revokeUserSessionsByScope,
   type SessionRevocationScope,
-} from "@/lib/settings/security";
-import { createClient } from "@/lib/supabase/server";
+} from "@/services/settings";
 
 function getRequestDeviceMeta(
   request: NextRequest,

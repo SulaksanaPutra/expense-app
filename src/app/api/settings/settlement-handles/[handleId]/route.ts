@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import { createClient } from "@/lib/supabase/server";
 import {
   deleteSettlementHandle,
   updateSettlementHandle,
-} from "@/lib/settings/settlement-handles";
-import { createClient } from "@/lib/supabase/server";
+} from "@/services/settings";
 
 interface RouteContext {
   params: Promise<{ handleId: string }>;

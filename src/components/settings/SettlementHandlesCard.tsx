@@ -19,10 +19,8 @@ import { Badge, Button, Card, Dropdown } from "@/components/ui";
 import type { DropdownItem } from "@/components/ui";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { cn } from "@/utils/cn";
-import {
-  PROVIDER_LABELS,
-  type SettlementHandleItem,
-} from "@/lib/settings/settlement-handles";
+import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settings";
+import { PROVIDER_LABELS } from "./constants";
 import type { SettlementHandleProvider } from "@/types/database";
 
 export interface SettlementHandlesCardProps {

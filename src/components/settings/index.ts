@@ -8,3 +8,4 @@ export { SettlementHandlesCard } from "./SettlementHandlesCard";
 export type { SettlementHandlesCardProps } from "./SettlementHandlesCard";
 export { SettingsClient } from "./SettingsClient";
 export type { SettingsClientProps } from "./SettingsClient";
+export type { SettingsNotificationPrefs, SettingsUserProfile } from "./types";

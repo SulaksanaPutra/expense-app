@@ -47,7 +47,7 @@ vi.mock("@/lib/supabase/client", () => ({
 import { LoginForm } from "@/components/auth/LoginForm";
 import { SecuritySessionsCard } from "@/components/settings";
 import { JoinGroupClient } from "@/components/split-groups";
-import type { SecuritySessionsData } from "@/lib/settings/security";
+import type { SecuritySessionsResource as SecuritySessionsData } from "@/dto/settings";
 
 const SECURITY_FIXTURE: SecuritySessionsData = {
   sso: {

@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { buildFullLedgerExport } from "@/lib/settings/service";
 import { createClient } from "@/lib/supabase/server";
+import { buildFullLedgerExport } from "@/services/settings";
 
 /**
  * Export full ledger history across all user groups in RFC-4180 CSV or JSON.

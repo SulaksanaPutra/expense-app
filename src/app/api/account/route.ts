@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { deleteUserAccount, getUserGroupBalances } from "@/lib/groups/departure";
+import { deleteUserAccount, getUserGroupBalances } from "@/services/groups/departure";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 

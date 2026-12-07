@@ -42,13 +42,12 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { SettingsClient } from "@/components/settings";
+import { SettingsClient, type SettingsUserProfile } from "@/components/settings";
 import { ExpensesClient } from "@/components/expenses";
 import type {
   ExpenseGroupInfo,
   ExpenseLedgerRecord,
-} from "@/lib/expenses/ledger";
-import type { SettingsUserProfile } from "@/lib/settings/service";
+} from "@/services/expenses/ledger";
 
 const originalFetch = globalThis.fetch;
 
