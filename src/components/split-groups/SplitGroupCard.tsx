@@ -20,10 +20,10 @@ import {
   Dropdown,
 } from "@/components/ui";
 import type { DropdownItem } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import { resolveGroupCategory } from "@/lib/groups/service";
 import type { SplitGroupDetail } from "@/lib/groups/types";
-import { formatCompactMinorUnits, formatMinorUnits, getCurrencyMinorDigits } from "@/lib/money";
+import { formatCompactMinorUnits, formatMinorUnits, getCurrencyMinorDigits } from "@/utils/money";
 import type { GroupCategory } from "@/types/database";
 
 export const GROUP_CATEGORY_LABELS: Record<GroupCategory, string> = {

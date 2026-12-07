@@ -5,7 +5,7 @@ import {
   getCycleSlugForDate,
 } from "@/lib/expenses/ledger";
 import { validateSplitBreakdown } from "@/lib/expenses/split-engine";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import type {
   Database,
   ExpenseSplitMethod,

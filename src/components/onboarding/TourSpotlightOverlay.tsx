@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import { useOnboarding } from "./OnboardingContext";
 import {
   PAGE_TOURS,

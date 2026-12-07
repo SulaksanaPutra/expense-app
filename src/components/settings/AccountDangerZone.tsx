@@ -14,7 +14,7 @@ import {
   ConfirmDialog,
 } from "@/components/ui";
 import type { UserGroupBalanceSummary } from "@/lib/groups/departure";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 
 export interface AccountDangerZoneProps {
   balances: UserGroupBalanceSummary[];

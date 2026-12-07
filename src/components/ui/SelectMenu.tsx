@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Check, Search } from "lucide-react";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 
 export interface SelectOption {
   value: string;

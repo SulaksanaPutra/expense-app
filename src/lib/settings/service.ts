@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isValidCurrencyCode } from "@/lib/money";
+import { isValidCurrencyCode } from "@/utils/money";
 import type { Database, NotificationPrefs } from "@/types/database";
 import {
   listSettlementHandles,

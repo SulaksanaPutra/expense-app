@@ -8,7 +8,7 @@ import {
   parseCycleParam,
   stepCycleSlug,
   type CycleOption,
-} from "@/lib/cycles";
+} from "./cycles";
 
 export {
   ALL_GROUPS_VALUE,

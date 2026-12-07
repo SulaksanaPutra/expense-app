@@ -16,7 +16,7 @@ import type { ShellGroupSummary } from "@/components/shell/types";
 import {
   ALL_GROUPS_VALUE,
   formatCycleLabel,
-} from "@/components/shell/url-state";
+} from "@/utils/url-state";
 import {
   computeExpensesKpiSummary,
   computePerGroupDebtEdges,
@@ -30,7 +30,7 @@ import {
   type ExpenseSettlementRecord,
 } from "@/lib/expenses/ledger";
 import { useDashboardFxRates } from "@/components/dashboard/useDashboardLedger";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import type { Database } from "@/types/database";
 import { AddEditExpenseModal } from "./AddEditExpenseModal";
 import { ExpensesDetailAndDeleteModals } from "./ExpensesDetailAndDeleteModals";

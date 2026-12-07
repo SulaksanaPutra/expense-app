@@ -27,10 +27,10 @@ import {
   ModalSpotlightOverlay,
 } from "@/components/onboarding";
 import type { ShellGroupSummary } from "@/components/shell/types";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import { resolveGroupCategory } from "@/lib/groups/service";
 import type { SplitGroupDetail } from "@/lib/groups/types";
-import { SUPPORTED_CURRENCIES } from "@/lib/money";
+import { SUPPORTED_CURRENCIES } from "@/utils/money";
 import type { GroupCategory, SplitMode } from "@/types/database";
 
 const CATEGORY_OPTIONS: Array<{

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { convertMinorUnitsToCurrency, getFallbackFxRate } from "@/lib/money";
+import { convertMinorUnitsToCurrency, getFallbackFxRate } from "@/utils/money";
 import {
   buildExpensesCsv,
   computeExpensesKpiSummary,

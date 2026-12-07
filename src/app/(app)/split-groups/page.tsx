@@ -1,5 +1,5 @@
 import { SplitGroupsClient } from "@/components/split-groups";
-import { parseCycleParam } from "@/components/shell/url-state";
+import { parseCycleParam } from "@/utils/url-state";
 import { hasSupabaseEnv, requireAuthenticatedUser } from "@/lib/auth/guards";
 import { getSplitGroupsPageData } from "@/lib/groups/service";
 import type { SplitGroupsPageData } from "@/lib/groups/types";

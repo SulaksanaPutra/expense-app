@@ -18,7 +18,7 @@ import {
 import { Badge, Button, Card, Dropdown } from "@/components/ui";
 import type { DropdownItem } from "@/components/ui";
 import { InfoNote } from "@/components/ui/InfoNote";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import {
   PROVIDER_LABELS,
   type SettlementHandleItem,

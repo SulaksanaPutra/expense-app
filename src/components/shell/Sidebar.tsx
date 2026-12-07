@@ -20,9 +20,9 @@ import {
   Select,
 } from "@/components/ui";
 import type { SelectOption } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import { useActiveGroup } from "./ActiveGroupContext";
-import { ALL_GROUPS_VALUE } from "./url-state";
+import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 interface NavItemConfig {
   id: "dashboard" | "expenses" | "split-groups" | "settings";

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Button, Card, Select } from "@/components/ui";
 import type { SelectOption } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import {
   matchesExpenseCategory,
   type ExpenseLedgerRecord,

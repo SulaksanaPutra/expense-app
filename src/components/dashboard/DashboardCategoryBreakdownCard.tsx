@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Badge, Card, ProgressBar } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { computeExpensesKpiSummary } from "@/lib/expenses/ledger";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 
 const CATEGORY_COLORS: Record<string, string> = {
   "Groceries & Food": "#0066cc",

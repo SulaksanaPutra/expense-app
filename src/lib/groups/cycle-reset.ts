@@ -3,7 +3,7 @@ import {
   computeGroupMemberNetBalances,
   simplifyBipartiteGroupDebts,
 } from "@/lib/expenses/debt-simplification";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import type { Database, SplitBreakdownItem } from "@/types/database";
 import { recordGroupAuditEvent } from "./audit-log";
 

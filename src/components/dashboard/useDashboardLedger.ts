@@ -3,7 +3,7 @@
 import * as React from "react";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell";
 import type { RealtimeLedgerChangeDetail } from "@/components/shell/types";
-import { ALL_GROUPS_VALUE } from "@/components/shell/url-state";
+import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import {
   evaluateExpenseLockAndSettlement,
   getBillingCycleDateRange,

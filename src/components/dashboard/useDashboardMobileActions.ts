@@ -9,7 +9,7 @@ import {
   REMINDER_COOLDOWN_MS,
   type ReminderCooldownInfo,
 } from "@/lib/groups/reminders";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 
 export interface UseDashboardMobileActionsParams {
   isDesktop: boolean;

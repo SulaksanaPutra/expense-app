@@ -14,7 +14,7 @@ import {
 } from "@/components/ui";
 import type { DropdownItem, SelectOption, ToastItem } from "@/components/ui";
 import type { UserGroupBalanceSummary } from "@/lib/groups/departure";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import type { SecuritySessionsData } from "@/lib/settings/security";
 import type { SettingsUserProfile } from "@/lib/settings/service";
 import {

@@ -4,7 +4,7 @@ import * as React from "react";
 import { Avatar, Badge, Button, Card } from "@/components/ui";
 import type { ToastItem } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import type {
   ExpenseGroupInfo,
   ExpenseSettlementRecord,
@@ -16,7 +16,7 @@ import {
   REMINDER_COOLDOWN_MS,
   type ReminderCooldownInfo,
 } from "@/lib/groups/reminders";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 
 export interface DashboardPeerBalancesCardProps {
   isDesktop?: boolean;

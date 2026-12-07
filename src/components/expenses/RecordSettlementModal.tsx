@@ -23,7 +23,7 @@ import {
   getCurrencyMinorDigits,
   getCurrencySymbol,
   parseCurrencyInputToMinorUnits,
-} from "@/lib/money";
+} from "@/utils/money";
 import type {
   Database,
   PaymentRail,

@@ -11,7 +11,7 @@ import {
 import { Badge, Button, Card, ProgressBar } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { computeExpensesKpiSummary } from "@/lib/expenses/ledger";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 
 export interface ExpensesKpiRowProps {
   kpi: ReturnType<typeof computeExpensesKpiSummary>;

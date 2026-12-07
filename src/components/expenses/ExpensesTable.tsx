@@ -32,7 +32,7 @@ import {
   type ExpenseSortOption,
   type SimplifiedDebtEdge,
 } from "@/lib/expenses/ledger";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import type { ExpenseSplitMethod } from "@/types/database";
 import { getExpenseCategoryVisual } from "./ExpensesFilterBar";
 import { getSettlementDebtKey } from "./RecordSettlementModal";

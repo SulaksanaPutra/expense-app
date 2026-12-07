@@ -13,7 +13,7 @@ import type {
   ExpenseGroupInfo,
   ExpenseLedgerRecord,
 } from "@/lib/expenses/ledger";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import { formatShortDate } from "./ExpensesTable";
 
 export interface ExpensesDetailAndDeleteModalsProps {

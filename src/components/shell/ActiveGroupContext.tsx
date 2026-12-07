@@ -24,7 +24,7 @@ import {
   parseCycleParam,
   parseGroupParam,
   stepCycleSlug,
-} from "./url-state";
+} from "@/utils/url-state";
 
 export const SIDEBAR_COLLAPSED_STORAGE_KEY = "ledgersplit:sidebar-collapsed";
 const SIDEBAR_STORAGE_EVENT = "ledgersplit:sidebar-collapsed-change";

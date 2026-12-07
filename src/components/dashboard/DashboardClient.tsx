@@ -17,7 +17,7 @@ import {
 } from "@/components/expenses";
 import { useActiveGroup } from "@/components/shell";
 import type { ShellGroupSummary } from "@/components/shell/types";
-import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/components/shell/url-state";
+import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 import {
   computeExpensesKpiSummary,
   computePerGroupDebtEdges,
@@ -30,10 +30,10 @@ import {
   type ExpenseSettlementRecord,
   type SimplifiedDebtEdge,
 } from "@/lib/expenses/ledger";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import type { ReminderCooldownInfo } from "@/lib/groups/reminders";
 import { getBillingCycleWindow } from "@/lib/groups/service";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import type { Database } from "@/types/database";
 import { DashboardCategoryBreakdownCard } from "./DashboardCategoryBreakdownCard";
 import { DashboardExpenseDetailModal } from "./DashboardExpenseDetailModal";

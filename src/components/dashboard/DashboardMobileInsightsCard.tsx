@@ -11,7 +11,7 @@ import {
   TabPanel,
 } from "@/components/ui";
 import type { ToastItem } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import {
   computeExpensesKpiSummary,
   type ExpenseGroupInfo,
@@ -23,7 +23,7 @@ import {
   getReminderCooldownKey,
   type ReminderCooldownInfo,
 } from "@/lib/groups/reminders";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import { useDashboardMobileActions } from "./useDashboardMobileActions";
 
 const CATEGORY_COLORS: Record<string, string> = {

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { computePerGroupDebtEdges } from "@/lib/expenses/debt-simplification";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import type {
   Database,
   ReminderChannel,

@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { ToastItem } from "@/components/ui";
 import type { ShellGroupSummary } from "@/components/shell/types";
-import { formatCycleLabel } from "@/components/shell/url-state";
+import { formatCycleLabel } from "@/utils/url-state";
 import type { GroupAuditLogEntry } from "@/lib/groups/audit-log";
 import { buildInviteJoinUrl } from "@/lib/groups/invite-utils";
 import {
@@ -19,7 +19,7 @@ import type {
   SplitGroupMemberDetail,
 } from "@/lib/groups/types";
 import { simplifyBipartiteGroupDebts } from "@/lib/expenses/debt-simplification";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import type {
   Database,
   GroupStatus,

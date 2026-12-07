@@ -1,5 +1,5 @@
 import type { Config } from "tailwindcss";
-import { DESIGN_TOKENS } from "./src/lib/design-tokens";
+import { DESIGN_TOKENS } from "./src/utils/design-tokens";
 
 const config: Config = {
   content: [

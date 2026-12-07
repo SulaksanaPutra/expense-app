@@ -22,7 +22,7 @@ import {
   Select,
 } from "@/components/ui";
 import type { SelectOption } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { cn } from "@/utils/cn";
 import {
   getUserShareCents,
   matchesExpenseCategory,
@@ -34,7 +34,7 @@ import {
   type ExpensesKpiSummary,
   type SimplifiedDebtEdge,
 } from "@/lib/expenses/ledger";
-import { formatMinorUnits } from "@/lib/money";
+import { formatMinorUnits } from "@/utils/money";
 import { getSettlementDebtKey } from "./RecordSettlementModal";
 
 const MOBILE_QUICK_CATEGORIES = [

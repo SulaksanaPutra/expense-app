@@ -9,7 +9,7 @@ import {
   formatMinorUnitsDecimal,
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
-} from "@/lib/money";
+} from "@/utils/money";
 import {
   computeEqualSplit,
   computeExactSplit,
