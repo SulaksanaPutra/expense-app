@@ -135,14 +135,32 @@ jobs:
             --config /workspace/_trusted_verifications/verifications/tier1/db/.squawk.toml \
             /workspace/supabase/migrations/*.sql
 
+      - name: Check optional DB secrets
+        id: check-secrets
+        env:
+          ATLAS_CLOUD_TOKEN: ${{ secrets.ATLAS_CLOUD_TOKEN }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -n "$ATLAS_CLOUD_TOKEN" ]; then
+            echo "has_atlas_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_atlas_token=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$STAGING_SUPABASE_URL" ] && [ -n "$STAGING_SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "has_staging_supabase=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_staging_supabase=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Atlas CLI (optional when ATLAS_CLOUD_TOKEN is configured)
-        if: ${{ secrets.ATLAS_CLOUD_TOKEN != '' }}
+        if: steps.check-secrets.outputs.has_atlas_token == 'true'
         uses: ariga/setup-atlas@v0
         with:
           cloud-token: ${{ secrets.ATLAS_CLOUD_TOKEN }}
 
       - name: Run Atlas migration lint against clean PG 17 dev DB
-        if: ${{ secrets.ATLAS_CLOUD_TOKEN != '' }}
+        if: steps.check-secrets.outputs.has_atlas_token == 'true'
         uses: ariga/atlas-action/migrate/lint@v1
         env:
           ATLAS_DEV_URL: postgres://postgres:atlas_dev_password@localhost:5432/ledgersplit_dev?sslmode=disable&search_path=public
@@ -155,7 +173,7 @@ jobs:
           git-base: origin/${{ github.base_ref }}
 
       - name: Run RLS policy integration tests (optional when staging Supabase secrets are configured)
-        if: ${{ secrets.STAGING_SUPABASE_URL != '' && secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY != '' }}
+        if: steps.check-secrets.outputs.has_staging_supabase == 'true'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}

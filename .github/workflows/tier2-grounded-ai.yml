@@ -88,8 +88,19 @@ jobs:
             verifications/tier2
           persist-credentials: false
 
+      - name: Check optional staging DB secret
+        id: check-secrets
+        env:
+          STAGING_DB_RO_URI: ${{ secrets.STAGING_DB_RO_URI }}
+        run: |
+          if [ -n "$STAGING_DB_RO_URI" ]; then
+            echo "has_staging_db=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_staging_db=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run grounded EXPLAIN (ANALYZE, BUFFERS) + hypopg audit
-        if: ${{ secrets.STAGING_DB_RO_URI != '' }}
+        if: steps.check-secrets.outputs.has_staging_db == 'true'
         env:
           STAGING_DB_RO_URI: ${{ secrets.STAGING_DB_RO_URI }}
           OUTPUT_PATH: reports/tier2-db/explain-hypopg-report.json
