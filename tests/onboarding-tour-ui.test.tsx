@@ -255,18 +255,34 @@ describe("Contextual Onboarding & Product Tour Module", () => {
         "peer-balances",
       ],
       zeroSizeTargets = [] as string[],
+      targetRects = {} as Record<string, Partial<DOMRect> & { width: number; height: number }>,
       checkScope = "dashboard" as PageTourScope,
+      includeMobileNav = false,
+      viewportHeight = 812,
+      onAddExpense = vi.fn(),
+      onMarkSettled = vi.fn(),
     }: {
       pathname?: string;
       mountedTargets?: string[];
       zeroSizeTargets?: string[];
+      targetRects?: Record<string, Partial<DOMRect> & { width: number; height: number }>;
       checkScope?: PageTourScope;
+      includeMobileNav?: boolean;
+      viewportHeight?: number;
+      onAddExpense?: () => void;
+      onMarkSettled?: () => void;
     } = {}) {
       mockPathname = pathname;
       return render(
         <OnboardingProvider userId="usr-1">
           <ContextProbe checkScope={checkScope} />
           <div>
+            <button type="button" onClick={onAddExpense}>
+              + Add Expense
+            </button>
+            <button type="button" onClick={onMarkSettled}>
+              Mark Settled
+            </button>
             {mountedTargets.map((attr, idx) => (
               <div
                 key={attr}
@@ -275,6 +291,8 @@ describe("Contextual Onboarding & Product Tour Module", () => {
                   if (!el) return;
                   if (zeroSizeTargets.includes(attr)) {
                     mockElementRect(el, { top: 0, left: 0, width: 0, height: 0 });
+                  } else if (targetRects[attr]) {
+                    mockElementRect(el, targetRects[attr]);
                   } else {
                     mockElementRect(el, {
                       top: 120 + idx * 60,
@@ -289,6 +307,39 @@ describe("Contextual Onboarding & Product Tour Module", () => {
               </div>
             ))}
           </div>
+          {includeMobileNav && (
+            <nav
+              aria-label="Mobile primary navigation"
+              ref={(el) => {
+                if (el) {
+                  mockElementRect(el, {
+                    top: viewportHeight - 64,
+                    left: 0,
+                    width: 375,
+                    height: 64,
+                  });
+                }
+              }}
+            >
+              <button
+                id="mobile-bottom-nav-add-expense-button"
+                type="button"
+                aria-label="Add Expense"
+                ref={(el) => {
+                  if (el) {
+                    mockElementRect(el, {
+                      top: viewportHeight - 84,
+                      left: 165,
+                      width: 44,
+                      height: 44,
+                    });
+                  }
+                }}
+              >
+                +
+              </button>
+            </nav>
+          )}
           <TourSpotlightOverlay />
         </OnboardingProvider>
       );
@@ -381,10 +432,141 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(screen.getByTestId("probe-seen")).toHaveTextContent("true");
     });
 
-    it("docks tooltip at the bottom on mobile viewports (< 640px)", async () => {
+    it("clamps desktop (1280x800) popover within horizontal viewport bounds when target is near the right edge", async () => {
       window.localStorage.setItem(
         "ledgersplit:onboarding:v2:usr-1",
-        JSON.stringify({ seenScopes: { expenses: true } })
+        JSON.stringify({ seenScopes: { dashboard: true } })
+      );
+      Object.defineProperty(window, "innerWidth", {
+        writable: true,
+        configurable: true,
+        value: 1280,
+      });
+      Object.defineProperty(window, "innerHeight", {
+        writable: true,
+        configurable: true,
+        value: 800,
+      });
+
+      const user = userEvent.setup();
+      renderTourHarness({
+        pathname: "/dashboard",
+        mountedTargets: ["dashboard-kpis", "category-breakdown", "peer-balances"],
+        targetRects: {
+          "dashboard-kpis": { top: 140, left: 1080, width: 180, height: 90 },
+        },
+      });
+
+      await user.click(screen.getByText("probe-start-default"));
+      const card = screen.getByTestId("tour-tooltip-card");
+      expect(card).toHaveAttribute("data-placement", "anchored");
+
+      const left = Number.parseFloat(card.style.left);
+      const maxWidth = Number.parseFloat(card.style.maxWidth);
+      expect(left).toBeGreaterThanOrEqual(16);
+      expect(left + 368).toBeLessThanOrEqual(1280 - 16);
+      expect(maxWidth).toBe(1280 - 32);
+      expect(screen.getByRole("button", { name: "Close product tour" })).toBeVisible();
+      expect(screen.getByRole("button", { name: /^Skip$/i })).toBeVisible();
+      expect(screen.getByRole("button", { name: /^Next$/i })).toBeVisible();
+    });
+
+    it("docks tooltip above mobile bottom nav and Add Expense FAB on 375x812 and 390x844 viewports", async () => {
+      for (const vp of [
+        { width: 375, height: 812 },
+        { width: 390, height: 844 },
+      ]) {
+        window.localStorage.setItem(
+          "ledgersplit:onboarding:v2:usr-1",
+          JSON.stringify({ seenScopes: { expenses: true } })
+        );
+        Object.defineProperty(window, "innerWidth", {
+          writable: true,
+          configurable: true,
+          value: vp.width,
+        });
+        Object.defineProperty(window, "innerHeight", {
+          writable: true,
+          configurable: true,
+          value: vp.height,
+        });
+
+        const user = userEvent.setup();
+        renderTourHarness({
+          pathname: "/expenses",
+          mountedTargets: ["expenses-kpis", "expenses-filters", "expenses-table"],
+          checkScope: "expenses",
+          includeMobileNav: true,
+          viewportHeight: vp.height,
+        });
+
+        await user.click(screen.getByText("probe-start-expenses"));
+        const card = screen.getByTestId("tour-tooltip-card");
+        expect(card).toHaveAttribute("data-placement", "mobile-dock");
+        expect(card.className).toContain("inset-x-3");
+        expect(card.className).not.toContain("bottom-4");
+
+        const bottomOffset = Number.parseFloat(card.style.bottom);
+        // FAB top is vh - 84 (minus 4px ring = vh - 88); card bottom <= vh - 104 leaves >= 16px gap
+        expect(bottomOffset).toBeGreaterThanOrEqual(104);
+        const cardBottomY = vp.height - bottomOffset;
+        const fabTopWithRingY = vp.height - 88;
+        expect(cardBottomY).toBeLessThanOrEqual(fabTopWithRingY - 16);
+
+        cleanup();
+      }
+    });
+
+    it("displays Next on step 1/3 and 2/3, and Done only on the final step on both desktop and mobile", async () => {
+      for (const vp of [
+        { width: 1280, height: 800 },
+        { width: 375, height: 812 },
+      ]) {
+        window.localStorage.setItem(
+          "ledgersplit:onboarding:v2:usr-1",
+          JSON.stringify({ seenScopes: { dashboard: true } })
+        );
+        Object.defineProperty(window, "innerWidth", {
+          writable: true,
+          configurable: true,
+          value: vp.width,
+        });
+        Object.defineProperty(window, "innerHeight", {
+          writable: true,
+          configurable: true,
+          value: vp.height,
+        });
+
+        const user = userEvent.setup();
+        renderTourHarness({
+          pathname: "/dashboard",
+          mountedTargets: ["dashboard-kpis", "category-breakdown", "peer-balances"],
+        });
+
+        await user.click(screen.getByText("probe-start-default"));
+        const dialog = screen.getByRole("dialog");
+        expect(dialog).toHaveTextContent("1 / 3");
+        expect(screen.getByRole("button", { name: /^Next$/i })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Done$/i })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: /^Next$/i }));
+        expect(dialog).toHaveTextContent("2 / 3");
+        expect(screen.getByRole("button", { name: /^Next$/i })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Done$/i })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: /^Next$/i }));
+        expect(dialog).toHaveTextContent("3 / 3");
+        expect(screen.getByRole("button", { name: /^Done$/i })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Next$/i })).not.toBeInTheDocument();
+
+        cleanup();
+      }
+    });
+
+    it("keeps step counter and eyebrow aligned with available steps when fewer targets are visible on mobile", async () => {
+      window.localStorage.setItem(
+        "ledgersplit:onboarding:v2:usr-1",
+        JSON.stringify({ seenScopes: { dashboard: true } })
       );
       Object.defineProperty(window, "innerWidth", {
         writable: true,
@@ -399,16 +581,72 @@ describe("Contextual Onboarding & Product Tour Module", () => {
 
       const user = userEvent.setup();
       renderTourHarness({
-        pathname: "/expenses",
-        mountedTargets: ["expenses-kpis"],
-        checkScope: "expenses",
+        pathname: "/dashboard",
+        mountedTargets: ["dashboard-kpis"],
       });
 
-      await user.click(screen.getByText("probe-start-expenses"));
-      const card = screen.getByTestId("tour-tooltip-card");
-      expect(card).toHaveAttribute("data-placement", "mobile-dock");
-      expect(card.className).toContain("inset-x-3");
-      expect(card.className).toContain("bottom-4");
+      await user.click(screen.getByText("probe-start-default"));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveTextContent("DASHBOARD · 1 OF 1");
+      expect(dialog).not.toHaveTextContent("1 OF 3");
+      expect(dialog).toHaveTextContent("1 / 1");
+      expect(dialog).not.toHaveTextContent("1 / 3");
+      expect(screen.getByRole("button", { name: /^Done$/i })).toBeInTheDocument();
+
+      cleanup();
+
+      renderTourHarness({
+        pathname: "/dashboard",
+        mountedTargets: ["dashboard-kpis", "peer-balances"],
+      });
+
+      await user.click(screen.getByText("probe-start-default"));
+      const twoStepDialog = screen.getByRole("dialog");
+      expect(twoStepDialog).toHaveTextContent("DASHBOARD · 1 OF 2");
+      expect(twoStepDialog).not.toHaveTextContent("1 OF 3");
+      expect(twoStepDialog).toHaveTextContent("1 / 2");
+
+      await user.click(screen.getByRole("button", { name: /^Next$/i }));
+      expect(twoStepDialog).toHaveTextContent("DASHBOARD · 2 OF 2");
+      expect(twoStepDialog).not.toHaveTextContent("3 OF 3");
+      expect(twoStepDialog).toHaveTextContent("2 / 2");
+      expect(screen.getByRole("button", { name: /^Done$/i })).toBeInTheDocument();
+    });
+
+    it("dismisses cleanly via Close (×), Skip, and Escape and restores clicks to Add Expense and Mark Settled", async () => {
+      const user = userEvent.setup();
+      const onAddExpense = vi.fn();
+      const onMarkSettled = vi.fn();
+
+      // 1. Dismiss via Close (×)
+      renderTourHarness({
+        pathname: "/dashboard",
+        onAddExpense,
+        onMarkSettled,
+      });
+      await user.click(screen.getByText("probe-start-default"));
+      expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Close product tour" }));
+      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "+ Add Expense" }));
+      await user.click(screen.getByRole("button", { name: "Mark Settled" }));
+      expect(onAddExpense).toHaveBeenCalledTimes(1);
+      expect(onMarkSettled).toHaveBeenCalledTimes(1);
+
+      // 2. Dismiss via Skip
+      await user.click(screen.getByText("probe-start-default"));
+      expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /^Skip$/i }));
+      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+
+      // 3. Dismiss via Escape
+      await user.click(screen.getByText("probe-start-default"));
+      expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByTestId("tour-spotlight-overlay")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "+ Add Expense" }));
+      expect(onAddExpense).toHaveBeenCalledTimes(2);
     });
 
     it("closes calmly on Done with zero confetti and marks scope seen", async () => {
