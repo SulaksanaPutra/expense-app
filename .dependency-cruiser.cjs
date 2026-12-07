@@ -6,9 +6,47 @@ module.exports = {
       severity: "error",
       comment:
         "Circular dependencies complicate modular reasoning and deterministic bundling.",
-      from: {},
+      from: {
+        path: "^src/",
+      },
       to: {
         circular: true,
+      },
+    },
+    {
+      name: "no-dto-to-runtime",
+      severity: "error",
+      comment:
+        "DTOs in src/dto/ may only import src/types/database or sibling src/dto/ files; never runtime code.",
+      from: {
+        path: "^src/dto/",
+      },
+      to: {
+        pathNot: ["^src/dto/", "^src/types/database(\\.ts)?$"],
+      },
+    },
+    {
+      name: "no-utils-to-domain",
+      severity: "error",
+      comment:
+        "Client-safe utilities under src/utils/ or src/lib/utils/ must never import src/lib/, src/services/, src/app/, src/components/, or @supabase/*.",
+      from: {
+        path: "^src/(lib/)?utils/",
+      },
+      to: {
+        path: ["^src/(lib|services|app|components)/", "(^|/)@supabase/"],
+      },
+    },
+    {
+      name: "no-services-to-ui-or-app",
+      severity: "error",
+      comment:
+        "Domain services under src/services/ and src/lib/ must never import UI components under src/components/ or App Router modules under src/app/.",
+      from: {
+        path: "^src/(services|lib)/",
+      },
+      to: {
+        path: "^src/(components|app)/",
       },
     },
     {
@@ -28,7 +66,9 @@ module.exports = {
       severity: "error",
       comment:
         "Do not depend on packages not declared in package.json.",
-      from: {},
+      from: {
+        path: "^src/",
+      },
       to: {
         dependencyTypes: ["npm-no-pkg", "npm-unknown"],
       },
@@ -37,7 +77,9 @@ module.exports = {
       name: "not-to-deprecated",
       severity: "warn",
       comment: "Avoid depending on deprecated core or npm modules.",
-      from: {},
+      from: {
+        path: "^src/",
+      },
       to: {
         dependencyTypes: ["deprecated"],
       },
@@ -61,7 +103,6 @@ module.exports = {
         "^src/.*\\.d\\.ts$",
       ],
     },
-    includeOnly: "^src/",
     tsPreCompilationDeps: true,
     tsConfig: {
       fileName: "tsconfig.json",
