@@ -50,6 +50,8 @@ import type {
 } from "@/lib/expenses/ledger";
 import type { SettingsUserProfile } from "@/lib/settings/service";
 
+const originalFetch = globalThis.fetch;
+
 const INITIAL_PROFILE: SettingsUserProfile = {
   id: "u-alex",
   fullName: "Jordan Doe",
@@ -164,7 +166,7 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
+  globalThis.fetch = originalFetch;
   window.localStorage.clear();
 });
 
@@ -280,7 +282,7 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     { timeout: 20000 },
     async () => {
       const user = userEvent.setup();
-      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      const fetchStub = vi.fn<typeof fetch>(async () => ({
         ok: true,
         json: async () => ({
           ok: true,
@@ -300,7 +302,8 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
             },
           },
         }),
-      } as Response);
+      }) as Response);
+      globalThis.fetch = fetchStub as unknown as typeof fetch;
 
       function HarnessWrapper() {
         const [showExpenses, setShowExpenses] = React.useState(false);
@@ -357,10 +360,10 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
       await user.click(screen.getByRole("button", { name: "Save Changes" }));
 
       await waitFor(() => {
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchStub).toHaveBeenCalledTimes(1);
       });
 
-      const [, init] = fetchSpy.mock.calls[0];
+      const [, init] = fetchStub.mock.calls[0];
       const sentBody = JSON.parse(String(init?.body));
       expect(sentBody).toMatchObject({
         full_name: "Jordan M. Doe",

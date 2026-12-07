@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearInMemoryRateLimits } from "@/lib/security/rate-limit";
 
+const originalFetch = globalThis.fetch;
+
 interface InMemoryUserRow {
   id: string;
   full_name: string;
@@ -355,7 +357,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  globalThis.fetch = originalFetch;
   vi.unstubAllEnvs();
 });
 
@@ -481,12 +483,14 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
   });
 
   it("gates Twilio SMS strictly on sms_nudges_opt_in == true AND phone_verified == true", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ sid: "SM_TWILIO_123" }), {
-        status: 201,
-        headers: { "Content-Type": "application/json" },
-      }),
+    const fetchStub = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify({ sid: "SM_TWILIO_123" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        }),
     );
+    globalThis.fetch = fetchStub as unknown as typeof fetch;
 
     vi.stubEnv("TWILIO_ACCOUNT_SID", "AC_TEST_123");
     vi.stubEnv("TWILIO_AUTH_TOKEN", "auth_secret");
@@ -505,7 +509,7 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     const samBody = await samRes.json();
     expect(samBody.channel).toBe("PUSH");
     expect(samBody.deliveryMode).toBe("push");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchStub).not.toHaveBeenCalled();
 
     // 2. u-elena has phone_verified=true BUT sms_nudges_opt_in=false -> falls back to PUSH, Twilio not called
     const elenaReq = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
@@ -519,7 +523,7 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     expect(elenaRes.status).toBe(201);
     const elenaBody = await elenaRes.json();
     expect(elenaBody.channel).toBe("PUSH");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchStub).not.toHaveBeenCalled();
 
     // 3. u-marcus has sms_nudges_opt_in=true AND phone_verified=true -> dispatches Twilio SMS!
     const marcusReq = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
@@ -534,8 +538,8 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     const marcusBody = await marcusRes.json();
     expect(marcusBody.channel).toBe("SMS");
     expect(marcusBody.deliveryMode).toBe("sms");
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+    expect(fetchStub.mock.calls[0]?.[0]).toBe(
       "https://api.twilio.com/2010-04-01/Accounts/AC_TEST_123/Messages.json",
     );
     expect(mockState.reminderLogs.find((r) => r.debtor_id === "u-marcus")?.channel).toBe(
@@ -567,9 +571,9 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     vi.stubEnv("TWILIO_ACCOUNT_SID", "AC_FAIL");
     vi.stubEnv("TWILIO_AUTH_TOKEN", "bad_token");
     vi.stubEnv("TWILIO_FROM_NUMBER", "+15005550006");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response("Twilio Error", { status: 500 }),
-    );
+    globalThis.fetch = vi.fn<typeof fetch>(
+      async () => new Response("Twilio Error", { status: 500 }),
+    ) as unknown as typeof fetch;
 
     const failReq = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
       method: "POST",

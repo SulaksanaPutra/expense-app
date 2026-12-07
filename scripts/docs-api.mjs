@@ -154,8 +154,9 @@ function extractLeadingJsDoc(node, sourceText) {
   return { summary: "", description: undefined };
 }
 
-function extractResponseStatuses(node, defaultMethod) {
+function extractResponseStatuses(node, defaultMethod, localFunctions = new Map()) {
   const statuses = new Set();
+  const visitedFns = new Set();
 
   function visit(child) {
     if (
@@ -180,6 +181,14 @@ function extractResponseStatuses(node, defaultMethod) {
       } else if (methodName === "redirect" && child.arguments.length === 1) {
         statuses.add(307);
       }
+    } else if (
+      ts.isCallExpression(child) &&
+      ts.isIdentifier(child.expression) &&
+      localFunctions.has(child.expression.text) &&
+      !visitedFns.has(child.expression.text)
+    ) {
+      visitedFns.add(child.expression.text);
+      visit(localFunctions.get(child.expression.text));
     }
     ts.forEachChild(child, visit);
   }
@@ -202,6 +211,19 @@ function parseRouteFile(filePath) {
     true,
   );
 
+  const localFunctions = new Map();
+  for (const stmt of sourceFile.statements) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+      localFunctions.set(stmt.name.text, stmt);
+    } else if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.initializer) {
+          localFunctions.set(decl.name.text, decl.initializer);
+        }
+      }
+    }
+  }
+
   const handlers = new Map();
 
   for (const stmt of sourceFile.statements) {
@@ -213,14 +235,14 @@ function parseRouteFile(filePath) {
     ) {
       const method = stmt.name.text;
       const jsdoc = extractLeadingJsDoc(stmt, sourceText);
-      const statuses = extractResponseStatuses(stmt, method);
+      const statuses = extractResponseStatuses(stmt, method, localFunctions);
       handlers.set(method, { method, ...jsdoc, statuses });
     } else if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
       const jsdoc = extractLeadingJsDoc(stmt, sourceText);
       for (const decl of stmt.declarationList.declarations) {
         if (ts.isIdentifier(decl.name) && HTTP_METHODS.includes(decl.name.text)) {
           const method = decl.name.text;
-          const statuses = extractResponseStatuses(decl, method);
+          const statuses = extractResponseStatuses(decl, method, localFunctions);
           handlers.set(method, { method, ...jsdoc, statuses });
         }
       }
