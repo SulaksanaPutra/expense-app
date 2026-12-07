@@ -40,9 +40,8 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { SettingsClient } from "@/components/settings";
-import type { SettingsUserProfile } from "@/lib/settings/service";
-import type { SettlementHandleItem } from "@/lib/settings/settlement-handles";
+import { SettingsClient, type SettingsUserProfile } from "@/components/settings";
+import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settings";
 
 const originalFetch = globalThis.fetch;
 

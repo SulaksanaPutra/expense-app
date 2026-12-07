@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import { createClient } from "@/lib/supabase/server";
 import {
   createSettlementHandle,
   listSettlementHandles,
-} from "@/lib/settings/settlement-handles";
-import { createClient } from "@/lib/supabase/server";
+} from "@/services/settings";
 
 export async function GET() {
   if (!hasSupabaseEnv()) {

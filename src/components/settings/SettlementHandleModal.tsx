@@ -14,7 +14,7 @@ import {
 } from "@/components/ui";
 import type { SelectOption } from "@/components/ui";
 import type { SettlementHandleProvider } from "@/types/database";
-import type { SettlementHandleItem } from "@/lib/settings/settlement-handles";
+import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settings";
 
 export interface SettlementHandleModalProps {
   open: boolean;

@@ -19,10 +19,10 @@ import {
 } from "@/components/ui";
 import type { ToastItem } from "@/components/ui";
 import type {
-  ActiveDeviceSession,
-  EnrolledPasskey,
-  SecuritySessionsData,
-} from "@/lib/settings/security";
+  ActiveDeviceSessionResource as ActiveDeviceSession,
+  EnrolledPasskeyResource as EnrolledPasskey,
+  SecuritySessionsResource as SecuritySessionsData,
+} from "@/dto/settings";
 import { createClient } from "@/lib/supabase/client";
 
 const PASSKEY_DISABLED_MESSAGE =

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { getSettingsPageData, updateUserSettings } from "@/lib/settings/service";
 import { createClient } from "@/lib/supabase/server";
+import { getSettingsPageData, updateUserSettings } from "@/services/settings";
 
 function extractAuthUserMeta(user: {
   id: string;

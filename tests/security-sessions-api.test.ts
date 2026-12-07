@@ -4,8 +4,8 @@ import {
   createSignedInviteToken,
   INVITE_TOKEN_TTL_MS,
   verifySignedInviteToken,
-} from "@/lib/groups/invite-token";
-import { acceptGroupInvite } from "@/lib/groups/onboarding";
+} from "@/services/groups/invite-token";
+import { acceptGroupInvite } from "@/services/groups/onboarding";
 
 const getUserMock = vi.fn();
 const getSessionMock = vi.fn();
