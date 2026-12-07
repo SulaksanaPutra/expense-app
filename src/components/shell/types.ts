@@ -1,29 +1,13 @@
+import type { NotificationResource } from "@/dto/notifications";
 import type {
-  ShellGroupMember,
-  ShellGroupSummary,
-} from "@/lib/groups/types";
-import type {
-  ExpenseSplitMethod,
-  NotificationType,
-  PaymentRail,
-} from "@/types/database";
+  ShellGroupMemberResource,
+  ShellGroupResource,
+  ShellUserResource,
+} from "@/dto/shell";
 
-export type { ShellGroupMember, ShellGroupSummary };
-
-export interface ShellUserSummary {
-  id: string;
-  fullName: string;
-  email: string;
-  avatarUrl?: string | null;
-  displayCurrency?: string;
-  baseCurrency?: string;
-  instantSettlementTag?: string | null;
-  personalShareCapCents?: number | null;
-  autoIncludeInExpenses?: boolean;
-  defaultSplitMethod?: ExpenseSplitMethod;
-  defaultPaymentRail?: PaymentRail;
-  receiptStorageUsedBytes?: number;
-}
+export type ShellGroupMember = ShellGroupMemberResource;
+export type ShellGroupSummary = ShellGroupResource;
+export type ShellUserSummary = ShellUserResource;
 
 export interface ShellNotificationItem {
   id: string;
@@ -31,9 +15,10 @@ export interface ShellNotificationItem {
   description: string;
   timestamp: string;
   createdAt?: string;
+  isRead?: boolean;
   unread: boolean;
-  href?: string;
-  type?: NotificationType;
+  href?: string | null;
+  type?: NotificationResource["type"];
   deltaCents?: number | null;
   currency?: string | null;
 }

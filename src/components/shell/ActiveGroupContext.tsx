@@ -5,9 +5,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
 import {
-  mapDbNotificationToShellItem,
+  formatNotificationTimestamp,
   REALTIME_LEDGER_CHANGE_EVENT,
-  type DbNotificationSelectRow,
 } from "./notifications";
 import type {
   RealtimeLedgerChangeDetail,
@@ -25,6 +24,47 @@ import {
   parseGroupParam,
   stepCycleSlug,
 } from "@/utils/url-state";
+
+function normalizeRealtimeNotificationPayload(
+  raw: Record<string, unknown>,
+): ShellNotificationItem | null {
+  const id = typeof raw.id === "string" ? raw.id : "";
+  if (!id) return null;
+  const createdAt =
+    typeof raw.createdAt === "string"
+      ? raw.createdAt
+      : typeof raw.created_at === "string"
+        ? raw.created_at
+        : new Date().toISOString();
+  const isRead =
+    typeof raw.isRead === "boolean"
+      ? raw.isRead
+      : Boolean(raw.is_read);
+  return {
+    id,
+    type:
+      typeof raw.type === "string"
+        ? (raw.type as ShellNotificationItem["type"])
+        : undefined,
+    title: typeof raw.title === "string" ? raw.title : "",
+    description: typeof raw.description === "string" ? raw.description : "",
+    timestamp:
+      typeof raw.timestamp === "string"
+        ? raw.timestamp
+        : formatNotificationTimestamp(createdAt),
+    createdAt,
+    isRead,
+    unread: typeof raw.unread === "boolean" ? raw.unread : !isRead,
+    href: typeof raw.href === "string" ? raw.href : null,
+    deltaCents:
+      typeof raw.deltaCents === "number"
+        ? raw.deltaCents
+        : raw.delta_cents !== null && raw.delta_cents !== undefined
+          ? Number(raw.delta_cents)
+          : null,
+    currency: typeof raw.currency === "string" ? raw.currency : null,
+  };
+}
 
 export const SIDEBAR_COLLAPSED_STORAGE_KEY = "ledgersplit:sidebar-collapsed";
 const SIDEBAR_STORAGE_EVENT = "ledgersplit:sidebar-collapsed-change";
@@ -589,10 +629,12 @@ export function ActiveGroupProvider({
         });
         if (!res.ok || !active) return;
         const data = (await res.json()) as {
-          notifications?: DbNotificationSelectRow[];
+          notifications?: Record<string, unknown>[];
         };
         if (!active || !Array.isArray(data.notifications)) return;
-        const mapped = data.notifications.map(mapDbNotificationToShellItem);
+        const mapped = data.notifications
+          .map(normalizeRealtimeNotificationPayload)
+          .filter((item): item is ShellNotificationItem => item !== null);
         setRealtimeAddedNotifications(mapped);
       } catch {
         // Non-fatal on transient network error or abort during reconnect catch-up.
@@ -607,9 +649,8 @@ export function ActiveGroupProvider({
       if (!active) return;
       const eventType = payload.eventType;
       if (eventType === "INSERT" && payload.new) {
-        const row = payload.new as unknown as DbNotificationSelectRow;
-        if (row.id) {
-          const item = mapDbNotificationToShellItem(row);
+        const item = normalizeRealtimeNotificationPayload(payload.new);
+        if (item) {
           setRealtimeAddedNotifications((prev) => {
             const withoutDup = prev.filter((n) => n.id !== item.id);
             return [item, ...withoutDup];
@@ -622,20 +663,21 @@ export function ActiveGroupProvider({
           });
         }
       } else if (eventType === "UPDATE" && payload.new) {
-        const row = payload.new as unknown as Partial<DbNotificationSelectRow>;
-        if (row.id) {
+        const row = payload.new;
+        const rowId = typeof row.id === "string" ? row.id : "";
+        if (rowId) {
           setRealtimeNotificationPatches((prev) => ({
             ...prev,
-            [row.id as string]: {
+            [rowId]: {
               ...(typeof row.is_read === "boolean"
-                ? { unread: !row.is_read }
+                ? { unread: !row.is_read, isRead: row.is_read }
                 : {}),
               ...(typeof row.title === "string" ? { title: row.title } : {}),
               ...(typeof row.description === "string"
                 ? { description: row.description }
                 : {}),
               ...(row.href !== undefined
-                ? { href: row.href ?? undefined }
+                ? { href: typeof row.href === "string" ? row.href : null }
                 : {}),
             },
           }));
