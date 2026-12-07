@@ -44,7 +44,7 @@ import { ExpensesClient } from "@/components/expenses";
 import type {
   ExpenseGroupInfo,
   ExpenseLedgerRecord,
-} from "@/lib/expenses/ledger";
+} from "@/services/expenses";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {

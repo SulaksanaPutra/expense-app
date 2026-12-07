@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeRedirectPath } from "@/lib/auth/redirects";
-import { getInviteSigningSecret } from "@/lib/groups/invite-token";
+import { getInviteSigningSecret } from "@/services/groups/invite-token";
 import {
   checkRateLimit,
   resetInMemoryRateLimitsForTests,
@@ -26,7 +26,7 @@ vi.mock("@/lib/auth/guards", () => ({
   hasSupabaseEnv: () => mockHasSupabaseEnv(),
 }));
 
-vi.mock("@/lib/groups/cycle-reset", () => ({
+vi.mock("@/services/groups/cycle-reset", () => ({
   isValidIsoDateString: (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v),
   runCycleResetAndReminders: (...args: unknown[]) =>
     mockRunCycleResetAndReminders(...args),

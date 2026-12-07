@@ -36,10 +36,9 @@ vi.mock("next/link", () => ({
 
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
 import { ExpensesClient } from "@/components/expenses";
-import { SettingsClient } from "@/components/settings";
+import { SettingsClient, type SettingsUserProfile } from "@/components/settings";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
-import type { ExpenseGroupInfo } from "@/lib/expenses/ledger";
-import type { SettingsUserProfile } from "@/lib/settings/service";
+import type { ExpenseGroupInfo } from "@/services/expenses/ledger";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {

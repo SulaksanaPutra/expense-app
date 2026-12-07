@@ -17,12 +17,12 @@ import {
   type ExpenseGroupInfo,
   type ExpenseSettlementRecord,
   type SimplifiedDebtEdge,
-} from "@/lib/expenses/ledger";
+} from "@/utils/expense-ledger";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
-  type ReminderCooldownInfo,
-} from "@/lib/groups/reminders";
+} from "@/utils/group-helpers";
+import type { ReminderCooldownInfo } from "@/services/groups/reminders";
 import { formatMinorUnits } from "@/utils/money";
 import { useDashboardMobileActions } from "./useDashboardMobileActions";
 

@@ -101,6 +101,19 @@ const config = {
       },
     },
     {
+      name: "no-ssr-direct-supabase",
+      severity: "error",
+      comment:
+        "SSR pages and layouts under src/app/ must wire through domain services (src/services/) and auth guards (src/lib/auth/), never importing @/lib/supabase/* or @supabase/* directly.",
+      from: {
+        path: "^src/app/",
+        pathNot: "^src/app/(api|auth)/",
+      },
+      to: {
+        path: ["^src/lib/supabase/", "(^|/)@supabase/"],
+      },
+    },
+    {
       name: "no-non-package-json",
       severity: "error",
       comment: "Do not depend on packages not declared in package.json.",

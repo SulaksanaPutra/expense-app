@@ -28,7 +28,7 @@ import {
   type ExpenseGroupInfo,
   type ExpenseLedgerRecord,
   type ExpenseSettlementRecord,
-} from "@/lib/expenses/ledger";
+} from "@/utils/expense-ledger";
 import { useDashboardFxRates } from "@/components/dashboard/useDashboardLedger";
 import { formatMinorUnits } from "@/utils/money";
 import type { Database } from "@/types/database";

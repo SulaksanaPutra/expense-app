@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createGroupExpense,
   createGroupSettlement,
-} from "@/lib/groups/ledger-guards";
+} from "@/services/groups/ledger-guards";
 
 interface MockDb {
   users: Array<{

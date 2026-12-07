@@ -33,7 +33,7 @@ import {
   type ExpenseStatusFilter,
   type ExpensesKpiSummary,
   type SimplifiedDebtEdge,
-} from "@/lib/expenses/ledger";
+} from "@/utils/expense-ledger";
 import { formatMinorUnits } from "@/utils/money";
 import { getSettlementDebtKey } from "./RecordSettlementModal";
 

@@ -16,7 +16,7 @@ import {
   type ExpenseSettlementRecord,
   type ExpenseSortOption,
   type ExpenseStatusFilter,
-} from "@/lib/expenses/ledger";
+} from "@/utils/expense-ledger";
 import type { Database, ExpenseSplitMethod } from "@/types/database";
 
 export function parseOwnershipParam(raw: string | null): ExpenseOwnershipFilter {

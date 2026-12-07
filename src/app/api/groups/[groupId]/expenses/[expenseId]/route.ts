@@ -3,7 +3,7 @@ import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   softDeleteGroupExpense,
   updateGroupExpense,
-} from "@/lib/groups/ledger-guards";
+} from "@/services/groups/ledger-guards";
 import { createClient } from "@/lib/supabase/server";
 import type {
   ExpenseSplitMethod,

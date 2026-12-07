@@ -5,7 +5,7 @@ import {
   evaluateExpenseLockAndSettlement,
   type ExpenseGroupInfo,
   type ExpenseSettlementRecord,
-} from "@/lib/expenses/ledger";
+} from "@/services/expenses";
 
 const getUserMock = vi.fn();
 

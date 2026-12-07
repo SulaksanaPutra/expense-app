@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getExpensesPageData } from "@/lib/expenses/queries";
-import { getGroupAuditLogs } from "@/lib/groups/audit-log";
-import { getUserGroupBalances } from "@/lib/groups/departure";
-import { computeExpenseShareShifts } from "@/lib/groups/ledger-guards";
+import { getExpensesPageData } from "@/services/expenses";
+import { getGroupAuditLogs } from "@/services/groups/audit-log";
+import { getUserGroupBalances } from "@/services/groups/departure";
+import { computeExpenseShareShifts } from "@/services/groups/ledger-guards";
 
 const getUserMock = vi.fn();
 

@@ -7,7 +7,7 @@ import {
   computeSharesSplit,
   convertForeignAmountToBaseMinorUnits,
   validateSplitBreakdown,
-} from "@/lib/expenses/split-engine";
+} from "@/services/expenses";
 
 const getUserMock = vi.fn();
 

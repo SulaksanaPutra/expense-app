@@ -1,6 +1,6 @@
 import { ExpensesClient } from "@/components/expenses";
 import { hasSupabaseEnv, requireAuthenticatedUser } from "@/lib/auth/guards";
-import { getExpensesPageData } from "@/lib/expenses/queries";
+import { getExpensesPageData } from "@/services/expenses";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function ExpensesPage() {

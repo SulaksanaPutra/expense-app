@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { getCycleSlugForDate } from "@/lib/expenses/ledger";
+import { getCycleSlugForDate } from "@/services/expenses/ledger";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 

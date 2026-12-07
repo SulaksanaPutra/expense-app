@@ -11,7 +11,7 @@ import {
   type ExpenseGroupInfo,
   type ExpenseLedgerRecord,
   type ExpenseSettlementRecord,
-} from "@/lib/expenses/ledger";
+} from "@/utils/expense-ledger";
 import type {
   Database,
   ExpenseSplitMethod,

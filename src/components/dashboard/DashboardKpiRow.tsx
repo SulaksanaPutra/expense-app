@@ -14,7 +14,7 @@ import { cn } from "@/utils/cn";
 import {
   computeExpensesKpiSummary,
   type ExpenseGroupInfo,
-} from "@/lib/expenses/ledger";
+} from "@/utils/expense-ledger";
 import { formatMinorUnits } from "@/utils/money";
 
 export interface DashboardKpiRowProps {

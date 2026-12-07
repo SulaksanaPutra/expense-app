@@ -23,7 +23,7 @@ import {
   type ExpenseOwnershipFilter,
   type ExpenseSortOption,
   type ExpenseStatusFilter,
-} from "@/lib/expenses/ledger";
+} from "@/utils/expense-ledger";
 
 const MAX_VISIBLE_CATEGORY_PILLS = 4;
 

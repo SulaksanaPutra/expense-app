@@ -44,11 +44,11 @@ vi.mock("next/link", () => ({
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
 import { ExpensesClient } from "@/components/expenses";
-import { validateAndNormalizeExpensePayload } from "@/lib/groups/ledger-guards";
+import { validateAndNormalizeExpensePayload } from "@/services/groups/ledger-guards";
 import type {
   ExpenseGroupInfo,
   ExpenseLedgerRecord,
-} from "@/lib/expenses/ledger";
+} from "@/services/expenses";
 
 const originalFetch = globalThis.fetch;
 const originalAnchorClick = HTMLAnchorElement.prototype.click;

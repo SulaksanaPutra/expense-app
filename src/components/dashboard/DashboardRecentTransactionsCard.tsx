@@ -28,7 +28,7 @@ import { cn } from "@/utils/cn";
 import {
   getUserShareCents,
   type ExpenseLedgerRecord,
-} from "@/lib/expenses/ledger";
+} from "@/utils/expense-ledger";
 import { formatMinorUnits } from "@/utils/money";
 import type { ExpenseSplitMethod, SplitBreakdownItem } from "@/types/database";
 

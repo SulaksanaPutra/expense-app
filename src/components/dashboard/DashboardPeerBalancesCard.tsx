@@ -9,13 +9,13 @@ import type {
   ExpenseGroupInfo,
   ExpenseSettlementRecord,
   SimplifiedDebtEdge,
-} from "@/lib/expenses/ledger";
+} from "@/services/expenses/ledger";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
-  type ReminderCooldownInfo,
-} from "@/lib/groups/reminders";
+} from "@/utils/group-helpers";
+import type { ReminderCooldownInfo } from "@/services/groups/reminders";
 import { formatMinorUnits } from "@/utils/money";
 
 export interface DashboardPeerBalancesCardProps {
