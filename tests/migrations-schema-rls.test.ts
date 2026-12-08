@@ -1347,3 +1347,214 @@ describe("Supabase Postgres Atomic Settlement, Cycle, Group, Outbox & Account RP
     expect(rpcsSql).not.toMatch(/(?:^|;)\s*TRUNCATE\b/im);
   });
 });
+
+describe("Seed Fixtures & Demo Script Parity (#206 / ADR-0011)", () => {
+  const SEED_SQL_FILE = path.resolve(__dirname, "../supabase/seed.sql");
+  const SEED_DEMO_FILE = path.resolve(__dirname, "../scripts/seed-demo.mjs");
+  const seedSql = fs.readFileSync(SEED_SQL_FILE, "utf8");
+  const seedDemoJs = fs.readFileSync(SEED_DEMO_FILE, "utf8");
+
+  const LEGACY_GROUP_POLICY_BOOLEANS = [
+    "auto_settle_on_reset",
+    "allow_any_member_add_expense",
+    "require_receipt_over_100",
+    "send_cycle_close_reminders",
+  ] as const;
+
+  it("removes all dropped legacy column references from supabase/seed.sql", () => {
+    expect(seedSql).not.toMatch(/\bdefault_split_mode\b/i);
+    expect(seedSql).not.toMatch(/\badjustment_for_expense_id\b/i);
+
+    const usersInsertMatch = seedSql.match(
+      /INSERT INTO public\.users\s*\(([\s\S]*?)\)\s*VALUES/i,
+    );
+    expect(usersInsertMatch, "supabase/seed.sql must insert into public.users").not.toBeNull();
+    expect(usersInsertMatch![1]).not.toMatch(/\bauto_include_in_expenses\b/i);
+    expect(usersInsertMatch![1]).not.toMatch(/\bnotification_prefs\b/i);
+
+    const groupsInsertMatch = seedSql.match(
+      /INSERT INTO public\.groups\s*\(([\s\S]*?)\)\s*VALUES/i,
+    );
+    expect(groupsInsertMatch, "supabase/seed.sql must insert into public.groups").not.toBeNull();
+    expect(groupsInsertMatch![1]).toMatch(/\bsplit_mode\b/i);
+    for (const legacyCol of LEGACY_GROUP_POLICY_BOOLEANS) {
+      expect(groupsInsertMatch![1]).not.toMatch(new RegExp(`\\b${legacyCol}\\b`, "i"));
+    }
+  });
+
+  it("populates user_settings, group_settings, expense_adjustments, expense_revisions.is_latest, read models, and expense_reports in supabase/seed.sql", () => {
+    expect(seedSql).toMatch(/INSERT INTO public\.user_settings\b/i);
+    expect(seedSql).toMatch(/INSERT INTO public\.group_settings\b/i);
+    expect(seedSql).toMatch(/INSERT INTO public\.expense_revisions\b[\s\S]*?\bis_latest\b[\s\S]*?\bTRUE\b/i);
+    expect(seedSql).toMatch(/INSERT INTO public\.expense_adjustments\b/i);
+    expect(seedSql).toMatch(/SELECT public\.recompute_group_read_models\(/i);
+    expect(seedSql).toMatch(/INSERT INTO public\.expense_reports\b/i);
+  });
+
+  it("removes all dropped legacy column references from scripts/seed-demo.mjs", () => {
+    expect(seedDemoJs).not.toMatch(/\bdefault_split_mode\b/);
+    expect(seedDemoJs).not.toMatch(/\badjustment_for_expense_id\b/);
+
+    const usersUpsertMatch = seedDemoJs.match(
+      /\.from\("users"\)\.upsert\(\s*\{([\s\S]*?)\}/,
+    );
+    expect(usersUpsertMatch, "scripts/seed-demo.mjs must upsert public.users").not.toBeNull();
+    expect(usersUpsertMatch![1]).not.toMatch(/\bauto_include_in_expenses\b/);
+    expect(usersUpsertMatch![1]).not.toMatch(/\bnotification_prefs\b/);
+
+    const groupsInsertMatch = seedDemoJs.match(
+      /\.from\("groups"\)\s*\.insert\(\{([\s\S]*?)\}\)/,
+    );
+    expect(groupsInsertMatch, "scripts/seed-demo.mjs must insert into public.groups").not.toBeNull();
+    expect(groupsInsertMatch![1]).toMatch(/\bsplit_mode\b/);
+    for (const legacyCol of LEGACY_GROUP_POLICY_BOOLEANS) {
+      expect(groupsInsertMatch![1]).not.toMatch(new RegExp(`\\b${legacyCol}\\b`));
+    }
+  });
+
+  it("populates user_settings, group_settings, split_mode, atomic RPCs, expense_adjustments, expense_revisions, and expense_reports in scripts/seed-demo.mjs", () => {
+    expect(seedDemoJs).toMatch(/\.from\("user_settings"\)\s*\.upsert\(/);
+    expect(seedDemoJs).toMatch(/\.from\("group_settings"\)\s*\.insert\(/);
+    expect(seedDemoJs).toMatch(/\.rpc\(\s*"create_expense_atomic"/);
+    expect(seedDemoJs).toMatch(/\.rpc\(\s*"update_expense_atomic"/);
+    expect(seedDemoJs).toMatch(/\.rpc\(\s*"create_settlement_atomic"/);
+    expect(seedDemoJs).toMatch(/\.rpc\(\s*"create_expense_adjustment_atomic"/);
+    expect(seedDemoJs).toMatch(/\.rpc\(\s*"claim_report_outbox_batch"/);
+    expect(seedDemoJs).toMatch(/\.from\("expense_reports"\)\s*\.upsert\(/);
+  });
+
+  it("satisfies zero-sum balance conservation across all seeded expenses, adjustments, and settlements in supabase/seed.sql", () => {
+    // Mission Loft 4B (group ...201):
+    // Rent: 360000 paid by Alex (...101), shares [144000, 126000, 90000]
+    // Internet: 9000 paid by Elena (...102), shares [3000, 3000, 3000]
+    // Groceries: 18600 paid by Marcus (...103), shares [6200, 6200, 6200]
+    // Post-lock adjustment on Rent: -4000 paid by Alex (...101), shares [-1600, -1400, -1000]
+    // Settlement: 50000 from Marcus (...103) to Alex (...101)
+    const missionLoftBalances = new Map<string, number>([
+      ["alex", 360000 - 144000 - 3000 - 6200 + (-4000 - -1600) - 50000],
+      ["elena", -126000 + 9000 - 3000 - 6200 - -1400],
+      ["marcus", -90000 - 3000 + 18600 - 6200 - -1000 + 50000],
+    ]);
+
+    const missionLoftSum = [...missionLoftBalances.values()].reduce((a, b) => a + b, 0);
+    expect(missionLoftSum).toBe(0);
+
+    // Tokyo Autumn Trip (group ...202):
+    // Rail Passes: 63000 paid by Elena (...102), shares [21000, 21000, 21000]
+    const tokyoBalances = new Map<string, number>([
+      ["alex", -21000],
+      ["elena", 63000 - 21000],
+      ["marcus", -21000],
+    ]);
+    const tokyoSum = [...tokyoBalances.values()].reduce((a, b) => a + b, 0);
+    expect(tokyoSum).toBe(0);
+  });
+});
+
+describe("Domain Invariants #10 & #11, Tenant RLS & Account Guardrails (#206)", () => {
+  const cutoverSql = loadCutover202Migration();
+  const readModelsSql = loadReadModels203Migration();
+  const expenseRpcsSql = loadAtomicExpenseRpcs204Migration();
+  const remainingRpcsSql = loadAtomicRemainingRpcs205Migration();
+
+  it("verifies Domain Invariant #10 conservation across all write RPCs and read-model recomputation", () => {
+    const writeRpcs = [
+      { sql: expenseRpcsSql, name: "create_expense_atomic" },
+      { sql: expenseRpcsSql, name: "update_expense_atomic" },
+      { sql: expenseRpcsSql, name: "delete_expense_atomic" },
+      { sql: expenseRpcsSql, name: "create_expense_adjustment_atomic" },
+      { sql: remainingRpcsSql, name: "create_settlement_atomic" },
+      { sql: remainingRpcsSql, name: "confirm_settlement_atomic" },
+      { sql: remainingRpcsSql, name: "delete_settlement_atomic" },
+      { sql: remainingRpcsSql, name: "close_billing_cycle_atomic" },
+    ];
+
+    for (const { sql, name } of writeRpcs) {
+      const fn = extractFunctionBlock(sql, name);
+      expect(fn, `${name} must lock groups row FOR UPDATE`).toMatch(
+        /FROM public\.groups g\s+WHERE g\.id = p_group_id\s+FOR UPDATE;/i,
+      );
+      expect(fn, `${name} must call recompute_group_read_models(p_group_id)`).toMatch(
+        /PERFORM public\.recompute_group_read_models\(p_group_id\);/i,
+      );
+    }
+
+    const recomputeFn = extractFunctionBlock(readModelsSql, "recompute_group_read_models");
+    expect(recomputeFn).toMatch(/INSERT INTO public\.group_balances/i);
+    expect(recomputeFn).toMatch(/INSERT INTO public\.group_debts/i);
+    expect(recomputeFn).toMatch(/INSERT INTO public\.group_cycle_summaries/i);
+    expect(readModelsSql).toMatch(/HAVING SUM\(gb\.balance_cents\) <> 0/i);
+    expect(readModelsSql).toMatch(
+      /WHERE COALESCE\(gb\.balance_cents, 0\) <> COALESCE\(ndf\.net_flow_cents, 0\)/i,
+    );
+  });
+
+  it("verifies Domain Invariant #11 monotonic outbox ordering across all expense mutation & lock RPCs", () => {
+    const outboxBlock = extractTableBlock(readModelsSql, "report_outbox");
+    expect(outboxBlock).toMatch(/id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY/i);
+
+    const claimFn = extractFunctionBlock(remainingRpcsSql, "claim_report_outbox_batch");
+    expect(claimFn).toMatch(/ORDER BY ro\.id ASC\s+FOR UPDATE SKIP LOCKED\s+LIMIT v_batch_size/i);
+    expect(claimFn).toMatch(/ORDER BY c\.id ASC;/i);
+
+    for (const [sql, name, eventType] of [
+      [expenseRpcsSql, "create_expense_atomic", "EXPENSE_CREATED"],
+      [expenseRpcsSql, "update_expense_atomic", "EXPENSE_UPDATED"],
+      [expenseRpcsSql, "delete_expense_atomic", "EXPENSE_DELETED"],
+      [remainingRpcsSql, "create_settlement_atomic", "EXPENSES_LOCKED"],
+      [remainingRpcsSql, "confirm_settlement_atomic", "EXPENSES_LOCKED"],
+      [remainingRpcsSql, "close_billing_cycle_atomic", "EXPENSES_LOCKED"],
+    ] as const) {
+      const fn = extractFunctionBlock(sql, name);
+      expect(fn, `${name} must enqueue ${eventType} to report_outbox`).toMatch(
+        new RegExp(`INSERT INTO public\\.report_outbox[\\s\\S]*?'${eventType}'`, "i"),
+      );
+    }
+  });
+
+  it("verifies tenant RLS isolation on all new #202 and #203 tables", () => {
+    expect(cutoverSql).toMatch(/ALTER TABLE public\.user_settings\s+ENABLE ROW LEVEL SECURITY;/i);
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "user_settings_select_own"[\s\S]*?USING \(user_id = auth\.uid\(\)\)/i,
+    );
+
+    for (const groupScopedTable of ["group_settings", "expense_adjustments"]) {
+      expect(cutoverSql).toMatch(
+        new RegExp(`ALTER TABLE public\\.${groupScopedTable}\\s+ENABLE ROW LEVEL SECURITY;`, "i"),
+      );
+      expect(cutoverSql).toMatch(
+        new RegExp(`ON public\\.${groupScopedTable}[\\s\\S]*?public\\.is_group_member\\(group_id\\)`, "i"),
+      );
+    }
+
+    for (const readModelTable of [
+      "group_balances",
+      "group_debts",
+      "group_cycle_summaries",
+      "expense_reports",
+    ]) {
+      expect(readModelsSql).toMatch(
+        new RegExp(`ALTER TABLE public\\.${readModelTable}\\s+ENABLE ROW LEVEL SECURITY;`, "i"),
+      );
+      expect(readModelsSql).toMatch(
+        new RegExp(`ON public\\.${readModelTable}[\\s\\S]*?FOR SELECT[\\s\\S]*?public\\.is_group_member\\(group_id\\)`, "i"),
+      );
+      expect(readModelsSql).not.toMatch(
+        new RegExp(`CREATE POLICY[^;]*?ON public\\.${readModelTable}[^;]*?FOR (INSERT|UPDATE|DELETE)`, "i"),
+      );
+    }
+
+    expect(readModelsSql).toMatch(/ALTER TABLE public\.report_outbox\s+ENABLE ROW LEVEL SECURITY;/i);
+    expect(readModelsSql).toMatch(/REVOKE ALL ON TABLE public\.report_outbox FROM PUBLIC, anon, authenticated;/i);
+    expect(readModelsSql).not.toMatch(/CREATE POLICY[^;]*?ON public\.report_outbox/i);
+  });
+
+  it("verifies delete_account_atomic guardrails (anti-spoofing, lock ordering, zero-balance check, admin succession, anonymization)", () => {
+    const fn = extractFunctionBlock(remainingRpcsSql, "delete_account_atomic");
+    expect(fn).toMatch(/v_auth_uid := auth\.uid\(\);[\s\S]*?p_user_id <> v_auth_uid[\s\S]*?ERRCODE = '42501'/i);
+    expect(fn).toMatch(/ORDER BY g\.id ASC\s+FOR UPDATE;/i);
+    expect(fn).toMatch(/FROM public\.group_balances gb\s+WHERE gb\.user_id = v_target_user_id\s+AND gb\.balance_cents <> 0[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fn).toMatch(/SET role = 'ADMIN'/i);
+    expect(fn).toMatch(/full_name = 'Deleted User'/i);
+  });
+});

@@ -127,6 +127,12 @@ function currentMonthDate(targetDay, hour = 12) {
   return dt.toISOString();
 }
 
+function afterTimestamp(baseIso, offsetMs = 60 * 60 * 1000) {
+  const baseMs = new Date(baseIso).getTime();
+  const cappedMs = Math.min(Date.now() - 1000, baseMs + offsetMs);
+  return new Date(Math.max(baseMs + 1000, cappedMs)).toISOString();
+}
+
 function currentMonthBounds() {
   const now = new Date();
   const year = now.getUTCFullYear();
@@ -196,7 +202,7 @@ async function resetDemoData(supabase) {
   }
   console.log(`  Deleted ${deletedGroupCount} demo group(s).`);
 
-  // 2. Delete scoped demo auth users (cascades to public.users & settlement_handles)
+  // 2. Delete scoped demo auth users (cascades to public.users, user_settings, & settlement_handles)
   if (!hasLockedGroup) {
     const allUsers = await listAllAuthUsers(supabase);
     const demoAuthUsers = allUsers.filter(
@@ -269,7 +275,6 @@ async function ensureDemoUsers(supabase) {
         timezone: spec.timezone,
         base_currency: spec.base_currency,
         display_currency: spec.display_currency,
-        auto_include_in_expenses: true,
       },
       { onConflict: "id" },
     );
@@ -277,6 +282,28 @@ async function ensureDemoUsers(supabase) {
     if (upsertErr) {
       throw new Error(
         `Failed to upsert public.users for ${spec.email}: ${upsertErr.message}`,
+      );
+    }
+
+    const { error: userSettingsErr } = await supabase
+      .from("user_settings")
+      .upsert(
+        {
+          user_id: userId,
+          auto_include_in_expenses: true,
+          notification_prefs: {
+            new_expense_added: true,
+            settlement_recorded: true,
+            cycle_close_reminder: true,
+            monthly_summary_digest: true,
+          },
+        },
+        { onConflict: "user_id" },
+      );
+
+    if (userSettingsErr) {
+      throw new Error(
+        `Failed to upsert public.user_settings for ${spec.email}: ${userSettingsErr.message}`,
       );
     }
 
@@ -324,6 +351,77 @@ async function ensureDemoUsers(supabase) {
   return userMap;
 }
 
+async function syncGroupExpenseReports(supabase, groupId) {
+  const { data: activeExpenses, error: fetchErr } = await supabase
+    .from("expenses")
+    .select(
+      "id, group_id, expense_date, description, category, paid_by, amount_cents, currency, split_method, is_locked",
+    )
+    .eq("group_id", groupId)
+    .is("deleted_at", null);
+
+  if (fetchErr) {
+    throw new Error(
+      `Failed to fetch expenses for expense_reports sync: ${fetchErr.message}`,
+    );
+  }
+
+  if (activeExpenses && activeExpenses.length > 0) {
+    const reportRows = activeExpenses.map((e) => ({
+      expense_id: e.id,
+      group_id: e.group_id,
+      cycle_slug: String(e.expense_date).slice(0, 7),
+      expense_date: e.expense_date,
+      description: e.description,
+      category: e.category,
+      paid_by: e.paid_by,
+      amount_cents: e.amount_cents,
+      currency: e.currency,
+      split_method: e.split_method,
+      is_locked: e.is_locked,
+      synced_at: new Date().toISOString(),
+    }));
+
+    const { error: upsertErr } = await supabase
+      .from("expense_reports")
+      .upsert(reportRows, { onConflict: "expense_id" });
+
+    if (upsertErr) {
+      throw new Error(
+        `Failed to upsert expense_reports for group ${groupId}: ${upsertErr.message}`,
+      );
+    }
+  }
+
+  const { data: claimedEvents, error: claimErr } = await supabase.rpc(
+    "claim_report_outbox_batch",
+    { p_batch_size: 500, p_lease_timeout_seconds: 300 },
+  );
+
+  if (claimErr) {
+    throw new Error(
+      `Failed to claim report_outbox batch: ${claimErr.message}`,
+    );
+  }
+
+  if (claimedEvents && claimedEvents.length > 0) {
+    const claimedIds = claimedEvents.map((ev) => ev.id);
+    const { error: ackErr } = await supabase
+      .from("report_outbox")
+      .update({
+        status: "PROCESSED",
+        processed_at: new Date().toISOString(),
+      })
+      .in("id", claimedIds);
+
+    if (ackErr) {
+      throw new Error(
+        `Failed to mark report_outbox rows PROCESSED: ${ackErr.message}`,
+      );
+    }
+  }
+}
+
 async function main() {
   loadEnvLocal();
 
@@ -356,6 +454,7 @@ async function main() {
   const alexId = userMap.get("demo-alex@ledgersplit.test");
 
   const { periodStart, periodEnd } = currentMonthBounds();
+  const aptRentDate = currentMonthDate(1, 9);
 
   const groupSpecs = [
     {
@@ -364,7 +463,7 @@ async function main() {
       group_type: "RESIDENTIAL",
       category: "HOME",
       status: "ACTIVE",
-      default_split_mode: "PERCENTAGE",
+      split_mode: "PERCENTAGE",
       operational_budget_cents: 450000,
       members: [
         { user_id: jordanId, role: "ADMIN", share_percentage: 40.0, share_units: 1.0 },
@@ -378,7 +477,7 @@ async function main() {
           created_by: jordanId,
           description: "Monthly Apartment Rent",
           category: "Utilities",
-          expense_date: currentMonthDate(1, 9),
+          expense_date: aptRentDate,
           amount_cents: 240000,
           split_method: "PERCENTAGE",
           split_breakdown: [
@@ -430,15 +529,33 @@ async function main() {
           ],
         },
       ],
+      revision: {
+        targetDescription: "Whole Foods Weekly Groceries",
+        actor_id: sarahId,
+        description: "Whole Foods & Produce Groceries",
+      },
       settlements: [
         {
           payer_id: marcusId,
           recipient_id: jordanId,
           amount_cents: 30000,
           payment_rail: "VENMO",
-          settled_at: currentMonthDate(1, 8),
+          settled_at: afterTimestamp(aptRentDate, 60 * 60 * 1000),
         },
       ],
+      adjustment: {
+        targetDescription: "Monthly Apartment Rent",
+        actor_id: jordanId,
+        paid_by: jordanId,
+        reason: "Water & trash pass-through credit",
+        delta_cents: -4000,
+        split_method: "PERCENTAGE",
+        split_breakdown: [
+          { user_id: jordanId, share_cents: -1600, percentage: 40 },
+          { user_id: marcusId, share_cents: -1400, percentage: 35 },
+          { user_id: sarahId, share_cents: -1000, percentage: 25 },
+        ],
+      },
     },
     {
       slug: "demo-cabin-crew",
@@ -446,7 +563,7 @@ async function main() {
       group_type: "TRIP",
       category: "TRIP",
       status: "ACTIVE",
-      default_split_mode: "EQUAL",
+      split_mode: "EQUAL",
       operational_budget_cents: 240000,
       members: [
         { user_id: jordanId, role: "ADMIN", share_percentage: 25.0, share_units: 1.0 },
@@ -509,7 +626,7 @@ async function main() {
       group_type: "TRIP",
       category: "TRIP",
       status: "ACTIVE",
-      default_split_mode: "SHARES",
+      split_mode: "SHARES",
       operational_budget_cents: 600000,
       members: [
         { user_id: jordanId, role: "ADMIN", share_percentage: 33.34, share_units: 2.0 },
@@ -568,7 +685,7 @@ async function main() {
       group_type: "RECURRING",
       category: "DINING",
       status: "ACTIVE",
-      default_split_mode: "EQUAL",
+      split_mode: "EQUAL",
       operational_budget_cents: 60000,
       members: [
         { user_id: jordanId, role: "ADMIN", share_percentage: 33.34, share_units: 1.0 },
@@ -613,7 +730,7 @@ async function main() {
       group_type: "TRIP",
       category: "TRIP",
       status: "ARCHIVED",
-      default_split_mode: "EQUAL",
+      split_mode: "EQUAL",
       operational_budget_cents: 150000,
       members: [
         { user_id: jordanId, role: "ADMIN", share_percentage: 50.0, share_units: 1.0 },
@@ -682,14 +799,10 @@ async function main() {
         category: spec.category,
         status: "ACTIVE",
         base_currency: "USD",
-        default_split_mode: spec.default_split_mode,
+        split_mode: spec.split_mode,
         operational_budget_cents: spec.operational_budget_cents,
         billing_cycle_anchor_day: 1,
         cycle_reset_day: 1,
-        auto_settle_on_reset: true,
-        allow_any_member_add_expense: true,
-        require_receipt_over_100: false,
-        send_cycle_close_reminders: true,
         created_by: jordanId,
       })
       .select("id")
@@ -704,6 +817,22 @@ async function main() {
     const groupId = groupRow.id;
     createdGroupIds.set(spec.slug, groupId);
     createdCount += 1;
+
+    const { error: groupSettingsErr } = await supabase
+      .from("group_settings")
+      .insert({
+        group_id: groupId,
+        auto_settle_on_reset: true,
+        allow_any_member_add_expense: true,
+        require_receipt_over_100: false,
+        send_cycle_close_reminders: true,
+      });
+
+    if (groupSettingsErr) {
+      throw new Error(
+        `Failed to create group_settings for ${spec.slug}: ${groupSettingsErr.message}`,
+      );
+    }
 
     const { error: memberErr } = await supabase.from("group_members").insert(
       spec.members.map((m) => ({
@@ -735,46 +864,99 @@ async function main() {
       }
     }
 
-    if (spec.expenses.length > 0) {
-      const { error: expErr } = await supabase.from("expenses").insert(
-        spec.expenses.map((e) => ({
-          group_id: groupId,
-          created_by: e.created_by,
-          paid_by: e.paid_by,
-          description: e.description,
-          category: e.category,
-          expense_date: e.expense_date,
-          amount_cents: e.amount_cents,
-          currency: "USD",
-          split_method: e.split_method,
-          split_breakdown: e.split_breakdown,
-        })),
+    const expenseIdByDescription = new Map();
+    for (const e of spec.expenses) {
+      const { data: createdExpense, error: expErr } = await supabase.rpc(
+        "create_expense_atomic",
+        {
+          p_group_id: groupId,
+          p_actor_id: e.created_by,
+          p_paid_by: e.paid_by,
+          p_description: e.description,
+          p_category: e.category,
+          p_expense_date: e.expense_date,
+          p_amount_cents: e.amount_cents,
+          p_currency: "USD",
+          p_split_method: e.split_method,
+          p_split_breakdown: e.split_breakdown,
+        },
       );
       if (expErr) {
         throw new Error(
-          `Failed to insert expenses for ${spec.slug}: ${expErr.message}`,
+          `Failed to create expense for ${spec.slug}: ${expErr.message}`,
+        );
+      }
+      if (createdExpense?.id) {
+        expenseIdByDescription.set(e.description, createdExpense.id);
+      }
+    }
+
+    if (spec.revision) {
+      const targetExpenseId = expenseIdByDescription.get(
+        spec.revision.targetDescription,
+      );
+      if (targetExpenseId) {
+        const { error: revErr } = await supabase.rpc("update_expense_atomic", {
+          p_group_id: groupId,
+          p_expense_id: targetExpenseId,
+          p_actor_id: spec.revision.actor_id,
+          p_description: spec.revision.description,
+        });
+        if (revErr) {
+          throw new Error(
+            `Failed to create expense revision for ${spec.slug}: ${revErr.message}`,
+          );
+        }
+      }
+    }
+
+    for (const s of spec.settlements) {
+      const { error: setErr } = await supabase.rpc("create_settlement_atomic", {
+        p_group_id: groupId,
+        p_actor_id: jordanId,
+        p_payer_id: s.payer_id,
+        p_recipient_id: s.recipient_id,
+        p_amount_cents: s.amount_cents,
+        p_currency: "USD",
+        p_payment_rail: s.payment_rail,
+        p_status: "CONFIRMED",
+        p_settled_at: s.settled_at,
+      });
+      if (setErr) {
+        throw new Error(
+          `Failed to create settlement for ${spec.slug}: ${setErr.message}`,
         );
       }
     }
 
-    if (spec.settlements.length > 0) {
-      const { error: setErr } = await supabase.from("settlements").insert(
-        spec.settlements.map((s) => ({
-          group_id: groupId,
-          payer_id: s.payer_id,
-          recipient_id: s.recipient_id,
-          amount_cents: s.amount_cents,
-          currency: "USD",
-          payment_rail: s.payment_rail,
-          settled_at: s.settled_at,
-        })),
+    if (spec.adjustment) {
+      const targetExpenseId = expenseIdByDescription.get(
+        spec.adjustment.targetDescription,
       );
-      if (setErr) {
-        throw new Error(
-          `Failed to insert settlements for ${spec.slug}: ${setErr.message}`,
+      if (targetExpenseId) {
+        const { error: adjErr } = await supabase.rpc(
+          "create_expense_adjustment_atomic",
+          {
+            p_group_id: groupId,
+            p_expense_id: targetExpenseId,
+            p_actor_id: spec.adjustment.actor_id,
+            p_paid_by: spec.adjustment.paid_by,
+            p_reason: spec.adjustment.reason,
+            p_delta_cents: spec.adjustment.delta_cents,
+            p_currency: "USD",
+            p_split_method: spec.adjustment.split_method,
+            p_split_breakdown: spec.adjustment.split_breakdown,
+          },
         );
+        if (adjErr) {
+          throw new Error(
+            `Failed to create expense adjustment for ${spec.slug}: ${adjErr.message}`,
+          );
+        }
       }
     }
+
+    await syncGroupExpenseReports(supabase, groupId);
 
     const auditEntries = [
       {
