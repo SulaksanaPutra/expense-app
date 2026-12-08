@@ -8,7 +8,7 @@
  * Fails non-zero (exit code 1) if:
  *   1. Any "use client" file imports @supabase/*, @/lib/supabase/*, @/services/*, or @/types/database
  *      (or any file under src/utils/ / src/lib/utils/ imports @/types/database, @supabase/*, @/lib/supabase/*, @/services/*)
- *   2. supabase.from(...) appears outside src/services/** (and src/lib/**, tests/**, src/app/auth/callback/route.ts)
+ *   2. Direct Supabase queries (.from(...), .rpc(...), .storage.from(...)) appear outside src/services/** (and src/app/auth/callback/route.ts)
  *   3. src/lib/supabase/client.ts exists or createBrowserClient appears anywhere in src/
  *   4. Any API route under src/app/api/** leaks raw Database[...]["Row"] types
  *   5. Top-level src/components/ contains any directory or file outside {ui, shell, onboarding, shared}
@@ -189,17 +189,22 @@ export function auditLayerBoundaries(rootDir) {
       }
     }
 
-    // 6. supabase.from(...) only inside server-side services, lib, or API/auth route handlers
-    const isAllowedSupabaseFrom =
+    // 6. Direct Supabase queries (.from / .rpc / .storage.from) ONLY inside src/services/** (plus src/lib/security/** and src/app/auth/callback/route.ts)
+    const isAllowedSupabaseQuery =
       rel.startsWith("src/services/") ||
-      rel.startsWith("src/lib/") ||
-      rel.startsWith("src/app/api/") ||
-      rel.startsWith("src/app/auth/");
-    if (!isAllowedSupabaseFrom && /\bsupabase\s*\.\s*from\s*\(/.test(content)) {
+      rel.startsWith("src/lib/security/") ||
+      rel === "src/app/auth/callback/route.ts";
+    if (
+      !isAllowedSupabaseQuery &&
+      /\b(?:supabase|admin|adminClient|serviceClient)\s*(?:\.\s*storage)?\s*\.\s*(?:from|rpc)\s*\(/.test(
+        content,
+      )
+    ) {
       violations.push({
         rule: "supabase-from-boundary",
         file: rel,
-        detail: "Direct supabase.from(...) call outside src/services/**.",
+        detail:
+          "Direct Supabase query (.from/.rpc/.storage.from) outside src/services/**.",
       });
     }
 

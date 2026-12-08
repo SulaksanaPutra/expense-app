@@ -6,7 +6,11 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    files: ["src/components/**/*.{ts,tsx}", "src/utils/**/*.{ts,tsx}"],
+    files: [
+      "src/components/**/*.{ts,tsx}",
+      "src/app/**/components/**/*.{ts,tsx}",
+      "src/utils/**/*.{ts,tsx}",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -15,7 +19,7 @@ const eslintConfig = defineConfig([
             {
               group: ["@/lib/supabase", "@/lib/supabase/*", "@supabase/*"],
               message:
-                "Client components and utils must not import Supabase SDKs or server Supabase clients. Call BFF /api/* routes instead.",
+                "Client components and utils must not import Supabase SDKs or server Supabase clients. Call API routes instead.",
             },
             {
               group: ["@/services", "@/services/*"],
@@ -23,13 +27,36 @@ const eslintConfig = defineConfig([
                 "Client components and utils must not import server-only domain services under src/services/.",
             },
             {
-              group: ["@/types/database", "@/types/database/*"],
+              group: ["@/controllers", "@/controllers/*", "@/routes", "@/routes/*"],
               message:
-                "Client components and utils must not import raw database types. Import DTOs from @/dto/* instead.",
+                "Client components and utils must not import server-only controllers or routes.",
+            },
+            {
+              group: ["@/types", "@/types/*"],
+              message:
+                "Client components and utils must not import server-only domain entities or database types. Import DTOs from @/dto/* instead.",
             },
           ],
         },
       ],
+    },
+  },
+  {
+    files: [
+      "src/services/**/*.ts",
+      "src/controllers/**/*.ts",
+      "src/routes/**/*.ts",
+    ],
+    rules: {
+      "@typescript-eslint/explicit-module-boundary-types": "error",
+      "@typescript-eslint/explicit-function-return-type": [
+        "error",
+        {
+          allowTypedFunctionExpressions: true,
+          allowHigherOrderFunctions: true,
+        },
+      ],
+      "@typescript-eslint/no-explicit-any": "error",
     },
   },
   globalIgnores([

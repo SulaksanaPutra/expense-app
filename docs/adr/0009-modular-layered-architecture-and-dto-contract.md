@@ -1,6 +1,6 @@
 # ADR-0009: Modular Layered Architecture, 6-Tier Domain DTOs & Zero-Supabase Client Boundary
 
-- **Status:** Accepted (Amends [ADR-0001](./0001-tech-stack-and-supabase-architecture.md) for client-side Supabase access & Live Sync)
+- **Status:** Superseded by [ADR-0010](./0010-domain-entities-in-src-types.md) (Originally amended [ADR-0001](./0001-tech-stack-and-supabase-architecture.md) for client-side Supabase access & Live Sync)
 - **Date:** 2026-12-07
 
 ## Context

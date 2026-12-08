@@ -6,7 +6,7 @@ import extractDepcruiseOptions from "dependency-cruiser/config-utl/extract-depcr
 import extractTsConfig from "dependency-cruiser/config-utl/extract-ts-config";
 
 const ROOT = process.cwd();
-const CONFIG_PATH = path.join(ROOT, ".dependency-cruiser.cjs");
+const CONFIG_PATH = path.join(ROOT, "verifications", "tier1", "arch", ".dependency-cruiser.mjs");
 const TSCONFIG_PATH = path.join(ROOT, "tsconfig.json");
 const OUTPUT_PATH = path.join(ROOT, "docs", "architecture", "module-map.md");
 
