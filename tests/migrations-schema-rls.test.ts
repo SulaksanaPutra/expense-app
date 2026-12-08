@@ -11,6 +11,10 @@ const CUTOVER_202_MIGRATION_FILE = path.join(
   MIGRATIONS_DIR,
   "20261208000001_hard_cutover_settings_adjustments_revisions.sql",
 );
+const READ_MODELS_203_MIGRATION_FILE = path.join(
+  MIGRATIONS_DIR,
+  "20261208000002_write_time_read_models_and_report_outbox.sql",
+);
 
 function loadAllMigrations(): string {
   const files = fs
@@ -28,6 +32,10 @@ function loadV2Migration(): string {
 
 function loadCutover202Migration(): string {
   return fs.readFileSync(CUTOVER_202_MIGRATION_FILE, "utf8");
+}
+
+function loadReadModels203Migration(): string {
+  return fs.readFileSync(READ_MODELS_203_MIGRATION_FILE, "utf8");
 }
 
 function extractTableBlock(sql: string, tableName: string): string {
@@ -56,13 +64,18 @@ const ACTIVE_V2_TABLES = [
   "reminder_logs",
   "group_audit_logs",
   "notifications",
+  "group_balances",
+  "group_debts",
+  "group_cycle_summaries",
+  "expense_reports",
+  "report_outbox",
 ] as const;
 
 describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
   const fullSql = loadAllMigrations();
   const v2Sql = loadV2Migration();
 
-  it("creates all 15 active domain tables", () => {
+  it("creates all 20 active domain tables", () => {
     for (const table of ACTIVE_V2_TABLES) {
       extractTableBlock(fullSql, table);
     }
@@ -106,6 +119,26 @@ describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
         centsCols: ["amount_cents"],
         currencyCols: ["currency"],
       },
+      {
+        table: "group_balances",
+        centsCols: ["balance_cents"],
+        currencyCols: ["currency"],
+      },
+      {
+        table: "group_debts",
+        centsCols: ["amount_cents"],
+        currencyCols: ["currency"],
+      },
+      {
+        table: "group_cycle_summaries",
+        centsCols: ["total_expenses_cents", "total_settled_cents"],
+        currencyCols: ["currency"],
+      },
+      {
+        table: "expense_reports",
+        centsCols: ["amount_cents"],
+        currencyCols: ["currency"],
+      },
     ];
 
     for (const { table, centsCols, currencyCols } of monetaryTables) {
@@ -130,7 +163,7 @@ describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
     );
   });
 
-  it("enables Row-Level Security (ENABLE ROW LEVEL SECURITY) on all 15 active tables", () => {
+  it("enables Row-Level Security (ENABLE ROW LEVEL SECURITY) on all 20 active tables", () => {
     for (const table of ACTIVE_V2_TABLES) {
       const rlsRegex = new RegExp(
         `ALTER TABLE public\\.${table}\\s+ENABLE ROW LEVEL SECURITY;`,
@@ -324,7 +357,7 @@ describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
     expect(fullSql).toMatch(/CREATE POLICY "receipts_delete_own"[\s\S]*?ON storage\.objects/i);
   });
 
-  it("enables supabase_realtime publication on v2 ledger and notification tables", () => {
+  it("enables supabase_realtime publication on v2 ledger, read-model, and notification tables", () => {
     expect(fullSql).toMatch(
       /ALTER TABLE public\.notifications REPLICA IDENTITY FULL/i,
     );
@@ -342,6 +375,9 @@ describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
       "settlement_handles",
       "group_invites",
       "user_settings",
+      "group_balances",
+      "group_debts",
+      "group_cycle_summaries",
     ]) {
       expect(fullSql).toContain(`'${table}'`);
     }
@@ -546,5 +582,234 @@ describe("Supabase Postgres Hard-Cutover Migration (#202 / ADR-0011)", () => {
     );
     expect(cutoverSql).not.toMatch(/\bCREATE\s+(?:OR\s+REPLACE\s+)?VIEW\b/i);
     expect(cutoverSql).not.toMatch(/\b(squawk-ignore|atlas:nolint)\b/i);
+  });
+});
+
+describe("Supabase Postgres Write-Time Read Models & Report Outbox Migration (#203 / ADR-0011)", () => {
+  const readModelsSql = loadReadModels203Migration();
+
+  it("creates group_balances with composite PK, indexes, and tenant read-only RLS", () => {
+    const block = extractTableBlock(readModelsSql, "group_balances");
+    expect(block).toMatch(
+      /group_id UUID NOT NULL REFERENCES public\.groups\(id\) ON DELETE CASCADE/i,
+    );
+    expect(block).toMatch(
+      /user_id UUID NOT NULL REFERENCES public\.users\(id\) ON DELETE CASCADE/i,
+    );
+    expect(block).toMatch(/currency VARCHAR\(3\) NOT NULL/i);
+    expect(block).toMatch(/balance_cents BIGINT NOT NULL DEFAULT 0/i);
+    expect(block).toMatch(/unsettled_expense_count INTEGER NOT NULL DEFAULT 0/i);
+    expect(block).toMatch(/updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)/i);
+    expect(block).toMatch(/PRIMARY KEY \(group_id, user_id\)/i);
+
+    expect(readModelsSql).toMatch(
+      /CREATE INDEX IF NOT EXISTS idx_group_balances_user_group\s+ON public\.group_balances\(user_id, group_id\);/i,
+    );
+    expect(readModelsSql).toMatch(
+      /ALTER TABLE public\.group_balances\s+ENABLE ROW LEVEL SECURITY;/i,
+    );
+    expect(readModelsSql).toMatch(
+      /CREATE POLICY "group_balances_select_members"\s+ON public\.group_balances\s+FOR SELECT\s+TO authenticated\s+USING \(public\.is_group_member\(group_id\)\);/i,
+    );
+    expect(readModelsSql).not.toMatch(
+      /CREATE POLICY[^;]*?ON public\.group_balances[^;]*?FOR (INSERT|UPDATE|DELETE)/i,
+    );
+  });
+
+  it("creates group_debts with positive amount check, distinct participants, composite index, and tenant read-only RLS", () => {
+    const block = extractTableBlock(readModelsSql, "group_debts");
+    expect(block).toMatch(/id UUID PRIMARY KEY DEFAULT gen_random_uuid\(\)/i);
+    expect(block).toMatch(
+      /group_id UUID NOT NULL REFERENCES public\.groups\(id\) ON DELETE CASCADE/i,
+    );
+    expect(block).toMatch(
+      /payer_id UUID NOT NULL REFERENCES public\.users\(id\) ON DELETE CASCADE/i,
+    );
+    expect(block).toMatch(
+      /recipient_id UUID NOT NULL REFERENCES public\.users\(id\) ON DELETE CASCADE/i,
+    );
+    expect(block).toMatch(/amount_cents BIGINT NOT NULL[\s\S]*?CHECK \(amount_cents > 0\)/i);
+    expect(block).toMatch(/currency VARCHAR\(3\) NOT NULL/i);
+    expect(block).toMatch(/CHECK \(payer_id <> recipient_id\)/i);
+    expect(block).toMatch(/updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)/i);
+
+    expect(readModelsSql).toMatch(
+      /CREATE UNIQUE INDEX IF NOT EXISTS idx_group_debts_group_payer_recipient\s+ON public\.group_debts\(group_id, payer_id, recipient_id\);/i,
+    );
+    expect(readModelsSql).toMatch(
+      /ALTER TABLE public\.group_debts\s+ENABLE ROW LEVEL SECURITY;/i,
+    );
+    expect(readModelsSql).toMatch(
+      /CREATE POLICY "group_debts_select_members"\s+ON public\.group_debts\s+FOR SELECT\s+TO authenticated\s+USING \(public\.is_group_member\(group_id\)\);/i,
+    );
+    expect(readModelsSql).not.toMatch(
+      /CREATE POLICY[^;]*?ON public\.group_debts[^;]*?FOR (INSERT|UPDATE|DELETE)/i,
+    );
+  });
+
+  it("creates group_cycle_summaries linked to billing_cycles with unique (group_id, cycle_slug) and tenant read-only RLS", () => {
+    const block = extractTableBlock(readModelsSql, "group_cycle_summaries");
+    expect(block).toMatch(/id UUID PRIMARY KEY DEFAULT gen_random_uuid\(\)/i);
+    expect(block).toMatch(
+      /group_id UUID NOT NULL REFERENCES public\.groups\(id\) ON DELETE CASCADE/i,
+    );
+    expect(block).toMatch(
+      /billing_cycle_id UUID REFERENCES public\.billing_cycles\(id\) ON DELETE CASCADE/i,
+    );
+    expect(block).toMatch(/cycle_slug TEXT NOT NULL/i);
+    expect(block).toMatch(/currency VARCHAR\(3\) NOT NULL/i);
+    expect(block).toMatch(/total_expenses_cents BIGINT NOT NULL DEFAULT 0/i);
+    expect(block).toMatch(/total_settled_cents BIGINT NOT NULL DEFAULT 0/i);
+    expect(block).toMatch(/transaction_count INTEGER NOT NULL DEFAULT 0/i);
+    expect(block).toMatch(/category_totals JSONB NOT NULL DEFAULT '\[\]'::jsonb/i);
+    expect(block).toMatch(/member_totals JSONB NOT NULL DEFAULT '\[\]'::jsonb/i);
+    expect(block).toMatch(/UNIQUE \(group_id, cycle_slug\)/i);
+
+    expect(readModelsSql).toMatch(
+      /ALTER TABLE public\.group_cycle_summaries\s+ENABLE ROW LEVEL SECURITY;/i,
+    );
+    expect(readModelsSql).toMatch(
+      /CREATE POLICY "group_cycle_summaries_select_members"\s+ON public\.group_cycle_summaries\s+FOR SELECT\s+TO authenticated\s+USING \(public\.is_group_member\(group_id\)\);/i,
+    );
+    expect(readModelsSql).not.toMatch(
+      /CREATE POLICY[^;]*?ON public\.group_cycle_summaries[^;]*?FOR (INSERT|UPDATE|DELETE)/i,
+    );
+  });
+
+  it("creates lean normalized expense_reports omitting forbidden columns with export indexes and tenant read-only RLS", () => {
+    const block = extractTableBlock(readModelsSql, "expense_reports");
+    expect(block).toMatch(
+      /expense_id UUID PRIMARY KEY REFERENCES public\.expenses\(id\) ON DELETE CASCADE/i,
+    );
+    expect(block).toMatch(
+      /group_id UUID NOT NULL REFERENCES public\.groups\(id\) ON DELETE CASCADE/i,
+    );
+    expect(block).toMatch(/cycle_slug TEXT NOT NULL/i);
+    expect(block).toMatch(/expense_date TIMESTAMPTZ NOT NULL/i);
+    expect(block).toMatch(/description TEXT NOT NULL/i);
+    expect(block).toMatch(/category TEXT NOT NULL/i);
+    expect(block).toMatch(
+      /paid_by UUID NOT NULL REFERENCES public\.users\(id\) ON DELETE RESTRICT/i,
+    );
+    expect(block).toMatch(/amount_cents BIGINT NOT NULL[\s\S]*?CHECK \(amount_cents > 0\)/i);
+    expect(block).toMatch(/currency VARCHAR\(3\) NOT NULL/i);
+    expect(block).toMatch(
+      /split_method IN \('EQUAL', 'PERCENTAGE', 'EXACT', 'SHARES'\)/i,
+    );
+    expect(block).toMatch(/is_locked BOOLEAN NOT NULL DEFAULT FALSE/i);
+    expect(block).toMatch(/synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)/i);
+
+    // Must omit non-export and denormalized columns per ADR-0011 Rule #19
+    for (const forbiddenCol of [
+      "split_breakdown",
+      "receipt_url",
+      "created_by",
+      "group_name",
+      "payer_full_name",
+      "payer_name",
+    ]) {
+      expect(block, `expense_reports must omit ${forbiddenCol}`).not.toMatch(
+        new RegExp(`\\b${forbiddenCol}\\b`, "i"),
+      );
+    }
+
+    expect(readModelsSql).toMatch(
+      /CREATE INDEX IF NOT EXISTS idx_expense_reports_group_cycle_date\s+ON public\.expense_reports\(group_id, cycle_slug, expense_date DESC\);/i,
+    );
+    expect(readModelsSql).toMatch(
+      /CREATE INDEX IF NOT EXISTS idx_expense_reports_group_is_locked\s+ON public\.expense_reports\(group_id, is_locked\);/i,
+    );
+    expect(readModelsSql).toMatch(
+      /ALTER TABLE public\.expense_reports\s+ENABLE ROW LEVEL SECURITY;/i,
+    );
+    expect(readModelsSql).toMatch(
+      /CREATE POLICY "expense_reports_select_members"\s+ON public\.expense_reports\s+FOR SELECT\s+TO authenticated\s+USING \(public\.is_group_member\(group_id\)\);/i,
+    );
+    expect(readModelsSql).not.toMatch(
+      /CREATE POLICY[^;]*?ON public\.expense_reports[^;]*?FOR (INSERT|UPDATE|DELETE)/i,
+    );
+  });
+
+  it("creates monotonic report_outbox with worker claim indexes and internal-only RLS (zero authenticated policies)", () => {
+    const block = extractTableBlock(readModelsSql, "report_outbox");
+    expect(block).toMatch(/id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY/i);
+    expect(block).toMatch(
+      /event_type IN \('EXPENSE_CREATED', 'EXPENSE_UPDATED', 'EXPENSE_DELETED', 'EXPENSES_LOCKED'\)/i,
+    );
+    expect(block).toMatch(/payload JSONB NOT NULL/i);
+    expect(block).toMatch(
+      /status TEXT NOT NULL DEFAULT 'PENDING'[\s\S]*?status IN \('PENDING', 'PROCESSING', 'PROCESSED', 'FAILED'\)/i,
+    );
+    expect(block).toMatch(/claimed_at TIMESTAMPTZ/i);
+    expect(block).toMatch(/created_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)/i);
+    expect(block).toMatch(/processed_at TIMESTAMPTZ/i);
+    expect(block).toMatch(/last_error TEXT/i);
+
+    expect(readModelsSql).toMatch(
+      /CREATE INDEX IF NOT EXISTS idx_report_outbox_status_id\s+ON public\.report_outbox\(status, id\)/i,
+    );
+    expect(readModelsSql).toMatch(
+      /CREATE INDEX IF NOT EXISTS idx_report_outbox_status_claimed_at\s+ON public\.report_outbox\(status, claimed_at\)/i,
+    );
+    expect(readModelsSql).toMatch(
+      /ALTER TABLE public\.report_outbox\s+ENABLE ROW LEVEL SECURITY;/i,
+    );
+    expect(readModelsSql).toMatch(
+      /REVOKE ALL ON TABLE public\.report_outbox FROM PUBLIC, anon, authenticated;/i,
+    );
+    expect(readModelsSql).toMatch(
+      /REVOKE ALL ON TABLE public\.group_balances, public\.group_debts, public\.group_cycle_summaries, public\.expense_reports FROM PUBLIC, anon, authenticated;/i,
+    );
+    expect(readModelsSql).toMatch(
+      /GRANT SELECT ON TABLE public\.group_balances, public\.group_debts, public\.group_cycle_summaries, public\.expense_reports TO authenticated;/i,
+    );
+    expect(readModelsSql).not.toMatch(
+      /CREATE POLICY[^;]*?ON public\.report_outbox/i,
+    );
+  });
+
+  it("hardens all backfill helper functions with SET search_path = public, verifies Domain Invariant #10 conservation, and syncs realtime", () => {
+    const fnHeaderMatches = [
+      ...readModelsSql.matchAll(
+        /CREATE OR REPLACE FUNCTION (public\.[a-z0-9_]+)\([\s\S]*?\)\s*RETURNS[\s\S]*?AS \$\$/gi,
+      ),
+    ];
+    expect(fnHeaderMatches.length).toBeGreaterThanOrEqual(3);
+    for (const match of fnHeaderMatches) {
+      const [header, fnName] = match;
+      expect(header, `${fnName} must set search_path = public`).toMatch(
+        /SET search_path = public/i,
+      );
+    }
+
+    // Backfill covers active expenses, expense_adjustments, and confirmed settlements
+    expect(readModelsSql).toMatch(/FROM public\.expenses e[\s\S]*?e\.deleted_at IS NULL/i);
+    expect(readModelsSql).toMatch(/FROM public\.expense_adjustments ea/i);
+    expect(readModelsSql).toMatch(/FROM public\.settlements s[\s\S]*?s\.status = 'CONFIRMED'/i);
+    expect(readModelsSql).toMatch(/INSERT INTO public\.expense_reports/i);
+
+    // Domain Invariant #10 conservation verification checks
+    expect(readModelsSql).toMatch(/HAVING SUM\(gb\.balance_cents\) <> 0/i);
+    expect(readModelsSql).toMatch(
+      /WHERE COALESCE\(gb\.balance_cents, 0\) <> COALESCE\(ndf\.net_flow_cents, 0\)/i,
+    );
+
+    // Realtime publication for read models
+    expect(readModelsSql).toMatch(/'group_balances'/);
+    expect(readModelsSql).toMatch(/'group_debts'/);
+    expect(readModelsSql).toMatch(/'group_cycle_summaries'/);
+
+    // Function execution privileges restricted to service_role
+    expect(readModelsSql).toMatch(
+      /REVOKE ALL ON FUNCTION public\.recompute_group_read_models\(UUID\) FROM PUBLIC, anon, authenticated;/i,
+    );
+    expect(readModelsSql).toMatch(
+      /GRANT EXECUTE ON FUNCTION public\.recompute_group_read_models\(UUID\) TO service_role;/i,
+    );
+
+    // Zero views, zero suppression directives, zero TRUNCATE statements
+    expect(readModelsSql).not.toMatch(/\bCREATE\s+(?:OR\s+REPLACE\s+)?VIEW\b/i);
+    expect(readModelsSql).not.toMatch(/\b(squawk-ignore|atlas:nolint)\b/i);
+    expect(readModelsSql).not.toMatch(/(?:^|;)\s*TRUNCATE\b/im);
   });
 });
