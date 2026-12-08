@@ -1,27 +1,10 @@
-import { ExpensesClient } from "@/components/expenses";
-import { hasSupabaseEnv, requireAuthenticatedUser } from "@/lib/auth/guards";
-import { getExpensesPageData } from "@/services/expenses";
-import { createClient } from "@/lib/supabase/server";
+import { ExpensesClient } from "./components/ExpensesClient";
+import { requireAuthenticatedUser } from "@/lib/auth/guards";
+import { loadExpensesPage } from "@/services/expenses";
 
 export default async function ExpensesPage() {
   const user = await requireAuthenticatedUser("/expenses");
-
-  if (!hasSupabaseEnv()) {
-    return (
-      <ExpensesClient
-        currentUserId={user.id}
-        userBaseCurrency="USD"
-        personalShareCapCents={null}
-        initialGroups={[]}
-        initialExpenses={[]}
-        initialSettlements={[]}
-        initialBillingCycles={[]}
-      />
-    );
-  }
-
-  const supabase = await createClient();
-  const data = await getExpensesPageData(supabase, user.id);
+  const data = await loadExpensesPage(user.id);
 
   return (
     <ExpensesClient

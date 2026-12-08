@@ -374,10 +374,10 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     });
     expect(res1.status).toBe(201);
     const body1 = await res1.json();
-    expect(body1.ok).toBe(true);
-    expect(body1.channel).toBe("PUSH");
-    expect(body1.deliveryMode).toBe("push");
-    expect(body1.cooldown.remainingHours).toBe(24);
+    expect(body1.data.reminderId).toBeTruthy();
+    expect(body1.data.channel).toBe("PUSH");
+    expect(body1.data.deliveryMode).toBe("push");
+    expect(body1.data.cooldown.remainingHours).toBe(24);
     expect(mockState.reminderLogs).toHaveLength(1);
     expect(mockState.notifications).toHaveLength(1);
     expect(mockState.notifications[0]).toMatchObject({
@@ -402,7 +402,7 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     expect(Number(res2.headers.get("Retry-After"))).toBeGreaterThan(0);
     const body2 = await res2.json();
     expect(body2.code).toBe("REMINDER_COOLDOWN");
-    expect(body2.remaining_hours).toBe(24);
+    expect(body2.details.remainingHours).toBe(24);
     expect(mockState.reminderLogs).toHaveLength(1);
 
     // Same (creditor_id, debtor_id) in a DIFFERENT group_id succeeds (201)
@@ -507,8 +507,8 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     });
     expect(samRes.status).toBe(201);
     const samBody = await samRes.json();
-    expect(samBody.channel).toBe("PUSH");
-    expect(samBody.deliveryMode).toBe("push");
+    expect(samBody.data.channel).toBe("PUSH");
+    expect(samBody.data.deliveryMode).toBe("push");
     expect(fetchStub).not.toHaveBeenCalled();
 
     // 2. u-elena has phone_verified=true BUT sms_nudges_opt_in=false -> falls back to PUSH, Twilio not called
@@ -522,7 +522,7 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     });
     expect(elenaRes.status).toBe(201);
     const elenaBody = await elenaRes.json();
-    expect(elenaBody.channel).toBe("PUSH");
+    expect(elenaBody.data.channel).toBe("PUSH");
     expect(fetchStub).not.toHaveBeenCalled();
 
     // 3. u-marcus has sms_nudges_opt_in=true AND phone_verified=true -> dispatches Twilio SMS!
@@ -536,8 +536,8 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     });
     expect(marcusRes.status).toBe(201);
     const marcusBody = await marcusRes.json();
-    expect(marcusBody.channel).toBe("SMS");
-    expect(marcusBody.deliveryMode).toBe("sms");
+    expect(marcusBody.data.channel).toBe("SMS");
+    expect(marcusBody.data.deliveryMode).toBe("sms");
     expect(fetchStub).toHaveBeenCalledTimes(1);
     expect(fetchStub.mock.calls[0]?.[0]).toBe(
       "https://api.twilio.com/2010-04-01/Accounts/AC_TEST_123/Messages.json",
@@ -562,8 +562,8 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     });
     expect(sandboxRes.status).toBe(201);
     const sandboxBody = await sandboxRes.json();
-    expect(sandboxBody.channel).toBe("SMS");
-    expect(sandboxBody.deliveryMode).toBe("sandbox_sms");
+    expect(sandboxBody.data.channel).toBe("SMS");
+    expect(sandboxBody.data.deliveryMode).toBe("sandbox_sms");
 
     // Clear logs & test Twilio failure fallback
     mockState.reminderLogs = [];
@@ -585,8 +585,8 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     });
     expect(failRes.status).toBe(201);
     const failBody = await failRes.json();
-    expect(failBody.channel).toBe("PUSH");
-    expect(failBody.deliveryMode).toBe("push");
+    expect(failBody.data.channel).toBe("PUSH");
+    expect(failBody.data.deliveryMode).toBe("push");
   });
 
   it("handles batch reminders across groups, active cooldown GET endpoints, and FORMER_MEMBER/ARCHIVED guards", async () => {
@@ -605,8 +605,8 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     const batchRes = await batchRemindersPost(batchReq);
     expect(batchRes.status).toBe(201);
     const batchBody = await batchRes.json();
-    expect(batchBody.sent).toHaveLength(3);
-    expect(batchBody.rateLimited).toHaveLength(0);
+    expect(batchBody.data.sent).toHaveLength(3);
+    expect(batchBody.data.rateLimited).toHaveLength(0);
 
     // Repeating same batch -> 429
     const batchReq2 = new NextRequest("http://localhost/api/reminders", {
@@ -626,7 +626,7 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     const getAllRes = await batchRemindersGet();
     expect(getAllRes.status).toBe(200);
     const getAllBody = await getAllRes.json();
-    expect(getAllBody.cooldowns).toHaveLength(3);
+    expect(getAllBody.data).toHaveLength(3);
 
     const getGroupRes = await groupRemindersGet(
       new NextRequest("http://localhost/api/groups/grp-tahoe/reminders"),
@@ -634,8 +634,8 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     );
     expect(getGroupRes.status).toBe(200);
     const getGroupBody = await getGroupRes.json();
-    expect(getGroupBody.cooldowns).toHaveLength(1);
-    expect(getGroupBody.cooldowns[0].debtorId).toBe("u-elena");
+    expect(getGroupBody.data).toHaveLength(1);
+    expect(getGroupBody.data[0].debtorId).toBe("u-elena");
 
     // ARCHIVED group rejected with 409
     const archReq = new NextRequest("http://localhost/api/groups/grp-archived/reminders", {

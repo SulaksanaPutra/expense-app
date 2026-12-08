@@ -36,7 +36,7 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellUserSummary } from "@/components/shell";
-import { SplitGroupsClient } from "@/components/split-groups";
+import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
 import type { GroupAuditLogEntry } from "@/services/groups/audit-log";
 import { toShellGroupSummary } from "@/services/groups/service";
 import type {
@@ -137,6 +137,40 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
         paidThisPeriodCents: 0,
         netBalanceCents: 0,
         isCurrentUser: false,
+      },
+    ],
+    peerBalances: [
+      {
+        userId: "usr-1",
+        name: "Alex Rivera",
+        netBalanceCents: 46250,
+        paidThisPeriodCents: 238375,
+        shareThisPeriodCents: 192125,
+      },
+      {
+        userId: "usr-2",
+        name: "Elena Rostova",
+        netBalanceCents: -46250,
+        paidThisPeriodCents: 145875,
+        shareThisPeriodCents: 192125,
+      },
+      {
+        userId: "usr-3",
+        name: "Samira Patel",
+        netBalanceCents: 0,
+        paidThisPeriodCents: 0,
+        shareThisPeriodCents: 0,
+      },
+    ],
+    simplifiedDebts: [
+      {
+        payerId: "usr-2",
+        payerName: "Elena Rostova",
+        recipientId: "usr-1",
+        recipientName: "Alex Rivera",
+        recipientInstantTag: null,
+        amountCents: 46250,
+        currency: "USD",
       },
     ],
   },
@@ -247,7 +281,28 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
 
   it("enforces view-only ratio display for MEMBER role and prevents saving changes", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/groups?")) {
+          return new Response(
+            JSON.stringify({
+              data: GROUPS_FIXTURE,
+              meta: {
+                archivedGroups: [],
+                cycleSlug: "2026-11",
+                reminderCooldowns: [],
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ data: { notifications: [], hasChanges: false } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
 
     renderSplitGroups();
 
@@ -281,7 +336,11 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       within(spotlight).getByRole("radio", { name: "Exact" }),
     ).toBeDisabled();
 
-    expect(fetchSpy).not.toHaveBeenCalled();
+    const nonBackgroundCalls = fetchSpy.mock.calls.filter(([url]) => {
+      const u = String(url);
+      return !u.startsWith("/api/groups?") && !u.startsWith("/api/realtime/events");
+    });
+    expect(nonBackgroundCalls).toHaveLength(0);
   });
 
   it("rejects totals != 100% in Edit Ratios modal and clears NEEDS_RATIO_UPDATE on valid ADMIN save while updating Audit Log", async () => {
@@ -311,26 +370,46 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
         if (url.endsWith("/ratios")) {
           return new Response(
             JSON.stringify({
-              ok: true,
-              groupId: "grp-apt-4b",
-              groupStatus: "ACTIVE",
-              defaultSplitMode: "CUSTOM_RATIOS",
-              memberShares: [
-                { userId: "usr-1", sharePercentage: 50 },
-                { userId: "usr-2", sharePercentage: 30 },
-                { userId: "usr-3", sharePercentage: 20 },
-              ],
-              auditEntry: savedAuditEntry,
+              data: {
+                groupId: "grp-apt-4b",
+                groupStatus: "ACTIVE",
+                defaultSplitMode: "CUSTOM_RATIOS",
+                memberShares: [
+                  { userId: "usr-1", sharePercentage: 50 },
+                  { userId: "usr-2", sharePercentage: 30 },
+                  { userId: "usr-3", sharePercentage: 20 },
+                ],
+                auditEntry: savedAuditEntry,
+              },
+              meta: {},
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.includes("/audit-log")) {
+          return new Response(
+            JSON.stringify({
+              data: [savedAuditEntry, ...INITIAL_AUDIT_LOGS],
+              meta: {},
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.startsWith("/api/groups?")) {
+          return new Response(
+            JSON.stringify({
+              data: GROUPS_FIXTURE,
+              meta: {
+                archivedGroups: [],
+                cycleSlug: "2026-11",
+                reminderCooldowns: [],
+              },
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
         return new Response(
-          JSON.stringify({
-            ok: true,
-            groupId: "grp-apt-4b",
-            entries: [savedAuditEntry, ...INITIAL_AUDIT_LOGS],
-          }),
+          JSON.stringify({ data: { notifications: [], hasChanges: false } }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       });
@@ -484,16 +563,35 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       i === 0 ? { ...g, auditLogs: mixedAuditLogs } : g,
     );
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          groupId: "grp-apt-4b",
-          entries: mixedAuditLogs,
-        }),
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/audit-log")) {
+        return new Response(
+          JSON.stringify({
+            data: mixedAuditLogs,
+            meta: {},
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.startsWith("/api/groups?")) {
+        return new Response(
+          JSON.stringify({
+            data: groupsWithMixedLogs,
+            meta: {
+              archivedGroups: [],
+              cycleSlug: "2026-11",
+              reminderCooldowns: [],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({ data: { notifications: [], hasChanges: false } }),
         { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+      );
+    });
 
     renderSplitGroups(groupsWithMixedLogs);
 

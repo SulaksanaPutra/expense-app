@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { LoginForm } from "@/components/auth/LoginForm";
+import { LoginForm } from "./components/LoginForm";
 import { getAuthenticatedUser } from "@/lib/auth/guards";
 import {
   DEFAULT_AUTH_REDIRECT,

@@ -1,4 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { createServerClientMock } = vi.hoisted(() => ({
+  createServerClientMock: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: createServerClientMock,
+}));
 import {
   createGroupExpense,
   createGroupSettlement,
@@ -260,5 +269,164 @@ describe("Notification persistence for NEW_EXPENSE, SETTLEMENT_CONFIRMATION, and
       currency: "USD",
       is_read: false,
     });
+  });
+});
+
+import { GET as getRealtimeEvents } from "@/app/api/realtime/events/route";
+
+describe("GET /api/realtime/events BFF Live Sync contract", () => {
+  const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const origKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key";
+    createServerClientMock.mockReset();
+  });
+
+  afterEach(() => {
+    if (origUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = origUrl;
+    if (origKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
+  });
+
+  it("returns 401 UNAUTHORIZED when unauthenticated", async () => {
+    createServerClientMock.mockResolvedValue({
+      auth: {
+        getUser: async () => ({ data: { user: null }, error: null }),
+      },
+    });
+
+    const req = new NextRequest("http://localhost/api/realtime/events");
+    const res = await getRealtimeEvents(req);
+    expect(res.status).toBe(401);
+    const body = (await res.json()) as { error: string; code?: string };
+    expect(body).toEqual({
+      error: "Authentication required.",
+      code: "UNAUTHORIZED",
+    });
+  });
+
+  it("returns 200 canonical envelope with notifications and sync cursor when authenticated", async () => {
+    const notifRow = {
+      id: "notif-1",
+      user_id: "u-elena",
+      group_id: "grp-apt4b",
+      actor_id: "u-alex",
+      expense_id: "exp-1",
+      revision_id: null,
+      type: "NEW_EXPENSE",
+      title: "New Expense Logged",
+      description: "Alex added Groceries",
+      delta_cents: 4500,
+      currency: "USD",
+      href: "/expenses?group=grp-apt4b",
+      is_read: false,
+      created_at: "2026-11-27T12:00:00.000Z",
+    };
+
+    const makeSelectChain = (rows: Record<string, unknown>[]) => {
+      const result = { data: rows, error: null };
+      const chain = {
+        eq: () => chain,
+        order: () => chain,
+        limit: () => chain,
+        then: (
+          onFulfilled?: (value: typeof result) => unknown,
+          onRejected?: (reason: unknown) => unknown,
+        ) => Promise.resolve(result).then(onFulfilled, onRejected),
+      };
+      return chain;
+    };
+
+    createServerClientMock.mockResolvedValue({
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: "u-elena", email: "elena@example.com" } },
+          error: null,
+        }),
+      },
+      from: (table: string) => ({
+        select: () => {
+          if (table === "notifications") return makeSelectChain([notifRow]);
+          if (table === "expenses") {
+            return makeSelectChain([{ created_at: "2026-11-27T12:05:00.000Z" }]);
+          }
+          return makeSelectChain([]);
+        },
+      }),
+    });
+
+    const req = new NextRequest(
+      "http://localhost/api/realtime/events?groupId=grp-apt4b&since=2026-11-27T11:00:00.000Z",
+    );
+    const res = await getRealtimeEvents(req);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: {
+        cursor: string;
+        notifications: Array<Record<string, unknown>>;
+        unreadCount: number;
+        ledgerUpdatedAt: string | null;
+        hasChanges: boolean;
+      };
+      meta?: { serverTime: string; groupId?: string };
+    };
+
+    expect(body.data.cursor).toBe("2026-11-27T12:05:00.000Z");
+    expect(body.data.ledgerUpdatedAt).toBe("2026-11-27T12:05:00.000Z");
+    expect(body.data.hasChanges).toBe(true);
+    expect(body.data.unreadCount).toBe(1);
+    expect(body.data.notifications).toHaveLength(1);
+    expect(body.data.notifications[0]).toMatchObject({
+      id: "notif-1",
+      type: "NEW_EXPENSE",
+      title: "New Expense Logged",
+      deltaCents: 4500,
+      isRead: false,
+      unread: true,
+    });
+    expect(body.data.notifications[0]).not.toHaveProperty("delta_cents");
+    expect(body.meta?.groupId).toBe("grp-apt4b");
+  });
+
+  it("streams text/event-stream SSE sync frame when Accept header requests SSE", async () => {
+    createServerClientMock.mockResolvedValue({
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: "u-elena", email: "elena@example.com" } },
+          error: null,
+        }),
+      },
+      from: () => ({
+        select: () => {
+          const chain = {
+            eq: () => chain,
+            order: () => chain,
+            limit: async () => ({ data: [], error: null }),
+          };
+          return chain;
+        },
+      }),
+    });
+
+    const controller = new AbortController();
+    const req = new NextRequest("http://localhost/api/realtime/events", {
+      headers: { Accept: "text/event-stream" },
+      signal: controller.signal,
+    });
+    const res = await getRealtimeEvents(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+
+    const reader = res.body?.getReader();
+    expect(reader).toBeDefined();
+    const firstChunk = await reader!.read();
+    const textChunk = new TextDecoder().decode(firstChunk.value);
+    expect(textChunk).toContain("event: sync");
+    expect(textChunk).toContain('"cursor"');
+    controller.abort();
+    await reader!.cancel();
   });
 });

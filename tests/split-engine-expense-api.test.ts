@@ -571,12 +571,12 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
 
     expect(res.status).toBe(201);
     const json = await res.json();
-    expect(json.expense.currency).toBe("USD");
-    expect(json.expense.amount_cents).toBe(10000);
-    expect(json.expense.split_breakdown).toEqual([
-      { user_id: "u-alex", share_cents: 3334, percentage: 33.34 },
-      { user_id: "u-elena", share_cents: 3333, percentage: 33.33 },
-      { user_id: "u-marcus", share_cents: 3333, percentage: 33.33 },
+    expect(json.data.currency).toBe("USD");
+    expect(json.data.amountCents).toBe(10000);
+    expect(json.data.splitBreakdown).toEqual([
+      { userId: "u-alex", shareCents: 3334, percentage: 33.34 },
+      { userId: "u-elena", shareCents: 3333, percentage: 33.33 },
+      { userId: "u-marcus", shareCents: 3333, percentage: 33.33 },
     ]);
   });
 
@@ -614,11 +614,11 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
 
     expect(res.status).toBe(201);
     const json = await res.json();
-    expect(json.expense.split_method).toBe("SHARES");
-    expect(json.expense.split_breakdown).toEqual([
-      { user_id: "u-alex", share_cents: 1666, shares: 1, percentage: 16.66 },
-      { user_id: "u-elena", share_cents: 3334, shares: 2, percentage: 33.34 },
-      { user_id: "u-marcus", share_cents: 5000, shares: 3, percentage: 50 },
+    expect(json.data.splitMethod).toBe("SHARES");
+    expect(json.data.splitBreakdown).toEqual([
+      { userId: "u-alex", shareCents: 1666, shares: 1, percentage: 16.66 },
+      { userId: "u-elena", shareCents: 3334, shares: 2, percentage: 33.34 },
+      { userId: "u-marcus", shareCents: 5000, shares: 3, percentage: 50 },
     ]);
   });
 
@@ -733,7 +733,7 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
       { params: Promise.resolve({ groupId: "grp-apt4b" }) },
     );
     expect(withReceiptRes.status).toBe(201);
-    expect((await withReceiptRes.json()).expense.receipt_url).toBe(
+    expect((await withReceiptRes.json()).data.receiptUrl).toBe(
       "receipts://u-alex/grp-apt4b/1700000000-receipt.png",
     );
   });
@@ -796,8 +796,8 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
     );
     expect(sameRes.status).toBe(200);
     const sameJson = await sameRes.json();
-    expect(sameJson.rate).toBe(1);
-    expect(sameJson.source).toBe("API");
+    expect(sameJson.data.rate).toBe(1);
+    expect(sameJson.data.source).toBe("API");
 
     const badRes = await fxGet(
       new NextRequest("http://localhost:3000/api/fx?from=US&to=USD"),
@@ -817,8 +817,8 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
     );
     expect(liveRes.status).toBe(200);
     const liveJson = await liveRes.json();
-    expect(liveJson.rate).toBe(1.0925);
-    expect(liveJson.source).toBe("API");
+    expect(liveJson.data.rate).toBe(1.0925);
+    expect(liveJson.data.source).toBe("API");
     fetchSpy.mockRestore();
   });
 
@@ -899,8 +899,8 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
     );
     expect(res1.status).toBe(201);
     const json1 = await res1.json();
-    expect(json1.sizeBytes).toBe(1200);
-    expect(json1.receiptUrl).toMatch(
+    expect(json1.data.sizeBytes).toBe(1200);
+    expect(json1.data.receiptUrl).toMatch(
       new RegExp(`^receipts://u-alex/${sharedGroupUuid}/`),
     );
 
@@ -931,11 +931,11 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
     });
     const allowedGet = await receiptsGet(
       new NextRequest(
-        `http://localhost:3000/api/receipts?format=json&path=${encodeURIComponent(json1.receiptUrl)}`,
+        `http://localhost:3000/api/receipts?format=json&path=${encodeURIComponent(json1.data.receiptUrl)}`,
       ),
     );
     expect(allowedGet.status).toBe(200);
-    expect((await allowedGet.json()).signedUrl).toContain("token=signed");
+    expect((await allowedGet.json()).data.signedUrl).toContain("token=signed");
 
     getUserMock.mockResolvedValueOnce({
       data: { user: { id: "u-elena", email: "elena@example.com" } },
@@ -943,7 +943,7 @@ describe("Expense Create API, SHARES & Group Policy Enforcement", () => {
     });
     const forbiddenGet = await receiptsGet(
       new NextRequest(
-        `http://localhost:3000/api/receipts?format=json&path=${encodeURIComponent(json2.receiptUrl)}`,
+        `http://localhost:3000/api/receipts?format=json&path=${encodeURIComponent(json2.data.receiptUrl)}`,
       ),
     );
     expect(forbiddenGet.status).toBe(403);

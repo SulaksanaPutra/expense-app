@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type { CreateGroupGuestResponse } from "@/dto/groups";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { createGroupGuestMember } from "@/services/groups";
@@ -10,7 +12,10 @@ interface RouteContext {
 export async function POST(request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -19,7 +24,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const trimmedGroupId = groupId?.trim() ?? "";
   if (!trimmedGroupId) {
     return NextResponse.json(
-      { error: "Group ID is required." },
+      {
+        error: "Group ID is required.",
+        code: "MISSING_GROUP_ID",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -29,7 +37,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON request body." },
+      {
+        error: "Invalid JSON request body.",
+        code: "INVALID_JSON",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -41,7 +52,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   if (!rawName || rawName.length > 80) {
     return NextResponse.json(
-      { error: "Guest name must be between 1 and 80 characters." },
+      {
+        error: "Guest name must be between 1 and 80 characters.",
+        code: "INVALID_GUEST_NAME",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -54,7 +68,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -67,16 +84,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   if (!result.ok) {
     return NextResponse.json(
-      { error: result.message },
+      {
+        error: result.message,
+        code: "CREATE_GUEST_FAILED",
+      } satisfies ApiErrorResponse,
       { status: result.status },
     );
   }
 
-  return NextResponse.json(
-    {
-      ok: true,
+  const payload: CreateGroupGuestResponse = {
+    data: result.member,
+    meta: {
       guest: result.guest,
     },
-    { status: 201 },
-  );
+  };
+
+  return NextResponse.json(payload, { status: 201 });
 }

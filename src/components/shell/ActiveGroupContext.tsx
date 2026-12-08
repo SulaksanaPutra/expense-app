@@ -2,8 +2,6 @@
 
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { hasSupabasePublicEnv } from "@/lib/supabase/env";
 import {
   formatNotificationTimestamp,
   REALTIME_LEDGER_CHANGE_EVENT,
@@ -538,18 +536,12 @@ export function ActiveGroupProvider({
     getOnlineServerSnapshot,
   );
 
-  const hasRealtimeEnv = hasSupabasePublicEnv();
-  const shouldSubscribeRealtime = Boolean(user?.id) && hasRealtimeEnv;
+  const shouldSubscribeRealtime = Boolean(user?.id);
 
   const needsCatchupRef = React.useRef(false);
   const pendingRefreshRef = React.useRef(false);
-  const channelSeqRef = React.useRef(0);
-  const groupsRef = React.useRef<Set<string>>(
-    new Set(groups.map((g) => g.id)),
-  );
-  React.useEffect(() => {
-    groupsRef.current = new Set(groups.map((g) => g.id));
-  }, [groups]);
+  const lastSyncCursorRef = React.useRef<string | null>(null);
+  const lastLedgerUpdatedAtRef = React.useRef<string | null>(null);
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
@@ -586,9 +578,9 @@ export function ActiveGroupProvider({
 
     let active = true;
     let refreshTimer: number | null = null;
+    let pollTimer: number | null = null;
     let notifAbortController: AbortController | null = null;
-    const supabase = createClient();
-    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let eventsAbortController: AbortController | null = null;
 
     const scheduleRefresh = () => {
       if (!active) return;
@@ -598,7 +590,10 @@ export function ActiveGroupProvider({
       refreshTimer = window.setTimeout(() => {
         refreshTimer = null;
         if (!active) return;
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        if (
+          typeof document !== "undefined" &&
+          document.visibilityState === "hidden"
+        ) {
           pendingRefreshRef.current = true;
           return;
         }
@@ -606,17 +601,6 @@ export function ActiveGroupProvider({
         routerRef.current.refresh?.();
       }, 350);
     };
-
-    const handleVisibilityChange = () => {
-      if (!active) return;
-      if (document.visibilityState !== "hidden" && pendingRefreshRef.current) {
-        pendingRefreshRef.current = false;
-        routerRef.current.refresh?.();
-      }
-    };
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", handleVisibilityChange);
-    }
 
     const syncNotificationsFromApi = async () => {
       if (!active || typeof fetch !== "function") return;
@@ -628,11 +612,15 @@ export function ActiveGroupProvider({
           signal: notifAbortController.signal,
         });
         if (!res.ok || !active) return;
-        const data = (await res.json()) as {
+        const payload = (await res.json()) as {
+          data?: Record<string, unknown>[];
           notifications?: Record<string, unknown>[];
         };
-        if (!active || !Array.isArray(data.notifications)) return;
-        const mapped = data.notifications
+        const rawList = Array.isArray(payload.data)
+          ? payload.data
+          : payload.notifications;
+        if (!active || !Array.isArray(rawList)) return;
+        const mapped = rawList
           .map(normalizeRealtimeNotificationPayload)
           .filter((item): item is ShellNotificationItem => item !== null);
         setRealtimeAddedNotifications(mapped);
@@ -641,241 +629,160 @@ export function ActiveGroupProvider({
       }
     };
 
-    const handleNotificationChange = (payload: {
-      eventType?: string;
-      new?: Record<string, unknown>;
-      old?: Record<string, unknown>;
-    }) => {
-      if (!active) return;
-      const eventType = payload.eventType;
-      if (eventType === "INSERT" && payload.new) {
-        const item = normalizeRealtimeNotificationPayload(payload.new);
-        if (item) {
-          setRealtimeAddedNotifications((prev) => {
-            const withoutDup = prev.filter((n) => n.id !== item.id);
-            return [item, ...withoutDup];
-          });
-          setDeletedNotificationIds((prev) => {
-            if (!prev.has(item.id)) return prev;
-            const next = new Set(prev);
-            next.delete(item.id);
-            return next;
-          });
-        }
-      } else if (eventType === "UPDATE" && payload.new) {
-        const row = payload.new;
-        const rowId = typeof row.id === "string" ? row.id : "";
-        if (rowId) {
-          setRealtimeNotificationPatches((prev) => ({
-            ...prev,
-            [rowId]: {
-              ...(typeof row.is_read === "boolean"
-                ? { unread: !row.is_read, isRead: row.is_read }
-                : {}),
-              ...(typeof row.title === "string" ? { title: row.title } : {}),
-              ...(typeof row.description === "string"
-                ? { description: row.description }
-                : {}),
-              ...(row.href !== undefined
-                ? { href: typeof row.href === "string" ? row.href : null }
-                : {}),
+    const dispatchLedgerChange = (groupId: string | null) => {
+      if (typeof window === "undefined") return;
+      window.dispatchEvent(
+        new CustomEvent<RealtimeLedgerChangeDetail>(
+          REALTIME_LEDGER_CHANGE_EVENT,
+          {
+            detail: {
+              table: "expenses",
+              eventType: "UPDATE",
+              newRow: groupId ? { group_id: groupId } : null,
+              oldRow: null,
             },
-          }));
-        }
-      } else if (eventType === "DELETE" && payload.old) {
-        const oldId = payload.old.id;
-        if (typeof oldId === "string" && oldId) {
-          setDeletedNotificationIds((prev) => {
-            const next = new Set(prev);
-            next.add(oldId);
-            return next;
-          });
-        }
-      }
+          },
+        ),
+      );
     };
 
-    const handleLedgerTableChange = (
-      table: string,
-      payload: {
-        eventType?: string;
-        new?: Record<string, unknown>;
-        old?: Record<string, unknown>;
-      },
-    ) => {
-      if (!active) return;
-      const rawRowGroupId =
-        table === "groups"
-          ? (payload.new?.id ?? payload.old?.id)
-          : (payload.new?.group_id ?? payload.old?.group_id);
-      const rowGroupId =
-        typeof rawRowGroupId === "string" && rawRowGroupId.length > 0
-          ? rawRowGroupId
-          : null;
-      if (rowGroupId !== null) {
-        const isScopedToGroup = Boolean(
-          activeGroupId && activeGroupId !== ALL_GROUPS_VALUE,
-        );
-        const matchesActiveGroup =
-          isScopedToGroup && rowGroupId === activeGroupId;
-        const existsInUserGroups = groupsRef.current.has(rowGroupId);
-        if (!matchesActiveGroup && !existsInUserGroups) {
-          return;
-        }
-      }
-      const eventType =
-        payload.eventType === "INSERT" ||
-        payload.eventType === "UPDATE" ||
-        payload.eventType === "DELETE"
-          ? payload.eventType
-          : "UPDATE";
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent<RealtimeLedgerChangeDetail>(
-            REALTIME_LEDGER_CHANGE_EVENT,
-            {
-              detail: {
-                table,
-                eventType,
-                newRow: payload.new ?? null,
-                oldRow: payload.old ?? null,
-              },
-            },
-          ),
-        );
-      }
-      scheduleRefresh();
-    };
-
-    const startSubscription = async () => {
+    const syncLiveEvents = async (options?: { forceCatchup?: boolean }) => {
+      if (!active || typeof fetch !== "function") return;
+      eventsAbortController?.abort();
+      eventsAbortController = new AbortController();
       try {
-        const authApi = supabase.auth as unknown as {
-          getSession?: () => Promise<{
-            data?: { session?: { access_token?: string } | null };
-          }>;
-        };
-        if (typeof authApi?.getSession === "function") {
-          const { data } = await authApi.getSession();
-          const token = data?.session?.access_token;
-          const realtimeApi = supabase.realtime as unknown as {
-            setAuth?: (token?: string) => void;
+        const params = new URLSearchParams();
+        if (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE) {
+          params.set("groupId", activeGroupId);
+        }
+        if (lastSyncCursorRef.current) {
+          params.set("since", lastSyncCursorRef.current);
+        }
+        const query = params.toString();
+        const url = query
+          ? `/api/realtime/events?${query}`
+          : "/api/realtime/events";
+        const res = await fetch(url, {
+          cache: "no-store",
+          signal: eventsAbortController.signal,
+        });
+        if (!res.ok || !active) return;
+
+        const payload = (await res.json()) as {
+          data?: {
+            cursor?: string;
+            notifications?: Record<string, unknown>[];
+            ledgerUpdatedAt?: string | null;
+            hasChanges?: boolean;
           };
-          if (token && typeof realtimeApi?.setAuth === "function") {
-            realtimeApi.setAuth(token);
-          }
+        };
+        const syncData = payload?.data;
+        if (!syncData || !active) return;
+
+        if (Array.isArray(syncData.notifications)) {
+          const mapped = syncData.notifications
+            .map(normalizeRealtimeNotificationPayload)
+            .filter((item): item is ShellNotificationItem => item !== null);
+          setRealtimeAddedNotifications(mapped);
+        }
+
+        const prevCursor = lastSyncCursorRef.current;
+        const prevLedgerAt = lastLedgerUpdatedAtRef.current;
+        const nextCursor =
+          typeof syncData.cursor === "string" ? syncData.cursor : null;
+        const nextLedgerAt =
+          typeof syncData.ledgerUpdatedAt === "string"
+            ? syncData.ledgerUpdatedAt
+            : null;
+
+        if (nextCursor) {
+          lastSyncCursorRef.current = nextCursor;
+        }
+        if (nextLedgerAt) {
+          lastLedgerUpdatedAtRef.current = nextLedgerAt;
+        }
+
+        const cursorChanged =
+          Boolean(prevCursor && nextCursor && nextCursor !== prevCursor) ||
+          Boolean(syncData.hasChanges);
+        const ledgerChanged = Boolean(
+          nextLedgerAt && nextLedgerAt !== prevLedgerAt && prevLedgerAt !== null,
+        );
+
+        if (options?.forceCatchup || cursorChanged || ledgerChanged) {
+          const scopedGroupId =
+            activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
+              ? activeGroupId
+              : null;
+          dispatchLedgerChange(scopedGroupId);
+          scheduleRefresh();
         }
       } catch {
-        // Non-fatal in unit-test mocks without auth.getSession.
+        // Non-fatal on transient network error or abort.
       }
-
-      if (!active) return;
-
-      const groupFilter =
-        activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
-          ? `group_id=eq.${activeGroupId}`
-          : undefined;
-      const groupsTableFilter =
-        activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
-          ? `id=eq.${activeGroupId}`
-          : undefined;
-
-      channelSeqRef.current += 1;
-      channel = supabase
-        .channel(`ledgersplit-live-${user.id}-${channelSeqRef.current}`)
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "notifications",
-            filter: `user_id=eq.${user.id}`,
-          },
-          handleNotificationChange,
-        )
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "expenses",
-            ...(groupFilter ? { filter: groupFilter } : {}),
-          },
-          (payload) => handleLedgerTableChange("expenses", payload),
-        )
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "expense_revisions" },
-          (payload) => handleLedgerTableChange("expense_revisions", payload),
-        )
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "settlements",
-            ...(groupFilter ? { filter: groupFilter } : {}),
-          },
-          (payload) => handleLedgerTableChange("settlements", payload),
-        )
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "billing_cycles",
-            ...(groupFilter ? { filter: groupFilter } : {}),
-          },
-          (payload) => handleLedgerTableChange("billing_cycles", payload),
-        )
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "groups",
-            ...(groupsTableFilter ? { filter: groupsTableFilter } : {}),
-          },
-          (payload) => handleLedgerTableChange("groups", payload),
-        )
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "group_members",
-            ...(groupFilter ? { filter: groupFilter } : {}),
-          },
-          (payload) => handleLedgerTableChange("group_members", payload),
-        )
-        .subscribe((status) => {
-          if (!active) return;
-          if (status !== "SUBSCRIBED") {
-            needsCatchupRef.current = true;
-          } else if (needsCatchupRef.current) {
-            needsCatchupRef.current = false;
-            void syncNotificationsFromApi();
-            scheduleRefresh();
-          }
-        });
     };
 
-    void startSubscription();
+    const handleFocus = () => {
+      if (!active) return;
+      if (pendingRefreshRef.current) {
+        pendingRefreshRef.current = false;
+        routerRef.current.refresh?.();
+      }
+      void syncLiveEvents();
+      void syncNotificationsFromApi();
+    };
+
+    const handleVisibilityChange = () => {
+      if (!active) return;
+      if (document.visibilityState !== "hidden") {
+        if (pendingRefreshRef.current) {
+          pendingRefreshRef.current = false;
+          routerRef.current.refresh?.();
+        }
+        void syncLiveEvents();
+      }
+    };
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", handleFocus);
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+
+    const wasOffline = needsCatchupRef.current;
+    needsCatchupRef.current = false;
+    void syncLiveEvents({ forceCatchup: wasOffline });
+    if (wasOffline) {
+      void syncNotificationsFromApi();
+    }
+
+    pollTimer = window.setInterval(() => {
+      if (!active) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
+      void syncLiveEvents();
+    }, 15000);
 
     return () => {
       active = false;
       notifAbortController?.abort();
+      eventsAbortController?.abort();
       if (refreshTimer !== null) {
         window.clearTimeout(refreshTimer);
       }
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+      }
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", handleFocus);
+      }
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", handleVisibilityChange);
-      }
-      if (channel) {
-        const removable = supabase as unknown as {
-          removeChannel?: (ch: typeof channel) => Promise<unknown>;
-        };
-        if (typeof removable.removeChannel === "function") {
-          void removable.removeChannel(channel);
-        }
       }
     };
   }, [activeGroupId, isOnline, shouldSubscribeRealtime, user?.id]);

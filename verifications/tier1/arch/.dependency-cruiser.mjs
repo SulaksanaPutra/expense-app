@@ -29,6 +29,60 @@ const config = {
       },
     },
     {
+      name: "no-client-to-supabase",
+      severity: "error",
+      comment:
+        "Client components must never import @/lib/supabase/* or @supabase/* SDKs.",
+      from: {
+        path: "^src/(components|app/.*/components)/",
+      },
+      to: {
+        path: ["^src/lib/supabase/", "(^|/)@supabase/"],
+      },
+    },
+    {
+      name: "no-client-to-services",
+      severity: "error",
+      comment:
+        "Client components must never import server-only domain services under src/services/.",
+      from: {
+        path: "^src/(components|app/.*/components)/",
+      },
+      to: {
+        path: "^src/services/",
+      },
+    },
+    {
+      name: "no-client-to-server-infra",
+      severity: "error",
+      comment:
+        "Client components must never import server-only auth/security/supabase infrastructure under src/lib/.",
+      from: {
+        path: "^src/(components|app/.*/components)/",
+      },
+      to: {
+        path: "^src/lib/(auth|security|supabase)/",
+      },
+    },
+    {
+      name: "database-types-boundary",
+      severity: "error",
+      comment:
+        "Only src/dto/, src/services/, and src/lib/ server infra may import src/types/database.ts; never src/components/**, src/utils/**, or src/app/**/page.tsx.",
+      from: {
+        path: "^src/",
+        pathNot: [
+          "^src/dto/",
+          "^src/services/",
+          "^src/lib/(supabase|auth|security)/",
+          "^src/types/database(\\.ts)?$",
+        ],
+      },
+      to: {
+        path: "^src/types/database(\\.ts)?$",
+      },
+    },
+    {
       name: "no-dto-to-runtime",
       severity: "error",
       comment:
@@ -111,6 +165,19 @@ const config = {
       },
       to: {
         path: ["^src/lib/supabase/", "(^|/)@supabase/"],
+      },
+    },
+    {
+      name: "no-page-component-cross-import",
+      severity: "error",
+      comment:
+        "Page-colocated components under src/app/<route>/components/ must not import from sibling route components/ directories; promote shared code to src/components/shared/.",
+      from: {
+        path: "^src/app/(?:\\(app\\)/|join/\\[)?([a-zA-Z0-9_-]+)\\]?/components/",
+      },
+      to: {
+        path: "^src/app/.+/components/",
+        pathNot: "^src/app/(?:\\(app\\)/|join/\\[)?$1\\]?/components/",
       },
     },
     {

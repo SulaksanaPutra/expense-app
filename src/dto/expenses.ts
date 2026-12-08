@@ -10,10 +10,28 @@ import type {
   BillingCycleStatus,
   Database,
   ExpenseSplitMethod,
+  GroupStatus,
+  MemberRole,
+  MemberStatus,
   PaymentRail,
   SettlementHandleProvider,
   SettlementStatus,
+  SplitBreakdownItem,
+  SplitMode,
 } from "@/types/database";
+
+export type {
+  BillingCycleStatus,
+  ExpenseSplitMethod,
+  GroupStatus,
+  MemberRole,
+  MemberStatus,
+  PaymentRail,
+  SettlementHandleProvider,
+  SettlementStatus,
+  SplitBreakdownItem,
+  SplitMode,
+};
 
 /**
  * Expenses 6-Tier Domain DTOs

@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type {
+  DeleteSettlementHandleResponse,
+  UpdateSettlementHandleResponse,
+} from "@/dto/settings";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -12,7 +17,7 @@ interface RouteContext {
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -22,7 +27,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Invalid JSON request body." },
       { status: 400 },
     );
@@ -35,7 +40,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -44,18 +49,24 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   const { handleId } = await context.params;
   const result = await updateSettlementHandle(supabase, user.id, handleId, body);
   if (!result.ok) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: result.message, code: result.code },
       { status: result.status },
     );
   }
 
-  return NextResponse.json(result, { status: 200 });
+  return NextResponse.json<UpdateSettlementHandleResponse>(
+    {
+      data: result.handle,
+      meta: { handles: result.handles },
+    },
+    { status: 200 },
+  );
 }
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -68,7 +79,7 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -77,11 +88,19 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   const { handleId } = await context.params;
   const result = await deleteSettlementHandle(supabase, user.id, handleId);
   if (!result.ok) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: result.message, code: result.code },
       { status: result.status },
     );
   }
 
-  return NextResponse.json(result, { status: 200 });
+  return NextResponse.json<DeleteSettlementHandleResponse>(
+    {
+      data: {
+        deletedHandleId: result.deletedId,
+        handles: result.handles,
+      },
+    },
+    { status: 200 },
+  );
 }

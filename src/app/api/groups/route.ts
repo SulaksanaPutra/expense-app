@@ -1,17 +1,84 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type { CreateGroupResponse, ListGroupsResponse } from "@/dto/groups";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import { withIdempotency } from "@/lib/security/idempotency";
+import { createClient } from "@/lib/supabase/server";
 import {
   createSplitGroup,
+  getSplitGroupsPageData,
   toShellGroupSummary,
   validateCreateGroupPayload,
 } from "@/services/groups";
-import { withIdempotency } from "@/lib/security/idempotency";
-import { createClient } from "@/lib/supabase/server";
+
+export async function GET(request: NextRequest) {
+  if (!hasSupabaseEnv()) {
+    return NextResponse.json(
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
+      { status: 503 },
+    );
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return NextResponse.json(
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
+      { status: 401 },
+    );
+  }
+
+  const searchParams = request.nextUrl.searchParams;
+  const cycleSlug =
+    searchParams.get("cycleSlug")?.trim() ||
+    searchParams.get("cycle")?.trim() ||
+    undefined;
+  const includeArchivedParam = searchParams.get("includeArchived");
+  const includeArchived =
+    includeArchivedParam === null
+      ? true
+      : includeArchivedParam.toLowerCase() !== "false";
+
+  const pageData = await getSplitGroupsPageData(supabase, user.id, cycleSlug);
+  if (pageData.loadError) {
+    return NextResponse.json(
+      {
+        error: pageData.loadError,
+        code: "GROUPS_LOAD_FAILED",
+      } satisfies ApiErrorResponse,
+      { status: 500 },
+    );
+  }
+
+  const payload: ListGroupsResponse = {
+    data: pageData.activeGroups,
+    meta: {
+      archivedGroups: includeArchived ? pageData.archivedGroups : [],
+      cycleSlug: pageData.cycleSlug,
+      reminderCooldowns: pageData.reminderCooldowns,
+    },
+  };
+
+  return NextResponse.json(payload, { status: 200 });
+}
 
 export async function POST(request: NextRequest) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -21,7 +88,10 @@ export async function POST(request: NextRequest) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON request body." },
+      {
+        error: "Invalid JSON request body.",
+        code: "INVALID_JSON",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -29,7 +99,11 @@ export async function POST(request: NextRequest) {
   const validation = validateCreateGroupPayload(body);
   if (!validation.ok) {
     return NextResponse.json(
-      { error: validation.message, errors: validation.errors },
+      {
+        error: validation.message,
+        code: "VALIDATION_ERROR",
+        details: validation.errors,
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -42,7 +116,10 @@ export async function POST(request: NextRequest) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -65,17 +142,21 @@ export async function POST(request: NextRequest) {
 
     if (!result.ok) {
       return NextResponse.json(
-        { error: result.message },
+        {
+          error: result.message,
+          code: "CREATE_GROUP_FAILED",
+        } satisfies ApiErrorResponse,
         { status: result.status },
       );
     }
 
-    return NextResponse.json(
-      {
-        group: result.group,
+    const payload: CreateGroupResponse = {
+      data: result.group,
+      meta: {
         shellGroup: toShellGroupSummary(result.group),
       },
-      { status: 201 },
-    );
+    };
+
+    return NextResponse.json(payload, { status: 201 });
   });
 }

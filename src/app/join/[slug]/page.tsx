@@ -1,4 +1,4 @@
-import { JoinGroupClient } from "@/components/split-groups/JoinGroupClient";
+import { JoinGroupClient } from "./components/JoinGroupClient";
 import { getAuthenticatedUser } from "@/lib/auth/guards";
 import { loadGroupInvitePreview } from "@/services/groups";
 

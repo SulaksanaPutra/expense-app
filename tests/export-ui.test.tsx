@@ -34,9 +34,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { DashboardClient } from "@/components/dashboard/DashboardClient";
-import { ExpensesClient } from "@/components/expenses";
-import { SettingsClient, type SettingsUserProfile } from "@/components/settings";
+import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
+import { ExpensesClient } from "@/app/(app)/expenses/components";
+import { SettingsClient, type SettingsUserProfile } from "@/app/(app)/settings/components";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
 import type { ExpenseGroupInfo } from "@/services/expenses/ledger";
 
@@ -186,6 +186,20 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
 
     const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.startsWith("/api/realtime/events")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              cursor: "2026-11-27T00:00:00.000Z",
+              notifications: [],
+              unreadCount: 0,
+              ledgerUpdatedAt: null,
+              hasChanges: false,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
       if (url === "/api/settings/export?format=csv") {
         return {
           ok: true,
@@ -252,8 +266,11 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       ]);
     });
 
-    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/settings/export?format=csv");
-    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/settings/export?format=json");
+    const exportCalls = fetchMock.mock.calls.filter(
+      ([u]) => !String(u).startsWith("/api/realtime/events"),
+    );
+    expect(exportCalls[0]?.[0]).toBe("/api/settings/export?format=csv");
+    expect(exportCalls[1]?.[0]).toBe("/api/settings/export?format=json");
     expect(revokeObjectURLMock).toHaveBeenCalledWith(
       "blob:https://ledgersplit.local/csv-1",
     );

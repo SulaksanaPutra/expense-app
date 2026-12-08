@@ -7,10 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
-const signInWithPasskeyMock = vi.fn();
-const registerPasskeyMock = vi.fn();
-const signInWithOAuthMock = vi.fn();
-const signInWithOtpMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -33,20 +29,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-vi.mock("@/lib/supabase/client", () => ({
-  createClient: vi.fn(() => ({
-    auth: {
-      signInWithPasskey: signInWithPasskeyMock,
-      registerPasskey: registerPasskeyMock,
-      signInWithOAuth: signInWithOAuthMock,
-      signInWithOtp: signInWithOtpMock,
-    },
-  })),
-}));
-
-import { LoginForm } from "@/components/auth/LoginForm";
-import { SecuritySessionsCard } from "@/components/settings";
-import { JoinGroupClient } from "@/components/split-groups";
+import { LoginForm } from "@/app/login/components/LoginForm";
+import { SecuritySessionsCard } from "@/app/(app)/settings/components";
+import { JoinGroupClient } from "@/app/join/[slug]/components/JoinGroupClient";
 import type { SecuritySessionsResource as SecuritySessionsData } from "@/dto/settings";
 
 const SECURITY_FIXTURE: SecuritySessionsData = {
@@ -74,14 +59,10 @@ const SECURITY_FIXTURE: SecuritySessionsData = {
   ],
 };
 
-describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join UI", () => {
+describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and /join BFF UI", () => {
   beforeEach(() => {
     pushMock.mockReset();
     refreshMock.mockReset();
-    signInWithPasskeyMock.mockReset();
-    registerPasskeyMock.mockReset();
-    signInWithOAuthMock.mockReset();
-    signInWithOtpMock.mockReset();
     vi.restoreAllMocks();
 
     Object.defineProperty(window, "PublicKeyCredential", {
@@ -101,21 +82,24 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
     cleanup();
   });
 
-  it("renders current device honestly, calls registerPasskey on + Add Passkey, and signs out all other devices via scope: others", async () => {
+  it("renders current device honestly, calls /api/auth/passkey/register on + Add Passkey, and signs out all other devices via scope: others", async () => {
     const user = userEvent.setup();
     const toastSpy = vi.fn();
 
-    registerPasskeyMock.mockResolvedValueOnce({
-      data: {
-        id: "pk-sb-1",
-        friendly_name: "Mac Touch ID Passkey",
-        created_at: "2026-11-28T09:30:00.000Z",
-      },
-      error: null,
-    });
-
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              id: "pk-sb-1",
+              friendly_name: "Mac Touch ID Passkey",
+              created_at: "2026-11-28T09:30:00.000Z",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -167,10 +151,13 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
 
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    // Enroll passkey via native Supabase Auth registerPasskey()
+    // Enroll passkey via BFF /api/auth/passkey/register
     await user.click(screen.getByRole("button", { name: /Add Passkey/i }));
     await waitFor(() => {
-      expect(registerPasskeyMock).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/auth/passkey/register",
+        expect.objectContaining({ method: "POST" }),
+      );
       expect(fetchSpy).toHaveBeenCalledWith("/api/settings/passkeys", {
         method: "GET",
       });
@@ -213,28 +200,35 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
     );
   });
 
-  it("surfaces Supabase Auth registerPasskey errors cleanly without falling back to fake metadata writes", async () => {
+  it("surfaces 501 PASSKEY_UNSUPPORTED cleanly without falling back to fake metadata writes", async () => {
     const user = userEvent.setup();
-    registerPasskeyMock.mockResolvedValueOnce({
-      data: null,
-      error: { message: "WebAuthn passkeys are not enabled for this project." },
-    });
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error:
+            "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
+          code: "PASSKEY_UNSUPPORTED",
+        }),
+        { status: 501, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     render(<SecuritySessionsCard initialData={SECURITY_FIXTURE} />);
 
     await user.click(screen.getByRole("button", { name: /Add Passkey/i }));
 
     await waitFor(() => {
-      expect(registerPasskeyMock).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/auth/passkey/register",
+        expect.objectContaining({ method: "POST" }),
+      );
     });
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Passkeys are not enabled on this server yet. Use Magic Link or Google to sign in.",
+      "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
     );
-    expect(fetchSpy).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalledWith(
+      "/api/settings/passkeys",
       expect.anything(),
-      expect.objectContaining({ method: "POST" }),
     );
     expect(fetchSpy).not.toHaveBeenCalledWith(
       expect.anything(),
@@ -242,12 +236,17 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
     );
   });
 
-  it("supports Passkey sign-in on /login and handles passkey auth errors cleanly", async () => {
+  it("supports Passkey sign-in on /login via BFF and handles passkey auth errors cleanly", async () => {
     const user = userEvent.setup();
-    signInWithPasskeyMock.mockResolvedValueOnce({
-      data: null,
-      error: { message: "No passkey found for this device." },
-    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: "No passkey found for this device.",
+          code: "PASSKEY_NOT_FOUND",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     render(<LoginForm nextPath="/join/apt-4b?token=abc" />);
 
@@ -261,14 +260,17 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
     await user.click(passkeyBtn);
 
     await waitFor(() => {
-      expect(signInWithPasskeyMock).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/auth/passkey/sign-in",
+        expect.objectContaining({ method: "POST" }),
+      );
     });
     expect(screen.getByRole("alert")).toHaveTextContent(
       "No passkey found for this device.",
     );
   });
 
-  it("renders expired invite state and passkey/SSO/Magic Link onboarding on /join/[slug]", async () => {
+  it("renders expired invite state and passkey/SSO/Magic Link BFF onboarding on /join/[slug]", async () => {
     const user = userEvent.setup();
     const { rerender } = render(
       <JoinGroupClient
@@ -286,22 +288,28 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
       screen.getByRole("heading", { name: "Invitation link expired" }),
     ).toBeInTheDocument();
 
-    signInWithPasskeyMock.mockResolvedValueOnce({
-      data: { user: { id: "usr-new" } },
-      error: null,
-    });
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          groupId: "grp-pct",
-          groupStatus: "NEEDS_RATIO_UPDATE",
-          defaultSplitMode: "PERCENTAGE",
-          sharePercentage: 0,
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { ok: true } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
         }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              ok: true,
+              groupId: "grp-pct",
+              groupStatus: "NEEDS_RATIO_UPDATE",
+              defaultSplitMode: "PERCENTAGE",
+              sharePercentage: 0,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
 
     rerender(
       <JoinGroupClient
@@ -344,7 +352,10 @@ describe("Issue #113 — Security & Active Sessions, Passkey /login, and /join U
     );
 
     await waitFor(() => {
-      expect(signInWithPasskeyMock).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/auth/passkey/sign-in",
+        expect.objectContaining({ method: "POST" }),
+      );
       expect(fetchSpy).toHaveBeenCalledWith(
         "/api/groups/join",
         expect.objectContaining({ method: "POST" }),

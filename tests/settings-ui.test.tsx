@@ -42,12 +42,16 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { SettingsClient, type SettingsUserProfile } from "@/components/settings";
-import { ExpensesClient } from "@/components/expenses";
-import type {
-  ExpenseGroupInfo,
-  ExpenseLedgerRecord,
-} from "@/services/expenses/ledger";
+import { SettingsClient, type SettingsUserProfile } from "@/app/(app)/settings/components";
+import { ExpensesClient } from "@/app/(app)/expenses/components";
+import {
+  computeCategoryBreakdown,
+  computeExpensesKpiSummary,
+  toExpenseResource,
+  toExpensesKpiSummaryResource,
+  type ExpenseGroupInfo,
+  type ExpenseLedgerRecord,
+} from "@/services/expenses";
 
 const originalFetch = globalThis.fetch;
 
@@ -281,27 +285,75 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     { timeout: 20000 },
     async () => {
       const user = userEvent.setup();
-      const fetchStub = vi.fn<typeof fetch>(async () => ({
-        ok: true,
-        json: async () => ({
+      const updatedProfile: SettingsUserProfile = {
+        ...INITIAL_PROFILE,
+        fullName: "Jordan M. Doe",
+        phoneNumber: "+1 (415) 555-0199",
+        timezone: "America/New_York",
+        displayCurrency: "EUR",
+        personalShareCapCents: 200_000,
+        autoIncludeInExpenses: false,
+        notificationPrefs: {
+          new_expense_added: true,
+          settlement_recorded: false,
+          cycle_close_reminder: true,
+          monthly_summary_digest: true,
+        },
+      };
+
+      const fetchStub = vi.fn<typeof fetch>(async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.startsWith("/api/realtime/events")) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: {
+                cursor: "2026-11-28T12:00:00.000Z",
+                notifications: [],
+                hasChanges: false,
+              },
+            }),
+          } as Response;
+        }
+        if (url.startsWith("/api/expenses")) {
+          const kpi = computeExpensesKpiSummary({
+            expenses: SAMPLE_EXPENSES,
+            groups: EXPENSE_GROUPS,
+            settlements: [],
+            activeGroupId: "grp-apt4b",
+            cycleSlug: "2026-11",
+            currentUserId: "u-alex",
+            userBaseCurrency: updatedProfile.displayCurrency,
+            personalShareCapCents: updatedProfile.personalShareCapCents,
+          });
+          const summary = toExpensesKpiSummaryResource(kpi);
+          return {
+            ok: true,
+            json: async () => ({
+              data: SAMPLE_EXPENSES.map(toExpenseResource),
+              meta: {
+                summary,
+                categoryBreakdown: computeCategoryBreakdown(summary),
+                peerBalances: [],
+                simplifiedDebts: [],
+                settlements: [],
+                billingCycles: [],
+              },
+            }),
+          } as Response;
+        }
+        return {
           ok: true,
-          profile: {
-            ...INITIAL_PROFILE,
-            fullName: "Jordan M. Doe",
-            phoneNumber: "+1 (415) 555-0199",
-            timezone: "America/New_York",
-            displayCurrency: "EUR",
-            personalShareCapCents: 200_000,
-            autoIncludeInExpenses: false,
-            notificationPrefs: {
-              new_expense_added: true,
-              settlement_recorded: false,
-              cycle_close_reminder: true,
-              monthly_summary_digest: true,
-            },
-          },
-        }),
-      }) as Response);
+          json: async () => ({
+            data: updatedProfile,
+          }),
+        } as Response;
+      });
       globalThis.fetch = fetchStub as unknown as typeof fetch;
 
       function HarnessWrapper() {
@@ -359,10 +411,16 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
       await user.click(screen.getByRole("button", { name: "Save Changes" }));
 
       await waitFor(() => {
-        expect(fetchStub).toHaveBeenCalledTimes(1);
+        const settingsCalls = fetchStub.mock.calls.filter(([u]) =>
+          String(u).startsWith("/api/settings"),
+        );
+        expect(settingsCalls).toHaveLength(1);
       });
 
-      const [, init] = fetchStub.mock.calls[0];
+      const settingsCalls = fetchStub.mock.calls.filter(([u]) =>
+        String(u).startsWith("/api/settings"),
+      );
+      const [, init] = settingsCalls[0];
       const sentBody = JSON.parse(String(init?.body));
       expect(sentBody).toMatchObject({
         full_name: "Jordan M. Doe",
@@ -385,8 +443,10 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
         screen.getByRole("button", { name: "Switch To Consumers" }),
       );
       const personalShareCard = screen.getByTestId("kpi-personal-share");
-      expect(personalShareCard).toHaveTextContent("$800.00");
-      expect(personalShareCard).toHaveTextContent("36.9%");
+      await waitFor(() => {
+        expect(personalShareCard).toHaveTextContent("$800.00");
+        expect(personalShareCard).toHaveTextContent("36.9%");
+      });
     },
   );
 

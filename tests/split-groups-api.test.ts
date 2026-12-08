@@ -5,6 +5,7 @@ import {
   getSplitGroupsPageData,
   validateCreateGroupPayload,
 } from "@/services/groups";
+import { getCurrentCycleSlug } from "@/utils/cycles";
 import {
   formatMinorUnits,
   parseCurrencyInputToMinorUnits,
@@ -22,7 +23,7 @@ vi.mock("@/lib/supabase/server", () => ({
   })),
 }));
 
-import { POST as createGroupPost } from "@/app/api/groups/route";
+import { GET as listGroupsGet, POST as createGroupPost } from "@/app/api/groups/route";
 
 describe("Money Utilities (Minor Units)", () => {
   it("parses currency inputs without floating-point drift", () => {
@@ -242,16 +243,16 @@ describe("POST /api/groups Integration", () => {
       share_percentage: 100,
     });
 
-    expect(payload.group.id).toBe(insertedGroup.id);
-    expect(payload.group.currentUserRole).toBe("ADMIN");
-    expect(payload.group.members).toHaveLength(1);
-    expect(payload.group.members[0]).toMatchObject({
+    expect(payload.data.id).toBe(insertedGroup.id);
+    expect(payload.data.currentUserRole).toBe("ADMIN");
+    expect(payload.data.members).toHaveLength(1);
+    expect(payload.data.members[0]).toMatchObject({
       userId: "usr-creator-1",
       role: "ADMIN",
       status: "ACTIVE",
       sharePercentage: 100,
     });
-    expect(payload.shellGroup).toMatchObject({
+    expect(payload.meta.shellGroup).toMatchObject({
       id: insertedGroup.id,
       name: "Apt 4B Roommates",
       groupType: "RESIDENTIAL",
@@ -313,9 +314,9 @@ describe("POST /api/groups Integration", () => {
     expect(usersUpsertMock).toHaveBeenCalledTimes(1);
     expect(membersInsertMock).toHaveBeenCalledTimes(2);
     const payload = await res.json();
-    expect(payload.group.leaseEndDate).toBeNull();
-    expect(payload.group.operationalBudgetCents).toBeNull();
-    expect(payload.group.groupType).toBe("TRIP");
+    expect(payload.data.leaseEndDate).toBeNull();
+    expect(payload.data.operationalBudgetCents).toBeNull();
+    expect(payload.data.groupType).toBe("TRIP");
   });
 
   it("hydrates SplitGroupsPageData cleanly and separates archived groups", async () => {
@@ -647,11 +648,11 @@ describe("v2 Group Category Validation & PATCH /api/groups/[groupId]", () => {
       default_split_mode: "PERCENTAGE",
     });
     expect(invitesInsertMock).toHaveBeenCalledTimes(1);
-    expect(payload.group.name).toBe("Friday Supper Club");
-    expect(payload.group.category).toBe("DINING");
-    expect(payload.group.defaultSplitMode).toBe("PERCENTAGE");
-    expect(payload.group.baseCurrency).toBe("EUR");
-    expect(payload.invitedEmails).toEqual(["friend@example.com"]);
+    expect(payload.data.name).toBe("Friday Supper Club");
+    expect(payload.data.category).toBe("DINING");
+    expect(payload.data.defaultSplitMode).toBe("PERCENTAGE");
+    expect(payload.data.baseCurrency).toBe("EUR");
+    expect(payload.meta.invitedEmails).toEqual(["friend@example.com"]);
   });
 
   it("rejects PATCH /api/groups/[groupId] with 403 for non-ADMIN member", async () => {
@@ -717,5 +718,136 @@ describe("v2 Group Category Validation & PATCH /api/groups/[groupId]", () => {
       params: Promise.resolve({ groupId: "grp-1" }),
     });
     expect(res.status).toBe(403);
+  });
+
+  it("returns canonical { data, meta } envelope from GET /api/groups with server-computed balances", async () => {
+    getUserMock.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "u1",
+          email: "u1@example.com",
+        },
+      },
+      error: null,
+    });
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === "users") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { base_currency: "USD" },
+                error: null,
+              }),
+            }),
+            in: vi.fn().mockResolvedValue({
+              data: [
+                { id: "u1", full_name: "Alex", email: "u1@example.com" },
+                { id: "u2", full_name: "Elena", email: "u2@example.com" },
+              ],
+              error: null,
+            }),
+          }),
+        };
+      }
+      if (table === "groups") {
+        return {
+          select: () => ({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                {
+                  id: "g-active",
+                  name: "Apt 4B",
+                  slug: "apt-4b",
+                  group_type: "RESIDENTIAL",
+                  status: "ACTIVE",
+                  base_currency: "USD",
+                  default_split_mode: "EQUAL",
+                  simplify_debts: true,
+                  operational_budget_cents: 400000,
+                  billing_cycle_anchor_day: 1,
+                  lease_end_date: null,
+                  invite_token: "tok-1",
+                  created_at: "2026-10-01T00:00:00Z",
+                },
+              ],
+              error: null,
+            }),
+          }),
+        };
+      }
+      if (table === "group_members") {
+        return {
+          select: () => ({
+            in: () => ({
+              order: vi.fn().mockResolvedValue({
+                data: [
+                  { group_id: "g-active", user_id: "u1", role: "ADMIN", status: "ACTIVE", share_percentage: 50 },
+                  { group_id: "g-active", user_id: "u2", role: "MEMBER", status: "ACTIVE", share_percentage: 50 },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "expenses") {
+        return {
+          select: () => ({
+            in: () => ({
+              is: vi.fn().mockResolvedValue({
+                data: [
+                  {
+                    id: "e1",
+                    group_id: "g-active",
+                    paid_by: "u1",
+                    amount_cents: 10000,
+                    split_breakdown: [
+                      { user_id: "u1", share_cents: 5000 },
+                      { user_id: "u2", share_cents: 5000 },
+                    ],
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "settlements") {
+        return {
+          select: () => ({
+            in: () => ({
+              is: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === "billing_cycles") {
+        return {
+          select: () => ({
+            in: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          in: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      };
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/groups?cycle=all");
+    const res = await listGroupsGet(req);
+    expect(res.status).toBe(200);
+    const payload = await res.json();
+    expect(Array.isArray(payload.data)).toBe(true);
+    expect(payload.data).toHaveLength(1);
+    expect(payload.data[0].id).toBe("g-active");
+    expect(payload.data[0].simplifiedDebts).toHaveLength(1);
+    expect(payload.meta.cycleSlug).toBe(getCurrentCycleSlug());
+    expect(Array.isArray(payload.meta.archivedGroups)).toBe(true);
+    expect(Array.isArray(payload.meta.reminderCooldowns)).toBe(true);
   });
 });

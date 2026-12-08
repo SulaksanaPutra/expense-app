@@ -5,31 +5,26 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const signInWithOtpMock = vi.fn();
-const signInWithOAuthMock = vi.fn();
-const signInWithPasskeyMock = vi.fn();
-
-vi.mock("@/lib/supabase/client", () => ({
-  createClient: vi.fn(() => ({
-    auth: {
-      signInWithOtp: signInWithOtpMock,
-      signInWithOAuth: signInWithOAuthMock,
-      signInWithPasskey: signInWithPasskeyMock,
-    },
-  })),
-}));
-
-import { LoginForm } from "@/components/auth/LoginForm";
+import { LoginForm } from "@/app/login/components/LoginForm";
 
 afterEach(() => {
   cleanup();
 });
 
 describe("LoginForm", () => {
+  const assignMock = vi.fn();
+
   beforeEach(() => {
-    signInWithOtpMock.mockReset();
-    signInWithOAuthMock.mockReset();
-    signInWithPasskeyMock.mockReset();
+    vi.restoreAllMocks();
+    assignMock.mockReset();
+    Object.defineProperty(window, "location", {
+      value: {
+        ...window.location,
+        assign: assignMock,
+      },
+      writable: true,
+      configurable: true,
+    });
     Object.defineProperty(window, "PublicKeyCredential", {
       value: class PublicKeyCredentialMock {},
       configurable: true,
@@ -59,6 +54,7 @@ describe("LoginForm", () => {
 
   it("validates email after interaction/submit, focuses invalid field, and clears error on input", async () => {
     const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     render(<LoginForm />);
 
     const emailInput = screen.getByLabelText(/Email address/i);
@@ -71,7 +67,7 @@ describe("LoginForm", () => {
     );
     expect(emailInput).toHaveAttribute("aria-invalid", "true");
     expect(emailInput).toHaveFocus();
-    expect(signInWithOtpMock).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
 
     // Typing clears existing error immediately
     await user.type(emailInput, "not-an-email");
@@ -85,9 +81,14 @@ describe("LoginForm", () => {
     expect(emailInput).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("submits Magic Link OTP with preserved next redirect and shows confirmation banner", async () => {
+  it("submits Magic Link OTP via BFF endpoint with preserved next redirect and shows confirmation banner", async () => {
     const user = userEvent.setup();
-    signInWithOtpMock.mockResolvedValueOnce({ error: null });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: { sent: true } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
 
     render(<LoginForm nextPath="/split-groups?group=apt4b" />);
 
@@ -96,23 +97,30 @@ describe("LoginForm", () => {
     await user.click(screen.getByRole("button", { name: "Send Magic Link" }));
 
     await waitFor(() => {
-      expect(signInWithOtpMock).toHaveBeenCalledWith({
-        email: "alex@example.com",
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=%2Fsplit-groups%3Fgroup%3Dapt4b`,
-        },
-      });
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/auth/magic-link",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            email: "alex@example.com",
+            next: "/split-groups?group=apt4b",
+          }),
+        }),
+      );
     });
 
     expect(screen.getByRole("status")).toHaveTextContent("Check your email");
     expect(screen.getByRole("status")).toHaveTextContent("alex@example.com");
   });
 
-  it("displays error alert when Magic Link request fails", async () => {
+  it("displays error alert when Magic Link BFF request fails", async () => {
     const user = userEvent.setup();
-    signInWithOtpMock.mockResolvedValueOnce({
-      error: { message: "Rate limit exceeded" },
-    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ error: "Rate limit exceeded", code: "OVER_LIMIT" }),
+        { status: 429, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     render(<LoginForm />);
 
@@ -124,11 +132,18 @@ describe("LoginForm", () => {
     });
   });
 
-  it("triggers Google OAuth sign-in with safe callback redirect and handles errors", async () => {
+  it("triggers Google OAuth sign-in via BFF endpoint with safe next redirect", async () => {
     const user = userEvent.setup();
-    signInWithOAuthMock
-      .mockResolvedValueOnce({ error: null })
-      .mockResolvedValueOnce({ error: { message: "OAuth provider unavailable" } });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            redirectUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=1",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     render(<LoginForm nextPath="/expenses" />);
 
@@ -136,20 +151,30 @@ describe("LoginForm", () => {
       screen.getByRole("button", { name: "Continue with Google" }),
     );
     await waitFor(() => {
-      expect(signInWithOAuthMock).toHaveBeenCalledWith({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=%2Fexpenses`,
-        },
-      });
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/auth/oauth/google",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ next: "/expenses" }),
+        }),
+      );
+      expect(assignMock).toHaveBeenCalledWith(
+        "https://accounts.google.com/o/oauth2/v2/auth?state=1",
+      );
     });
   });
 
-  it("renders initialError from callback failure and handles Google OAuth error", async () => {
+  it("renders initialError from callback failure and handles Google OAuth BFF error", async () => {
     const user = userEvent.setup();
-    signInWithOAuthMock.mockResolvedValueOnce({
-      error: { message: "OAuth provider unavailable" },
-    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: "OAuth provider unavailable",
+          code: "OAUTH_INIT_FAILED",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     render(<LoginForm initialError="Your sign-in link has expired." />);
 
@@ -167,12 +192,18 @@ describe("LoginForm", () => {
     });
   });
 
-  it("maps GoTrue 404 / passkey-disabled errors to a friendly sign-in message", async () => {
+  it("maps 501 PASSKEY_UNSUPPORTED BFF response to friendly sign-in message", async () => {
     const user = userEvent.setup();
-    signInWithPasskeyMock.mockResolvedValueOnce({
-      data: null,
-      error: { status: 404, message: "404: WebAuthn endpoint not found" },
-    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error:
+            "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
+          code: "PASSKEY_UNSUPPORTED",
+        }),
+        { status: 501, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     render(<LoginForm />);
 
@@ -181,6 +212,10 @@ describe("LoginForm", () => {
     );
 
     await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/auth/passkey/sign-in",
+        expect.objectContaining({ method: "POST" }),
+      );
       expect(screen.getByRole("alert")).toHaveTextContent(
         "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
       );

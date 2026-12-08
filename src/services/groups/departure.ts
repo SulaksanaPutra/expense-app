@@ -16,16 +16,8 @@ import {
   type LedgerSettlementInput,
 } from "./service";
 
-export interface UserGroupBalanceSummary {
-  groupId: string;
-  groupName: string;
-  groupStatus: GroupStatus;
-  baseCurrency: string;
-  memberStatus: MemberStatus;
-  role: MemberRole;
-  netBalanceCents: number;
-  formattedBalance: string;
-}
+import type { UserGroupBalanceSummary } from "@/dto/groups";
+export type { UserGroupBalanceSummary };
 
 export type LeaveGroupResult =
   | {

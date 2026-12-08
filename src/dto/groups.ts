@@ -16,6 +16,28 @@ import type {
   SplitMode,
 } from "@/types/database";
 
+export type {
+  GroupAuditEventType,
+  GroupCategory,
+  GroupStatus,
+  GroupType,
+  MemberRole,
+  MemberStatus,
+  ReminderChannel,
+  SplitMode,
+};
+
+export interface UserGroupBalanceSummary {
+  groupId: string;
+  groupName: string;
+  groupStatus: GroupStatus;
+  baseCurrency: string;
+  memberStatus: MemberStatus;
+  role: MemberRole;
+  netBalanceCents: number;
+  formattedBalance: string;
+}
+
 /**
  * Groups 6-Tier Domain DTOs
  * Pure type-only module — zero runtime code.

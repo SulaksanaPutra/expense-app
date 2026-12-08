@@ -33,14 +33,24 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { DashboardClient } from "@/components/dashboard/DashboardClient";
+import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
-import type {
-  ExpenseBillingCycleRecord,
-  ExpenseGroupInfo,
-  ExpenseLedgerRecord,
-  ExpenseSettlementRecord,
-} from "@/services/expenses/ledger";
+import {
+  computeCategoryBreakdown,
+  computeExpensesKpiSummary,
+  computeMultiGroupDebtEdges,
+  computePeerBalances,
+  isExpenseInCycleWindow,
+  toBillingCycleResource,
+  toExpenseResource,
+  toExpensesKpiSummaryResource,
+  toSettlementResource,
+  toSimplifiedDebtResource,
+  type ExpenseBillingCycleRecord,
+  type ExpenseGroupInfo,
+  type ExpenseLedgerRecord,
+  type ExpenseSettlementRecord,
+} from "@/services/expenses";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {
@@ -336,9 +346,137 @@ beforeEach(() => {
   pushMock.mockReset();
 });
 
+
+function buildDashboardPayload(params: {
+  expenses: ExpenseLedgerRecord[];
+  groups: ExpenseGroupInfo[];
+  settlements?: ExpenseSettlementRecord[];
+  billingCycles?: ExpenseBillingCycleRecord[];
+  activeGroupId: string;
+  cycleSlug: string;
+  userBaseCurrency?: string;
+}) {
+  const {
+    expenses,
+    groups,
+    settlements = [],
+    billingCycles = [],
+    activeGroupId,
+    cycleSlug,
+    userBaseCurrency = "USD",
+  } = params;
+  const scopedGroups =
+    activeGroupId === "all"
+      ? groups
+      : groups.filter((g) => g.id === activeGroupId);
+  const scopedGroupIds = new Set(scopedGroups.map((g) => g.id));
+  const cycleExpenses = expenses.filter(
+    (e) =>
+      scopedGroupIds.has(e.groupId) &&
+      isExpenseInCycleWindow(e.expenseDate, cycleSlug, e.groupBillingAnchorDay),
+  );
+  const kpi = computeExpensesKpiSummary({
+    expenses,
+    groups,
+    settlements,
+    activeGroupId,
+    cycleSlug,
+    currentUserId: "u-alex",
+    userBaseCurrency,
+    personalShareCapCents: null,
+    fxRates: undefined,
+  });
+  const summary = toExpensesKpiSummaryResource(kpi);
+  const simplifiedDebts = computeMultiGroupDebtEdges({
+    groups: scopedGroups,
+    expenses,
+    settlements,
+  }).map(toSimplifiedDebtResource);
+  return {
+    initialCycleExpenses: cycleExpenses,
+    initialSummary: summary,
+    initialSimplifiedDebts: simplifiedDebts,
+    apiResponse: {
+      data: {
+        summary,
+        categoryBreakdown: computeCategoryBreakdown(summary),
+        peerBalances: computePeerBalances({
+          groups,
+          expenses,
+          settlements,
+          activeGroupId,
+          cycleSlug,
+        }),
+        simplifiedDebts,
+        recentExpenses: cycleExpenses.map(toExpenseResource),
+        settlements: settlements.map(toSettlementResource),
+        billingCycles: billingCycles.map(toBillingCycleResource),
+      },
+      meta: {
+        groupId: activeGroupId,
+        cycleSlug,
+        totalExpenseCount: cycleExpenses.length,
+      },
+    },
+  };
+}
+
+function mockDashboardFetch(params: {
+  expenses: ExpenseLedgerRecord[];
+  groups: ExpenseGroupInfo[];
+  settlements?: ExpenseSettlementRecord[];
+  billingCycles?: ExpenseBillingCycleRecord[];
+  userBaseCurrency?: string;
+}) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith("/api/realtime/events")) {
+      return new Response(
+        JSON.stringify({ events: [], serverTime: "2026-11-16T12:00:00.000Z" }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.startsWith("/api/dashboard")) {
+      const qs = new URL(url, "http://localhost").searchParams;
+      const groupId = qs.get("group") || "all";
+      const cycleSlug = qs.get("cycle") || "2026-11";
+      const built = buildDashboardPayload({
+        ...params,
+        activeGroupId: groupId,
+        cycleSlug,
+      });
+      return new Response(JSON.stringify(built.apiResponse), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (url.startsWith("/api/fx")) {
+      return new Response(JSON.stringify({ data: { rate: 1.085 } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    throw new Error(`Unexpected fetch in test: ${url}`);
+  });
+}
+
 describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative balances", () => {
   it("updates Total Spent, Category Breakdown, Recent Shared Transactions & Closed Period badge on ?cycle= switch while Peer Balances remain cumulative", async () => {
     const user = userEvent.setup();
+    mockDashboardFetch({
+      expenses: EXPENSES,
+      groups: INITIAL_GROUPS,
+      settlements: SETTLEMENTS,
+      billingCycles: BILLING_CYCLES,
+    });
+    const init = buildDashboardPayload({
+      expenses: EXPENSES,
+      groups: INITIAL_GROUPS,
+      settlements: SETTLEMENTS,
+      billingCycles: BILLING_CYCLES,
+      activeGroupId: "all",
+      cycleSlug: "2026-11",
+    });
 
     render(
       <AppShell
@@ -346,12 +484,14 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
       >
         <DashboardClient
-          initialExpenses={EXPENSES}
+          initialExpenses={init.initialCycleExpenses}
           currentUserId="u-alex"
           userBaseCurrency="USD"
           initialGroups={INITIAL_GROUPS}
           initialSettlements={SETTLEMENTS}
           initialBillingCycles={BILLING_CYCLES}
+          initialSummary={init.initialSummary}
+          initialSimplifiedDebts={init.initialSimplifiedDebts}
         />
       </AppShell>,
     );
@@ -432,8 +572,8 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     );
 
     // Cycle-scoped Total Spent & Category Breakdown update to 2026-10 ($180.00)
+    await waitFor(() => expect(totalCard).toHaveTextContent("$180.00"));
     expect(totalCard).toHaveTextContent("TOTAL SPENT (OCT 2026)");
-    expect(totalCard).toHaveTextContent("$180.00");
     expect(totalCard).toHaveTextContent("2 expenses");
     expect(catCard).toHaveTextContent("$180.00 spent of $4,000.00 Oct 2026 target (4.5%)");
     expect(screen.getByTestId("category-cycle-pill")).toHaveTextContent("Cycle: Oct 1-31");
@@ -462,6 +602,20 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
 
   it("opens split details on Recent Shared Transactions row click, preserves group & cycle on View all N in Expenses, and enforces locked vs unlocked actions", async () => {
     const user = userEvent.setup();
+    mockDashboardFetch({
+      expenses: EXPENSES,
+      groups: INITIAL_GROUPS,
+      settlements: SETTLEMENTS,
+      billingCycles: BILLING_CYCLES,
+    });
+    const init = buildDashboardPayload({
+      expenses: EXPENSES,
+      groups: INITIAL_GROUPS,
+      settlements: SETTLEMENTS,
+      billingCycles: BILLING_CYCLES,
+      activeGroupId: "all",
+      cycleSlug: "2026-11",
+    });
 
     render(
       <AppShell
@@ -469,12 +623,14 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
       >
         <DashboardClient
-          initialExpenses={EXPENSES}
+          initialExpenses={init.initialCycleExpenses}
           currentUserId="u-alex"
           userBaseCurrency="USD"
           initialGroups={INITIAL_GROUPS}
           initialSettlements={SETTLEMENTS}
           initialBillingCycles={BILLING_CYCLES}
+          initialSummary={init.initialSummary}
+          initialSimplifiedDebts={init.initialSimplifiedDebts}
         />
       </AppShell>,
     );
@@ -499,6 +655,7 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
       "/expenses?group=all&cycle=2026-10",
     );
 
+    await waitFor(() => expect(within(txCard).getByTestId("dashboard-tx-row-exp-oct-1")).toBeInTheDocument());
     await user.click(within(txCard).getByTestId("dashboard-tx-row-exp-oct-1"));
     const lockedDialog = screen.getByRole("dialog", { name: "October ConEd Power" });
     await waitFor(() => {
@@ -550,6 +707,18 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
 
     // 1. All Groups rolls up into User.display_currency (USD)
     mockSearchParams = new URLSearchParams("group=all&cycle=2026-11");
+    mockDashboardFetch({
+      expenses: mixedExpenses,
+      groups: eurGroups,
+      userBaseCurrency: "USD",
+    });
+    const initAll = buildDashboardPayload({
+      expenses: mixedExpenses,
+      groups: eurGroups,
+      activeGroupId: "all",
+      cycleSlug: "2026-11",
+      userBaseCurrency: "USD",
+    });
     const { unmount } = render(
       <AppShell
         groups={eurShellGroups}
@@ -561,12 +730,14 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         }}
       >
         <DashboardClient
-          initialExpenses={mixedExpenses}
+          initialExpenses={initAll.initialCycleExpenses}
           currentUserId="u-alex"
           userBaseCurrency="USD"
           initialGroups={eurGroups}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          initialSummary={initAll.initialSummary}
+          initialSimplifiedDebts={initAll.initialSimplifiedDebts}
         />
       </AppShell>,
     );
@@ -579,6 +750,13 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
 
     // 2. Single-group selection displays strictly in Group.base_currency (EUR)
     mockSearchParams = new URLSearchParams("group=grp-lisbon&cycle=2026-11");
+    const initLisbon = buildDashboardPayload({
+      expenses: mixedExpenses,
+      groups: eurGroups,
+      activeGroupId: "grp-lisbon",
+      cycleSlug: "2026-11",
+      userBaseCurrency: "USD",
+    });
     render(
       <AppShell
         groups={eurShellGroups}
@@ -590,12 +768,14 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         }}
       >
         <DashboardClient
-          initialExpenses={mixedExpenses}
+          initialExpenses={initLisbon.initialCycleExpenses}
           currentUserId="u-alex"
           userBaseCurrency="USD"
           initialGroups={eurGroups}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          initialSummary={initLisbon.initialSummary}
+          initialSimplifiedDebts={initLisbon.initialSimplifiedDebts}
         />
       </AppShell>,
     );
@@ -639,18 +819,26 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     ];
 
     mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+    const initOverBudget = buildDashboardPayload({
+      expenses: overBudgetExpenses,
+      groups: overBudgetGroups,
+      activeGroupId: "grp-apt4b",
+      cycleSlug: "2026-11",
+    });
     render(
       <AppShell
         groups={[SHELL_GROUPS[0]]}
         user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
       >
         <DashboardClient
-          initialExpenses={overBudgetExpenses}
+          initialExpenses={initOverBudget.initialCycleExpenses}
           currentUserId="u-alex"
           userBaseCurrency="USD"
           initialGroups={overBudgetGroups}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          initialSummary={initOverBudget.initialSummary}
+          initialSimplifiedDebts={initOverBudget.initialSimplifiedDebts}
         />
       </AppShell>,
     );

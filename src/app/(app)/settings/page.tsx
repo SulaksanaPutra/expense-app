@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { SettingsClient } from "@/components/settings";
+import { SettingsClient } from "./components/SettingsClient";
 import { requireAuthenticatedUser } from "@/lib/auth/guards";
 import { loadSettingsPageContext } from "@/services/settings";
 

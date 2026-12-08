@@ -36,10 +36,8 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellUserSummary } from "@/components/shell";
-import {
-  JoinGroupClient,
-  SplitGroupsClient,
-} from "@/components/split-groups";
+import { JoinGroupClient } from "@/app/join/[slug]/components/JoinGroupClient";
+import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
 import { toShellGroupSummary } from "@/services/groups/service";
 import type {
   SplitGroupDetail,
@@ -193,18 +191,27 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       configurable: true,
     });
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          groupId: "grp-apt-4b",
-          slug: "apt-4b",
-          inviteToken: "signed-token-v2",
-          inviteTokenVersion: 2,
-          invitePath: "/join/apt-4b?token=signed-token-v2",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/groups/grp-apt-4b/invite/regenerate") {
+        return new Response(
+          JSON.stringify({
+            data: {
+              groupId: "grp-apt-4b",
+              slug: "apt-4b",
+              inviteToken: "signed-token-v2",
+              inviteTokenVersion: 2,
+              invitePath: "/join/apt-4b?token=signed-token-v2",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ error: "ignored" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
 
     renderSplitGroups();
 
@@ -252,21 +259,30 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
   it("displays NEEDS_RATIO_UPDATE warning AlertBanner and allows ADMIN to save valid 100% custom ratios", async () => {
     const user = userEvent.setup();
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          groupId: "grp-apt-4b",
-          groupStatus: "ACTIVE",
-          defaultSplitMode: "CUSTOM_RATIOS",
-          memberShares: [
-            { userId: "usr-1", sharePercentage: 50 },
-            { userId: "usr-2", sharePercentage: 30 },
-            { userId: "usr-3", sharePercentage: 20 },
-          ],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/groups/grp-apt-4b/ratios") {
+        return new Response(
+          JSON.stringify({
+            data: {
+              groupId: "grp-apt-4b",
+              groupStatus: "ACTIVE",
+              defaultSplitMode: "CUSTOM_RATIOS",
+              memberShares: [
+                { userId: "usr-1", sharePercentage: 50 },
+                { userId: "usr-2", sharePercentage: 30 },
+                { userId: "usr-3", sharePercentage: 20 },
+              ],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ error: "ignored" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
 
     renderSplitGroups();
 
@@ -420,15 +436,12 @@ describe("JoinGroupClient (/join/[slug]?token=...)", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          ok: true,
-          alreadyMember: false,
-          groupId: "grp-custom",
-          slug: "apt-4b",
-          groupName: "Apt 4B Custom",
-          groupStatus: "NEEDS_RATIO_UPDATE",
-          defaultSplitMode: "CUSTOM_RATIOS",
-          sharePercentage: 0,
-          activeMemberCount: 5,
+          data: {
+            groupId: "grp-custom",
+            slug: "apt-4b",
+            status: "NEEDS_RATIO_UPDATE",
+            joinedSharePercentage: 0,
+          },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),

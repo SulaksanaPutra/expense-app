@@ -3,7 +3,7 @@ import type {
   SettlementHandleProvider,
   SettlementStatus,
   SplitBreakdownItem,
-} from "@/types/database";
+} from "@/dto/expenses";
 
 export interface MemberSettlementHandle {
   id: string;

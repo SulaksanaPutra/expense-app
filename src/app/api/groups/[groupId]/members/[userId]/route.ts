@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type {
+  RemoveGroupMemberOutput,
+  RemoveGroupMemberResponse,
+} from "@/dto/groups";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { removeGroupMember } from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
+import { removeGroupMember } from "@/services/groups";
 
 interface RouteContext {
   params: Promise<{ groupId: string; userId: string }>;
@@ -10,7 +15,10 @@ interface RouteContext {
 export async function DELETE(_request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -18,7 +26,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   const { groupId, userId: targetUserId } = await context.params;
   if (!groupId || !groupId.trim() || !targetUserId || !targetUserId.trim()) {
     return NextResponse.json(
-      { error: "Group ID and target user ID are required." },
+      {
+        error: "Group ID and target user ID are required.",
+        code: "MISSING_PARAMETERS",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -31,7 +42,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -48,11 +62,26 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
       {
         error: result.message,
         code: result.code,
-        netBalanceCents: result.netBalanceCents,
-      },
+        ...(result.netBalanceCents !== undefined
+          ? { details: { netBalanceCents: result.netBalanceCents } }
+          : {}),
+      } satisfies ApiErrorResponse,
       { status: result.status },
     );
   }
 
-  return NextResponse.json(result, { status: 200 });
+  const data: RemoveGroupMemberOutput = {
+    groupId: result.groupId,
+    targetUserId: result.targetUserId,
+    transition: result.transition,
+    netBalanceCents: result.netBalanceCents,
+    groupStatus: result.groupStatus,
+    memberShares: result.memberShares,
+    auditEntry: result.auditEntry,
+  };
+
+  return NextResponse.json(
+    { data } satisfies RemoveGroupMemberResponse,
+    { status: 200 },
+  );
 }

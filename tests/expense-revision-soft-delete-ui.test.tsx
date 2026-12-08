@@ -40,7 +40,8 @@ import type {
   ShellNotificationItem,
   ShellUserSummary,
 } from "@/components/shell";
-import { ExpensesClient } from "@/components/expenses";
+import { createEmptyKpiSummary } from "@/utils/expense-ledger";
+import { ExpensesClient } from "@/app/(app)/expenses/components";
 import type {
   ExpenseGroupInfo,
   ExpenseLedgerRecord,
@@ -287,54 +288,105 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
     { timeout: 15000 },
     async () => {
       const user = userEvent.setup();
+      const updatedElenaExpense = {
+        id: "exp-elena-unlocked",
+        groupId: "grp-apt4b",
+        groupName: "Apt 4B Roommates",
+        groupBaseCurrency: "USD",
+        groupBillingAnchorDay: 1,
+        createdBy: "u-elena",
+        paidBy: "u-elena",
+        payerName: "Elena Rostova",
+        description: "ConEd Electric & Gas",
+        category: "Utilities",
+        expenseDate: "2026-11-18T12:00:00.000Z",
+        amountCents: 12000,
+        currency: "USD",
+        originalAmountCents: null,
+        originalCurrency: null,
+        exchangeRate: null,
+        exchangeRateSource: null,
+        splitMethod: "EQUAL" as const,
+        splitBreakdown: [
+          { userId: "u-alex", shareCents: 6000, percentage: 50 },
+          { userId: "u-elena", shareCents: 6000, percentage: 50 },
+        ],
+        receiptUrl: null,
+        isRecurringGenerated: false,
+        recurringRuleId: null,
+        adjustmentForExpenseId: null,
+        isLocked: false,
+        isCycleClosed: false,
+        isSettledByWatermark: false,
+        isSettledForUser: false,
+      };
+      let currentTotalCents = 20000;
       const fetchMock = vi
         .spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(
-          new Response(
-            JSON.stringify({
-              ok: true,
-              expense: {
-                id: "exp-elena-unlocked",
-                group_id: "grp-apt4b",
-                created_by: "u-elena",
-                paid_by: "u-elena",
-                description: "ConEd Electric & Gas",
-                category: "Utilities",
-                expense_date: "2026-11-18T12:00:00.000Z",
-                amount_cents: 12000,
-                currency: "USD",
-                original_amount_cents: null,
-                original_currency: null,
-                exchange_rate: null,
-                exchange_rate_source: null,
-                split_method: "EQUAL",
-                split_breakdown: [
-                  { user_id: "u-alex", share_cents: 6000, percentage: 50 },
-                  { user_id: "u-elena", share_cents: 6000, percentage: 50 },
-                ],
-                receipt_url: null,
-                is_recurring_generated: false,
-                recurring_rule_id: null,
-                adjustment_for_expense_id: null,
-                is_locked: false,
-              },
-              revision: { id: "rev-1" },
-              notifications: [{ id: "notif-1", user_id: "u-elena" }],
-            }),
+        .mockImplementation(async (input, init) => {
+          const url = String(input);
+          const method = init?.method ?? "GET";
+
+          if (
+            url === "/api/groups/grp-apt4b/expenses/exp-elena-unlocked" &&
+            method === "PATCH"
+          ) {
+            currentTotalCents = 24000;
+            return new Response(
+              JSON.stringify({
+                data: updatedElenaExpense,
+                meta: {
+                  revisionId: "rev-1",
+                  notificationCount: 1,
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+
+          if (
+            url === "/api/groups/grp-apt4b/expenses/exp-alex-unlocked" &&
+            method === "DELETE"
+          ) {
+            currentTotalCents = 14000;
+            return new Response(
+              JSON.stringify({
+                data: {
+                  expenseId: "exp-alex-unlocked",
+                  deletedAt: "2026-11-27T12:00:00.000Z",
+                },
+                meta: { groupId: "grp-apt4b" },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+
+          if (url.startsWith("/api/expenses?")) {
+            return new Response(
+              JSON.stringify({
+                data: SAMPLE_EXPENSES,
+                meta: {
+                  summary: {
+                    ...createEmptyKpiSummary("USD", "2026-11"),
+                    totalGroupExpensesCents: currentTotalCents,
+                    transactionCount: currentTotalCents === 14000 ? 2 : 3,
+                  },
+                  categoryBreakdown: [],
+                  peerBalances: [],
+                  simplifiedDebts: [],
+                  settlements: [],
+                  billingCycles: [],
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+
+          return new Response(
+            JSON.stringify({ data: { notifications: [], hasChanges: false } }),
             { status: 200, headers: { "Content-Type": "application/json" } },
-          ),
-        )
-        .mockResolvedValueOnce(
-          new Response(
-            JSON.stringify({
-              ok: true,
-              expenseId: "exp-alex-unlocked",
-              groupId: "grp-apt4b",
-              deletedAt: "2026-11-27T12:00:00.000Z",
-            }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
-          ),
-        );
+          );
+        });
 
       render(
         <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
@@ -346,6 +398,11 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
             initialExpenses={SAMPLE_EXPENSES}
             initialSettlements={[]}
             initialBillingCycles={[]}
+            initialSummary={{
+              ...createEmptyKpiSummary("USD", "2026-11"),
+              totalGroupExpensesCents: 20000,
+              transactionCount: 3,
+            }}
           />
         </AppShell>,
       );

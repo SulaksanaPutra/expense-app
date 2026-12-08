@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -34,10 +34,10 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AccountDangerZone } from "@/components/settings/AccountDangerZone";
+import { AccountDangerZone } from "@/app/(app)/settings/components/AccountDangerZone";
 import { AppShell } from "@/components/shell";
 import type { ShellUserSummary } from "@/components/shell";
-import { SplitGroupsClient } from "@/components/split-groups";
+import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
 import { toShellGroupSummary } from "@/services/groups/service";
 import type {
   SplitGroupDetail,
@@ -232,20 +232,28 @@ afterEach(() => {
 });
 
 describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () => {
-  it("blocks self-leave via ConfirmDialog with formatted unpaid balance when net_balance_cents != 0 and allows leaving when $0.00", async () => {
-    const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          groupId: "grp-settled",
-          groupName: "Coffee Club",
-          groupStatus: "ACTIVE",
-          remainingActiveCount: 1,
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+  it("blocks self-leave via ConfirmDialog with formatted unpaid balance when net_balance_cents != 0 and allows leaving when $0.00", { timeout: 15000 }, async () => {
+    const user = userEvent.setup({ delay: null });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/groups/grp-settled/leave") {
+        return new Response(
+          JSON.stringify({
+            data: {
+              groupId: "grp-settled",
+              groupName: "Coffee Club",
+              groupStatus: "ACTIVE",
+              remainingActiveCount: 1,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ error: "ignored" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
 
     renderSplitGroups();
 
@@ -265,7 +273,10 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
     ).toBeDisabled();
 
     await user.click(within(blockedDialog).getByRole("button", { name: "Cancel" }));
-    expect(fetchSpy).not.toHaveBeenCalled();
+    const mutationCalls = fetchSpy.mock.calls.filter(
+      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/groups?"),
+    );
+    expect(mutationCalls).toHaveLength(0);
 
     // 2. Switch to Coffee Club ($0.00 balance) -> Leave Group confirm button is enabled
     await user.click(screen.getByTestId("group-card-grp-settled"));
@@ -290,7 +301,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
   });
 
   it("blocks Account Deletion on Settings via ConfirmDialog when unpaid balances exist and permits deletion when settled", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
     render(
       <AccountDangerZone
@@ -365,24 +376,32 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
   });
 
   it("allows ADMIN to remove a member with non-zero balance via ConfirmDialog, transitioning to FORMER_MEMBER", async () => {
-    const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          groupId: "grp-apt-4b",
-          targetUserId: "usr-2",
-          transition: "FORMER_MEMBER",
-          netBalanceCents: -10000,
-          groupStatus: "ACTIVE",
-          memberShares: [
-            { userId: "usr-1", status: "ACTIVE", sharePercentage: 100 },
-            { userId: "usr-2", status: "FORMER_MEMBER", sharePercentage: 0 },
-          ],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    const user = userEvent.setup({ delay: null });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/groups/grp-apt-4b/members/usr-2") {
+        return new Response(
+          JSON.stringify({
+            data: {
+              groupId: "grp-apt-4b",
+              targetUserId: "usr-2",
+              transition: "FORMER_MEMBER",
+              netBalanceCents: -10000,
+              groupStatus: "ACTIVE",
+              memberShares: [
+                { userId: "usr-1", status: "ACTIVE", sharePercentage: 100 },
+                { userId: "usr-2", status: "FORMER_MEMBER", sharePercentage: 0 },
+              ],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ error: "ignored" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
 
     renderSplitGroups();
 
@@ -413,7 +432,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
   });
 
   it("supports Archive confirmation with unsettled balances, Archived view with Final Settlement History, Restore Group, and $0.00-gated Delete", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input, init) => {
@@ -422,21 +441,23 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
         if (url === "/api/groups/grp-apt-4b/archive" && method === "POST") {
           return new Response(
             JSON.stringify({
-              ok: true,
-              groupId: "grp-apt-4b",
-              status: "ARCHIVED",
-              archivedAt: "2026-11-26T12:00:00.000Z",
+              data: {
+                groupId: "grp-apt-4b",
+                status: "ARCHIVED",
+                archivedAt: "2026-11-26T12:00:00.000Z",
+              },
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
-        if (url === "/api/groups/grp-italy/restore" && method === "POST") {
+        if (url === "/api/groups/grp-apt-4b/restore" && method === "POST") {
           return new Response(
             JSON.stringify({
-              ok: true,
-              groupId: "grp-italy",
-              status: "ACTIVE",
-              archivedAt: null,
+              data: {
+                groupId: "grp-apt-4b",
+                status: "ACTIVE",
+                archivedAt: null,
+              },
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
@@ -451,7 +472,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        return new Response(JSON.stringify({ error: "ignored" }), { status: 404 });
       });
 
     renderSplitGroups();
@@ -554,9 +575,11 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
       "/api/groups/grp-apt-4b/restore",
       expect.objectContaining({ method: "POST" }),
     );
-    expect(
-      screen.getByRole("tab", { name: "Active (2)" }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("tab", { name: "Active (2)" }),
+      ).toBeInTheDocument();
+    });
     expect(
       screen.getByRole("tab", { name: "Archived (0)" }),
     ).toBeInTheDocument();

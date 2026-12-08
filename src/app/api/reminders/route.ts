@@ -1,12 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse, ApiResponse } from "@/dto/common";
+import type {
+  ReminderCooldownResource,
+  SendBatchRemindersOutput,
+  SendBatchRemindersResponse,
+  SendReminderOutput,
+  SendReminderResponse,
+} from "@/dto/groups";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import { createClient } from "@/lib/supabase/server";
 import {
   getActiveReminderCooldowns,
   sendBatchSettlementReminders,
   sendSettlementReminder,
   type BatchReminderTarget,
 } from "@/services/groups";
-import { createClient } from "@/lib/supabase/server";
 
 /**
  * List all active 24h settlement reminder cooldowns for the authenticated creditor across groups.
@@ -14,7 +22,10 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET() {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -27,13 +38,20 @@ export async function GET() {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
 
   const cooldowns = await getActiveReminderCooldowns(supabase, user.id);
-  return NextResponse.json({ ok: true, cooldowns }, { status: 200 });
+  const payload: ApiResponse<ReminderCooldownResource[]> = {
+    data: cooldowns,
+  };
+
+  return NextResponse.json(payload, { status: 200 });
 }
 
 /**
@@ -42,7 +60,10 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -52,14 +73,20 @@ export async function POST(request: NextRequest) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON request body." },
+      {
+        error: "Invalid JSON request body.",
+        code: "INVALID_JSON",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
 
   if (!body || typeof body !== "object") {
     return NextResponse.json(
-      { error: "Invalid request payload." },
+      {
+        error: "Invalid request payload.",
+        code: "INVALID_PAYLOAD",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -72,7 +99,10 @@ export async function POST(request: NextRequest) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -85,12 +115,22 @@ export async function POST(request: NextRequest) {
       if (!item || typeof item !== "object") continue;
       const obj = item as Record<string, unknown>;
       const groupId =
-        typeof obj.group_id === "string" ? obj.group_id.trim() : "";
+        typeof obj.groupId === "string"
+          ? obj.groupId.trim()
+          : typeof obj.group_id === "string"
+            ? obj.group_id.trim()
+            : "";
       const debtorId =
-        typeof obj.debtor_id === "string" ? obj.debtor_id.trim() : "";
+        typeof obj.debtorId === "string"
+          ? obj.debtorId.trim()
+          : typeof obj.debtor_id === "string"
+            ? obj.debtor_id.trim()
+            : "";
+      const rawAmountCents =
+        obj.amountCents !== undefined ? obj.amountCents : obj.amount_cents;
       const amountCents =
-        typeof obj.amount_cents === "number" && Number.isFinite(obj.amount_cents)
-          ? obj.amount_cents
+        typeof rawAmountCents === "number" && Number.isFinite(rawAmountCents)
+          ? rawAmountCents
           : undefined;
       if (groupId && debtorId) {
         targets.push({ groupId, debtorId, amountCents });
@@ -99,7 +139,10 @@ export async function POST(request: NextRequest) {
 
     if (targets.length === 0) {
       return NextResponse.json(
-        { error: "At least one valid reminder target is required." },
+        {
+          error: "At least one valid reminder target is required.",
+          code: "MISSING_TARGETS",
+        } satisfies ApiErrorResponse,
         { status: 400 },
       );
     }
@@ -119,11 +162,13 @@ export async function POST(request: NextRequest) {
         {
           error: batch.rateLimited[0].message,
           code: "REMINDER_COOLDOWN",
-          remaining_hours: firstCooldown.remainingHours,
-          retry_after_seconds: retryAfterSeconds,
-          cooldown: firstCooldown,
-          rateLimited: batch.rateLimited,
-        },
+          details: {
+            remainingHours: firstCooldown.remainingHours,
+            retryAfterSeconds,
+            cooldown: firstCooldown,
+            rateLimited: batch.rateLimited,
+          },
+        } satisfies ApiErrorResponse,
         {
           status: 429,
           headers: { "Retry-After": String(retryAfterSeconds) },
@@ -134,29 +179,48 @@ export async function POST(request: NextRequest) {
     if (batch.sent.length === 0 && batch.failed.length > 0) {
       const firstFail = batch.failed[0];
       return NextResponse.json(
-        { error: firstFail.message, code: firstFail.code },
+        {
+          error: firstFail.message,
+          code: firstFail.code,
+        } satisfies ApiErrorResponse,
         { status: firstFail.status },
       );
     }
 
+    const data: SendBatchRemindersOutput = {
+      sent: batch.sent.map((item) => ({
+        reminderId: item.reminder.id,
+        channel: item.channel,
+        deliveryMode: item.deliveryMode,
+        cooldown: item.cooldown,
+      })),
+      rateLimited: batch.rateLimited,
+      failed: batch.failed,
+    };
+
     return NextResponse.json(
-      {
-        ok: true,
-        sent: batch.sent,
-        rateLimited: batch.rateLimited,
-        failed: batch.failed,
-      },
+      { data } satisfies SendBatchRemindersResponse,
       { status: 201 },
     );
   }
 
   const groupId =
-    typeof record.group_id === "string" ? record.group_id.trim() : "";
+    typeof record.groupId === "string"
+      ? record.groupId.trim()
+      : typeof record.group_id === "string"
+        ? record.group_id.trim()
+        : "";
   const debtorId =
-    typeof record.debtor_id === "string" ? record.debtor_id.trim() : "";
+    typeof record.debtorId === "string"
+      ? record.debtorId.trim()
+      : typeof record.debtor_id === "string"
+        ? record.debtor_id.trim()
+        : "";
+  const rawAmountCents =
+    record.amountCents !== undefined ? record.amountCents : record.amount_cents;
   const amountCents =
-    typeof record.amount_cents === "number" && Number.isFinite(record.amount_cents)
-      ? record.amount_cents
+    typeof rawAmountCents === "number" && Number.isFinite(rawAmountCents)
+      ? rawAmountCents
       : undefined;
 
   const result = await sendSettlementReminder(supabase, {
@@ -176,12 +240,14 @@ export async function POST(request: NextRequest) {
         {
           error: result.message,
           code: result.code,
-          remaining_hours: result.cooldown.remainingHours,
-          retry_after_seconds: retryAfterSeconds,
-          last_sent_at: result.cooldown.sentAt,
-          next_allowed_at: result.cooldown.nextAllowedAt,
-          cooldown: result.cooldown,
-        },
+          details: {
+            remainingHours: result.cooldown.remainingHours,
+            retryAfterSeconds,
+            lastSentAt: result.cooldown.sentAt,
+            nextAllowedAt: result.cooldown.nextAllowedAt,
+            cooldown: result.cooldown,
+          },
+        } satisfies ApiErrorResponse,
         {
           status: 429,
           headers: { "Retry-After": String(retryAfterSeconds) },
@@ -190,20 +256,23 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: result.message, code: result.code },
+      {
+        error: result.message,
+        code: result.code,
+      } satisfies ApiErrorResponse,
       { status: result.status },
     );
   }
 
+  const data: SendReminderOutput = {
+    reminderId: result.reminder.id,
+    channel: result.channel,
+    deliveryMode: result.deliveryMode,
+    cooldown: result.cooldown,
+  };
+
   return NextResponse.json(
-    {
-      ok: true,
-      reminder: result.reminder,
-      channel: result.channel,
-      deliveryMode: result.deliveryMode,
-      cooldown: result.cooldown,
-      notification: result.notification,
-    },
+    { data } satisfies SendReminderResponse,
     { status: 201 },
   );
 }

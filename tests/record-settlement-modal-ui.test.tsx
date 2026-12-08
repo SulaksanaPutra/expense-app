@@ -42,15 +42,23 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
+import { ExpensesClient } from "@/app/(app)/expenses/components";
+import { RecordSettlementModal } from "@/components/shared";
 import {
-  ExpensesClient,
-  RecordSettlementModal,
-} from "@/components/expenses";
-import type {
-  ExpenseGroupInfo,
-  ExpenseLedgerRecord,
-  SimplifiedDebtEdge,
-} from "@/services/expenses/ledger";
+  computeCategoryBreakdown,
+  computeExpensesKpiSummary,
+  computeMultiGroupDebtEdges,
+  computePeerBalances,
+  evaluateExpenseLockAndSettlement,
+  toExpenseResource,
+  toExpensesKpiSummaryResource,
+  toSettlementResource,
+  toSimplifiedDebtResource,
+  type ExpenseGroupInfo,
+  type ExpenseLedgerRecord,
+  type ExpenseSettlementRecord,
+  type SimplifiedDebtEdge,
+} from "@/services/expenses";
 
 const DEBTS: SimplifiedDebtEdge[] = [
   {
@@ -102,16 +110,15 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          ok: true,
-          settlement: {
+          data: {
             id: "set-1",
-            group_id: "grp-apt4b",
-            payer_id: "u-marcus",
-            recipient_id: "u-alex",
-            amount_cents: 5000,
+            groupId: "grp-apt4b",
+            payerId: "u-marcus",
+            recipientId: "u-alex",
+            amountCents: 5000,
             currency: "USD",
-            payment_rail: "VENMO",
-            settled_at: "2026-11-27T12:00:00.000Z",
+            status: "CONFIRMED",
+            settledAt: "2026-11-27T12:00:00.000Z",
           },
         }),
       } as Response);
@@ -335,22 +342,108 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         email: "marcus@example.com",
       };
 
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          ok: true,
-          settlement: {
+      let activeActorId = "u-marcus";
+      const recordedSettlements: ExpenseSettlementRecord[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.startsWith("/api/realtime/events")) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: {
+                cursor: "2026-11-28T12:00:00.000Z",
+                notifications: [],
+                hasChanges: false,
+              },
+            }),
+          } as Response;
+        }
+        if (
+          url.startsWith("/api/groups/grp-apt4b/settlements") &&
+          init?.method === "POST"
+        ) {
+          const newSettlement: ExpenseSettlementRecord = {
             id: "set-former-1",
-            group_id: "grp-apt4b",
-            payer_id: "u-marcus",
-            recipient_id: "u-alex",
-            amount_cents: 4000,
+            groupId: "grp-apt4b",
+            payerId: "u-marcus",
+            recipientId: "u-alex",
+            amountCents: 4000,
             currency: "USD",
-            payment_rail: "VENMO",
-            settled_at: "2026-11-27T12:00:00.000Z",
-          },
-        }),
-      } as Response);
+            status: "CONFIRMED",
+            settledAt: "2026-11-27T12:00:00.000Z",
+          };
+          recordedSettlements.push(newSettlement);
+          return {
+            ok: true,
+            json: async () => ({
+              data: toSettlementResource(newSettlement),
+            }),
+          } as Response;
+        }
+        if (url.startsWith("/api/expenses")) {
+          const activeGroups =
+            activeActorId === "u-alex"
+              ? [
+                  {
+                    ...expenseGroups[0],
+                    currentUserRole: "ADMIN" as const,
+                    currentUserStatus: "ACTIVE" as const,
+                  },
+                ]
+              : expenseGroups;
+          const hydrated = expenses.map((e) => ({
+            ...e,
+            ...evaluateExpenseLockAndSettlement({
+              expense: e,
+              currentUserId: activeActorId,
+              billingCycles: [],
+              settlements: recordedSettlements,
+            }),
+          }));
+          const kpi = computeExpensesKpiSummary({
+            expenses: hydrated,
+            groups: activeGroups,
+            settlements: recordedSettlements,
+            activeGroupId: "grp-apt4b",
+            cycleSlug: "2026-11",
+            currentUserId: activeActorId,
+            userBaseCurrency: "USD",
+            personalShareCapCents: null,
+          });
+          const summary = toExpensesKpiSummaryResource(kpi);
+          const simplifiedDebts = computeMultiGroupDebtEdges({
+            groups: activeGroups,
+            expenses: hydrated,
+            settlements: recordedSettlements,
+          }).map(toSimplifiedDebtResource);
+          return {
+            ok: true,
+            json: async () => ({
+              data: hydrated.map(toExpenseResource),
+              meta: {
+                summary,
+                categoryBreakdown: computeCategoryBreakdown(summary),
+                peerBalances: computePeerBalances({
+                  groups: activeGroups,
+                  expenses: hydrated,
+                  settlements: recordedSettlements,
+                  activeGroupId: "grp-apt4b",
+                  cycleSlug: "2026-11",
+                }),
+                simplifiedDebts,
+                settlements: recordedSettlements.map(toSettlementResource),
+                billingCycles: [],
+              },
+            }),
+          } as Response;
+        }
+        throw new Error(`Unexpected fetch in test: ${url}`);
+      });
 
       render(
         <AppShell groups={shellGroups} user={shellUser} initialCycle="2026-11">
@@ -382,7 +475,9 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
 
       // Open RecordSettlementModal via Settle now
       const unsettledCard = screen.getByTestId("kpi-unsettled-pending");
-      expect(within(unsettledCard).getByText("$100.00")).toBeInTheDocument();
+      await waitFor(() => {
+        expect(within(unsettledCard).getByText("$100.00")).toBeInTheDocument();
+      });
       await user.click(
         within(unsettledCard).getByRole("button", { name: /Settle now/i }),
       );
@@ -418,6 +513,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
 
       // Creditor / ADMIN Alex records the $40.00 partial settlement on /expenses
       cleanup();
+      activeActorId = "u-alex";
       const adminGroups: ExpenseGroupInfo[] = [
         {
           ...expenseGroups[0],
@@ -444,6 +540,11 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       );
 
       const adminUnsettledCard = screen.getByTestId("kpi-unsettled-pending");
+      await waitFor(() => {
+        expect(
+          within(adminUnsettledCard).getByRole("button", { name: /Settle now/i }),
+        ).toBeEnabled();
+      });
       await user.click(
         within(adminUnsettledCard).getByRole("button", { name: /Settle now/i }),
       );
@@ -521,17 +622,17 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          ok: true,
-          settlement: {
+          data: {
             id: "set-mh-1",
-            group_id: "grp-cabin",
-            payer_id: "u-jordan",
-            recipient_id: "u-sarah",
-            amount_cents: 10000,
+            groupId: "grp-cabin",
+            payerId: "u-jordan",
+            recipientId: "u-sarah",
+            amountCents: 10000,
             currency: "USD",
-            payment_rail: "CASH_APP",
-            settlement_handle_id: "hdl-cashapp",
-            settled_at: "2026-11-28T12:00:00.000Z",
+            paymentRail: "CASH_APP",
+            settlementHandleId: "hdl-cashapp",
+            status: "CONFIRMED",
+            settledAt: "2026-11-28T12:00:00.000Z",
           },
         }),
       } as Response);

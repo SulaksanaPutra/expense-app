@@ -4,8 +4,8 @@ import * as React from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AddEditExpenseModal } from "@/components/expenses/AddEditExpenseModal";
-import { ExpensesClient } from "@/components/expenses/ExpensesClient";
+import { AddEditExpenseModal } from "@/components/shared";
+import { ExpensesClient } from "@/app/(app)/expenses/components/ExpensesClient";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
 import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/services/expenses";
 
@@ -135,32 +135,38 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          ok: true,
-          expense: {
+          data: {
             id: "exp-adj-1",
-            group_id: "grp-1",
-            created_by: aliceId,
-            paid_by: aliceId,
+            groupId: "grp-1",
+            groupName: "Apt 4B",
+            groupBaseCurrency: "USD",
+            groupBillingAnchorDay: 1,
+            createdBy: aliceId,
+            paidBy: aliceId,
+            payerName: "Alice Admin",
             description: "Adjustment: Locked 3-Way Electric",
             category: "Utilities",
-            expense_date: "2026-11-27T12:00:00.000Z",
-            amount_cents: -3000,
+            expenseDate: "2026-11-27T12:00:00.000Z",
+            amountCents: -3000,
             currency: "USD",
-            original_amount_cents: null,
-            original_currency: null,
-            exchange_rate: null,
-            exchange_rate_source: null,
-            split_method: "EQUAL",
-            split_breakdown: [
-              { user_id: aliceId, share_cents: -1000, percentage: 33.34 },
-              { user_id: bobId, share_cents: -1000, percentage: 33.33 },
-              { user_id: charlieId, share_cents: -1000, percentage: 33.33 },
+            originalAmountCents: null,
+            originalCurrency: null,
+            exchangeRate: null,
+            exchangeRateSource: null,
+            splitMethod: "EQUAL",
+            splitBreakdown: [
+              { userId: aliceId, shareCents: -1000, percentage: 33.34 },
+              { userId: bobId, shareCents: -1000, percentage: 33.33 },
+              { userId: charlieId, shareCents: -1000, percentage: 33.33 },
             ],
-            receipt_url: null,
-            is_recurring_generated: false,
-            recurring_rule_id: null,
-            adjustment_for_expense_id: "exp-locked-1",
-            is_locked: false,
+            receiptUrl: null,
+            isRecurringGenerated: false,
+            recurringRuleId: null,
+            adjustmentForExpenseId: "exp-locked-1",
+            isLocked: false,
+            isCycleClosed: false,
+            isSettledByWatermark: false,
+            isSettledForUser: false,
           },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
@@ -209,25 +215,36 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
 
   it("shows Log Adjustment for locked expenses and Close & Lock Cycle for ADMIN on ExpensesClient", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith("/api/expenses")) {
+        return new Response(JSON.stringify({ data: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.startsWith("/api/realtime/events")) {
+        return new Response(JSON.stringify({ events: [], serverTime: "2026-11-27T12:00:00.000Z" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
         JSON.stringify({
-          ok: true,
-          lockedExpenseCount: 1,
-          billingCycle: {
-            id: "bc-1",
-            group_id: "grp-1",
-            period_start: "2026-11-01",
-            period_end: "2026-11-30",
-            status: "CLOSED",
-            closed_by: aliceId,
-            closed_at: "2026-11-27T12:00:00.000Z",
-            created_at: "2026-11-27T12:00:00.000Z",
+          data: {
+            lockedExpenseCount: 1,
+            billingCycle: {
+              id: "bc-1",
+              groupId: "grp-1",
+              periodStart: "2026-11-01",
+              periodEnd: "2026-11-30",
+              status: "CLOSED",
+            },
           },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+      );
+    });
 
     render(
       <ExpensesClient
@@ -261,9 +278,11 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
     });
     await user.click(confirmBtn);
 
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
-    expect(fetchSpy.mock.calls[0][0]).toBe(
-      "/api/groups/grp-1/billing-cycles/close",
-    );
+    const getCloseCalls = () =>
+      fetchSpy.mock.calls.filter(([input]) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        return url === "/api/groups/grp-1/billing-cycles/close";
+      });
+    await waitFor(() => expect(getCloseCalls()).toHaveLength(1));
   });
 });

@@ -33,14 +33,20 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { DashboardClient } from "@/components/dashboard/DashboardClient";
-import { DashboardMobileInsightsCard } from "@/components/dashboard/DashboardMobileInsightsCard";
+import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
+import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/DashboardMobileInsightsCard";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
 import {
+  computeCategoryBreakdown,
   computeExpensesKpiSummary,
+  computeMultiGroupDebtEdges,
+  computePeerBalances,
+  toExpensesKpiSummaryResource,
+  toSimplifiedDebtResource,
   type ExpenseGroupInfo,
   type ExpenseLedgerRecord,
-} from "@/services/expenses/ledger";
+  type ExpenseSettlementRecord,
+} from "@/services/expenses";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {
@@ -242,8 +248,53 @@ beforeEach(() => {
   pushMock.mockReset();
 });
 
+
+function buildDashboardServerProps(params: {
+  expenses: ExpenseLedgerRecord[];
+  groups: ExpenseGroupInfo[];
+  settlements?: ExpenseSettlementRecord[];
+  activeGroupId: string;
+  cycleSlug?: string;
+}) {
+  const {
+    expenses,
+    groups,
+    settlements = [],
+    activeGroupId,
+    cycleSlug = "2026-11",
+  } = params;
+  const scopedGroups =
+    activeGroupId === "all"
+      ? groups
+      : groups.filter((g) => g.id === activeGroupId);
+  const kpi = computeExpensesKpiSummary({
+    expenses,
+    groups,
+    settlements,
+    activeGroupId,
+    cycleSlug,
+    currentUserId: "u-alex",
+    userBaseCurrency: "USD",
+    personalShareCapCents: null,
+    fxRates: undefined,
+  });
+  const initialSummary = toExpensesKpiSummaryResource(kpi);
+  const initialSimplifiedDebts = computeMultiGroupDebtEdges({
+    groups: scopedGroups,
+    expenses,
+    settlements,
+  }).map(toSimplifiedDebtResource);
+  return { initialSummary, initialSimplifiedDebts };
+}
+
 describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
   it("keeps per-group debt simplification always-on and omits the legacy Simplify switch", async () => {
+    const groups = makeInitialGroups("ADMIN");
+    const serverProps = buildDashboardServerProps({
+      expenses: SAMPLE_EXPENSES,
+      groups,
+      activeGroupId: "grp-apt4b",
+    });
     render(
       <AppShell
         groups={SHELL_GROUPS}
@@ -253,9 +304,10 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialExpenses={SAMPLE_EXPENSES}
           currentUserId="u-alex"
           userBaseCurrency="USD"
-          initialGroups={makeInitialGroups("ADMIN")}
+          initialGroups={groups}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          {...serverProps}
         />
       </AppShell>,
     );
@@ -282,6 +334,12 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
 
   it("isolates balances strictly per group_id in All Groups view without cross-group netting", async () => {
     mockSearchParams = new URLSearchParams("group=all&cycle=2026-11");
+    const groups = makeInitialGroups("ADMIN");
+    const serverProps = buildDashboardServerProps({
+      expenses: SAMPLE_EXPENSES,
+      groups,
+      activeGroupId: "all",
+    });
 
     render(
       <AppShell
@@ -292,9 +350,10 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialExpenses={SAMPLE_EXPENSES}
           currentUserId="u-alex"
           userBaseCurrency="USD"
-          initialGroups={makeInitialGroups("ADMIN")}
+          initialGroups={groups}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          {...serverProps}
         />
       </AppShell>,
     );
@@ -335,24 +394,71 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
   it("opens RecordSettlementModal from Peer Balances and updates balances immediately on settlement", async () => {
     mockSearchParams = new URLSearchParams("group=grp-tahoe&cycle=2026-11");
     const user = userEvent.setup();
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          settlement: {
-            id: "set-new",
-            group_id: "grp-tahoe",
-            payer_id: "u-alex",
-            recipient_id: "u-elena",
-            amount_cents: 2000,
-            currency: "USD",
-            payment_rail: "VENMO",
-            settled_at: "2026-11-16T12:00:00.000Z",
-          },
-        }),
-        { status: 201, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    const groups = makeInitialGroups("ADMIN");
+    const serverProps = buildDashboardServerProps({
+      expenses: SAMPLE_EXPENSES,
+      groups,
+      activeGroupId: "grp-tahoe",
+    });
+    const newSettlement = {
+      id: "set-new",
+      groupId: "grp-tahoe",
+      payerId: "u-alex",
+      recipientId: "u-elena",
+      amountCents: 2000,
+      currency: "USD",
+      paymentRail: "VENMO",
+      status: "CONFIRMED" as const,
+      settledAt: "2026-11-16T12:00:00.000Z",
+    };
+    let settled = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith("/api/realtime/events")) {
+        return new Response(
+          JSON.stringify({ events: [], serverTime: "2026-11-16T12:00:00.000Z" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === "/api/groups/grp-tahoe/settlements") {
+        settled = true;
+        return new Response(JSON.stringify({ data: newSettlement }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.startsWith("/api/dashboard")) {
+        const activeSettlements = settled ? [newSettlement] : [];
+        const updated = buildDashboardServerProps({
+          expenses: SAMPLE_EXPENSES,
+          groups,
+          settlements: activeSettlements,
+          activeGroupId: "grp-tahoe",
+        });
+        return new Response(
+          JSON.stringify({
+            data: {
+              summary: updated.initialSummary,
+              categoryBreakdown: computeCategoryBreakdown(updated.initialSummary),
+              peerBalances: computePeerBalances({
+                groups,
+                expenses: SAMPLE_EXPENSES,
+                settlements: activeSettlements,
+                activeGroupId: "grp-tahoe",
+                cycleSlug: "2026-11",
+              }),
+              simplifiedDebts: updated.initialSimplifiedDebts,
+              recentExpenses: [],
+              settlements: activeSettlements,
+              billingCycles: [],
+            },
+            meta: { groupId: "grp-tahoe", cycleSlug: "2026-11", totalExpenseCount: 1 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected fetch in test: ${url}`);
+    });
 
     render(
       <AppShell
@@ -363,9 +469,10 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialExpenses={SAMPLE_EXPENSES}
           currentUserId="u-alex"
           userBaseCurrency="USD"
-          initialGroups={makeInitialGroups("ADMIN")}
+          initialGroups={groups}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          {...serverProps}
         />
       </AppShell>,
     );
@@ -412,6 +519,12 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
       },
     ];
 
+    const serverProps = buildDashboardServerProps({
+      expenses: thirdPartyExpenses,
+      groups: thirdPartyGroups,
+      activeGroupId: "grp-apt4b",
+    });
+
     render(
       <AppShell
         groups={[SHELL_GROUPS[0]]}
@@ -424,6 +537,7 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialGroups={thirdPartyGroups}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          {...serverProps}
         />
       </AppShell>,
     );
@@ -440,6 +554,25 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
 
   it("displays full tabular-nums monetary figures without truncation and stacks mobile action rows cleanly", () => {
     mockSearchParams = new URLSearchParams("group=all&cycle=2026-11");
+    const groups = makeInitialGroups("ADMIN");
+    const pendingSettlements: ExpenseSettlementRecord[] = [
+      {
+        id: "set-pending-1",
+        groupId: "grp-apt4b",
+        payerId: "u-elena",
+        recipientId: "u-alex",
+        amountCents: 2500,
+        currency: "USD",
+        status: "PENDING_CONFIRMATION",
+        settledAt: "2026-11-16T12:00:00.000Z",
+      },
+    ];
+    const serverProps = buildDashboardServerProps({
+      expenses: SAMPLE_EXPENSES,
+      groups,
+      settlements: pendingSettlements,
+      activeGroupId: "all",
+    });
 
     render(
       <AppShell
@@ -450,20 +583,10 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialExpenses={SAMPLE_EXPENSES}
           currentUserId="u-alex"
           userBaseCurrency="USD"
-          initialGroups={makeInitialGroups("ADMIN")}
-          initialSettlements={[
-            {
-              id: "set-pending-1",
-              groupId: "grp-apt4b",
-              payerId: "u-elena",
-              recipientId: "u-alex",
-              amountCents: 2500,
-              currency: "USD",
-              status: "PENDING_CONFIRMATION",
-              settledAt: "2026-11-16T12:00:00.000Z",
-            },
-          ]}
+          initialGroups={groups}
+          initialSettlements={pendingSettlements}
           initialBillingCycles={[]}
+          {...serverProps}
         />
       </AppShell>,
     );

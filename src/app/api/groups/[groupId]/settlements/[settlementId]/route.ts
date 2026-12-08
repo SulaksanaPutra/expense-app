@@ -1,8 +1,11 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
+import { errorResponse, okResponse } from "@/lib/api/envelope";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import type { SplitBreakdownItem } from "@/types/database";
+import { dbSettlementToResource } from "@/services/expenses";
+import type { SplitBreakdownItem } from "@/dto/expenses";
 
 interface RouteContext {
   params: Promise<{ groupId: string; settlementId: string }>;
@@ -10,20 +13,18 @@ interface RouteContext {
 
 export async function PATCH(_request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
-      { error: "Supabase environment is not configured." },
-      { status: 503 },
-    );
+    return errorResponse("Supabase environment is not configured.", 503, {
+      code: "SUPABASE_NOT_CONFIGURED",
+    });
   }
 
   const { groupId, settlementId } = await context.params;
   const gid = groupId?.trim() ?? "";
   const sid = settlementId?.trim() ?? "";
   if (!gid || !sid) {
-    return NextResponse.json(
-      { error: "Group ID and Settlement ID are required." },
-      { status: 400 },
-    );
+    return errorResponse("Group ID and Settlement ID are required.", 400, {
+      code: "INVALID_PARAMS",
+    });
   }
 
   const supabase = await createClient();
@@ -33,10 +34,21 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
-      { error: "Authentication required." },
-      { status: 401 },
-    );
+    return errorResponse("Authentication required.", 401, {
+      code: "UNAUTHORIZED",
+    });
+  }
+
+  const rl = await checkRateLimit({
+    key: `group-settlements-write:${user.id}`,
+    limit: 60,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return errorResponse("Too many requests. Please try again shortly.", 429, {
+      code: "RATE_LIMITED",
+      headers: { "Retry-After": String(rl.retryAfterSeconds) },
+    });
   }
 
   const { data: group, error: groupError } = await supabase
@@ -46,26 +58,24 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
     .maybeSingle();
 
   if (groupError) {
-    return NextResponse.json(
-      { error: groupError.message || "Unable to verify group status." },
-      { status: 500 },
+    return errorResponse(
+      groupError.message || "Unable to verify group status.",
+      500,
+      { code: "SERVER_ERROR" },
     );
   }
 
   if (!group) {
-    return NextResponse.json(
-      { error: "Split group not found." },
-      { status: 404 },
-    );
+    return errorResponse("Split group not found.", 404, {
+      code: "NOT_FOUND",
+    });
   }
 
   if (group.status === "ARCHIVED") {
-    return NextResponse.json(
-      {
-        error: "This group is ARCHIVED and strictly read-only.",
-        code: "GROUP_ARCHIVED",
-      },
-      { status: 409 },
+    return errorResponse(
+      "This group is ARCHIVED and strictly read-only.",
+      409,
+      { code: "GROUP_ARCHIVED" },
     );
   }
 
@@ -77,17 +87,17 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
     .maybeSingle();
 
   if (fetchError) {
-    return NextResponse.json(
-      { error: fetchError.message || "Unable to load settlement." },
-      { status: 500 },
+    return errorResponse(
+      fetchError.message || "Unable to load settlement.",
+      500,
+      { code: "SERVER_ERROR" },
     );
   }
 
   if (!existing) {
-    return NextResponse.json(
-      { error: "Settlement not found." },
-      { status: 404 },
-    );
+    return errorResponse("Settlement not found.", 404, {
+      code: "NOT_FOUND",
+    });
   }
 
   const { data: member, error: memberError } = await supabase
@@ -98,9 +108,10 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
     .maybeSingle();
 
   if (memberError) {
-    return NextResponse.json(
-      { error: memberError.message || "Unable to verify group membership." },
-      { status: 500 },
+    return errorResponse(
+      memberError.message || "Unable to verify group membership.",
+      500,
+      { code: "SERVER_ERROR" },
     );
   }
 
@@ -112,20 +123,15 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
       (user.id === existing.recipient_id && existing.payer_id !== user.id));
 
   if (!isAuthorizedConfirmer) {
-    return NextResponse.json(
-      {
-        error:
-          "Only the payment recipient or an active group admin can confirm this settlement.",
-      },
-      { status: 403 },
+    return errorResponse(
+      "Only the payment recipient or an active group admin can confirm this settlement.",
+      403,
+      { code: "FORBIDDEN" },
     );
   }
 
   if (existing.status === "CONFIRMED") {
-    return NextResponse.json(
-      { ok: true, settlement: existing },
-      { status: 200 },
-    );
+    return okResponse(dbSettlementToResource(existing));
   }
 
   const { data: updated, error: updateError } = await supabase
@@ -142,23 +148,19 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
     .maybeSingle();
 
   if (updateError) {
-    return NextResponse.json(
-      {
-        error:
-          updateError.message ||
-          "Only the payment recipient or a group admin can confirm this settlement.",
-      },
-      { status: 403 },
+    return errorResponse(
+      updateError.message ||
+        "Only the payment recipient or a group admin can confirm this settlement.",
+      403,
+      { code: "FORBIDDEN" },
     );
   }
 
   if (!updated) {
-    return NextResponse.json(
-      {
-        error: "Settlement is no longer pending confirmation.",
-        code: "SETTLEMENT_ALREADY_CONFIRMED",
-      },
-      { status: 409 },
+    return errorResponse(
+      "Settlement is no longer pending confirmation.",
+      409,
+      { code: "SETTLEMENT_ALREADY_CONFIRMED" },
     );
   }
 
@@ -175,7 +177,11 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
     const idsToLock: string[] = [];
     for (const exp of candidateExpenses ?? []) {
       const expMs = Date.parse(exp.expense_date);
-      if (Number.isFinite(settledMs) && Number.isFinite(expMs) && expMs > settledMs) {
+      if (
+        Number.isFinite(settledMs) &&
+        Number.isFinite(expMs) &&
+        expMs > settledMs
+      ) {
         continue;
       }
       const participants = new Set<string>([exp.paid_by]);
@@ -207,25 +213,23 @@ export async function PATCH(_request: NextRequest, context: RouteContext) {
     // Non-fatal in minimal unit-test mocks; DB trigger handles real Postgres writes.
   }
 
-  return NextResponse.json({ ok: true, settlement: updated }, { status: 200 });
+  return okResponse(dbSettlementToResource(updated));
 }
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
-      { error: "Supabase environment is not configured." },
-      { status: 503 },
-    );
+    return errorResponse("Supabase environment is not configured.", 503, {
+      code: "SUPABASE_NOT_CONFIGURED",
+    });
   }
 
   const { groupId, settlementId } = await context.params;
   const gid = groupId?.trim() ?? "";
   const sid = settlementId?.trim() ?? "";
   if (!gid || !sid) {
-    return NextResponse.json(
-      { error: "Group ID and Settlement ID are required." },
-      { status: 400 },
-    );
+    return errorResponse("Group ID and Settlement ID are required.", 400, {
+      code: "INVALID_PARAMS",
+    });
   }
 
   const supabase = await createClient();
@@ -235,10 +239,21 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
-      { error: "Authentication required." },
-      { status: 401 },
-    );
+    return errorResponse("Authentication required.", 401, {
+      code: "UNAUTHORIZED",
+    });
+  }
+
+  const rl = await checkRateLimit({
+    key: `group-settlements-write:${user.id}`,
+    limit: 60,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return errorResponse("Too many requests. Please try again shortly.", 429, {
+      code: "RATE_LIMITED",
+      headers: { "Retry-After": String(rl.retryAfterSeconds) },
+    });
   }
 
   const { data: group, error: groupError } = await supabase
@@ -248,26 +263,24 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     .maybeSingle();
 
   if (groupError) {
-    return NextResponse.json(
-      { error: groupError.message || "Unable to verify group status." },
-      { status: 500 },
+    return errorResponse(
+      groupError.message || "Unable to verify group status.",
+      500,
+      { code: "SERVER_ERROR" },
     );
   }
 
   if (!group) {
-    return NextResponse.json(
-      { error: "Split group not found." },
-      { status: 404 },
-    );
+    return errorResponse("Split group not found.", 404, {
+      code: "NOT_FOUND",
+    });
   }
 
   if (group.status === "ARCHIVED") {
-    return NextResponse.json(
-      {
-        error: "This group is ARCHIVED and strictly read-only.",
-        code: "GROUP_ARCHIVED",
-      },
-      { status: 409 },
+    return errorResponse(
+      "This group is ARCHIVED and strictly read-only.",
+      409,
+      { code: "GROUP_ARCHIVED" },
     );
   }
 
@@ -279,17 +292,17 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     .maybeSingle();
 
   if (fetchError) {
-    return NextResponse.json(
-      { error: fetchError.message || "Unable to load settlement." },
-      { status: 500 },
+    return errorResponse(
+      fetchError.message || "Unable to load settlement.",
+      500,
+      { code: "SERVER_ERROR" },
     );
   }
 
   if (!existing) {
-    return NextResponse.json(
-      { error: "Settlement not found." },
-      { status: 404 },
-    );
+    return errorResponse("Settlement not found.", 404, {
+      code: "NOT_FOUND",
+    });
   }
 
   const { data: member, error: memberError } = await supabase
@@ -300,9 +313,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     .maybeSingle();
 
   if (memberError) {
-    return NextResponse.json(
-      { error: memberError.message || "Unable to verify group membership." },
-      { status: 500 },
+    return errorResponse(
+      memberError.message || "Unable to verify group membership.",
+      500,
+      { code: "SERVER_ERROR" },
     );
   }
 
@@ -312,12 +326,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
       (member?.status === "ACTIVE" && member?.role === "ADMIN"));
 
   if (!isAuthorizedCanceller) {
-    return NextResponse.json(
-      {
-        error:
-          "Only the settlement payer or an active group admin can cancel this settlement.",
-      },
-      { status: 403 },
+    return errorResponse(
+      "Only the settlement payer or an active group admin can cancel this settlement.",
+      403,
+      { code: "FORBIDDEN" },
     );
   }
 
@@ -331,18 +343,26 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     .maybeSingle();
 
   if (deleteError) {
-    return NextResponse.json(
-      { error: deleteError.message || "Unable to cancel pending settlement." },
-      { status: 403 },
+    return errorResponse(
+      deleteError.message || "Unable to cancel pending settlement.",
+      403,
+      { code: "FORBIDDEN" },
     );
   }
 
   if (!deleted) {
-    return NextResponse.json(
-      { error: "Pending settlement not found or already confirmed." },
-      { status: 409 },
+    return errorResponse(
+      "Pending settlement not found or already confirmed.",
+      409,
+      { code: "SETTLEMENT_ALREADY_CONFIRMED" },
     );
   }
 
-  return NextResponse.json({ ok: true, deletedId: sid }, { status: 200 });
+  return okResponse(
+    {
+      settlementId: sid,
+      deletedAt: new Date().toISOString(),
+    },
+    { groupId: gid },
+  );
 }

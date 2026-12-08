@@ -1,5 +1,5 @@
 import { getCurrencyMinorDigits, isValidCurrencyCode } from "@/utils/money";
-import type { ExpenseSplitMethod, SplitBreakdownItem } from "@/types/database";
+import type { ExpenseSplitMethod, SplitBreakdownItem } from "@/dto/expenses";
 
 export const EXPENSE_CATEGORIES = [
   "Groceries",

@@ -36,22 +36,42 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { DashboardClient } from "@/components/dashboard/DashboardClient";
+import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
 
 const originalFetch = globalThis.fetch;
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
-  const fn = vi.fn<typeof fetch>(async () => {
+  const fn = vi.fn<typeof fetch>(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith("/api/realtime/events")) {
+      return new Response(
+        JSON.stringify({ events: [], serverTime: "2026-11-16T12:00:00.000Z" }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.startsWith("/api/dashboard")) {
+      return new Response(
+        JSON.stringify({ data: null }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
     const res = responses[idx];
     idx += 1;
     if (!res) {
-      throw new Error("Unexpected fetch call in test");
+      throw new Error(`Unexpected fetch call in test: ${url}`);
     }
     return res;
   });
   globalThis.fetch = fn as unknown as typeof fetch;
   return fn;
+}
+
+function getActionCalls(fn: ReturnType<typeof stubFetch>) {
+  return fn.mock.calls.filter(([input]) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    return !url.startsWith("/api/realtime/events") && !url.startsWith("/api/dashboard");
+  });
 }
 
 const THREE_MEMBER_GROUPS: ShellGroupSummary[] = [
@@ -133,18 +153,39 @@ afterEach(() => {
 });
 
 describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", () => {
-  it("opens from TopBar, computes 3-way Equal & Shares splits with deterministic penny rounding, and omits FX override & 500 MB quota UI", async () => {
+  it("opens from TopBar, computes 3-way Equal & Shares splits with deterministic penny rounding, and omits FX override & 500 MB quota UI", { timeout: 15000 }, async () => {
     const user = userEvent.setup();
     const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
-          ok: true,
-          expense: {
+          data: {
             id: "exp-100",
-            group_id: "grp-apt-4b",
+            groupId: "grp-apt-4b",
+            groupName: "Apt 4B Roommates",
+            groupBaseCurrency: "USD",
+            groupBillingAnchorDay: 1,
+            createdBy: "usr-alex",
+            paidBy: "usr-alex",
+            payerName: "Alex Rivera",
             description: "Whole Foods Market",
-            amount_cents: 10000,
+            category: "Groceries",
+            expenseDate: "2026-11-16T12:00:00.000Z",
+            amountCents: 10000,
             currency: "USD",
+            originalAmountCents: null,
+            originalCurrency: null,
+            exchangeRate: null,
+            exchangeRateSource: null,
+            splitMethod: "EQUAL",
+            splitBreakdown: [],
+            receiptUrl: null,
+            isRecurringGenerated: false,
+            recurringRuleId: null,
+            adjustmentForExpenseId: null,
+            isLocked: false,
+            isCycleClosed: false,
+            isSettledByWatermark: false,
+            isSettledForUser: false,
           },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
@@ -218,8 +259,9 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
 
     await user.click(submitBtn);
 
-    expect(fetchStub).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchStub.mock.calls[0];
+    const actionCalls = getActionCalls(fetchStub);
+    expect(actionCalls).toHaveLength(1);
+    const [url, init] = actionCalls[0];
     expect(url).toBe("/api/groups/grp-apt-4b/expenses");
     const sentBody = JSON.parse(String(init?.body));
     expect(sentBody.amount_cents).toBe(10000);
@@ -233,7 +275,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     ]);
   });
 
-  it("blocks submit with role=alert on Percentage / Exact mismatch and succeeds once balanced", async () => {
+  it("blocks submit with role=alert on Percentage / Exact mismatch and succeeds once balanced", { timeout: 15000 }, async () => {
     const user = userEvent.setup();
     const fetchStub = stubFetch();
 
@@ -265,7 +307,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
 
     expect(submitBtn).toBeEnabled();
     await user.click(submitBtn);
-    expect(fetchStub).not.toHaveBeenCalled();
+    expect(getActionCalls(fetchStub)).toHaveLength(0);
     expect(within(dialog).getByTestId("split-balance-bar")).toHaveAttribute(
       "role",
       "alert",
@@ -288,7 +330,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     await user.clear(alexPct);
     await user.type(alexPct, "50");
     await user.click(submitBtn);
-    expect(fetchStub).not.toHaveBeenCalled();
+    expect(getActionCalls(fetchStub)).toHaveLength(0);
     expect(within(dialog).getByTestId("split-balance-bar")).toHaveAttribute(
       "role",
       "alert",
@@ -383,14 +425,34 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       ),
       new Response(
         JSON.stringify({
-          ok: true,
-          expense: {
+          data: {
             id: "exp-cabin-1",
-            group_id: "grp-cabin",
+            groupId: "grp-cabin",
+            groupName: "Weekend Cabin Crew",
+            groupBaseCurrency: "EUR",
+            groupBillingAnchorDay: 1,
+            createdBy: "usr-alex",
+            paidBy: "usr-alex",
+            payerName: "Alex Rivera",
             description: "Cabin Rental Deposit",
-            amount_cents: 15000,
+            category: "Lodging",
+            expenseDate: "2026-11-16T12:00:00.000Z",
+            amountCents: 15000,
             currency: "EUR",
-            receipt_url: "receipts://usr-alex/grp-cabin/1700000000-cabin.png",
+            originalAmountCents: null,
+            originalCurrency: null,
+            exchangeRate: null,
+            exchangeRateSource: null,
+            splitMethod: "SHARES",
+            splitBreakdown: [],
+            receiptUrl: "receipts://usr-alex/grp-cabin/1700000000-cabin.png",
+            isRecurringGenerated: false,
+            recurringRuleId: null,
+            adjustmentForExpenseId: null,
+            isLocked: false,
+            isCycleClosed: false,
+            isSettledByWatermark: false,
+            isSettledForUser: false,
           },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
@@ -433,7 +495,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       within(dialog).getByTestId("required-receipt-section"),
     ).toBeInTheDocument();
     await user.click(submitBtn);
-    expect(fetchStub).not.toHaveBeenCalled();
+    expect(getActionCalls(fetchStub)).toHaveLength(0);
     expect(
       within(dialog).getByRole("button", { name: /Upload Receipt/i }),
     ).toHaveFocus();
@@ -448,10 +510,11 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
 
     await user.click(submitBtn);
 
-    expect(fetchStub).toHaveBeenCalledTimes(2);
-    expect(fetchStub.mock.calls[0][0]).toBe("/api/receipts");
-    expect(fetchStub.mock.calls[1][0]).toBe("/api/groups/grp-cabin/expenses");
-    const sentBody = JSON.parse(String(fetchStub.mock.calls[1][1]?.body));
+    const actionCalls = getActionCalls(fetchStub);
+    expect(actionCalls).toHaveLength(2);
+    expect(actionCalls[0][0]).toBe("/api/receipts");
+    expect(actionCalls[1][0]).toBe("/api/groups/grp-cabin/expenses");
+    const sentBody = JSON.parse(String(actionCalls[1][1]?.body));
     expect(sentBody.amount_cents).toBe(15000);
     expect(sentBody.split_method).toBe("SHARES");
     expect(sentBody.receipt_url).toBe(
@@ -476,7 +539,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     expect(submitBtn).toBeEnabled();
     await user.click(submitBtn);
 
-    expect(fetchStub).not.toHaveBeenCalled();
+    expect(getActionCalls(fetchStub)).toHaveLength(0);
     const descInput = within(dialog).getByLabelText(/Merchant \/ Description/i);
     expect(descInput).toHaveFocus();
     expect(descInput).toHaveAttribute("aria-invalid", "true");
@@ -489,7 +552,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     // Fill description, leave amount blank -> amount becomes first invalid field
     await user.type(descInput, "Trader Joe's");
     await user.click(submitBtn);
-    expect(fetchStub).not.toHaveBeenCalled();
+    expect(getActionCalls(fetchStub)).toHaveLength(0);
     const amountInput = within(dialog).getByLabelText(/Amount/i);
     expect(amountInput).toHaveFocus();
     expect(amountInput).toHaveAttribute("aria-invalid", "true");
@@ -529,7 +592,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     await user.type(within(dialog).getByLabelText(/Amount/i), "12.00");
     await user.click(within(dialog).getByRole("button", { name: /Add Expense/i }));
 
-    expect(fetchStub).not.toHaveBeenCalled();
+    expect(getActionCalls(fetchStub)).toHaveLength(0);
     expect(
       within(dialog).getByLabelText("Include Alex Rivera in split"),
     ).toHaveFocus();

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ExpenseResource } from "@/dto/expenses";
 import { computePerGroupDebtEdges } from "@/services/expenses";
 
 const getUserMock = vi.fn();
@@ -359,15 +360,15 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
     );
     expect(adminRes.status).toBe(200);
     const adminJson = (await adminRes.json()) as {
-      ok: boolean;
-      lockedExpenseCount: number;
-      billingCycle: { status: string; period_start: string; period_end: string };
+      data: {
+        lockedExpenseCount: number;
+        billingCycle: { status: string; periodStart: string; periodEnd: string };
+      };
     };
-    expect(adminJson.ok).toBe(true);
-    expect(adminJson.billingCycle.status).toBe("CLOSED");
-    expect(adminJson.billingCycle.period_start).toBe("2026-11-01");
-    expect(adminJson.billingCycle.period_end).toBe("2026-11-30");
-    expect(adminJson.lockedExpenseCount).toBe(2);
+    expect(adminJson.data.billingCycle.status).toBe("CLOSED");
+    expect(adminJson.data.billingCycle.periodStart).toBe("2026-11-01");
+    expect(adminJson.data.billingCycle.periodEnd).toBe("2026-11-30");
+    expect(adminJson.data.lockedExpenseCount).toBe(2);
     expect(store.expenses.every((e) => e.is_locked)).toBe(true);
     expect(store.group_audit_logs.some((l) => l.event_type === "BILLING_CYCLE_CLOSED")).toBe(true);
 
@@ -561,11 +562,10 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
     );
     expect(adjRes.status).toBe(201);
     const adjJson = (await adjRes.json()) as {
-      ok: boolean;
-      expense: InMemoryExpenseRow;
+      data: ExpenseResource;
     };
-    expect(adjJson.expense.amount_cents).toBe(-4000);
-    expect(adjJson.expense.adjustment_for_expense_id).toBe(
+    expect(adjJson.data.amountCents).toBe(-4000);
+    expect(adjJson.data.adjustmentForExpenseId).toBe(
       "eeee1111-1111-4111-8111-111111111111",
     );
 
@@ -582,12 +582,23 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
           instantSettlementTag: null,
         })),
       },
-      expenses: [store.expenses[0], adjJson.expense].map((e) => ({
-        groupId: e.group_id,
-        paidBy: e.paid_by,
-        amountCents: e.amount_cents,
-        splitBreakdown: e.split_breakdown,
-      })),
+      expenses: [
+        {
+          groupId: store.expenses[0].group_id,
+          paidBy: store.expenses[0].paid_by,
+          amountCents: store.expenses[0].amount_cents,
+          splitBreakdown: store.expenses[0].split_breakdown,
+        },
+        {
+          groupId: adjJson.data.groupId,
+          paidBy: adjJson.data.paidBy,
+          amountCents: adjJson.data.amountCents,
+          splitBreakdown: adjJson.data.splitBreakdown.map((item) => ({
+            user_id: item.userId,
+            share_cents: item.shareCents,
+          })),
+        },
+      ],
       settlements: [],
     });
     const bobToAlice = edges.find(

@@ -1,12 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse, ApiResponse } from "@/dto/common";
+import type { UpdateGroupResponse } from "@/dto/groups";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { deleteArchivedGroup } from "@/services/groups";
+import { createClient } from "@/lib/supabase/server";
 import {
+  deleteArchivedGroup,
   toShellGroupSummary,
   updateSplitGroup,
   validateUpdateGroupPayload,
 } from "@/services/groups";
-import { createClient } from "@/lib/supabase/server";
 
 interface RouteContext {
   params: Promise<{ groupId: string }>;
@@ -15,7 +17,10 @@ interface RouteContext {
 export async function PATCH(request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -23,7 +28,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   const { groupId } = await context.params;
   if (!groupId || !groupId.trim()) {
     return NextResponse.json(
-      { error: "Group ID is required." },
+      {
+        error: "Group ID is required.",
+        code: "MISSING_GROUP_ID",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -33,7 +41,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON request body." },
+      {
+        error: "Invalid JSON request body.",
+        code: "INVALID_JSON",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -41,7 +52,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   const validation = validateUpdateGroupPayload(body);
   if (!validation.ok) {
     return NextResponse.json(
-      { error: validation.message, errors: validation.errors },
+      {
+        error: validation.message,
+        code: "VALIDATION_ERROR",
+        details: validation.errors,
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -54,7 +69,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -77,26 +95,33 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   if (!result.ok) {
     return NextResponse.json(
-      { error: result.message },
+      {
+        error: result.message,
+        code: "UPDATE_GROUP_FAILED",
+      } satisfies ApiErrorResponse,
       { status: result.status },
     );
   }
 
-  return NextResponse.json(
-    {
-      group: result.group,
+  const payload: UpdateGroupResponse = {
+    data: result.group,
+    meta: {
       shellGroup: toShellGroupSummary(result.group),
       invitedEmails: result.invitedEmails,
       removedMemberIds: result.removedMemberIds,
     },
-    { status: 200 },
-  );
+  };
+
+  return NextResponse.json(payload, { status: 200 });
 }
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -104,7 +129,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   const { groupId } = await context.params;
   if (!groupId || !groupId.trim()) {
     return NextResponse.json(
-      { error: "Group ID is required." },
+      {
+        error: "Group ID is required.",
+        code: "MISSING_GROUP_ID",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -117,7 +145,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -129,19 +160,19 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
         error: result.message,
         ...(result.code ? { code: result.code } : {}),
         ...(result.unsettledMemberCount !== undefined
-          ? { unsettledMemberCount: result.unsettledMemberCount }
+          ? { details: { unsettledMemberCount: result.unsettledMemberCount } }
           : {}),
-      },
+      } satisfies ApiErrorResponse,
       { status: result.status },
     );
   }
 
-  return NextResponse.json(
-    {
-      ok: true,
+  const payload: ApiResponse<{ groupId: string; groupName: string }> = {
+    data: {
       groupId: result.groupId,
       groupName: result.groupName,
     },
-    { status: 200 },
-  );
+  };
+
+  return NextResponse.json(payload, { status: 200 });
 }

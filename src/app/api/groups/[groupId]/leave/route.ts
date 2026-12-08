@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type { LeaveGroupOutput, LeaveGroupResponse } from "@/dto/groups";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { leaveGroup } from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
+import { leaveGroup } from "@/services/groups";
 
 interface RouteContext {
   params: Promise<{ groupId: string }>;
@@ -10,7 +12,10 @@ interface RouteContext {
 export async function POST(_request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -18,7 +23,10 @@ export async function POST(_request: NextRequest, context: RouteContext) {
   const { groupId } = await context.params;
   if (!groupId || !groupId.trim()) {
     return NextResponse.json(
-      { error: "Group ID is required." },
+      {
+        error: "Group ID is required.",
+        code: "MISSING_GROUP_ID",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -31,7 +39,10 @@ export async function POST(_request: NextRequest, context: RouteContext) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -43,15 +54,28 @@ export async function POST(_request: NextRequest, context: RouteContext) {
       {
         error: result.message,
         code: result.code,
-        groupId: result.groupId,
-        groupName: result.groupName,
-        baseCurrency: result.baseCurrency,
-        netBalanceCents: result.netBalanceCents,
-        formattedBalance: result.formattedBalance,
-      },
+        details: {
+          groupId: result.groupId,
+          groupName: result.groupName,
+          baseCurrency: result.baseCurrency,
+          netBalanceCents: result.netBalanceCents,
+          formattedBalance: result.formattedBalance,
+        },
+      } satisfies ApiErrorResponse,
       { status: result.status },
     );
   }
 
-  return NextResponse.json(result, { status: 200 });
+  const data: LeaveGroupOutput = {
+    groupId: result.groupId,
+    groupName: result.groupName,
+    groupStatus: result.groupStatus,
+    remainingActiveCount: result.remainingActiveCount,
+    auditEntry: result.auditEntry,
+  };
+
+  return NextResponse.json(
+    { data } satisfies LeaveGroupResponse,
+    { status: 200 },
+  );
 }
