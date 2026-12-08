@@ -7,17 +7,12 @@ import {
   type SendMagicLinkResponse,
   SignOutResource,
 } from "@/dto/auth";
-import { AppError } from "@/lib/errors";
+import { DomainConflictError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
-import {
-  handleAuthCallback,
-  handlePasskeyProxy,
-  initiateGoogleOAuth,
-  sendMagicLink,
-  signOutUser,
-} from "@/services/auth.service";
+import { authService } from "@/services/auth.service";
+import { usersService } from "@/services/users.service";
 
-export async function sendMagicLinkController(
+async function sendMagicLink(
   rawInput: unknown,
 ): Promise<SendMagicLinkResponse> {
   const input = parseInput(
@@ -28,7 +23,7 @@ export async function sendMagicLinkController(
     }),
     rawInput,
   );
-  const result = await sendMagicLink(
+  const result = await authService.sendMagicLink(
     {
       email: input.email,
       redirectTo: input.redirectTo,
@@ -41,7 +36,7 @@ export async function sendMagicLinkController(
   };
 }
 
-export async function initiateGoogleOAuthController(
+async function initiateGoogleOAuth(
   rawInput: unknown,
 ): Promise<GoogleOAuthResponse> {
   const input = parseInput(
@@ -51,7 +46,7 @@ export async function initiateGoogleOAuthController(
     }),
     rawInput,
   );
-  const result = await initiateGoogleOAuth(
+  const result = await authService.initiateGoogleOAuth(
     {
       redirectTo: input.redirectTo,
     },
@@ -63,7 +58,7 @@ export async function initiateGoogleOAuthController(
   };
 }
 
-export async function handleAuthCallbackController(
+async function handleCallback(
   rawInput: unknown,
 ): Promise<AuthCallbackResource> {
   const input = parseInput(
@@ -75,13 +70,14 @@ export async function handleAuthCallbackController(
     }),
     rawInput,
   );
-  const result = await handleAuthCallback(input);
+  const result = await authService.handleCallback(input);
+  if (result.userProfile) {
+    await usersService.ensureProfile(result.userProfile);
+  }
   return AuthCallbackResource.from(result);
 }
 
-export async function signOutUserController(
-  rawInput: unknown,
-): Promise<SignOutResource> {
+async function signOut(rawInput: unknown): Promise<SignOutResource> {
   const input = parseInput(
     z.object({
       redirectTo: z.string().nullable().optional(),
@@ -89,13 +85,11 @@ export async function signOutUserController(
     }),
     rawInput,
   );
-  const result = await signOutUser(input);
+  const result = await authService.signOut(input);
   return SignOutResource.from(result);
 }
 
-export async function handlePasskeyProxyController(
-  rawInput: unknown = {},
-): Promise<never> {
+async function handlePasskeyProxy(rawInput: unknown = {}): Promise<never> {
   parseInput(
     z
       .object({
@@ -105,13 +99,19 @@ export async function handlePasskeyProxyController(
       .default({}),
     rawInput,
   );
-  return handlePasskeyProxy();
+  return authService.handlePasskeyProxy();
 }
 
-export async function devDemoLoginController(): Promise<never> {
-  throw new AppError(
-    "Demo login is not enabled on this server.",
-    501,
-    "NOT_IMPLEMENTED",
-  );
+async function devDemoLogin(rawInput: unknown = {}): Promise<never> {
+  parseInput(z.object({}).optional().default({}), rawInput);
+  throw new DomainConflictError({ code: "NOT_IMPLEMENTED" });
 }
+
+export const authController = {
+  sendMagicLink,
+  initiateGoogleOAuth,
+  handleCallback,
+  signOut,
+  handlePasskeyProxy,
+  devDemoLogin,
+};
