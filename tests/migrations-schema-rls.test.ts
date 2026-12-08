@@ -7,6 +7,10 @@ const V2_MIGRATION_FILE = path.join(
   MIGRATIONS_DIR,
   "20261128000002_v2_schema_migration.sql",
 );
+const CUTOVER_202_MIGRATION_FILE = path.join(
+  MIGRATIONS_DIR,
+  "20261208000001_hard_cutover_settings_adjustments_revisions.sql",
+);
 
 function loadAllMigrations(): string {
   const files = fs
@@ -22,6 +26,10 @@ function loadV2Migration(): string {
   return fs.readFileSync(V2_MIGRATION_FILE, "utf8");
 }
 
+function loadCutover202Migration(): string {
+  return fs.readFileSync(CUTOVER_202_MIGRATION_FILE, "utf8");
+}
+
 function extractTableBlock(sql: string, tableName: string): string {
   const regex = new RegExp(
     `CREATE TABLE (?:IF NOT EXISTS )?public\\.${tableName}\\s*\\(([\\s\\S]*?)\\n\\);`,
@@ -34,12 +42,15 @@ function extractTableBlock(sql: string, tableName: string): string {
 
 const ACTIVE_V2_TABLES = [
   "users",
+  "user_settings",
   "settlement_handles",
   "groups",
+  "group_settings",
   "group_members",
   "group_invites",
   "expenses",
   "expense_revisions",
+  "expense_adjustments",
   "settlements",
   "billing_cycles",
   "reminder_logs",
@@ -51,7 +62,7 @@ describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
   const fullSql = loadAllMigrations();
   const v2Sql = loadV2Migration();
 
-  it("creates all 12 active v2 domain tables", () => {
+  it("creates all 15 active domain tables", () => {
     for (const table of ACTIVE_V2_TABLES) {
       extractTableBlock(fullSql, table);
     }
@@ -86,6 +97,11 @@ describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
         currencyCols: ["currency"],
       },
       {
+        table: "expense_adjustments",
+        centsCols: ["delta_cents"],
+        currencyCols: ["currency"],
+      },
+      {
         table: "settlements",
         centsCols: ["amount_cents"],
         currencyCols: ["currency"],
@@ -114,7 +130,7 @@ describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
     );
   });
 
-  it("enables Row-Level Security (ENABLE ROW LEVEL SECURITY) on all 12 active v2 tables", () => {
+  it("enables Row-Level Security (ENABLE ROW LEVEL SECURITY) on all 15 active tables", () => {
     for (const table of ACTIVE_V2_TABLES) {
       const rlsRegex = new RegExp(
         `ALTER TABLE public\\.${table}\\s+ENABLE ROW LEVEL SECURITY;`,
@@ -317,14 +333,218 @@ describe("Supabase Postgres Schema & RLS Migrations (v2)", () => {
       "notifications",
       "expenses",
       "expense_revisions",
+      "expense_adjustments",
       "settlements",
       "billing_cycles",
       "groups",
+      "group_settings",
       "group_members",
       "settlement_handles",
       "group_invites",
+      "user_settings",
     ]) {
       expect(fullSql).toContain(`'${table}'`);
     }
+  });
+});
+
+describe("Supabase Postgres Hard-Cutover Migration (#202 / ADR-0011)", () => {
+  const cutoverSql = loadCutover202Migration();
+
+  it("creates user_settings, backfills from users, drops legacy user columns, and enforces self-only RLS", () => {
+    const userSettingsBlock = extractTableBlock(cutoverSql, "user_settings");
+    expect(userSettingsBlock).toMatch(
+      /user_id UUID PRIMARY KEY REFERENCES public\.users\(id\) ON DELETE CASCADE/i,
+    );
+    expect(userSettingsBlock).toMatch(
+      /auto_include_in_expenses BOOLEAN NOT NULL DEFAULT TRUE/i,
+    );
+    expect(userSettingsBlock).toMatch(/notification_prefs JSONB NOT NULL DEFAULT/i);
+    expect(userSettingsBlock).toMatch(/updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)/i);
+
+    expect(cutoverSql).toMatch(
+      /ALTER TABLE public\.user_settings\s+ENABLE ROW LEVEL SECURITY;/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "user_settings_select_own"[\s\S]*?ON public\.user_settings[\s\S]*?FOR SELECT[\s\S]*?USING \(user_id = auth\.uid\(\)\)/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "user_settings_insert_own"[\s\S]*?ON public\.user_settings[\s\S]*?FOR INSERT[\s\S]*?WITH CHECK \(user_id = auth\.uid\(\)\)/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "user_settings_update_own"[\s\S]*?ON public\.user_settings[\s\S]*?FOR UPDATE/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "user_settings_delete_own"[\s\S]*?ON public\.user_settings[\s\S]*?FOR DELETE/i,
+    );
+
+    expect(cutoverSql).toMatch(
+      /INSERT INTO public\.user_settings[\s\S]*?FROM public\.users u/i,
+    );
+    expect(cutoverSql).toMatch(
+      /ALTER TABLE public\.users[\s\S]*?DROP COLUMN IF EXISTS auto_include_in_expenses[\s\S]*?DROP COLUMN IF EXISTS notification_prefs/i,
+    );
+  });
+
+  it("creates group_settings, backfills from groups, renames default_split_mode to split_mode, and drops legacy policy booleans", () => {
+    const groupSettingsBlock = extractTableBlock(cutoverSql, "group_settings");
+    expect(groupSettingsBlock).toMatch(
+      /group_id UUID PRIMARY KEY REFERENCES public\.groups\(id\) ON DELETE CASCADE/i,
+    );
+    expect(groupSettingsBlock).toMatch(
+      /auto_settle_on_reset BOOLEAN NOT NULL DEFAULT TRUE/i,
+    );
+    expect(groupSettingsBlock).toMatch(
+      /allow_any_member_add_expense BOOLEAN NOT NULL DEFAULT TRUE/i,
+    );
+    expect(groupSettingsBlock).toMatch(
+      /require_receipt_over_100 BOOLEAN NOT NULL DEFAULT FALSE/i,
+    );
+    expect(groupSettingsBlock).toMatch(
+      /send_cycle_close_reminders BOOLEAN NOT NULL DEFAULT TRUE/i,
+    );
+    expect(groupSettingsBlock).toMatch(/updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)/i);
+
+    expect(cutoverSql).toMatch(
+      /ALTER TABLE public\.group_settings\s+ENABLE ROW LEVEL SECURITY;/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "group_settings_select_members"[\s\S]*?ON public\.group_settings[\s\S]*?public\.is_group_member\(group_id\)/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "group_settings_insert_admin_or_creator"[\s\S]*?ON public\.group_settings[\s\S]*?public\.is_group_admin\(group_id\)/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "group_settings_update_admin_only"[\s\S]*?ON public\.group_settings[\s\S]*?public\.is_group_admin\(group_id\)/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "group_settings_delete_admin_only"[\s\S]*?ON public\.group_settings[\s\S]*?public\.is_group_admin\(group_id\)/i,
+    );
+
+    expect(cutoverSql).toMatch(
+      /INSERT INTO public\.group_settings[\s\S]*?FROM public\.groups g/i,
+    );
+    expect(cutoverSql).toMatch(
+      /ALTER TABLE public\.groups\s+RENAME COLUMN default_split_mode TO split_mode;/i,
+    );
+    expect(cutoverSql).toMatch(
+      /ADD CONSTRAINT groups_split_mode_chk CHECK \(\s*split_mode IN \('EQUAL', 'PERCENTAGE', 'SHARES', 'CUSTOM'\)\s*\)/i,
+    );
+    for (const col of [
+      "auto_settle_on_reset",
+      "allow_any_member_add_expense",
+      "require_receipt_over_100",
+      "send_cycle_close_reminders",
+    ]) {
+      expect(cutoverSql, `groups.${col} must be dropped`).toMatch(
+        new RegExp(`DROP COLUMN IF EXISTS ${col}`, "i"),
+      );
+    }
+
+    // Dependent expense RLS & trigger re-pointed to group_settings
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "expenses_insert_active_member"[\s\S]*?FROM public\.group_settings gs[\s\S]*?gs\.group_id = expenses\.group_id[\s\S]*?gs\.allow_any_member_add_expense = TRUE/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE OR REPLACE FUNCTION public\.enforce_expense_invariants\(\)[\s\S]*?LEFT JOIN public\.group_settings gs ON gs\.group_id = g\.id/i,
+    );
+  });
+
+  it("creates append-only expense_adjustments, migrates legacy rows, drops adjustment_for_expense_id, and enforces expenses.amount_cents > 0", () => {
+    const adjustmentsBlock = extractTableBlock(cutoverSql, "expense_adjustments");
+    expect(adjustmentsBlock).toMatch(
+      /group_id UUID NOT NULL REFERENCES public\.groups\(id\) ON DELETE CASCADE/i,
+    );
+    expect(adjustmentsBlock).toMatch(
+      /expense_id UUID NOT NULL REFERENCES public\.expenses\(id\) ON DELETE RESTRICT/i,
+    );
+    expect(adjustmentsBlock).toMatch(
+      /delta_cents BIGINT NOT NULL[\s\S]*?CHECK \(delta_cents <> 0\)/i,
+    );
+    expect(adjustmentsBlock).toMatch(/currency VARCHAR\(3\) NOT NULL/i);
+    expect(adjustmentsBlock).toMatch(
+      /split_method IN \('EQUAL', 'PERCENTAGE', 'EXACT', 'SHARES'\)/i,
+    );
+    expect(adjustmentsBlock).toMatch(/split_breakdown JSONB NOT NULL/i);
+    expect(adjustmentsBlock).toMatch(/adjusted_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)/i);
+
+    expect(cutoverSql).toMatch(
+      /ALTER TABLE public\.expense_adjustments\s+ENABLE ROW LEVEL SECURITY;/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "expense_adjustments_select_members"[\s\S]*?ON public\.expense_adjustments[\s\S]*?FOR SELECT/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE POLICY "expense_adjustments_insert_active_member"[\s\S]*?ON public\.expense_adjustments[\s\S]*?FOR INSERT/i,
+    );
+    expect(cutoverSql).not.toMatch(
+      /CREATE POLICY[\s\S]*?ON public\.expense_adjustments[\s\S]*?FOR (UPDATE|DELETE)/i,
+    );
+
+    expect(cutoverSql).toMatch(
+      /INSERT INTO public\.expense_adjustments[\s\S]*?WHERE e\.adjustment_for_expense_id IS NOT NULL/i,
+    );
+    expect(cutoverSql).toMatch(
+      /DELETE FROM public\.expenses\s+WHERE adjustment_for_expense_id IS NOT NULL;/i,
+    );
+    expect(cutoverSql).toMatch(/DROP INDEX IF EXISTS public\.idx_expenses_adjustment_for;/i);
+    expect(cutoverSql).toMatch(/DROP COLUMN IF EXISTS adjustment_for_expense_id/i);
+    expect(cutoverSql).toMatch(
+      /ADD CONSTRAINT expenses_amount_pos_chk CHECK \(amount_cents > 0\);/i,
+    );
+  });
+
+  it("enforces trigger guards, search_path hardening, and balance RPC caller authorization", () => {
+    expect(cutoverSql).toMatch(
+      /CREATE TRIGGER trg_expense_adjustments_enforce_invariants[\s\S]*?BEFORE INSERT OR UPDATE OR DELETE ON public\.expense_adjustments[\s\S]*?EXECUTE FUNCTION public\.enforce_expense_adjustment_invariants\(\);/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE TRIGGER trg_expense_adjustments_reject_archived[\s\S]*?BEFORE INSERT OR UPDATE OR DELETE ON public\.expense_adjustments[\s\S]*?EXECUTE FUNCTION public\.reject_writes_to_archived_group\(\);/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE TRIGGER trg_group_settings_reject_archived[\s\S]*?BEFORE INSERT OR UPDATE OR DELETE ON public\.group_settings[\s\S]*?EXECUTE FUNCTION public\.reject_writes_to_archived_group\(\);/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE TRIGGER trg_groups_cleanup_expense_adjustments[\s\S]*?BEFORE DELETE ON public\.groups[\s\S]*?EXECUTE FUNCTION public\.cleanup_group_expense_adjustments\(\);/i,
+    );
+    expect(cutoverSql).toMatch(/IF pg_trigger_depth\(\) > 1 THEN/i);
+    expect(cutoverSql).not.toMatch(/pg_trigger_depth\(\)\s*>\s*0/i);
+
+    const fnHeaderMatches = [
+      ...cutoverSql.matchAll(
+        /CREATE OR REPLACE FUNCTION (public\.[a-z0-9_]+)\([\s\S]*?\)\s*RETURNS[\s\S]*?AS \$\$/gi,
+      ),
+    ];
+    expect(fnHeaderMatches.length).toBeGreaterThanOrEqual(5);
+    for (const match of fnHeaderMatches) {
+      const [header, fnName] = match;
+      expect(header, `${fnName} must set search_path = public`).toMatch(
+        /SET search_path = public/i,
+      );
+    }
+
+    expect(cutoverSql).toMatch(
+      /CREATE OR REPLACE FUNCTION public\.get_member_net_balance_cents[\s\S]*?IF auth\.uid\(\) IS NOT NULL AND NOT public\.is_group_member\(p_group_id\) THEN[\s\S]*?RAISE EXCEPTION 'Access denied' USING ERRCODE = '42501';/i,
+    );
+  });
+
+  it("adds expense_revisions.is_latest, backfills latest per expense_id, and creates partial unique index", () => {
+    expect(cutoverSql).toMatch(
+      /ALTER TABLE public\.expense_revisions\s+ADD COLUMN IF NOT EXISTS is_latest BOOLEAN NOT NULL DEFAULT FALSE;/i,
+    );
+    expect(cutoverSql).toMatch(
+      /ROW_NUMBER\(\) OVER \(\s*PARTITION BY expense_id\s+ORDER BY created_at DESC, id DESC\s*\)/i,
+    );
+    expect(cutoverSql).toMatch(
+      /CREATE UNIQUE INDEX IF NOT EXISTS idx_expense_revisions_latest\s+ON public\.expense_revisions\(expense_id\)\s+WHERE is_latest = TRUE;/i,
+    );
+  });
+
+  it("updates handle_new_auth_user() to provision user_settings and keeps zero compatibility views", () => {
+    expect(cutoverSql).toMatch(
+      /CREATE OR REPLACE FUNCTION public\.handle_new_auth_user\(\)[\s\S]*?INSERT INTO public\.user_settings \(user_id\)[\s\S]*?ON CONFLICT \(user_id\) DO NOTHING;/i,
+    );
+    expect(cutoverSql).not.toMatch(/\bCREATE\s+(?:OR\s+REPLACE\s+)?VIEW\b/i);
+    expect(cutoverSql).not.toMatch(/\b(squawk-ignore|atlas:nolint)\b/i);
   });
 });
