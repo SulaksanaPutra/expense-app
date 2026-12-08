@@ -345,6 +345,9 @@ jobs:
             --config _trusted_verifications/verifications/tier1/arch/.dependency-cruiser.mjs \
             src
 
+      - name: Run deterministic layer-boundary audit
+        run: node _trusted_verifications/verifications/tier1/arch/verify-layer-boundaries.mjs
+
   tier1-ui-a11y:
     needs: route-aspects
     if: needs.route-aspects.outputs.ui_ux == 'true'
