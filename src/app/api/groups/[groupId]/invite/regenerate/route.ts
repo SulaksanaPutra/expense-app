@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type {
+  GroupInviteResource,
+  RegenerateGroupInviteResponse,
+} from "@/dto/groups";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { regenerateGroupInviteLink } from "@/services/groups";
 import { createClient } from "@/lib/supabase/server";
+import { regenerateGroupInviteLink } from "@/services/groups";
 
 interface RouteContext {
   params: Promise<{ groupId: string }>;
@@ -10,7 +15,10 @@ interface RouteContext {
 export async function POST(_request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -18,7 +26,10 @@ export async function POST(_request: NextRequest, context: RouteContext) {
   const { groupId } = await context.params;
   if (!groupId || !groupId.trim()) {
     return NextResponse.json(
-      { error: "Group ID is required." },
+      {
+        error: "Group ID is required.",
+        code: "MISSING_GROUP_ID",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -31,7 +42,10 @@ export async function POST(_request: NextRequest, context: RouteContext) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -44,19 +58,25 @@ export async function POST(_request: NextRequest, context: RouteContext) {
 
   if (!result.ok) {
     return NextResponse.json(
-      { error: result.message },
+      {
+        error: result.message,
+        code: "REGENERATE_INVITE_FAILED",
+      } satisfies ApiErrorResponse,
       { status: result.status },
     );
   }
 
-  return NextResponse.json(
-    {
-      groupId: result.groupId,
-      slug: result.slug,
-      inviteToken: result.inviteToken,
-      inviteTokenVersion: result.inviteTokenVersion,
-      invitePath: result.invitePath,
-    },
-    { status: 200 },
-  );
+  const invite: GroupInviteResource = {
+    groupId: result.groupId,
+    slug: result.slug,
+    inviteToken: result.inviteToken,
+    inviteTokenVersion: result.inviteTokenVersion,
+    invitePath: result.invitePath,
+  };
+
+  const payload: RegenerateGroupInviteResponse = {
+    data: invite,
+  };
+
+  return NextResponse.json(payload, { status: 200 });
 }

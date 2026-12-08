@@ -7,6 +7,7 @@ import type {
   ExpenseSplitItemResource,
   PeerBalanceResource,
   SettlementResource,
+  SimplifiedDebtResource,
 } from "@/dto/expenses";
 import { parseCycleParam } from "@/utils/cycles";
 import {
@@ -59,7 +60,7 @@ import type {
   SettlementStatus,
   SplitBreakdownItem,
   SplitMode,
-} from "@/types/database";
+} from "@/dto/expenses";
 
 export type ExpenseOwnershipFilter = "all" | "paid-by-me" | "split-with-me";
 
@@ -1227,4 +1228,197 @@ export function computePeerBalances(params: {
   }
 
   return balances;
+}
+
+export interface DashboardExpenseItem {
+  id: string;
+  groupId: string;
+  groupName: string;
+  groupBaseCurrency: string;
+  groupBillingAnchorDay: number;
+  paidBy: string;
+  payerName: string;
+  description: string;
+  category: string;
+  expenseDate: string;
+  amountCents: number;
+  currency: string;
+  originalAmountCents: number | null;
+  originalCurrency: string | null;
+  splitMethod: ExpenseSplitMethod;
+  splitBreakdown: SplitBreakdownItem[];
+  receiptUrl?: string | null;
+  createdBy?: string;
+  exchangeRate?: number | null;
+  exchangeRateSource?: "API" | "MANUAL_OVERRIDE" | null;
+  isRecurringGenerated?: boolean;
+  recurringRuleId?: string | null;
+  adjustmentForExpenseId?: string | null;
+  isLocked?: boolean;
+  isCycleClosed?: boolean;
+  isSettledByWatermark?: boolean;
+  isSettledForUser?: boolean;
+}
+
+export function createEmptyKpiSummary(
+  displayCurrency: string,
+  cycleSlug: string,
+): ExpensesKpiSummaryResource {
+  return {
+    totalGroupExpensesCents: 0,
+    previousCycleExpensesCents: 0,
+    momDeltaPercent: null,
+    transactionCount: 0,
+    activeMemberCount: 0,
+    personalShareCents: 0,
+    personalShareOfTotalPercent: 0,
+    personalShareCapCents: null,
+    personalCapPercent: null,
+    unsettledTotalCents: 0,
+    pendingItemsCount: 0,
+    pendingPeerCount: 0,
+    youOweCount: 0,
+    youOwePeerCount: 0,
+    youOweCents: 0,
+    owedToYouCount: 0,
+    owedToYouCents: 0,
+    netSettlementCents: 0,
+    operationalBudgetCents: null,
+    budgetUtilizationPercent: null,
+    displayCurrency,
+    hasMixedCurrencies: false,
+    isFxRolledUp: false,
+    nextSettlementDateIso: `${cycleSlug}-28`,
+    nextSettlementDateLabel: cycleSlug,
+    categoryTotals: [],
+  };
+}
+
+export function toLedgerRecord(
+  exp: DashboardExpenseItem | ExpenseLedgerRecord | ExpenseResource,
+): ExpenseLedgerRecord {
+  if ("splitBreakdown" in exp && Array.isArray(exp.splitBreakdown)) {
+    const first = exp.splitBreakdown[0] as
+      | { userId?: string; user_id?: string }
+      | undefined;
+    if (first && typeof first.userId === "string" && !("user_id" in first)) {
+      return expenseResourceToLedgerRecord(exp as ExpenseResource);
+    }
+  }
+  const item = exp as DashboardExpenseItem | ExpenseLedgerRecord;
+  return {
+    id: item.id,
+    groupId: item.groupId,
+    groupName: item.groupName,
+    groupBaseCurrency: item.groupBaseCurrency,
+    groupBillingAnchorDay: item.groupBillingAnchorDay,
+    createdBy: item.createdBy ?? item.paidBy,
+    paidBy: item.paidBy,
+    payerName: item.payerName,
+    description: item.description,
+    category: item.category,
+    expenseDate: item.expenseDate,
+    amountCents: item.amountCents,
+    currency: item.currency,
+    originalAmountCents: item.originalAmountCents,
+    originalCurrency: item.originalCurrency,
+    exchangeRate: item.exchangeRate ?? null,
+    exchangeRateSource: item.exchangeRateSource ?? null,
+    splitMethod: item.splitMethod,
+    splitBreakdown: item.splitBreakdown as SplitBreakdownItem[],
+    receiptUrl: item.receiptUrl ?? null,
+    isRecurringGenerated: item.isRecurringGenerated ?? false,
+    recurringRuleId: item.recurringRuleId ?? null,
+    adjustmentForExpenseId: item.adjustmentForExpenseId ?? null,
+    isLocked: item.isLocked ?? false,
+    isCycleClosed: item.isCycleClosed ?? false,
+    isSettledByWatermark: item.isSettledByWatermark ?? false,
+    isSettledForUser: item.isSettledForUser ?? false,
+  };
+}
+
+export function expenseResourceToLedgerRecord(
+  resource: ExpenseResource,
+): ExpenseLedgerRecord {
+  const lockStatus = resource.lockStatus;
+  return {
+    id: resource.id,
+    groupId: resource.groupId,
+    groupName: resource.groupName,
+    groupBaseCurrency: resource.groupBaseCurrency,
+    groupBillingAnchorDay: resource.groupBillingAnchorDay,
+    createdBy: resource.createdBy,
+    paidBy: resource.paidBy,
+    payerName: resource.payerName,
+    description: resource.description,
+    category: resource.category,
+    expenseDate: resource.expenseDate,
+    amountCents: resource.amountCents,
+    currency: resource.currency,
+    originalAmountCents: resource.originalAmountCents,
+    originalCurrency: resource.originalCurrency,
+    exchangeRate: resource.exchangeRate,
+    exchangeRateSource: resource.exchangeRateSource,
+    splitMethod: resource.splitMethod,
+    splitBreakdown: resource.splitBreakdown.map((item) => ({
+      user_id: item.userId,
+      share_cents: item.shareCents,
+      ...(item.percentage !== undefined ? { percentage: item.percentage } : {}),
+      ...(item.shares !== undefined ? { shares: item.shares } : {}),
+    })),
+    receiptUrl: resource.receiptUrl,
+    isRecurringGenerated: resource.isRecurringGenerated,
+    recurringRuleId: resource.recurringRuleId,
+    adjustmentForExpenseId: resource.adjustmentForExpenseId,
+    isLocked: lockStatus?.isLocked ?? resource.isLocked,
+    isCycleClosed: lockStatus?.isCycleClosed ?? resource.isCycleClosed,
+    isSettledByWatermark:
+      lockStatus?.isSettledByWatermark ?? resource.isSettledByWatermark,
+    isSettledForUser:
+      lockStatus?.isSettledForUser ?? resource.isSettledForUser,
+  };
+}
+
+export function settlementResourceToRecord(
+  resource: SettlementResource,
+): ExpenseSettlementRecord {
+  return {
+    id: resource.id,
+    groupId: resource.groupId,
+    payerId: resource.payerId,
+    recipientId: resource.recipientId,
+    amountCents: resource.amountCents,
+    currency: resource.currency,
+    status: resource.status,
+    settledAt: resource.settledAt,
+  };
+}
+
+export function billingCycleResourceToRecord(
+  resource: BillingCycleResource,
+): ExpenseBillingCycleRecord {
+  return {
+    id: resource.id,
+    groupId: resource.groupId,
+    periodStart: resource.periodStart,
+    periodEnd: resource.periodEnd,
+    status: resource.status,
+  };
+}
+
+export function simplifiedDebtResourceToEdge(
+  resource: SimplifiedDebtResource,
+): SimplifiedDebtEdge {
+  return {
+    groupId: resource.groupId,
+    groupName: resource.groupName,
+    currency: resource.currency,
+    payerId: resource.payerId,
+    payerName: resource.payerName,
+    recipientId: resource.recipientId,
+    recipientName: resource.recipientName,
+    recipientInstantTag: resource.recipientInstantTag,
+    recipientSettlementHandles: resource.recipientSettlementHandles,
+    amountCents: resource.amountCents,
+  };
 }

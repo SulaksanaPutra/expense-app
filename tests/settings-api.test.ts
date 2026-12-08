@@ -406,38 +406,38 @@ describe("Settings v2 API & Account Guard Integration", () => {
     const res = await getSettings();
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      ok: boolean;
-      profile: {
-        fullName: string;
-        phoneNumber: string | null;
-        timezone: string;
-        displayCurrency: string;
-        personalShareCapCents: number | null;
-        autoIncludeInExpenses: boolean;
-        notificationPrefs: {
-          new_expense_added: boolean;
-          settlement_recorded: boolean;
-          cycle_close_reminder: boolean;
-          monthly_summary_digest: boolean;
+      data: {
+        profile: {
+          fullName: string;
+          phoneNumber: string | null;
+          timezone: string;
+          displayCurrency: string;
+          personalShareCapCents: number | null;
+          autoIncludeInExpenses: boolean;
+          notificationPrefs: {
+            new_expense_added: boolean;
+            settlement_recorded: boolean;
+            cycle_close_reminder: boolean;
+            monthly_summary_digest: boolean;
+          };
         };
+        groupCount: number;
       };
-      groupCount: number;
     };
 
-    expect(body.ok).toBe(true);
-    expect(body.profile.fullName).toBe("Alex Rivera");
-    expect(body.profile.phoneNumber).toBe("+1 (415) 890-3412");
-    expect(body.profile.timezone).toBe("America/Los_Angeles");
-    expect(body.profile.displayCurrency).toBe("USD");
-    expect(body.profile.personalShareCapCents).toBe(160000);
-    expect(body.profile.autoIncludeInExpenses).toBe(true);
-    expect(body.profile.notificationPrefs).toEqual({
+    expect(body.data.profile.fullName).toBe("Alex Rivera");
+    expect(body.data.profile.phoneNumber).toBe("+1 (415) 890-3412");
+    expect(body.data.profile.timezone).toBe("America/Los_Angeles");
+    expect(body.data.profile.displayCurrency).toBe("USD");
+    expect(body.data.profile.personalShareCapCents).toBe(160000);
+    expect(body.data.profile.autoIncludeInExpenses).toBe(true);
+    expect(body.data.profile.notificationPrefs).toEqual({
       new_expense_added: true,
       settlement_recorded: true,
       cycle_close_reminder: true,
       monthly_summary_digest: false,
     });
-    expect(body.groupCount).toBe(2);
+    expect(body.data.groupCount).toBe(2);
   });
 
   it("persists all v2 settings fields via PATCH /api/settings and reloads cleanly via GET", async () => {
@@ -463,8 +463,7 @@ describe("Settings v2 API & Account Guard Integration", () => {
     const patchRes = await patchSettings(req);
     expect(patchRes.status).toBe(200);
     const patchBody = (await patchRes.json()) as {
-      ok: boolean;
-      profile: {
+      data: {
         fullName: string;
         phoneNumber: string | null;
         timezone: string;
@@ -480,8 +479,7 @@ describe("Settings v2 API & Account Guard Integration", () => {
       };
     };
 
-    expect(patchBody.ok).toBe(true);
-    expect(patchBody.profile).toMatchObject({
+    expect(patchBody.data).toMatchObject({
       fullName: "Jordan Doe",
       phoneNumber: "+1 (415) 555-0199",
       timezone: "America/New_York",
@@ -500,10 +498,11 @@ describe("Settings v2 API & Account Guard Integration", () => {
     const getRes = await getSettings();
     expect(getRes.status).toBe(200);
     const reloaded = (await getRes.json()) as {
-      ok: boolean;
-      profile: typeof patchBody.profile;
+      data: {
+        profile: typeof patchBody.data;
+      };
     };
-    expect(reloaded.profile).toMatchObject(patchBody.profile);
+    expect(reloaded.data.profile).toMatchObject(patchBody.data);
     expect(activeDb.users[0].display_currency).toBe("EUR");
     expect(activeDb.users[0].auto_include_in_expenses).toBe(false);
     expect(activeDb.users[0].timezone).toBe("America/New_York");
@@ -569,10 +568,12 @@ describe("Settings v2 API & Account Guard Integration", () => {
     expect(blockedRes.status).toBe(409);
     const blockedBody = (await blockedRes.json()) as {
       code?: string;
-      unsettledGroups?: Array<{ groupId: string; netBalanceCents: number }>;
+      details?: {
+        unsettledGroups?: Array<{ groupId: string; netBalanceCents: number }>;
+      };
     };
     expect(blockedBody.code).toBe("UNSETTLED_BALANCES");
-    expect(blockedBody.unsettledGroups).toHaveLength(1);
-    expect(blockedBody.unsettledGroups?.[0]?.netBalanceCents).toBe(6000);
+    expect(blockedBody.details?.unsettledGroups).toHaveLength(1);
+    expect(blockedBody.details?.unsettledGroups?.[0]?.netBalanceCents).toBe(6000);
   });
 });

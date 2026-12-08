@@ -689,11 +689,11 @@ describe("GET /api/search", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
 
-    expect(json.groups).toHaveLength(1);
-    expect(json.groups[0].id).toBe("grp-tahoe");
+    expect(json.data.groups).toHaveLength(1);
+    expect(json.data.groups[0].id).toBe("grp-tahoe");
 
-    expect(json.expenses).toHaveLength(1);
-    expect(json.expenses[0]).toMatchObject({
+    expect(json.data.expenses).toHaveLength(1);
+    expect(json.data.expenses[0]).toMatchObject({
       id: "exp-2",
       groupId: "grp-tahoe",
       groupName: "Tahoe Ski Trip",

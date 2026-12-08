@@ -34,10 +34,11 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { DashboardClient } from "@/components/dashboard/DashboardClient";
+import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
-import { SplitGroupsClient } from "@/components/split-groups";
+import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
 import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/services/expenses/ledger";
+import type { SimplifiedDebtResource } from "@/dto/expenses";
 import type { ReminderCooldownInfo } from "@/services/groups/reminders";
 import type { SplitGroupsPageData } from "@/services/groups/types";
 
@@ -45,11 +46,32 @@ const originalFetch = globalThis.fetch;
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
-  const fn = vi.fn<typeof fetch>(async () => {
+  const fn = vi.fn<typeof fetch>(async (input) => {
+    const url = String(input);
+    if (url.startsWith("/api/realtime/events")) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            cursor: "2026-11-27T00:00:00.000Z",
+            notifications: [],
+            unreadCount: 0,
+            ledgerUpdatedAt: null,
+            hasChanges: false,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.startsWith("/api/dashboard?") || url.startsWith("/api/groups?")) {
+      return new Response(JSON.stringify({ error: "ignored" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     const res = responses[idx];
     idx += 1;
     if (!res) {
-      throw new Error("Unexpected fetch call in test");
+      throw new Error(`Unexpected fetch call in test: ${url}`);
     }
     return res;
   });
@@ -192,6 +214,32 @@ const EXPENSES: ExpenseLedgerRecord[] = [
   },
 ];
 
+
+const INITIAL_SIMPLIFIED_DEBTS: SimplifiedDebtResource[] = [
+  {
+    groupId: "grp-apt4b",
+    groupName: "Apt 4B Roommates",
+    currency: "USD",
+    payerId: "u-elena",
+    payerName: "Elena Rostova",
+    recipientId: "u-alex",
+    recipientName: "Alex Rivera",
+    recipientInstantTag: "@alex",
+    amountCents: 4000,
+  },
+  {
+    groupId: "grp-tahoe",
+    groupName: "Tahoe Ski Trip",
+    currency: "USD",
+    payerId: "u-marcus",
+    payerName: "Marcus Vance",
+    recipientId: "u-alex",
+    recipientName: "Alex Rivera",
+    recipientInstantTag: "@alex",
+    amountCents: 2500,
+  },
+];
+
 afterEach(() => {
   cleanup();
   globalThis.fetch = originalFetch;
@@ -233,19 +281,21 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
-          ok: true,
-          channel: "PUSH",
-          deliveryMode: "push",
-          cooldown: elenaCooldown,
+          data: {
+            channel: "PUSH",
+            deliveryMode: "push",
+            cooldown: elenaCooldown,
+          },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
       ),
       new Response(
         JSON.stringify({
-          ok: true,
-          channel: "SMS",
-          deliveryMode: "sms",
-          cooldown: marcusCooldown,
+          data: {
+            channel: "SMS",
+            deliveryMode: "sms",
+            cooldown: marcusCooldown,
+          },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
       ),
@@ -263,6 +313,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
           initialGroups={GROUPS}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          initialSimplifiedDebts={INITIAL_SIMPLIFIED_DEBTS}
           initialReminderCooldowns={[]}
         />
       </AppShell>,
@@ -291,19 +342,19 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     });
     expect(marcusRemindBtn).toHaveTextContent("Reminded today (24h remaining)");
 
-    expect(fetchStub).toHaveBeenNthCalledWith(
-      1,
-      "/api/groups/grp-apt4b/reminders",
-      expect.objectContaining({ method: "POST" }),
+    const reminderCalls = fetchStub.mock.calls.filter(
+      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/dashboard?"),
     );
-    expect(fetchStub).toHaveBeenNthCalledWith(
-      2,
-      "/api/groups/grp-tahoe/reminders",
+    expect(reminderCalls).toHaveLength(2);
+    expect(reminderCalls[0]?.[0]).toBe("/api/groups/grp-apt4b/reminders");
+    expect(reminderCalls[0]?.[1]).toEqual(expect.objectContaining({ method: "POST" }));
+    expect(reminderCalls[1]?.[0]).toBe("/api/groups/grp-tahoe/reminders");
+    expect(reminderCalls[1]?.[1]).toEqual(
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
-          debtor_id: "u-marcus",
-          amount_cents: 2500,
+          debtorId: "u-marcus",
+          amountCents: 2500,
         }),
       }),
     );
@@ -330,16 +381,18 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
         JSON.stringify({
           error: "Reminder already sent within the last 24 hours (19h remaining).",
           code: "REMINDER_COOLDOWN",
-          remaining_hours: 19,
-          cooldown: {
-            groupId: "grp-tahoe",
-            debtorId: "u-marcus",
-            creditorId: "u-alex",
-            channel: "SMS",
-            sentAt: new Date(now - 5 * 3_600_000).toISOString(),
-            nextAllowedAt: new Date(now + 19 * 3_600_000).toISOString(),
-            remainingMs: 19 * 3_600_000,
+          details: {
             remainingHours: 19,
+            cooldown: {
+              groupId: "grp-tahoe",
+              debtorId: "u-marcus",
+              creditorId: "u-alex",
+              channel: "SMS",
+              sentAt: new Date(now - 5 * 3_600_000).toISOString(),
+              nextAllowedAt: new Date(now + 19 * 3_600_000).toISOString(),
+              remainingMs: 19 * 3_600_000,
+              remainingHours: 19,
+            },
           },
         }),
         { status: 429, headers: { "Content-Type": "application/json" } },
@@ -358,6 +411,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
           initialGroups={GROUPS}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          initialSimplifiedDebts={INITIAL_SIMPLIFIED_DEBTS}
           initialReminderCooldowns={initialCooldowns}
         />
       </AppShell>,
@@ -387,18 +441,19 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     stubFetch(
       new Response(
         JSON.stringify({
-          ok: true,
-          channel: "SMS",
-          deliveryMode: "sms",
-          cooldown: {
-            groupId: "grp-apt4b",
-            debtorId: "u-elena",
-            creditorId: "u-alex",
+          data: {
             channel: "SMS",
-            sentAt: new Date(now).toISOString(),
-            nextAllowedAt: new Date(now + 24 * 3_600_000).toISOString(),
-            remainingMs: 24 * 3_600_000,
-            remainingHours: 24,
+            deliveryMode: "sms",
+            cooldown: {
+              groupId: "grp-apt4b",
+              debtorId: "u-elena",
+              creditorId: "u-alex",
+              channel: "SMS",
+              sentAt: new Date(now).toISOString(),
+              nextAllowedAt: new Date(now + 24 * 3_600_000).toISOString(),
+              remainingMs: 24 * 3_600_000,
+              remainingHours: 24,
+            },
           },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },

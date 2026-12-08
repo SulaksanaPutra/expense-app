@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { getSettingsPageData, updateUserSettings } from "@/services/settings";
@@ -24,7 +25,7 @@ function extractAuthUserMeta(user: {
 
 export async function GET() {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -37,7 +38,7 @@ export async function GET() {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -45,15 +46,19 @@ export async function GET() {
 
   const data = await getSettingsPageData(supabase, extractAuthUserMeta(user));
   if (data.loadError) {
-    return NextResponse.json({ error: data.loadError }, { status: 500 });
+    return NextResponse.json<ApiErrorResponse>(
+      { error: data.loadError },
+      { status: 500 },
+    );
   }
 
   return NextResponse.json(
     {
-      ok: true,
-      profile: data.profile,
-      groupCount: data.groupCount,
-      settlementHandles: data.settlementHandles,
+      data: {
+        profile: data.profile,
+        groupCount: data.groupCount,
+        settlementHandles: data.settlementHandles,
+      },
     },
     { status: 200 },
   );
@@ -61,7 +66,7 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -71,7 +76,7 @@ export async function PATCH(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Invalid JSON request body." },
       { status: 400 },
     );
@@ -84,7 +89,7 @@ export async function PATCH(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -97,11 +102,11 @@ export async function PATCH(request: NextRequest) {
   );
 
   if (!result.ok) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: result.message, code: result.code },
       { status: result.status },
     );
   }
 
-  return NextResponse.json(result, { status: 200 });
+  return NextResponse.json({ data: result.profile }, { status: 200 });
 }

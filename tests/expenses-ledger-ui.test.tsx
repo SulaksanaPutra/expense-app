@@ -43,11 +43,25 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { ExpensesClient } from "@/components/expenses";
+import { ExpensesClient } from "@/app/(app)/expenses/components";
 import { validateAndNormalizeExpensePayload } from "@/services/groups/ledger-guards";
-import type {
-  ExpenseGroupInfo,
-  ExpenseLedgerRecord,
+import {
+  computeCategoryBreakdown,
+  computeExpensesKpiSummary,
+  computeMultiGroupDebtEdges,
+  computePeerBalances,
+  evaluateExpenseLockAndSettlement,
+  filterAndSortExpenses,
+  toExpenseResource,
+  toExpensesKpiSummaryResource,
+  toSettlementResource,
+  toSimplifiedDebtResource,
+  type ExpenseGroupInfo,
+  type ExpenseLedgerRecord,
+  type ExpenseOwnershipFilter,
+  type ExpenseSettlementRecord,
+  type ExpenseSortOption,
+  type ExpenseStatusFilter,
 } from "@/services/expenses";
 
 const originalFetch = globalThis.fetch;
@@ -168,6 +182,158 @@ beforeEach(() => {
   refreshMock.mockReset();
 });
 
+
+function buildExpensesPagePayload(params: {
+  expenses: ExpenseLedgerRecord[];
+  settlements?: ExpenseSettlementRecord[];
+  activeGroupId?: string;
+  cycleSlug?: string;
+  cat?: string;
+  ownership?: ExpenseOwnershipFilter;
+  status?: ExpenseStatusFilter;
+  q?: string;
+  sort?: ExpenseSortOption;
+  page?: number;
+  pageSize?: number;
+  personalShareCapCents?: number | null;
+}) {
+  const {
+    expenses,
+    settlements = [],
+    activeGroupId = "grp-apt4b",
+    cycleSlug = "2026-11",
+    cat = "all",
+    ownership = "all",
+    status = "all",
+    q = "",
+    sort = "date-desc",
+    page = 1,
+    pageSize = 8,
+    personalShareCapCents = 100000,
+  } = params;
+
+  const hydrated = expenses.map((e) => ({
+    ...e,
+    ...evaluateExpenseLockAndSettlement({
+      expense: e,
+      currentUserId: "u-alex",
+      billingCycles: [],
+      settlements,
+    }),
+  }));
+
+  const kpi = computeExpensesKpiSummary({
+    expenses: hydrated,
+    groups: EXPENSE_GROUPS,
+    settlements,
+    activeGroupId,
+    cycleSlug,
+    currentUserId: "u-alex",
+    userBaseCurrency: "USD",
+    personalShareCapCents,
+    fxRates: undefined,
+  });
+  const summary = toExpensesKpiSummaryResource(kpi);
+
+  const filtered = filterAndSortExpenses({
+    expenses: hydrated,
+    activeGroupId,
+    cycleSlug,
+    currentUserId: "u-alex",
+    ownership,
+    status,
+    searchQuery: q,
+    category: cat,
+    sortBy: sort,
+  });
+
+  const totalCount = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const startIdx = (safePage - 1) * pageSize;
+  const paged = filtered.slice(startIdx, startIdx + pageSize);
+
+  const pagination = {
+    page: safePage,
+    pageSize,
+    totalItems: totalCount,
+    totalPages,
+    hasNextPage: safePage < totalPages,
+    hasPreviousPage: safePage > 1,
+  };
+
+  const simplifiedDebts = computeMultiGroupDebtEdges({
+    groups: EXPENSE_GROUPS,
+    expenses: hydrated,
+    settlements,
+  }).map(toSimplifiedDebtResource);
+
+  return {
+    initialExpenses: paged,
+    initialSummary: summary,
+    initialSimplifiedDebts: simplifiedDebts,
+    initialPagination: pagination,
+    apiResponse: {
+      data: paged.map(toExpenseResource),
+      meta: {
+        summary,
+        categoryBreakdown: computeCategoryBreakdown(summary),
+        peerBalances: computePeerBalances({
+          groups: EXPENSE_GROUPS,
+          expenses: hydrated,
+          settlements,
+          activeGroupId,
+          cycleSlug,
+        }),
+        simplifiedDebts,
+        settlements: settlements.map(toSettlementResource),
+        billingCycles: [],
+        pagination,
+      },
+    },
+  };
+}
+
+function mockExpensesFetch(params: {
+  expenses: ExpenseLedgerRecord[];
+  settlements?: ExpenseSettlementRecord[];
+  personalShareCapCents?: number | null;
+}) {
+  const fn = vi.fn<typeof fetch>(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith("/api/realtime/events")) {
+      return new Response(
+        JSON.stringify({ events: [], serverTime: "2026-11-28T12:00:00.000Z" }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.startsWith("/api/expenses")) {
+      const qs = new URL(url, "http://localhost").searchParams;
+      const built = buildExpensesPagePayload({
+        expenses: params.expenses,
+        settlements: params.settlements,
+        activeGroupId: qs.get("group") || "grp-apt4b",
+        cycleSlug: qs.get("cycle") || "2026-11",
+        cat: qs.get("cat") || "all",
+        ownership: (qs.get("ownership") as ExpenseOwnershipFilter) || "all",
+        status: (qs.get("status") as ExpenseStatusFilter) || "all",
+        q: qs.get("q") || "",
+        sort: (qs.get("sort") as ExpenseSortOption) || "date-desc",
+        page: Number.parseInt(qs.get("page") || "1", 10) || 1,
+        pageSize: Number.parseInt(qs.get("pageSize") || "8", 10) || 8,
+        personalShareCapCents: params.personalShareCapCents ?? 100000,
+      });
+      return new Response(JSON.stringify(built.apiResponse), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    throw new Error(`Unexpected fetch in test: ${url}`);
+  });
+  globalThis.fetch = fn as unknown as typeof fetch;
+  return fn;
+}
+
 describe("ExpensesClient v2 & Global Cmd+K Search", () => {
   it(
     "renders v2 KPIs with Monthly Cap ProgressBar, Category pills, Ownership/Status/Sort dropdowns, 8-column Table + Pagination, CSV export, and removes Recurring & insight cards",
@@ -197,6 +363,13 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
         });
       };
 
+      mockExpensesFetch({ expenses, settlements, personalShareCapCents: 100000 });
+      const init = buildExpensesPagePayload({
+        expenses,
+        settlements,
+        personalShareCapCents: 100000,
+      });
+
       render(
         <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
           <ExpensesClient
@@ -204,9 +377,12 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
             userBaseCurrency="USD"
             personalShareCapCents={100000} // $1,000.00 cap
             initialGroups={EXPENSE_GROUPS}
-            initialExpenses={expenses}
+            initialExpenses={init.initialExpenses}
             initialSettlements={settlements}
             initialBillingCycles={[]}
+            initialSummary={init.initialSummary}
+            initialSimplifiedDebts={init.initialSimplifiedDebts}
+            initialPagination={init.initialPagination}
           />
         </AppShell>,
       );
@@ -274,7 +450,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       expect(within(table).queryByText("Groceries Entry #9")).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Next" }));
-      expect(within(table).getByText("Groceries Entry #9")).toBeInTheDocument();
+      await waitFor(() => expect(within(table).getByText("Groceries Entry #9")).toBeInTheDocument());
       expect(within(table).queryByText("Groceries Entry #1")).not.toBeInTheDocument();
 
       // Category quick-filter pills: All (10), Groceries, Utilities, Dining, Travel
@@ -287,7 +463,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       await user.click(
         within(categoryGroup).getByRole("button", { name: "Utilities" }),
       );
-      expect(within(table).getByText("Utilities Entry #2")).toBeInTheDocument();
+      await waitFor(() => expect(within(table).getByText("Utilities Entry #2")).toBeInTheDocument());
       expect(within(table).getByText("Utilities Entry #6")).toBeInTheDocument();
       expect(within(table).getByText("Utilities Entry #10")).toBeInTheDocument();
       expect(within(table).queryByText("Groceries Entry #1")).not.toBeInTheDocument();
@@ -300,8 +476,8 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       // Ownership dropdown: Paid by Me (odd entries)
       await user.click(screen.getByRole("button", { name: "Ownership" }));
       await user.click(screen.getByRole("option", { name: "Paid by Me" }));
-      expect(within(table).getByText("Groceries Entry #1")).toBeInTheDocument();
-      expect(within(table).queryByText("Utilities Entry #2")).not.toBeInTheDocument();
+      await waitFor(() => expect(within(table).getByText("Groceries Entry #1")).toBeInTheDocument());
+      await waitFor(() => expect(within(table).queryByText("Utilities Entry #2")).not.toBeInTheDocument());
 
       // Ownership back to All Expenses
       await user.click(screen.getByRole("button", { name: "Ownership" }));
@@ -310,19 +486,21 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       // Status dropdown: Pending vs Settled
       await user.click(screen.getByRole("button", { name: "Status" }));
       await user.click(screen.getByRole("option", { name: "Settled" }));
-      expect(within(table).getByText("Dining Entry #7")).toBeInTheDocument();
-      expect(within(table).queryByText("Groceries Entry #1")).not.toBeInTheDocument();
+      await waitFor(() => expect(within(table).getByText("Dining Entry #7")).toBeInTheDocument());
+      await waitFor(() => expect(within(table).queryByText("Groceries Entry #1")).not.toBeInTheDocument());
 
       await user.click(screen.getByRole("button", { name: "Status" }));
       await user.click(screen.getByRole("option", { name: "Pending" }));
-      expect(within(table).getByText("Groceries Entry #1")).toBeInTheDocument();
-      expect(within(table).queryByText("Dining Entry #7")).not.toBeInTheDocument();
+      await waitFor(() => expect(within(table).getByText("Groceries Entry #1")).toBeInTheDocument());
+      await waitFor(() => expect(within(table).queryByText("Dining Entry #7")).not.toBeInTheDocument());
 
       // Sort dropdown: Amount (Highest) -> Utilities Entry #6 ($120.00) is first among pending 1..6
       await user.click(screen.getByRole("button", { name: "Sort" }));
       await user.click(screen.getByRole("option", { name: "Amount (Highest)" }));
-      const bodyRows = within(table).getAllByRole("row").slice(1);
-      expect(bodyRows[0]).toHaveTextContent("Utilities Entry #6");
+      await waitFor(() => {
+        const bodyRows = within(table).getAllByRole("row").slice(1);
+        expect(bodyRows[0]).toHaveTextContent("Utilities Entry #6");
+      });
 
       // Export CSV includes active filters (status=pending, sort=amount-desc)
       await user.click(screen.getByRole("button", { name: /Export CSV/i }));
@@ -340,7 +518,21 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     { timeout: 15000 },
     async () => {
       const user = userEvent.setup();
-      const fetchMock = vi.fn(async () => ({
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.startsWith("/api/realtime/events")) {
+          return {
+            ok: true,
+            json: async () => ({ events: [], serverTime: "2026-11-28T12:00:00.000Z" }),
+          } as Response;
+        }
+        if (url.startsWith("/api/expenses")) {
+          return {
+            ok: true,
+            json: async () => ({ data: null }),
+          } as Response;
+        }
+        return {
         ok: true,
         json: async () => ({
           groups: [
@@ -366,7 +558,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
             },
           ],
         }),
-      }) as Response);
+      } as Response;});
       globalThis.fetch = fetchMock as unknown as typeof fetch;
 
       render(
@@ -440,6 +632,9 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       },
     ];
 
+    mockExpensesFetch({ expenses: extraExpenses });
+    const init = buildExpensesPagePayload({ expenses: extraExpenses });
+
     render(
       <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
         <ExpensesClient
@@ -447,9 +642,12 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
           userBaseCurrency="USD"
           personalShareCapCents={100000}
           initialGroups={EXPENSE_GROUPS}
-          initialExpenses={extraExpenses}
+          initialExpenses={init.initialExpenses}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          initialSummary={init.initialSummary}
+          initialSimplifiedDebts={init.initialSimplifiedDebts}
+          initialPagination={init.initialPagination}
         />
       </AppShell>,
     );
@@ -470,13 +668,16 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     expect(within(moreMenu).getByRole("menuitemradio", { name: "General" })).toBeInTheDocument();
 
     await user.click(rentBtn);
+    await waitFor(() => expect(within(table).queryByText("Paper Towels")).not.toBeInTheDocument());
     expect(within(table).getByText("Monthly Apartment Rent")).toBeInTheDocument();
-    expect(within(table).queryByText("Paper Towels")).not.toBeInTheDocument();
   });
 
   it("updates URL atomically on category/filter changes, handles rapid filter updates, removes cat on Clear all filters, and syncs on popstate", async () => {
     const user = userEvent.setup();
     const expenses = makeExpenses(8);
+
+    mockExpensesFetch({ expenses });
+    const init = buildExpensesPagePayload({ expenses });
 
     render(
       <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
@@ -485,9 +686,12 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
           userBaseCurrency="USD"
           personalShareCapCents={100000}
           initialGroups={EXPENSE_GROUPS}
-          initialExpenses={expenses}
+          initialExpenses={init.initialExpenses}
           initialSettlements={[]}
           initialBillingCycles={[]}
+          initialSummary={init.initialSummary}
+          initialSimplifiedDebts={init.initialSimplifiedDebts}
+          initialPagination={init.initialPagination}
         />
       </AppShell>,
     );
@@ -496,9 +700,11 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     await user.click(within(categoryGroup).getByRole("button", { name: "Utilities" }));
 
     expect(new URLSearchParams(window.location.search).get("cat")).toBe("Utilities");
-    expect(screen.getByTestId("expenses-filtered-count")).toHaveTextContent(
-      "Showing 2 of 8 expenses",
-    );
+    await waitFor(() => {
+      expect(screen.getByTestId("expenses-filtered-count")).toHaveTextContent(
+        "Showing 2 of 8 expenses",
+      );
+    });
 
     // Rapid back-to-back filter changes preserve earlier params
     await user.click(screen.getByRole("button", { name: "Ownership" }));

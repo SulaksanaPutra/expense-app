@@ -273,17 +273,15 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     const res = await listHandles();
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      ok: boolean;
-      handles: Array<{ id: string; provider: string; isDefault: boolean }>;
+      data: Array<{ id: string; provider: string; isDefault: boolean }>;
     };
-    expect(body.ok).toBe(true);
-    expect(body.handles).toHaveLength(2);
-    expect(body.handles[0]).toMatchObject({
+    expect(body.data).toHaveLength(2);
+    expect(body.data[0]).toMatchObject({
       id: "sh-venmo",
       provider: "VENMO",
       isDefault: true,
     });
-    expect(body.handles[1]).toMatchObject({
+    expect(body.data[1]).toMatchObject({
       id: "sh-zelle",
       provider: "ZELLE",
       isDefault: false,
@@ -308,19 +306,19 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     const res = await createHandle(req);
     expect(res.status).toBe(201);
     const body = (await res.json()) as {
-      ok: boolean;
-      handle: {
+      data: {
         id: string;
         provider: string;
         handle: string;
         displayNote: string | null;
         isDefault: boolean;
       };
-      handles: Array<{ id: string; isDefault: boolean }>;
+      meta: {
+        handles: Array<{ id: string; isDefault: boolean }>;
+      };
     };
 
-    expect(body.ok).toBe(true);
-    expect(body.handle).toMatchObject({
+    expect(body.data).toMatchObject({
       provider: "CASH_APP",
       handle: "$jordandavis",
       displayNote: "Main Cash App",
@@ -332,7 +330,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
       (h) => h.user_id === "u-jordan" && h.is_default,
     );
     expect(jordanDefaults).toHaveLength(1);
-    expect(jordanDefaults[0]?.id).toBe(body.handle.id);
+    expect(jordanDefaults[0]?.id).toBe(body.data.id);
 
     // Other user's default handle is untouched
     const elenaHandle = activeDb.settlement_handles.find(
@@ -393,18 +391,18 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      ok: boolean;
-      handle: {
+      data: {
         id: string;
         handle: string;
         displayNote: string | null;
         isDefault: boolean;
       };
-      handles: Array<{ id: string; isDefault: boolean }>;
+      meta: {
+        handles: Array<{ id: string; isDefault: boolean }>;
+      };
     };
 
-    expect(body.ok).toBe(true);
-    expect(body.handle).toMatchObject({
+    expect(body.data).toMatchObject({
       id: "sh-zelle",
       handle: "jordan@fastmail.com",
       displayNote: "Chase Zelle",
@@ -419,7 +417,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     );
     expect(venmoRow?.is_default).toBe(false);
     expect(zelleRow?.is_default).toBe(true);
-    expect(body.handles[0]?.id).toBe("sh-zelle");
+    expect(body.meta.handles[0]?.id).toBe("sh-zelle");
   });
 
   it("returns 404 when patching or deleting another user's handle", async () => {
@@ -456,13 +454,13 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      ok: boolean;
-      deletedId: string;
-      handles: Array<{ id: string }>;
+      data: {
+        deletedHandleId: string;
+        handles: Array<{ id: string }>;
+      };
     };
-    expect(body.ok).toBe(true);
-    expect(body.deletedId).toBe("sh-zelle");
-    expect(body.handles.map((h) => h.id)).toEqual(["sh-venmo"]);
+    expect(body.data.deletedHandleId).toBe("sh-zelle");
+    expect(body.data.handles.map((h) => h.id)).toEqual(["sh-venmo"]);
   });
 
   it("ships SQL trigger migration enforcing atomic single-default settlement handle per user", () => {

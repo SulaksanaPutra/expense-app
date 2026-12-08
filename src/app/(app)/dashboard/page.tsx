@@ -1,26 +1,10 @@
-import { DashboardClient } from "@/components/dashboard/DashboardClient";
-import { hasSupabaseEnv, requireAuthenticatedUser } from "@/lib/auth/guards";
-import { getExpensesPageData } from "@/services/expenses";
-import { createClient } from "@/lib/supabase/server";
+import { DashboardClient } from "./components/DashboardClient";
+import { requireAuthenticatedUser } from "@/lib/auth/guards";
+import { loadExpensesPage } from "@/services/expenses";
 
 export default async function DashboardPage() {
   const user = await requireAuthenticatedUser("/dashboard");
-
-  if (!hasSupabaseEnv()) {
-    return (
-      <DashboardClient
-        initialExpenses={[]}
-        currentUserId={user.id}
-        userBaseCurrency="USD"
-        initialGroups={[]}
-        initialSettlements={[]}
-        initialBillingCycles={[]}
-      />
-    );
-  }
-
-  const supabase = await createClient();
-  const data = await getExpensesPageData(supabase, user.id);
+  const data = await loadExpensesPage(user.id);
 
   return (
     <DashboardClient

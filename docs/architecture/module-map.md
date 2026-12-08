@@ -18,7 +18,9 @@ flowchart LR
     end
     subgraph API_Routes["API Routes"]
         app_api_account["src/app/api/account"]
+        app_api_auth["src/app/api/auth"]
         app_api_cron["src/app/api/cron"]
+        app_api_dashboard["src/app/api/dashboard"]
         app_api_dev["src/app/api/dev"]
         app_api_expenses["src/app/api/expenses"]
         app_api_fx["src/app/api/fx"]
@@ -26,355 +28,357 @@ flowchart LR
         app_api_health["src/app/api/health"]
         app_api_notifications["src/app/api/notifications"]
         app_api_ready["src/app/api/ready"]
+        app_api_realtime["src/app/api/realtime"]
         app_api_receipts["src/app/api/receipts"]
         app_api_reminders["src/app/api/reminders"]
         app_api_search["src/app/api/search"]
         app_api_settings["src/app/api/settings"]
     end
     subgraph UI_Components["UI Components"]
-        components_auth["src/components/auth"]
-        components_dashboard["src/components/dashboard"]
-        components_expenses["src/components/expenses"]
         components_onboarding["src/components/onboarding"]
-        components_settings["src/components/settings"]
+        components_shared["src/components/shared"]
         components_shell["src/components/shell"]
-        components_split_groups["src/components/split-groups"]
         components_ui["src/components/ui"]
     end
     subgraph Domain___Lib["Domain & Lib"]
-        lib["src/lib"]
+        lib_api["src/lib/api"]
         lib_auth["src/lib/auth"]
-        lib_expenses["src/lib/expenses"]
-        lib_groups["src/lib/groups"]
         lib_security["src/lib/security"]
-        lib_settings["src/lib/settings"]
         lib_supabase["src/lib/supabase"]
     end
     subgraph Shared___Entry["Shared & Entry"]
+        dto["src/dto"]
         proxy_ts["src/proxy.ts"]
+        services["src/services"]
         types["src/types"]
+        utils["src/utils"]
     end
 
+    app -->|2| components_ui
     app -->|2| lib_auth
-    app__app_ -->|3| components_shell
+    app__app_ -->|1| components_shell
+    app__app_ -->|1| components_ui
+    app__app_ -->|1| dto
     app__app_ -->|1| lib_auth
-    app__app_ -->|1| lib_supabase
-    app__app__dashboard -->|1| components_dashboard
-    app__app__dashboard -->|1| components_ui
+    app__app_ -->|1| services
+    app__app__dashboard -->|2| components_shared
+    app__app__dashboard -->|4| components_shell
+    app__app__dashboard -->|15| components_ui
+    app__app__dashboard -->|9| dto
     app__app__dashboard -->|1| lib_auth
-    app__app__dashboard -->|1| lib_expenses
-    app__app__dashboard -->|1| lib_supabase
-    app__app__expenses -->|1| components_expenses
-    app__app__expenses -->|1| components_ui
+    app__app__dashboard -->|1| services
+    app__app__dashboard -->|27| utils
+    app__app__expenses -->|3| components_shared
+    app__app__expenses -->|4| components_shell
+    app__app__expenses -->|12| components_ui
+    app__app__expenses -->|5| dto
     app__app__expenses -->|1| lib_auth
-    app__app__expenses -->|1| lib_expenses
-    app__app__expenses -->|1| lib_supabase
-    app__app__settings -->|1| components_settings
-    app__app__settings -->|1| components_ui
+    app__app__expenses -->|1| services
+    app__app__expenses -->|16| utils
+    app__app__settings -->|1| components_shell
+    app__app__settings -->|14| components_ui
+    app__app__settings -->|10| dto
     app__app__settings -->|1| lib_auth
-    app__app__settings -->|1| lib_groups
-    app__app__settings -->|2| lib_settings
-    app__app__settings -->|1| lib_supabase
-    app__app__split_groups -->|1| components_shell
-    app__app__split_groups -->|1| components_split_groups
-    app__app__split_groups -->|1| components_ui
+    app__app__settings -->|1| services
+    app__app__settings -->|4| utils
+    app__app__split_groups -->|1| components_onboarding
+    app__app__split_groups -->|3| components_shared
+    app__app__split_groups -->|7| components_shell
+    app__app__split_groups -->|21| components_ui
+    app__app__split_groups -->|13| dto
     app__app__split_groups -->|1| lib_auth
-    app__app__split_groups -->|2| lib_groups
-    app__app__split_groups -->|1| lib_supabase
+    app__app__split_groups -->|1| services
+    app__app__split_groups -->|26| utils
+    app_api_account -->|2| dto
     app_api_account -->|1| lib_auth
-    app_api_account -->|1| lib_groups
     app_api_account -->|2| lib_supabase
+    app_api_account -->|1| services
+    app_api_auth -->|4| lib_api
+    app_api_auth -->|4| lib_auth
+    app_api_auth -->|2| lib_supabase
     app_api_cron -->|1| lib_auth
-    app_api_cron -->|1| lib_groups
     app_api_cron -->|2| lib_supabase
+    app_api_cron -->|1| services
+    app_api_dashboard -->|1| dto
+    app_api_dashboard -->|1| lib_api
+    app_api_dashboard -->|1| lib_auth
+    app_api_dashboard -->|1| lib_security
+    app_api_dashboard -->|1| lib_supabase
+    app_api_dashboard -->|1| services
     app_api_dev -->|1| lib_supabase
-    app_api_expenses -->|1| lib_auth
-    app_api_expenses -->|2| lib_expenses
-    app_api_expenses -->|1| lib_supabase
-    app_api_fx -->|1| lib
+    app_api_expenses -->|2| dto
+    app_api_expenses -->|2| lib_api
+    app_api_expenses -->|2| lib_auth
+    app_api_expenses -->|2| lib_security
+    app_api_expenses -->|2| lib_supabase
+    app_api_expenses -->|2| services
+    app_api_fx -->|2| dto
     app_api_fx -->|1| lib_auth
     app_api_fx -->|1| lib_security
     app_api_fx -->|1| lib_supabase
-    app_api_groups -->|1| lib
-    app_api_groups -->|20| lib_auth
-    app_api_groups -->|17| lib_groups
-    app_api_groups -->|22| lib_supabase
-    app_api_groups -->|5| types
+    app_api_fx -->|1| utils
+    app_api_groups -->|31| dto
+    app_api_groups -->|4| lib_api
+    app_api_groups -->|19| lib_auth
+    app_api_groups -->|9| lib_security
+    app_api_groups -->|21| lib_supabase
+    app_api_groups -->|22| services
+    app_api_notifications -->|2| dto
     app_api_notifications -->|1| lib_auth
     app_api_notifications -->|1| lib_supabase
     app_api_ready -->|1| lib_auth
+    app_api_realtime -->|2| dto
+    app_api_realtime -->|1| lib_api
+    app_api_realtime -->|1| lib_auth
+    app_api_realtime -->|1| lib_supabase
+    app_api_receipts -->|2| dto
     app_api_receipts -->|1| lib_auth
-    app_api_receipts -->|1| lib_groups
     app_api_receipts -->|1| lib_security
     app_api_receipts -->|1| lib_supabase
+    app_api_receipts -->|1| services
+    app_api_reminders -->|2| dto
     app_api_reminders -->|1| lib_auth
-    app_api_reminders -->|1| lib_groups
     app_api_reminders -->|1| lib_supabase
+    app_api_reminders -->|1| services
+    app_api_search -->|1| dto
     app_api_search -->|1| lib_auth
-    app_api_search -->|1| lib_expenses
+    app_api_search -->|1| lib_security
     app_api_search -->|1| lib_supabase
+    app_api_search -->|1| services
+    app_api_settings -->|9| dto
     app_api_settings -->|6| lib_auth
-    app_api_settings -->|6| lib_settings
+    app_api_settings -->|1| lib_security
     app_api_settings -->|6| lib_supabase
+    app_api_settings -->|6| services
     app_auth_callback -->|1| lib_auth
     app_auth_callback -->|1| lib_supabase
     app_auth_signout -->|2| lib_auth
     app_auth_signout -->|1| lib_supabase
-    app_join -->|1| components_split_groups
+    app_join -->|2| components_ui
+    app_join -->|1| dto
     app_join -->|1| lib_auth
-    app_join -->|2| lib_groups
-    app_join -->|1| lib_supabase
-    app_login -->|1| components_auth
+    app_join -->|1| services
+    app_join -->|1| utils
+    app_login -->|1| components_ui
     app_login -->|2| lib_auth
-    components_auth -->|2| components_ui
-    components_auth -->|1| lib_auth
-    components_auth -->|1| lib_supabase
-    components_dashboard -->|1| components_expenses
-    components_dashboard -->|6| components_shell
-    components_dashboard -->|14| components_ui
-    components_dashboard -->|13| lib
-    components_dashboard -->|9| lib_expenses
-    components_dashboard -->|5| lib_groups
-    components_dashboard -->|3| types
-    components_expenses -->|1| components_dashboard
-    components_expenses -->|1| components_onboarding
-    components_expenses -->|6| components_shell
-    components_expenses -->|1| components_split_groups
-    components_expenses -->|18| components_ui
-    components_expenses -->|10| lib
-    components_expenses -->|10| lib_expenses
-    components_expenses -->|1| lib_groups
-    components_expenses -->|5| types
+    app_login -->|1| utils
     components_onboarding -->|2| components_ui
-    components_onboarding -->|2| lib
-    components_settings -->|1| components_shell
-    components_settings -->|13| components_ui
-    components_settings -->|4| lib
-    components_settings -->|3| lib_groups
-    components_settings -->|9| lib_settings
-    components_settings -->|1| lib_supabase
-    components_settings -->|2| types
-    components_shell -->|1| components_expenses
+    components_onboarding -->|2| utils
+    components_shared -->|2| components_onboarding
+    components_shared -->|2| components_shell
+    components_shared -->|10| components_ui
+    components_shared -->|4| dto
+    components_shared -->|13| utils
     components_shell -->|2| components_onboarding
+    components_shell -->|1| components_shared
     components_shell -->|6| components_ui
-    components_shell -->|5| lib
-    components_shell -->|1| lib_auth
-    components_shell -->|1| lib_groups
-    components_shell -->|2| lib_supabase
-    components_shell -->|2| types
-    components_split_groups -->|3| components_expenses
-    components_split_groups -->|2| components_onboarding
-    components_split_groups -->|10| components_shell
-    components_split_groups -->|25| components_ui
-    components_split_groups -->|16| lib
-    components_split_groups -->|2| lib_expenses
-    components_split_groups -->|28| lib_groups
-    components_split_groups -->|1| lib_supabase
-    components_split_groups -->|6| types
-    components_ui -->|20| lib
+    components_shell -->|3| dto
+    components_shell -->|10| utils
+    components_ui -->|20| utils
+    dto -->|6| types
+    lib_api -->|1| dto
     lib_auth -->|1| lib_supabase
-    lib_expenses -->|5| lib
-    lib_expenses -->|1| lib_groups
-    lib_expenses -->|5| types
-    lib_groups -->|8| lib
-    lib_groups -->|6| lib_expenses
-    lib_groups -->|1| lib_security
-    lib_groups -->|1| lib_supabase
-    lib_groups -->|11| types
+    lib_auth -->|1| utils
     lib_security -->|1| lib_supabase
-    lib_settings -->|2| lib
-    lib_settings -->|1| lib_expenses
-    lib_settings -->|4| types
     lib_supabase -->|1| lib_auth
-    lib_supabase -->|4| types
+    lib_supabase -->|3| types
     proxy_ts -->|1| lib_supabase
+    services -->|19| dto
+    services -->|5| lib_auth
+    services -->|1| lib_security
+    services -->|8| lib_supabase
+    services -->|11| types
+    services -->|20| utils
+    utils -->|5| dto
 ```
 
 ## Module Dependency Summary
 
 | Module | Files | Internal Imports | Depends On | Depended By |
 | --- | ---: | ---: | --- | --- |
-| `src/app` | 3 | 3 | `src/lib/auth` | - |
-| `src/app/(app)` | 1 | 5 | `src/components/shell`, `src/lib/auth`, `src/lib/supabase` | - |
-| `src/app/(app)/dashboard` | 2 | 5 | `src/components/dashboard`, `src/components/ui`, `src/lib/auth`, `src/lib/expenses`, `src/lib/supabase` | - |
-| `src/app/(app)/expenses` | 2 | 5 | `src/components/expenses`, `src/components/ui`, `src/lib/auth`, `src/lib/expenses`, `src/lib/supabase` | - |
-| `src/app/(app)/settings` | 2 | 7 | `src/components/settings`, `src/components/ui`, `src/lib/auth`, `src/lib/groups`, `src/lib/settings`, `src/lib/supabase` | - |
-| `src/app/(app)/split-groups` | 2 | 7 | `src/components/shell`, `src/components/split-groups`, `src/components/ui`, `src/lib/auth`, `src/lib/groups`, `src/lib/supabase` | - |
-| `src/app/api/account` | 1 | 4 | `src/lib/auth`, `src/lib/groups`, `src/lib/supabase` | - |
-| `src/app/api/cron` | 1 | 4 | `src/lib/auth`, `src/lib/groups`, `src/lib/supabase` | - |
+| `src/app` | 6 | 5 | `src/components/ui`, `src/lib/auth` | - |
+| `src/app/(app)` | 2 | 5 | `src/components/shell`, `src/components/ui`, `src/dto`, `src/lib/auth`, `src/services` | - |
+| `src/app/(app)/dashboard` | 11 | 68 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/dto`, `src/lib/auth`, `src/services`, `src/utils` | - |
+| `src/app/(app)/expenses` | 10 | 53 | `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/dto`, `src/lib/auth`, `src/services`, `src/utils` | - |
+| `src/app/(app)/settings` | 11 | 55 | `src/components/shell`, `src/components/ui`, `src/dto`, `src/lib/auth`, `src/services`, `src/utils` | - |
+| `src/app/(app)/split-groups` | 16 | 104 | `src/components/onboarding`, `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/dto`, `src/lib/auth`, `src/services`, `src/utils` | - |
+| `src/app/api/account` | 1 | 6 | `src/dto`, `src/lib/auth`, `src/lib/supabase`, `src/services` | - |
+| `src/app/api/auth` | 4 | 10 | `src/lib/api`, `src/lib/auth`, `src/lib/supabase` | - |
+| `src/app/api/cron` | 1 | 4 | `src/lib/auth`, `src/lib/supabase`, `src/services` | - |
+| `src/app/api/dashboard` | 1 | 6 | `src/dto`, `src/lib/api`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/services` | - |
 | `src/app/api/dev` | 1 | 1 | `src/lib/supabase` | - |
-| `src/app/api/expenses` | 1 | 4 | `src/lib/auth`, `src/lib/expenses`, `src/lib/supabase` | - |
-| `src/app/api/fx` | 1 | 4 | `src/lib`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase` | - |
-| `src/app/api/groups` | 20 | 65 | `src/lib`, `src/lib/auth`, `src/lib/groups`, `src/lib/supabase`, `src/types` | - |
+| `src/app/api/expenses` | 2 | 12 | `src/dto`, `src/lib/api`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/services` | - |
+| `src/app/api/fx` | 1 | 6 | `src/dto`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/utils` | - |
+| `src/app/api/groups` | 20 | 106 | `src/dto`, `src/lib/api`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/services` | - |
 | `src/app/api/health` | 1 | 0 | - | - |
-| `src/app/api/notifications` | 1 | 2 | `src/lib/auth`, `src/lib/supabase` | - |
+| `src/app/api/notifications` | 1 | 4 | `src/dto`, `src/lib/auth`, `src/lib/supabase` | - |
 | `src/app/api/ready` | 1 | 1 | `src/lib/auth` | - |
-| `src/app/api/receipts` | 1 | 4 | `src/lib/auth`, `src/lib/groups`, `src/lib/security`, `src/lib/supabase` | - |
-| `src/app/api/reminders` | 1 | 3 | `src/lib/auth`, `src/lib/groups`, `src/lib/supabase` | - |
-| `src/app/api/search` | 1 | 3 | `src/lib/auth`, `src/lib/expenses`, `src/lib/supabase` | - |
-| `src/app/api/settings` | 6 | 18 | `src/lib/auth`, `src/lib/settings`, `src/lib/supabase` | - |
+| `src/app/api/realtime` | 1 | 5 | `src/dto`, `src/lib/api`, `src/lib/auth`, `src/lib/supabase` | - |
+| `src/app/api/receipts` | 1 | 6 | `src/dto`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/services` | - |
+| `src/app/api/reminders` | 1 | 5 | `src/dto`, `src/lib/auth`, `src/lib/supabase`, `src/services` | - |
+| `src/app/api/search` | 1 | 5 | `src/dto`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/services` | - |
+| `src/app/api/settings` | 6 | 28 | `src/dto`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/services` | - |
 | `src/app/auth/callback` | 1 | 2 | `src/lib/auth`, `src/lib/supabase` | - |
 | `src/app/auth/signout` | 1 | 3 | `src/lib/auth`, `src/lib/supabase` | - |
-| `src/app/join` | 1 | 5 | `src/components/split-groups`, `src/lib/auth`, `src/lib/groups`, `src/lib/supabase` | - |
-| `src/app/login` | 1 | 3 | `src/components/auth`, `src/lib/auth` | - |
-| `src/components/auth` | 2 | 4 | `src/components/ui`, `src/lib/auth`, `src/lib/supabase` | `src/app/login` |
-| `src/components/dashboard` | 9 | 59 | `src/components/expenses`, `src/components/shell`, `src/components/ui`, `src/lib`, `src/lib/expenses`, `src/lib/groups`, `src/types` | `src/app/(app)/dashboard`, `src/components/expenses` |
-| `src/components/expenses` | 10 | 71 | `src/components/dashboard`, `src/components/onboarding`, `src/components/shell`, `src/components/split-groups`, `src/components/ui`, `src/lib`, `src/lib/expenses`, `src/lib/groups`, `src/types` | `src/app/(app)/expenses`, `src/components/dashboard`, `src/components/shell`, `src/components/split-groups` |
-| `src/components/onboarding` | 5 | 13 | `src/components/ui`, `src/lib` | `src/components/expenses`, `src/components/shell`, `src/components/split-groups` |
-| `src/components/settings` | 7 | 50 | `src/components/shell`, `src/components/ui`, `src/lib`, `src/lib/groups`, `src/lib/settings`, `src/lib/supabase`, `src/types` | `src/app/(app)/settings` |
-| `src/components/shell` | 10 | 52 | `src/components/expenses`, `src/components/onboarding`, `src/components/ui`, `src/lib`, `src/lib/auth`, `src/lib/groups`, `src/lib/supabase`, `src/types` | `src/app/(app)`, `src/app/(app)/split-groups`, `src/components/dashboard`, `src/components/expenses`, `src/components/settings`, `src/components/split-groups` |
-| `src/components/split-groups` | 16 | 129 | `src/components/expenses`, `src/components/onboarding`, `src/components/shell`, `src/components/ui`, `src/lib`, `src/lib/expenses`, `src/lib/groups`, `src/lib/supabase`, `src/types` | `src/app/(app)/split-groups`, `src/app/join`, `src/components/expenses` |
-| `src/components/ui` | 23 | 62 | `src/lib` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/components/auth`, `src/components/dashboard`, `src/components/expenses`, `src/components/onboarding`, `src/components/settings`, `src/components/shell`, `src/components/split-groups` |
-| `src/lib` | 4 | 0 | - | `src/app/api/fx`, `src/app/api/groups`, `src/components/dashboard`, `src/components/expenses`, `src/components/onboarding`, `src/components/settings`, `src/components/shell`, `src/components/split-groups`, `src/components/ui`, `src/lib/expenses`, `src/lib/groups`, `src/lib/settings` |
-| `src/lib/auth` | 2 | 2 | `src/lib/supabase` | `src/app`, `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/cron`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/ready`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/auth/callback`, `src/app/auth/signout`, `src/app/join`, `src/app/login`, `src/components/auth`, `src/components/shell`, `src/lib/supabase` |
-| `src/lib/expenses` | 5 | 14 | `src/lib`, `src/lib/groups`, `src/types` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/api/expenses`, `src/app/api/search`, `src/components/dashboard`, `src/components/expenses`, `src/components/split-groups`, `src/lib/groups`, `src/lib/settings` |
-| `src/lib/groups` | 12 | 47 | `src/lib`, `src/lib/expenses`, `src/lib/security`, `src/lib/supabase`, `src/types` | `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/cron`, `src/app/api/groups`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/join`, `src/components/dashboard`, `src/components/expenses`, `src/components/settings`, `src/components/shell`, `src/components/split-groups`, `src/lib/expenses` |
-| `src/lib/security` | 1 | 1 | `src/lib/supabase` | `src/app/api/fx`, `src/app/api/receipts`, `src/lib/groups` |
-| `src/lib/settings` | 4 | 9 | `src/lib`, `src/lib/expenses`, `src/types` | `src/app/(app)/settings`, `src/app/api/settings`, `src/components/settings` |
-| `src/lib/supabase` | 5 | 7 | `src/lib/auth`, `src/types` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/cron`, `src/app/api/dev`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/auth/callback`, `src/app/auth/signout`, `src/app/join`, `src/components/auth`, `src/components/settings`, `src/components/shell`, `src/components/split-groups`, `src/lib/auth`, `src/lib/groups`, `src/lib/security`, `src/proxy.ts` |
+| `src/app/join` | 2 | 7 | `src/components/ui`, `src/dto`, `src/lib/auth`, `src/services`, `src/utils` | - |
+| `src/app/login` | 2 | 5 | `src/components/ui`, `src/lib/auth`, `src/utils` | - |
+| `src/components/onboarding` | 5 | 13 | `src/components/ui`, `src/utils` | `src/app/(app)/split-groups`, `src/components/shared`, `src/components/shell` |
+| `src/components/shared` | 5 | 40 | `src/components/onboarding`, `src/components/shell`, `src/components/ui`, `src/dto`, `src/utils` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/split-groups`, `src/components/shell` |
+| `src/components/shell` | 9 | 48 | `src/components/onboarding`, `src/components/shared`, `src/components/ui`, `src/dto`, `src/utils` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/components/shared` |
+| `src/components/ui` | 23 | 63 | `src/utils` | `src/app`, `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/join`, `src/app/login`, `src/components/onboarding`, `src/components/shared`, `src/components/shell` |
+| `src/dto` | 9 | 22 | `src/types` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/realtime`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/join`, `src/components/shared`, `src/components/shell`, `src/lib/api`, `src/services`, `src/utils` |
+| `src/lib/api` | 1 | 1 | `src/dto` | `src/app/api/auth`, `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/groups`, `src/app/api/realtime` |
+| `src/lib/auth` | 2 | 3 | `src/lib/supabase`, `src/utils` | `src/app`, `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/auth`, `src/app/api/cron`, `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/ready`, `src/app/api/realtime`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/auth/callback`, `src/app/auth/signout`, `src/app/join`, `src/app/login`, `src/lib/supabase`, `src/services` |
+| `src/lib/security` | 2 | 1 | `src/lib/supabase` | `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/receipts`, `src/app/api/search`, `src/app/api/settings`, `src/services` |
+| `src/lib/supabase` | 4 | 5 | `src/lib/auth`, `src/types` | `src/app/api/account`, `src/app/api/auth`, `src/app/api/cron`, `src/app/api/dashboard`, `src/app/api/dev`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/realtime`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/auth/callback`, `src/app/auth/signout`, `src/lib/auth`, `src/lib/security`, `src/proxy.ts`, `src/services` |
 | `src/proxy.ts` | 1 | 1 | `src/lib/supabase` | - |
-| `src/types` | 1 | 0 | - | `src/app/api/groups`, `src/components/dashboard`, `src/components/expenses`, `src/components/settings`, `src/components/shell`, `src/components/split-groups`, `src/lib/expenses`, `src/lib/groups`, `src/lib/settings`, `src/lib/supabase` |
+| `src/services` | 29 | 123 | `src/dto`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/types`, `src/utils` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/cron`, `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/groups`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/join` |
+| `src/types` | 1 | 0 | - | `src/dto`, `src/lib/supabase`, `src/services` |
+| `src/utils` | 12 | 12 | `src/dto` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/fx`, `src/app/join`, `src/app/login`, `src/components/onboarding`, `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/lib/auth`, `src/services` |
 
 ## Cross-Module Edges
 
 | From | To | Import Count |
 | --- | --- | ---: |
+| `src/app` | `src/components/ui` | 2 |
 | `src/app` | `src/lib/auth` | 2 |
-| `src/app/(app)` | `src/components/shell` | 3 |
+| `src/app/(app)` | `src/components/shell` | 1 |
+| `src/app/(app)` | `src/components/ui` | 1 |
+| `src/app/(app)` | `src/dto` | 1 |
 | `src/app/(app)` | `src/lib/auth` | 1 |
-| `src/app/(app)` | `src/lib/supabase` | 1 |
-| `src/app/(app)/dashboard` | `src/components/dashboard` | 1 |
-| `src/app/(app)/dashboard` | `src/components/ui` | 1 |
+| `src/app/(app)` | `src/services` | 1 |
+| `src/app/(app)/dashboard` | `src/components/shared` | 2 |
+| `src/app/(app)/dashboard` | `src/components/shell` | 4 |
+| `src/app/(app)/dashboard` | `src/components/ui` | 15 |
+| `src/app/(app)/dashboard` | `src/dto` | 9 |
 | `src/app/(app)/dashboard` | `src/lib/auth` | 1 |
-| `src/app/(app)/dashboard` | `src/lib/expenses` | 1 |
-| `src/app/(app)/dashboard` | `src/lib/supabase` | 1 |
-| `src/app/(app)/expenses` | `src/components/expenses` | 1 |
-| `src/app/(app)/expenses` | `src/components/ui` | 1 |
+| `src/app/(app)/dashboard` | `src/services` | 1 |
+| `src/app/(app)/dashboard` | `src/utils` | 27 |
+| `src/app/(app)/expenses` | `src/components/shared` | 3 |
+| `src/app/(app)/expenses` | `src/components/shell` | 4 |
+| `src/app/(app)/expenses` | `src/components/ui` | 12 |
+| `src/app/(app)/expenses` | `src/dto` | 5 |
 | `src/app/(app)/expenses` | `src/lib/auth` | 1 |
-| `src/app/(app)/expenses` | `src/lib/expenses` | 1 |
-| `src/app/(app)/expenses` | `src/lib/supabase` | 1 |
-| `src/app/(app)/settings` | `src/components/settings` | 1 |
-| `src/app/(app)/settings` | `src/components/ui` | 1 |
+| `src/app/(app)/expenses` | `src/services` | 1 |
+| `src/app/(app)/expenses` | `src/utils` | 16 |
+| `src/app/(app)/settings` | `src/components/shell` | 1 |
+| `src/app/(app)/settings` | `src/components/ui` | 14 |
+| `src/app/(app)/settings` | `src/dto` | 10 |
 | `src/app/(app)/settings` | `src/lib/auth` | 1 |
-| `src/app/(app)/settings` | `src/lib/groups` | 1 |
-| `src/app/(app)/settings` | `src/lib/settings` | 2 |
-| `src/app/(app)/settings` | `src/lib/supabase` | 1 |
-| `src/app/(app)/split-groups` | `src/components/shell` | 1 |
-| `src/app/(app)/split-groups` | `src/components/split-groups` | 1 |
-| `src/app/(app)/split-groups` | `src/components/ui` | 1 |
+| `src/app/(app)/settings` | `src/services` | 1 |
+| `src/app/(app)/settings` | `src/utils` | 4 |
+| `src/app/(app)/split-groups` | `src/components/onboarding` | 1 |
+| `src/app/(app)/split-groups` | `src/components/shared` | 3 |
+| `src/app/(app)/split-groups` | `src/components/shell` | 7 |
+| `src/app/(app)/split-groups` | `src/components/ui` | 21 |
+| `src/app/(app)/split-groups` | `src/dto` | 13 |
 | `src/app/(app)/split-groups` | `src/lib/auth` | 1 |
-| `src/app/(app)/split-groups` | `src/lib/groups` | 2 |
-| `src/app/(app)/split-groups` | `src/lib/supabase` | 1 |
+| `src/app/(app)/split-groups` | `src/services` | 1 |
+| `src/app/(app)/split-groups` | `src/utils` | 26 |
+| `src/app/api/account` | `src/dto` | 2 |
 | `src/app/api/account` | `src/lib/auth` | 1 |
-| `src/app/api/account` | `src/lib/groups` | 1 |
 | `src/app/api/account` | `src/lib/supabase` | 2 |
+| `src/app/api/account` | `src/services` | 1 |
+| `src/app/api/auth` | `src/lib/api` | 4 |
+| `src/app/api/auth` | `src/lib/auth` | 4 |
+| `src/app/api/auth` | `src/lib/supabase` | 2 |
 | `src/app/api/cron` | `src/lib/auth` | 1 |
-| `src/app/api/cron` | `src/lib/groups` | 1 |
 | `src/app/api/cron` | `src/lib/supabase` | 2 |
+| `src/app/api/cron` | `src/services` | 1 |
+| `src/app/api/dashboard` | `src/dto` | 1 |
+| `src/app/api/dashboard` | `src/lib/api` | 1 |
+| `src/app/api/dashboard` | `src/lib/auth` | 1 |
+| `src/app/api/dashboard` | `src/lib/security` | 1 |
+| `src/app/api/dashboard` | `src/lib/supabase` | 1 |
+| `src/app/api/dashboard` | `src/services` | 1 |
 | `src/app/api/dev` | `src/lib/supabase` | 1 |
-| `src/app/api/expenses` | `src/lib/auth` | 1 |
-| `src/app/api/expenses` | `src/lib/expenses` | 2 |
-| `src/app/api/expenses` | `src/lib/supabase` | 1 |
-| `src/app/api/fx` | `src/lib` | 1 |
+| `src/app/api/expenses` | `src/dto` | 2 |
+| `src/app/api/expenses` | `src/lib/api` | 2 |
+| `src/app/api/expenses` | `src/lib/auth` | 2 |
+| `src/app/api/expenses` | `src/lib/security` | 2 |
+| `src/app/api/expenses` | `src/lib/supabase` | 2 |
+| `src/app/api/expenses` | `src/services` | 2 |
+| `src/app/api/fx` | `src/dto` | 2 |
 | `src/app/api/fx` | `src/lib/auth` | 1 |
 | `src/app/api/fx` | `src/lib/security` | 1 |
 | `src/app/api/fx` | `src/lib/supabase` | 1 |
-| `src/app/api/groups` | `src/lib` | 1 |
-| `src/app/api/groups` | `src/lib/auth` | 20 |
-| `src/app/api/groups` | `src/lib/groups` | 17 |
-| `src/app/api/groups` | `src/lib/supabase` | 22 |
-| `src/app/api/groups` | `src/types` | 5 |
+| `src/app/api/fx` | `src/utils` | 1 |
+| `src/app/api/groups` | `src/dto` | 31 |
+| `src/app/api/groups` | `src/lib/api` | 4 |
+| `src/app/api/groups` | `src/lib/auth` | 19 |
+| `src/app/api/groups` | `src/lib/security` | 9 |
+| `src/app/api/groups` | `src/lib/supabase` | 21 |
+| `src/app/api/groups` | `src/services` | 22 |
+| `src/app/api/notifications` | `src/dto` | 2 |
 | `src/app/api/notifications` | `src/lib/auth` | 1 |
 | `src/app/api/notifications` | `src/lib/supabase` | 1 |
 | `src/app/api/ready` | `src/lib/auth` | 1 |
+| `src/app/api/realtime` | `src/dto` | 2 |
+| `src/app/api/realtime` | `src/lib/api` | 1 |
+| `src/app/api/realtime` | `src/lib/auth` | 1 |
+| `src/app/api/realtime` | `src/lib/supabase` | 1 |
+| `src/app/api/receipts` | `src/dto` | 2 |
 | `src/app/api/receipts` | `src/lib/auth` | 1 |
-| `src/app/api/receipts` | `src/lib/groups` | 1 |
 | `src/app/api/receipts` | `src/lib/security` | 1 |
 | `src/app/api/receipts` | `src/lib/supabase` | 1 |
+| `src/app/api/receipts` | `src/services` | 1 |
+| `src/app/api/reminders` | `src/dto` | 2 |
 | `src/app/api/reminders` | `src/lib/auth` | 1 |
-| `src/app/api/reminders` | `src/lib/groups` | 1 |
 | `src/app/api/reminders` | `src/lib/supabase` | 1 |
+| `src/app/api/reminders` | `src/services` | 1 |
+| `src/app/api/search` | `src/dto` | 1 |
 | `src/app/api/search` | `src/lib/auth` | 1 |
-| `src/app/api/search` | `src/lib/expenses` | 1 |
+| `src/app/api/search` | `src/lib/security` | 1 |
 | `src/app/api/search` | `src/lib/supabase` | 1 |
+| `src/app/api/search` | `src/services` | 1 |
+| `src/app/api/settings` | `src/dto` | 9 |
 | `src/app/api/settings` | `src/lib/auth` | 6 |
-| `src/app/api/settings` | `src/lib/settings` | 6 |
+| `src/app/api/settings` | `src/lib/security` | 1 |
 | `src/app/api/settings` | `src/lib/supabase` | 6 |
+| `src/app/api/settings` | `src/services` | 6 |
 | `src/app/auth/callback` | `src/lib/auth` | 1 |
 | `src/app/auth/callback` | `src/lib/supabase` | 1 |
 | `src/app/auth/signout` | `src/lib/auth` | 2 |
 | `src/app/auth/signout` | `src/lib/supabase` | 1 |
-| `src/app/join` | `src/components/split-groups` | 1 |
+| `src/app/join` | `src/components/ui` | 2 |
+| `src/app/join` | `src/dto` | 1 |
 | `src/app/join` | `src/lib/auth` | 1 |
-| `src/app/join` | `src/lib/groups` | 2 |
-| `src/app/join` | `src/lib/supabase` | 1 |
-| `src/app/login` | `src/components/auth` | 1 |
+| `src/app/join` | `src/services` | 1 |
+| `src/app/join` | `src/utils` | 1 |
+| `src/app/login` | `src/components/ui` | 1 |
 | `src/app/login` | `src/lib/auth` | 2 |
-| `src/components/auth` | `src/components/ui` | 2 |
-| `src/components/auth` | `src/lib/auth` | 1 |
-| `src/components/auth` | `src/lib/supabase` | 1 |
-| `src/components/dashboard` | `src/components/expenses` | 1 |
-| `src/components/dashboard` | `src/components/shell` | 6 |
-| `src/components/dashboard` | `src/components/ui` | 14 |
-| `src/components/dashboard` | `src/lib` | 13 |
-| `src/components/dashboard` | `src/lib/expenses` | 9 |
-| `src/components/dashboard` | `src/lib/groups` | 5 |
-| `src/components/dashboard` | `src/types` | 3 |
-| `src/components/expenses` | `src/components/dashboard` | 1 |
-| `src/components/expenses` | `src/components/onboarding` | 1 |
-| `src/components/expenses` | `src/components/shell` | 6 |
-| `src/components/expenses` | `src/components/split-groups` | 1 |
-| `src/components/expenses` | `src/components/ui` | 18 |
-| `src/components/expenses` | `src/lib` | 10 |
-| `src/components/expenses` | `src/lib/expenses` | 10 |
-| `src/components/expenses` | `src/lib/groups` | 1 |
-| `src/components/expenses` | `src/types` | 5 |
+| `src/app/login` | `src/utils` | 1 |
 | `src/components/onboarding` | `src/components/ui` | 2 |
-| `src/components/onboarding` | `src/lib` | 2 |
-| `src/components/settings` | `src/components/shell` | 1 |
-| `src/components/settings` | `src/components/ui` | 13 |
-| `src/components/settings` | `src/lib` | 4 |
-| `src/components/settings` | `src/lib/groups` | 3 |
-| `src/components/settings` | `src/lib/settings` | 9 |
-| `src/components/settings` | `src/lib/supabase` | 1 |
-| `src/components/settings` | `src/types` | 2 |
-| `src/components/shell` | `src/components/expenses` | 1 |
+| `src/components/onboarding` | `src/utils` | 2 |
+| `src/components/shared` | `src/components/onboarding` | 2 |
+| `src/components/shared` | `src/components/shell` | 2 |
+| `src/components/shared` | `src/components/ui` | 10 |
+| `src/components/shared` | `src/dto` | 4 |
+| `src/components/shared` | `src/utils` | 13 |
 | `src/components/shell` | `src/components/onboarding` | 2 |
+| `src/components/shell` | `src/components/shared` | 1 |
 | `src/components/shell` | `src/components/ui` | 6 |
-| `src/components/shell` | `src/lib` | 5 |
-| `src/components/shell` | `src/lib/auth` | 1 |
-| `src/components/shell` | `src/lib/groups` | 1 |
-| `src/components/shell` | `src/lib/supabase` | 2 |
-| `src/components/shell` | `src/types` | 2 |
-| `src/components/split-groups` | `src/components/expenses` | 3 |
-| `src/components/split-groups` | `src/components/onboarding` | 2 |
-| `src/components/split-groups` | `src/components/shell` | 10 |
-| `src/components/split-groups` | `src/components/ui` | 25 |
-| `src/components/split-groups` | `src/lib` | 16 |
-| `src/components/split-groups` | `src/lib/expenses` | 2 |
-| `src/components/split-groups` | `src/lib/groups` | 28 |
-| `src/components/split-groups` | `src/lib/supabase` | 1 |
-| `src/components/split-groups` | `src/types` | 6 |
-| `src/components/ui` | `src/lib` | 20 |
+| `src/components/shell` | `src/dto` | 3 |
+| `src/components/shell` | `src/utils` | 10 |
+| `src/components/ui` | `src/utils` | 20 |
+| `src/dto` | `src/types` | 6 |
+| `src/lib/api` | `src/dto` | 1 |
 | `src/lib/auth` | `src/lib/supabase` | 1 |
-| `src/lib/expenses` | `src/lib` | 5 |
-| `src/lib/expenses` | `src/lib/groups` | 1 |
-| `src/lib/expenses` | `src/types` | 5 |
-| `src/lib/groups` | `src/lib` | 8 |
-| `src/lib/groups` | `src/lib/expenses` | 6 |
-| `src/lib/groups` | `src/lib/security` | 1 |
-| `src/lib/groups` | `src/lib/supabase` | 1 |
-| `src/lib/groups` | `src/types` | 11 |
+| `src/lib/auth` | `src/utils` | 1 |
 | `src/lib/security` | `src/lib/supabase` | 1 |
-| `src/lib/settings` | `src/lib` | 2 |
-| `src/lib/settings` | `src/lib/expenses` | 1 |
-| `src/lib/settings` | `src/types` | 4 |
 | `src/lib/supabase` | `src/lib/auth` | 1 |
-| `src/lib/supabase` | `src/types` | 4 |
+| `src/lib/supabase` | `src/types` | 3 |
 | `src/proxy.ts` | `src/lib/supabase` | 1 |
+| `src/services` | `src/dto` | 19 |
+| `src/services` | `src/lib/auth` | 5 |
+| `src/services` | `src/lib/security` | 1 |
+| `src/services` | `src/lib/supabase` | 8 |
+| `src/services` | `src/types` | 11 |
+| `src/services` | `src/utils` | 20 |
+| `src/utils` | `src/dto` | 5 |
 
 ## Dependency Cruiser Diagnostics
 
-- **Cruised Modules:** 170
+- **Cruised Modules:** 210
 - **Errors:** 0
 - **Warnings:** 0

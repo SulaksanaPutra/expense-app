@@ -9,6 +9,8 @@ import type {
   SettlementHandleProvider,
 } from "@/types/database";
 
+export type { SettlementHandleProvider };
+
 /**
  * Settings 6-Tier Domain DTOs
  * Pure type-only module — zero runtime code.

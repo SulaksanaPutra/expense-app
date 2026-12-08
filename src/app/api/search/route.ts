@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse, ApiResponse } from "@/dto/common";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { getCycleSlugForDate } from "@/services/expenses/ledger";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -28,9 +29,14 @@ export interface SearchGroupMatch {
   status: string;
 }
 
+export type SearchResponse = ApiResponse<{
+  groups: SearchGroupMatch[];
+  expenses: SearchExpenseMatch[];
+}>;
+
 export async function GET(request: NextRequest) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -43,7 +49,7 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -55,7 +61,7 @@ export async function GET(request: NextRequest) {
     windowSeconds: 60,
   });
   if (!rl.allowed) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Too many search requests. Please try again shortly." },
       {
         status: 429,
@@ -74,7 +80,7 @@ export async function GET(request: NextRequest) {
     .order("created_at", { ascending: true });
 
   if (groupsError) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: groupsError.message || "Failed to search groups." },
       { status: 500 },
     );
@@ -104,9 +110,11 @@ export async function GET(request: NextRequest) {
     allGroups.length === 0 ||
     (rawQuery.trim().length > 0 && cleaned.length === 0)
   ) {
-    return NextResponse.json({
-      groups: matchingGroups,
-      expenses: [] as SearchExpenseMatch[],
+    return NextResponse.json<SearchResponse>({
+      data: {
+        groups: matchingGroups,
+        expenses: [],
+      },
     });
   }
 
@@ -131,7 +139,7 @@ export async function GET(request: NextRequest) {
   const { data: expenseRows, error: expensesError } = await expenseQuery;
 
   if (expensesError) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: expensesError.message || "Failed to search expenses." },
       { status: 500 },
     );
@@ -153,8 +161,10 @@ export async function GET(request: NextRequest) {
     };
   });
 
-  return NextResponse.json({
-    groups: matchingGroups,
-    expenses: matchingExpenses,
+  return NextResponse.json<SearchResponse>({
+    data: {
+      groups: matchingGroups,
+      expenses: matchingExpenses,
+    },
   });
 }

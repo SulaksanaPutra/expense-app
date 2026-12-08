@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { buildScopedLedgerExport } from "@/services/expenses";
 import type {
   ExpenseOwnershipFilter,
   ExpenseSortOption,
   ExpenseStatusFilter,
 } from "@/dto/expenses";
+import { errorResponse } from "@/lib/api/envelope";
+import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { buildScopedLedgerExport } from "@/services/expenses";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,10 +57,9 @@ function parseSortParam(raw: string | null): ExpenseSortOption {
  */
 export async function GET(request: NextRequest) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
-      { error: "Supabase environment is not configured." },
-      { status: 503 },
-    );
+    return errorResponse("Supabase environment is not configured.", 503, {
+      code: "SUPABASE_NOT_CONFIGURED",
+    });
   }
 
   const rawFormat = (
@@ -69,21 +69,22 @@ export async function GET(request: NextRequest) {
     .toLowerCase();
 
   if (rawFormat !== "csv" && rawFormat !== "json") {
-    return NextResponse.json(
-      { error: "Export format must be 'csv' or 'json'." },
-      { status: 400 },
-    );
+    return errorResponse("Export format must be 'csv' or 'json'.", 400, {
+      code: "INVALID_FORMAT",
+    });
   }
 
-  const groupId = (request.nextUrl.searchParams.get("group") ?? "all").trim() || "all";
+  const groupId =
+    (request.nextUrl.searchParams.get("group") ?? "all").trim() || "all";
   if (
     groupId !== "all" &&
     process.env.NODE_ENV !== "test" &&
     !UUID_REGEX.test(groupId)
   ) {
-    return NextResponse.json(
-      { error: "Group parameter must be 'all' or a valid UUID." },
-      { status: 400 },
+    return errorResponse(
+      "Group parameter must be 'all' or a valid UUID.",
+      400,
+      { code: "INVALID_GROUP_ID" },
     );
   }
 
@@ -94,10 +95,9 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
-      { error: "Authentication required." },
-      { status: 401 },
-    );
+    return errorResponse("Authentication required.", 401, {
+      code: "UNAUTHORIZED",
+    });
   }
 
   const rl = await checkRateLimit({
@@ -106,10 +106,11 @@ export async function GET(request: NextRequest) {
     windowSeconds: 60,
   });
   if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Too many export requests. Please try again shortly." },
+    return errorResponse(
+      "Too many export requests. Please try again shortly.",
+      429,
       {
-        status: 429,
+        code: "RATE_LIMITED",
         headers: { "Retry-After": String(rl.retryAfterSeconds) },
       },
     );
@@ -137,10 +138,9 @@ export async function GET(request: NextRequest) {
   });
 
   if (!result.ok) {
-    return NextResponse.json(
-      { error: result.message, code: result.code },
-      { status: result.status },
-    );
+    return errorResponse(result.message, result.status, {
+      code: result.code,
+    });
   }
 
   const safeScope = result.scopeLabel.replace(/[^a-zA-Z0-9._-]/g, "-");

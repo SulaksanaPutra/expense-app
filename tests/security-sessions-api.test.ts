@@ -104,17 +104,17 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     const getRes = await sessionsGet(getReq);
     expect(getRes.status).toBe(200);
     const getBody = (await getRes.json()) as {
-      ok: boolean;
-      sso: { googleConnected: boolean; statusLabel: string };
-      passkeys: unknown[];
-      sessions: Array<{ id: string; isCurrent: boolean; deviceLabel: string }>;
+      data: {
+        sso: { googleConnected: boolean; statusLabel: string };
+        passkeys: unknown[];
+        sessions: Array<{ id: string; isCurrent: boolean; deviceLabel: string }>;
+      };
     };
-    expect(getBody.ok).toBe(true);
-    expect(getBody.sso.googleConnected).toBe(true);
-    expect(getBody.sso.statusLabel).toBe("Active");
-    expect(getBody.passkeys).toEqual([]);
-    expect(getBody.sessions).toHaveLength(1);
-    expect(getBody.sessions[0]).toMatchObject({
+    expect(getBody.data.sso.googleConnected).toBe(true);
+    expect(getBody.data.sso.statusLabel).toBe("Active");
+    expect(getBody.data.passkeys).toEqual([]);
+    expect(getBody.data.sessions).toHaveLength(1);
+    expect(getBody.data.sessions[0]).toMatchObject({
       id: "sess-mac-1",
       isCurrent: true,
     });
@@ -128,19 +128,19 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     );
     expect(delOthersRes.status).toBe(200);
     const delOthersBody = (await delOthersRes.json()) as {
-      ok: boolean;
-      scope: string;
-      revokedCurrentSession: boolean;
-      message: string;
-      sessions: Array<{ id: string }>;
+      data: {
+        scope: string;
+        signedOutLocal: boolean;
+        sessions: Array<{ id: string }>;
+      };
+      meta: { message: string };
     };
-    expect(delOthersBody).toMatchObject({
-      ok: true,
+    expect(delOthersBody.data).toMatchObject({
       scope: "others",
-      revokedCurrentSession: false,
-      message: "Signed out all other devices.",
+      signedOutLocal: false,
     });
-    expect(delOthersBody.sessions.map((s) => s.id)).toEqual(["sess-mac-1"]);
+    expect(delOthersBody.meta.message).toBe("Signed out all other devices.");
+    expect(delOthersBody.data.sessions.map((s) => s.id)).toEqual(["sess-mac-1"]);
     expect(signOutMock).toHaveBeenCalledWith({ scope: "others" });
     expect(updateUserMock).not.toHaveBeenCalled();
 
@@ -153,19 +153,19 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     );
     expect(delLocalRes.status).toBe(200);
     const delLocalBody = (await delLocalRes.json()) as {
-      ok: boolean;
-      scope: string;
-      revokedCurrentSession: boolean;
-      message: string;
-      sessions: Array<{ id: string }>;
+      data: {
+        scope: string;
+        signedOutLocal: boolean;
+        sessions: Array<{ id: string }>;
+      };
+      meta: { message: string };
     };
-    expect(delLocalBody).toMatchObject({
-      ok: true,
+    expect(delLocalBody.data).toMatchObject({
       scope: "local",
-      revokedCurrentSession: true,
-      message: "Signed out current device.",
+      signedOutLocal: true,
       sessions: [],
     });
+    expect(delLocalBody.meta.message).toBe("Signed out current device.");
     expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
     expect(updateUserMock).not.toHaveBeenCalled();
   });
@@ -251,14 +251,12 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     const getRes = await passkeysGet();
     expect(getRes.status).toBe(200);
     const getBody = (await getRes.json()) as {
-      ok: boolean;
-      passkeys: unknown[];
-      managedBy: string;
+      data: unknown[];
+      meta: { managedBy: string };
     };
     expect(getBody).toEqual({
-      ok: true,
-      passkeys: [],
-      managedBy: "supabase_auth",
+      data: [],
+      meta: { managedBy: "supabase_auth" },
     });
 
     const postRes = await passkeysPost();

@@ -36,7 +36,7 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { SplitGroupsClient } from "@/components/split-groups";
+import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
 import { toShellGroupSummary } from "@/services/groups/service";
 import type {
   SplitGroupDetail,
@@ -47,11 +47,32 @@ const originalFetch = globalThis.fetch;
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
-  const fn = vi.fn<typeof fetch>(async () => {
+  const fn = vi.fn<typeof fetch>(async (input) => {
+    const url = String(input);
+    if (url.startsWith("/api/realtime/events")) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            cursor: "2026-11-27T00:00:00.000Z",
+            notifications: [],
+            unreadCount: 0,
+            ledgerUpdatedAt: null,
+            hasChanges: false,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.startsWith("/api/dashboard?") || url.startsWith("/api/groups?")) {
+      return new Response(JSON.stringify({ error: "ignored" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     const res = responses[idx];
     idx += 1;
     if (!res) {
-      throw new Error("Unexpected fetch call in test");
+      throw new Error(`Unexpected fetch call in test: ${url}`);
     }
     return res;
   });
@@ -335,7 +356,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
   });
 
   it("selects a group into Spotlight and syncs Sidebar ACTIVE GROUP when clicking a group card", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderSplitGroupsPage();
 
     const nav = screen.getByRole("navigation", { name: "Primary" });
@@ -365,7 +386,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
   });
 
   it("opens the card ⋮ menu with Edit Group, Split Rules & Invite, Audit Log, and Archive Group", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderSplitGroupsPage();
 
     await user.click(
@@ -391,7 +412,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
   });
 
   it("creates a new group and edits an existing group via Create / Edit Group modal with v2 categories", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const createdGroup: SplitGroupDetail = {
       id: "grp-utilities",
       name: "Shared Utilities",
@@ -437,17 +458,19 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
-          group: createdGroup,
-          shellGroup: toShellGroupSummary(createdGroup),
+          data: createdGroup,
+          meta: { shellGroup: toShellGroupSummary(createdGroup) },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
       ),
       new Response(
         JSON.stringify({
-          group: updatedGroup,
-          shellGroup: toShellGroupSummary(updatedGroup),
-          invitedEmails: [],
-          removedMemberIds: [],
+          data: updatedGroup,
+          meta: {
+            shellGroup: toShellGroupSummary(updatedGroup),
+            invitedEmails: [],
+            removedMemberIds: [],
+          },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
@@ -466,7 +489,10 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     expect(
       within(createDialog).getByText("Please enter a group name."),
     ).toBeInTheDocument();
-    expect(fetchStub).not.toHaveBeenCalled();
+    const mutationCallsBefore = fetchStub.mock.calls.filter(
+      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/groups?"),
+    );
+    expect(mutationCallsBefore).toHaveLength(0);
 
     // Fill fields: Name, Category=Utilities, Default Split Method=Percent, Currency=EUR, Member email
     await user.type(
@@ -495,8 +521,11 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       within(createDialog).getByRole("button", { name: "Create Group" }),
     );
 
-    expect(fetchStub).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(fetchStub.mock.calls[0][1]?.body))).toEqual({
+    const postCalls = fetchStub.mock.calls.filter(
+      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/groups?"),
+    );
+    expect(postCalls).toHaveLength(1);
+    expect(JSON.parse(String(postCalls[0][1]?.body))).toEqual({
       name: "Shared Utilities",
       category: "UTILITIES",
       default_split_mode: "PERCENTAGE",
@@ -527,15 +556,18 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       within(editDialog).getByRole("button", { name: "Save Group" }),
     );
 
-    expect(fetchStub).toHaveBeenCalledTimes(2);
-    expect(fetchStub.mock.calls[1][0]).toBe("/api/groups/grp-utilities");
-    expect(fetchStub.mock.calls[1][1]?.method).toBe("PATCH");
+    const allMutationCalls = fetchStub.mock.calls.filter(
+      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/groups?"),
+    );
+    expect(allMutationCalls).toHaveLength(2);
+    expect(allMutationCalls[1][0]).toBe("/api/groups/grp-utilities");
+    expect(allMutationCalls[1][1]?.method).toBe("PATCH");
     expect(within(newCard).getByText("Utilities & Fiber")).toBeInTheDocument();
     expect(within(newCard).getByText("Other")).toBeInTheDocument();
   });
 
   it("renders empty state and error state with retry action", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
     renderSplitGroupsPage({ activeGroups: [], loadError: null }, []);
     expect(

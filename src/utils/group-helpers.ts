@@ -6,15 +6,15 @@ import type {
   GroupAuditLogResource,
   GroupResource,
 } from "@/dto/groups";
+import type { SplitBreakdownItem } from "@/dto/expenses";
 import type {
   GroupCategory,
   GroupStatus,
   GroupType,
   MemberRole,
   MemberStatus,
-  SplitBreakdownItem,
   SplitMode,
-} from "@/types/database";
+} from "@/dto/groups";
 
 import {
   computeEqualSplit,

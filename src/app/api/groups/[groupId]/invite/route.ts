@@ -1,17 +1,31 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse, ApiResponse } from "@/dto/common";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { sendGroupEmailInvite } from "@/services/groups";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { sendGroupEmailInvite } from "@/services/groups";
 
 interface RouteContext {
   params: Promise<{ groupId: string }>;
 }
 
+interface EmailInviteResource {
+  id: string;
+  groupId: string;
+  invitedEmail: string;
+  status: "PENDING";
+  expiresAt: string;
+  createdAt: string;
+  invitePath: string;
+}
+
 export async function POST(request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
     return NextResponse.json(
-      { error: "Supabase environment is not configured." },
+      {
+        error: "Supabase environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -19,7 +33,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const { groupId } = await context.params;
   if (!groupId || !groupId.trim()) {
     return NextResponse.json(
-      { error: "Group ID is required." },
+      {
+        error: "Group ID is required.",
+        code: "MISSING_GROUP_ID",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -29,7 +46,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON request body." },
+      {
+        error: "Invalid JSON request body.",
+        code: "INVALID_JSON",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -49,7 +69,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      {
+        error: "Authentication required.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -62,7 +85,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
   });
   if (!rl.allowed) {
     return NextResponse.json(
-      { error: "Too many invite requests. Please try again shortly." },
+      {
+        error: "Too many invite requests. Please try again shortly.",
+        code: "RATE_LIMITED",
+      } satisfies ApiErrorResponse,
       {
         status: 429,
         headers: { "Retry-After": String(rl.retryAfterSeconds) },
@@ -88,10 +114,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   if (!result.ok) {
     return NextResponse.json(
-      { error: result.message },
+      {
+        error: result.message,
+        code: "INVITE_FAILED",
+      } satisfies ApiErrorResponse,
       { status: result.status },
     );
   }
 
-  return NextResponse.json({ invite: result.invite }, { status: 201 });
+  const payload: ApiResponse<EmailInviteResource> = {
+    data: result.invite,
+  };
+
+  return NextResponse.json(payload, { status: 201 });
 }

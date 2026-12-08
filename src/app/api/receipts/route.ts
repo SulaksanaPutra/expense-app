@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type {
+  GetReceiptSignedUrlResponse,
+  UploadReceiptResponse,
+} from "@/dto/receipts";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { assertGroupWritableForLedger } from "@/services/groups/ledger-guards";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -6,7 +11,6 @@ import { createClient } from "@/lib/supabase/server";
 
 const MAX_SINGLE_RECEIPT_BYTES = 25 * 1024 * 1024; // 25 MB per file
 export const MAX_USER_RECEIPT_STORAGE_BYTES = 250 * 1024 * 1024; // 250 MB per user
-
 
 const ALLOWED_RECEIPT_MIME_TYPES = new Set([
   "image/jpeg",
@@ -232,7 +236,7 @@ function normalizeReceiptStoragePath(rawPath: string): string | null {
 
 export async function GET(request: NextRequest) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -245,7 +249,7 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -254,7 +258,7 @@ export async function GET(request: NextRequest) {
   const rawPath = request.nextUrl.searchParams.get("path") ?? "";
   const storagePath = normalizeReceiptStoragePath(rawPath);
   if (!storagePath) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Valid receipt storage path is required." },
       { status: 400 },
     );
@@ -280,7 +284,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (!authorized) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "You do not have access to this receipt." },
       { status: 403 },
     );
@@ -291,14 +295,20 @@ export async function GET(request: NextRequest) {
     .createSignedUrl(storagePath, 60);
 
   if (signError || !signed?.signedUrl) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: signError?.message || "Unable to generate receipt download link." },
       { status: 404 },
     );
   }
 
   if (request.nextUrl.searchParams.get("format") === "json") {
-    return NextResponse.json({ ok: true, signedUrl: signed.signedUrl });
+    return NextResponse.json<GetReceiptSignedUrlResponse>({
+      data: {
+        signedUrl: signed.signedUrl,
+        storagePath,
+        expiresInSeconds: 60,
+      },
+    });
   }
 
   return NextResponse.redirect(signed.signedUrl);
@@ -306,7 +316,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -319,7 +329,7 @@ export async function POST(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -331,7 +341,7 @@ export async function POST(request: NextRequest) {
     windowSeconds: 15 * 60,
   });
   if (!rl.allowed) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Too many receipt uploads. Please try again later." },
       {
         status: 429,
@@ -344,7 +354,7 @@ export async function POST(request: NextRequest) {
   try {
     formData = await request.formData();
   } catch {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Invalid multipart form payload." },
       { status: 400 },
     );
@@ -354,21 +364,21 @@ export async function POST(request: NextRequest) {
   const groupId = String(formData.get("groupId") ?? "").trim();
 
   if (!(file instanceof File) || file.size <= 0) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "A non-empty receipt file is required." },
       { status: 400 },
     );
   }
 
   if (!isAllowedReceiptFile(file)) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Receipt must be an image (PNG, JPG, WebP, GIF, HEIC) or PDF." },
       { status: 400 },
     );
   }
 
   if (file.size > MAX_SINGLE_RECEIPT_BYTES) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Receipt file must be 25 MB or smaller." },
       { status: 400 },
     );
@@ -382,7 +392,7 @@ export async function POST(request: NextRequest) {
       16,
     );
     if (!hasValidReceiptMagicBytes(headerBytes)) {
-      return NextResponse.json(
+      return NextResponse.json<ApiErrorResponse>(
         {
           error:
             "Receipt file contents do not match a supported image (PNG, JPG, WebP, GIF, HEIC) or PDF.",
@@ -399,8 +409,8 @@ export async function POST(request: NextRequest) {
       operation: "EXPENSE_CREATE",
     });
     if (!guard.ok) {
-      return NextResponse.json(
-        { ok: false, error: guard.message, code: guard.code },
+      return NextResponse.json<ApiErrorResponse>(
+        { error: guard.message, code: guard.code },
         { status: guard.status },
       );
     }
@@ -408,7 +418,7 @@ export async function POST(request: NextRequest) {
 
   const existingBytes = await getUserReceiptStorageBytes(supabase, user.id);
   if (existingBytes + file.size > MAX_USER_RECEIPT_STORAGE_BYTES) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       {
         error: "Receipt storage quota exceeded (250 MB maximum per user).",
       },
@@ -429,9 +439,8 @@ export async function POST(request: NextRequest) {
     });
 
   if (uploadError) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       {
-        ok: false,
         code: "RECEIPT_UPLOAD_UNAVAILABLE",
         error:
           "Receipt file storage is unavailable right now. Expense will be logged without receipt.",
@@ -440,11 +449,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return NextResponse.json(
+  return NextResponse.json<UploadReceiptResponse>(
     {
-      ok: true,
-      receiptUrl: `receipts://${storagePath}`,
-      sizeBytes: file.size,
+      data: {
+        receiptUrl: `receipts://${storagePath}`,
+        storagePath,
+        sizeBytes: file.size,
+      },
     },
     { status: 201 },
   );

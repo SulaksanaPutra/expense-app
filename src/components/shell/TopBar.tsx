@@ -30,9 +30,9 @@ import {
   ToastContainer,
 } from "@/components/ui";
 import type { SegmentedOption, ToastItem } from "@/components/ui";
-import { AddEditExpenseModal } from "@/components/expenses/AddEditExpenseModal";
+import { AddEditExpenseModal } from "@/components/shared";
 import { getRouteTourScope, useOnboarding } from "@/components/onboarding";
-import { sanitizeRedirectPath } from "@/lib/auth/redirects";
+import { sanitizeRedirectPath } from "@/utils/redirects";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import { useActiveGroup } from "./ActiveGroupContext";
@@ -429,11 +429,13 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
           setSearchExpenses([]);
           return;
         }
-        const data = (await res.json()) as {
+        const payload = (await res.json()) as {
+          data?: { expenses?: GlobalSearchExpenseResult[] };
           expenses?: GlobalSearchExpenseResult[];
         };
-        if (!controller.signal.aborted && Array.isArray(data.expenses)) {
-          setSearchExpenses(data.expenses);
+        const expenses = payload.data?.expenses ?? payload.expenses;
+        if (!controller.signal.aborted && Array.isArray(expenses)) {
+          setSearchExpenses(expenses);
         }
       } catch {
         if (!controller.signal.aborted) {

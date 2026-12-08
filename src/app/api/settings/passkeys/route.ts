@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type {
+  DeletePasskeyResponse,
+  ListPasskeysResponse,
+} from "@/dto/settings";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -8,7 +13,7 @@ import {
 
 export async function GET() {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -21,7 +26,7 @@ export async function GET() {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -29,11 +34,10 @@ export async function GET() {
 
   const passkeys = await listSupabasePasskeys(supabase);
 
-  return NextResponse.json(
+  return NextResponse.json<ListPasskeysResponse>(
     {
-      ok: true,
-      passkeys,
-      managedBy: "supabase_auth",
+      data: passkeys,
+      meta: { managedBy: "supabase_auth" },
     },
     { status: 200 },
   );
@@ -41,7 +45,7 @@ export async function GET() {
 
 export async function POST() {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -54,16 +58,17 @@ export async function POST() {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
   }
 
-  return NextResponse.json(
+  return NextResponse.json<ApiErrorResponse>(
     {
       error:
         "Direct metadata passkey enrollment is disabled. Use cryptographic WebAuthn registration via Supabase Auth (registerPasskey).",
+      code: "PASSKEY_UNSUPPORTED",
     },
     { status: 501 },
   );
@@ -71,7 +76,7 @@ export async function POST() {
 
 export async function DELETE(request: NextRequest) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -81,7 +86,7 @@ export async function DELETE(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Invalid JSON request body." },
       { status: 400 },
     );
@@ -95,7 +100,7 @@ export async function DELETE(request: NextRequest) {
       : "";
 
   if (!passkeyId) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Passkey ID is required." },
       { status: 400 },
     );
@@ -108,7 +113,7 @@ export async function DELETE(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -116,18 +121,19 @@ export async function DELETE(request: NextRequest) {
 
   const result = await deleteSupabasePasskey(supabase, passkeyId);
   if (!result.ok) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: result.message },
       { status: result.status },
     );
   }
 
-  return NextResponse.json(
+  return NextResponse.json<DeletePasskeyResponse>(
     {
-      ok: true,
-      removedPasskeyId: result.removedPasskeyId,
-      passkeys: result.passkeys,
-      managedBy: "supabase_auth",
+      data: {
+        removedPasskeyId: result.removedPasskeyId,
+        passkeys: result.passkeys,
+        managedBy: "supabase_auth",
+      },
     },
     { status: 200 },
   );

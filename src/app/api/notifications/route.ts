@@ -1,10 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type {
+  ListNotificationsResponse,
+  MarkNotificationsReadResponse,
+  NotificationResource,
+} from "@/dto/notifications";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET() {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -17,7 +23,7 @@ export async function GET() {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -33,18 +39,44 @@ export async function GET() {
     .limit(30);
 
   if (error) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: error.message || "Failed to load notifications." },
       { status: 500 },
     );
   }
 
-  return NextResponse.json({ ok: true, notifications: data ?? [] }, { status: 200 });
+  const notifications: NotificationResource[] = (data ?? []).map((row) => ({
+    id: row.id,
+    type: row.type,
+    title: row.title,
+    description: row.description,
+    deltaCents: row.delta_cents,
+    currency: row.currency,
+    href: row.href,
+    isRead: Boolean(row.is_read),
+    unread: !row.is_read,
+    timestamp: row.created_at,
+    createdAt: row.created_at,
+    groupId: row.group_id,
+    actorId: row.actor_id,
+    expenseId: row.expense_id,
+    revisionId: row.revision_id,
+  }));
+
+  const unreadCount = notifications.filter((item) => !item.isRead).length;
+
+  return NextResponse.json<ListNotificationsResponse>(
+    {
+      data: notifications,
+      meta: { unreadCount },
+    },
+    { status: 200 },
+  );
 }
 
 export async function PATCH(request: NextRequest) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -57,7 +89,7 @@ export async function PATCH(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -87,7 +119,10 @@ export async function PATCH(request: NextRequest) {
   }
 
   if (hasIdsField && (!ids || ids.length === 0)) {
-    return NextResponse.json({ ok: true, updated: 0 }, { status: 200 });
+    return NextResponse.json<MarkNotificationsReadResponse>(
+      { data: { updatedCount: 0 } },
+      { status: 200 },
+    );
   }
 
   let query = supabase
@@ -102,11 +137,14 @@ export async function PATCH(request: NextRequest) {
 
   const { error } = await query;
   if (error) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: error.message || "Failed to update notifications." },
       { status: 500 },
     );
   }
 
-  return NextResponse.json({ ok: true }, { status: 200 });
+  return NextResponse.json<MarkNotificationsReadResponse>(
+    { data: { updatedCount: ids?.length ?? 0 } },
+    { status: 200 },
+  );
 }

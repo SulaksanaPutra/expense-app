@@ -1,4 +1,4 @@
-import { SplitGroupsClient } from "@/components/split-groups";
+import { SplitGroupsClient } from "./components/SplitGroupsClient";
 import { parseCycleParam } from "@/utils/url-state";
 import { requireAuthenticatedUser } from "@/lib/auth/guards";
 import { loadSplitGroupsPage } from "@/services/groups";

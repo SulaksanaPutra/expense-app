@@ -40,18 +40,33 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { SettingsClient, type SettingsUserProfile } from "@/components/settings";
+import { SettingsClient, type SettingsUserProfile } from "@/app/(app)/settings/components";
 import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settings";
 
 const originalFetch = globalThis.fetch;
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
-  const fn = vi.fn<typeof fetch>(async () => {
+  const fn = vi.fn<typeof fetch>(async (input) => {
+    const url = String(input);
+    if (url.startsWith("/api/realtime/events")) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            cursor: "2026-11-27T00:00:00.000Z",
+            notifications: [],
+            unreadCount: 0,
+            ledgerUpdatedAt: null,
+            hasChanges: false,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
     const res = responses[idx];
     idx += 1;
     if (!res) {
-      throw new Error("Unexpected fetch call in test");
+      throw new Error(`Unexpected fetch call in test: ${url}`);
     }
     return res;
   });
@@ -189,13 +204,14 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     const fetchStub = stubFetch({
       ok: true,
       json: async () => ({
-        ok: true,
-        handle: createdHandle,
-        handles: [
-          createdHandle,
-          { ...INITIAL_HANDLES[0], isDefault: false },
-          INITIAL_HANDLES[1],
-        ],
+        data: createdHandle,
+        meta: {
+          handles: [
+            createdHandle,
+            { ...INITIAL_HANDLES[0], isDefault: false },
+            INITIAL_HANDLES[1],
+          ],
+        },
       }),
     } as Response);
 
@@ -249,7 +265,10 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
       );
     });
 
-    const sentBody = JSON.parse(String(fetchStub.mock.calls[0]?.[1]?.body));
+    const postCall = fetchStub.mock.calls.find(
+      ([u]) => !String(u).startsWith("/api/realtime/events"),
+    );
+    const sentBody = JSON.parse(String(postCall?.[1]?.body));
     expect(sentBody).toEqual({
       provider: "CASH_APP",
       handle: "$jordandavis",
@@ -269,12 +288,13 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     const fetchStub = stubFetch({
       ok: true,
       json: async () => ({
-        ok: true,
-        handle: { ...INITIAL_HANDLES[1], isDefault: true },
-        handles: [
-          { ...INITIAL_HANDLES[1], isDefault: true },
-          { ...INITIAL_HANDLES[0], isDefault: false },
-        ],
+        data: { ...INITIAL_HANDLES[1], isDefault: true },
+        meta: {
+          handles: [
+            { ...INITIAL_HANDLES[1], isDefault: true },
+            { ...INITIAL_HANDLES[0], isDefault: false },
+          ],
+        },
       }),
     } as Response);
 
@@ -317,17 +337,19 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
       {
         ok: true,
         json: async () => ({
-          ok: true,
-          handle: updatedVenmo,
-          handles: [updatedVenmo, INITIAL_HANDLES[1]],
+          data: updatedVenmo,
+          meta: {
+            handles: [updatedVenmo, INITIAL_HANDLES[1]],
+          },
         }),
       } as Response,
       {
         ok: true,
         json: async () => ({
-          ok: true,
-          deletedId: "sh-venmo",
-          handles: [INITIAL_HANDLES[1]],
+          data: {
+            deletedHandleId: "sh-venmo",
+            handles: [INITIAL_HANDLES[1]],
+          },
         }),
       } as Response,
     );
@@ -391,9 +413,10 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     const fetchStub = stubFetch({
       ok: true,
       json: async () => ({
-        ok: true,
-        deletedId: "sh-venmo",
-        handles: [],
+        data: {
+          deletedHandleId: "sh-venmo",
+          handles: [],
+        },
       }),
     } as Response);
 

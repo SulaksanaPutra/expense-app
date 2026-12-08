@@ -332,7 +332,7 @@ describe("Issue #110 — Split Rules, Policies & Email Invites API", () => {
 
     const res = await patchGroup(req, { params: Promise.resolve({ groupId: "grp-1" }) });
     const body = (await res.json()) as {
-      group: {
+      data: {
         baseCurrency: string;
         defaultSplitMode: string;
         cycleResetDay: number;
@@ -353,10 +353,10 @@ describe("Issue #110 — Split Rules, Policies & Email Invites API", () => {
     expect(state.group.require_receipt_over_100).toBe(true);
     expect(state.group.send_cycle_close_reminders).toBe(false);
 
-    expect(body.group.members[0]?.shareUnits).toBe(3);
-    expect(body.group.members[0]?.sharePercentage).toBe(75);
-    expect(body.group.members[1]?.shareUnits).toBe(1);
-    expect(body.group.members[1]?.sharePercentage).toBe(25);
+    expect(body.data.members[0]?.shareUnits).toBe(3);
+    expect(body.data.members[0]?.sharePercentage).toBe(75);
+    expect(body.data.members[1]?.shareUnits).toBe(1);
+    expect(body.data.members[1]?.sharePercentage).toBe(25);
   });
 
   it("blocks non-ADMIN from sending Email Invites and creates a 14-day GroupInvite for ADMIN", async () => {
@@ -399,16 +399,16 @@ describe("Issue #110 — Split Rules, Policies & Email Invites API", () => {
       params: Promise.resolve({ groupId: "grp-1" }),
     });
     const okBody = (await okRes.json()) as {
-      invite: { invitedEmail: string; status: string; expiresAt: string };
+      data: { invitedEmail: string; status: string; expiresAt: string };
     };
 
     expect(okRes.status).toBe(201);
-    expect(okBody.invite.invitedEmail).toBe("alex.lee@example.com");
-    expect(okBody.invite.status).toBe("PENDING");
+    expect(okBody.data.invitedEmail).toBe("alex.lee@example.com");
+    expect(okBody.data.status).toBe("PENDING");
     expect(adminCtx.state.invites).toHaveLength(1);
 
     const createdMs = Date.now();
-    const expiresMs = Date.parse(okBody.invite.expiresAt);
+    const expiresMs = Date.parse(okBody.data.expiresAt);
     const diffDays = (expiresMs - createdMs) / (24 * 60 * 60 * 1000);
     expect(diffDays).toBeGreaterThan(13.9);
     expect(diffDays).toBeLessThanOrEqual(14.1);

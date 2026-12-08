@@ -465,10 +465,10 @@ describe("Edit Ratios Authorization, Snapshot Immutability & Audit Log API", () 
     );
     expect(validRes.status).toBe(200);
     const validPayload = await validRes.json();
-    expect(validPayload.groupStatus).toBe("ACTIVE");
-    expect(validPayload.defaultSplitMode).toBe("CUSTOM_RATIOS");
-    expect(validPayload.auditEntry).toBeDefined();
-    expect(validPayload.auditEntry.eventType).toBe("NEEDS_RATIO_UPDATE_CLEARED");
+    expect(validPayload.data.groupStatus).toBe("ACTIVE");
+    expect(validPayload.data.defaultSplitMode).toBe("CUSTOM_RATIOS");
+    expect(validPayload.data.auditEntry).toBeDefined();
+    expect(validPayload.data.auditEntry.eventType).toBe("NEEDS_RATIO_UPDATE_CLEARED");
 
     // Verify group & member ratios updated
     expect(activeDb.groups[0].status).toBe("ACTIVE");
@@ -537,7 +537,7 @@ describe("Edit Ratios Authorization, Snapshot Immutability & Audit Log API", () 
         method: "POST",
         body: JSON.stringify({
           slug: "apt-4b",
-          token: regenPayload.inviteToken,
+          token: regenPayload.data.inviteToken,
         }),
       }),
     );
@@ -583,8 +583,8 @@ describe("Edit Ratios Authorization, Snapshot Immutability & Audit Log API", () 
     expect(memberAuditRes.status).toBe(200);
     const auditPayload = await memberAuditRes.json();
 
-    expect(auditPayload.entries.length).toBeGreaterThanOrEqual(4);
-    const eventTypes = auditPayload.entries.map(
+    expect(auditPayload.data.length).toBeGreaterThanOrEqual(4);
+    const eventTypes = auditPayload.data.map(
       (e: { eventType: string }) => e.eventType,
     );
     expect(eventTypes).toContain("INVITE_LINK_REGENERATED");

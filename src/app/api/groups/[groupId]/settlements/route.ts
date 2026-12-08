@@ -1,9 +1,15 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
+import { errorResponse, okResponse } from "@/lib/api/envelope";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { createGroupSettlement } from "@/services/groups/ledger-guards";
 import { withIdempotency } from "@/lib/security/idempotency";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
-import type { PaymentRail } from "@/types/database";
+import {
+  dbSettlementToResource,
+  listGroupSettlements,
+} from "@/services/expenses";
+import { createGroupSettlement } from "@/services/groups/ledger-guards";
+import type { PaymentRail } from "@/dto/expenses";
 
 interface RouteContext {
   params: Promise<{ groupId: string }>;
@@ -11,18 +17,17 @@ interface RouteContext {
 
 export async function GET(_request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
-      { error: "Supabase environment is not configured." },
-      { status: 503 },
-    );
+    return errorResponse("Supabase environment is not configured.", 503, {
+      code: "SUPABASE_NOT_CONFIGURED",
+    });
   }
 
   const { groupId } = await context.params;
-  if (!groupId || !groupId.trim()) {
-    return NextResponse.json(
-      { error: "Group ID is required." },
-      { status: 400 },
-    );
+  const trimmedGroupId = groupId?.trim() ?? "";
+  if (!trimmedGroupId) {
+    return errorResponse("Group ID is required.", 400, {
+      code: "INVALID_GROUP_ID",
+    });
   }
 
   const supabase = await createClient();
@@ -32,76 +37,69 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
-      { error: "Authentication required." },
-      { status: 401 },
-    );
+    return errorResponse("Authentication required.", 401, {
+      code: "UNAUTHORIZED",
+    });
   }
 
-  const { data: member } = await supabase
-    .from("group_members")
-    .select("user_id")
-    .eq("group_id", groupId.trim())
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!member) {
-    return NextResponse.json(
-      { error: "You are not a member of this split group." },
-      { status: 403 },
-    );
+  const rl = await checkRateLimit({
+    key: `group-settlements-read:${user.id}`,
+    limit: 120,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return errorResponse("Too many requests. Please try again shortly.", 429, {
+      code: "RATE_LIMITED",
+      headers: { "Retry-After": String(rl.retryAfterSeconds) },
+    });
   }
 
-  const { data: settlements, error } = await supabase
-    .from("settlements")
-    .select("*")
-    .eq("group_id", groupId.trim())
-    .order("settled_at", { ascending: false });
+  const result = await listGroupSettlements(supabase, {
+    actorUserId: user.id,
+    groupId: trimmedGroupId,
+  });
 
-  if (error) {
-    return NextResponse.json(
-      { error: error.message || "Unable to load group settlements." },
-      { status: 500 },
-    );
+  if (!result.ok) {
+    return errorResponse(result.error, result.status ?? 500, {
+      code: result.code,
+      details: result.details,
+    });
   }
 
-  return NextResponse.json(
-    { ok: true, settlements: settlements ?? [] },
-    { status: 200 },
-  );
+  return okResponse(result.data, {
+    groupId: trimmedGroupId,
+    count: result.data.length,
+  });
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
-      { error: "Supabase environment is not configured." },
-      { status: 503 },
-    );
+    return errorResponse("Supabase environment is not configured.", 503, {
+      code: "SUPABASE_NOT_CONFIGURED",
+    });
   }
 
   const { groupId } = await context.params;
-  if (!groupId || !groupId.trim()) {
-    return NextResponse.json(
-      { error: "Group ID is required." },
-      { status: 400 },
-    );
+  const trimmedGroupId = groupId?.trim() ?? "";
+  if (!trimmedGroupId) {
+    return errorResponse("Group ID is required.", 400, {
+      code: "INVALID_GROUP_ID",
+    });
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON request body." },
-      { status: 400 },
-    );
+    return errorResponse("Invalid JSON request body.", 400, {
+      code: "INVALID_JSON",
+    });
   }
 
   if (!body || typeof body !== "object") {
-    return NextResponse.json(
-      { error: "Invalid request payload." },
-      { status: 400 },
-    );
+    return errorResponse("Invalid request payload.", 400, {
+      code: "INVALID_PAYLOAD",
+    });
   }
 
   const supabase = await createClient();
@@ -111,19 +109,36 @@ export async function POST(request: NextRequest, context: RouteContext) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
-      { error: "Authentication required." },
-      { status: 401 },
-    );
+    return errorResponse("Authentication required.", 401, {
+      code: "UNAUTHORIZED",
+    });
   }
 
-  const trimmedGroupId = groupId.trim();
+  const rl = await checkRateLimit({
+    key: `group-settlements-write:${user.id}`,
+    limit: 60,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return errorResponse("Too many requests. Please try again shortly.", 429, {
+      code: "RATE_LIMITED",
+      headers: { "Retry-After": String(rl.retryAfterSeconds) },
+    });
+  }
+
   const record = body as Record<string, unknown>;
+  const payerIdRaw = record.payerId ?? record.payer_id;
+  const recipientIdRaw = record.recipientId ?? record.recipient_id;
+  const amountCentsRaw = record.amountCents ?? record.amount_cents;
+  const paymentRailRaw = record.paymentRail ?? record.payment_rail;
+  const settlementHandleIdRaw =
+    record.settlementHandleId ?? record.settlement_handle_id;
+
   const paymentRail =
-    record.payment_rail === undefined || record.payment_rail === null
+    paymentRailRaw === undefined || paymentRailRaw === null
       ? "OTHER"
-      : typeof record.payment_rail === "string"
-        ? (record.payment_rail.trim().toUpperCase() as PaymentRail)
+      : typeof paymentRailRaw === "string"
+        ? (paymentRailRaw.trim().toUpperCase() as PaymentRail)
         : ("__INVALID__" as PaymentRail);
 
   return withIdempotency(
@@ -134,28 +149,27 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const result = await createGroupSettlement(supabase, {
         groupId: trimmedGroupId,
         userId: user.id,
-        payerId: typeof record.payer_id === "string" ? record.payer_id : "",
-        recipientId:
-          typeof record.recipient_id === "string" ? record.recipient_id : "",
-        amountCents: Number(record.amount_cents),
+        payerId: typeof payerIdRaw === "string" ? payerIdRaw : "",
+        recipientId: typeof recipientIdRaw === "string" ? recipientIdRaw : "",
+        amountCents: Number(amountCentsRaw),
         paymentRail,
         settlementHandleId:
-          typeof record.settlement_handle_id === "string" &&
-          record.settlement_handle_id.trim()
-            ? record.settlement_handle_id.trim()
+          typeof settlementHandleIdRaw === "string" &&
+          settlementHandleIdRaw.trim()
+            ? settlementHandleIdRaw.trim()
             : null,
       });
 
       if (!result.ok) {
-        return NextResponse.json(
-          { error: result.message, code: result.code },
-          { status: result.status },
-        );
+        return errorResponse(result.message, result.status, {
+          code: result.code,
+        });
       }
 
-      return NextResponse.json(
-        { ok: true, settlement: result.settlement },
-        { status: 201 },
+      return okResponse(
+        dbSettlementToResource(result.settlement),
+        undefined,
+        201,
       );
     },
   );

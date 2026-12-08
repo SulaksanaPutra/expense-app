@@ -1,14 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type { JoinGroupResponse } from "@/dto/groups";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { acceptGroupInvite } from "@/services/groups";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { acceptGroupInvite } from "@/services/groups";
 
 export async function POST(request: NextRequest) {
   if (!hasSupabaseEnv() || !hasSupabaseAdminEnv()) {
     return NextResponse.json(
-      { error: "Supabase invite onboarding environment is not configured." },
+      {
+        error: "Supabase invite onboarding environment is not configured.",
+        code: "SERVICE_UNAVAILABLE",
+      } satisfies ApiErrorResponse,
       { status: 503 },
     );
   }
@@ -18,14 +23,20 @@ export async function POST(request: NextRequest) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON request body." },
+      {
+        error: "Invalid JSON request body.",
+        code: "INVALID_JSON",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
 
   if (!body || typeof body !== "object") {
     return NextResponse.json(
-      { error: "Request body must be a JSON object." },
+      {
+        error: "Request body must be a JSON object.",
+        code: "INVALID_PAYLOAD",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -36,14 +47,20 @@ export async function POST(request: NextRequest) {
 
   if (!slug) {
     return NextResponse.json(
-      { error: "Group slug is required.", code: "MISSING_SLUG" },
+      {
+        error: "Group slug is required.",
+        code: "MISSING_SLUG",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
 
   if (!token) {
     return NextResponse.json(
-      { error: "Invite token is required.", code: "MISSING_TOKEN" },
+      {
+        error: "Invite token is required.",
+        code: "MISSING_TOKEN",
+      } satisfies ApiErrorResponse,
       { status: 400 },
     );
   }
@@ -56,7 +73,10 @@ export async function POST(request: NextRequest) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { error: "Authentication required to accept an invite." },
+      {
+        error: "Authentication required to accept an invite.",
+        code: "UNAUTHORIZED",
+      } satisfies ApiErrorResponse,
       { status: 401 },
     );
   }
@@ -68,7 +88,10 @@ export async function POST(request: NextRequest) {
   });
   if (!rl.allowed) {
     return NextResponse.json(
-      { error: "Too many join attempts. Please try again shortly." },
+      {
+        error: "Too many join attempts. Please try again shortly.",
+        code: "RATE_LIMITED",
+      } satisfies ApiErrorResponse,
       {
         status: 429,
         headers: { "Retry-After": String(rl.retryAfterSeconds) },
@@ -96,10 +119,29 @@ export async function POST(request: NextRequest) {
 
   if (!result.ok) {
     return NextResponse.json(
-      { error: result.message, code: result.code },
+      {
+        error: result.message,
+        code: result.code,
+      } satisfies ApiErrorResponse,
       { status: result.status },
     );
   }
 
-  return NextResponse.json(result, { status: 200 });
+  const payload: JoinGroupResponse = {
+    data: {
+      groupId: result.groupId,
+      slug: result.slug,
+      status: result.groupStatus,
+      joinedSharePercentage: result.sharePercentage,
+    },
+    meta: {
+      alreadyMember: result.alreadyMember,
+      groupName: result.groupName,
+      defaultSplitMode: result.defaultSplitMode,
+      activeMemberCount: result.activeMemberCount,
+      memberShares: result.memberShares,
+    },
+  };
+
+  return NextResponse.json(payload, { status: 200 });
 }

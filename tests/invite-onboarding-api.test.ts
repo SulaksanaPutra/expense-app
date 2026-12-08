@@ -452,10 +452,10 @@ describe("Invite Onboarding & Split Mode Allocation APIs", () => {
     expect(res.status).toBe(200);
 
     const payload = await res.json();
-    expect(payload.alreadyMember).toBe(false);
-    expect(payload.groupStatus).toBe("ACTIVE");
-    expect(payload.sharePercentage).toBe(20);
-    expect(payload.activeMemberCount).toBe(5);
+    expect(payload.meta.alreadyMember).toBe(false);
+    expect(payload.data.status).toBe("ACTIVE");
+    expect(payload.data.joinedSharePercentage).toBe(20);
+    expect(payload.meta.activeMemberCount).toBe(5);
 
     expect(activeDb.group_members).toHaveLength(5);
     for (const member of activeDb.group_members) {
@@ -473,8 +473,8 @@ describe("Invite Onboarding & Split Mode Allocation APIs", () => {
     const repeatRes = await joinPost(repeatReq);
     expect(repeatRes.status).toBe(200);
     const repeatPayload = await repeatRes.json();
-    expect(repeatPayload.alreadyMember).toBe(true);
-    expect(repeatPayload.sharePercentage).toBe(20);
+    expect(repeatPayload.meta.alreadyMember).toBe(true);
+    expect(repeatPayload.data.joinedSharePercentage).toBe(20);
     expect(activeDb.group_members).toHaveLength(5);
   });
 
@@ -576,8 +576,8 @@ describe("Invite Onboarding & Split Mode Allocation APIs", () => {
 
     expect(joinRes.status).toBe(200);
     const joinPayload = await joinRes.json();
-    expect(joinPayload.groupStatus).toBe("NEEDS_RATIO_UPDATE");
-    expect(joinPayload.sharePercentage).toBe(0);
+    expect(joinPayload.data.status).toBe("NEEDS_RATIO_UPDATE");
+    expect(joinPayload.data.joinedSharePercentage).toBe(0);
     expect(activeDb.groups[0].status).toBe("NEEDS_RATIO_UPDATE");
     expect(
       activeDb.group_members.find((m) => m.user_id === "u5")?.share_percentage,
@@ -656,7 +656,7 @@ describe("Invite Onboarding & Split Mode Allocation APIs", () => {
 
     expect(validSaveRes.status).toBe(200);
     const validSavePayload = await validSaveRes.json();
-    expect(validSavePayload.groupStatus).toBe("ACTIVE");
+    expect(validSavePayload.data.groupStatus).toBe("ACTIVE");
     expect(activeDb.groups[0].status).toBe("ACTIVE");
     expect(
       activeDb.group_members.find((m) => m.user_id === "u5")?.share_percentage,
@@ -750,8 +750,8 @@ describe("Invite Onboarding & Split Mode Allocation APIs", () => {
     );
     expect(adminRes.status).toBe(200);
     const regenPayload = await adminRes.json();
-    expect(regenPayload.inviteTokenVersion).toBe(2);
-    expect(regenPayload.inviteToken).not.toBe(initialToken);
+    expect(regenPayload.data.inviteTokenVersion).toBe(2);
+    expect(regenPayload.data.inviteToken).not.toBe(initialToken);
     expect(activeDb.groups[0].invite_token_version).toBe(2);
 
     // Prior token (v=1) is rejected as REVOKED on join
@@ -779,7 +779,7 @@ describe("Invite Onboarding & Split Mode Allocation APIs", () => {
         method: "POST",
         body: JSON.stringify({
           slug: "tahoe-rev",
-          token: `${regenPayload.inviteToken}tamper`,
+          token: `${regenPayload.data.inviteToken}tamper`,
         }),
       }),
     );
@@ -795,12 +795,12 @@ describe("Invite Onboarding & Split Mode Allocation APIs", () => {
         method: "POST",
         body: JSON.stringify({
           slug: "tahoe-rev",
-          token: regenPayload.inviteToken,
+          token: regenPayload.data.inviteToken,
         }),
       }),
     );
     expect(newTokenRes.status).toBe(200);
     const newTokenPayload = await newTokenRes.json();
-    expect(newTokenPayload.activeMemberCount).toBe(3);
+    expect(newTokenPayload.meta.activeMemberCount).toBe(3);
   });
 });

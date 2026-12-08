@@ -521,8 +521,8 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
     expect(blockedLeaveRes.status).toBe(409);
     const blockedLeaveJson = await blockedLeaveRes.json();
     expect(blockedLeaveJson.code).toBe("UNSETTLED_BALANCE");
-    expect(blockedLeaveJson.netBalanceCents).toBe(-10000);
-    expect(blockedLeaveJson.formattedBalance).toBe("-$100.00");
+    expect(blockedLeaveJson.details.netBalanceCents).toBe(-10000);
+    expect(blockedLeaveJson.details.formattedBalance).toBe("-$100.00");
 
     // 2. Elena attempts account deletion while owing $100.00 -> blocked with 409
     getUserMock.mockResolvedValueOnce({
@@ -532,8 +532,8 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
     const blockedAccountGet = await accountGet();
     expect(blockedAccountGet.status).toBe(200);
     const getPayload = await blockedAccountGet.json();
-    expect(getPayload.canDelete).toBe(false);
-    expect(getPayload.unsettledGroups).toHaveLength(1);
+    expect(getPayload.data.canDelete).toBe(false);
+    expect(getPayload.data.unsettledGroups).toHaveLength(1);
 
     getUserMock.mockResolvedValueOnce({
       data: { user: { id: "u-elena", email: "elena@example.com" } },
@@ -543,7 +543,7 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
     expect(blockedAccountDelete.status).toBe(409);
     const blockedDeleteJson = await blockedAccountDelete.json();
     expect(blockedDeleteJson.code).toBe("UNSETTLED_BALANCES");
-    expect(blockedDeleteJson.unsettledGroups[0].netBalanceCents).toBe(-10000);
+    expect(blockedDeleteJson.details.unsettledGroups[0].netBalanceCents).toBe(-10000);
 
     // 3. u-zero has $0.00 balance in grp-tahoe -> self-leave succeeds and rebalances remaining active members
     getUserMock.mockResolvedValueOnce({
@@ -607,8 +607,8 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
     );
     expect(removeRes.status).toBe(200);
     const removeJson = await removeRes.json();
-    expect(removeJson.transition).toBe("FORMER_MEMBER");
-    expect(removeJson.netBalanceCents).toBe(-10000);
+    expect(removeJson.data.transition).toBe("FORMER_MEMBER");
+    expect(removeJson.data.netBalanceCents).toBe(-10000);
 
     const marcusRow = activeDb.group_members.find(
       (m) => m.group_id === "grp-apt4b" && m.user_id === "u-marcus",
@@ -665,10 +665,10 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
     );
     expect(newExpenseRes.status).toBe(201);
     const newExpJson = await newExpenseRes.json();
-    expect(newExpJson.expense.split_breakdown).toHaveLength(2);
+    expect(newExpJson.data.splitBreakdown).toHaveLength(2);
     expect(
-      newExpJson.expense.split_breakdown.some(
-        (b: { user_id: string }) => b.user_id === "u-marcus",
+      newExpJson.data.splitBreakdown.some(
+        (b: { userId: string }) => b.userId === "u-marcus",
       ),
     ).toBe(false);
 
@@ -786,7 +786,7 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
     );
     expect(archiveRes.status).toBe(200);
     const archiveJson = await archiveRes.json();
-    expect(archiveJson.status).toBe("ARCHIVED");
+    expect(archiveJson.data.status).toBe("ARCHIVED");
     expect(
       activeDb.groups.find((g) => g.id === "grp-apt4b")?.status,
     ).toBe("ARCHIVED");
@@ -805,7 +805,7 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
     expect(blockedDelete.status).toBe(409);
     const blockedDeleteJson = await blockedDelete.json();
     expect(blockedDeleteJson.code).toBe("UNSETTLED_BALANCES");
-    expect(blockedDeleteJson.unsettledMemberCount).toBe(3);
+    expect(blockedDeleteJson.details.unsettledMemberCount).toBe(3);
 
     // 4. ADMIN restores grp-apt4b back to ACTIVE
     getUserMock.mockResolvedValueOnce({
@@ -820,7 +820,7 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
     );
     expect(restoreRes.status).toBe(200);
     const restoreJson = await restoreRes.json();
-    expect(restoreJson.status).toBe("ACTIVE");
+    expect(restoreJson.data.status).toBe("ACTIVE");
     expect(
       activeDb.groups.find((g) => g.id === "grp-apt4b")?.status,
     ).toBe("ACTIVE");

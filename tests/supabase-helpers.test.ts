@@ -5,7 +5,7 @@ import { getSupabaseEnv } from "../src/lib/supabase/env";
 
 const ROOT = path.resolve(__dirname, "..");
 
-describe("Supabase Client Helpers & Environment Contract", () => {
+describe("Supabase Server Helpers & Environment Contract", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const originalAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -37,9 +37,13 @@ describe("Supabase Client Helpers & Environment Contract", () => {
     });
   });
 
-  it("provides browser, server, middleware helpers and .env.example", () => {
+  it("provides server and middleware helpers without a browser Supabase client", () => {
+    expect(
+      fs.existsSync(path.join(ROOT, "src/lib/supabase/client.ts")),
+      "src/lib/supabase/client.ts must remain deleted",
+    ).toBe(false);
+
     const expectedFiles = [
-      "src/lib/supabase/client.ts",
       "src/lib/supabase/server.ts",
       "src/lib/supabase/middleware.ts",
       "src/proxy.ts",

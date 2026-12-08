@@ -68,9 +68,16 @@ export {
 } from "./ledger";
 
 export {
+  dbSettlementToResource,
+  getDashboardSummary,
   getExpensesPageData,
+  hydrateExpenseResources,
   listExpenses,
+  listGroupExpenses,
+  listGroupSettlements,
   loadExpensesPage,
+  type DashboardSummaryMeta,
+  type DashboardSummaryResource,
   type ExpensesPageData,
 } from "./queries";
 

@@ -739,8 +739,8 @@ describe("Pre-Lock Expense Editing (ExpenseRevision), Notifications & Soft-Delet
     );
     expect(descEditRes.status).toBe(200);
     const descEditJson = await descEditRes.json();
-    expect(descEditJson.expense.description).toBe("Trader Joe's Organic Market");
-    expect(descEditJson.notifications).toHaveLength(0);
+    expect(descEditJson.data.description).toBe("Trader Joe's Organic Market");
+    expect(descEditJson.meta.notificationCount).toBe(0);
     expect(activeDb.expense_revisions).toHaveLength(1);
     expect(activeDb.notifications).toHaveLength(0);
 
@@ -779,7 +779,7 @@ describe("Pre-Lock Expense Editing (ExpenseRevision), Notifications & Soft-Delet
     );
     expect(adminEditRes.status).toBe(200);
     const adminEditJson = await adminEditRes.json();
-    expect(adminEditJson.expense.amount_cents).toBe(15000);
+    expect(adminEditJson.data.amountCents).toBe(15000);
     expect(activeDb.expense_revisions).toHaveLength(2);
 
     const rev = activeDb.expense_revisions[1];
@@ -796,7 +796,7 @@ describe("Pre-Lock Expense Editing (ExpenseRevision), Notifications & Soft-Delet
     });
 
     // Notifications generated for Elena and Marcus (share shifted +1000 > 0)
-    expect(adminEditJson.notifications).toHaveLength(2);
+    expect(adminEditJson.meta.notificationCount).toBe(2);
     expect(activeDb.notifications.map((n) => n.user_id).sort()).toEqual([
       "u-elena",
       "u-marcus",
@@ -827,8 +827,8 @@ describe("Pre-Lock Expense Editing (ExpenseRevision), Notifications & Soft-Delet
     const getNotifRes = await notificationsGet();
     expect(getNotifRes.status).toBe(200);
     const getNotifJson = await getNotifRes.json();
-    expect(getNotifJson.notifications).toHaveLength(1);
-    expect(getNotifJson.notifications[0].is_read).toBe(false);
+    expect(getNotifJson.data).toHaveLength(1);
+    expect(getNotifJson.data[0].isRead).toBe(false);
 
     const markReadRes = await notificationsPatch(
       new NextRequest("http://localhost:3000/api/notifications", {
@@ -877,8 +877,8 @@ describe("Pre-Lock Expense Editing (ExpenseRevision), Notifications & Soft-Delet
     );
     expect(delRes.status).toBe(200);
     const delJson = await delRes.json();
-    expect(delJson.ok).toBe(true);
-    expect(delJson.deletedAt).toBeTruthy();
+    expect(delJson.data.expenseId).toBe("exp-elena-1");
+    expect(delJson.data.deletedAt).toBeTruthy();
 
     // Row remains in DB with deleted_at IS NOT NULL
     const storedRow = activeDb.expenses.find((e) => e.id === "exp-elena-1");
@@ -899,7 +899,7 @@ describe("Pre-Lock Expense Editing (ExpenseRevision), Notifications & Soft-Delet
     );
     expect(listRes.status).toBe(200);
     const listJson = await listRes.json();
-    expect(listJson.expenses.map((e: { id: string }) => e.id)).toEqual([
+    expect(listJson.data.map((e: { id: string }) => e.id)).toEqual([
       "exp-locked-col",
     ]);
 
@@ -907,7 +907,7 @@ describe("Pre-Lock Expense Editing (ExpenseRevision), Notifications & Soft-Delet
       new NextRequest("http://localhost:3000/api/search?q=Trader"),
     );
     expect(searchRes.status).toBe(200);
-    expect((await searchRes.json()).expenses).toHaveLength(0);
+    expect((await searchRes.json()).data.expenses).toHaveLength(0);
 
     // Excluded from active balances (only exp-locked-col remains: paid 9000 - share 3000 = +6000)
     const afterBal = await getUserGroupBalances(supabase, "u-elena");

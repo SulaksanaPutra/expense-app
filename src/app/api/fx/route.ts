@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type { GetFxRateResponse } from "@/dto/fx";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { getFallbackFxRate, isValidCurrencyCode } from "@/utils/money";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -41,7 +43,7 @@ export async function GET(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (authError || !user) {
-      return NextResponse.json(
+      return NextResponse.json<ApiErrorResponse>(
         { error: "Authentication required." },
         { status: 401 },
       );
@@ -55,7 +57,7 @@ export async function GET(request: NextRequest) {
     windowSeconds: 60,
   });
   if (!rl.allowed) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Too many FX rate requests. Please try again shortly." },
       {
         status: 429,
@@ -72,20 +74,21 @@ export async function GET(request: NextRequest) {
     .toUpperCase();
 
   if (!isValidCurrencyCode(from) || !isValidCurrencyCode(to)) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Valid 3-letter ISO-4217 currency codes are required." },
       { status: 400 },
     );
   }
 
   if (from === to) {
-    return NextResponse.json({
-      ok: true,
-      from,
-      to,
-      rate: 1,
-      source: "API" as const,
-      isFallback: false,
+    return NextResponse.json<GetFxRateResponse>({
+      data: {
+        from,
+        to,
+        rate: 1,
+        source: "API",
+        isFallback: false,
+      },
     });
   }
 
@@ -93,13 +96,14 @@ export async function GET(request: NextRequest) {
   const now = Date.now();
   const cached = fxCache.get(cacheKey);
   if (cached && cached.expiresAt > now) {
-    return NextResponse.json({
-      ok: true,
-      from,
-      to,
-      rate: cached.rate,
-      source: "API" as const,
-      isFallback: cached.isFallback,
+    return NextResponse.json<GetFxRateResponse>({
+      data: {
+        from,
+        to,
+        rate: cached.rate,
+        source: "API",
+        isFallback: cached.isFallback,
+      },
     });
   }
 
@@ -163,12 +167,13 @@ export async function GET(request: NextRequest) {
   }
 
   const resolved = await pending;
-  return NextResponse.json({
-    ok: true,
-    from,
-    to,
-    rate: resolved.rate,
-    source: "API" as const,
-    isFallback: resolved.isFallback,
+  return NextResponse.json<GetFxRateResponse>({
+    data: {
+      from,
+      to,
+      rate: resolved.rate,
+      source: "API",
+      isFallback: resolved.isFallback,
+    },
   });
 }

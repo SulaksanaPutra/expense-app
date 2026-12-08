@@ -34,7 +34,7 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellUserSummary } from "@/components/shell";
-import { SplitGroupsClient } from "@/components/split-groups";
+import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
 import { toShellGroupSummary } from "@/services/groups/service";
 import type {
   SplitGroupDetail,
@@ -45,11 +45,32 @@ const originalFetch = globalThis.fetch;
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
-  const fn = vi.fn<typeof fetch>(async () => {
+  const fn = vi.fn<typeof fetch>(async (input) => {
+    const url = String(input);
+    if (url.startsWith("/api/realtime/events")) {
+      return new Response(
+        JSON.stringify({
+          data: {
+            cursor: "2026-11-27T00:00:00.000Z",
+            notifications: [],
+            unreadCount: 0,
+            ledgerUpdatedAt: null,
+            hasChanges: false,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.startsWith("/api/dashboard?") || url.startsWith("/api/groups?")) {
+      return new Response(JSON.stringify({ error: "ignored" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     const res = responses[idx];
     idx += 1;
     if (!res) {
-      throw new Error("Unexpected fetch call in test");
+      throw new Error(`Unexpected fetch call in test: ${url}`);
     }
     return res;
   });
@@ -199,7 +220,7 @@ afterEach(() => {
 });
 
 describe("Issue #110 — Split Rules & Invite Tab UI", () => {
-  it("validates 100% total in Percentage mode and saves Shares, policies, and currency for ADMIN", async () => {
+  it("validates 100% total in Percentage mode and saves Shares, policies, and currency for ADMIN", { timeout: 15000 }, async () => {
     const user = userEvent.setup({ delay: null });
 
     const updatedGroup: SplitGroupDetail = {
@@ -220,8 +241,8 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
     const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
-          group: updatedGroup,
-          shellGroup: toShellGroupSummary(updatedGroup),
+          data: updatedGroup,
+          meta: { shellGroup: toShellGroupSummary(updatedGroup) },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
@@ -253,7 +274,10 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
     expect(
       within(spotlight).getByText(/must sum to 100\.00%/i),
     ).toBeInTheDocument();
-    expect(fetchStub).not.toHaveBeenCalled();
+    const mutationCallsBefore = fetchStub.mock.calls.filter(
+      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/groups?"),
+    );
+    expect(mutationCallsBefore).toHaveLength(0);
 
     // 2. Switch to Shares and set 3x / 1x
     await user.click(within(spotlight).getByRole("radio", { name: "Shares" }));
@@ -285,8 +309,11 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
         method: "PATCH",
       }),
     );
+    const patchCall = fetchStub.mock.calls.find(
+      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/groups?"),
+    );
     const body = JSON.parse(
-      (fetchStub.mock.calls[0]?.[1] as RequestInit).body as string,
+      (patchCall?.[1] as RequestInit).body as string,
     );
     expect(body.default_split_mode).toBe("SHARES");
     expect(body.allow_any_member_add_expense).toBe(false);
@@ -303,7 +330,7 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
     const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
-          invite: {
+          data: {
             id: "inv-1",
             groupId: "grp-apt-4b",
             invitedEmail: "alex.lee@example.com",

@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import type { ApiErrorResponse } from "@/dto/common";
+import type {
+  GetSecuritySessionsResponse,
+  RevokeSessionsResponse,
+} from "@/dto/settings";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -29,7 +34,7 @@ function getRequestDeviceMeta(
 
 export async function GET(request: NextRequest) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -42,7 +47,7 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -59,12 +64,15 @@ export async function GET(request: NextRequest) {
     getRequestDeviceMeta(request, currentSessionId),
   );
 
-  return NextResponse.json({ ok: true, ...data }, { status: 200 });
+  return NextResponse.json<GetSecuritySessionsResponse>(
+    { data },
+    { status: 200 },
+  );
 }
 
 export async function DELETE(request: NextRequest) {
   if (!hasSupabaseEnv()) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Supabase environment is not configured." },
       { status: 503 },
     );
@@ -76,7 +84,7 @@ export async function DELETE(request: NextRequest) {
   const authError = authResult?.error ?? null;
 
   if (authError || !user) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Authentication required." },
       { status: 401 },
     );
@@ -89,7 +97,7 @@ export async function DELETE(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: "Invalid JSON request body." },
       { status: 400 },
     );
@@ -108,7 +116,7 @@ export async function DELETE(request: NextRequest) {
     rawScope !== "others" &&
     rawScope !== "local"
   ) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: 'scope must be "others" or "local".' },
       { status: 400 },
     );
@@ -118,7 +126,7 @@ export async function DELETE(request: NextRequest) {
     rawScope === "others" || rawScope === "local" ? rawScope : null;
 
   if (!explicitScope && !rawSessionId) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: 'scope ("others" or "local") is required.' },
       { status: 400 },
     );
@@ -142,11 +150,21 @@ export async function DELETE(request: NextRequest) {
   });
 
   if (!result.ok) {
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { error: result.message },
       { status: result.status },
     );
   }
 
-  return NextResponse.json(result, { status: 200 });
+  return NextResponse.json<RevokeSessionsResponse>(
+    {
+      data: {
+        scope: result.scope,
+        signedOutLocal: result.revokedCurrentSession,
+        sessions: result.sessions,
+      },
+      meta: { message: result.message },
+    },
+    { status: 200 },
+  );
 }

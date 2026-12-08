@@ -450,9 +450,9 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     );
     expect(partialRes.status).toBe(201);
     const partialJson = await partialRes.json();
-    expect(partialJson.settlement.amount_cents).toBe(4000);
-    expect(partialJson.settlement.currency).toBe("USD");
-    expect(partialJson.settlement.payment_rail).toBe("VENMO");
+    expect(partialJson.data.amountCents).toBe(4000);
+    expect(partialJson.data.currency).toBe("USD");
+    expect(partialJson.data.paymentRail).toBe("VENMO");
 
     const settlementRecords: ExpenseSettlementRecord[] = activeDb.settlements.map((s) => ({
       id: s.id,
@@ -556,7 +556,7 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     );
     expect(listRes.status).toBe(200);
     const listJson = await listRes.json();
-    expect(listJson.settlements).toHaveLength(2);
+    expect(listJson.data).toHaveLength(2);
   });
 
   it("blocks FORMER_MEMBER from logging expenses and third-party settlements, and enforces group isolation & validation", async () => {
@@ -678,8 +678,8 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     );
     expect(jpyRes.status).toBe(201);
     const jpyJson = await jpyRes.json();
-    expect(jpyJson.settlement.currency).toBe("JPY");
-    expect(jpyJson.settlement.amount_cents).toBe(4500);
+    expect(jpyJson.data.currency).toBe("JPY");
+    expect(jpyJson.data.amountCents).toBe(4500);
 
     // 7. Archived group rejected -> 409 GROUP_ARCHIVED
     getUserMock.mockResolvedValueOnce({
@@ -726,7 +726,7 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     );
     expect(debtorPendingRes.status).toBe(201);
     const debtorPendingJson = await debtorPendingRes.json();
-    expect(debtorPendingJson.settlement.status).toBe("PENDING_CONFIRMATION");
+    expect(debtorPendingJson.data.status).toBe("PENDING_CONFIRMATION");
 
     // 1. Creditor (u-alex) records settlement with valid recipient handle -> 201
     getUserMock.mockResolvedValueOnce({
@@ -748,8 +748,8 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     );
     expect(okRes.status).toBe(201);
     const okJson = await okRes.json();
-    expect(okJson.settlement.payment_rail).toBe("ZELLE");
-    expect(okJson.settlement.settlement_handle_id).toBe("hdl-alex-zelle");
+    expect(okJson.data.paymentRail).toBe("ZELLE");
+    expect(okJson.data.settlementHandleId).toBe("hdl-alex-zelle");
 
     // 1b. Non-admin creditor (u-elena receiving from u-alex) succeeds -> 201
     getUserMock.mockResolvedValueOnce({

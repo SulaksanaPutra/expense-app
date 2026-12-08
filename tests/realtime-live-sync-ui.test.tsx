@@ -16,37 +16,6 @@ const replaceMock = vi.fn();
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
 
-type PostgresHandler = (payload: {
-  eventType: "INSERT" | "UPDATE" | "DELETE";
-  new?: Record<string, unknown>;
-  old?: Record<string, unknown>;
-}) => void;
-
-interface MockChannel {
-  on: (
-    event: string,
-    filter: { event: string; schema: string; table: string; filter?: string },
-    cb: PostgresHandler,
-  ) => MockChannel;
-  subscribe: (cb: (status: string) => void) => MockChannel;
-}
-
-const channelListeners = new Map<string, PostgresHandler[]>();
-let subscribeStatusCallback: ((status: string) => void) | null = null;
-const removeChannelMock = vi.fn(async () => "ok");
-const setAuthMock = vi.fn();
-const getSessionMock = vi.fn(async () => ({
-  data: { session: { access_token: "test-jwt-token" } },
-}));
-
-function resetRealtimeMocks() {
-  channelListeners.clear();
-  subscribeStatusCallback = null;
-  removeChannelMock.mockClear();
-  setAuthMock.mockClear();
-  getSessionMock.mockClear();
-}
-
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     replace: replaceMock,
@@ -68,29 +37,6 @@ vi.mock("next/link", () => ({
       {children}
     </a>
   ),
-}));
-
-vi.mock("@/lib/supabase/client", () => ({
-  createClient: () => ({
-    auth: { getSession: getSessionMock },
-    realtime: { setAuth: setAuthMock },
-    removeChannel: removeChannelMock,
-    channel: () => {
-      const ch: MockChannel = {
-        on: (_event, filter, cb) => {
-          const list = channelListeners.get(filter.table) ?? [];
-          list.push(cb);
-          channelListeners.set(filter.table, list);
-          return ch;
-        },
-        subscribe: (cb) => {
-          subscribeStatusCallback = cb;
-          return ch;
-        },
-      };
-      return ch;
-    },
-  }),
 }));
 
 import { AppShell, REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell";
@@ -123,31 +69,11 @@ const USER: ShellUserSummary = {
   email: "elena@example.com",
 };
 
-function emitRealtimeTableEvent(
-  table: string,
-  payload: {
-    eventType: "INSERT" | "UPDATE" | "DELETE";
-    new?: Record<string, unknown>;
-    old?: Record<string, unknown>;
-  },
-) {
-  const handlers = channelListeners.get(table) ?? [];
-  for (const h of handlers) {
-    h(payload);
-  }
-}
-
-describe("Supabase Realtime Notifications & Ledger Refresh", () => {
-  const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const origKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
+describe("BFF Live Sync Notifications & Ledger Refresh", () => {
   beforeEach(() => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key";
     replaceMock.mockReset();
     pushMock.mockReset();
     refreshMock.mockReset();
-    resetRealtimeMocks();
     Object.defineProperty(window.navigator, "onLine", {
       configurable: true,
       value: true,
@@ -157,23 +83,74 @@ describe("Supabase Realtime Notifications & Ledger Refresh", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-    if (origUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-    else process.env.NEXT_PUBLIC_SUPABASE_URL = origUrl;
-    if (origKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
   });
 
   it(
-    "streams live notifications into TopBar Notification Bell with unread dot, single-item click, and Mark all read",
+    "syncs live notifications from /api/realtime/events into TopBar Notification Bell with unread dot, single-item click, and Mark all read",
     { timeout: 15000 },
     async () => {
       const user = userEvent.setup();
-      const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify({ ok: true }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+      const liveNotifications = [
+        {
+          id: "notif-live-expense",
+          type: "NEW_EXPENSE",
+          title: "New Expense Logged",
+          description: 'Alex added "Whole Foods" in Apt 4B ($90.00).',
+          deltaCents: 4500,
+          currency: "USD",
+          href: "/expenses?group=grp-apt-4b&cycle=2026-11",
+          isRead: false,
+          unread: true,
+          timestamp: "2026-11-27T12:00:00.000Z",
+          createdAt: "2026-11-27T12:00:00.000Z",
+        },
+        {
+          id: "notif-live-settlement",
+          type: "SETTLEMENT_CONFIRMATION",
+          title: "Settlement confirmed",
+          description: "Alex recorded a $40.00 settlement in Apt 4B.",
+          deltaCents: 4000,
+          currency: "USD",
+          href: "/dashboard?group=grp-apt-4b",
+          isRead: false,
+          unread: true,
+          timestamp: "2026-11-27T12:05:00.000Z",
+          createdAt: "2026-11-27T12:05:00.000Z",
+        },
+      ];
+
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (input, init) => {
+          const url = typeof input === "string" ? input : input.toString();
+          if (url.startsWith("/api/realtime/events")) {
+            return new Response(
+              JSON.stringify({
+                data: {
+                  cursor: "2026-11-27T12:05:00.000Z",
+                  notifications: liveNotifications,
+                  unreadCount: 2,
+                  ledgerUpdatedAt: "2026-11-27T12:05:00.000Z",
+                  hasChanges: false,
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          if (url === "/api/notifications" && init?.method === "PATCH") {
+            return new Response(
+              JSON.stringify({ data: { updatedCount: 1 } }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              data: liveNotifications,
+              meta: { unreadCount: 2 },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        });
 
       const initialNotifications: ShellNotificationItem[] = [
         {
@@ -199,51 +176,11 @@ describe("Supabase Realtime Notifications & Ledger Refresh", () => {
       );
 
       await waitFor(() => {
-        expect(subscribeStatusCallback).not.toBeNull();
+        expect(
+          screen.getByRole("button", { name: "Notifications (3 unread)" }),
+        ).toBeInTheDocument();
       });
-      act(() => {
-        subscribeStatusCallback?.("SUBSCRIBED");
-      });
-
-      expect(setAuthMock).toHaveBeenCalledWith("test-jwt-token");
-
-      // Initially 1 unread with red indicator dot
-      expect(
-        screen.getByRole("button", { name: "Notifications (1 unread)" }),
-      ).toBeInTheDocument();
       expect(screen.getByTestId("notification-unread-dot")).toBeInTheDocument();
-
-      // Realtime INSERT delivers a NEW_EXPENSE and SETTLEMENT_CONFIRMATION without page reload
-      act(() => {
-        emitRealtimeTableEvent("notifications", {
-          eventType: "INSERT",
-          new: {
-            id: "notif-live-expense",
-            type: "NEW_EXPENSE",
-            title: "New Expense Logged",
-            description: 'Alex added "Whole Foods" in Apt 4B ($90.00).',
-            delta_cents: 4500,
-            currency: "USD",
-            href: "/expenses?group=grp-apt-4b&cycle=2026-11",
-            is_read: false,
-            created_at: "2026-11-27T12:00:00.000Z",
-          },
-        });
-        emitRealtimeTableEvent("notifications", {
-          eventType: "INSERT",
-          new: {
-            id: "notif-live-settlement",
-            type: "SETTLEMENT_CONFIRMATION",
-            title: "Settlement confirmed",
-            description: "Alex recorded a $40.00 settlement in Apt 4B.",
-            delta_cents: 4000,
-            currency: "USD",
-            href: "/dashboard?group=grp-apt-4b",
-            is_read: false,
-            created_at: "2026-11-27T12:05:00.000Z",
-          },
-        });
-      });
 
       const bellBtn = screen.getByRole("button", {
         name: "Notifications (3 unread)",
@@ -296,7 +233,38 @@ describe("Supabase Realtime Notifications & Ledger Refresh", () => {
     },
   );
 
-  it("triggers live ledger refresh and custom event when expenses, expense_revisions, or settlements arrive over Realtime", async () => {
+  it("triggers live ledger refresh, custom event, and GET /api/notifications on window focus when BFF Live Sync reports changes", async () => {
+    let eventsCallCount = 0;
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.startsWith("/api/realtime/events")) {
+          eventsCallCount += 1;
+          const isFocusCheck = eventsCallCount >= 2;
+          return new Response(
+            JSON.stringify({
+              data: {
+                cursor: isFocusCheck
+                  ? "2026-11-27T12:10:00.000Z"
+                  : "2026-11-27T12:00:00.000Z",
+                notifications: [],
+                unreadCount: 0,
+                ledgerUpdatedAt: isFocusCheck
+                  ? "2026-11-27T12:10:00.000Z"
+                  : "2026-11-27T12:00:00.000Z",
+                hasChanges: isFocusCheck,
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ data: [], meta: { unreadCount: 0 } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
     render(
       <AppShell groups={GROUPS} user={USER}>
         <div>Dashboard body</div>
@@ -304,7 +272,7 @@ describe("Supabase Realtime Notifications & Ledger Refresh", () => {
     );
 
     await waitFor(() => {
-      expect(subscribeStatusCallback).not.toBeNull();
+      expect(eventsCallCount).toBe(1);
     });
 
     const receivedEvents: RealtimeLedgerChangeDetail[] = [];
@@ -314,29 +282,25 @@ describe("Supabase Realtime Notifications & Ledger Refresh", () => {
     window.addEventListener(REALTIME_LEDGER_CHANGE_EVENT, listener);
 
     act(() => {
-      emitRealtimeTableEvent("expenses", {
-        eventType: "INSERT",
-        new: { id: "exp-new-1", group_id: "grp-apt-4b", amount_cents: 6000 },
-      });
-      emitRealtimeTableEvent("expense_revisions", {
-        eventType: "INSERT",
-        new: { id: "rev-new-1", expense_id: "exp-new-1" },
-      });
-      emitRealtimeTableEvent("settlements", {
-        eventType: "INSERT",
-        new: { id: "set-new-1", group_id: "grp-apt-4b", amount_cents: 3000 },
-      });
+      window.dispatchEvent(new Event("focus"));
     });
-
-    expect(receivedEvents.map((e) => e.table)).toEqual([
-      "expenses",
-      "expense_revisions",
-      "settlements",
-    ]);
 
     await waitFor(() => {
-      expect(refreshMock).toHaveBeenCalledTimes(1);
+      expect(receivedEvents.length).toBeGreaterThanOrEqual(1);
     });
+    expect(receivedEvents[0]).toMatchObject({
+      table: "expenses",
+      eventType: "UPDATE",
+      newRow: { group_id: "grp-apt-4b" },
+    });
+
+    await waitFor(() => {
+      expect(refreshMock).toHaveBeenCalled();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/notifications",
+      expect.objectContaining({ cache: "no-store" }),
+    );
 
     window.removeEventListener(REALTIME_LEDGER_CHANGE_EVENT, listener);
   });

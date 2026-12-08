@@ -329,7 +329,7 @@ const ASPECT_GATE_MAP = {
   database: ["migration-audit"],
   "backend-api": ["typecheck", "lint", "openapi-contract-audit", "vitest"],
   "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest"],
-  architecture: ["typecheck", "lint", "dependency-cruiser"],
+  architecture: ["typecheck", "lint", "dependency-cruiser", "verify-layer-boundaries"],
   security: ["typecheck", "lint", "anti-mocking-audit", "vitest"],
 };
 
@@ -392,6 +392,12 @@ function buildGateRegistry(rootDir) {
           type: "inline",
           run: () => runInlineArbitraryClassCheck(rootDir),
         },
+    "verify-layer-boundaries": {
+      name: "verify-layer-boundaries",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/arch/verify-layer-boundaries.mjs"],
+    },
     "dependency-cruiser": {
       name: "dependency-cruiser",
       type: "command",
@@ -563,6 +569,7 @@ function main() {
     "a11y-dom-ids",
     "arbitrary-classes",
     "dependency-cruiser",
+    "verify-layer-boundaries",
     "migration-audit",
     "openapi-contract-audit",
     "anti-mocking-audit",
