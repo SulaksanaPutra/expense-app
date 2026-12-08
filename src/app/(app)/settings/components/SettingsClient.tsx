@@ -17,7 +17,9 @@ import {
 import type { SelectOption, ToastItem } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { useActiveGroup, useIsDesktop } from "@/components/shell";
-import type { UserGroupBalanceSummary } from "@/dto/groups";
+import type { ExpenseResource } from "@/dto/expenses";
+import type { UserGroupBalanceResource as UserGroupBalanceSummary } from "@/dto/group-members";
+import { downloadExpensesReport } from "@/utils/export";
 import {
   SUPPORTED_CURRENCIES,
   getCurrencyMinorDigits,
@@ -114,6 +116,32 @@ async function compressAvatarFile(file: File): Promise<string> {
     };
     reader.readAsDataURL(file);
   });
+}
+
+function normalizeSavedProfile(raw: unknown): SettingsUserProfile | null {
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as Record<string, unknown>;
+  const rawPrefs = (candidate.notificationPrefs ?? {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    ...(candidate as unknown as SettingsUserProfile),
+    notificationPrefs: {
+      new_expense_added: Boolean(
+        rawPrefs.new_expense_added ?? rawPrefs.newExpenseAdded ?? true,
+      ),
+      settlement_recorded: Boolean(
+        rawPrefs.settlement_recorded ?? rawPrefs.settlementRecorded ?? true,
+      ),
+      cycle_close_reminder: Boolean(
+        rawPrefs.cycle_close_reminder ?? rawPrefs.cycleCloseReminder ?? true,
+      ),
+      monthly_summary_digest: Boolean(
+        rawPrefs.monthly_summary_digest ?? rawPrefs.monthlySummaryDigest ?? true,
+      ),
+    },
+  };
 }
 
 export function SettingsClient({
@@ -353,11 +381,14 @@ export function SettingsClient({
 
   const handleExport = async (format: "csv" | "json") => {
     try {
-      const response = await fetch(`/api/settings/export?format=${format}`);
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as {
-          error?: string;
-        };
+      const response = await fetch("/api/settings/report");
+      const payload = (await response.json().catch(() => ({}))) as {
+        data?: { expenses?: ExpenseResource[] };
+        meta?: { truncated?: boolean; totalCount?: number };
+        error?: string;
+      };
+
+      if (!response.ok || !payload.data?.expenses) {
         pushToast({
           tone: "error",
           title: "Export failed",
@@ -368,27 +399,20 @@ export function SettingsClient({
         return;
       }
 
-      const blob = await response.blob();
-      const disposition = response.headers.get("Content-Disposition") ?? "";
-      const filenameMatch = /filename\*?=(?:UTF-8''|"?)([^";\n]+)"?/i.exec(
-        disposition,
-      );
-      const filename =
-        filenameMatch?.[1]?.trim() || `ledgersplit-export.${format}`;
-
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(objectUrl);
+      downloadExpensesReport({
+        scopeLabel: "all-groups",
+        cycleSlug: "archive",
+        expenses: payload.data.expenses,
+        format,
+        filename: `ledgersplit-export.${format}`,
+      });
 
       pushToast({
         tone: "success",
         title: `${format.toUpperCase()} export started`,
-        description: "Downloading full ledger history across all split groups.",
+        description: payload.meta?.truncated
+          ? "Downloaded the latest 10,000 ledger entries across all split groups."
+          : "Downloading full ledger history across all split groups.",
       });
     } catch {
       pushToast({
@@ -472,18 +496,18 @@ export function SettingsClient({
     }
 
     const requestBody = {
-      full_name: fullName.trim(),
-      phone_number: trimmedPhone || null,
+      fullName: fullName.trim(),
+      phoneNumber: trimmedPhone || null,
       timezone,
-      display_currency: displayCurrency,
-      personal_share_cap_cents: parsedPersonalShareCap.cents,
-      auto_include_in_expenses: autoIncludeInExpenses,
-      avatar_url: avatarUrl,
-      notification_prefs: {
-        new_expense_added: newExpenseAdded,
-        settlement_recorded: settlementRecorded,
-        cycle_close_reminder: cycleCloseReminder,
-        monthly_summary_digest: monthlySummaryDigest,
+      displayCurrency,
+      personalShareCapCents: parsedPersonalShareCap.cents,
+      autoIncludeInExpenses,
+      avatarUrl,
+      notificationPrefs: {
+        newExpenseAdded,
+        settlementRecorded,
+        cycleCloseReminder,
+        monthlySummaryDigest,
       },
     };
 
@@ -498,11 +522,11 @@ export function SettingsClient({
       const payload = (await response.json().catch(() => ({}))) as {
         ok?: boolean;
         error?: string;
-        data?: SettingsUserProfile;
-        profile?: SettingsUserProfile;
+        data?: unknown;
+        profile?: unknown;
       };
 
-      const saved = payload.data ?? payload.profile;
+      const saved = normalizeSavedProfile(payload.data ?? payload.profile);
       if (!response.ok || !saved) {
         setSaveError(
           payload.error || "Unable to save settings. Please try again.",
@@ -606,7 +630,7 @@ export function SettingsClient({
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ is_default: true }),
+          body: JSON.stringify({ isDefault: true }),
         },
       );
       const payload = (await response.json().catch(() => ({}))) as {

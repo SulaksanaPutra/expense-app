@@ -6,7 +6,7 @@ import { AlertBanner, Button, Card, Input } from "@/components/ui";
 import {
   DEFAULT_AUTH_REDIRECT,
   sanitizeRedirectPath,
-} from "@/utils/redirects";
+} from "@/utils/url-state";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSKEY_DISABLED_SIGNIN_MESSAGE =

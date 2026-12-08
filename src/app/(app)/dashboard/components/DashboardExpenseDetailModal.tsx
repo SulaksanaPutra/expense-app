@@ -9,11 +9,9 @@ import {
   ConfirmDialog,
   Dialog,
 } from "@/components/ui";
-import type {
-  ExpenseGroupInfo,
-  ExpenseLedgerRecord,
-} from "@/utils/expense-ledger";
+import type { ExpenseResource } from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
+import type { LedgerGroupSummary } from "./useDashboardLedger";
 
 function formatShortDate(isoDate: string): string {
   const parsed = new Date(isoDate);
@@ -29,14 +27,14 @@ function formatShortDate(isoDate: string): string {
 }
 
 export interface DashboardExpenseDetailModalProps {
-  inspectExpense: ExpenseLedgerRecord | null;
+  inspectExpense: ExpenseResource | null;
   onCloseInspect: () => void;
-  effectiveGroups: ExpenseGroupInfo[];
+  effectiveGroups: LedgerGroupSummary[];
   currentUserId: string;
-  onEditExpense: (exp: ExpenseLedgerRecord) => void;
-  onRequestDeleteExpense: (exp: ExpenseLedgerRecord) => void;
-  onAdjustExpense: (exp: ExpenseLedgerRecord) => void;
-  deletingExpense: ExpenseLedgerRecord | null;
+  onEditExpense: (exp: ExpenseResource) => void;
+  onRequestDeleteExpense: (exp: ExpenseResource) => void;
+  onAdjustExpense: (exp: ExpenseResource) => void;
+  deletingExpense: ExpenseResource | null;
   isDeletingExpense: boolean;
   deleteExpenseError: string | null;
   onCloseDelete: () => void;
@@ -77,7 +75,6 @@ export function DashboardExpenseDetailModal({
 
   return (
     <>
-      {/* Split Inspection Dialog */}
       <Dialog
         open={inspectExpense !== null}
         onClose={onCloseInspect}
@@ -238,22 +235,22 @@ export function DashboardExpenseDetailModal({
               <ul className="divide-y divide-divider-soft rounded-panel border border-hairline bg-canvas">
                 {inspectExpense.splitBreakdown.map((item) => {
                   const member = inspectGroup?.members.find(
-                    (m) => m.userId === item.user_id,
+                    (m) => m.userId === item.userId,
                   );
                   const memberName = member?.name ?? "Group Member";
                   return (
                     <li
-                      key={item.user_id}
+                      key={item.userId}
                       className="flex items-center justify-between px-4 py-2.5 text-body-sm"
                     >
                       <span className="font-medium text-ink">
-                        {item.user_id === currentUserId
+                        {item.userId === currentUserId
                           ? `${memberName} (You)`
                           : memberName}
                       </span>
                       <span className="font-semibold tabular-nums text-ink">
                         {formatMinorUnits(
-                          item.share_cents,
+                          item.shareCents,
                           inspectExpense.currency,
                         )}
                       </span>
@@ -266,7 +263,6 @@ export function DashboardExpenseDetailModal({
         )}
       </Dialog>
 
-      {/* Soft-Delete Confirmation Dialog */}
       <ConfirmDialog
         open={deletingExpense !== null}
         onClose={() => {

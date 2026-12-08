@@ -28,12 +28,46 @@ import {
 } from "@/components/onboarding";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import { cn } from "@/utils/cn";
-import { resolveGroupCategory } from "@/utils/group-helpers";
 import type { GroupResource } from "@/dto/groups";
-type SplitGroupDetail = GroupResource;
 import { SUPPORTED_CURRENCIES } from "@/utils/money";
+
+type SplitGroupDetail = GroupResource;
 type GroupCategory = NonNullable<GroupResource["category"]>;
 type SplitMode = GroupResource["defaultSplitMode"];
+
+function resolveGroupCategory(
+  group: Pick<GroupResource, "category" | "groupType">,
+): GroupCategory {
+  if (group.category) return group.category;
+  if (group.groupType === "TRIP") return "TRIP";
+  if (group.groupType === "RESIDENTIAL") return "HOME";
+  return "OTHER";
+}
+
+function toShellGroupSummary(group: GroupResource): ShellGroupSummary {
+  return {
+    id: group.id,
+    name: group.name,
+    slug: group.slug,
+    status: group.status,
+    groupType: group.groupType,
+    category: group.category,
+    baseCurrency: group.baseCurrency,
+    defaultSplitMode: group.defaultSplitMode,
+    allowAnyMemberAddExpense: group.allowAnyMemberAddExpense,
+    requireReceiptOver100: group.requireReceiptOver100,
+    currentUserRole: group.currentUserRole,
+    currentUserStatus:
+      group.members.find((m) => m.isCurrentUser)?.status ?? null,
+    activeSplitCount: group.members.filter((m) => m.status === "ACTIVE").length,
+    members: group.members.map((m) => ({
+      id: m.userId,
+      name: m.name,
+      sharePercentage: m.sharePercentage,
+      shareUnits: m.shareUnits,
+    })),
+  };
+}
 
 const CATEGORY_OPTIONS: Array<{
   value: GroupCategory;
@@ -281,10 +315,10 @@ function CreateGroupModalInner({
             body: JSON.stringify({
               name: name.trim(),
               category,
-              default_split_mode: splitMethod,
-              base_currency: baseCurrency,
-              add_member_emails: addedEmails,
-              remove_member_ids: removedMemberIds,
+              defaultSplitMode: splitMethod,
+              baseCurrency,
+              addMemberEmails: addedEmails,
+              removeMemberIds: removedMemberIds,
             }),
           },
         );
@@ -299,18 +333,21 @@ function CreateGroupModalInner({
           };
         };
 
-        if (!response.ok || !payload.data || !payload.meta?.shellGroup) {
+        if (!response.ok || !payload.data) {
           setServerError(
             payload.error || "Could not update split group. Please try again.",
           );
           return;
         }
 
+        const shellGroup =
+          payload.meta?.shellGroup ?? toShellGroupSummary(payload.data);
+
         onUpdated?.({
           group: payload.data,
-          shellGroup: payload.meta.shellGroup,
-          invitedEmails: payload.meta.invitedEmails ?? addedEmails,
-          removedMemberIds: payload.meta.removedMemberIds ?? removedMemberIds,
+          shellGroup,
+          invitedEmails: payload.meta?.invitedEmails ?? addedEmails,
+          removedMemberIds: payload.meta?.removedMemberIds ?? removedMemberIds,
         });
         onClose();
         return;
@@ -325,10 +362,12 @@ function CreateGroupModalInner({
         body: JSON.stringify({
           name: name.trim(),
           category,
-          default_split_mode: splitMethod,
-          base_currency: baseCurrency,
-          member_emails: addedEmails,
-          ...(addedGuests.length > 0 ? { guest_names: addedGuests } : {}),
+          defaultSplitMode: splitMethod,
+          baseCurrency,
+          operationalBudgetCents: null,
+          billingCycleAnchorDay: 1,
+          memberEmails: addedEmails,
+          ...(addedGuests.length > 0 ? { guestNames: addedGuests } : {}),
         }),
       });
 
@@ -340,17 +379,20 @@ function CreateGroupModalInner({
         };
       };
 
-      if (!response.ok || !payload.data || !payload.meta?.shellGroup) {
+      if (!response.ok || !payload.data) {
         setServerError(
           payload.error || "Could not create split group. Please try again.",
         );
         return;
       }
 
+      const shellGroup =
+        payload.meta?.shellGroup ?? toShellGroupSummary(payload.data);
+
       idempotencyKeyRef.current = generateIdempotencyKey();
       onCreated?.({
         group: payload.data,
-        shellGroup: payload.meta.shellGroup,
+        shellGroup,
       });
       onClose();
     } catch {

@@ -4,15 +4,18 @@ import * as React from "react";
 import { ArrowRight, UserMinus } from "lucide-react";
 import { Avatar, Badge, Button, Card } from "@/components/ui";
 import { cn } from "@/utils/cn";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
+import type { ReminderCooldownResource } from "@/dto/reminders";
+import { getSettlementDebtKey } from "@/components/shared";
+import { formatMinorUnits } from "@/utils/money";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
-} from "@/utils/group-helpers";
-import type { GroupMemberResource, GroupResource, ReminderCooldownResource } from "@/dto/groups";
+} from "./group-ui-helpers";
+
 type SplitGroupDetail = GroupResource;
 type SplitGroupMemberDetail = GroupMemberResource;
-import { getSettlementDebtKey } from "@/components/shared";
-import { formatMinorUnits } from "@/utils/money";
 
 export interface SimplifiedTransfer {
   payer: SplitGroupMemberDetail;

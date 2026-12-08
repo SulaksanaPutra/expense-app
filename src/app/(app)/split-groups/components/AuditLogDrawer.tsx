@@ -22,15 +22,17 @@ import {
 } from "@/components/ui";
 import { cn } from "@/utils/cn";
 import type { BadgeTone, SegmentedOption } from "@/components/ui";
+import type {
+  GroupAuditLogResource,
+  ListGroupAuditLogsRequest,
+} from "@/dto/audit-logs";
+import type { GroupResource } from "@/dto/groups";
 import {
   buildAuditLogExportPayload,
   filterAuditLogEntries,
-} from "@/utils/group-helpers";
-import type {
-  AuditLogUiFilter,
-  GroupAuditLogResource,
-  GroupResource,
-} from "@/dto/groups";
+} from "./group-ui-helpers";
+
+type AuditLogUiFilter = NonNullable<ListGroupAuditLogsRequest["filter"]>;
 type GroupAuditLogEntry = GroupAuditLogResource;
 type SplitGroupDetail = GroupResource;
 
@@ -171,7 +173,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
 
       try {
         const response = await fetch(
-          `/api/groups/${encodeURIComponent(group.id)}/audit-log`,
+          `/api/audit-logs?groupId=${encodeURIComponent(group.id)}`,
         );
         if (!response.ok) {
           const payload = (await response.json().catch(() => ({}))) as {

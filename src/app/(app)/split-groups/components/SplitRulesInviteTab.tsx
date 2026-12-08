@@ -19,19 +19,18 @@ import { useOnboarding } from "@/components/onboarding";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import { cn } from "@/utils/cn";
 import { getCurrencySymbol } from "@/utils/money";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 import {
   computeEqualSharePercentages,
+  toShellGroupSummary,
   validateCustomRatios,
   validateShareUnits,
-} from "@/utils/group-helpers";
-import type {
-  GroupMemberResource,
-  GroupResource,
-} from "@/dto/groups";
+} from "./group-ui-helpers";
+
 type SplitGroupDetail = GroupResource;
 type SplitGroupMemberDetail = GroupMemberResource;
 type SplitMode = GroupResource["defaultSplitMode"];
-
 type UiSplitMethod = "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -316,16 +315,16 @@ export function SplitRulesInviteTab({
 
     const activeIds = activeMembers.map((m) => m.userId);
     let allocationsPayload: Array<{
-      user_id: string;
-      share_percentage?: number;
-      share_units?: number;
+      userId: string;
+      sharePercentage?: number;
+      shareUnits?: number;
     }> = [];
 
     if (splitMethod === "EQUAL") {
       allocationsPayload = activeIds.map((id) => ({
-        user_id: id,
-        share_percentage: equalShareMap.get(id) ?? 0,
-        share_units: 1,
+        userId: id,
+        sharePercentage: equalShareMap.get(id) ?? 0,
+        shareUnits: 1,
       }));
     } else if (splitMethod === "PERCENTAGE" || splitMethod === "CUSTOM") {
       const inputs = activeMembers.map((m) => ({
@@ -338,8 +337,8 @@ export function SplitRulesInviteTab({
         return;
       }
       allocationsPayload = activeIds.map((id) => ({
-        user_id: id,
-        share_percentage: check.normalized.get(id) ?? 0,
+        userId: id,
+        sharePercentage: check.normalized.get(id) ?? 0,
       }));
     } else if (splitMethod === "SHARES") {
       const inputs = activeMembers.map((m) => ({
@@ -352,9 +351,9 @@ export function SplitRulesInviteTab({
         return;
       }
       allocationsPayload = activeIds.map((id) => ({
-        user_id: id,
-        share_units: check.unitsByUser.get(id) ?? 1,
-        share_percentage: check.percentagesByUser.get(id) ?? 0,
+        userId: id,
+        shareUnits: check.unitsByUser.get(id) ?? 1,
+        sharePercentage: check.percentagesByUser.get(id) ?? 0,
       }));
     }
 
@@ -371,13 +370,13 @@ export function SplitRulesInviteTab({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            default_split_mode: splitMethod,
-            base_currency: currency,
-            cycle_reset_day: cycleResetDay,
-            auto_settle_on_reset: autoSettleOnReset,
-            allow_any_member_add_expense: allowAnyMemberAddExpense,
-            require_receipt_over_100: requireReceiptOver100,
-            send_cycle_close_reminders: sendCycleCloseReminders,
+            defaultSplitMode: splitMethod,
+            baseCurrency: currency,
+            cycleResetDay,
+            autoSettleOnReset,
+            allowAnyMemberAddExpense,
+            requireReceiptOver100,
+            sendCycleCloseReminders,
             allocations: allocationsPayload,
           }),
         },
@@ -391,7 +390,7 @@ export function SplitRulesInviteTab({
         };
       };
 
-      if (!response.ok || !payload.data || !payload.meta?.shellGroup) {
+      if (!response.ok || !payload.data) {
         const errMsg = payload.error || "Could not save split rules.";
         setValidationError(errMsg);
         onNotify({
@@ -402,7 +401,10 @@ export function SplitRulesInviteTab({
         return;
       }
 
-      onRulesSaved(payload.data, payload.meta.shellGroup);
+      const shellGroup =
+        payload.meta?.shellGroup ?? toShellGroupSummary(payload.data);
+
+      onRulesSaved(payload.data, shellGroup);
     } catch {
       const errMsg = "Network error while saving split rules.";
       setValidationError(errMsg);
@@ -436,14 +438,11 @@ export function SplitRulesInviteTab({
     setSendingInvite(true);
 
     try {
-      const response = await fetch(
-        `/api/groups/${encodeURIComponent(group.id)}/invite`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: trimmed }),
-        },
-      );
+      const response = await fetch("/api/group-invites", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupId: group.id, email: trimmed }),
+      });
 
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
@@ -496,14 +495,11 @@ export function SplitRulesInviteTab({
     addingGuestRef.current = true;
     setAddingGuest(true);
     try {
-      const response = await fetch(
-        `/api/groups/${encodeURIComponent(group.id)}/guests`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: trimmed }),
-        },
-      );
+      const response = await fetch("/api/group-members/guests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupId: group.id, name: trimmed }),
+      });
       const payload = (await response.json()) as {
         data?: GroupMemberResource;
         meta?: { guest?: { userId: string; fullName: string } };
@@ -533,16 +529,13 @@ export function SplitRulesInviteTab({
     claimingGuestRef.current = true;
     setClaimingGuestId(member.userId);
     try {
-      const response = await fetch(
-        `/api/groups/${encodeURIComponent(group.id)}/guests/claim`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ guest_user_id: member.userId }),
-        },
-      );
+      const response = await fetch("/api/group-members/guests/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupId: group.id, guestUserId: member.userId }),
+      });
       const payload = (await response.json()) as {
-        data?: { claimed?: boolean };
+        data?: { groupId?: string; guestUserId?: string; claimed?: boolean };
         error?: string;
       };
       if (!response.ok || !payload.data) {

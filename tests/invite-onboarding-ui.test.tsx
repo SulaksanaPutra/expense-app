@@ -59,16 +59,13 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     status: "NEEDS_RATIO_UPDATE",
     baseCurrency: "USD",
     defaultSplitMode: "CUSTOM_RATIOS",
-    simplifyDebts: true,
     operationalBudgetCents: 450000,
     billingCycleAnchorDay: 1,
-    leaseEndDate: "2027-08-31",
     inviteToken: "signed-token-v1",
     inviteTokenVersion: 1,
     cycleTurnoverCents: 384250,
     cycleTransactionCount: 4,
     userNetLedgerCents: 46250,
-    recurringRuleCount: 2,
     isFullySettled: false,
     currentUserRole: "ADMIN",
     members: [
@@ -115,16 +112,13 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: null,
     billingCycleAnchorDay: 1,
-    leaseEndDate: null,
     inviteToken: "tahoe-token-v1",
     inviteTokenVersion: 1,
     cycleTurnoverCents: 120000,
     cycleTransactionCount: 2,
     userNetLedgerCents: 0,
-    recurringRuleCount: 0,
     isFullySettled: true,
     currentUserRole: "MEMBER",
     members: [
@@ -193,7 +187,7 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
 
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
-      if (url === "/api/groups/grp-apt-4b/invite/regenerate") {
+      if (url === "/api/group-invites/regenerate") {
         return new Response(
           JSON.stringify({
             data: {
@@ -238,8 +232,12 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
     await user.click(regenerateButton);
 
     expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/groups/grp-apt-4b/invite/regenerate",
-      { method: "POST" },
+      "/api/group-invites/regenerate",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupId: "grp-apt-4b" }),
+      },
     );
     expect(linkInput).toHaveValue(
       "http://localhost:3000/join/apt-4b?token=signed-token-v2",
@@ -320,11 +318,11 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        default_split_mode: "CUSTOM_RATIOS",
+        defaultSplitMode: "CUSTOM_RATIOS",
         allocations: [
-          { user_id: "usr-1", share_percentage: 50 },
-          { user_id: "usr-2", share_percentage: 30 },
-          { user_id: "usr-3", share_percentage: 20 },
+          { userId: "usr-1", sharePercentage: 50 },
+          { userId: "usr-2", sharePercentage: 30 },
+          { userId: "usr-3", sharePercentage: 20 },
         ],
       }),
     });
@@ -479,7 +477,7 @@ describe("JoinGroupClient (/join/[slug]?token=...)", () => {
       screen.getByRole("button", { name: "Join Apt 4B Custom" }),
     );
 
-    expect(fetchSpy).toHaveBeenCalledWith("/api/groups/join", {
+    expect(fetchSpy).toHaveBeenCalledWith("/api/group-invites/join", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ slug: "apt-4b", token: "signed-token-v1" }),

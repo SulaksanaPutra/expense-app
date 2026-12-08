@@ -35,18 +35,23 @@ vi.mock("next/link", () => ({
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
 import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/DashboardMobileInsightsCard";
+import type { LedgerGroupSummary } from "@/app/(app)/dashboard/components/useDashboardLedger";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
+import type {
+  CategoryBreakdownResource,
+  ExpenseResource,
+  ExpensesKpiSummaryResource,
+  SimplifiedDebtResource,
+} from "@/dto/expenses";
+import type { SettlementResource } from "@/dto/settlements";
 import {
-  computeCategoryBreakdown,
   computeExpensesKpiSummary,
   computeMultiGroupDebtEdges,
   computePeerBalances,
-  toExpensesKpiSummaryResource,
-  toSimplifiedDebtResource,
-  type ExpenseGroupInfo,
-  type ExpenseLedgerRecord,
-  type ExpenseSettlementRecord,
-} from "@/services/expenses";
+  type DebtGroupContext,
+  type LedgerGroupInfo,
+} from "@/services/engines/expense-ledger";
+import type { Expense, Settlement } from "@/types";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {
@@ -81,7 +86,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-function makeInitialGroups(roleForApt4b: "ADMIN" | "MEMBER" = "ADMIN"): ExpenseGroupInfo[] {
+function makeInitialGroups(roleForApt4b: "ADMIN" | "MEMBER" = "ADMIN"): LedgerGroupSummary[] {
   return [
     {
       id: "grp-apt4b",
@@ -90,15 +95,14 @@ function makeInitialGroups(roleForApt4b: "ADMIN" | "MEMBER" = "ADMIN"): ExpenseG
       status: "ACTIVE",
       baseCurrency: "USD",
       defaultSplitMode: "EQUAL",
-      simplifyDebts: true,
       operationalBudgetCents: 300000,
       billingCycleAnchorDay: 1,
       currentUserRole: roleForApt4b,
       currentUserStatus: "ACTIVE",
       members: [
-        { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE", instantSettlementTag: "@alex" },
-        { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE", instantSettlementTag: "@elena" },
-        { userId: "u-marcus", name: "Marcus Vance", status: "ACTIVE", instantSettlementTag: "@marcus" },
+        { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
+        { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE" },
+        { userId: "u-marcus", name: "Marcus Vance", status: "ACTIVE" },
       ],
     },
     {
@@ -108,34 +112,20 @@ function makeInitialGroups(roleForApt4b: "ADMIN" | "MEMBER" = "ADMIN"): ExpenseG
       status: "ACTIVE",
       baseCurrency: "USD",
       defaultSplitMode: "EQUAL",
-      simplifyDebts: true,
       operationalBudgetCents: null,
       billingCycleAnchorDay: 1,
       currentUserRole: "ADMIN",
       currentUserStatus: "ACTIVE",
       members: [
-        { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE", instantSettlementTag: "@alex" },
-        { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE", instantSettlementTag: "@elena" },
-        { userId: "u-marcus", name: "Marcus Vance", status: "ACTIVE", instantSettlementTag: "@marcus" },
+        { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
+        { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE" },
+        { userId: "u-marcus", name: "Marcus Vance", status: "ACTIVE" },
       ],
     },
   ];
 }
 
-// In Apt 4B:
-// 1. Alex pays $60.00 split 3 ways (Elena owes Alex $20, Marcus owes Alex $20)
-// 2. Marcus pays $90.00 split 3 ways (Alex owes Marcus $30, Elena owes Marcus $30)
-// Net balances in Apt 4B:
-//   Alex = +60 - 20 - 30 = +$10.00
-//   Marcus = +90 - 20 - 30 = +$40.00
-//   Elena = -20 - 30 = -$50.00
-// Simplified (true): Elena -> Marcus $40.00, Elena -> Alex $10.00 (2 edges)
-// Direct (false): Marcus -> Alex -$10.00? No: Alex paid $20 for Marcus, Marcus paid $30 for Alex => Alex -> Marcus $10.00!
-//   plus Elena -> Alex $20.00, Elena -> Marcus $30.00 (3 edges!)
-//
-// In Tahoe Ski Trip:
-// 3. Elena pays $40.00 split 2 ways with Alex (Alex owes Elena $20.00)
-const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
+const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-1",
     groupId: "grp-apt4b",
@@ -150,19 +140,13 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-10T12:00:00.000Z",
     amountCents: 6000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 2000 },
-      { user_id: "u-elena", share_cents: 2000 },
-      { user_id: "u-marcus", share_cents: 2000 },
+      { userId: "u-alex", shareCents: 2000 },
+      { userId: "u-elena", shareCents: 2000 },
+      { userId: "u-marcus", shareCents: 2000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -183,19 +167,13 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-12T12:00:00.000Z",
     amountCents: 9000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 3000 },
-      { user_id: "u-elena", share_cents: 3000 },
-      { user_id: "u-marcus", share_cents: 3000 },
+      { userId: "u-alex", shareCents: 3000 },
+      { userId: "u-elena", shareCents: 3000 },
+      { userId: "u-marcus", shareCents: 3000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -216,18 +194,12 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-15T12:00:00.000Z",
     amountCents: 4000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 2000 },
-      { user_id: "u-elena", share_cents: 2000 },
+      { userId: "u-alex", shareCents: 2000 },
+      { userId: "u-elena", shareCents: 2000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -236,23 +208,83 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
   },
 ];
 
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-});
+function toEngineExpenses(expenses: ExpenseResource[]): Expense[] {
+  return expenses.map((e) => ({
+    id: e.id,
+    group_id: e.groupId,
+    created_by: e.createdBy,
+    paid_by: e.paidBy,
+    description: e.description,
+    category: e.category,
+    expense_date: e.expenseDate,
+    amount_cents: e.amountCents,
+    currency: e.currency,
+    split_method: e.splitMethod,
+    split_breakdown: e.splitBreakdown.map((s) => ({
+      user_id: s.userId,
+      share_cents: s.shareCents,
+      ...(s.percentage !== undefined ? { percentage: s.percentage } : {}),
+      ...(s.shares !== undefined ? { shares: s.shares } : {}),
+    })),
+    receipt_url: e.receiptUrl,
+    adjustment_for_expense_id: e.adjustmentForExpenseId,
+    is_locked: e.isLocked,
+    created_at: e.expenseDate,
+    updated_at: e.expenseDate,
+    deleted_at: null,
+  }));
+}
 
-beforeEach(() => {
-  mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
-  refreshMock.mockReset();
-  replaceMock.mockReset();
-  pushMock.mockReset();
-});
+function toEngineSettlements(settlements: SettlementResource[]): Settlement[] {
+  return settlements.map((s) => ({
+    id: s.id,
+    group_id: s.groupId,
+    payer_id: s.payerId,
+    recipient_id: s.recipientId,
+    amount_cents: s.amountCents,
+    currency: s.currency,
+    payment_rail: s.paymentRail ?? "VENMO",
+    settlement_handle_id: s.settlementHandleId ?? null,
+    status: s.status,
+    confirmed_by: s.confirmedBy ?? null,
+    confirmed_at: s.confirmedAt ?? null,
+    settled_at: s.settledAt,
+  }));
+}
 
+function toLedgerGroupInfo(groups: LedgerGroupSummary[]): LedgerGroupInfo[] {
+  return groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    base_currency: g.baseCurrency,
+    operational_budget_cents: g.operationalBudgetCents,
+    billing_cycle_anchor_day: g.billingCycleAnchorDay,
+    cycle_reset_day: g.cycleResetDay ?? 1,
+    auto_settle_on_reset: g.autoSettleOnReset ?? false,
+    members: g.members.map((m) => ({
+      user_id: m.userId,
+      status: m.status,
+      name: m.name,
+    })),
+  }));
+}
+
+function toDebtGroupContext(groups: LedgerGroupSummary[]): DebtGroupContext[] {
+  return groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    base_currency: g.baseCurrency,
+    members: g.members.map((m) => ({
+      userId: m.userId,
+      name: m.name,
+    })),
+  }));
+}
 
 function buildDashboardServerProps(params: {
-  expenses: ExpenseLedgerRecord[];
-  groups: ExpenseGroupInfo[];
-  settlements?: ExpenseSettlementRecord[];
+  expenses: ExpenseResource[];
+  groups: LedgerGroupSummary[];
+  settlements?: SettlementResource[];
   activeGroupId: string;
   cycleSlug?: string;
 }) {
@@ -267,25 +299,71 @@ function buildDashboardServerProps(params: {
     activeGroupId === "all"
       ? groups
       : groups.filter((g) => g.id === activeGroupId);
+  const engineExpenses = toEngineExpenses(expenses);
+  const engineSettlements = toEngineSettlements(settlements);
+  const ledgerGroups = toLedgerGroupInfo(groups);
+
   const kpi = computeExpensesKpiSummary({
-    expenses,
-    groups,
-    settlements,
+    expenses: engineExpenses,
+    groups: ledgerGroups,
+    settlements: engineSettlements,
     activeGroupId,
     cycleSlug,
     currentUserId: "u-alex",
     userBaseCurrency: "USD",
     personalShareCapCents: null,
-    fxRates: undefined,
   });
-  const initialSummary = toExpensesKpiSummaryResource(kpi);
-  const initialSimplifiedDebts = computeMultiGroupDebtEdges({
-    groups: scopedGroups,
-    expenses,
-    settlements,
-  }).map(toSimplifiedDebtResource);
-  return { initialSummary, initialSimplifiedDebts };
+
+  const initialSummary: ExpensesKpiSummaryResource = { ...kpi };
+  const categoryBreakdown: CategoryBreakdownResource[] = kpi.categoryTotals.map(
+    (c) => ({
+      category: c.category,
+      amountCents: c.amountCents,
+      count: c.count,
+      sharePercent:
+        kpi.totalGroupExpensesCents > 0
+          ? Math.round((c.amountCents / kpi.totalGroupExpensesCents) * 1000) /
+            10
+          : 0,
+    }),
+  );
+  const peerBalances = computePeerBalances({
+    groups: ledgerGroups,
+    expenses: engineExpenses,
+    settlements: engineSettlements,
+    activeGroupId,
+    cycleSlug,
+  });
+  const initialSimplifiedDebts: SimplifiedDebtResource[] =
+    computeMultiGroupDebtEdges({
+      groups: toDebtGroupContext(scopedGroups),
+      expenses: engineExpenses,
+      settlements: engineSettlements,
+    }).map((edge) => ({
+      groupId: edge.groupId,
+      groupName: edge.groupName,
+      currency: edge.currency,
+      payerId: edge.payerId,
+      payerName: edge.payerName,
+      recipientId: edge.recipientId,
+      recipientName: edge.recipientName,
+      amountCents: edge.amountCents,
+    }));
+
+  return { initialSummary, categoryBreakdown, peerBalances, initialSimplifiedDebts };
 }
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+beforeEach(() => {
+  mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+  refreshMock.mockReset();
+  replaceMock.mockReset();
+  pushMock.mockReset();
+});
 
 describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
   it("keeps per-group debt simplification always-on and omits the legacy Simplify switch", async () => {
@@ -307,7 +385,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialGroups={groups}
           initialSettlements={[]}
           initialBillingCycles={[]}
-          {...serverProps}
+          initialSummary={serverProps.initialSummary}
+          initialSimplifiedDebts={serverProps.initialSimplifiedDebts}
         />
       </AppShell>,
     );
@@ -353,7 +432,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialGroups={groups}
           initialSettlements={[]}
           initialBillingCycles={[]}
-          {...serverProps}
+          initialSummary={serverProps.initialSummary}
+          initialSimplifiedDebts={serverProps.initialSimplifiedDebts}
         />
       </AppShell>,
     );
@@ -400,7 +480,7 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
       groups,
       activeGroupId: "grp-tahoe",
     });
-    const newSettlement = {
+    const newSettlement: SettlementResource = {
       id: "set-new",
       groupId: "grp-tahoe",
       payerId: "u-alex",
@@ -408,7 +488,7 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
       amountCents: 2000,
       currency: "USD",
       paymentRail: "VENMO",
-      status: "CONFIRMED" as const,
+      status: "CONFIRMED",
       settledAt: "2026-11-16T12:00:00.000Z",
     };
     let settled = false;
@@ -420,7 +500,7 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
-      if (url === "/api/groups/grp-tahoe/settlements") {
+      if (url === "/api/settlements") {
         settled = true;
         return new Response(JSON.stringify({ data: newSettlement }), {
           status: 201,
@@ -439,14 +519,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           JSON.stringify({
             data: {
               summary: updated.initialSummary,
-              categoryBreakdown: computeCategoryBreakdown(updated.initialSummary),
-              peerBalances: computePeerBalances({
-                groups,
-                expenses: SAMPLE_EXPENSES,
-                settlements: activeSettlements,
-                activeGroupId: "grp-tahoe",
-                cycleSlug: "2026-11",
-              }),
+              categoryBreakdown: updated.categoryBreakdown,
+              peerBalances: updated.peerBalances,
               simplifiedDebts: updated.initialSimplifiedDebts,
               recentExpenses: [],
               settlements: activeSettlements,
@@ -472,7 +546,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialGroups={groups}
           initialSettlements={[]}
           initialBillingCycles={[]}
-          {...serverProps}
+          initialSummary={serverProps.initialSummary}
+          initialSimplifiedDebts={serverProps.initialSimplifiedDebts}
         />
       </AppShell>,
     );
@@ -495,17 +570,17 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
 
   it("renders third-party peer transfers with arrow and min-w-0 truncate on both sides", () => {
     mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
-    const thirdPartyGroups: ExpenseGroupInfo[] = [
+    const thirdPartyGroups: LedgerGroupSummary[] = [
       {
         ...makeInitialGroups("ADMIN")[0],
         members: [
-          { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE", instantSettlementTag: "@alex" },
-          { userId: "u-sarah", name: "Sarah Longname-Tester", status: "ACTIVE", instantSettlementTag: "@sarah" },
-          { userId: "u-max", name: "Maximilian Von Longname", status: "ACTIVE", instantSettlementTag: "@max" },
+          { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
+          { userId: "u-sarah", name: "Sarah Longname-Tester", status: "ACTIVE" },
+          { userId: "u-max", name: "Maximilian Von Longname", status: "ACTIVE" },
         ],
       },
     ];
-    const thirdPartyExpenses: ExpenseLedgerRecord[] = [
+    const thirdPartyExpenses: ExpenseResource[] = [
       {
         ...SAMPLE_EXPENSES[0],
         id: "exp-tp-1",
@@ -513,8 +588,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
         payerName: "Maximilian Von Longname",
         amountCents: 6000,
         splitBreakdown: [
-          { user_id: "u-sarah", share_cents: 3000 },
-          { user_id: "u-max", share_cents: 3000 },
+          { userId: "u-sarah", shareCents: 3000 },
+          { userId: "u-max", shareCents: 3000 },
         ],
       },
     ];
@@ -537,7 +612,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialGroups={thirdPartyGroups}
           initialSettlements={[]}
           initialBillingCycles={[]}
-          {...serverProps}
+          initialSummary={serverProps.initialSummary}
+          initialSimplifiedDebts={serverProps.initialSimplifiedDebts}
         />
       </AppShell>,
     );
@@ -555,7 +631,7 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
   it("displays full tabular-nums monetary figures without truncation and stacks mobile action rows cleanly", () => {
     mockSearchParams = new URLSearchParams("group=all&cycle=2026-11");
     const groups = makeInitialGroups("ADMIN");
-    const pendingSettlements: ExpenseSettlementRecord[] = [
+    const pendingSettlements: SettlementResource[] = [
       {
         id: "set-pending-1",
         groupId: "grp-apt4b",
@@ -586,7 +662,8 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           initialGroups={groups}
           initialSettlements={pendingSettlements}
           initialBillingCycles={[]}
-          {...serverProps}
+          initialSummary={serverProps.initialSummary}
+          initialSimplifiedDebts={serverProps.initialSimplifiedDebts}
         />
       </AppShell>,
     );
@@ -633,16 +710,11 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     });
 
     const groups = makeInitialGroups("ADMIN");
-    const kpi = computeExpensesKpiSummary({
+    const { initialSummary: kpi } = buildDashboardServerProps({
       expenses: SAMPLE_EXPENSES,
       groups,
-      settlements: [],
       activeGroupId: "all",
       cycleSlug: "2026-11",
-      currentUserId: "u-alex",
-      userBaseCurrency: "USD",
-      personalShareCapCents: null,
-      fxRates: undefined,
     });
 
     render(
@@ -661,7 +733,6 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
                 payerName: "Elena Rostova",
                 recipientId: "u-alex",
                 recipientName: "Alex Rivera",
-                recipientInstantTag: null,
                 amountCents: 123456,
                 currency: "USD",
               },
@@ -677,7 +748,6 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
                 payerName: "Alex Rivera",
                 recipientId: "u-elena",
                 recipientName: "Elena Rostova",
-                recipientInstantTag: null,
                 amountCents: 2000,
                 currency: "USD",
               },

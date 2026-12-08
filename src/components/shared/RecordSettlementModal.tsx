@@ -14,10 +14,6 @@ import {
 } from "@/components/ui";
 import { InfoNote } from "@/components/ui/InfoNote";
 import type { SelectOption } from "@/components/ui";
-import type {
-  MemberSettlementHandle,
-  SimplifiedDebtEdge,
-} from "@/utils/expense-ledger";
 import {
   formatMinorUnits,
   getCurrencyMinorDigits,
@@ -26,8 +22,12 @@ import {
 } from "@/utils/money";
 import type {
   ExpenseMemberHandleResource,
-  SettlementResource,
+  SimplifiedDebtResource,
 } from "@/dto/expenses";
+import type {
+  CreateSettlementRequest,
+  SettlementResource,
+} from "@/dto/settlements";
 
 type PaymentRail = NonNullable<SettlementResource["paymentRail"]>;
 type SettlementHandleProvider = ExpenseMemberHandleResource["provider"];
@@ -35,7 +35,7 @@ type SettlementHandleProvider = ExpenseMemberHandleResource["provider"];
 export interface RecordSettlementModalProps {
   open: boolean;
   onClose: () => void;
-  debts: SimplifiedDebtEdge[];
+  debts: SimplifiedDebtResource[];
   currentUserId: string;
   initialDebtKey?: string | null;
   defaultPaymentRail?: PaymentRail;
@@ -123,8 +123,8 @@ function mapHandleProviderToPaymentRail(
 }
 
 function getSortedRecipientHandles(
-  debt: SimplifiedDebtEdge | null,
-): MemberSettlementHandle[] {
+  debt: SimplifiedDebtResource | null,
+): ExpenseMemberHandleResource[] {
   const handles = debt?.recipientSettlementHandles ?? [];
   if (handles.length === 0) return [];
   return [...handles].sort((a, b) =>
@@ -133,14 +133,14 @@ function getSortedRecipientHandles(
 }
 
 function getDefaultHandle(
-  handles: readonly MemberSettlementHandle[],
-): MemberSettlementHandle | null {
+  handles: readonly ExpenseMemberHandleResource[],
+): ExpenseMemberHandleResource | null {
   if (handles.length === 0) return null;
   return handles.find((h) => h.isDefault) ?? handles[0] ?? null;
 }
 
 export function getSettlementDebtKey(
-  d: Pick<SimplifiedDebtEdge, "groupId" | "payerId" | "recipientId">,
+  d: Pick<SimplifiedDebtResource, "groupId" | "payerId" | "recipientId">,
 ): string {
   return `${d.groupId}::${d.payerId}::${d.recipientId}`;
 }
@@ -286,7 +286,6 @@ function RecordSettlementModalInner({
 
   const effectiveRecipientTag =
     activeHandle?.handle ??
-    selectedDebt?.recipientInstantTag ??
     (selectedDebt?.recipientId === currentUserId ? currentUserInstantTag : null);
   const recipientDisplayTag = formatSettlementTag(
     effectiveRecipientTag,
@@ -361,27 +360,23 @@ function RecordSettlementModalInner({
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const requestBody: Record<string, unknown> = {
-        payer_id: selectedDebt.payerId,
-        recipient_id: selectedDebt.recipientId,
-        amount_cents: parsedAmountCents,
-        payment_rail: effectivePaymentRail,
+      const requestBody: CreateSettlementRequest = {
+        groupId: selectedDebt.groupId,
+        payerId: selectedDebt.payerId,
+        recipientId: selectedDebt.recipientId,
+        amountCents: parsedAmountCents,
+        paymentRail: effectivePaymentRail,
+        ...(activeHandle ? { settlementHandleId: activeHandle.id } : {}),
       };
-      if (activeHandle) {
-        requestBody.settlement_handle_id = activeHandle.id;
-      }
 
-      const response = await fetch(
-        `/api/groups/${encodeURIComponent(selectedDebt.groupId)}/settlements`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Idempotency-Key": idempotencyKeyRef.current,
-          },
-          body: JSON.stringify(requestBody),
+      const response = await fetch("/api/settlements", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKeyRef.current,
         },
-      );
+        body: JSON.stringify(requestBody),
+      });
 
       const payload = (await response.json()) as {
         data?: SettlementResource;

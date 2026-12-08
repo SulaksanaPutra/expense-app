@@ -17,13 +17,9 @@ import { useIsDesktop } from "@/components/shell/useIsDesktop";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/notifications";
 import type { RealtimeLedgerChangeDetail } from "@/components/shell/types";
 import { formatCycleLabel } from "@/utils/url-state";
-import type {
-  GroupMemberResource,
-  GroupResource,
-  ListGroupsOutput,
-  ReminderCooldownResource,
-} from "@/dto/groups";
-import type { SimplifiedDebtEdge } from "@/utils/expense-ledger";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
+import type { ReminderCooldownResource } from "@/dto/reminders";
 import { CreateGroupModal, RecordSettlementModal } from "@/components/shared";
 import { AuditLogDrawer } from "./AuditLogDrawer";
 import { MobileSplitGroupsView } from "./MobileSplitGroupsView";
@@ -45,10 +41,26 @@ import {
   useSplitGroupActions,
 } from "./useSplitGroupActions";
 
+interface SimplifiedDebtEdge {
+  groupId: string;
+  groupName: string;
+  currency: string;
+  payerId: string;
+  payerName: string;
+  recipientId: string;
+  recipientName: string;
+  recipientInstantTag: string | null;
+  amountCents: number;
+}
+
 type SplitGroupDetail = GroupResource;
 type SplitGroupMemberDetail = GroupMemberResource;
 
-export interface SplitGroupsPageData extends ListGroupsOutput {
+export interface SplitGroupsPageData {
+  activeGroups: GroupResource[];
+  archivedGroups: GroupResource[];
+  cycleSlug: string;
+  reminderCooldowns: ReminderCooldownResource[];
   defaultCurrency?: string;
   loadError: string | null;
 }
@@ -387,7 +399,7 @@ export function SplitGroupsClient({
       payerName: debt.payerName,
       recipientId: debt.recipientId,
       recipientName: debt.recipientName,
-      recipientInstantTag: debt.recipientInstantTag,
+      recipientInstantTag: null,
       amountCents: debt.amountCents,
     }));
   }, [selectedGroup]);
@@ -403,7 +415,6 @@ export function SplitGroupsClient({
 
   return (
     <div className="flex flex-col gap-6 pb-12">
-      {/* Dedicated Mobile Split Groups Layout */}
       {!isDesktop ? (
       <MobileSplitGroupsView
         viewTab={viewTab}
@@ -452,9 +463,7 @@ export function SplitGroupsClient({
       />
 
       ) : (
-      /* Desktop Split Groups Layout */
       <div className="flex flex-col gap-6">
-        {/* Page Header */}
         <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex flex-col gap-0.5">
             <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-on-surface sm:text-3xl">
@@ -492,7 +501,6 @@ export function SplitGroupsClient({
           </div>
         </section>
 
-        {/* Error State */}
         {initialData.loadError && (
           <AlertBanner
             tone="error"
@@ -513,7 +521,6 @@ export function SplitGroupsClient({
           />
         )}
 
-        {/* Active View */}
         {viewTab === "active" && (
           <>
             {!initialData.loadError && activeGroups.length === 0 && (
@@ -547,7 +554,6 @@ export function SplitGroupsClient({
               </Card>
             )}
 
-            {/* 4-Column Active Group Cards Grid */}
             {activeGroups.length > 0 && (
               <section
                 aria-label="Active split groups"
@@ -571,7 +577,6 @@ export function SplitGroupsClient({
           </>
         )}
 
-        {/* Archived View */}
         {viewTab === "archived" && (
           <SplitGroupArchivedView
             archivedGroups={archivedGroups}
@@ -586,7 +591,6 @@ export function SplitGroupsClient({
           />
         )}
 
-        {/* Selected Group Spotlight Panel */}
         {((viewTab === "active" && activeGroups.length > 0) ||
           inspectedArchivedId !== null) &&
           selectedGroup && (
@@ -676,7 +680,6 @@ export function SplitGroupsClient({
       </div>
       )}
 
-      {/* Create / Edit Group Modal */}
       <CreateGroupModal
         open={groupModalState.open}
         mode={groupModalState.mode}

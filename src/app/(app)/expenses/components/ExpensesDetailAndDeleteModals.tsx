@@ -9,29 +9,27 @@ import {
   ConfirmDialog,
   Dialog,
 } from "@/components/ui";
-import type {
-  ExpenseGroupInfo,
-  ExpenseLedgerRecord,
-} from "@/utils/expense-ledger";
+import type { ExpenseResource } from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
 import { formatShortDate } from "./ExpensesTable";
+import type { LedgerGroupSummary } from "./useExpensesLedger";
 
 export interface ExpensesDetailAndDeleteModalsProps {
-  inspectExpense: ExpenseLedgerRecord | null;
+  inspectExpense: ExpenseResource | null;
   onCloseInspect: () => void;
-  initialGroups: ExpenseGroupInfo[];
+  initialGroups: LedgerGroupSummary[];
   currentUserId: string;
-  onEditExpense?: (exp: ExpenseLedgerRecord) => void;
-  onRequestDeleteExpense?: (exp: ExpenseLedgerRecord) => void;
-  onAdjustExpense: (exp: ExpenseLedgerRecord) => void;
+  onEditExpense?: (exp: ExpenseResource) => void;
+  onRequestDeleteExpense?: (exp: ExpenseResource) => void;
+  onAdjustExpense: (exp: ExpenseResource) => void;
   closeCycleConfirmOpen: boolean;
   closingCycle: boolean;
   closeCycleError: string | null;
   cycleLabel: string;
-  activeLedgerGroup: ExpenseGroupInfo | null;
+  activeLedgerGroup: LedgerGroupSummary | null;
   onCloseCycleConfirm: () => void;
   onConfirmCloseCycle: () => void;
-  deletingExpense: ExpenseLedgerRecord | null;
+  deletingExpense: ExpenseResource | null;
   isDeletingExpense: boolean;
   deleteExpenseError: string | null;
   onCloseDelete: () => void;
@@ -79,7 +77,6 @@ export function ExpensesDetailAndDeleteModals({
 
   return (
     <>
-      {/* Split Inspection Dialog */}
       <Dialog
         open={inspectExpense !== null}
         onClose={onCloseInspect}
@@ -248,22 +245,22 @@ export function ExpensesDetailAndDeleteModals({
               <ul className="divide-y divide-divider-soft rounded-panel border border-hairline bg-canvas">
                 {inspectExpense.splitBreakdown.map((item) => {
                   const member = inspectGroup?.members.find(
-                    (m) => m.userId === item.user_id,
+                    (m) => m.userId === item.userId,
                   );
                   const memberName = member?.name ?? "Group Member";
                   return (
                     <li
-                      key={item.user_id}
+                      key={item.userId}
                       className="flex items-center justify-between px-4 py-2.5 text-body-sm"
                     >
                       <span className="font-medium text-ink">
-                        {item.user_id === currentUserId
+                        {item.userId === currentUserId
                           ? `${memberName} (You)`
                           : memberName}
                       </span>
                       <span className="font-semibold tabular-nums text-ink">
                         {formatMinorUnits(
-                          item.share_cents,
+                          item.shareCents,
                           inspectExpense.currency,
                         )}
                         {item.percentage !== undefined && (
@@ -286,7 +283,6 @@ export function ExpensesDetailAndDeleteModals({
         )}
       </Dialog>
 
-      {/* Close & Lock Billing Cycle Confirmation */}
       <ConfirmDialog
         open={closeCycleConfirmOpen}
         onClose={() => {
@@ -314,7 +310,6 @@ export function ExpensesDetailAndDeleteModals({
         )}
       </ConfirmDialog>
 
-      {/* Soft-Delete Confirmation Dialog */}
       <ConfirmDialog
         open={deletingExpense !== null}
         onClose={() => {

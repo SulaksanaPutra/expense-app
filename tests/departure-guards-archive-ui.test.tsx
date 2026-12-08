@@ -59,23 +59,19 @@ const ACTIVE_GROUPS_FIXTURE: SplitGroupDetail[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: 450000,
     billingCycleAnchorDay: 1,
-    leaseEndDate: "2026-11-10",
     tripAutoArchiveEnabled: true,
     tripAutoArchiveDays: 14,
     residentialLeasePromptEnabled: true,
     zeroBalanceSince: null,
     leasePromptSnoozedUntil: null,
     shouldPromptLeaseArchive: true,
-    daysSinceLeaseEnd: 16,
     archivedAt: null,
     inviteToken: "token-apt4b",
     cycleTurnoverCents: 20000,
     cycleTransactionCount: 2,
     userNetLedgerCents: 10000,
-    recurringRuleCount: 1,
     isFullySettled: false,
     currentUserRole: "ADMIN",
     members: [
@@ -111,23 +107,19 @@ const ACTIVE_GROUPS_FIXTURE: SplitGroupDetail[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: null,
     billingCycleAnchorDay: 1,
-    leaseEndDate: null,
     tripAutoArchiveEnabled: true,
     tripAutoArchiveDays: 14,
     residentialLeasePromptEnabled: false,
     zeroBalanceSince: null,
     leasePromptSnoozedUntil: null,
     shouldPromptLeaseArchive: false,
-    daysSinceLeaseEnd: null,
     archivedAt: null,
     inviteToken: "token-coffee",
     cycleTurnoverCents: 0,
     cycleTransactionCount: 0,
     userNetLedgerCents: 0,
-    recurringRuleCount: 0,
     isFullySettled: true,
     currentUserRole: "MEMBER",
     members: [
@@ -165,23 +157,19 @@ const ARCHIVED_GROUP_FIXTURE: SplitGroupDetail = {
   status: "ARCHIVED",
   baseCurrency: "EUR",
   defaultSplitMode: "EQUAL",
-  simplifyDebts: true,
   operationalBudgetCents: null,
   billingCycleAnchorDay: 1,
-  leaseEndDate: null,
   tripAutoArchiveEnabled: true,
   tripAutoArchiveDays: 14,
   residentialLeasePromptEnabled: false,
   zeroBalanceSince: "2025-09-01T00:00:00.000Z",
   leasePromptSnoozedUntil: null,
   shouldPromptLeaseArchive: false,
-  daysSinceLeaseEnd: null,
   archivedAt: "2025-09-16T00:00:00.000Z",
   inviteToken: "token-italy",
   cycleTurnoverCents: 0,
   cycleTransactionCount: 0,
   userNetLedgerCents: 0,
-  recurringRuleCount: 0,
   isFullySettled: true,
   currentUserRole: "ADMIN",
   members: [
@@ -379,7 +367,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
     const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
-      if (url === "/api/groups/grp-apt-4b/members/usr-2") {
+      if (url === "/api/group-members/usr-2?groupId=grp-apt-4b") {
         return new Response(
           JSON.stringify({
             data: {
@@ -422,7 +410,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
     );
 
     expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/groups/grp-apt-4b/members/usr-2",
+      "/api/group-members/usr-2?groupId=grp-apt-4b",
       expect.objectContaining({ method: "DELETE" }),
     );
     expect(within(spotlight).getByText("Former")).toBeInTheDocument();

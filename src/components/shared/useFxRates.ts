@@ -2,9 +2,12 @@
 
 import * as React from "react";
 import type { GetFxRateResponse } from "@/dto/fx";
-import type { ExpenseGroupInfo } from "@/utils/expense-ledger";
 import { getFallbackFxRate } from "@/utils/money";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+
+export interface FxGroupCurrencyInfo {
+  baseCurrency: string;
+}
 
 export interface UseFxRateParams {
   fromCurrency: string;
@@ -87,8 +90,8 @@ export function useFxRate({
 export function useDashboardFxRates(
   activeGroupId: string,
   effectiveDisplayCurrency: string,
-  effectiveGroups: ExpenseGroupInfo[],
-) {
+  effectiveGroups: FxGroupCurrencyInfo[],
+): Record<string, number> | undefined {
   const [liveFxRatesByTarget, setLiveFxRatesByTarget] = React.useState<
     Record<string, Record<string, number>>
   >({});

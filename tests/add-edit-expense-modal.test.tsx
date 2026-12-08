@@ -172,15 +172,9 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
             expenseDate: "2026-11-16T12:00:00.000Z",
             amountCents: 10000,
             currency: "USD",
-            originalAmountCents: null,
-            originalCurrency: null,
-            exchangeRate: null,
-            exchangeRateSource: null,
             splitMethod: "EQUAL",
             splitBreakdown: [],
             receiptUrl: null,
-            isRecurringGenerated: false,
-            recurringRuleId: null,
             adjustmentForExpenseId: null,
             isLocked: false,
             isCycleClosed: false,
@@ -262,16 +256,17 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     const actionCalls = getActionCalls(fetchStub);
     expect(actionCalls).toHaveLength(1);
     const [url, init] = actionCalls[0];
-    expect(url).toBe("/api/groups/grp-apt-4b/expenses");
+    expect(url).toBe("/api/expenses");
     const sentBody = JSON.parse(String(init?.body));
-    expect(sentBody.amount_cents).toBe(10000);
-    expect(sentBody.split_method).toBe("SHARES");
-    expect(sentBody.original_amount_cents).toBeUndefined();
-    expect(sentBody.exchange_rate).toBeUndefined();
-    expect(sentBody.split_breakdown).toEqual([
-      { user_id: "usr-alex", share_cents: 1667, shares: 1, percentage: 16.67 },
-      { user_id: "usr-elena", share_cents: 3333, shares: 2, percentage: 33.33 },
-      { user_id: "usr-marcus", share_cents: 5000, shares: 3, percentage: 50 },
+    expect(sentBody.groupId).toBe("grp-apt-4b");
+    expect(sentBody.amountCents).toBe(10000);
+    expect(sentBody.splitMethod).toBe("SHARES");
+    expect(sentBody.originalAmountCents).toBeUndefined();
+    expect(sentBody.exchangeRate).toBeUndefined();
+    expect(sentBody.splitBreakdown).toEqual([
+      { userId: "usr-alex", shareCents: 1667, shares: 1, percentage: 16.67 },
+      { userId: "usr-elena", shareCents: 3333, shares: 2, percentage: 33.33 },
+      { userId: "usr-marcus", shareCents: 5000, shares: 3, percentage: 50 },
     ]);
   });
 
@@ -439,15 +434,9 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
             expenseDate: "2026-11-16T12:00:00.000Z",
             amountCents: 15000,
             currency: "EUR",
-            originalAmountCents: null,
-            originalCurrency: null,
-            exchangeRate: null,
-            exchangeRateSource: null,
             splitMethod: "SHARES",
             splitBreakdown: [],
             receiptUrl: "receipts://usr-alex/grp-cabin/1700000000-cabin.png",
-            isRecurringGenerated: false,
-            recurringRuleId: null,
             adjustmentForExpenseId: null,
             isLocked: false,
             isCycleClosed: false,
@@ -500,7 +489,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
       within(dialog).getByRole("button", { name: /Upload Receipt/i }),
     ).toHaveFocus();
 
-    // Upload receipt -> submit becomes enabled and sends receipt_url
+    // Upload receipt -> submit becomes enabled and sends receiptUrl
     const fileInput = within(dialog).getByLabelText("Upload receipt file") as HTMLInputElement;
     await user.upload(
       fileInput,
@@ -513,11 +502,12 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     const actionCalls = getActionCalls(fetchStub);
     expect(actionCalls).toHaveLength(2);
     expect(actionCalls[0][0]).toBe("/api/receipts");
-    expect(actionCalls[1][0]).toBe("/api/groups/grp-cabin/expenses");
+    expect(actionCalls[1][0]).toBe("/api/expenses");
     const sentBody = JSON.parse(String(actionCalls[1][1]?.body));
-    expect(sentBody.amount_cents).toBe(15000);
-    expect(sentBody.split_method).toBe("SHARES");
-    expect(sentBody.receipt_url).toBe(
+    expect(sentBody.groupId).toBe("grp-cabin");
+    expect(sentBody.amountCents).toBe(15000);
+    expect(sentBody.splitMethod).toBe("SHARES");
+    expect(sentBody.receiptUrl).toBe(
       "receipts://usr-alex/grp-cabin/1700000000-cabin.png",
     );
   });

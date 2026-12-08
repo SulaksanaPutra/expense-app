@@ -83,7 +83,6 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     activeSplitCount: 1,
     members: [
       { id: "u-alex", name: "Jordan Doe", sharePercentage: 50 },
@@ -110,7 +109,6 @@ const EXPENSE_GROUPS: ExpenseGroupInfo[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: 400_000,
     billingCycleAnchorDay: 1,
     currentUserRole: "ADMIN",
@@ -120,13 +118,11 @@ const EXPENSE_GROUPS: ExpenseGroupInfo[] = [
         userId: "u-alex",
         name: "Jordan Doe",
         status: "ACTIVE",
-        instantSettlementTag: null,
       },
       {
         userId: "u-elena",
         name: "Elena Rostova",
         status: "ACTIVE",
-        instantSettlementTag: null,
       },
     ],
   },
@@ -369,7 +365,7 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
                 userBaseCurrency="USD"
                 personalShareCapCents={null}
                 initialGroups={EXPENSE_GROUPS}
-                initialExpenses={SAMPLE_EXPENSES}
+                initialExpenses={SAMPLE_EXPENSES.map(toExpenseResource)}
                 initialSettlements={[]}
                 initialBillingCycles={[]}
               />
@@ -423,17 +419,17 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
       const [, init] = settingsCalls[0];
       const sentBody = JSON.parse(String(init?.body));
       expect(sentBody).toMatchObject({
-        full_name: "Jordan M. Doe",
-        phone_number: "+1 (415) 555-0199",
+        fullName: "Jordan M. Doe",
+        phoneNumber: "+1 (415) 555-0199",
         timezone: "America/Los_Angeles",
-        display_currency: "USD",
-        personal_share_cap_cents: 200_000,
-        auto_include_in_expenses: false,
-        notification_prefs: {
-          new_expense_added: true,
-          settlement_recorded: false,
-          cycle_close_reminder: true,
-          monthly_summary_digest: true,
+        displayCurrency: "USD",
+        personalShareCapCents: 200_000,
+        autoIncludeInExpenses: false,
+        notificationPrefs: {
+          newExpenseAdded: true,
+          settlementRecorded: false,
+          cycleCloseReminder: true,
+          monthlySummaryDigest: true,
         },
       });
       expect(screen.getByText("Settings saved")).toBeInTheDocument();

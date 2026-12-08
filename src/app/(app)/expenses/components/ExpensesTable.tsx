@@ -24,22 +24,65 @@ import {
   TableRow,
 } from "@/components/ui";
 import type { DropdownItem, SortDirection } from "@/components/ui";
-import {
-  getExpensePermissions,
-  getUserShareCents,
-  type ExpenseGroupInfo,
-  type ExpenseLedgerRecord,
-  type ExpenseSortOption,
-  type SimplifiedDebtEdge,
-} from "@/utils/expense-ledger";
+import type {
+  ExpenseResource,
+  ExpenseSplitItemResource,
+  SimplifiedDebtResource,
+} from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
-type ExpenseSplitMethod = ExpenseLedgerRecord["splitMethod"];
 import { getExpenseCategoryVisual } from "./ExpensesFilterBar";
 import { getSettlementDebtKey } from "@/components/shared";
+import {
+  getUserShareCents,
+  type ExpenseSortOption,
+  type LedgerGroupSummary,
+} from "./useExpensesLedger";
+
+type ExpenseSplitMethod = ExpenseResource["splitMethod"];
+
+function getTableExpensePermissions(params: {
+  expense: ExpenseResource;
+  groups: LedgerGroupSummary[];
+  currentUserId: string;
+  settleableDebts: SimplifiedDebtResource[];
+}): {
+  canModify: boolean;
+  canAdjust: boolean;
+  preferredDebt: SimplifiedDebtResource | null;
+} {
+  const { expense, groups, currentUserId, settleableDebts } = params;
+  const expGroup = groups.find((g) => g.id === expense.groupId);
+  const currentMember = expGroup?.members.find(
+    (m) => m.userId === currentUserId,
+  );
+  const isActiveMember = currentMember?.status === "ACTIVE";
+  const isGroupAdmin =
+    isActiveMember && expGroup?.currentUserRole === "ADMIN";
+  const isCreator = isActiveMember && expense.createdBy === currentUserId;
+  const isGroupArchived = expGroup?.status === "ARCHIVED";
+  const canModify =
+    !expense.isLocked && !isGroupArchived && (isGroupAdmin || isCreator);
+  const canAdjust =
+    Boolean(expense.isLocked) && !isGroupArchived && isActiveMember;
+  const groupSettleableDebts = settleableDebts.filter(
+    (d) => d.groupId === expense.groupId,
+  );
+  const preferredDebt =
+    groupSettleableDebts.length > 0
+      ? (groupSettleableDebts.find(
+          (d) =>
+            (d.payerId === currentUserId &&
+              d.recipientId === expense.paidBy) ||
+            (d.recipientId === currentUserId && d.payerId === expense.paidBy),
+        ) ?? groupSettleableDebts[0])
+      : null;
+
+  return { canModify, canAdjust, preferredDebt };
+}
 
 export function formatSplitLabel(
   method: ExpenseSplitMethod,
-  splitBreakdown: ExpenseLedgerRecord["splitBreakdown"],
+  splitBreakdown: readonly ExpenseSplitItemResource[],
   currentUserId: string,
 ): string {
   const count = splitBreakdown.length;
@@ -53,7 +96,7 @@ export function formatSplitLabel(
     return "Equal Split";
   }
   if (method === "PERCENTAGE") {
-    const userItem = splitBreakdown.find((b) => b.user_id === currentUserId);
+    const userItem = splitBreakdown.find((b) => b.userId === currentUserId);
     if (userItem?.percentage !== undefined) {
       return `${count}-Way Custom (${userItem.percentage}%)`;
     }
@@ -65,7 +108,7 @@ export function formatSplitLabel(
       0,
     );
     const userShares = splitBreakdown.find(
-      (b) => b.user_id === currentUserId,
+      (b) => b.userId === currentUserId,
     )?.shares;
     if (totalShares > 0 && userShares !== undefined) {
       return `${userShares}/${totalShares} Shares`;
@@ -89,8 +132,8 @@ export function formatShortDate(isoDate: string): string {
 }
 
 export interface ExpensesTableProps {
-  paginatedExpenses: ExpenseLedgerRecord[];
-  initialGroups: ExpenseGroupInfo[];
+  paginatedExpenses: ExpenseResource[];
+  initialGroups: LedgerGroupSummary[];
   currentUserId: string;
   sortBy: ExpenseSortOption;
   hasActiveFilters: boolean;
@@ -98,16 +141,16 @@ export interface ExpensesTableProps {
   activeGroupName?: string | null;
   loadError?: string | null;
   highlightedExpenseId: string | null;
-  settleableDebts: SimplifiedDebtEdge[];
+  settleableDebts: SimplifiedDebtResource[];
   onSortChange: (nextSort: string) => void;
   onResetFilters: () => void;
   onRetry?: () => void;
   onOpenAddExpense: () => void;
-  onInspectExpense: (exp: ExpenseLedgerRecord) => void;
-  onEditExpense: (exp: ExpenseLedgerRecord) => void;
-  onAdjustExpense: (exp: ExpenseLedgerRecord) => void;
+  onInspectExpense: (exp: ExpenseResource) => void;
+  onEditExpense: (exp: ExpenseResource) => void;
+  onAdjustExpense: (exp: ExpenseResource) => void;
   onSettleDebtKey: (debtKey: string) => void;
-  onRequestDeleteExpense: (exp: ExpenseLedgerRecord) => void;
+  onRequestDeleteExpense: (exp: ExpenseResource) => void;
 }
 
 export function ExpensesTable({
@@ -244,7 +287,7 @@ export function ExpensesTable({
                 : 0;
 
               const { canModify, canAdjust, preferredDebt } =
-                getExpensePermissions({
+                getTableExpensePermissions({
                   expense: exp,
                   groups: initialGroups,
                   currentUserId,

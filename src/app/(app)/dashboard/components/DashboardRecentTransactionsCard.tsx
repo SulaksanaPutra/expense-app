@@ -24,18 +24,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
+import type {
+  ExpenseResource,
+  ExpenseSplitItemResource,
+} from "@/dto/expenses";
 import { cn } from "@/utils/cn";
-import {
-  getUserShareCents,
-  type ExpenseLedgerRecord,
-} from "@/utils/expense-ledger";
 import { formatMinorUnits } from "@/utils/money";
-type ExpenseSplitMethod = ExpenseLedgerRecord["splitMethod"];
-type SplitBreakdownItem = ExpenseLedgerRecord["splitBreakdown"][number];
+import { getUserShareCents } from "./useDashboardLedger";
+
+type ExpenseSplitMethod = ExpenseResource["splitMethod"];
 
 function formatSplitLabel(
   method: ExpenseSplitMethod,
-  splitBreakdown: readonly SplitBreakdownItem[],
+  splitBreakdown: readonly ExpenseSplitItemResource[],
   currentUserId: string,
 ): string {
   const count = splitBreakdown.length;
@@ -49,7 +50,7 @@ function formatSplitLabel(
     return "Equal Split";
   }
   if (method === "PERCENTAGE") {
-    const userItem = splitBreakdown.find((b) => b.user_id === currentUserId);
+    const userItem = splitBreakdown.find((b) => b.userId === currentUserId);
     if (userItem?.percentage !== undefined) {
       return `${count}-Way Custom (${userItem.percentage}%)`;
     }
@@ -61,7 +62,7 @@ function formatSplitLabel(
       0,
     );
     const userShares = splitBreakdown.find(
-      (b) => b.user_id === currentUserId,
+      (b) => b.userId === currentUserId,
     )?.shares;
     if (totalShares > 0 && userShares !== undefined) {
       return `${userShares}/${totalShares} Shares`;
@@ -102,13 +103,13 @@ function formatDateParts(isoDate: string): {
 
 export interface DashboardRecentTransactionsCardProps {
   isDesktop?: boolean;
-  recentExpenses: ExpenseLedgerRecord[];
+  recentExpenses: ExpenseResource[];
   totalCycleExpensesCount: number;
   hasAnyGroups: boolean;
   cycleLabel: string;
   currentUserId: string;
   buildNavHref: (path: string) => string;
-  onInspectExpense: (exp: ExpenseLedgerRecord) => void;
+  onInspectExpense: (exp: ExpenseResource) => void;
 }
 
 export function DashboardRecentTransactionsCard({
@@ -155,7 +156,6 @@ export function DashboardRecentTransactionsCard({
         </Link>
       </div>
 
-      {/* Mobile Divided List (< lg) */}
       <div
         data-testid="dashboard-tx-mobile-list"
         className="divide-y divide-divider-soft lg:hidden"
@@ -232,7 +232,6 @@ export function DashboardRecentTransactionsCard({
         )}
       </div>
 
-      {/* Desktop Table (>= lg) */}
       <div className="hidden lg:block">
         <Table aria-label="Recent Shared Transactions">
           <caption className="sr-only">
