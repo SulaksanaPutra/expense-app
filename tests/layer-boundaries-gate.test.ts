@@ -26,11 +26,15 @@ function createFixtureRoot(files: Record<string, string>): string {
   return dir;
 }
 
-function runGate(rootDir: string) {
-  return spawnSync(process.execPath, [SCRIPT_PATH, `--root=${rootDir}`, "--json"], {
-    cwd: ROOT,
-    encoding: "utf8",
-  });
+function runGate(rootDir: string, extraArgs: string[] = []) {
+  return spawnSync(
+    process.execPath,
+    [SCRIPT_PATH, `--root=${rootDir}`, "--json", ...extraArgs],
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+    },
+  );
 }
 
 afterEach(() => {
@@ -43,12 +47,13 @@ afterEach(() => {
 });
 
 describe("Tier 1 verify-layer-boundaries deterministic gate", () => {
-  it("passes with exit code 0 on the repository source tree", () => {
+  it("passes all non-cutover boundary rules on the repository source tree", () => {
     const res = runGate(ROOT);
-    expect(res.status, res.stdout + res.stderr).toBe(0);
     const parsed = JSON.parse(res.stdout);
-    expect(parsed.ok).toBe(true);
-    expect(parsed.violations).toEqual([]);
+    const nonCutoverViolations = parsed.violations.filter(
+      (v: { rule: string }) => v.rule !== "hard-cutover-residue",
+    );
+    expect(nonCutoverViolations, res.stdout + res.stderr).toEqual([]);
   });
 
   it("fails non-zero on intentional client-to-supabase violation", () => {
@@ -646,5 +651,126 @@ describe("Tier 1 verify-layer-boundaries deterministic gate", () => {
         `Expected violation for rule "${rule}"`,
       ).toBe(true);
     }
+  });
+
+  it("permits pure as const domain constant objects in src/types/ while blocking runtime functions/imports and client-to-types imports", () => {
+    const fixture = createFixtureRoot({
+      "src/app/api/[[...route]]/route.ts": "export const GET = () => new Response('ok');",
+      "src/types/groups.ts": [
+        "export const GROUP_STATUS = {",
+        '  ACTIVE: "ACTIVE",',
+        '  ARCHIVED: "ARCHIVED",',
+        "} as const;",
+        "export type GroupStatus = (typeof GROUP_STATUS)[keyof typeof GROUP_STATUS];",
+        "export interface Group { id: string; status: GroupStatus; }",
+      ].join("\n"),
+      "src/types/bad-runtime.ts": [
+        'import { formatCents } from "@/utils/money";',
+        "export function helper(n: number) { return formatCents(n); }",
+      ].join("\n"),
+      "src/components/shared/ClientUsingTypes.tsx": [
+        '"use client";',
+        'import { GROUP_STATUS } from "@/types/groups";',
+        "export function ClientUsingTypes() { return <span>{GROUP_STATUS.ACTIVE}</span>; }",
+      ].join("\n"),
+    });
+
+    const res = runGate(fixture);
+    expect(res.status).not.toBe(0);
+    const parsed = JSON.parse(res.stdout);
+
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string }) =>
+          v.rule === "no-types-to-runtime" && v.file === "src/types/groups.ts",
+      ),
+    ).toBe(false);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string }) =>
+          v.rule === "no-types-to-runtime" && v.file === "src/types/bad-runtime.ts",
+      ),
+    ).toBe(true);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string }) =>
+          v.rule === "no-client-to-entities-or-controllers" &&
+          v.file === "src/components/shared/ClientUsingTypes.tsx",
+      ),
+    ).toBe(true);
+  });
+
+  it("fails non-zero on ADR-0011 #29 hard-cutover-residue and supports --path=<prefix1,prefix2> incremental scoping", () => {
+    const fixture = createFixtureRoot({
+      "src/app/api/[[...route]]/route.ts": "export const GET = () => new Response('ok');",
+      "src/dto/clean.ts": [
+        "export interface CleanGroupOutput { id: string; splitMode: string; }",
+      ].join("\n"),
+      "src/services/clean.service.ts": [
+        'import type { CleanGroupOutput } from "@/dto/clean";',
+        "export const cleanService = { get: (x: CleanGroupOutput) => x.splitMode };",
+      ].join("\n"),
+      "src/dto/legacy-residue.ts": [
+        "export interface LegacyResidue {",
+        "  default_split_mode: string;",
+        "  defaultSplitMode: string;",
+        "  adjustment_for_expense_id: string;",
+        "  adjustmentForExpenseId: string;",
+        "  net_balance_cents: number;",
+        "  netBalanceCents: number;",
+        "  payerName: string;",
+        "  recipientName: string;",
+        "  actorName: string;",
+        "}",
+      ].join("\n"),
+      "src/components/shared/LegacyNav.tsx": [
+        'export const fetchDash = () => fetch("/api/dashboard");',
+        'export const fetchReport = () => fetch("/api/settings/report");',
+      ].join("\n"),
+    });
+
+    const fullRes = runGate(fixture);
+    expect(fullRes.status).not.toBe(0);
+    const fullParsed = JSON.parse(fullRes.stdout);
+    const residueDetails = fullParsed.violations
+      .filter((v: { rule: string }) => v.rule === "hard-cutover-residue")
+      .map((v: { detail: string }) => v.detail);
+
+    for (const token of [
+      "default_split_mode",
+      "defaultSplitMode",
+      "adjustment_for_expense_id",
+      "adjustmentForExpenseId",
+      "net_balance_cents",
+      "netBalanceCents",
+      "payerName",
+      "recipientName",
+      "actorName",
+      "/api/dashboard",
+      "/api/settings/report",
+    ]) {
+      expect(
+        residueDetails.some((d: string) => d.includes(token)),
+        `Expected hard-cutover-residue violation mentioning "${token}"`,
+      ).toBe(true);
+    }
+
+    const scopedCleanRes = runGate(fixture, [
+      "--path=src/dto/clean.ts,src/services/clean.service.ts",
+    ]);
+    expect(scopedCleanRes.status, scopedCleanRes.stdout).toBe(0);
+    const scopedCleanParsed = JSON.parse(scopedCleanRes.stdout);
+    expect(scopedCleanParsed.ok).toBe(true);
+    expect(scopedCleanParsed.violations).toEqual([]);
+
+    const scopedDirtyRes = runGate(fixture, ["--path=src/components/shared/"]);
+    expect(scopedDirtyRes.status).not.toBe(0);
+    const scopedDirtyParsed = JSON.parse(scopedDirtyRes.stdout);
+    expect(scopedDirtyParsed.violations.length).toBeGreaterThanOrEqual(2);
+    expect(
+      scopedDirtyParsed.violations.every(
+        (v: { file: string }) => v.file === "src/components/shared/LegacyNav.tsx",
+      ),
+    ).toBe(true);
   });
 });

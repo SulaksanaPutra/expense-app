@@ -6,7 +6,7 @@
  * Uses TypeScript's Compiler API (already installed in devDependencies) — zero LLM calls.
  *
  * CLI usage:
- *   node verifications/tier1/arch/verify-architecture-patterns.mjs [--root=.] [--json] [--verbose] [--rule=<ruleId>]
+ *   node verifications/tier1/arch/verify-architecture-patterns.mjs [--root=.] [--json] [--verbose] [--rule=<ruleId>] [--path=<prefix1,prefix2>]
  */
 
 import fs from "node:fs";
@@ -18,26 +18,40 @@ const CODE_EXTENSIONS = new Set([".ts", ".tsx"]);
 
 /** Single-table ownership map for src/services/<domain>.service.ts (ADR-0011 #7). */
 const SERVICE_OWNED_TABLES = {
-  account: new Set(["users"]),
+  account: new Set([]),
   "audit-logs": new Set(["group_audit_logs"]),
-  auth: new Set(["users"]),
+  auth: new Set([]),
   "billing-cycles": new Set(["billing_cycles"]),
   cron: new Set([]), // Cron orchestrates via RPC/services, not direct multi-table queries
   dashboard: new Set([]),
+  "expense-adjustments": new Set(["expense_adjustments"]),
+  "expense-reports": new Set(["expense_reports"]),
+  "expense-revisions": new Set(["expense_revisions"]),
   expenses: new Set(["expenses"]),
   fx: new Set(["fx_rates"]),
+  "group-balances": new Set(["group_balances"]),
+  "group-cycle-summaries": new Set(["group_cycle_summaries"]),
+  "group-debts": new Set(["group_debts"]),
   "group-invites": new Set(["group_invites"]),
   "group-members": new Set(["group_members"]),
+  "group-settings": new Set(["group_settings"]),
   groups: new Set(["groups"]),
+  health: new Set([]),
   notifications: new Set(["notifications"]),
   realtime: new Set([]),
   receipts: new Set([]),
   reminders: new Set(["reminder_logs"]),
+  "report-outbox": new Set(["report_outbox"]),
   search: new Set([]),
-  settings: new Set(["users"]),
+  "security-sessions": new Set([]),
+  session: new Set([]),
+  settings: new Set([]),
   "settlement-handles": new Set(["settlement_handles"]),
   settlements: new Set(["settlements"]),
   shell: new Set([]),
+  transactions: new Set([]),
+  "user-settings": new Set(["user_settings"]),
+  users: new Set(["users"]),
 };
 
 const ALLOWED_META_KEYS = new Set([
@@ -47,7 +61,10 @@ const ALLOWED_META_KEYS = new Set([
   "limit",
   "groupId",
   "cycleSlug",
+  "lastSyncedAt",
 ]);
+
+const HTTP_STATUS_CODES = new Set([400, 401, 403, 404, 409, 422, 429, 500, 503]);
 
 const BANNED_VERB_PREFIXES = ["append", "fetch", "load"];
 
@@ -303,8 +320,30 @@ function computeTypeNestingDepth(typeNode, interfaceMap, visited = new Set()) {
   return 0;
 }
 
+function hasRecordNotFoundRethrow(block) {
+  let hasInstanceCheck = false;
+  let hasThrow = false;
+  function walk(n) {
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword &&
+      ts.isIdentifier(n.right) &&
+      n.right.text === "RecordNotFoundError"
+    ) {
+      hasInstanceCheck = true;
+    }
+    if (ts.isThrowStatement(n)) {
+      hasThrow = true;
+    }
+    ts.forEachChild(n, walk);
+  }
+  walk(block);
+  return hasInstanceCheck && hasThrow;
+}
+
 function isSilentCatchBlock(block) {
   if (!block || !ts.isBlock(block)) return false;
+  if (hasRecordNotFoundRethrow(block)) return false;
   if (block.statements.length === 0) return true;
   if (block.statements.length === 1) {
     const stmt = block.statements[0];
@@ -401,7 +440,13 @@ function containsDbOrServiceCall(node) {
   return found;
 }
 
-export function runArchitecturePatternAudit(rootDir) {
+function matchesPathPrefix(fileRel, prefixes) {
+  if (!prefixes || prefixes.length === 0) return true;
+  const normFile = fileRel.replace(/\\/g, "/").replace(/^\.\//, "");
+  return prefixes.some((prefix) => normFile.startsWith(prefix));
+}
+
+export function runArchitecturePatternAudit(rootDir, options = {}) {
   const violations = [];
   const add = (ruleId, file, line, message) => {
     violations.push({ ruleId, file, line, message });
@@ -568,6 +613,16 @@ export function runArchitecturePatternAudit(rootDir) {
     const isAnyServiceFile = rel.startsWith("src/services/");
     const isRouteFile = rel.startsWith("src/routes/");
     const isSessionService = rel === "src/services/session.service.ts";
+    const isHttpErrorMapper =
+      /^src\/lib\/errors\/.*(?:http|mapper).*\.ts$/.test(rel) ||
+      rel === "src/lib/errors/http.ts";
+    const isDomainErrorScope =
+      isAnyServiceFile ||
+      isAnyControllerFile ||
+      rel.startsWith("src/lib/supabase/") ||
+      rel === "src/lib/errors.ts" ||
+      (rel.startsWith("src/lib/errors/") && !isHttpErrorMapper) ||
+      (rel.startsWith("src/lib/") && !rel.startsWith("src/lib/security/") && !isHttpErrorMapper);
 
     const domainSlug = isController
       ? path.basename(rel, ".controller.ts")
@@ -721,9 +776,9 @@ export function runArchitecturePatternAudit(rootDir) {
         );
       }
 
-      // Rule 15: No mutant types/interfaces outside src/types/ and src/dto/
+      // Rule 15: No mutant types/interfaces outside src/types/ and src/dto/ (exempt session.service.ts cache plumbing)
       if (
-        (isAnyServiceFile || isAnyControllerFile || isRouteFile) &&
+        ((isAnyServiceFile && !isSessionService) || isAnyControllerFile || isRouteFile) &&
         (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node))
       ) {
         add(
@@ -732,6 +787,92 @@ export function runArchitecturePatternAudit(rootDir) {
           getLine(sf, node),
           `Local ${ts.isInterfaceDeclaration(node) ? "interface" : "type"} "${node.name.text}" is forbidden outside src/types/ and src/dto/ (ADR-0011 #18).`,
         );
+      }
+
+      // Rule 28: No inline error strings/constructors or HTTP status codes in domain/service/controller/supabase/errors
+      if (isDomainErrorScope) {
+        if (ts.isNewExpression(node)) {
+          const ctorName = node.expression.getText(sf);
+          if (ctorName === "Error") {
+            add(
+              "no-inline-errors-or-http-in-domain",
+              rel,
+              getLine(sf, node),
+              'Inline "new Error(...)" is forbidden below HTTP middleware (ADR-0011 #28); use a canonical domain error from @/lib/errors.',
+            );
+          } else if (ctorName.endsWith("Error") && node.arguments) {
+            const checkErrorExpr = (expr, contextLabel) => {
+              if (
+                ts.isTemplateExpression(expr) ||
+                (ts.isNoSubstitutionTemplateLiteral(expr) &&
+                  !/^[A-Z][A-Z0-9_]*$/.test(expr.text))
+              ) {
+                add(
+                  "no-inline-errors-or-http-in-domain",
+                  rel,
+                  getLine(sf, expr),
+                  `Hand-written template error message in "${contextLabel}" is forbidden (ADR-0011 #28); use canonical domain error cases from @/lib/errors.`,
+                );
+              } else if (
+                ts.isStringLiteral(expr) &&
+                !/^[A-Z][A-Z0-9_]*$/.test(expr.text)
+              ) {
+                add(
+                  "no-inline-errors-or-http-in-domain",
+                  rel,
+                  getLine(sf, expr),
+                  `Hand-written prose error string in "${contextLabel}" is forbidden (ADR-0011 #28); use canonical domain error cases from @/lib/errors.`,
+                );
+              }
+            };
+
+            for (const arg of node.arguments) {
+              checkErrorExpr(arg, `new ${ctorName}(...)`);
+              if (ts.isObjectLiteralExpression(arg)) {
+                for (const prop of arg.properties) {
+                  if (
+                    ts.isPropertyAssignment(prop) &&
+                    (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) &&
+                    prop.name.text === "message"
+                  ) {
+                    checkErrorExpr(prop.initializer, `new ${ctorName}({ message: ... })`);
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (
+          ts.isNumericLiteral(node) &&
+          HTTP_STATUS_CODES.has(Number(node.text))
+        ) {
+          const parent = node.parent;
+          const isStatusProp =
+            (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) &&
+            parent.initializer === node &&
+            ["status", "statusCode", "httpStatus"].includes(parent.name.getText(sf));
+          const isStatusAssign =
+            ts.isBinaryExpression(parent) &&
+            parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+            parent.right === node &&
+            ts.isPropertyAccessExpression(parent.left) &&
+            ["status", "statusCode", "httpStatus"].includes(parent.left.name.text);
+          const isErrorOrResponseCtorArg =
+            (ts.isNewExpression(parent) || ts.isCallExpression(parent)) &&
+            Boolean(parent.arguments?.includes(node)) &&
+            (parent.expression.kind === ts.SyntaxKind.SuperKeyword ||
+              /(?:Error|Response|json|status)$/i.test(parent.expression.getText(sf)));
+
+          if (isStatusProp || isStatusAssign || isErrorOrResponseCtorArg) {
+            add(
+              "no-inline-errors-or-http-in-domain",
+              rel,
+              getLine(sf, node),
+              `HTTP status code ${node.text} is forbidden in ${rel} (ADR-0011 #28); HTTP status mapping belongs strictly in HTTP middleware / error mapper.`,
+            );
+          }
+        }
       }
 
       // Rule 7: No unused _request parameter in controllers & services
@@ -837,24 +978,30 @@ export function runArchitecturePatternAudit(rootDir) {
           }
         }
 
-        // Rule 6: Single-table ownership per domain service
-        if (
-          ts.isCallExpression(node) &&
-          ts.isPropertyAccessExpression(node.expression) &&
-          node.expression.name.text === "from" &&
-          node.arguments.length >= 1 &&
-          ts.isStringLiteral(node.arguments[0])
-        ) {
-          const tableName = node.arguments[0].text;
-          const ownedTables = SERVICE_OWNED_TABLES[domainSlug];
-          if (ownedTables && !ownedTables.has(tableName)) {
-            add(
-              "single-table-service-ownership",
-              rel,
-              getLine(sf, node),
-              `${domainSlug}.service.ts queries foreign table "${tableName}" (ADR-0011 #7); allowed table(s): ${ownedTables.size ? Array.from(ownedTables).join(", ") : "none (orchestrate in controller)"}.`,
-            );
-          }
+      }
+
+      // Rule 6: Single-table ownership per domain service (including zero-DB session.service.ts)
+      if (
+        isService &&
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === "from" &&
+        !(
+          ts.isPropertyAccessExpression(node.expression.expression) &&
+          node.expression.expression.name.text === "storage"
+        ) &&
+        node.arguments.length >= 1 &&
+        ts.isStringLiteral(node.arguments[0])
+      ) {
+        const tableName = node.arguments[0].text;
+        const ownedTables = SERVICE_OWNED_TABLES[domainSlug];
+        if (ownedTables && !ownedTables.has(tableName)) {
+          add(
+            "single-table-service-ownership",
+            rel,
+            getLine(sf, node),
+            `${domainSlug}.service.ts queries foreign table "${tableName}" (ADR-0011 #7); allowed table(s): ${ownedTables.size ? Array.from(ownedTables).join(", ") : "none (orchestrate in controller)"}.`,
+          );
         }
       }
 
@@ -937,10 +1084,18 @@ export function runArchitecturePatternAudit(rootDir) {
     visit(sf, 0);
   }
 
+  const paths = Array.isArray(options.paths) ? options.paths : [];
+  const rule = options.rule ?? null;
+  const scopedViolations = violations.filter((v) => {
+    if (rule && v.ruleId !== rule) return false;
+    if (paths.length > 0 && !matchesPathPrefix(v.file, paths)) return false;
+    return true;
+  });
+
   return {
-    ok: violations.length === 0,
-    totalViolations: violations.length,
-    violations,
+    ok: scopedViolations.length === 0,
+    totalViolations: scopedViolations.length,
+    violations: scopedViolations,
   };
 }
 
@@ -950,12 +1105,20 @@ function parseCliArgs(argv) {
     json: false,
     verbose: false,
     rule: null,
+    paths: [],
   };
   for (const arg of argv) {
     if (arg === "--json") args.json = true;
     else if (arg === "--verbose") args.verbose = true;
     else if (arg.startsWith("--root=")) args.root = arg.slice("--root=".length);
     else if (arg.startsWith("--rule=")) args.rule = arg.slice("--rule=".length);
+    else if (arg.startsWith("--path=")) {
+      const raw = arg.slice("--path=".length);
+      for (const p of raw.split(",")) {
+        const norm = p.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+        if (norm) args.paths.push(norm);
+      }
+    }
   }
   return args;
 }
@@ -963,11 +1126,12 @@ function parseCliArgs(argv) {
 function main() {
   const args = parseCliArgs(process.argv.slice(2));
   const rootDir = path.resolve(args.root);
-  const result = runArchitecturePatternAudit(rootDir);
+  const result = runArchitecturePatternAudit(rootDir, {
+    paths: args.paths,
+    rule: args.rule,
+  });
 
-  const filtered = args.rule
-    ? result.violations.filter((v) => v.ruleId === args.rule)
-    : result.violations;
+  const filtered = result.violations;
 
   const byRule = new Map();
   for (const v of filtered) {
