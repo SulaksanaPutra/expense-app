@@ -59,7 +59,6 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Refresh session if expired; required for Server Components.
   let user: Awaited<ReturnType<typeof supabase.auth.getUser>>["data"]["user"] =
     null;
   try {
