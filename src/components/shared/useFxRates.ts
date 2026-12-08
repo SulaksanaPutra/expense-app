@@ -45,9 +45,9 @@ export function useFxRate({
       `/api/fx?from=${encodeURIComponent(fromCurrency)}&to=${encodeURIComponent(toCurrency)}`,
     )
       .then((res) => (res.ok ? res.json() : null))
-      .then((payload: { data?: { rate?: number }; rate?: number } | null) => {
+      .then((payload: Partial<GetFxRateResponse> | null) => {
         if (cancelled) return;
-        const rawRate = payload?.data?.rate ?? payload?.rate;
+        const rawRate = payload?.data?.rate;
         const rate =
           typeof rawRate === "number" &&
           Number.isFinite(rawRate) &&
@@ -59,7 +59,8 @@ export function useFxRate({
           [fxPairKey]: rate,
         }));
       })
-      .catch(() => {
+      .catch((err) => {
+        console.warn("[useFxRate] Falling back to static FX rate:", err);
         if (cancelled) return;
         setFxRatesByPair((prev) => ({
           ...prev,
@@ -134,8 +135,10 @@ export function useDashboardFxRates(
             ) {
               nextRates[fromCurrency] = rate;
             }
-          } catch {
-            // Deterministic fallback rates remain active when offline or aborted.
+          } catch (err) {
+            if (!(err instanceof DOMException && err.name === "AbortError")) {
+              console.warn("[useDashboardFxRates] FX fetch failed:", fromCurrency, err);
+            }
           }
         }),
       );

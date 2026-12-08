@@ -1,15 +1,16 @@
 import * as React from "react";
 import { AppShell } from "@/components/shell";
-import { getShellContextController } from "@/controllers/shell.controller";
+import { shellController } from "@/controllers/shell.controller";
 import type { ShellContextResource } from "@/dto/shell";
+import { handleSsrError } from "@/lib/errors/ssr";
 
 const getCachedShellContext = React.cache(
   async function getCachedShellContext(): Promise<ShellContextResource> {
     try {
-      const result = await getShellContextController();
+      const result = await shellController.getContext({});
       return result.data;
-    } catch {
-      return { user: null, groups: [], notifications: [] };
+    } catch (err) {
+      handleSsrError(err);
     }
   },
 );

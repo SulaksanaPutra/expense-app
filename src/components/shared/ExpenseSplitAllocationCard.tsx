@@ -1,0 +1,325 @@
+"use client";
+
+import * as React from "react";
+import { AlertTriangle, Calculator, CheckCircle2 } from "lucide-react";
+import { Avatar, Badge, Button, Card, TabPanel } from "@/components/ui";
+import type { ShellGroupMember, ShellGroupSummary } from "@/components/shell/types";
+import { cn } from "@/utils/cn";
+import { formatMinorUnits } from "@/utils/money";
+import type {
+  ExpenseSplitMethod,
+  SplitBreakdownItem,
+} from "./expense-modal-helpers";
+import type { SplitEvaluationResult } from "./expense-split-eval";
+import { ExpenseCustomAllocationRow } from "./ExpenseCustomAllocationRow";
+import { ExpenseTaxTipHelper } from "./ExpenseTaxTipHelper";
+
+export interface ExpenseSplitAllocationCardProps {
+  selectedGroup: ShellGroupSummary | null;
+  groupMembers: readonly ShellGroupMember[];
+  selectedMemberIds: readonly string[];
+  includedSet: ReadonlySet<string>;
+  currentUserId?: string;
+  paidBy: string;
+  splitMethod: ExpenseSplitMethod;
+  baseCurrency: string;
+  baseCurrencySymbol: string;
+  effectiveBaseAmountCents: number | null;
+  isAmountValid: boolean;
+  isAdjustmentMode: boolean;
+  isReadOnly: boolean;
+  splitEvaluation: SplitEvaluationResult;
+  breakdownByUser: ReadonlyMap<string, SplitBreakdownItem>;
+  percentageInputs: Record<string, string>;
+  exactInputs: Record<string, string>;
+  shareInputs: Record<string, string>;
+  taxTipOpen: boolean;
+  taxInput: string;
+  taxMode: "percent" | "amount";
+  tipInput: string;
+  tipMode: "percent" | "amount";
+  onToggleMember: (memberId: string) => void;
+  onDistributeEvenly: () => void;
+  onToggleTaxTip: () => void;
+  onTaxInputChange: (val: string) => void;
+  onToggleTaxMode: () => void;
+  onTipInputChange: (val: string) => void;
+  onToggleTipMode: () => void;
+  onTaxTipApplied: (nextExact: Record<string, string>, newTotalFormatted: string) => void;
+  onTaxTipError: (message: string) => void;
+  onPercentageChange: (memberId: string, val: string) => void;
+  onExactChange: (memberId: string, val: string) => void;
+  onShareChange: (memberId: string, val: string) => void;
+}
+
+export function ExpenseSplitAllocationCard({
+  selectedGroup,
+  groupMembers,
+  selectedMemberIds,
+  includedSet,
+  currentUserId,
+  paidBy,
+  splitMethod,
+  baseCurrency,
+  baseCurrencySymbol,
+  effectiveBaseAmountCents,
+  isAmountValid,
+  isAdjustmentMode,
+  isReadOnly,
+  splitEvaluation,
+  breakdownByUser,
+  percentageInputs,
+  exactInputs,
+  shareInputs,
+  taxTipOpen,
+  taxInput,
+  taxMode,
+  tipInput,
+  tipMode,
+  onToggleMember,
+  onDistributeEvenly,
+  onToggleTaxTip,
+  onTaxInputChange,
+  onToggleTaxMode,
+  onTipInputChange,
+  onToggleTipMode,
+  onTaxTipApplied,
+  onTaxTipError,
+  onPercentageChange,
+  onExactChange,
+  onShareChange,
+}: ExpenseSplitAllocationCardProps) {
+  const remainingCents =
+    effectiveBaseAmountCents !== null
+      ? effectiveBaseAmountCents - splitEvaluation.assignedCents
+      : 0;
+  const isZeroMembers = selectedMemberIds.length === 0;
+  const isSplitError = isZeroMembers || (isAmountValid && !splitEvaluation.ok);
+
+  return (
+    <div data-modal-tour="allocation">
+      <TabPanel
+        id={`expense-modal-split-panel-${splitMethod}`}
+        tabId={`expense-modal-split-method-tab-${splitMethod}`}
+        active
+      >
+        <Card variant="sub-card" padding="sm" className="flex flex-col gap-3">
+          {groupMembers.length === 0 ? (
+            <p className="py-2 text-center text-body-sm text-ink-muted-48">
+              {selectedGroup
+                ? "No active members in this group."
+                : "Choose a split group above to configure member shares."}
+            </p>
+          ) : splitMethod === "EQUAL" ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
+                  {selectedMemberIds.length} of {groupMembers.length} members included
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {groupMembers.map((member) => {
+                  const isIncluded = includedSet.has(member.id);
+                  const isPayer = member.id === paidBy;
+                  const item = breakdownByUser.get(member.id);
+                  const shareCents = isIncluded ? (item?.shareCents ?? 0) : 0;
+                  const sharePct = isIncluded ? (item?.percentage ?? 0) : 0;
+
+                  return (
+                    <label
+                      key={member.id}
+                      data-testid={`split-member-row-${member.id}`}
+                      className={cn(
+                        "inline-flex items-center gap-2 rounded-pill border py-1.5 pr-3 pl-2.5 text-xs font-medium motion-transition-interactive motion-press select-none focus-within:outline-2 focus-within:outline-primary-focus focus-within:outline-offset-2",
+                        isReadOnly ? "cursor-not-allowed" : "cursor-pointer",
+                        isIncluded
+                          ? "motion-pill-pop border-primary/50 bg-primary/5 text-on-surface shadow-2xs ring-1 ring-primary/20"
+                          : "border-hairline bg-surface-container-low/60 text-outline opacity-65",
+                      )}
+                    >
+                      <input
+                        id={`expense-modal-member-include-${member.id}`}
+                        type="checkbox"
+                        checked={isIncluded}
+                        disabled={isReadOnly}
+                        onChange={() => onToggleMember(member.id)}
+                        aria-label={`Include ${member.fullName} in split`}
+                        aria-invalid={isZeroMembers ? true : undefined}
+                        aria-describedby={selectedGroup ? "split-balance-bar" : undefined}
+                        className="h-4 w-4 shrink-0 cursor-pointer rounded-sm border border-hairline accent-primary focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 disabled:cursor-not-allowed"
+                      />
+                      <Avatar
+                        name={member.fullName}
+                        src={member.avatarUrl}
+                        size="sm"
+                        className="h-6 w-6 text-label-sm"
+                      />
+                      <span className={cn("max-w-35 truncate", !isIncluded && "line-through")}>
+                        {member.fullName}
+                        {member.id === currentUserId && (
+                          <span className="font-normal text-outline"> (You)</span>
+                        )}
+                      </span>
+                      {isPayer && (
+                        <Badge tone="info" size="sm" className="shrink-0">
+                          Payer
+                        </Badge>
+                      )}
+                      <Badge tone={isIncluded ? "success" : "neutral"} size="sm" className="shrink-0">
+                        {isIncluded ? "Included" : "Excluded"}
+                      </Badge>
+                      <span
+                        data-testid={`split-share-${member.id}`}
+                        className="text-label-sm font-semibold text-on-surface tabular-nums"
+                      >
+                        {formatMinorUnits(shareCents, baseCurrency)}{" "}
+                        <span className="font-normal text-outline">({sharePct}%)</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
+                  Custom Allocation · {selectedMemberIds.length} of {groupMembers.length} members included
+                </span>
+                {splitMethod === "PERCENTAGE" && selectedMemberIds.length > 0 && (
+                  <Button
+                    id="expense-modal-distribute-evenly-btn"
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={isReadOnly}
+                    onClick={onDistributeEvenly}
+                    className="h-6 px-2.5 text-label-sm font-semibold text-primary"
+                  >
+                    Distribute evenly
+                  </Button>
+                )}
+                {splitMethod === "EXACT" && selectedMemberIds.length > 0 && !isAdjustmentMode && (
+                  <Button
+                    id="expense-modal-tax-tip-toggle-btn"
+                    type="button"
+                    variant={taxTipOpen ? "primary" : "secondary"}
+                    size="sm"
+                    disabled={isReadOnly}
+                    leftIcon={<Calculator className="h-3 w-3" aria-hidden="true" />}
+                    onClick={onToggleTaxTip}
+                    className="h-6 px-2.5 text-label-sm font-semibold"
+                  >
+                    Tax &amp; tip helper
+                  </Button>
+                )}
+              </div>
+
+              {splitMethod === "EXACT" && taxTipOpen && selectedMemberIds.length > 0 && !isAdjustmentMode && (
+                <ExpenseTaxTipHelper
+                  selectedMemberIds={selectedMemberIds}
+                  exactInputs={exactInputs}
+                  baseCurrency={baseCurrency}
+                  baseCurrencySymbol={baseCurrencySymbol}
+                  taxInput={taxInput}
+                  taxMode={taxMode}
+                  tipInput={tipInput}
+                  tipMode={tipMode}
+                  onTaxInputChange={onTaxInputChange}
+                  onToggleTaxMode={onToggleTaxMode}
+                  onTipInputChange={onTipInputChange}
+                  onToggleTipMode={onToggleTipMode}
+                  onApplied={onTaxTipApplied}
+                  onError={onTaxTipError}
+                />
+              )}
+
+              <div className="divide-y divide-divider-soft overflow-hidden rounded-panel border border-hairline bg-canvas">
+                {groupMembers.map((member) => {
+                  const isIncluded = includedSet.has(member.id);
+                  const item = breakdownByUser.get(member.id);
+                  return (
+                    <ExpenseCustomAllocationRow
+                      key={member.id}
+                      member={member}
+                      currentUserId={currentUserId}
+                      isIncluded={isIncluded}
+                      isPayer={member.id === paidBy}
+                      isReadOnly={isReadOnly}
+                      isZeroMembers={isZeroMembers}
+                      isAllocationInvalid={isAmountValid && !splitEvaluation.ok && isIncluded}
+                      hasSelectedGroup={Boolean(selectedGroup)}
+                      splitMethod={splitMethod}
+                      shareCents={isIncluded ? (item?.shareCents ?? 0) : 0}
+                      sharePct={isIncluded ? (item?.percentage ?? 0) : 0}
+                      baseCurrency={baseCurrency}
+                      baseCurrencySymbol={baseCurrencySymbol}
+                      percentageValue={percentageInputs[member.id] ?? "0"}
+                      exactValue={exactInputs[member.id] ?? ""}
+                      shareValue={shareInputs[member.id] ?? "1"}
+                      onToggleMember={onToggleMember}
+                      onPercentageChange={onPercentageChange}
+                      onExactChange={onExactChange}
+                      onShareChange={onShareChange}
+                    />
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {selectedGroup && (
+            <div
+              id="split-balance-bar"
+              role={isSplitError ? "alert" : "status"}
+              aria-live={isSplitError ? undefined : "polite"}
+              data-testid="split-balance-bar"
+              className={cn(
+                "flex flex-wrap items-center justify-between gap-2 rounded-pill border px-3.5 py-2 text-xs font-medium",
+                splitEvaluation.ok && isAmountValid
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : isSplitError
+                    ? "border-red-200 bg-red-50 text-danger"
+                    : "border-hairline bg-canvas text-outline",
+              )}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                {splitEvaluation.ok && isAmountValid ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                ) : isSplitError ? (
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+                ) : (
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-outline/60" aria-hidden="true" />
+                )}
+                <span>
+                  {isZeroMembers
+                    ? (splitEvaluation.errorMessage ?? "Select at least one member to split this expense.")
+                    : !isAmountValid
+                      ? "Enter an amount above to calculate splits"
+                      : splitEvaluation.ok
+                        ? "Fully Balanced"
+                        : splitEvaluation.errorMessage}
+                </span>
+              </span>
+              {isAmountValid && !isZeroMembers && (
+                <span className="font-semibold tabular-nums">
+                  {splitMethod === "PERCENTAGE"
+                    ? `${(splitEvaluation.totalBps / 100).toFixed(2)}% of 100.00%`
+                    : splitMethod === "EXACT" && remainingCents < 0
+                      ? `Over by ${formatMinorUnits(Math.abs(remainingCents), baseCurrency)}`
+                      : splitMethod === "EXACT" && remainingCents > 0
+                        ? `Remaining: ${formatMinorUnits(remainingCents, baseCurrency)}`
+                        : `${formatMinorUnits(
+                            splitEvaluation.ok ? (effectiveBaseAmountCents ?? 0) : splitEvaluation.assignedCents,
+                            baseCurrency,
+                          )} / ${formatMinorUnits(effectiveBaseAmountCents ?? 0, baseCurrency)}`}
+                </span>
+              )}
+            </div>
+          )}
+        </Card>
+      </TabPanel>
+    </div>
+  );
+}
