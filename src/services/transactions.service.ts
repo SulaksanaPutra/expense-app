@@ -7,72 +7,94 @@ import type {
   SetDefaultSettlementHandleAtomicRequest,
 } from "@/dto/transactions";
 import {
-  BadRequestError,
-  ConflictError,
-  InternalServerError,
-  NotFoundError,
-  ServiceUnavailableError,
-  UnauthorizedError,
+  DatabaseOperationError,
+  RecordNotFoundError,
 } from "@/lib/errors";
-import {
-  getAuthenticatedUserId,
-  getRequestSupabaseClient,
-} from "./session.service";
+import { sessionService } from "@/services/session.service";
+import type {
+  ClaimReportOutboxBatchArgs,
+  ConfirmSettlementAtomicArgs,
+  CreateExpenseAdjustmentAtomicArgs,
+  CreateExpenseAtomicArgs,
+  CreateSettlementAtomicArgs,
+  DeleteExpenseAtomicArgs,
+  DeleteSettlementAtomicArgs,
+  Expense,
+  ExpenseAdjustment,
+  ReportOutboxEvent,
+  Settlement,
+  UpdateExpenseAtomicArgs,
+} from "@/types";
+import type { Json } from "@/types/common";
 
-interface TransactionRpcClient {
-  rpc: <TData>(
-    fn: string,
-    args: Record<string, unknown>,
-  ) => Promise<{
-    data: TData | null;
-    error: { code?: string; message?: string } | null;
-  }>;
+async function createExpenseAtomic(
+  args: CreateExpenseAtomicArgs,
+): Promise<Expense> {
+  const supabase = await sessionService.getClient();
+  return supabase.rpc("create_expense_atomic", args);
 }
 
-export async function closeBillingCycleAtomic(
+async function updateExpenseAtomic(
+  args: UpdateExpenseAtomicArgs,
+): Promise<Expense> {
+  const supabase = await sessionService.getClient();
+  return supabase.rpc("update_expense_atomic", args);
+}
+
+async function deleteExpenseAtomic(
+  args: DeleteExpenseAtomicArgs,
+): Promise<Expense> {
+  const supabase = await sessionService.getClient();
+  return supabase.rpc("delete_expense_atomic", args);
+}
+
+async function createExpenseAdjustmentAtomic(
+  args: CreateExpenseAdjustmentAtomicArgs,
+): Promise<ExpenseAdjustment> {
+  const supabase = await sessionService.getClient();
+  return supabase.rpc("create_expense_adjustment_atomic", args);
+}
+
+async function createSettlementAtomic(
+  args: CreateSettlementAtomicArgs,
+): Promise<Settlement> {
+  const supabase = await sessionService.getClient();
+  return supabase.rpc("create_settlement_atomic", args);
+}
+
+async function confirmSettlementAtomic(
+  args: ConfirmSettlementAtomicArgs,
+): Promise<Settlement> {
+  const supabase = await sessionService.getClient();
+  return supabase.rpc("confirm_settlement_atomic", args);
+}
+
+async function deleteSettlementAtomic(
+  args: DeleteSettlementAtomicArgs,
+): Promise<Settlement> {
+  const supabase = await sessionService.getClient();
+  return supabase.rpc("delete_settlement_atomic", args);
+}
+
+async function closeBillingCycleAtomic(
   request: CloseBillingCycleAtomicRequest,
 ): Promise<CloseBillingCycleAtomicOutput> {
-  const supabase = await getRequestSupabaseClient();
-  if (!supabase) {
-    throw new ServiceUnavailableError(
-      "Supabase environment is not configured.",
-    );
-  }
-
-  const userId = await getAuthenticatedUserId();
-  if (!userId) {
-    throw new UnauthorizedError("Authentication required.");
-  }
-
-  const groupId = request.groupId?.trim();
-  if (!groupId || !request.periodStart || !request.periodEnd) {
-    throw new BadRequestError(
-      "groupId, periodStart, and periodEnd are required.",
-      "INVALID_PAYLOAD",
-    );
-  }
-
-  const rpcClient = supabase as unknown as TransactionRpcClient;
-  const { data, error } = await rpcClient.rpc<{
-    billing_cycle_id?: string;
-    auto_settlements_created?: number;
-    locked_expense_count?: number;
-  }>("close_billing_cycle_atomic", {
-    p_group_id: groupId,
+  const supabase = await sessionService.getClient();
+  const userId = await sessionService.getUserId();
+  const data = (await supabase.rpc("close_billing_cycle_atomic", {
+    p_group_id: request.groupId.trim(),
     p_period_start: request.periodStart,
     p_period_end: request.periodEnd,
     p_closed_by: userId,
-    p_auto_settlements: request.autoSettlements ?? [],
-  });
+    p_auto_settlements: (request.autoSettlements ?? []) as unknown as Json,
+  })) as {
+    billing_cycle_id?: string;
+    auto_settlements_created?: number;
+    locked_expense_count?: number;
+  } | null;
 
-  if (error || !data?.billing_cycle_id) {
-    const code = error?.code || "RPC_TRANSACTION_FAILED";
-    const message =
-      error?.message || "Failed to close billing cycle atomically.";
-    if (error?.code === "P0001") {
-      throw new ConflictError(message, code);
-    }
-    throw new InternalServerError(message, code);
+  if (!data?.billing_cycle_id) {
+    throw new DatabaseOperationError({ code: "RPC_TRANSACTION_FAILED" });
   }
 
   return {
@@ -82,50 +104,24 @@ export async function closeBillingCycleAtomic(
   };
 }
 
-export async function createGroupAtomic(
+async function createGroupWithAdmin(
   request: CreateGroupAtomicRequest,
 ): Promise<CreateGroupAtomicOutput> {
-  const supabase = await getRequestSupabaseClient();
-  if (!supabase) {
-    throw new ServiceUnavailableError(
-      "Supabase environment is not configured.",
-    );
-  }
-
-  const userId = await getAuthenticatedUserId();
-  if (!userId) {
-    throw new UnauthorizedError("Authentication required.");
-  }
-
-  if (!request.name?.trim() || !request.slug?.trim()) {
-    throw new BadRequestError(
-      "Group name and slug are required.",
-      "INVALID_PAYLOAD",
-    );
-  }
-
-  const rpcClient = supabase as unknown as TransactionRpcClient;
-  const { data, error } = await rpcClient.rpc<{
-    group_id?: string;
-    slug?: string;
-  }>("create_group_with_admin", {
+  const supabase = await sessionService.getClient();
+  const userId = await sessionService.getUserId();
+  const data = (await supabase.rpc("create_group_with_admin", {
     p_name: request.name.trim(),
     p_slug: request.slug.trim(),
     p_group_type: request.groupType,
     p_category: request.category,
     p_base_currency: request.baseCurrency,
-    p_default_split_mode: request.defaultSplitMode,
+    p_split_mode: request.splitMode,
     p_billing_cycle_anchor_day: request.billingCycleAnchorDay,
     p_created_by: userId,
-  });
+  })) as { group_id?: string; slug?: string } | null;
 
-  if (error || !data?.group_id) {
-    const code = error?.code || "RPC_TRANSACTION_FAILED";
-    const message = error?.message || "Failed to create group atomically.";
-    if (error?.code === "23505") {
-      throw new ConflictError(message, code);
-    }
-    throw new InternalServerError(message, code);
+  if (!data?.group_id) {
+    throw new DatabaseOperationError({ code: "RPC_TRANSACTION_FAILED" });
   }
 
   return {
@@ -134,50 +130,58 @@ export async function createGroupAtomic(
   };
 }
 
-export async function setDefaultSettlementHandleAtomic(
+async function setDefaultSettlementHandle(
   request: SetDefaultSettlementHandleAtomicRequest,
 ): Promise<SetDefaultSettlementHandleAtomicOutput> {
-  const supabase = await getRequestSupabaseClient();
-  if (!supabase) {
-    throw new ServiceUnavailableError(
-      "Supabase environment is not configured.",
-    );
-  }
+  const supabase = await sessionService.getClient();
+  const userId = await sessionService.getUserId();
+  const data = (await supabase.rpc("set_default_settlement_handle", {
+    p_user_id: userId,
+    p_handle_id: request.handleId.trim(),
+  })) as { handle_id?: string } | null;
 
-  const userId = await getAuthenticatedUserId();
-  if (!userId) {
-    throw new UnauthorizedError("Authentication required.");
-  }
-
-  const handleId = request.handleId?.trim();
-  if (!handleId) {
-    throw new BadRequestError(
-      "Settlement handle ID is required.",
-      "INVALID_HANDLE_ID",
-    );
-  }
-
-  const rpcClient = supabase as unknown as TransactionRpcClient;
-  const { data, error } = await rpcClient.rpc<{ handle_id?: string }>(
-    "set_default_settlement_handle",
-    {
-      p_user_id: userId,
-      p_handle_id: handleId,
-    },
-  );
-
-  if (error || !data?.handle_id) {
-    const code = error?.code || "RPC_TRANSACTION_FAILED";
-    const message =
-      error?.message ||
-      "Failed to update default settlement handle atomically.";
-    if (error?.code === "P0002") {
-      throw new NotFoundError(message, code);
-    }
-    throw new InternalServerError(message, code);
+  if (!data?.handle_id) {
+    throw new DatabaseOperationError({ code: "RPC_TRANSACTION_FAILED" });
   }
 
   return {
     handleId: data.handle_id,
   };
 }
+
+async function claimReportOutboxBatch(
+  args: ClaimReportOutboxBatchArgs = {},
+): Promise<ReportOutboxEvent[]> {
+  const adminSupabase = await sessionService.getAdminClient();
+  try {
+    return await adminSupabase.rpc("claim_report_outbox_batch", args);
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return [];
+    }
+    throw err;
+  }
+}
+
+async function deleteAccountAtomic(userId?: string): Promise<Json> {
+  const supabase = await sessionService.getClient();
+  const resolvedUserId = userId ?? (await sessionService.getUserId());
+  return supabase.rpc("delete_account_atomic", {
+    p_user_id: resolvedUserId,
+  });
+}
+
+export const transactionsService = {
+  createExpenseAtomic,
+  updateExpenseAtomic,
+  deleteExpenseAtomic,
+  createExpenseAdjustmentAtomic,
+  createSettlementAtomic,
+  confirmSettlementAtomic,
+  deleteSettlementAtomic,
+  closeBillingCycleAtomic,
+  createGroupWithAdmin,
+  setDefaultSettlementHandle,
+  claimReportOutboxBatch,
+  deleteAccountAtomic,
+};
