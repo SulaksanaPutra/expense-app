@@ -351,19 +351,17 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     }
   }
 
-  // 5b. no-legacy-service-subdirs: in src/services/, ONLY engines/ subdir and *.service.ts files allowed
+  // 5b. no-legacy-service-subdirs: in src/services/, only *.service.ts files are allowed (zero subdirectories)
   const servicesDir = path.join(srcDir, "services");
   if (fs.existsSync(servicesDir)) {
     for (const entry of fs.readdirSync(servicesDir, { withFileTypes: true })) {
       const relEntry = `src/services/${entry.name}`;
       if (entry.isDirectory()) {
-        if (entry.name !== "engines") {
-          violations.push({
-            rule: "no-legacy-service-subdirs",
-            file: relEntry,
-            detail: `Forbidden service subdirectory "${relEntry}/"; only src/services/engines/ is allowed.`,
-          });
-        }
+        violations.push({
+          rule: "no-legacy-service-subdirs",
+          file: relEntry,
+          detail: `Forbidden service subdirectory "${relEntry}/"; only flat src/services/*.service.ts files are allowed.`,
+        });
       } else if (entry.isFile() && !entry.name.endsWith(".service.ts")) {
         violations.push({
           rule: "no-legacy-service-subdirs",

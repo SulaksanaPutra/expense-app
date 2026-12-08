@@ -371,7 +371,7 @@ describe("Tier 1 verify-layer-boundaries deterministic gate", () => {
           v.rule === "no-legacy-service-subdirs" &&
           v.file === "src/services/engines",
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       parsed.violations.some(
         (v: { rule: string; file: string }) =>
