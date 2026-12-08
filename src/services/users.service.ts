@@ -13,6 +13,22 @@ async function listByIds(userIds: string[]): Promise<User[]> {
   return supabase.from("users").select("*").in("id", uniqueIds);
 }
 
+async function ensureProfile(input: {
+  id: string;
+  email: string;
+  fullName: string;
+}): Promise<void> {
+  const supabase = await sessionService.getClient();
+  await supabase.from("users").upsert(
+    {
+      id: input.id,
+      email: input.email,
+      full_name: input.fullName,
+    },
+    { onConflict: "id", ignoreDuplicates: true },
+  );
+}
+
 async function updateProfile(
   userId: string,
   request: UpdateUserProfileRequest,
@@ -44,5 +60,6 @@ async function updateProfile(
 export const usersService = {
   getById,
   listByIds,
+  ensureProfile,
   updateProfile,
 };

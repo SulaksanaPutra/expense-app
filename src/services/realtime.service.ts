@@ -2,110 +2,47 @@ import type {
   PollRealtimeEventsOutput,
   PollRealtimeEventsRequest,
 } from "@/dto/realtime";
-import {
-  InternalServerError,
-  ServiceUnavailableError,
-  UnauthorizedError,
-} from "@/lib/errors";
-import {
-  getAuthenticatedUserId,
-  getRequestSupabaseClient,
-} from "./session.service";
+import type { Notification } from "@/types";
+import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
 function maxIsoTimestamp(
   timestamps: Array<string | null | undefined>,
 ): string | null {
-  let best: string | null = null;
-  let bestMs = -Infinity;
-  for (const ts of timestamps) {
-    if (!ts) continue;
-    const ms = Date.parse(ts);
-    if (!Number.isNaN(ms) && ms > bestMs) {
-      bestMs = ms;
-      best = ts;
-    }
-  }
-  return best;
+  return timestamps.reduce<{ best: string | null; bestMs: number }>(
+    (acc, ts) => {
+      if (!ts) return acc;
+      const ms = Date.parse(ts);
+      if (!Number.isNaN(ms) && ms > acc.bestMs) {
+        return { best: ts, bestMs: ms };
+      }
+      return acc;
+    },
+    { best: null, bestMs: -Infinity },
+  ).best;
 }
 
-export async function pollRealtimeEvents(
+async function pollEvents(
+  userId: string,
   request: PollRealtimeEventsRequest = {},
+  context?: {
+    notifications?: Notification[];
+    latestExpenseAt?: string | null;
+    latestSettlementAt?: string | null;
+  },
 ): Promise<PollRealtimeEventsOutput> {
-  const supabase = await getRequestSupabaseClient();
-  if (!supabase) {
-    throw new ServiceUnavailableError(
-      "Supabase environment is not configured.",
-      "SERVICE_UNAVAILABLE",
-    );
-  }
-
-  const userId = await getAuthenticatedUserId();
-  if (!userId) {
-    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
-  }
-
   const rawGroupId = request.groupId?.trim() ?? "";
   const groupId =
-    rawGroupId.length > 0 && rawGroupId !== "all" ? rawGroupId : undefined;
+    rawGroupId.length > 0 && rawGroupId !== ALL_GROUPS_VALUE
+      ? rawGroupId
+      : undefined;
   const since = request.since?.trim() || null;
 
-  const { data: notifRows, error: notifError } = await supabase
-    .from("notifications")
-    .select(
-      "id, user_id, group_id, actor_id, expense_id, revision_id, type, title, description, delta_cents, currency, href, is_read, created_at",
-    )
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(30);
-
-  if (notifError) {
-    throw new InternalServerError(
-      notifError.message || "Failed to load realtime events.",
-      "INTERNAL_ERROR",
-    );
-  }
-
-  const notifications = notifRows ?? [];
-
-  let latestExpenseAt: string | null = null;
-  let latestSettlementAt: string | null = null;
-
-  try {
-    let expQuery = supabase
-      .from("expenses")
-      .select("created_at")
-      .order("created_at", { ascending: false })
-      .limit(1);
-    if (groupId) {
-      expQuery = expQuery.eq("group_id", groupId);
-    }
-    const { data: expRows } = await expQuery;
-    if (Array.isArray(expRows) && expRows[0]?.created_at) {
-      latestExpenseAt = String(expRows[0].created_at);
-    }
-  } catch {
-    // Non-fatal if expenses cursor query is unavailable.
-  }
-
-  try {
-    let setQuery = supabase
-      .from("settlements")
-      .select("settled_at")
-      .order("settled_at", { ascending: false })
-      .limit(1);
-    if (groupId) {
-      setQuery = setQuery.eq("group_id", groupId);
-    }
-    const { data: setRows } = await setQuery;
-    if (Array.isArray(setRows) && setRows[0]?.settled_at) {
-      latestSettlementAt = String(setRows[0].settled_at);
-    }
-  } catch {
-    // Non-fatal if settlements cursor query is unavailable.
-  }
-
+  const notifications = context?.notifications ?? [];
   const latestNotifAt = notifications[0]?.created_at ?? null;
-  const ledgerUpdatedAt = maxIsoTimestamp([latestExpenseAt, latestSettlementAt]);
+  const ledgerUpdatedAt = maxIsoTimestamp([
+    context?.latestExpenseAt ?? null,
+    context?.latestSettlementAt ?? null,
+  ]);
   const serverTime = new Date().toISOString();
   const cursor =
     maxIsoTimestamp([latestNotifAt, ledgerUpdatedAt]) ?? serverTime;
@@ -130,3 +67,29 @@ export async function pollRealtimeEvents(
     ...(groupId ? { groupId } : {}),
   };
 }
+
+function mintChannel(
+  userId: string,
+  groupId?: string,
+): {
+  channel: string;
+  userId: string;
+  groupId: string | null;
+  issuedAt: string;
+} {
+  const normalizedGroupId =
+    groupId && groupId !== ALL_GROUPS_VALUE ? groupId : null;
+  return {
+    channel: normalizedGroupId
+      ? `ledger:group:${normalizedGroupId}`
+      : `ledger:user:${userId}`,
+    userId,
+    groupId: normalizedGroupId,
+    issuedAt: new Date().toISOString(),
+  };
+}
+
+export const realtimeService = {
+  pollEvents,
+  mintChannel,
+};

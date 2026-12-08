@@ -33,6 +33,11 @@ export interface GoogleOAuthOutput {
 export interface AuthCallbackOutput {
   redirectUrl: string;
   userId?: string;
+  userProfile?: {
+    id: string;
+    email: string;
+    fullName: string;
+  };
 }
 
 export interface SignOutOutput {
