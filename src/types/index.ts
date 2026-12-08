@@ -20,5 +20,6 @@ export * from "./reminders";
 export * from "./report-outbox";
 export * from "./settlement-handles";
 export * from "./settlements";
+export * from "./transactions";
 export * from "./user-settings";
 export * from "./users";
