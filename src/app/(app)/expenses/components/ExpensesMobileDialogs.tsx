@@ -1,0 +1,284 @@
+"use client";
+
+import * as React from "react";
+import {
+  CheckCircle2,
+  Download,
+  Eye,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
+import { getSettlementDebtKey } from "@/components/shared";
+import { Button, Dialog, Select } from "@/components/ui";
+import type { ExpenseResource } from "@/dto/expenses";
+import type { GroupDebtResource } from "@/dto/group-debts";
+import { formatMinorUnits } from "@/utils/money";
+import {
+  formatMobileDate,
+  OWNERSHIP_OPTIONS,
+  SORT_OPTIONS,
+  STATUS_OPTIONS,
+} from "./expenses-category-visuals";
+import type {
+  ExpenseOwnershipFilter,
+  ExpenseSortOption,
+  ExpenseStatusFilter,
+} from "./expenses-rollup";
+
+export interface ExpensesMobileDialogsProps {
+  cycleLabel: string;
+  filterDialogOpen: boolean;
+  onCloseFilterDialog: () => void;
+  ownershipFilter: ExpenseOwnershipFilter;
+  statusFilter: ExpenseStatusFilter;
+  sortBy: ExpenseSortOption;
+  onOwnershipChange: (nextOwnership: string) => void;
+  onStatusChange: (nextStatus: string) => void;
+  onSortChange: (nextSort: string) => void;
+  onResetFilters: () => void;
+  onExportCsv: () => void;
+  actionExpense: ExpenseResource | null;
+  actionPermissions: {
+    canModify: boolean;
+    canAdjust: boolean;
+    preferredDebt: GroupDebtResource | null;
+  } | null;
+  onCloseActionDialog: () => void;
+  onInspectExpense: (exp: ExpenseResource) => void;
+  onEditExpense: (exp: ExpenseResource) => void;
+  onAdjustExpense: (exp: ExpenseResource) => void;
+  onSettleDebtKey: (debtKey: string) => void;
+  onRequestDeleteExpense: (exp: ExpenseResource) => void;
+}
+
+export function ExpensesMobileDialogs({
+  cycleLabel,
+  filterDialogOpen,
+  onCloseFilterDialog,
+  ownershipFilter,
+  statusFilter,
+  sortBy,
+  onOwnershipChange,
+  onStatusChange,
+  onSortChange,
+  onResetFilters,
+  onExportCsv,
+  actionExpense,
+  actionPermissions,
+  onCloseActionDialog,
+  onInspectExpense,
+  onEditExpense,
+  onAdjustExpense,
+  onSettleDebtKey,
+  onRequestDeleteExpense,
+}: ExpensesMobileDialogsProps) {
+  return (
+    <>
+      <Dialog
+        open={filterDialogOpen}
+        onClose={onCloseFilterDialog}
+        title="Filter & Sort Ledger"
+        description={`Refine expenses for ${cycleLabel}.`}
+        size="sm"
+        footer={
+          <div className="flex w-full items-center justify-between gap-2">
+            <Button
+              id="expenses-mobile-filter-reset-btn"
+              type="button"
+              variant="ghost"
+              size="sm"
+              leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={onResetFilters}
+            >
+              Clear all filters
+            </Button>
+            <Button
+              id="expenses-mobile-filter-done-btn"
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={onCloseFilterDialog}
+            >
+              Done
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <Select
+            id="expenses-mobile-ownership-select"
+            label="Ownership"
+            options={OWNERSHIP_OPTIONS}
+            value={ownershipFilter}
+            onChange={onOwnershipChange}
+          />
+          <Select
+            id="expenses-mobile-status-select"
+            label="Status"
+            options={STATUS_OPTIONS}
+            value={statusFilter}
+            onChange={onStatusChange}
+          />
+          <Select
+            id="expenses-mobile-sort-select"
+            label="Sort By"
+            options={SORT_OPTIONS}
+            value={sortBy}
+            onChange={onSortChange}
+          />
+          <div className="border-t border-divider-soft pt-3">
+            <Button
+              id="expenses-mobile-export-csv-btn"
+              type="button"
+              variant="secondary"
+              size="md"
+              fullWidth
+              leftIcon={
+                <Download className="h-4 w-4 text-outline" aria-hidden="true" />
+              }
+              onClick={() => {
+                onExportCsv();
+                onCloseFilterDialog();
+              }}
+            >
+              Export CSV
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={actionExpense !== null}
+        onClose={onCloseActionDialog}
+        title={actionExpense?.description ?? "Expense Actions"}
+        description={
+          actionExpense
+            ? `${actionExpense.groupName} · ${formatMobileDate(actionExpense.expenseDate)} · ${formatMinorUnits(actionExpense.amountCents, actionExpense.currency)}`
+            : undefined
+        }
+        size="sm"
+        footer={
+          <Button
+            id="expenses-mobile-action-close-btn"
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onCloseActionDialog}
+          >
+            Close
+          </Button>
+        }
+      >
+        {actionExpense && actionPermissions && (
+          <div className="flex flex-col gap-2">
+            <Button
+              id="expenses-mobile-action-view-btn"
+              type="button"
+              variant="secondary"
+              size="md"
+              fullWidth
+              leftIcon={<Eye className="h-4 w-4 text-outline" aria-hidden="true" />}
+              onClick={() => {
+                const target = actionExpense;
+                onCloseActionDialog();
+                onInspectExpense(target);
+              }}
+              className="justify-start"
+            >
+              View Split Details
+            </Button>
+
+            {actionPermissions.canModify && (
+              <Button
+                id="expenses-mobile-action-edit-btn"
+                type="button"
+                variant="secondary"
+                size="md"
+                fullWidth
+                leftIcon={
+                  <Pencil className="h-4 w-4 text-outline" aria-hidden="true" />
+                }
+                onClick={() => {
+                  const target = actionExpense;
+                  onCloseActionDialog();
+                  onEditExpense(target);
+                }}
+                className="justify-start"
+              >
+                Edit Expense
+              </Button>
+            )}
+
+            {actionPermissions.canAdjust && (
+              <Button
+                id="expenses-mobile-action-adjust-btn"
+                type="button"
+                variant="secondary"
+                size="md"
+                fullWidth
+                leftIcon={
+                  <RefreshCw className="h-4 w-4 text-outline" aria-hidden="true" />
+                }
+                onClick={() => {
+                  const target = actionExpense;
+                  onCloseActionDialog();
+                  onAdjustExpense(target);
+                }}
+                className="justify-start"
+              >
+                Log Adjustment
+              </Button>
+            )}
+
+            {actionPermissions.preferredDebt && (
+              <Button
+                id="expenses-mobile-action-settle-btn"
+                type="button"
+                variant="secondary"
+                size="md"
+                fullWidth
+                leftIcon={
+                  <CheckCircle2
+                    className="h-4 w-4 text-emerald-600"
+                    aria-hidden="true"
+                  />
+                }
+                onClick={() => {
+                  const debtKey = getSettlementDebtKey(
+                    actionPermissions.preferredDebt!,
+                  );
+                  onCloseActionDialog();
+                  onSettleDebtKey(debtKey);
+                }}
+                className="justify-start"
+              >
+                Settle Group Balance
+              </Button>
+            )}
+
+            {actionPermissions.canModify && (
+              <Button
+                id="expenses-mobile-action-delete-btn"
+                type="button"
+                variant="danger-soft"
+                size="md"
+                fullWidth
+                leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => {
+                  const target = actionExpense;
+                  onCloseActionDialog();
+                  onRequestDeleteExpense(target);
+                }}
+                className="mt-1 justify-start"
+              >
+                Delete Expense
+              </Button>
+            )}
+          </div>
+        )}
+      </Dialog>
+    </>
+  );
+}
