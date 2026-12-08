@@ -11,12 +11,14 @@ import {
 import { Badge, Button, Card } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { cn } from "@/utils/cn";
-import type { ExpensesKpiSummaryResource } from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
-import type { LedgerGroupSummary } from "./useDashboardLedger";
+import type {
+  DashboardKpiSummary,
+  LedgerGroupSummary,
+} from "./dashboard-rollup";
 
 export interface DashboardKpiRowProps {
-  kpi: ExpensesKpiSummaryResource;
+  kpi: DashboardKpiSummary;
   activeLedgerGroup: LedgerGroupSummary | null;
   scopedGroupsCount: number;
   shortCycleLabel: string;
@@ -38,9 +40,7 @@ export function DashboardKpiRow({
   const [activeIndex, setActiveIndex] = React.useState(0);
   const touchStartXRef = React.useRef<number | null>(null);
 
-  const handleNextKpi = () => {
-    setActiveIndex((prev) => (prev + 1) % KPI_COUNT);
-  };
+  const handleNextKpi = () => setActiveIndex((prev) => (prev + 1) % KPI_COUNT);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -54,11 +54,11 @@ export function DashboardKpiRow({
     const deltaX = endX - startX;
     if (Math.abs(deltaX) < 40) return;
     setActiveIndex((prev) =>
-      deltaX < 0
-        ? (prev + 1) % KPI_COUNT
-        : (prev - 1 + KPI_COUNT) % KPI_COUNT,
+      deltaX < 0 ? (prev + 1) % KPI_COUNT : (prev - 1 + KPI_COUNT) % KPI_COUNT,
     );
   };
+
+  const groupLabel = `${scopedGroupsCount} ${scopedGroupsCount === 1 ? "group" : "groups"}`;
 
   return (
     <section
@@ -110,7 +110,7 @@ export function DashboardKpiRow({
           </span>
         </div>
 
-        <div className="flex flex-col gap-1.5 lg:gap-1.5">
+        <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <p
               className={cn(
@@ -122,53 +122,27 @@ export function DashboardKpiRow({
                     : "text-ink",
               )}
             >
-              {formatMinorUnits(netSettlementCents, kpi.displayCurrency, {
-                showPlus: true,
-              })}
+              {formatMinorUnits(netSettlementCents, kpi.displayCurrency, { showPlus: true })}
             </p>
             {netSettlementCents === 0 && (
               <span className="hidden lg:inline-flex">
-                <Badge
-                  tone="success"
-                  size="sm"
-                  dot
-                  data-testid="kpi-nothing-to-settle-badge"
-                  className="shrink-0"
-                >
+                <Badge tone="success" size="sm" dot data-testid="kpi-nothing-to-settle-badge" className="shrink-0">
                   Nothing to settle
                 </Badge>
               </span>
             )}
           </div>
           <div className="flex min-w-0 items-center gap-2 lg:hidden">
-            <Badge
-              tone={
-                netSettlementCents > 0
-                  ? "success"
-                  : netSettlementCents < 0
-                    ? "danger"
-                    : "success"
-              }
-              size="sm"
-              dot
-              className="shrink-0"
-            >
-              {netSettlementCents > 0
-                ? "Owed to you"
-                : netSettlementCents < 0
-                  ? "You owe"
-                  : "Nothing to settle"}
+            <Badge tone={netSettlementCents < 0 ? "danger" : "success"} size="sm" dot className="shrink-0">
+              {netSettlementCents > 0 ? "Owed to you" : netSettlementCents < 0 ? "You owe" : "Nothing to settle"}
             </Badge>
             <span className="truncate text-xs text-ink-muted-48 tabular-nums">
-              {activeLedgerGroup
-                ? `${activeLedgerGroup.name} · ${kpi.displayCurrency}`
-                : `Across ${scopedGroupsCount} ${scopedGroupsCount === 1 ? "group" : "groups"}`}
+              {activeLedgerGroup ? `${activeLedgerGroup.name} · ${kpi.displayCurrency}` : `Across ${groupLabel}`}
             </span>
           </div>
           <p className="hidden text-body-sm text-ink-muted-48 tabular-nums lg:block">
-            You are owed{" "}
-            {formatMinorUnits(kpi.owedToYouCents, kpi.displayCurrency)} · You
-            owe {formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}
+            You are owed {formatMinorUnits(kpi.owedToYouCents, kpi.displayCurrency)} · You owe{" "}
+            {formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}
           </p>
         </div>
 
@@ -176,7 +150,7 @@ export function DashboardKpiRow({
           <span className="text-label-sm font-semibold text-ink-muted-48 tabular-nums">
             {activeLedgerGroup
               ? `Verified in ${activeLedgerGroup.name} · ${kpi.displayCurrency}`
-              : `All settlements verified across ${scopedGroupsCount} ${scopedGroupsCount === 1 ? "group" : "groups"}`}
+              : `All settlements verified across ${groupLabel}`}
           </span>
         </div>
       </Card>
@@ -205,10 +179,7 @@ export function DashboardKpiRow({
         <div className="flex flex-col gap-1.5 lg:gap-1">
           <div className="flex flex-wrap items-baseline gap-2.5">
             <p className="text-3xl leading-tight font-bold tracking-tight tabular-nums text-ink">
-              {formatMinorUnits(
-                kpi.totalGroupExpensesCents,
-                kpi.displayCurrency,
-              )}
+              {formatMinorUnits(kpi.totalGroupExpensesCents, kpi.displayCurrency)}
             </p>
             {kpi.momDeltaPercent !== null && (
               <Badge
@@ -223,29 +194,20 @@ export function DashboardKpiRow({
             )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-divider-soft bg-surface-pearl px-2.5 py-1.5">
-            <span className="text-xs font-medium text-ink-muted-48">
-              Total group spending
-            </span>
+            <span className="text-xs font-medium text-ink-muted-48">Total group spending</span>
             <span className="text-xs font-semibold text-ink tabular-nums">
-              {kpi.transactionCount}{" "}
-              {kpi.transactionCount === 1 ? "expense" : "expenses"}
+              {kpi.transactionCount} {kpi.transactionCount === 1 ? "expense" : "expenses"}
             </span>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-divider-soft bg-surface-pearl px-2.5 py-1.5">
-            <span className="text-xs font-medium text-ink-muted-48">
-              Your share
-            </span>
+            <span className="text-xs font-medium text-ink-muted-48">Your share</span>
             <span className="text-xs font-bold text-ink tabular-nums">
               {formatMinorUnits(kpi.personalShareCents, kpi.displayCurrency)}
             </span>
           </div>
           {kpi.momDeltaPercent !== null && (
             <div className="flex items-center lg:hidden">
-              <Badge
-                tone={kpi.momDeltaPercent <= 0 ? "success" : "warning"}
-                size="sm"
-                className="shrink-0 whitespace-nowrap tabular-nums"
-              >
+              <Badge tone={kpi.momDeltaPercent <= 0 ? "success" : "warning"} size="sm" className="shrink-0 whitespace-nowrap tabular-nums">
                 {kpi.momDeltaPercent > 0 ? "+" : ""}
                 {kpi.momDeltaPercent.toFixed(1)}% vs {prevShortCycleLabel}
               </Badge>
@@ -256,9 +218,7 @@ export function DashboardKpiRow({
         <div className="hidden border-t border-divider-soft pt-2 lg:block">
           <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48 tabular-nums">
             BUDGET UTILIZATION:{" "}
-            {kpi.budgetUtilizationPercent !== null
-              ? `${kpi.budgetUtilizationPercent.toFixed(1)}%`
-              : "N/A"}
+            {kpi.budgetUtilizationPercent !== null ? `${kpi.budgetUtilizationPercent.toFixed(1)}%` : "N/A"}
           </span>
         </div>
       </Card>
@@ -273,9 +233,7 @@ export function DashboardKpiRow({
         )}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">
-            YOU OWE
-          </span>
+          <span className="text-label-sm font-semibold uppercase tracking-wider text-ink-muted-48">YOU OWE</span>
           <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-canvas text-ink-muted-48 lg:hidden">
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
@@ -285,44 +243,26 @@ export function DashboardKpiRow({
         </div>
 
         <div className="flex flex-col gap-1.5 lg:gap-1">
-          <p
-            className={cn(
-              "text-3xl leading-tight font-bold tracking-tight tabular-nums",
-              kpi.youOweCents > 0 ? "text-danger" : "text-ink",
-            )}
-          >
+          <p className={cn("text-3xl leading-tight font-bold tracking-tight tabular-nums", kpi.youOweCents > 0 ? "text-danger" : "text-ink")}>
             {formatMinorUnits(kpi.youOweCents, kpi.displayCurrency)}
           </p>
           <div className="flex min-w-0 items-center gap-2 lg:hidden">
-            <Badge
-              tone={kpi.youOweCents > 0 ? "danger" : "success"}
-              size="sm"
-              dot
-              className="shrink-0 tabular-nums"
-            >
-              {kpi.youOweCents > 0
-                ? `${kpi.youOweCount} pending`
-                : "No pending debts"}
+            <Badge tone={kpi.youOweCents > 0 ? "danger" : "success"} size="sm" dot className="shrink-0 tabular-nums">
+              {kpi.youOweCents > 0 ? `${kpi.youOweCount} pending` : "No pending debts"}
             </Badge>
             <span className="truncate text-xs text-ink-muted-48 tabular-nums">
-              {kpi.youOwePeerCount}{" "}
-              {kpi.youOwePeerCount === 1 ? "peer" : "peers"} ·{" "}
-              {kpi.nextSettlementDateLabel}
+              {kpi.youOwePeerCount} {kpi.youOwePeerCount === 1 ? "peer" : "peers"} · {kpi.nextSettlementDateLabel}
             </span>
           </div>
           <p className="hidden text-body-sm text-ink-muted-48 tabular-nums lg:block">
-            {kpi.youOweCount} pending{" "}
-            {kpi.youOweCount === 1 ? "balance" : "balances"} ·{" "}
-            {kpi.youOwePeerCount}{" "}
+            {kpi.youOweCount} pending {kpi.youOweCount === 1 ? "balance" : "balances"} · {kpi.youOwePeerCount}{" "}
             {kpi.youOwePeerCount === 1 ? "peer" : "peers"}
           </p>
         </div>
 
         <div className="hidden border-t border-divider-soft pt-2 lg:block">
           <span className="text-label-sm font-semibold text-ink-muted-48 tabular-nums">
-            {hasAutoSettleGroup
-              ? `Next auto-reconciliation: ${kpi.nextSettlementDateLabel}`
-              : "Manual cycle close"}
+            {hasAutoSettleGroup ? `Next auto-reconciliation: ${kpi.nextSettlementDateLabel}` : "Manual cycle close"}
           </span>
         </div>
       </Card>
@@ -345,9 +285,7 @@ export function DashboardKpiRow({
                 aria-hidden="true"
                 className={cn(
                   "block h-1.5 rounded-pill transition-all motion-reduce:transition-none",
-                  activeIndex === dotIdx
-                    ? "w-5 bg-primary"
-                    : "w-1.5 bg-surface-dim",
+                  activeIndex === dotIdx ? "w-5 bg-primary" : "w-1.5 bg-surface-dim",
                 )}
               />
             </Button>

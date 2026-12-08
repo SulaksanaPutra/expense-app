@@ -1,94 +1,44 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import {
   Avatar,
-  Badge,
   Button,
   Card,
   SegmentedControl,
   TabPanel,
 } from "@/components/ui";
 import type { ToastItem } from "@/components/ui";
-import { cn } from "@/utils/cn";
-import type {
-  ExpensesKpiSummaryResource,
-  SimplifiedDebtResource,
-} from "@/dto/expenses";
+import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
+import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import type { LedgerGroupSummary } from "./useDashboardLedger";
+import type {
+  DashboardKpiSummary,
+  LedgerGroupSummary,
+} from "./dashboard-rollup";
+import { DashboardMobileCategoriesTab } from "./DashboardMobileCategoriesTab";
+import { DashboardPendingSettlementsBanner } from "./DashboardPendingSettlementsBanner";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
   useDashboardMobileActions,
 } from "./useDashboardMobileActions";
 
-const CATEGORY_COLORS: Record<string, string> = {
-  "Groceries & Food": "#0066cc",
-  Groceries: "#0066cc",
-  "Housing & Utilities": "#22c55e",
-  "Rent & Housing": "#22c55e",
-  Utilities: "#22c55e",
-  "Dining & Social": "#f59e0b",
-  "Dining Out": "#f59e0b",
-  Dining: "#f59e0b",
-  "Food & Drink": "#f59e0b",
-  "Travel & Fuel": "#8b5cf6",
-  "Transit & Travel": "#8b5cf6",
-  Travel: "#8b5cf6",
-  Transport: "#8b5cf6",
-  Entertainment: "#ec4899",
-  "Supplies & Misc": "#64748b",
-  "Home Goods": "#64748b",
-  "Household Supplies": "#64748b",
-  General: "#64748b",
-};
-
-const CATEGORY_FALLBACK_PALETTE = [
-  "#0066cc",
-  "#22c55e",
-  "#f59e0b",
-  "#8b5cf6",
-  "#ec4899",
-  "#64748b",
-];
-
-function getCategoryColor(category: string, index = 0): string {
-  if (CATEGORY_COLORS[category]) return CATEGORY_COLORS[category];
-  const lower = category.toLowerCase();
-  if (lower.includes("grocer")) return "#0066cc";
-  if (lower.includes("utilit") || lower.includes("hous") || lower.includes("rent")) {
-    return "#22c55e";
-  }
-  if (lower.includes("dining") || lower.includes("food") || lower.includes("drink")) {
-    return "#f59e0b";
-  }
-  if (lower.includes("travel") || lower.includes("transit") || lower.includes("fuel")) {
-    return "#8b5cf6";
-  }
-  if (lower.includes("entertain")) return "#ec4899";
-  if (lower.includes("suppl") || lower.includes("misc") || lower.includes("general")) {
-    return "#64748b";
-  }
-  return CATEGORY_FALLBACK_PALETTE[index % CATEGORY_FALLBACK_PALETTE.length];
-}
-
 export interface DashboardMobileInsightsCardProps {
   isDesktop: boolean;
   currentUserId: string;
   scopedGroups: LedgerGroupSummary[];
-  debtsByGroup: Array<{ group: LedgerGroupSummary; edges: SimplifiedDebtResource[] }>;
-  kpi: ExpensesKpiSummaryResource;
+  debtsByGroup: Array<{ group: LedgerGroupSummary; edges: GroupDebtResource[] }>;
+  kpi: DashboardKpiSummary;
   cycleLabel: string;
   cycleRangePill: string;
   initialReminderCooldowns: ReminderCooldownResource[];
   pendingSettlements?: SettlementResource[];
   onSettlementConfirmed?: (settlementId: string) => void;
   onSettlementDismissed?: (settlementId: string) => void;
-  onSettleEdge: (edge: SimplifiedDebtResource) => void;
+  onSettleEdge: (edge: GroupDebtResource) => void;
   onPushToast: (toast: Omit<ToastItem, "id">) => void;
   onRefresh: () => void;
   buildNavHref: (path: string) => string;
@@ -144,11 +94,6 @@ export function DashboardMobileInsightsCard({
     onRefresh,
   });
 
-  const groupById = React.useMemo(
-    () => new Map(scopedGroups.map((g) => [g.id, g])),
-    [scopedGroups],
-  );
-
   const memberByGroupAndUserId = React.useMemo(() => {
     const outer = new Map<
       string,
@@ -167,8 +112,6 @@ export function DashboardMobileInsightsCard({
       ),
     [debtsByGroup],
   );
-
-  const categoriesCount = kpi.categoryTotals.length;
 
   return (
     <Card
@@ -189,14 +132,8 @@ export function DashboardMobileInsightsCard({
         className="min-w-0"
         tabClassName="min-w-0 px-2 text-xs tracking-normal sm:px-3"
         options={[
-          {
-            value: "peers",
-            label: `Peer Balances (${peerRows.length})`,
-          },
-          {
-            value: "categories",
-            label: `Categories (${categoriesCount})`,
-          },
+          { value: "peers", label: `Peer Balances (${peerRows.length})` },
+          { value: "categories", label: `Categories (${kpi.categoryTotals.length})` },
         ]}
       />
 
@@ -205,107 +142,14 @@ export function DashboardMobileInsightsCard({
         tabId="mobile-insights-tab-peers"
         className="space-y-2.5"
       >
-        {pendingSettlements.length > 0 && (
-          <div className="flex flex-col gap-2 rounded-panel border border-amber-200 bg-amber-50/70 p-3">
-            <span className="text-xs font-semibold text-amber-900 tabular-nums">
-              Pending Confirmation ({pendingSettlements.length})
-            </span>
-            {pendingSettlements.map((settlement) => {
-              const group = groupById.get(settlement.groupId);
-              const membersMap = memberByGroupAndUserId.get(settlement.groupId);
-              const payerName =
-                settlement.payerId === currentUserId
-                  ? "You"
-                  : (membersMap?.get(settlement.payerId)?.name ?? "Member");
-              const recipientName =
-                settlement.recipientId === currentUserId
-                  ? "You"
-                  : (membersMap?.get(settlement.recipientId)?.name ?? "Member");
-              const isRecipient = settlement.recipientId === currentUserId;
-              const isPayer = settlement.payerId === currentUserId;
-              const currentMember = membersMap?.get(currentUserId);
-              const isActiveAdmin =
-                (group?.currentUserStatus ?? currentMember?.status) ===
-                  "ACTIVE" && group?.currentUserRole === "ADMIN";
-              const canConfirm = isRecipient || isActiveAdmin;
-              const canDismiss = canConfirm || isPayer;
-              const isBusy = Boolean(pendingActionIds[settlement.id]);
-              const formattedSettlement = formatMinorUnits(
-                settlement.amountCents,
-                settlement.currency,
-              );
-
-              return (
-                <div
-                  key={settlement.id}
-                  data-testid={`mobile-pending-settlement-row-${settlement.id}`}
-                  className="flex flex-col gap-2 rounded-panel border border-amber-200/80 bg-canvas p-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-ink">
-                      {payerName} → {recipientName}
-                    </p>
-                    <div className="mt-0.5 flex min-w-0 items-center gap-1 text-label-sm text-ink-muted-48">
-                      <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-ink">
-                        {formattedSettlement}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="min-w-0 truncate">
-                        {group?.name ?? "Split Group"}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!canConfirm && (
-                      <Badge tone="warning" size="sm">
-                        Awaiting confirmation
-                      </Badge>
-                    )}
-                    {canConfirm && (
-                      <Button
-                        id={`mobile-pending-confirm-btn-${settlement.id}`}
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        loading={isBusy}
-                        disabled={isBusy}
-                        aria-label={`Confirm ${formattedSettlement} settlement from ${payerName} to ${recipientName}`}
-                        onClick={() =>
-                          void handlePendingSettlementAction(
-                            settlement,
-                            "confirm",
-                          )
-                        }
-                        className="h-9 px-3 text-label-sm font-semibold whitespace-nowrap"
-                      >
-                        Confirm
-                      </Button>
-                    )}
-                    {canDismiss && (
-                      <Button
-                        id={`mobile-pending-dismiss-btn-${settlement.id}`}
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={isBusy}
-                        aria-label={`${canConfirm ? "Dismiss" : "Cancel"} ${formattedSettlement} settlement from ${payerName} to ${recipientName}`}
-                        onClick={() =>
-                          void handlePendingSettlementAction(
-                            settlement,
-                            "dismiss",
-                          )
-                        }
-                        className="h-9 px-3 text-label-sm font-medium whitespace-nowrap text-ink-muted-48"
-                      >
-                        {canConfirm ? "Dismiss" : "Cancel"}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <DashboardPendingSettlementsBanner
+          variant="mobile"
+          currentUserId={currentUserId}
+          scopedGroups={scopedGroups}
+          pendingSettlements={pendingSettlements}
+          pendingActionIds={pendingActionIds}
+          onAction={handlePendingSettlementAction}
+        />
 
         {scopedGroups.length === 0 ? (
           <div className="rounded-panel border border-divider-soft bg-surface-pearl p-3 text-xs text-ink-muted-48">
@@ -342,12 +186,14 @@ export function DashboardMobileInsightsCard({
               : null;
             const isSendingReminder = Boolean(sendingReminderKeys[reminderKey]);
 
+            const payerFullName = edge.payer.fullName;
+            const recipientFullName = edge.recipient.fullName;
             const peerName = isYouOwe
-              ? edge.recipientName
+              ? recipientFullName
               : isOwedToYou
-                ? edge.payerName
-                : `${edge.payerName} → ${edge.recipientName}`;
-            const avatarName = isYouOwe ? edge.recipientName : edge.payerName;
+                ? payerFullName
+                : `${payerFullName} → ${recipientFullName}`;
+            const avatarName = isYouOwe ? recipientFullName : payerFullName;
             const formattedAmount = formatMinorUnits(
               edge.amountCents,
               edge.currency,
@@ -358,10 +204,10 @@ export function DashboardMobileInsightsCard({
                 ? `+${formattedAmount}`
                 : formattedAmount;
             const secondaryLabel = isYouOwe
-              ? `You owe · ${edge.groupName}`
+              ? `You owe · ${group.name}`
               : isOwedToYou
-                ? `Owes you · ${edge.groupName}`
-                : `Suggested · ${edge.groupName}`;
+                ? `Owes you · ${group.name}`
+                : `Suggested · ${group.name}`;
 
             return (
               <div
@@ -411,14 +257,14 @@ export function DashboardMobileInsightsCard({
                         disabled={Boolean(reminderCooldown) || isSendingReminder}
                         aria-label={
                           reminderCooldown
-                            ? `${formatCooldownLabel(reminderCooldown.remainingHours)} for ${edge.payerName}`
-                            : `Remind ${edge.payerName}`
+                            ? `${formatCooldownLabel(reminderCooldown.remainingHours)} for ${payerFullName}`
+                            : `Remind ${payerFullName}`
                         }
                         onClick={() =>
                           void handleSendSingleReminder(
                             edge.groupId,
                             edge.payerId,
-                            edge.payerName,
+                            payerFullName,
                             edge.amountCents,
                           )
                         }
@@ -440,8 +286,8 @@ export function DashboardMobileInsightsCard({
                         size="sm"
                         aria-label={
                           isYouOwe
-                            ? `Settle ${formattedAmount} owed to ${edge.recipientName}`
-                            : `Record ${formattedAmount} settlement from ${edge.payerName} to ${edge.recipientName}`
+                            ? `Settle ${formattedAmount} owed to ${recipientFullName}`
+                            : `Record ${formattedAmount} settlement from ${payerFullName} to ${recipientFullName}`
                         }
                         onClick={() => onSettleEdge(edge)}
                         className="h-9 px-3 text-label-sm font-semibold whitespace-nowrap"
@@ -457,86 +303,14 @@ export function DashboardMobileInsightsCard({
         )}
       </TabPanel>
 
-      <TabPanel
+      <DashboardMobileCategoriesTab
         active={activeTab === "categories"}
-        tabId="mobile-insights-tab-categories"
-        data-testid={!isDesktop ? "category-breakdown-card" : undefined}
-        className="space-y-2.5"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-ink-muted-48 tabular-nums">
-            {formatMinorUnits(kpi.totalGroupExpensesCents, kpi.displayCurrency)}{" "}
-            total
-          </span>
-          <Badge tone="neutral" size="sm" className="tabular-nums">
-            {cycleRangePill}
-          </Badge>
-        </div>
-
-        {kpi.categoryTotals.length === 0 ? (
-          <div className="rounded-panel border border-divider-soft bg-surface-pearl p-3 text-xs text-ink-muted-48">
-            No expenses logged in {cycleLabel} yet.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {kpi.categoryTotals.slice(0, 6).map((cat, idx) => {
-              const pct =
-                kpi.totalGroupExpensesCents > 0
-                  ? Math.round(
-                      (cat.amountCents / kpi.totalGroupExpensesCents) * 100,
-                    )
-                  : 0;
-              const pctLabel =
-                cat.amountCents > 0 &&
-                kpi.totalGroupExpensesCents > 0 &&
-                pct === 0
-                  ? "<1%"
-                  : `${pct}%`;
-              const baseHref = buildNavHref("/expenses");
-              const sep = baseHref.includes("?") ? "&" : "?";
-              const catHref = `${baseHref}${sep}cat=${encodeURIComponent(cat.category)}`;
-              const catSlug = cat.category
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, "-");
-              const formattedCatAmount = formatMinorUnits(
-                cat.amountCents,
-                kpi.displayCurrency,
-              );
-
-              return (
-                <Link
-                  key={cat.category}
-                  id={`mobile-category-link-${catSlug}`}
-                  href={catHref}
-                  aria-label={`View ${cat.category} expenses (${formattedCatAmount}, ${pctLabel})`}
-                  className="flex items-center justify-between gap-3 rounded-panel border border-divider-soft bg-surface-pearl p-3 transition-colors hover:border-outline-variant"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{
-                        backgroundColor: getCategoryColor(cat.category, idx),
-                      }}
-                    />
-                    <span className="truncate text-xs font-semibold text-ink">
-                      {cat.category}
-                    </span>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2.5 tabular-nums">
-                    <span className="text-xs font-semibold text-ink">
-                      {formattedCatAmount}
-                    </span>
-                    <span className="w-9 text-right text-label-sm font-medium text-ink-muted-48">
-                      {pctLabel}
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </TabPanel>
+        isDesktop={isDesktop}
+        kpi={kpi}
+        cycleLabel={cycleLabel}
+        cycleRangePill={cycleRangePill}
+        buildNavHref={buildNavHref}
+      />
     </Card>
   );
 }

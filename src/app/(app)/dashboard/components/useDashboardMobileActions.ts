@@ -25,6 +25,7 @@ export function formatCooldownLabel(remainingHours: number): string {
 
 export interface UseDashboardMobileActionsParams {
   isDesktop: boolean;
+  alwaysRunTimer?: boolean;
   currentUserId: string;
   initialReminderCooldowns: ReminderCooldownResource[];
   onSettlementConfirmed?: (settlementId: string) => void;
@@ -35,6 +36,7 @@ export interface UseDashboardMobileActionsParams {
 
 export function useDashboardMobileActions({
   isDesktop,
+  alwaysRunTimer = false,
   currentUserId,
   initialReminderCooldowns,
   onSettlementConfirmed,
@@ -75,12 +77,13 @@ export function useDashboardMobileActions({
   }, [cooldownMap, nowTickMs]);
 
   React.useEffect(() => {
-    if (isDesktop || !hasActiveCooldown) return;
+    if (!alwaysRunTimer && (isDesktop || !hasActiveCooldown)) return;
+    if (alwaysRunTimer && !hasActiveCooldown) return;
     const timer = window.setInterval(() => {
       setNowTickMs(Date.now());
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [hasActiveCooldown, isDesktop]);
+  }, [alwaysRunTimer, hasActiveCooldown, isDesktop]);
 
   const getActiveCooldown = React.useCallback(
     (groupId: string, debtorId: string): ReminderCooldownResource | null => {
@@ -217,11 +220,14 @@ export function useDashboardMobileActions({
             : `Sent Push/in-app settlement reminder to ${debtorName}.`,
         });
         onRefresh();
-      } catch {
+      } catch (err) {
         onPushToast({
           tone: "error",
           title: "Network error",
-          description: "Unable to send settlement reminder right now.",
+          description:
+            err instanceof Error && err.message
+              ? err.message
+              : "Unable to send settlement reminder right now.",
         });
       } finally {
         sendingReminderRefs.current.delete(key);
@@ -254,14 +260,17 @@ export function useDashboardMobileActions({
       pendingActionRefs.current.add(settlement.id);
       setPendingActionIds((prev) => ({ ...prev, [settlement.id]: true }));
       try {
-        const response = await fetch(
-          `/api/settlements/${encodeURIComponent(settlement.id)}?groupId=${encodeURIComponent(settlement.groupId)}`,
-          {
-            method: action === "confirm" ? "PATCH" : "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ groupId: settlement.groupId }),
-          },
-        );
+        const encodedId = encodeURIComponent(settlement.id);
+        const encodedGroupId = encodeURIComponent(settlement.groupId);
+        const url =
+          action === "confirm"
+            ? `/api/settlements/${encodedId}/confirm`
+            : `/api/settlements/${encodedId}?groupId=${encodedGroupId}`;
+        const response = await fetch(url, {
+          method: action === "confirm" ? "POST" : "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ groupId: settlement.groupId }),
+        });
         const payload = (await response.json()) as {
           data?: unknown;
           error?: string;
@@ -294,11 +303,14 @@ export function useDashboardMobileActions({
           });
         }
         onRefresh();
-      } catch {
+      } catch (err) {
         onPushToast({
           tone: "error",
           title: "Network error",
-          description: "Unable to update settlement right now.",
+          description:
+            err instanceof Error && err.message
+              ? err.message
+              : "Unable to update settlement right now.",
         });
       } finally {
         pendingActionRefs.current.delete(settlement.id);
