@@ -1,13 +1,28 @@
 import type { NotificationResource } from "@/dto/notifications";
-import type {
-  ShellGroupMemberResource,
-  ShellGroupResource,
-  ShellUserResource,
-} from "@/dto/shell";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { UserResource } from "@/dto/users";
 
-export type ShellGroupMember = ShellGroupMemberResource;
-export type ShellGroupSummary = ShellGroupResource;
-export type ShellUserSummary = ShellUserResource;
+export interface ShellGroupMember {
+  id: string;
+  fullName: string;
+  email?: string;
+  avatarUrl?: string | null;
+  sharePercentage?: number;
+  shareUnits?: number;
+}
+
+export interface ShellGroupSummary extends ShellGroupResource {
+  members?: ShellGroupMember[];
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+}
+
+export interface ShellUserSummary extends ShellUserResource {
+  autoIncludeInExpenses?: boolean;
+  receiptStorageUsedBytes?: number;
+}
+
+export type ShellUserIdentity = UserResource;
 
 export interface ShellNotificationItem {
   id: string;

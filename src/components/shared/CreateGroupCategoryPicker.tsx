@@ -1,0 +1,78 @@
+"use client";
+
+import * as React from "react";
+import { Coffee, Home, MoreHorizontal, Send, Zap } from "lucide-react";
+import { Button } from "@/components/ui";
+import { cn } from "@/utils/cn";
+import type { GroupCategory } from "./create-group-helpers";
+
+const CATEGORY_OPTIONS: Array<{
+  value: GroupCategory;
+  label: string;
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+}> = [
+  { value: "HOME", label: "Home", icon: Home },
+  { value: "TRIP", label: "Trip", icon: Send },
+  { value: "DINING", label: "Dining", icon: Coffee },
+  { value: "UTILITIES", label: "Utilities", icon: Zap },
+  { value: "OTHER", label: "Other", icon: MoreHorizontal },
+];
+
+export interface CreateGroupCategoryPickerProps {
+  value: GroupCategory;
+  onChange: (value: GroupCategory) => void;
+}
+
+export function CreateGroupCategoryPicker({
+  value,
+  onChange,
+}: CreateGroupCategoryPickerProps) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-body-sm font-medium text-on-surface">Category</span>
+      <div role="radiogroup" aria-label="Category" className="flex flex-wrap gap-1.5">
+        {CATEGORY_OPTIONS.map((option, index) => {
+          const Icon = option.icon;
+          const isActive = value === option.value;
+          return (
+            <Button
+              key={option.value}
+              id={`create-group-category-${option.value.toLowerCase()}`}
+              type="button"
+              role="radio"
+              aria-checked={isActive}
+              tabIndex={isActive ? 0 : -1}
+              variant={isActive ? "primary" : "secondary"}
+              size="sm"
+              leftIcon={<Icon className="h-3.5 w-3.5" aria-hidden={true} />}
+              onClick={() => onChange(option.value)}
+              onKeyDown={(e) => {
+                let nextIndex: number | null = null;
+                if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                  nextIndex = (index + 1) % CATEGORY_OPTIONS.length;
+                } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                  nextIndex = (index - 1 + CATEGORY_OPTIONS.length) % CATEGORY_OPTIONS.length;
+                }
+                if (nextIndex !== null) {
+                  e.preventDefault();
+                  onChange(CATEGORY_OPTIONS[nextIndex].value);
+                  const radios =
+                    e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]');
+                  radios?.[nextIndex]?.focus();
+                }
+              }}
+              className={cn(
+                "px-2.5 text-xs motion-transition-interactive motion-press-pill",
+                isActive
+                  ? "motion-pill-pop"
+                  : "border-outline-variant/60 bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high",
+              )}
+            >
+              {option.label}
+            </Button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
