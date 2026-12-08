@@ -46,7 +46,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "src/lib/groups/**",
     "tests/**",
   ],
-  architecture: ["src/**", "tsconfig.json", ".dependency-cruiser.cjs"],
+  architecture: ["src/**", "tsconfig.json", "verifications/tier1/arch/.dependency-cruiser.mjs"],
   security: [
     "src/app/api/**",
     "src/lib/auth/**",
@@ -469,12 +469,15 @@ function executeGate(gate, rootDir, dryRun) {
     };
   }
 
+  const needsShell =
+    process.platform === "win32" && /\.(?:cmd|bat)$/i.test(gate.cmd);
   const proc = spawnSync(gate.cmd, gate.args, {
     cwd: rootDir,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 180_000,
     maxBuffer: 10 * 1024 * 1024,
+    ...(needsShell ? { shell: true } : {}),
   });
 
   const exitCode = proc.error

@@ -2,6 +2,8 @@
 
 ## 1. Core Entities & Relationships
 
+Canonical TypeScript entity definitions live unsuffixed in `src/types/<domain>.ts` (consumed by `src/types/database.ts`; see `docs/adr/0010-domain-entities-in-src-types.md`).
+
 ```
 User (1) ────────< GroupMember >──────── (1) Group
   │                                            │
@@ -163,7 +165,7 @@ User (1) ────────< GroupMember >──────── (1) Gro
 5. **Point-in-Time Snapshot Integrity:** Updating group split rules, changing `default_split_mode`, or onboarding a new member never mutates existing `Expense.split_breakdown` rows.
 6. **Whole-Expense Lock Integrity:** Once any participant pair on an Expense is covered by a confirmed `Settlement` watermark or `BillingCycle.status == 'CLOSED'`, the entire Expense is immutable.
 7. **Policy Enforcement at Write Time:**
-   - If `Group.allow_any_member_add_expense == false`, `POST /api/groups/[groupId]/expenses` rejects non-Admin members with `403 Forbidden`.
+   - If `Group.allow_any_member_add_expense == false`, `POST /api/expenses` rejects non-Admin members with `403 Forbidden`.
    - If `Group.require_receipt_over_100 == true` and `amount_cents > 10000`, saving without a `receipt_url` is rejected with `400 Bad Request`.
 8. **Reminder Rate Limit:** At most 1 manual reminder per `(creditor_id, debtor_id, group_id)` per 24 hours.
 9. **Archived Group Immutability:** While `Group.status == 'ARCHIVED'`, no new Expenses, Settlements, or rule edits are permitted until restored.

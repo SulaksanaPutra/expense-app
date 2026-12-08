@@ -43,7 +43,10 @@ flowchart LR
     subgraph Domain___Lib["Domain & Lib"]
         lib_api["src/lib/api"]
         lib_auth["src/lib/auth"]
+        lib_expenses["src/lib/expenses"]
+        lib_groups["src/lib/groups"]
         lib_security["src/lib/security"]
+        lib_settings["src/lib/settings"]
         lib_supabase["src/lib/supabase"]
     end
     subgraph Shared___Entry["Shared & Entry"]
@@ -179,7 +182,18 @@ flowchart LR
     lib_api -->|1| dto
     lib_auth -->|1| lib_supabase
     lib_auth -->|1| utils
+    lib_expenses -->|1| lib_groups
+    lib_expenses -->|5| types
+    lib_expenses -->|5| utils
+    lib_groups -->|6| lib_expenses
+    lib_groups -->|1| lib_security
+    lib_groups -->|1| lib_supabase
+    lib_groups -->|11| types
+    lib_groups -->|8| utils
     lib_security -->|1| lib_supabase
+    lib_settings -->|1| lib_expenses
+    lib_settings -->|4| types
+    lib_settings -->|2| utils
     lib_supabase -->|1| lib_auth
     lib_supabase -->|3| types
     proxy_ts -->|1| lib_supabase
@@ -229,12 +243,15 @@ flowchart LR
 | `src/dto` | 9 | 22 | `src/types` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/realtime`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/join`, `src/components/shared`, `src/components/shell`, `src/lib/api`, `src/services`, `src/utils` |
 | `src/lib/api` | 1 | 1 | `src/dto` | `src/app/api/auth`, `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/groups`, `src/app/api/realtime` |
 | `src/lib/auth` | 2 | 3 | `src/lib/supabase`, `src/utils` | `src/app`, `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/auth`, `src/app/api/cron`, `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/ready`, `src/app/api/realtime`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/auth/callback`, `src/app/auth/signout`, `src/app/join`, `src/app/login`, `src/lib/supabase`, `src/services` |
-| `src/lib/security` | 2 | 1 | `src/lib/supabase` | `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/receipts`, `src/app/api/search`, `src/app/api/settings`, `src/services` |
-| `src/lib/supabase` | 4 | 5 | `src/lib/auth`, `src/types` | `src/app/api/account`, `src/app/api/auth`, `src/app/api/cron`, `src/app/api/dashboard`, `src/app/api/dev`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/realtime`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/auth/callback`, `src/app/auth/signout`, `src/lib/auth`, `src/lib/security`, `src/proxy.ts`, `src/services` |
+| `src/lib/expenses` | 5 | 14 | `src/lib/groups`, `src/types`, `src/utils` | `src/lib/groups`, `src/lib/settings` |
+| `src/lib/groups` | 12 | 47 | `src/lib/expenses`, `src/lib/security`, `src/lib/supabase`, `src/types`, `src/utils` | `src/lib/expenses` |
+| `src/lib/security` | 2 | 1 | `src/lib/supabase` | `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/receipts`, `src/app/api/search`, `src/app/api/settings`, `src/lib/groups`, `src/services` |
+| `src/lib/settings` | 4 | 9 | `src/lib/expenses`, `src/types`, `src/utils` | - |
+| `src/lib/supabase` | 4 | 5 | `src/lib/auth`, `src/types` | `src/app/api/account`, `src/app/api/auth`, `src/app/api/cron`, `src/app/api/dashboard`, `src/app/api/dev`, `src/app/api/expenses`, `src/app/api/fx`, `src/app/api/groups`, `src/app/api/notifications`, `src/app/api/realtime`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/auth/callback`, `src/app/auth/signout`, `src/lib/auth`, `src/lib/groups`, `src/lib/security`, `src/proxy.ts`, `src/services` |
 | `src/proxy.ts` | 1 | 1 | `src/lib/supabase` | - |
 | `src/services` | 29 | 123 | `src/dto`, `src/lib/auth`, `src/lib/security`, `src/lib/supabase`, `src/types`, `src/utils` | `src/app/(app)`, `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/account`, `src/app/api/cron`, `src/app/api/dashboard`, `src/app/api/expenses`, `src/app/api/groups`, `src/app/api/receipts`, `src/app/api/reminders`, `src/app/api/search`, `src/app/api/settings`, `src/app/join` |
-| `src/types` | 1 | 0 | - | `src/dto`, `src/lib/supabase`, `src/services` |
-| `src/utils` | 12 | 12 | `src/dto` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/fx`, `src/app/join`, `src/app/login`, `src/components/onboarding`, `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/lib/auth`, `src/services` |
+| `src/types` | 1 | 0 | - | `src/dto`, `src/lib/expenses`, `src/lib/groups`, `src/lib/settings`, `src/lib/supabase`, `src/services` |
+| `src/utils` | 12 | 12 | `src/dto` | `src/app/(app)/dashboard`, `src/app/(app)/expenses`, `src/app/(app)/settings`, `src/app/(app)/split-groups`, `src/app/api/fx`, `src/app/join`, `src/app/login`, `src/components/onboarding`, `src/components/shared`, `src/components/shell`, `src/components/ui`, `src/lib/auth`, `src/lib/expenses`, `src/lib/groups`, `src/lib/settings`, `src/services` |
 
 ## Cross-Module Edges
 
@@ -365,7 +382,18 @@ flowchart LR
 | `src/lib/api` | `src/dto` | 1 |
 | `src/lib/auth` | `src/lib/supabase` | 1 |
 | `src/lib/auth` | `src/utils` | 1 |
+| `src/lib/expenses` | `src/lib/groups` | 1 |
+| `src/lib/expenses` | `src/types` | 5 |
+| `src/lib/expenses` | `src/utils` | 5 |
+| `src/lib/groups` | `src/lib/expenses` | 6 |
+| `src/lib/groups` | `src/lib/security` | 1 |
+| `src/lib/groups` | `src/lib/supabase` | 1 |
+| `src/lib/groups` | `src/types` | 11 |
+| `src/lib/groups` | `src/utils` | 8 |
 | `src/lib/security` | `src/lib/supabase` | 1 |
+| `src/lib/settings` | `src/lib/expenses` | 1 |
+| `src/lib/settings` | `src/types` | 4 |
+| `src/lib/settings` | `src/utils` | 2 |
 | `src/lib/supabase` | `src/lib/auth` | 1 |
 | `src/lib/supabase` | `src/types` | 3 |
 | `src/proxy.ts` | `src/lib/supabase` | 1 |
@@ -379,6 +407,29 @@ flowchart LR
 
 ## Dependency Cruiser Diagnostics
 
-- **Cruised Modules:** 210
-- **Errors:** 0
+- **Cruised Modules:** 231
+- **Errors:** 20
 - **Warnings:** 0
+
+| Severity | Rule | From | To / Cycle |
+| --- | --- | --- | --- |
+| `error` | `database-types-boundary` | `src/lib/expenses/debt-simplification.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/expenses/export.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/expenses/ledger.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/expenses/queries.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/expenses/split-engine.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/archive.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/audit-log.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/cycle-reset.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/departure.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/invite-utils.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/ledger-guards.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/ledger-metrics.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/onboarding.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/reminders.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/service.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/groups/types.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/settings/export.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/settings/security.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/settings/service.ts` | `src/types/database.ts` |
+| `error` | `database-types-boundary` | `src/lib/settings/settlement-handles.ts` | `src/types/database.ts` |

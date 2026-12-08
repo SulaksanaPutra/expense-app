@@ -39,3 +39,10 @@ criteria:
     verifier: eslint-tsc-build
     question: "Does the application pass npm run typecheck, npm run lint, and npm run build cleanly under TypeScript 5.9 and Next.js 16?"
     evidence_required: "Exit code 0 from typecheck, lint, and build"
+
+  - id: ARCH-05
+    constraint: must_have
+    tier: 1
+    verifier: eslint-tsc-build
+    question: "Do all service, controller, and route modules (src/services/**, src/controllers/**, src/routes/**) enforce explicit TypeScript parameter and return types with zero explicit any?"
+    evidence_required: "Exit code 0 from npm run lint with @typescript-eslint/explicit-module-boundary-types, @typescript-eslint/explicit-function-return-type, and @typescript-eslint/no-explicit-any enabled"
