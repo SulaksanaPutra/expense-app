@@ -85,8 +85,8 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.database == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    # Hard-blocking Tier 1 database gate
+    continue-on-error: false
     services:
       postgres-dev:
         image: postgres:17-alpine
@@ -188,8 +188,8 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.backend_api == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    # Hard-blocking Tier 1 backend API gate
+    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -262,8 +262,8 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.business_logic == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    # Hard-blocking Tier 1 business logic gate
+    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -353,15 +353,12 @@ jobs:
       - name: Run deterministic architecture pattern audit
         run: node _trusted_verifications/verifications/tier1/arch/verify-architecture-patterns.mjs
 
-      - name: Run deterministic architecture pattern audit
-        run: node _trusted_verifications/verifications/tier1/arch/verify-architecture-patterns.mjs
-
   tier1-ui-a11y:
     needs: route-aspects
     if: needs.route-aspects.outputs.ui_ux == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    # Hard-blocking Tier 1 UI & a11y gate
+    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -430,8 +427,8 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.security == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    # Hard-blocking Tier 1 security & SAST gate
+    continue-on-error: false
     permissions:
       contents: read
       security-events: write
@@ -477,8 +474,8 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.verifications_touched == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    # Hard-blocking Tier 1 verification self-test gate
+    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
         with:
