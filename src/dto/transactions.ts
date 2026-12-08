@@ -1,3 +1,4 @@
+import type { SplitMode } from "@/types";
 import type { CurrencyCode, IsoDateString, Uuid } from "./common";
 
 export interface CloseBillingCycleAtomicRequest {
@@ -24,7 +25,7 @@ export interface CreateGroupAtomicRequest {
   groupType: string;
   category: string;
   baseCurrency: CurrencyCode;
-  defaultSplitMode: string;
+  splitMode: SplitMode;
   billingCycleAnchorDay: number;
 }
 

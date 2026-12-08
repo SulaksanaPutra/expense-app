@@ -8,6 +8,7 @@ import type {
   PaginationRequest,
   Uuid,
 } from "./common";
+import type { UserResource } from "./users";
 
 export interface ListSettlementsRequest extends PaginationRequest {
   groupId: Uuid;
@@ -55,25 +56,34 @@ export interface SettlementResource {
   id: Uuid;
   groupId: Uuid;
   payerId: Uuid;
+  payer: UserResource;
   recipientId: Uuid;
+  recipient: UserResource;
   amountCents: number;
   currency: CurrencyCode;
-  paymentRail?: PaymentRail;
-  settlementHandleId?: Uuid | null;
+  paymentRail: PaymentRail;
+  settlementHandleId: Uuid | null;
   status: SettlementStatus;
-  confirmedBy?: Uuid | null;
-  confirmedAt?: IsoDateString | null;
+  confirmedBy: Uuid | null;
+  confirmedAt: IsoDateString | null;
   settledAt: IsoDateString;
 }
 
+export type SettlementResourceSource = Settlement & {
+  payer: UserResource;
+  recipient: UserResource;
+};
+
 export const SettlementResource = createTransformer<
-  Settlement,
+  SettlementResourceSource,
   SettlementResource
 >("SettlementResource", {
   id: "id",
   groupId: "group_id",
   payerId: "payer_id",
+  payer: "payer",
   recipientId: "recipient_id",
+  recipient: "recipient",
   amountCents: "amount_cents",
   currency: "currency",
   paymentRail: "payment_rail",
@@ -89,7 +99,7 @@ export const SettlementResource = createTransformer<
 
 export type ListSettlementsResponse = ApiResponse<
   SettlementResource[],
-  { pagination?: PaginationMeta }
+  { pagination?: PaginationMeta; groupId?: Uuid; totalCount?: number }
 >;
 
 export type CreateSettlementResponse = ApiResponse<SettlementResource>;

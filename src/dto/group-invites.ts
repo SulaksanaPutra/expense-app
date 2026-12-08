@@ -108,7 +108,7 @@ export interface GroupInvitePreviewResource {
   groupType: GroupType;
   status: GroupStatus;
   baseCurrency: string;
-  defaultSplitMode: SplitMode;
+  splitMode: SplitMode;
   activeMemberCount: number;
   alreadyMember: boolean;
   projectedSharePercentage: number;

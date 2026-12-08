@@ -1,34 +1,57 @@
 import { createTransformer } from "@/lib/transform";
 import type { GroupStatus, MemberRole, MemberStatus } from "@/types";
 import type { ApiResponse, CurrencyCode, Uuid } from "./common";
-import type { UserGroupBalanceResource } from "./group-members";
 
 export interface DeleteAccountRequest {
   confirm?: boolean;
 }
 
+export interface AccountGroupBalanceItem {
+  groupId: Uuid;
+  groupName: string;
+  groupStatus: GroupStatus;
+  baseCurrency: CurrencyCode;
+  memberStatus: MemberStatus;
+  role: MemberRole;
+  balanceCents: number;
+}
+
 export interface GetAccountStatusOutput {
   canDelete: boolean;
-  balances: Array<{
-    groupId: Uuid;
-    groupName: string;
-    groupStatus: GroupStatus;
-    baseCurrency: CurrencyCode;
-    memberStatus: MemberStatus;
-    role: MemberRole;
-    netBalanceCents: number;
-    formattedBalance: string;
-  }>;
+  balances: AccountGroupBalanceItem[];
 }
 
 export interface DeleteAccountOutput {
   deletedUserId: Uuid;
 }
 
+export interface AccountGroupBalanceResource {
+  groupId: Uuid;
+  groupName: string;
+  groupStatus: GroupStatus;
+  baseCurrency: CurrencyCode;
+  memberStatus: MemberStatus;
+  role: MemberRole;
+  balanceCents: number;
+}
+
+export const AccountGroupBalanceResource = createTransformer<
+  AccountGroupBalanceItem,
+  AccountGroupBalanceResource
+>("AccountGroupBalanceResource", {
+  groupId: "groupId",
+  groupName: "groupName",
+  groupStatus: "groupStatus",
+  baseCurrency: "baseCurrency",
+  memberStatus: "memberStatus",
+  role: "role",
+  balanceCents: "balanceCents",
+});
+
 export interface AccountStatusResource {
   canDelete: boolean;
-  balances: UserGroupBalanceResource[];
-  unsettledGroups: UserGroupBalanceResource[];
+  balances: AccountGroupBalanceResource[];
+  unsettledGroups: AccountGroupBalanceResource[];
 }
 
 export const AccountStatusResource = createTransformer<
@@ -36,9 +59,11 @@ export const AccountStatusResource = createTransformer<
   AccountStatusResource
 >("AccountStatusResource", {
   canDelete: "canDelete",
-  balances: "balances",
+  balances: (src) => AccountGroupBalanceResource.fromMany(src.balances),
   unsettledGroups: (src) =>
-    src.balances.filter((balance) => balance.netBalanceCents !== 0),
+    AccountGroupBalanceResource.fromMany(
+      src.balances.filter((balance) => balance.balanceCents !== 0),
+    ),
 });
 
 export type GetAccountStatusResponse = ApiResponse<AccountStatusResource>;

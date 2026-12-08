@@ -4,17 +4,6 @@ export type CurrencyCode = string;
 export type SortDirection = "asc" | "desc";
 export type ExportFormat = "csv" | "json";
 
-export interface ApiResponse<T, M = Record<string, unknown>> {
-  data: T;
-  meta?: M;
-}
-
-export interface ApiErrorResponse {
-  error: string;
-  code?: string;
-  details?: unknown;
-}
-
 export interface PaginationRequest {
   page?: number;
   pageSize?: number;
@@ -28,4 +17,25 @@ export interface PaginationMeta {
   totalPages: number;
   hasNextPage: boolean;
   hasPreviousPage: boolean;
+}
+
+export interface ApiMeta {
+  pagination?: PaginationMeta;
+  truncated?: boolean;
+  totalCount?: number;
+  limit?: number;
+  groupId?: Uuid;
+  cycleSlug?: string;
+  lastSyncedAt?: IsoDateString | null;
+}
+
+export interface ApiResponse<T, M = ApiMeta> {
+  data: T;
+  meta?: M;
+}
+
+export interface ApiErrorResponse {
+  error: string;
+  code?: string;
+  details?: unknown;
 }

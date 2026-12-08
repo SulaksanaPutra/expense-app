@@ -61,7 +61,7 @@ export const NotificationResource = createTransformer<
 
 export type ListNotificationsResponse = ApiResponse<
   NotificationResource[],
-  { unreadCount: number }
+  { totalCount?: number; limit?: number }
 >;
 
 export type MarkNotificationsReadResponse = ApiResponse<{

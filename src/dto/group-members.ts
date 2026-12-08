@@ -5,8 +5,12 @@ import type {
   MemberRole,
   MemberStatus,
 } from "@/types";
-import type { GroupAuditLogResource } from "./audit-logs";
-import type { ApiResponse, Uuid } from "./common";
+import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type { UserResource } from "./users";
+
+export interface ListGroupMembersRequest {
+  groupId: Uuid;
+}
 
 export interface CreateGroupGuestRequest {
   groupId: Uuid;
@@ -27,10 +31,12 @@ export interface RemoveGroupMemberRequest {
   targetUserId: Uuid;
 }
 
+export interface ListGroupMembersOutput {
+  members: GroupMember[];
+}
+
 export interface CreateGroupGuestOutput {
   member: GroupMember;
-  fullName: string;
-  isGuest: boolean;
 }
 
 export interface ClaimGroupGuestOutput {
@@ -49,7 +55,7 @@ export interface RemoveGroupMemberOutput {
   groupId: Uuid;
   targetUserId: Uuid;
   transition: "FORMER_MEMBER" | "REMOVED";
-  netBalanceCents: number;
+  balanceCents: number;
   groupStatus: GroupStatus;
   memberShares: Array<{
     userId: Uuid;
@@ -59,67 +65,38 @@ export interface RemoveGroupMemberOutput {
 }
 
 export interface GroupMemberResource {
+  groupId: Uuid;
   userId: Uuid;
-  name: string;
-  email: string;
+  user: UserResource;
   role: MemberRole;
   status: MemberStatus;
   sharePercentage: number;
-  shareUnits?: number;
-  paidThisPeriodCents: number;
-  shareThisPeriodCents?: number;
-  netBalanceCents: number;
+  shareUnits: number;
+  joinedAt: IsoDateString;
   isCurrentUser: boolean;
-  isGuest?: boolean;
+  isGuest: boolean;
 }
 
 export type GroupMemberSource = GroupMember & {
-  name: string;
-  email: string;
-  paidThisPeriodCents: number;
-  netBalanceCents: number;
+  user: UserResource;
   isCurrentUser: boolean;
+  isGuest: boolean;
 };
 
 export const GroupMemberResource = createTransformer<
   GroupMemberSource,
   GroupMemberResource
 >("GroupMemberResource", {
+  groupId: "group_id",
   userId: "user_id",
-  name: "name",
-  email: "email",
+  user: "user",
   role: "role",
   status: "status",
   sharePercentage: "share_percentage",
   shareUnits: "share_units",
-  paidThisPeriodCents: "paidThisPeriodCents",
-  netBalanceCents: "netBalanceCents",
+  joinedAt: "joined_at",
   isCurrentUser: "isCurrentUser",
-});
-
-export interface UserGroupBalanceResource {
-  groupId: Uuid;
-  groupName: string;
-  groupStatus: GroupStatus;
-  baseCurrency: string;
-  memberStatus: MemberStatus;
-  role: MemberRole;
-  netBalanceCents: number;
-  formattedBalance: string;
-}
-
-export const UserGroupBalanceResource = createTransformer<
-  UserGroupBalanceResource,
-  UserGroupBalanceResource
->("UserGroupBalanceResource", {
-  groupId: "groupId",
-  groupName: "groupName",
-  groupStatus: "groupStatus",
-  baseCurrency: "baseCurrency",
-  memberStatus: "memberStatus",
-  role: "role",
-  netBalanceCents: "netBalanceCents",
-  formattedBalance: "formattedBalance",
+  isGuest: "isGuest",
 });
 
 export interface LeaveGroupResource {
@@ -127,46 +104,47 @@ export interface LeaveGroupResource {
   groupName: string;
   groupStatus: GroupStatus;
   remainingActiveCount: number;
-  auditEntry: GroupAuditLogResource;
 }
 
 export const LeaveGroupResource = createTransformer<
-  LeaveGroupOutput & { auditEntry: GroupAuditLogResource },
+  LeaveGroupOutput,
   LeaveGroupResource
 >("LeaveGroupResource", {
   groupId: "groupId",
   groupName: "groupName",
   groupStatus: "groupStatus",
   remainingActiveCount: "remainingActiveCount",
-  auditEntry: "auditEntry",
 });
 
 export interface RemoveGroupMemberResource {
   groupId: Uuid;
   targetUserId: Uuid;
   transition: "FORMER_MEMBER" | "REMOVED";
-  netBalanceCents: number;
+  balanceCents: number;
   groupStatus: GroupStatus;
   memberShares: Array<{
     userId: Uuid;
     status: MemberStatus;
     sharePercentage: number;
   }>;
-  auditEntry: GroupAuditLogResource;
 }
 
 export const RemoveGroupMemberResource = createTransformer<
-  RemoveGroupMemberOutput & { auditEntry: GroupAuditLogResource },
+  RemoveGroupMemberOutput,
   RemoveGroupMemberResource
 >("RemoveGroupMemberResource", {
   groupId: "groupId",
   targetUserId: "targetUserId",
   transition: "transition",
-  netBalanceCents: "netBalanceCents",
+  balanceCents: "balanceCents",
   groupStatus: "groupStatus",
   memberShares: "memberShares",
-  auditEntry: "auditEntry",
 });
+
+export type ListGroupMembersResponse = ApiResponse<
+  GroupMemberResource[],
+  { groupId?: Uuid; totalCount?: number }
+>;
 
 export type CreateGroupGuestResponse = ApiResponse<GroupMemberResource>;
 
