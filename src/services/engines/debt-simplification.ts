@@ -1,46 +1,37 @@
 import type {
-  SettlementHandleProvider,
-  SettlementStatus,
+  Expense,
+  Group,
+  Settlement,
+  SettlementHandle,
   SplitBreakdownItem,
-} from "@/types/database";
+} from "@/types";
 
-export interface MemberSettlementHandle {
-  id: string;
-  provider: SettlementHandleProvider;
-  handle: string;
-  displayNote: string | null;
-  isDefault: boolean;
-}
+export type MemberSettlementHandle = Pick<
+  SettlementHandle,
+  "id" | "provider" | "handle" | "display_note" | "is_default"
+>;
 
-export interface DebtSimplificationMember {
+export interface DebtMemberProfile {
   userId: string;
   name: string;
-  instantSettlementTag: string | null;
   settlementHandles?: MemberSettlementHandle[];
 }
 
-export interface DebtSimplificationGroupInput {
-  id: string;
-  name: string;
-  baseCurrency: string;
-  simplifyDebts: boolean;
-  members: readonly DebtSimplificationMember[];
-}
+export type DebtGroupContext = Pick<Group, "id" | "name" | "base_currency"> & {
+  members: readonly DebtMemberProfile[];
+};
 
-export interface DebtSimplificationExpenseInput {
-  groupId: string;
-  paidBy: string;
-  amountCents: number;
-  splitBreakdown: readonly SplitBreakdownItem[];
-}
+export type DebtExpenseInput = Pick<
+  Expense,
+  "group_id" | "paid_by" | "amount_cents" | "split_breakdown"
+> & {
+  deleted_at?: string | null;
+};
 
-export interface DebtSimplificationSettlementInput {
-  groupId: string;
-  payerId: string;
-  recipientId: string;
-  amountCents: number;
-  status?: SettlementStatus;
-}
+export type DebtSettlementInput = Pick<
+  Settlement,
+  "group_id" | "payer_id" | "recipient_id" | "amount_cents" | "status"
+>;
 
 export interface SimplifiedDebtEdge {
   groupId: string;
@@ -50,7 +41,6 @@ export interface SimplifiedDebtEdge {
   payerName: string;
   recipientId: string;
   recipientName: string;
-  recipientInstantTag: string | null;
   recipientSettlementHandles?: MemberSettlementHandle[];
   amountCents: number;
 }
@@ -58,13 +48,13 @@ export interface SimplifiedDebtEdge {
 /**
  * Computes exact integer minor-unit net balances for every member within a single `groupId`.
  * Positive balance = creditor (is owed money). Negative balance = debtor (owes money).
- * Strictly ignores expenses and settlements belonging to any other group_id.
+ * Strictly ignores soft-deleted expenses, pending settlements, and other groups.
  */
 export function computeGroupMemberNetBalances(params: {
   groupId: string;
   memberIds?: readonly string[];
-  expenses: readonly DebtSimplificationExpenseInput[];
-  settlements: readonly DebtSimplificationSettlementInput[];
+  expenses: readonly DebtExpenseInput[];
+  settlements: readonly DebtSettlementInput[];
 }): Map<string, number> {
   const { groupId, memberIds = [], expenses, settlements } = params;
   const netByUser = new Map<string, number>();
@@ -74,12 +64,18 @@ export function computeGroupMemberNetBalances(params: {
   }
 
   for (const exp of expenses) {
-    if (exp.groupId !== groupId) continue;
-    const paid = Math.trunc(exp.amountCents);
+    if (exp.group_id !== groupId) continue;
+    if (exp.deleted_at) continue;
+    const paid = Math.trunc(exp.amount_cents);
     if (paid !== 0) {
-      netByUser.set(exp.paidBy, (netByUser.get(exp.paidBy) ?? 0) + paid);
+      netByUser.set(exp.paid_by, (netByUser.get(exp.paid_by) ?? 0) + paid);
     }
-    for (const part of exp.splitBreakdown) {
+    const breakdown: readonly SplitBreakdownItem[] = Array.isArray(
+      exp.split_breakdown,
+    )
+      ? exp.split_breakdown
+      : [];
+    for (const part of breakdown) {
       if (!part || typeof part.user_id !== "string") continue;
       const share = Math.trunc(part.share_cents);
       if (share !== 0) {
@@ -91,11 +87,11 @@ export function computeGroupMemberNetBalances(params: {
   }
 
   for (const s of settlements) {
-    if (s.groupId !== groupId || s.status === "PENDING_CONFIRMATION") continue;
-    const amt = Math.trunc(s.amountCents);
+    if (s.group_id !== groupId || s.status === "PENDING_CONFIRMATION") continue;
+    const amt = Math.trunc(s.amount_cents);
     if (amt === 0) continue;
-    netByUser.set(s.payerId, (netByUser.get(s.payerId) ?? 0) + amt);
-    netByUser.set(s.recipientId, (netByUser.get(s.recipientId) ?? 0) - amt);
+    netByUser.set(s.payer_id, (netByUser.get(s.payer_id) ?? 0) + amt);
+    netByUser.set(s.recipient_id, (netByUser.get(s.recipient_id) ?? 0) - amt);
   }
 
   return netByUser;
@@ -107,7 +103,10 @@ export function computeGroupMemberNetBalances(params: {
  *   recipient receives +amountCents, payer sends -amountCents.
  */
 export function computeMemberNetBalancesFromEdges(
-  edges: readonly Pick<SimplifiedDebtEdge, "payerId" | "recipientId" | "amountCents">[],
+  edges: readonly Pick<
+    SimplifiedDebtEdge,
+    "payerId" | "recipientId" | "amountCents"
+  >[],
   seedMemberIds: readonly string[] = [],
 ): Map<string, number> {
   const netByUser = new Map<string, number>();
@@ -119,7 +118,10 @@ export function computeMemberNetBalancesFromEdges(
     const amt = Math.trunc(edge.amountCents);
     if (amt === 0) continue;
     netByUser.set(edge.payerId, (netByUser.get(edge.payerId) ?? 0) - amt);
-    netByUser.set(edge.recipientId, (netByUser.get(edge.recipientId) ?? 0) + amt);
+    netByUser.set(
+      edge.recipientId,
+      (netByUser.get(edge.recipientId) ?? 0) + amt,
+    );
   }
 
   return netByUser;
@@ -130,19 +132,15 @@ export function computeMemberNetBalancesFromEdges(
  * Partitions members into debtors (net < 0) and creditors (net > 0), matches
  * exact-magnitude pairs first to minimize transfer count, then greedily matches
  * remaining largest debtor and creditor until all balances clear.
- *
- * Invariants:
- * - Strictly isolated to a single group_id.
- * - Integer minor units only (zero floating-point arithmetic).
- * - Every member's net balance before and after simplification is identical to the cent.
- * - Output graph is strictly bipartite (no cycles, no user both pays and receives).
  */
 export function simplifyBipartiteGroupDebts(params: {
-  group: DebtSimplificationGroupInput;
+  group: DebtGroupContext;
   netByUser: ReadonlyMap<string, number>;
 }): SimplifiedDebtEdge[] {
   const { group, netByUser } = params;
-  const memberById = new Map(group.members.map((m) => [m.userId, m]));
+  const memberById = new Map<string, DebtMemberProfile>(
+    group.members.map((m) => [m.userId, m]),
+  );
 
   const debtors: Array<{ userId: string; amount: number }> = [];
   const creditors: Array<{ userId: string; amount: number }> = [];
@@ -156,24 +154,31 @@ export function simplifyBipartiteGroupDebts(params: {
     }
   }
 
-  debtors.sort((a, b) => b.amount - a.amount || a.userId.localeCompare(b.userId));
-  creditors.sort((a, b) => b.amount - a.amount || a.userId.localeCompare(b.userId));
+  debtors.sort(
+    (a, b) => b.amount - a.amount || a.userId.localeCompare(b.userId),
+  );
+  creditors.sort(
+    (a, b) => b.amount - a.amount || a.userId.localeCompare(b.userId),
+  );
 
   const edges: SimplifiedDebtEdge[] = [];
 
-  const pushEdge = (payerId: string, recipientId: string, amountCents: number) => {
+  const pushEdge = (
+    payerId: string,
+    recipientId: string,
+    amountCents: number,
+  ): void => {
     if (amountCents <= 0 || payerId === recipientId) return;
     const payerInfo = memberById.get(payerId);
     const recipientInfo = memberById.get(recipientId);
     edges.push({
       groupId: group.id,
       groupName: group.name,
-      currency: group.baseCurrency,
+      currency: group.base_currency,
       payerId,
       payerName: payerInfo?.name ?? "Member",
       recipientId,
       recipientName: recipientInfo?.name ?? "Member",
-      recipientInstantTag: recipientInfo?.instantSettlementTag ?? null,
       ...(recipientInfo?.settlementHandles
         ? { recipientSettlementHandles: recipientInfo.settlementHandles }
         : {}),
@@ -181,7 +186,6 @@ export function simplifyBipartiteGroupDebts(params: {
     });
   };
 
-  // Phase 1: Exact-amount bipartite pairing reduces component edge count where exact matches exist.
   for (const debtor of debtors) {
     if (debtor.amount <= 0) continue;
     const exactCreditor = creditors.find(
@@ -195,7 +199,6 @@ export function simplifyBipartiteGroupDebts(params: {
     }
   }
 
-  // Phase 2: Two-pointer greedy matching across remaining debtors & creditors.
   const remainingDebtors = debtors.filter((d) => d.amount > 0);
   const remainingCreditors = creditors.filter((c) => c.amount > 0);
 
@@ -226,20 +229,26 @@ export function simplifyBipartiteGroupDebts(params: {
 }
 
 /**
- * Computes direct pairwise debt edges strictly within a single group (simplify_debts = false).
+ * Computes direct pairwise debt edges strictly within a single group.
  * Nets opposing direct obligations between the exact same pair of members inside group.id,
  * without consolidating multi-person chains across third parties.
  */
 export function computePairwiseGroupDebtEdges(params: {
-  group: DebtSimplificationGroupInput;
-  expenses: readonly DebtSimplificationExpenseInput[];
-  settlements: readonly DebtSimplificationSettlementInput[];
+  group: DebtGroupContext;
+  expenses: readonly DebtExpenseInput[];
+  settlements: readonly DebtSettlementInput[];
 }): SimplifiedDebtEdge[] {
   const { group, expenses, settlements } = params;
-  const memberById = new Map(group.members.map((m) => [m.userId, m]));
+  const memberById = new Map<string, DebtMemberProfile>(
+    group.members.map((m) => [m.userId, m]),
+  );
 
   const pairMap = new Map<string, number>();
-  const addDirected = (fromId: string, toId: string, amount: number) => {
+  const addDirected = (
+    fromId: string,
+    toId: string,
+    amount: number,
+  ): void => {
     const intAmount = Math.trunc(amount);
     if (fromId === toId || intAmount === 0) return;
     const [a, b] = fromId < toId ? [fromId, toId] : [toId, fromId];
@@ -249,18 +258,23 @@ export function computePairwiseGroupDebtEdges(params: {
   };
 
   for (const exp of expenses) {
-    if (exp.groupId !== group.id) continue;
-    for (const part of exp.splitBreakdown) {
+    if (exp.group_id !== group.id || exp.deleted_at) continue;
+    const breakdown: readonly SplitBreakdownItem[] = Array.isArray(
+      exp.split_breakdown,
+    )
+      ? exp.split_breakdown
+      : [];
+    for (const part of breakdown) {
       if (!part || typeof part.user_id !== "string") continue;
-      if (part.user_id !== exp.paidBy) {
-        addDirected(part.user_id, exp.paidBy, Math.trunc(part.share_cents));
+      if (part.user_id !== exp.paid_by) {
+        addDirected(part.user_id, exp.paid_by, Math.trunc(part.share_cents));
       }
     }
   }
 
   for (const s of settlements) {
-    if (s.groupId !== group.id || s.status === "PENDING_CONFIRMATION") continue;
-    addDirected(s.payerId, s.recipientId, -Math.trunc(s.amountCents));
+    if (s.group_id !== group.id || s.status === "PENDING_CONFIRMATION") continue;
+    addDirected(s.payer_id, s.recipient_id, -Math.trunc(s.amount_cents));
   }
 
   const edges: SimplifiedDebtEdge[] = [];
@@ -275,12 +289,11 @@ export function computePairwiseGroupDebtEdges(params: {
     edges.push({
       groupId: group.id,
       groupName: group.name,
-      currency: group.baseCurrency,
+      currency: group.base_currency,
       payerId,
       payerName: payerInfo?.name ?? "Member",
       recipientId,
       recipientName: recipientInfo?.name ?? "Member",
-      recipientInstantTag: recipientInfo?.instantSettlementTag ?? null,
       ...(recipientInfo?.settlementHandles
         ? { recipientSettlementHandles: recipientInfo.settlementHandles }
         : {}),
@@ -297,17 +310,18 @@ export function computePairwiseGroupDebtEdges(params: {
 }
 
 /**
- * Computes settlement edges for a single group according to `group.simplifyDebts`.
+ * Computes settlement edges for a single group (bipartite simplification by default).
  * Strictly isolated to `group.id`.
  */
 export function computePerGroupDebtEdges(params: {
-  group: DebtSimplificationGroupInput;
-  expenses: readonly DebtSimplificationExpenseInput[];
-  settlements: readonly DebtSimplificationSettlementInput[];
+  group: DebtGroupContext;
+  expenses: readonly DebtExpenseInput[];
+  settlements: readonly DebtSettlementInput[];
+  simplify?: boolean;
 }): SimplifiedDebtEdge[] {
-  const { group, expenses, settlements } = params;
+  const { group, expenses, settlements, simplify = true } = params;
 
-  if (group.simplifyDebts) {
+  if (simplify) {
     const netByUser = computeGroupMemberNetBalances({
       groupId: group.id,
       memberIds: group.members.map((m) => m.userId),
@@ -325,15 +339,17 @@ export function computePerGroupDebtEdges(params: {
  * independently per `group.id`. Never nets debts across distinct groups.
  */
 export function computeMultiGroupDebtEdges(params: {
-  groups: readonly DebtSimplificationGroupInput[];
-  expenses: readonly DebtSimplificationExpenseInput[];
-  settlements: readonly DebtSimplificationSettlementInput[];
+  groups: readonly DebtGroupContext[];
+  expenses: readonly DebtExpenseInput[];
+  settlements: readonly DebtSettlementInput[];
+  simplify?: boolean;
 }): SimplifiedDebtEdge[] {
   return params.groups.flatMap((group) =>
     computePerGroupDebtEdges({
       group,
       expenses: params.expenses,
       settlements: params.settlements,
+      simplify: params.simplify,
     }),
   );
 }
