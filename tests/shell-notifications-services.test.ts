@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mapNotificationToResource } from "@/controllers/notifications.controller";
 import { getShellContextController } from "@/controllers/shell.controller";
+import { NotificationResource } from "@/dto/notifications";
 import {
   listNotifications,
   markNotificationsRead,
@@ -111,7 +111,7 @@ describe("Notifications mapper & domain service", () => {
       created_at: "2026-11-15T14:30:00.000Z",
     };
 
-    const resource = mapNotificationToResource(row);
+    const resource = NotificationResource.from(row);
 
     expect(resource).toEqual({
       id: "notif-1",
@@ -150,7 +150,7 @@ describe("Notifications mapper & domain service", () => {
       created_at: "not-a-date",
     };
 
-    const resource = mapNotificationToResource(row);
+    const resource = NotificationResource.from(row);
     expect(resource.isRead).toBe(true);
     expect(resource.unread).toBe(false);
     expect(resource.deltaCents).toBeNull();

@@ -1,3 +1,4 @@
+import { createTransformer } from "@/lib/transform";
 import type {
   GroupMember,
   GroupStatus,
@@ -72,6 +73,30 @@ export interface GroupMemberResource {
   isGuest?: boolean;
 }
 
+export type GroupMemberSource = GroupMember & {
+  name: string;
+  email: string;
+  paidThisPeriodCents: number;
+  netBalanceCents: number;
+  isCurrentUser: boolean;
+};
+
+export const GroupMemberResource = createTransformer<
+  GroupMemberSource,
+  GroupMemberResource
+>("GroupMemberResource", {
+  userId: "user_id",
+  name: "name",
+  email: "email",
+  role: "role",
+  status: "status",
+  sharePercentage: "share_percentage",
+  shareUnits: "share_units",
+  paidThisPeriodCents: "paidThisPeriodCents",
+  netBalanceCents: "netBalanceCents",
+  isCurrentUser: "isCurrentUser",
+});
+
 export interface UserGroupBalanceResource {
   groupId: Uuid;
   groupName: string;
@@ -83,6 +108,20 @@ export interface UserGroupBalanceResource {
   formattedBalance: string;
 }
 
+export const UserGroupBalanceResource = createTransformer<
+  UserGroupBalanceResource,
+  UserGroupBalanceResource
+>("UserGroupBalanceResource", {
+  groupId: "groupId",
+  groupName: "groupName",
+  groupStatus: "groupStatus",
+  baseCurrency: "baseCurrency",
+  memberStatus: "memberStatus",
+  role: "role",
+  netBalanceCents: "netBalanceCents",
+  formattedBalance: "formattedBalance",
+});
+
 export interface LeaveGroupResource {
   groupId: Uuid;
   groupName: string;
@@ -90,6 +129,17 @@ export interface LeaveGroupResource {
   remainingActiveCount: number;
   auditEntry: GroupAuditLogResource;
 }
+
+export const LeaveGroupResource = createTransformer<
+  LeaveGroupOutput & { auditEntry: GroupAuditLogResource },
+  LeaveGroupResource
+>("LeaveGroupResource", {
+  groupId: "groupId",
+  groupName: "groupName",
+  groupStatus: "groupStatus",
+  remainingActiveCount: "remainingActiveCount",
+  auditEntry: "auditEntry",
+});
 
 export interface RemoveGroupMemberResource {
   groupId: Uuid;
@@ -104,6 +154,19 @@ export interface RemoveGroupMemberResource {
   }>;
   auditEntry: GroupAuditLogResource;
 }
+
+export const RemoveGroupMemberResource = createTransformer<
+  RemoveGroupMemberOutput & { auditEntry: GroupAuditLogResource },
+  RemoveGroupMemberResource
+>("RemoveGroupMemberResource", {
+  groupId: "groupId",
+  targetUserId: "targetUserId",
+  transition: "transition",
+  netBalanceCents: "netBalanceCents",
+  groupStatus: "groupStatus",
+  memberShares: "memberShares",
+  auditEntry: "auditEntry",
+});
 
 export type CreateGroupGuestResponse = ApiResponse<GroupMemberResource>;
 

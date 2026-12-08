@@ -1,3 +1,4 @@
+import { assertPresentKey, createTransformer } from "@/lib/transform";
 import type { PaymentRail, Settlement, SettlementStatus } from "@/types";
 import type {
   ApiResponse,
@@ -64,6 +65,27 @@ export interface SettlementResource {
   confirmedAt?: IsoDateString | null;
   settledAt: IsoDateString;
 }
+
+export const SettlementResource = createTransformer<
+  Settlement,
+  SettlementResource
+>("SettlementResource", {
+  id: "id",
+  groupId: "group_id",
+  payerId: "payer_id",
+  recipientId: "recipient_id",
+  amountCents: "amount_cents",
+  currency: "currency",
+  paymentRail: "payment_rail",
+  settlementHandleId: "settlement_handle_id",
+  status: (source): SettlementStatus =>
+    assertPresentKey("SettlementResource", source, "status") as SettlementStatus,
+  confirmedBy: (source) =>
+    assertPresentKey("SettlementResource", source, "confirmed_by"),
+  confirmedAt: (source) =>
+    assertPresentKey("SettlementResource", source, "confirmed_at"),
+  settledAt: "settled_at",
+});
 
 export type ListSettlementsResponse = ApiResponse<
   SettlementResource[],

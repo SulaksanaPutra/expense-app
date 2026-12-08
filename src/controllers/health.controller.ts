@@ -1,3 +1,4 @@
+import type { HealthResponse, ReadyResponse } from "@/dto/health";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 
 const READY_CACHE_TTL_MS = 2000;
@@ -7,23 +8,6 @@ interface ReadyProbeResult {
   status: "ready" | "degraded";
   httpStatus: 200 | 503;
   supabaseCheck: "ok" | "error";
-}
-
-export interface HealthResponse {
-  ok: true;
-  status: "ok";
-  timestamp: string;
-  uptimeSeconds: number;
-}
-
-export interface ReadyResponse {
-  ok: boolean;
-  status: "ready" | "degraded";
-  httpStatus: 200 | 503;
-  checks: {
-    env: "ok" | "missing";
-    supabase: "ok" | "error" | "skipped";
-  };
 }
 
 let cachedProbe: {

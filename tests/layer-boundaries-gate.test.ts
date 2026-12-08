@@ -465,4 +465,186 @@ describe("Tier 1 verify-layer-boundaries deterministic gate", () => {
       ),
     ).toBe(true);
   });
+
+  it("fails non-zero on duplicate controller parse helpers, hoisted controller schemas, and alias fallbacks while allowing parseInput from @/lib/validation", () => {
+    const fixture = createFixtureRoot({
+      "src/app/api/[[...route]]/route.ts": "export const GET = () => new Response('ok');",
+      "src/controllers/bad.controller.ts": [
+        'import { z } from "zod";',
+        "const hoistedSchema = z.object({ groupId: z.string() });",
+        "function parseInput<T>(s: z.ZodType<T>, raw: unknown): T { return s.parse(raw); }",
+        "export async function badController(input: unknown) {",
+        "  const v = parseInput(hoistedSchema, input) as { groupId?: string; group?: string };",
+        "  return v.groupId ?? v.group;",
+        "}",
+      ].join("\n"),
+      "src/controllers/good.controller.ts": [
+        'import { z } from "zod";',
+        'import { parseInput } from "@/lib/validation";',
+        "export async function goodController(input: unknown) {",
+        "  const v = parseInput(z.object({ groupId: z.string() }), input);",
+        "  return v.groupId;",
+        "}",
+      ].join("\n"),
+      "src/components/shared/BadFetch.tsx":
+        'export const fetchBad = () => fetch("/api/expenses?group=1&limit=10");',
+      "tests/bad-query.test.ts":
+        'export const reqUrl = "/api/expenses?cycle=2026-12&cat=Food";',
+    });
+
+    const res = runGate(fixture);
+    expect(res.status).not.toBe(0);
+    const parsed = JSON.parse(res.stdout);
+    expect(parsed.ok).toBe(false);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string }) =>
+          v.rule === "no-duplicate-controller-parse-helper" &&
+          v.file === "src/controllers/bad.controller.ts",
+      ),
+    ).toBe(true);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string }) =>
+          v.rule === "no-hoisted-controller-schemas" &&
+          v.file === "src/controllers/bad.controller.ts",
+      ),
+    ).toBe(true);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string }) =>
+          v.rule === "no-controller-alias-fallbacks" &&
+          v.file === "src/controllers/bad.controller.ts",
+      ),
+    ).toBe(true);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string }) =>
+          v.rule === "no-controller-alias-fallbacks" &&
+          v.file === "src/components/shared/BadFetch.tsx",
+      ),
+    ).toBe(true);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string }) =>
+          v.rule === "no-controller-alias-fallbacks" &&
+          v.file === "tests/bad-query.test.ts",
+      ),
+    ).toBe(true);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string }) =>
+          v.rule === "controller-zod-validation" &&
+          v.file === "src/controllers/good.controller.ts",
+      ),
+    ).toBe(false);
+  });
+
+  it("fails non-zero on no-controller-returning-output when a controller returns *Output or exports *Resource/*Response", () => {
+    const fixture = createFixtureRoot({
+      "src/app/api/[[...route]]/route.ts": "export const GET = () => new Response('ok');",
+      "src/controllers/leaky.controller.ts": [
+        'import { z } from "zod";',
+        'import { parseInput } from "@/lib/validation";',
+        'import type { ListExpensesOutput } from "@/dto";',
+        "export interface LeakyResource { id: string; }",
+        "export async function listLeakyController(input: unknown): Promise<ListExpensesOutput> {",
+        "  parseInput(z.object({}), input);",
+        "  return {} as ListExpensesOutput;",
+        "}",
+      ].join("\n"),
+    });
+
+    const res = runGate(fixture);
+    expect(res.status).not.toBe(0);
+    const parsed = JSON.parse(res.stdout);
+    expect(parsed.ok).toBe(false);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string; detail: string }) =>
+          v.rule === "no-controller-returning-output" &&
+          v.file === "src/controllers/leaky.controller.ts" &&
+          v.detail.includes("ListExpensesOutput"),
+      ),
+    ).toBe(true);
+    expect(
+      parsed.violations.some(
+        (v: { rule: string; file: string; detail: string }) =>
+          v.rule === "no-controller-returning-output" &&
+          v.file === "src/controllers/leaky.controller.ts" &&
+          v.detail.includes("LeakyResource"),
+      ),
+    ).toBe(true);
+  });
+
+  it("fails non-zero on all 12 cross-layer rules (catchall error json, controller entity/cross-import/mapper, raw throw, dto-in-service, transformer fallback, dto-no-zod, entity naming, client output dto, console.log, service error object)", () => {
+    const fixture = createFixtureRoot({
+      "src/app/api/[[...route]]/route.ts": [
+        "app.onError((err, c) => c.json({ error: err.message }, 500));",
+        'app.get("/api/bad", (c) => c.json({ error: "manual" }, 400));',
+      ].join("\n"),
+      "src/controllers/bad-cross.controller.ts": [
+        'import { z } from "zod";',
+        'import { parseInput } from "@/lib/validation";',
+        'import type { Expense } from "@/types";',
+        'import { other } from "./other.controller";',
+        "function toBadResource(e: Expense) { return e; }",
+        "export async function getRaw(input: unknown): Promise<Expense> {",
+        "  parseInput(z.object({}), input);",
+        '  console.log("debug", other);',
+        '  if (!input) throw new Error("raw");',
+        "  return toBadResource({} as Expense);",
+        "}",
+      ].join("\n"),
+      "src/services/bad.service.ts": [
+        "export interface BadServiceOutput { ok: boolean; }",
+        "export async function doBad() {",
+        '  console.log("svc");',
+        '  if (Math.random() > 2) return { error: "bad" };',
+        '  throw new Error("raw svc");',
+        "}",
+      ].join("\n"),
+      "src/dto/bad-transform.ts": [
+        'import { z } from "zod";',
+        'import { createTransformer } from "@/lib/transform";',
+        "export const BadSchema = z.object({ id: z.string() });",
+        "export const BadResource = createTransformer({",
+        '  name: (r: { name?: string }) => r.name ?? "",',
+        "});",
+      ].join("\n"),
+      "src/types/bad.ts": "export interface BadEntity { id: string; }",
+      "src/components/shared/BadClientDto.tsx": [
+        '"use client";',
+        'import type { ListExpensesOutput } from "@/dto/expenses";',
+        "export function BadClientDto(p: { x: ListExpensesOutput }) { return p.x ? null : null; }",
+      ].join("\n"),
+    });
+
+    const res = runGate(fixture);
+    expect(res.status).not.toBe(0);
+    const parsed = JSON.parse(res.stdout);
+    expect(parsed.ok).toBe(false);
+
+    const expectedRules = [
+      "no-manual-error-json-in-catchall",
+      "no-controller-returning-entity",
+      "no-cross-controller-imports",
+      "no-controller-manual-mapper",
+      "no-raw-throw-error",
+      "no-dto-types-in-services",
+      "no-silent-fallback-in-transformers",
+      "dto-no-zod",
+      "entity-naming-contract",
+      "no-client-to-output-dto",
+      "no-console-log-in-services-or-controllers",
+      "no-service-returning-error-object",
+    ];
+
+    for (const rule of expectedRules) {
+      expect(
+        parsed.violations.some((v: { rule: string }) => v.rule === rule),
+        `Expected violation for rule "${rule}"`,
+      ).toBe(true);
+    }
+  });
 });

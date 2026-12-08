@@ -273,7 +273,7 @@ describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summar
     });
 
     const badCycleRes = await app.request(
-      "http://localhost:3000/api/dashboard?cycle=2026-99",
+      "http://localhost:3000/api/dashboard?cycleSlug=2026-99",
     );
     expect(badCycleRes.status).toBe(400);
     expect(((await badCycleRes.json()) as ApiErrorResponse).code).toBe(
@@ -281,7 +281,7 @@ describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summar
     );
 
     const forbiddenRes = await app.request(
-      `http://localhost:3000/api/dashboard?group=${grpOtherId}`,
+      `http://localhost:3000/api/dashboard?groupId=${grpOtherId}`,
     );
     expect(forbiddenRes.status).toBe(403);
     expect(((await forbiddenRes.json()) as ApiErrorResponse).code).toBe(
@@ -289,7 +289,7 @@ describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summar
     );
 
     const missingGroupRes = await app.request(
-      `http://localhost:3000/api/expenses?group=${grpMissingId}`,
+      `http://localhost:3000/api/expenses?groupId=${grpMissingId}`,
     );
     expect(missingGroupRes.status).toBe(403);
     expect(((await missingGroupRes.json()) as ApiErrorResponse).code).toBe(
@@ -304,7 +304,7 @@ describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summar
     });
 
     const res = await app.request(
-      `http://localhost:3000/api/expenses?group=${grpAptId}&cycle=2026-11&cat=Groceries&q=Whole`,
+      `http://localhost:3000/api/expenses?groupId=${grpAptId}&cycleSlug=2026-11&category=Groceries&searchQuery=Whole`,
     );
     expect(res.status).toBe(200);
     const json = (await res.json()) as ListExpensesResponse;
@@ -329,7 +329,7 @@ describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summar
     });
 
     const res = await app.request(
-      `http://localhost:3000/api/dashboard?group=${grpAptId}&cycle=2026-11&page=1&pageSize=1`,
+      `http://localhost:3000/api/dashboard?groupId=${grpAptId}&cycleSlug=2026-11&page=1&pageSize=1`,
     );
     expect(res.status).toBe(200);
     const json = (await res.json()) as ApiResponse<

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { ServiceUnavailableError } from "@/lib/errors";
 import type { Database } from "@/types/database";
 
 export function hasSupabaseAdminEnv(): boolean {
@@ -13,8 +14,9 @@ export function createAdminClient(): SupabaseClient<Database> {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error(
+    throw new ServiceUnavailableError(
       "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables.",
+      "SUPABASE_ADMIN_UNCONFIGURED",
     );
   }
 

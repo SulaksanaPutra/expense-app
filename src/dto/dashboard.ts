@@ -1,3 +1,4 @@
+import { createTransformer } from "@/lib/transform";
 import type { BillingCycleResource } from "./billing-cycles";
 import type {
   ApiResponse,
@@ -44,12 +45,34 @@ export interface DashboardSummaryResource {
   billingCycles: BillingCycleResource[];
 }
 
+export const DashboardSummaryResource = createTransformer<
+  DashboardSummaryResource,
+  DashboardSummaryResource
+>("DashboardSummaryResource", {
+  summary: "summary",
+  categoryBreakdown: "categoryBreakdown",
+  peerBalances: "peerBalances",
+  simplifiedDebts: "simplifiedDebts",
+  recentExpenses: "recentExpenses",
+  settlements: "settlements",
+  billingCycles: "billingCycles",
+});
+
 export interface DashboardSummaryMeta {
   groupId: string;
   cycleSlug: string;
   totalExpenseCount: number;
   pagination?: PaginationMeta;
 }
+
+export const DashboardSummaryMeta = createTransformer<
+  DashboardSummaryMeta,
+  DashboardSummaryMeta
+>("DashboardSummaryMeta", {
+  groupId: "groupId",
+  cycleSlug: "cycleSlug",
+  totalExpenseCount: "totalExpenseCount",
+});
 
 export type GetDashboardResponse = ApiResponse<
   DashboardSummaryResource,

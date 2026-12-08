@@ -1,4 +1,13 @@
-import type { GoogleOAuthRequest, SendMagicLinkRequest } from "@/dto/auth";
+import type {
+  AuthCallbackOutput,
+  AuthCallbackRequest,
+  GoogleOAuthOutput,
+  GoogleOAuthRequest,
+  SendMagicLinkOutput,
+  SendMagicLinkRequest,
+  SignOutOutput,
+  SignOutRequest,
+} from "@/dto/auth";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   DEFAULT_AUTH_REDIRECT,
@@ -25,36 +34,6 @@ const SAFE_OAUTH_ERROR_MESSAGES: Record<string, string> = {
 
 const GENERIC_AUTH_ERROR_MESSAGE =
   "Authentication failed. Please try signing in again.";
-
-export interface SendMagicLinkOutput {
-  sent: boolean;
-}
-
-export interface GoogleOAuthOutput {
-  url: string;
-}
-
-export interface AuthCallbackRequest {
-  code?: string | null;
-  oauthError?: string | null;
-  next?: string | null;
-  origin: string;
-}
-
-export interface AuthCallbackOutput {
-  redirectUrl: string;
-  userId?: string;
-}
-
-export interface SignOutRequest {
-  redirectTo?: string | null;
-  origin: string;
-}
-
-export interface SignOutOutput {
-  redirectUrl: string;
-  clearSupabaseCookies: boolean;
-}
 
 function resolveSafeOAuthError(oauthError: string | null | undefined): string {
   const code = (oauthError ?? "").trim().toLowerCase();

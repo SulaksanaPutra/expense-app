@@ -40,6 +40,8 @@ const DROPPED_V1_FIELDS = [
   "simplifyDebts",
   "leaseEndDate",
 ];
+const LEGACY_QUERY_PARAM_RE =
+  /\/api\/[^"'\s`]*[?&](?:group|cycle|cat|limit)=/;
 
 function walkSourceFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -77,7 +79,7 @@ function extractImportSpecifiers(content) {
   const specifiers = [];
   const patterns = [
     /(?:^|\n)\s*import\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g,
-    /(?:^|\n)\s*export\s+(?:type\s+)?(?:\*|\{[\s\S]*?\})\s+from\s+["']([^"']+)["']/g,
+    /(?:^|\n)\s*export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s+from\s+["']([^"']+)["']/g,
     /\bimport\(\s*["']([^"']+)["']\s*\)/g,
     /\brequire\(\s*["']([^"']+)["']\s*\)/g,
   ];
@@ -90,10 +92,12 @@ function extractImportSpecifiers(content) {
   return specifiers;
 }
 
-function extractNamedDtoImports(content) {
+function extractNamedImportsFromModule(content, modulePatternStr) {
   const names = [];
-  const re =
-    /import\s+(?:type\s+)?\{([\s\S]*?)\}\s+from\s+["']@\/dto(?:\/[^"']*)?["']/g;
+  const re = new RegExp(
+    `import\\s+(?:type\\s+)?\\{([^}]*)\\}\\s+from\\s+["']${modulePatternStr}["']`,
+    "g",
+  );
   let match;
   while ((match = re.exec(content)) !== null) {
     const inner = match[1];
@@ -107,6 +111,10 @@ function extractNamedDtoImports(content) {
     }
   }
   return names;
+}
+
+function extractNamedDtoImports(content) {
+  return extractNamedImportsFromModule(content, "@/dto(?:/[^\"']*)?");
 }
 
 function isUseClientFile(content) {
@@ -140,6 +148,30 @@ function extractTypeBlockBody(source, startIndex) {
     return afterEq.slice(0, semiIdx);
   }
   return afterEq.slice(0, 400);
+}
+
+function extractBalancedParenBlocks(source, callPrefixRe) {
+  const blocks = [];
+  let match;
+  while ((match = callPrefixRe.exec(source)) !== null) {
+    const openIdx = match.index + match[0].length - 1;
+    let depth = 0;
+    for (let i = openIdx; i < source.length; i++) {
+      if (source[i] === "(") depth += 1;
+      else if (source[i] === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          blocks.push({
+            start: match.index,
+            end: i + 1,
+            text: source.slice(openIdx + 1, i),
+          });
+          break;
+        }
+      }
+    }
+  }
+  return blocks;
 }
 
 function hasExportedFunctionWithParams(cleanContent) {
@@ -352,7 +384,7 @@ export function auditLayerBoundaries(rootDir) {
       }
     }
 
-    // 5d. no-validation-in-api-entrypoint
+    // 5d. no-validation-in-api-entrypoint & no-manual-error-json-in-catchall
     if (rel === "src/app/api/[[...route]]/route.ts") {
       for (const spec of specifiers) {
         if (spec === "zod" || spec.startsWith("zod/")) {
@@ -376,24 +408,173 @@ export function auditLayerBoundaries(rootDir) {
             "API entrypoint must not define Zod schemas or zodValidationDefaultHook; validate inputs inside controllers.",
         });
       }
+
+      const allowedErrorHandlers = extractBalancedParenBlocks(
+        cleanContent,
+        /\bapp\.(?:onError|notFound)\s*\(/g,
+      );
+      const manualErrJsonRe = /\bc\.json\s*\(\s*\{[^}]*\berror\s*:/g;
+      let errJsonMatch;
+      while ((errJsonMatch = manualErrJsonRe.exec(cleanContent)) !== null) {
+        const idx = errJsonMatch.index;
+        const insideGlobalHandler = allowedErrorHandlers.some(
+          (b) => idx >= b.start && idx < b.end,
+        );
+        if (!insideGlobalHandler) {
+          violations.push({
+            rule: "no-manual-error-json-in-catchall",
+            file: rel,
+            detail:
+              "Catch-all route must not return manual `c.json({ error: ... })` outside `app.onError`/`app.notFound`; throw typed `AppError` instead.",
+          });
+        }
+      }
     }
 
-    // 5e. controller-zod-validation
-    if (
-      /^src\/controllers\/[^/]+\.controller\.ts$/.test(rel) &&
-      hasExportedFunctionWithParams(cleanContent)
-    ) {
-      const importsZod = specifiers.some(
-        (spec) => spec === "zod" || spec.startsWith("zod/"),
-      );
-      const usesSafeParse = /\.safeParse\s*\(/.test(cleanContent);
-      if (!importsZod || !usesSafeParse) {
+    // 5e. Controller hygiene & Zod validation
+    if (/^src\/controllers\/[^/]+\.controller\.ts$/.test(rel)) {
+      // no-cross-controller-imports
+      for (const spec of specifiers) {
+        if (/^(?:\.\/|@\/controllers\/)[^/]+\.controller$/.test(spec)) {
+          violations.push({
+            rule: "no-cross-controller-imports",
+            file: rel,
+            detail: `Controller must not import sibling controller "${spec}".`,
+          });
+        }
+      }
+
+      // no-controller-manual-mapper
+      if (
+        /\b(?:function\s+(?:to[A-Z][A-Za-z0-9_]*Resource|map[A-Z][A-Za-z0-9_]*ToResource)\b|(?:const|let)\s+(?:to[A-Z][A-Za-z0-9_]*Resource|map[A-Z][A-Za-z0-9_]*ToResource)\s*=)/.test(
+          cleanContent,
+        )
+      ) {
         violations.push({
-          rule: "controller-zod-validation",
+          rule: "no-controller-manual-mapper",
           file: rel,
           detail:
-            "Controller with parameterized exports must import `zod` and validate inputs via `.safeParse(...)`.",
+            "Controller defines ad-hoc `to*Resource` / `map*ToResource` helper; use co-located `TargetResource.from(...)` in `src/dto/*`.",
         });
+      }
+
+      // no-duplicate-controller-parse-helper
+      if (
+        /\b(?:function\s+(?:parseInput|parseOrThrow|validateInput)\b|(?:const|let)\s+(?:parseInput|parseOrThrow|validateInput)\s*=)/.test(
+          cleanContent,
+        )
+      ) {
+        violations.push({
+          rule: "no-duplicate-controller-parse-helper",
+          file: rel,
+          detail:
+            "Controllers must import `parseInput` from `@/lib/validation` instead of defining local parseInput/parseOrThrow/validateInput helpers.",
+        });
+      }
+
+      // no-hoisted-controller-schemas
+      if (
+        /^(?:export\s+)?const\s+[A-Za-z0-9_]*Schema\s*(?::[^=]+)?=\s*z\./m.test(
+          cleanContent,
+        )
+      ) {
+        violations.push({
+          rule: "no-hoisted-controller-schemas",
+          file: rel,
+          detail:
+            "Controller Zod schemas must be declared inline inside controller functions, not hoisted at module top level.",
+        });
+      }
+
+      // no-controller-alias-fallbacks (intra-controller field alias fallbacks)
+      const aliasRe =
+        /\b(?:v|val|data|input|parsed)\.([A-Za-z0-9_]+)\s*\?\?\s*(?:v|val|data|input|parsed)\.([A-Za-z0-9_]+)\b/g;
+      let aliasMatch;
+      while ((aliasMatch = aliasRe.exec(cleanContent)) !== null) {
+        if (aliasMatch[1] !== aliasMatch[2]) {
+          violations.push({
+            rule: "no-controller-alias-fallbacks",
+            file: rel,
+            detail: `Forbidden alias fallback "${aliasMatch[0]}" in controller; accept canonical DTO field names only.`,
+          });
+        }
+      }
+
+      // no-controller-returning-output & no-controller-returning-entity
+      const importedEntityTypes = extractNamedImportsFromModule(
+        cleanContent,
+        "@/types(?:/[^\"']*)?",
+      ).filter((name) => /^[A-Z][A-Za-z0-9_]*$/.test(name));
+      const entityTypeRe =
+        importedEntityTypes.length > 0
+          ? new RegExp(`\\b(?:${importedEntityTypes.join("|")})\\b`)
+          : null;
+
+      const checkControllerReturnType = (fnName, retType) => {
+        const outputRef = retType.match(/\b[A-Z][A-Za-z0-9_]*Output\b/);
+        if (outputRef) {
+          violations.push({
+            rule: "no-controller-returning-output",
+            file: rel,
+            detail: `Controller function "${fnName}" returns "${outputRef[0]}"; controllers must return *Resource or *Response.`,
+          });
+        }
+        if (entityTypeRe) {
+          const entityRef = retType.match(entityTypeRe);
+          if (entityRef) {
+            violations.push({
+              rule: "no-controller-returning-entity",
+              file: rel,
+              detail: `Controller function "${fnName}" returns raw domain entity "${entityRef[0]}" from @/types; map to *Resource or *Response.`,
+            });
+          }
+        }
+      };
+
+      const fnRetRe =
+        /\bexport\s+(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\((?:[^)(]+|\([^)]*\))*\)\s*:\s*([^{;]+)\{/g;
+      let fnRetMatch;
+      while ((fnRetMatch = fnRetRe.exec(cleanContent)) !== null) {
+        checkControllerReturnType(fnRetMatch[1], fnRetMatch[2]);
+      }
+
+      const arrowRetRe =
+        /\bexport\s+const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\((?:[^)(]+|\([^)]*\))*\)\s*:\s*([^\n]+?)\s*=>/g;
+      let arrowRetMatch;
+      while ((arrowRetMatch = arrowRetRe.exec(cleanContent)) !== null) {
+        checkControllerReturnType(arrowRetMatch[1], arrowRetMatch[2]);
+      }
+
+      const exportedDtoInCtrlRe =
+        /\bexport\s+(?:interface|type)\s+([A-Z][A-Za-z0-9_]*(?:Resource|Response))\b/g;
+      let ctrlDtoMatch;
+      while ((ctrlDtoMatch = exportedDtoInCtrlRe.exec(cleanContent)) !== null) {
+        violations.push({
+          rule: "no-controller-returning-output",
+          file: rel,
+          detail: `Controller exports DTO type "${ctrlDtoMatch[1]}"; *Resource and *Response types must live strictly in src/dto/*.ts.`,
+        });
+      }
+
+      // controller-zod-validation (recognizes .safeParse( or parseInput( from @/lib/validation)
+      if (hasExportedFunctionWithParams(cleanContent)) {
+        const importsZod = specifiers.some(
+          (spec) => spec === "zod" || spec.startsWith("zod/"),
+        );
+        const importsParseInput = specifiers.some(
+          (spec) => spec === "@/lib/validation",
+        );
+        const usesSafeParse = /\.safeParse\s*\(/.test(cleanContent);
+        const usesParseInput =
+          importsParseInput && /\bparseInput\s*\(/.test(cleanContent);
+        if (!importsZod || (!usesSafeParse && !usesParseInput)) {
+          violations.push({
+            rule: "controller-zod-validation",
+            file: rel,
+            detail:
+              "Controller with parameterized exports must import `zod` and validate inputs via `.safeParse(...)` or `parseInput(...)` from `@/lib/validation`.",
+          });
+        }
       }
     }
 
@@ -409,6 +590,57 @@ export function auditLayerBoundaries(rootDir) {
           file: rel,
           detail:
             "Services and lib modules must not construct HTTP Response/NextResponse.json or return `{ ok: false, status }` envelopes; throw typed AppError instead.",
+        });
+      }
+    }
+
+    // 5g. no-raw-throw-error in services, controllers, and lib (excluding src/lib/errors.ts)
+    if (
+      (rel.startsWith("src/services/") ||
+        rel.startsWith("src/controllers/") ||
+        rel.startsWith("src/lib/")) &&
+      rel !== "src/lib/errors.ts"
+    ) {
+      if (/\bthrow\s+new\s+Error\s*\(/.test(cleanContent)) {
+        violations.push({
+          rule: "no-raw-throw-error",
+          file: rel,
+          detail:
+            "Raw `throw new Error(...)` is forbidden in services, controllers, and lib; throw a typed `AppError` subclass from `@/lib/errors`.",
+        });
+      }
+    }
+
+    // 5h. no-console-log-in-services-or-controllers
+    if (rel.startsWith("src/services/") || rel.startsWith("src/controllers/")) {
+      if (/\bconsole\.log\s*\(/.test(cleanContent)) {
+        violations.push({
+          rule: "no-console-log-in-services-or-controllers",
+          file: rel,
+          detail: "Use structured logging or omit `console.log(` in services and controllers.",
+        });
+      }
+    }
+
+    // 5i. no-dto-types-in-services & no-service-returning-error-object
+    if (/^src\/services\/[^/]+\.service\.ts$/.test(rel)) {
+      const localDtoMatch = cleanContent.match(
+        /\bexport\s+(?:interface|type)\s+([A-Z][A-Za-z0-9_]*(?:Output|Request))\b/,
+      );
+      if (localDtoMatch) {
+        violations.push({
+          rule: "no-dto-types-in-services",
+          file: rel,
+          detail: `Service declares DTO type "${localDtoMatch[1]}"; *Output and *Request types must live strictly in src/dto/*.ts.`,
+        });
+      }
+
+      if (/\breturn\s*\{\s*error\s*:/.test(cleanContent)) {
+        violations.push({
+          rule: "no-service-returning-error-object",
+          file: rel,
+          detail:
+            "Services must not return `{ error: ... }` objects; throw a typed `AppError` instead.",
         });
       }
     }
@@ -445,6 +677,16 @@ export function auditLayerBoundaries(rootDir) {
         rule: "no-legacy-nested-api-urls",
         file: rel,
         detail: `Legacy nested or export API URL "${legacyUrlMatch[0]}" found; use flattened ADR-0010 URLs.`,
+      });
+    }
+
+    // 6d. no-controller-alias-fallbacks: legacy query param aliases in src/
+    const legacyQueryMatch = cleanContent.match(LEGACY_QUERY_PARAM_RE);
+    if (legacyQueryMatch) {
+      violations.push({
+        rule: "no-controller-alias-fallbacks",
+        file: rel,
+        detail: `Legacy query parameter alias in "${legacyQueryMatch[0]}"; use canonical query parameter names.`,
       });
     }
 
@@ -535,6 +777,18 @@ export function auditLayerBoundaries(rootDir) {
             rule: "no-client-to-entities-or-controllers",
             file: rel,
             detail: `Forbidden client import "${spec}"; client UI must import DTOs from @/dto/* only.`,
+          });
+        }
+      }
+
+      // no-client-to-output-dto
+      const clientDtoImports = extractNamedDtoImports(cleanContent);
+      for (const sym of clientDtoImports) {
+        if (sym.endsWith("Output")) {
+          violations.push({
+            rule: "no-client-to-output-dto",
+            file: rel,
+            detail: `Client UI imports service output type "${sym}"; client UI may only import *Request, *Resource, or *Response.`,
           });
         }
       }
@@ -645,7 +899,7 @@ export function auditLayerBoundaries(rootDir) {
       }
     }
 
-    // 13. no-types-to-runtime: src/types/<domain>.ts may only import sibling src/types/ files
+    // 13. no-types-to-runtime & entity-naming-contract
     if (
       rel.startsWith("src/types/") &&
       rel !== "src/types/database.ts" &&
@@ -662,6 +916,19 @@ export function auditLayerBoundaries(rootDir) {
             rule: "no-types-to-runtime",
             file: rel,
             detail: `Forbidden import "${spec}" in domain entity file ${rel}.`,
+          });
+        }
+      }
+
+      const entityExportRe =
+        /\bexport\s+(?:interface|type)\s+([A-Z][A-Za-z0-9_]*)\b/g;
+      let entityMatch;
+      while ((entityMatch = entityExportRe.exec(cleanContent)) !== null) {
+        if (/(?:Entity|Row|DTO|Dto|Output|Resource|Response)$/.test(entityMatch[1])) {
+          violations.push({
+            rule: "entity-naming-contract",
+            file: rel,
+            detail: `Forbidden entity type name "${entityMatch[1]}"; domain entities in src/types/ must use unsuffixed names.`,
           });
         }
       }
@@ -725,6 +992,52 @@ export function auditLayerBoundaries(rootDir) {
 
     // 18. Strict src/dto/** audit
     if (rel.startsWith("src/dto/") && rel !== "src/dto/index.ts") {
+      // 18z. dto-no-zod & no-dto-to-runtime
+      for (const spec of specifiers) {
+        if (spec === "zod" || spec.startsWith("zod/")) {
+          violations.push({
+            rule: "dto-no-zod",
+            file: rel,
+            detail: `DTO file ${rel} must not import "${spec}"; Zod schemas belong in controllers.`,
+          });
+          continue;
+        }
+        const isAllowedDtoImport =
+          spec.startsWith("./") ||
+          spec === "@/dto" ||
+          spec.startsWith("@/dto/") ||
+          spec === "@/types" ||
+          (spec.startsWith("@/types/") &&
+            spec !== "@/types/database" &&
+            !spec.startsWith("@/types/database/")) ||
+          spec === "@/lib/transform";
+        if (!isAllowedDtoImport) {
+          violations.push({
+            rule: "no-dto-to-runtime",
+            file: rel,
+            detail: `Forbidden import "${spec}" in DTO file ${rel}; src/dto/ may only import sibling DTOs, canonical entities in src/types/ (excluding database.ts), or @/lib/transform.`,
+          });
+        }
+      }
+
+      // no-silent-fallback-in-transformers
+      const transformerBlocks = extractBalancedParenBlocks(
+        cleanContent,
+        /\bcreateTransformer\s*\(/g,
+      );
+      for (const block of transformerBlocks) {
+        const fallbackMatch = block.text.match(
+          /\?\?\s*(?:""|''|(?:0|false)\b)|\|\|\s*(?:""|''|0\b)/,
+        );
+        if (fallbackMatch) {
+          violations.push({
+            rule: "no-silent-fallback-in-transformers",
+            file: rel,
+            detail: `Silent fallback "${fallbackMatch[0]}" inside createTransformer(...) is forbidden; throw AppError or map explicitly.`,
+          });
+        }
+      }
+
       // 18a. Naming contract: zero *Entity, *Input, *Params, *Payload, *Body, *Query
       const exportTypeRe =
         /\bexport\s+(?:interface|type)\s+([A-Z][A-Za-z0-9_]*)\b/g;
@@ -812,7 +1125,7 @@ export function auditLayerBoundaries(rootDir) {
     }
   }
 
-  // 20. no-legacy-test-imports & no-routes-directory in tests/
+  // 20. no-legacy-test-imports, no-routes-directory, and legacy query param aliases in tests/
   if (fs.existsSync(testsDir)) {
     const testFiles = walkSourceFiles(testsDir);
     for (const fullPath of testFiles) {
@@ -824,6 +1137,16 @@ export function auditLayerBoundaries(rootDir) {
         continue;
       }
       const content = fs.readFileSync(fullPath, "utf8");
+      const cleanTestContent = stripComments(content);
+      const legacyQueryMatch = cleanTestContent.match(LEGACY_QUERY_PARAM_RE);
+      if (legacyQueryMatch) {
+        violations.push({
+          rule: "no-controller-alias-fallbacks",
+          file: rel,
+          detail: `Test uses legacy query parameter alias "${legacyQueryMatch[0]}".`,
+        });
+      }
+
       const specifiers = extractImportSpecifiers(content);
       for (const spec of specifiers) {
         if (spec === "@/routes" || spec.startsWith("@/routes/")) {

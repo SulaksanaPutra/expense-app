@@ -1,4 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import type {
+  CycleReminderAction,
+  CycleResetAction,
+  CycleResetGroupOutcome,
+  CycleResetRunOutput,
+  RunCycleResetCronRequest,
+} from "@/dto/cron";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   BadRequestError,
@@ -19,60 +26,6 @@ import {
   getRequestSupabaseClient,
   type RequestSupabaseClient,
 } from "./session.service";
-
-export interface RunCycleResetCronRequest {
-  bearerToken?: string | null;
-  runDate?: string;
-  groupId?: string;
-  nowIso?: string;
-}
-
-export type CycleReminderAction =
-  | "SENT"
-  | "ALREADY_SENT"
-  | "SKIPPED_DISABLED"
-  | "SKIPPED_CYCLE_CLOSED"
-  | "NOT_DUE";
-
-export type CycleResetAction =
-  | "AUTO_CLOSED_AND_SETTLED"
-  | "AUTO_CLOSED_ZERO_BALANCE"
-  | "ALREADY_CLOSED"
-  | "SKIPPED_MANUAL_CLOSE"
-  | "NOT_DUE";
-
-export interface CycleResetGroupOutcome {
-  groupId: string;
-  groupName: string;
-  cycleResetDay: number;
-  autoSettleOnReset: boolean;
-  sendCycleCloseReminders: boolean;
-  reminderAction: CycleReminderAction;
-  remindersSentCount: number;
-  cycleResetAction: CycleResetAction;
-  billingCycleId?: string;
-  periodStart?: string;
-  periodEnd?: string;
-  lockedExpenseCount: number;
-  autoSettlementsCreated: number;
-  autoSettledTotalCents: number;
-}
-
-export interface CycleResetRunOutput {
-  runDate: string;
-  evaluatedGroups: number;
-  remindersSent: number;
-  reminderGroupsNotified: number;
-  reminderGroupsSkippedAlreadySent: number;
-  reminderGroupsSkippedDisabled: number;
-  cyclesClosed: number;
-  cyclesAlreadyClosed: number;
-  manualGroupsLeftOpen: number;
-  lockedExpenses: number;
-  autoSettlementsCreated: number;
-  autoSettledTotalCents: number;
-  outcomes: CycleResetGroupOutcome[];
-}
 
 interface CycleWindowTarget {
   periodStart: string;
@@ -352,9 +305,9 @@ async function executeCycleReset(
       cycleResetDay,
       autoSettleOnReset,
       sendCycleCloseReminders,
-      reminderAction: "NOT_DUE",
+      reminderAction: "NOT_DUE" as CycleReminderAction,
       remindersSentCount: 0,
-      cycleResetAction: "NOT_DUE",
+      cycleResetAction: "NOT_DUE" as CycleResetAction,
       lockedExpenseCount: 0,
       autoSettlementsCreated: 0,
       autoSettledTotalCents: 0,

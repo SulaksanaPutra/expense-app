@@ -154,12 +154,16 @@ const config = {
       name: "no-dto-to-runtime",
       severity: "error",
       comment:
-        "DTOs in src/dto/ may only import canonical entities in src/types/ (excluding database.ts) or sibling src/dto/ files; never runtime code.",
+        "DTOs in src/dto/ may only import canonical entities in src/types/ (excluding database.ts), sibling src/dto/ files, or src/lib/transform.ts; never supabase/auth/security/services/controllers/app.",
       from: {
         path: "^src/dto/",
       },
       to: {
-        pathNot: ["^src/dto/", "^src/types/(?!database(\\.ts)?$)"],
+        pathNot: [
+          "^src/dto/",
+          "^src/types/(?!database(\\.ts)?$)",
+          "^src/lib/transform(\\.ts)?$",
+        ],
       },
     },
     {

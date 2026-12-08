@@ -444,9 +444,9 @@ describe("Issue #89 — CSV & JSON Ledger Report APIs, Scoping & Integer Minor-U
     expect(csv).toContain("'-25.50,EUR,EXACT,No");
   });
 
-  it("GET /api/expenses/report scopes expenses to ?group= and ?cycle= and excludes deleted/outsider rows", async () => {
+  it("GET /api/expenses/report scopes expenses to ?groupId= and ?cycleSlug= and excludes deleted/outsider rows", async () => {
     const allNovRes = await app.request(
-      "http://localhost:3000/api/expenses/report?group=all&cycle=2026-11",
+      "http://localhost:3000/api/expenses/report?groupId=all&cycleSlug=2026-11",
     );
     expect(allNovRes.status).toBe(200);
     const allNovBody = (await allNovRes.json()) as {
@@ -464,7 +464,7 @@ describe("Issue #89 — CSV & JSON Ledger Report APIs, Scoping & Integer Minor-U
     expect(ids).not.toContain("exp-outsider");
 
     const octUsdRes = await app.request(
-      "http://localhost:3000/api/expenses/report?group=grp-usd&cycle=2026-10",
+      "http://localhost:3000/api/expenses/report?groupId=grp-usd&cycleSlug=2026-10",
     );
     expect(octUsdRes.status).toBe(200);
     const octJson = (await octUsdRes.json()) as {
@@ -489,22 +489,22 @@ describe("Issue #89 — CSV & JSON Ledger Report APIs, Scoping & Integer Minor-U
   it("enforces auth, membership, and query validation on report endpoints", async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
     const unauthRes = await app.request(
-      "http://localhost:3000/api/expenses/report?group=all&cycle=2026-11",
+      "http://localhost:3000/api/expenses/report?groupId=all&cycleSlug=2026-11",
     );
     expect(unauthRes.status).toBe(401);
 
     const forbiddenRes = await app.request(
-      "http://localhost:3000/api/expenses/report?group=grp-other&cycle=2026-11",
+      "http://localhost:3000/api/expenses/report?groupId=grp-other&cycleSlug=2026-11",
     );
     expect(forbiddenRes.status).toBe(403);
 
     const notFoundRes = await app.request(
-      "http://localhost:3000/api/expenses/report?group=grp-missing&cycle=2026-11",
+      "http://localhost:3000/api/expenses/report?groupId=grp-missing&cycleSlug=2026-11",
     );
     expect(notFoundRes.status).toBe(403);
 
     const badOwnershipRes = await app.request(
-      "http://localhost:3000/api/expenses/report?group=all&ownership=invalid",
+      "http://localhost:3000/api/expenses/report?groupId=all&ownership=invalid",
     );
     expect(badOwnershipRes.status).toBe(400);
   });

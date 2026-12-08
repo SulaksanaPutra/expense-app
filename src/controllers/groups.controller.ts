@@ -1,24 +1,24 @@
 import { z } from "zod";
+import { AuditLogResource, type GroupAuditLogResource } from "@/dto/audit-logs";
 import type { ApiResponse } from "@/dto/common";
-import type { GroupMemberResource } from "@/dto/group-members";
-import type {
-  ArchiveGroupRequest,
-  ArchiveGroupResponse,
-  CreateGroupRequest,
-  CreateGroupResponse,
-  DeleteGroupRequest,
+import { GroupMemberResource } from "@/dto/group-members";
+import {
+  ArchiveGroupResource,
+  GroupCycleLockStatusResource,
+  GroupPeerBalanceResource,
   GroupResource,
-  ListGroupsRequest,
-  ListGroupsResponse,
-  RestoreGroupRequest,
-  RestoreGroupResponse,
-  UpdateGroupRatiosRequest,
-  UpdateGroupRatiosResponse,
-  UpdateGroupRequest,
-  UpdateGroupResponse,
+  GroupSimplifiedDebtResource,
+  UpdateGroupRatiosResource,
+  type ArchiveGroupResponse,
+  type CreateGroupResponse,
+  type ListGroupsResponse,
+  type RestoreGroupResponse,
+  type UpdateGroupRatiosResponse,
+  type UpdateGroupResponse,
 } from "@/dto/groups";
-import type { ReminderCooldownResource } from "@/dto/reminders";
-import { NotFoundError, ValidationError } from "@/lib/errors";
+import { ReminderCooldownResource } from "@/dto/reminders";
+import { NotFoundError } from "@/lib/errors";
+import { parseInput } from "@/lib/validation";
 import {
   appendGroupAuditLog,
   listGroupAuditLogs,
@@ -49,177 +49,46 @@ import {
   getAuthenticatedUserId,
 } from "@/services/session.service";
 import { listSettlements } from "@/services/settlements.service";
-import type { Group, GroupMember } from "@/types";
+import type { Group, GroupAuditEventType, GroupAuditLog, GroupMember } from "@/types";
 import { parseCycleParam } from "@/utils/cycles";
-import { mapAuditLogToResource } from "./audit-logs.controller";
 
-const groupCategorySchema = z.enum([
-  "HOME",
-  "TRIP",
-  "DINING",
-  "UTILITIES",
-  "OTHER",
-]);
-
-const groupTypeSchema = z.enum(["RESIDENTIAL", "TRIP", "RECURRING"]);
-
-const splitModeSchema = z.enum([
-  "EQUAL",
-  "PERCENTAGE",
-  "SHARES",
-  "CUSTOM",
-  "CUSTOM_RATIOS",
-]);
-
-const ratioAllocationSchema = z.object({
-  userId: z.string().uuid(),
-  sharePercentage: z.number().min(0).max(100).optional(),
-  shareUnits: z.number().int().min(1).optional(),
-});
-
-const listGroupsInputSchema = z
-  .object({
-    cycleSlug: z.string().optional(),
-    includeArchived: z
-      .union([
-        z.boolean(),
-        z.enum(["true", "false"]).transform((v) => v === "true"),
-      ])
-      .optional(),
-  })
-  .transform(
-    (v): ListGroupsRequest => ({
-      cycleSlug: v.cycleSlug,
-      includeArchived: v.includeArchived,
-    }),
-  );
-
-const getGroupInputSchema = z.object({
-  groupId: z.string().uuid(),
-  cycleSlug: z.string().optional(),
-});
-
-const createGroupInputSchema: z.ZodType<CreateGroupRequest> = z.object({
-  name: z.string().min(1).max(120),
-  category: groupCategorySchema,
-  groupType: groupTypeSchema.optional(),
-  baseCurrency: z.string().min(3).max(3),
-  defaultSplitMode: splitModeSchema,
-  operationalBudgetCents: z.number().int().min(0).nullable(),
-  billingCycleAnchorDay: z.number().int().min(1).max(28),
-  memberEmails: z.array(z.string().email()).default([]),
-  guestNames: z.array(z.string().min(1)).optional(),
-});
-
-const updateGroupInputSchema: z.ZodType<UpdateGroupRequest> = z.object({
-  groupId: z.string().uuid(),
-  name: z.string().min(1).max(120).optional(),
-  category: groupCategorySchema.optional(),
-  baseCurrency: z.string().min(3).max(3).optional(),
-  defaultSplitMode: splitModeSchema.optional(),
-  cycleResetDay: z.number().int().min(1).max(28).optional(),
-  autoSettleOnReset: z.boolean().optional(),
-  allowAnyMemberAddExpense: z.boolean().optional(),
-  requireReceiptOver100: z.boolean().optional(),
-  sendCycleCloseReminders: z.boolean().optional(),
-  allocations: z.array(ratioAllocationSchema).optional(),
-  addMemberEmails: z.array(z.string().email()).optional(),
-  removeMemberIds: z.array(z.string().uuid()).optional(),
-});
-
-const updateGroupRatiosInputSchema: z.ZodType<UpdateGroupRatiosRequest> =
-  z.object({
-    groupId: z.string().uuid(),
-    defaultSplitMode: splitModeSchema,
-    allocations: z.array(ratioAllocationSchema),
-  });
-
-const archiveGroupInputSchema: z.ZodType<ArchiveGroupRequest> = z.object({
-  groupId: z.string().uuid(),
-  tripAutoArchiveEnabled: z.boolean().optional(),
-  tripAutoArchiveDays: z.number().int().min(1).max(365).optional(),
-  residentialLeasePromptEnabled: z.boolean().optional(),
-  snoozeLeasePromptDays: z.number().int().min(1).max(365).optional(),
-});
-
-const groupIdOnlyInputSchema: z.ZodType<
-  RestoreGroupRequest & DeleteGroupRequest
-> = z.object({
-  groupId: z.string().uuid(),
-});
-
-function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
-  const parsed = schema.safeParse(rawInput);
-  if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0];
-    throw new ValidationError(
-      firstIssue?.message || "Validation failed",
-      parsed.error.flatten(),
-    );
+function resolveAuditCategory(
+  eventType: GroupAuditEventType,
+): GroupAuditLogResource["category"] {
+  if (eventType === "BILLING_CYCLE_CLOSED") {
+    return "LEDGER";
   }
-  return parsed.data;
+  if (
+    eventType === "RATIOS_UPDATED" ||
+    eventType === "SPLIT_MODE_CHANGED" ||
+    eventType === "NEEDS_RATIO_UPDATE_FLAGGED" ||
+    eventType === "NEEDS_RATIO_UPDATE_CLEARED"
+  ) {
+    return "RATIOS";
+  }
+  return "GOVERNANCE";
 }
 
-function mapMemberRowToResource(
-  member: GroupMember,
-  currentUserId: string | null,
-  netBalanceByUser: Map<string, number>,
-): GroupMemberResource {
-  const isCurrentUser = Boolean(
-    currentUserId && member.user_id === currentUserId,
-  );
-  return {
-    userId: member.user_id,
-    name: isCurrentUser ? "You" : `Member ${member.user_id.slice(0, 6)}`,
-    email: "",
-    role: member.role,
-    status: member.status,
-    sharePercentage: Number(member.share_percentage ?? 0),
-    shareUnits: Number(member.share_units ?? 1),
-    paidThisPeriodCents: 0,
-    shareThisPeriodCents: 0,
-    netBalanceCents: netBalanceByUser.get(member.user_id) ?? 0,
-    isCurrentUser,
-  };
-}
+function buildAuditEntryResource(entry: GroupAuditLog): GroupAuditLogResource {
+  const metadata =
+    entry.metadata &&
+    typeof entry.metadata === "object" &&
+    !Array.isArray(entry.metadata)
+      ? (entry.metadata as Record<string, unknown>)
+      : undefined;
 
-function mapBaseGroupToResource(
-  group: Group,
-  currentUserRole: GroupMember["role"] | null,
-): GroupResource {
+  const details = Array.isArray(metadata?.details)
+    ? metadata.details.map((item) => String(item))
+    : [];
+
   return {
-    id: group.id,
-    name: group.name,
-    slug: group.slug,
-    groupType: group.group_type,
-    category: group.category,
-    status: group.status,
-    baseCurrency: group.base_currency,
-    defaultSplitMode: group.default_split_mode,
-    operationalBudgetCents: group.operational_budget_cents,
-    billingCycleAnchorDay: group.billing_cycle_anchor_day,
-    cycleResetDay: group.cycle_reset_day,
-    autoSettleOnReset: group.auto_settle_on_reset,
-    allowAnyMemberAddExpense: group.allow_any_member_add_expense,
-    requireReceiptOver100: group.require_receipt_over_100,
-    sendCycleCloseReminders: group.send_cycle_close_reminders,
-    tripAutoArchiveEnabled: group.trip_auto_archive_enabled,
-    tripAutoArchiveDays: group.trip_auto_archive_days,
-    residentialLeasePromptEnabled: group.residential_lease_prompt_enabled,
-    zeroBalanceSince: group.zero_balance_since,
-    leasePromptSnoozedUntil: group.lease_prompt_snoozed_until,
-    shouldPromptLeaseArchive: false,
-    archivedAt: group.archived_at,
-    inviteToken: group.invite_token ?? null,
-    inviteTokenVersion: group.invite_token_version,
-    cycleTurnoverCents: 0,
-    totalSettledCents: 0,
-    cycleTransactionCount: 0,
-    userNetLedgerCents: 0,
-    isFullySettled: true,
-    isCurrentCycleClosed: false,
-    members: [],
-    currentUserRole,
+    ...AuditLogResource.from({
+      ...entry,
+      category: resolveAuditCategory(entry.event_type),
+      actorName: "Member",
+      details,
+    }),
+    ...(metadata ? { metadata } : {}),
   };
 }
 
@@ -230,7 +99,6 @@ async function enrichGroupResource(
   memberships: GroupMember[],
 ): Promise<GroupResource> {
   const selfMembership = memberships.find((m) => m.group_id === group.id);
-  const base = mapBaseGroupToResource(group, selfMembership?.role ?? null);
 
   const [membersOut, expensesOut, settlementsOut, cyclesOut, auditOut] =
     await Promise.all([
@@ -270,9 +138,26 @@ async function enrichGroupResource(
     anchorDay,
   });
 
-  const members = memberRows.map((m) =>
-    mapMemberRowToResource(m, currentUserId, metrics.netBalanceByUser),
-  );
+  const members: GroupMemberResource[] = memberRows.map((m) => {
+    const isCurrentUser = Boolean(currentUserId && m.user_id === currentUserId);
+    return {
+      ...GroupMemberResource.from({
+        group_id: m.group_id,
+        user_id: m.user_id,
+        role: m.role,
+        status: m.status,
+        share_percentage: Number(m.share_percentage ?? 0),
+        share_units: Number(m.share_units ?? 1),
+        joined_at: m.joined_at,
+        name: isCurrentUser ? "You" : `Member ${m.user_id.slice(0, 6)}`,
+        email: "",
+        paidThisPeriodCents: 0,
+        netBalanceCents: metrics.netBalanceByUser.get(m.user_id) ?? 0,
+        isCurrentUser,
+      }),
+      shareThisPeriodCents: 0,
+    };
+  });
 
   const simplified = simplifyBipartiteGroupDebts({
     group: {
@@ -300,45 +185,82 @@ async function enrichGroupResource(
     (!group.lease_prompt_snoozed_until ||
       Date.parse(group.lease_prompt_snoozed_until) <= Date.now());
 
-  return {
-    ...base,
-    shouldPromptLeaseArchive,
+  const base = GroupResource.from({
+    ...group,
+    category: group.category ?? "OTHER",
+    operational_budget_cents: group.operational_budget_cents ?? null,
+    billing_cycle_anchor_day: group.billing_cycle_anchor_day ?? 1,
+    cycle_reset_day: group.cycle_reset_day ?? 1,
+    auto_settle_on_reset: group.auto_settle_on_reset ?? true,
+    allow_any_member_add_expense: group.allow_any_member_add_expense ?? true,
+    require_receipt_over_100: group.require_receipt_over_100 ?? false,
+    send_cycle_close_reminders: group.send_cycle_close_reminders ?? true,
+    trip_auto_archive_enabled: group.trip_auto_archive_enabled ?? false,
+    trip_auto_archive_days: group.trip_auto_archive_days ?? 14,
+    residential_lease_prompt_enabled:
+      group.residential_lease_prompt_enabled ?? false,
+    zero_balance_since: group.zero_balance_since ?? null,
+    lease_prompt_snoozed_until: group.lease_prompt_snoozed_until ?? null,
+    archived_at: group.archived_at ?? null,
+    invite_token: group.invite_token ?? "",
+    invite_token_version: group.invite_token_version ?? 1,
     cycleTurnoverCents: metrics.cycleTurnoverCents,
-    totalSettledCents: metrics.totalSettledCents,
     cycleTransactionCount: metrics.cycleTransactionCount,
     userNetLedgerCents: metrics.userNetLedgerCents,
     isFullySettled,
+    members,
+    currentUserRole: selfMembership?.role ?? null,
+  });
+
+  return {
+    ...base,
+    shouldPromptLeaseArchive,
+    totalSettledCents: metrics.totalSettledCents,
     isCurrentCycleClosed,
-    lockStatus: {
+    lockStatus: GroupCycleLockStatusResource.from({
       cycleSlug,
       isCurrentCycleClosed,
-      autoSettleOnReset: group.auto_settle_on_reset,
-      cycleResetDay: group.cycle_reset_day,
-    },
-    peerBalances: members.map((m) => ({
-      userId: m.userId,
-      name: m.name,
-      netBalanceCents: m.netBalanceCents,
-      paidThisPeriodCents: m.paidThisPeriodCents,
-      shareThisPeriodCents: m.shareThisPeriodCents ?? 0,
-    })),
-    simplifiedDebts: simplified.map((edge) => ({
-      payerId: edge.payerId,
-      payerName: edge.payerName,
-      recipientId: edge.recipientId,
-      recipientName: edge.recipientName,
-      amountCents: edge.amountCents,
-      currency: edge.currency,
-    })),
-    members,
-    auditLogs: auditEntries.map((entry) => mapAuditLogToResource(entry)),
+      autoSettleOnReset: group.auto_settle_on_reset ?? true,
+      cycleResetDay: group.cycle_reset_day ?? 1,
+    }),
+    peerBalances: GroupPeerBalanceResource.fromMany(
+      members.map((m) => ({
+        userId: m.userId,
+        name: m.name,
+        netBalanceCents: m.netBalanceCents,
+        paidThisPeriodCents: m.paidThisPeriodCents,
+        shareThisPeriodCents: m.shareThisPeriodCents ?? 0,
+      })),
+    ),
+    simplifiedDebts: GroupSimplifiedDebtResource.fromMany(
+      simplified.map((edge) => ({
+        payerId: edge.payerId,
+        payerName: edge.payerName,
+        recipientId: edge.recipientId,
+        recipientName: edge.recipientName,
+        amountCents: edge.amountCents,
+        currency: edge.currency,
+      })),
+    ),
+    auditLogs: auditEntries.map(buildAuditEntryResource),
   };
 }
 
 export async function listGroupsController(
   rawInput: unknown = {},
 ): Promise<ListGroupsResponse> {
-  const request = parseOrThrow(listGroupsInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      cycleSlug: z.string().optional(),
+      includeArchived: z
+        .union([
+          z.boolean(),
+          z.enum(["true", "false"]).transform((v) => v === "true"),
+        ])
+        .optional(),
+    }),
+    rawInput,
+  );
   const cycleSlug = parseCycleParam(request.cycleSlug);
   const [groupsOut, remindersOut, currentUserId, memberships] =
     await Promise.all([
@@ -362,16 +284,15 @@ export async function listGroupsController(
     for (const log of remindersOut.logs) {
       const window = computeReminderCooldownWindow(log.sent_at);
       if (window) {
-        reminderCooldowns.push({
-          groupId: log.group_id,
-          debtorId: log.debtor_id,
-          creditorId: log.creditor_id,
-          channel: log.channel,
-          sentAt: window.sentAt,
-          nextAllowedAt: window.nextAllowedAt,
-          remainingMs: window.remainingMs,
-          remainingHours: window.remainingHours,
-        });
+        reminderCooldowns.push(
+          ReminderCooldownResource.from({
+            ...log,
+            sent_at: window.sentAt,
+            nextAllowedAt: window.nextAllowedAt,
+            remainingMs: window.remainingMs,
+            remainingHours: window.remainingHours,
+          }),
+        );
       }
     }
   }
@@ -389,7 +310,13 @@ export async function listGroupsController(
 export async function getGroupController(
   rawInput: unknown,
 ): Promise<ApiResponse<GroupResource>> {
-  const { groupId, cycleSlug } = parseOrThrow(getGroupInputSchema, rawInput);
+  const { groupId, cycleSlug } = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+      cycleSlug: z.string().optional(),
+    }),
+    rawInput,
+  );
   const listRes = await listGroupsController({
     cycleSlug,
     includeArchived: true,
@@ -412,7 +339,26 @@ export async function getGroupController(
 export async function createGroupController(
   rawInput: unknown,
 ): Promise<CreateGroupResponse> {
-  const request = parseOrThrow(createGroupInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      name: z.string().min(1).max(120),
+      category: z.enum(["HOME", "TRIP", "DINING", "UTILITIES", "OTHER"]),
+      groupType: z.enum(["RESIDENTIAL", "TRIP", "RECURRING"]).optional(),
+      baseCurrency: z.string().min(3).max(3),
+      defaultSplitMode: z.enum([
+        "EQUAL",
+        "PERCENTAGE",
+        "SHARES",
+        "CUSTOM",
+        "CUSTOM_RATIOS",
+      ]),
+      operationalBudgetCents: z.number().int().min(0).nullable(),
+      billingCycleAnchorDay: z.number().int().min(1).max(28),
+      memberEmails: z.array(z.string().email()).default([]),
+      guestNames: z.array(z.string().min(1)).optional(),
+    }),
+    rawInput,
+  );
   const output = await createGroup(request);
 
   await appendGroupAuditLog({
@@ -442,17 +388,21 @@ export async function createGroupController(
       : currentUserId
         ? [
             {
-              userId: currentUserId,
-              name: "You",
-              email: "",
-              role: "ADMIN",
-              status: "ACTIVE",
-              sharePercentage: 100,
-              shareUnits: 1,
-              paidThisPeriodCents: 0,
+              ...GroupMemberResource.from({
+                group_id: output.group.id,
+                user_id: currentUserId,
+                role: "ADMIN",
+                status: "ACTIVE",
+                share_percentage: 100,
+                share_units: 1,
+                joined_at: output.group.created_at,
+                name: "You",
+                email: "",
+                paidThisPeriodCents: 0,
+                netBalanceCents: 0,
+                isCurrentUser: true,
+              }),
               shareThisPeriodCents: 0,
-              netBalanceCents: 0,
-              isCurrentUser: true,
             },
           ]
         : [];
@@ -469,7 +419,36 @@ export async function createGroupController(
 export async function updateGroupController(
   rawInput: unknown,
 ): Promise<UpdateGroupResponse> {
-  const request = parseOrThrow(updateGroupInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+      name: z.string().min(1).max(120).optional(),
+      category: z
+        .enum(["HOME", "TRIP", "DINING", "UTILITIES", "OTHER"])
+        .optional(),
+      baseCurrency: z.string().min(3).max(3).optional(),
+      defaultSplitMode: z
+        .enum(["EQUAL", "PERCENTAGE", "SHARES", "CUSTOM", "CUSTOM_RATIOS"])
+        .optional(),
+      cycleResetDay: z.number().int().min(1).max(28).optional(),
+      autoSettleOnReset: z.boolean().optional(),
+      allowAnyMemberAddExpense: z.boolean().optional(),
+      requireReceiptOver100: z.boolean().optional(),
+      sendCycleCloseReminders: z.boolean().optional(),
+      allocations: z
+        .array(
+          z.object({
+            userId: z.string().uuid(),
+            sharePercentage: z.number().min(0).max(100).optional(),
+            shareUnits: z.number().int().min(1).optional(),
+          }),
+        )
+        .optional(),
+      addMemberEmails: z.array(z.string().email()).optional(),
+      removeMemberIds: z.array(z.string().uuid()).optional(),
+    }),
+    rawInput,
+  );
   const output = await updateGroup(request);
 
   await appendGroupAuditLog({
@@ -500,7 +479,26 @@ export async function updateGroupController(
 export async function updateGroupRatiosController(
   rawInput: unknown,
 ): Promise<UpdateGroupRatiosResponse> {
-  const request = parseOrThrow(updateGroupRatiosInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+      defaultSplitMode: z.enum([
+        "EQUAL",
+        "PERCENTAGE",
+        "SHARES",
+        "CUSTOM",
+        "CUSTOM_RATIOS",
+      ]),
+      allocations: z.array(
+        z.object({
+          userId: z.string().uuid(),
+          sharePercentage: z.number().min(0).max(100).optional(),
+          shareUnits: z.number().int().min(1).optional(),
+        }),
+      ),
+    }),
+    rawInput,
+  );
   const output = await updateGroupRatios(request);
 
   const auditLog = await appendGroupAuditLog({
@@ -526,8 +524,8 @@ export async function updateGroupRatiosController(
 
   return {
     data: {
-      group: resource,
-      ...(auditLog ? { auditEntry: mapAuditLogToResource(auditLog) } : {}),
+      ...UpdateGroupRatiosResource.from({ group: resource }),
+      ...(auditLog ? { auditEntry: buildAuditEntryResource(auditLog) } : {}),
     },
   };
 }
@@ -535,7 +533,16 @@ export async function updateGroupRatiosController(
 export async function archiveGroupController(
   rawInput: unknown,
 ): Promise<ArchiveGroupResponse> {
-  const request = parseOrThrow(archiveGroupInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+      tripAutoArchiveEnabled: z.boolean().optional(),
+      tripAutoArchiveDays: z.number().int().min(1).max(365).optional(),
+      residentialLeasePromptEnabled: z.boolean().optional(),
+      snoozeLeasePromptDays: z.number().int().min(1).max(365).optional(),
+    }),
+    rawInput,
+  );
   const output = await archiveGroup(request);
 
   const eventType =
@@ -553,8 +560,8 @@ export async function archiveGroupController(
 
   return {
     data: {
-      ...output,
-      ...(auditLog ? { auditEntry: mapAuditLogToResource(auditLog) } : {}),
+      ...ArchiveGroupResource.from(output),
+      ...(auditLog ? { auditEntry: buildAuditEntryResource(auditLog) } : {}),
     },
   };
 }
@@ -562,7 +569,12 @@ export async function archiveGroupController(
 export async function restoreGroupController(
   rawInput: unknown,
 ): Promise<RestoreGroupResponse> {
-  const request = parseOrThrow(groupIdOnlyInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+    }),
+    rawInput,
+  );
   const output = await restoreGroup(request);
 
   const auditLog = await appendGroupAuditLog({
@@ -573,8 +585,8 @@ export async function restoreGroupController(
 
   return {
     data: {
-      ...output,
-      ...(auditLog ? { auditEntry: mapAuditLogToResource(auditLog) } : {}),
+      ...ArchiveGroupResource.from(output),
+      ...(auditLog ? { auditEntry: buildAuditEntryResource(auditLog) } : {}),
     },
   };
 }
@@ -582,7 +594,12 @@ export async function restoreGroupController(
 export async function deleteGroupController(
   rawInput: unknown,
 ): Promise<ApiResponse<{ groupId: string }>> {
-  const request = parseOrThrow(groupIdOnlyInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+    }),
+    rawInput,
+  );
   const output = await deleteGroup(request);
 
   return {

@@ -592,7 +592,7 @@ describe("Expense Revision, Locking & Soft Delete APIs", () => {
       error: null,
     });
     const listRes = await app.request(
-      `http://localhost:3000/api/expenses?groupId=${GRP_APT4B}&cycle=2026-11`,
+      `http://localhost:3000/api/expenses?groupId=${GRP_APT4B}&cycleSlug=2026-11`,
     );
     expect(listRes.status).toBe(200);
     const listJson = (await listRes.json()) as { data: Array<{ id: string }> };
