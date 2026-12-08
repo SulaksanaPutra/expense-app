@@ -20,7 +20,7 @@ export function assertPresentKey<T extends object, K extends keyof T>(
 ): T[K] {
   if (!(key in source) || source[key] === undefined) {
     throw new InternalServerError(
-      `Transform to ${targetName} failed: missing required key "${String(key)}"`,
+      "TRANSFORM_MISSING_KEY",
       "TRANSFORM_MISSING_KEY",
       { target: targetName, missingKey: String(key) },
     );
@@ -48,7 +48,7 @@ export function createTransformer<
 
       if (value === undefined) {
         throw new InternalServerError(
-          `Transform to ${targetName} failed: missing required key "${String(targetKey)}"`,
+          "TRANSFORM_MISSING_KEY",
           "TRANSFORM_MISSING_KEY",
           { target: targetName, missingKey: String(targetKey) },
         );
