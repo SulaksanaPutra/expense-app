@@ -18,9 +18,11 @@ export interface PollRealtimeEventsOutput {
   groupId?: Uuid;
 }
 
+export type RealtimeNotificationResource = NotificationResource;
+
 export interface RealtimeSyncResource {
   cursor: IsoDateString;
-  notifications: NotificationResource[];
+  notifications: RealtimeNotificationResource[];
   unreadCount: number;
   ledgerUpdatedAt: IsoDateString | null;
   hasChanges: boolean;
@@ -45,7 +47,7 @@ export const RealtimeSyncResource = createTransformer<
 
 export interface RealtimeEventsResource {
   cursor: IsoDateString;
-  notifications: NotificationResource[];
+  notifications: RealtimeNotificationResource[];
   unreadCount: number;
   ledgerUpdatedAt: IsoDateString | null;
   hasChanges: boolean;
@@ -66,7 +68,4 @@ export const RealtimeEventsResource = createTransformer<
   groupId: (src) => src.groupId ?? null,
 });
 
-export type PollRealtimeEventsResponse = ApiResponse<
-  RealtimeEventsResource,
-  { serverTime: IsoDateString }
->;
+export type PollRealtimeEventsResponse = ApiResponse<RealtimeEventsResource>;

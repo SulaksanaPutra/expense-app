@@ -57,7 +57,7 @@ export interface CycleResetSummaryOutput {
 
 export type CycleResetRunOutput = CycleResetSummaryOutput;
 
-export interface CycleResetGroupOutcomeResource {
+export interface CronCycleResetGroupOutcomeResource {
   groupId: Uuid;
   groupName: string;
   cycleResetDay: number;
@@ -74,10 +74,10 @@ export interface CycleResetGroupOutcomeResource {
   autoSettledTotalCents: number;
 }
 
-export const CycleResetGroupOutcomeResource = createTransformer<
+export const CronCycleResetGroupOutcomeResource = createTransformer<
   CycleResetGroupOutcome,
-  CycleResetGroupOutcomeResource
->("CycleResetGroupOutcomeResource", {
+  CronCycleResetGroupOutcomeResource
+>("CronCycleResetGroupOutcomeResource", {
   groupId: "groupId",
   groupName: "groupName",
   cycleResetDay: "cycleResetDay",
@@ -94,6 +94,9 @@ export const CycleResetGroupOutcomeResource = createTransformer<
   autoSettledTotalCents: "autoSettledTotalCents",
 });
 
+export type CycleResetGroupOutcomeResource = CronCycleResetGroupOutcomeResource;
+export const CycleResetGroupOutcomeResource = CronCycleResetGroupOutcomeResource;
+
 export interface CycleResetSummaryResource {
   runDate: IsoDateString;
   evaluatedGroups: number;
@@ -107,7 +110,7 @@ export interface CycleResetSummaryResource {
   lockedExpenses: number;
   autoSettlementsCreated: number;
   autoSettledTotalCents: number;
-  outcomes: CycleResetGroupOutcomeResource[];
+  outcomes: CronCycleResetGroupOutcomeResource[];
 }
 
 export const CycleResetSummaryResource = createTransformer<
@@ -126,7 +129,7 @@ export const CycleResetSummaryResource = createTransformer<
   lockedExpenses: "lockedExpenses",
   autoSettlementsCreated: "autoSettlementsCreated",
   autoSettledTotalCents: "autoSettledTotalCents",
-  outcomes: (src) => CycleResetGroupOutcomeResource.fromMany(src.outcomes),
+  outcomes: (src) => CronCycleResetGroupOutcomeResource.fromMany(src.outcomes),
 });
 
 export type CycleResetRunResource = CycleResetSummaryResource;

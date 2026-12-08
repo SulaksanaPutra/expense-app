@@ -27,26 +27,6 @@ export interface LoadShellContextOutput {
   notifications: Notification[];
 }
 
-export interface ShellGroupMemberResource {
-  id: Uuid;
-  name: string;
-  src?: string | null;
-  initials?: string;
-  sharePercentage?: number;
-  shareUnits?: number;
-}
-
-export const ShellGroupMemberResource = createTransformer<
-  ShellGroupMemberResource,
-  ShellGroupMemberResource
->("ShellGroupMemberResource", {
-  id: "id",
-  name: "name",
-  initials: (src) => src.initials,
-  sharePercentage: (src) => src.sharePercentage,
-  shareUnits: (src) => src.shareUnits,
-});
-
 export interface ShellGroupResource {
   id: Uuid;
   name: string;
@@ -55,13 +35,10 @@ export interface ShellGroupResource {
   groupType: GroupType;
   category?: GroupCategory;
   baseCurrency: CurrencyCode;
-  defaultSplitMode?: SplitMode;
-  allowAnyMemberAddExpense?: boolean;
-  requireReceiptOver100?: boolean;
+  splitMode?: SplitMode;
   currentUserRole?: MemberRole | null;
   currentUserStatus?: MemberStatus | null;
   activeSplitCount: number;
-  members: ShellGroupMemberResource[];
 }
 
 export const ShellGroupResource = createTransformer<
@@ -75,13 +52,10 @@ export const ShellGroupResource = createTransformer<
   groupType: "groupType",
   category: (src) => src.category,
   baseCurrency: "baseCurrency",
-  defaultSplitMode: (src) => src.defaultSplitMode,
-  allowAnyMemberAddExpense: (src) => src.allowAnyMemberAddExpense,
-  requireReceiptOver100: (src) => src.requireReceiptOver100,
+  splitMode: (src) => src.splitMode,
   currentUserRole: (src) => src.currentUserRole ?? null,
   currentUserStatus: (src) => src.currentUserStatus ?? null,
   activeSplitCount: "activeSplitCount",
-  members: (src) => ShellGroupMemberResource.fromMany(src.members),
 });
 
 export interface ShellUserResource {
@@ -92,7 +66,6 @@ export interface ShellUserResource {
   displayCurrency?: CurrencyCode;
   baseCurrency?: CurrencyCode;
   personalShareCapCents?: number | null;
-  autoIncludeInExpenses?: boolean;
   defaultSplitMethod?: ExpenseSplitMethod;
   defaultPaymentRail?: PaymentRail;
 }
@@ -112,15 +85,16 @@ export const ShellUserResource = createTransformer<
   displayCurrency: "display_currency",
   baseCurrency: "base_currency",
   personalShareCapCents: "personal_share_cap_cents",
-  autoIncludeInExpenses: "auto_include_in_expenses",
   defaultSplitMethod: (src) => src.defaultSplitMethod ?? "EQUAL",
   defaultPaymentRail: (src) => src.defaultPaymentRail ?? "VENMO",
 });
 
+export type ShellNotificationResource = NotificationResource;
+
 export interface ShellContextResource {
   user: ShellUserResource | null;
   groups: ShellGroupResource[];
-  notifications: NotificationResource[];
+  notifications: ShellNotificationResource[];
 }
 
 export const ShellContextResource = createTransformer<

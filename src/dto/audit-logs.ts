@@ -1,6 +1,7 @@
 import { createTransformer } from "@/lib/transform";
 import type { GroupAuditEventType, GroupAuditLog } from "@/types";
 import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type { UserResource } from "./users";
 
 export interface ListGroupAuditLogsRequest {
   groupId: Uuid;
@@ -23,16 +24,15 @@ export interface GroupAuditLogResource {
     | "EXPENSE_REVISION"
     | "SETTLEMENT_RECORDED";
   actorId: Uuid | null;
-  actorName: string;
+  actor: UserResource | null;
   summary: string;
   details: string[];
   createdAt: IsoDateString;
-  metadata?: Record<string, unknown>;
 }
 
 export type GroupAuditLogSource = GroupAuditLog & {
   category: GroupAuditLogResource["category"];
-  actorName: string;
+  actor: UserResource | null;
   details: string[];
 };
 
@@ -45,15 +45,13 @@ export const GroupAuditLogResource = createTransformer<
   category: "category",
   eventType: "event_type",
   actorId: "actor_id",
-  actorName: "actorName",
+  actor: "actor",
   summary: "summary",
   details: "details",
   createdAt: "created_at",
 });
 
-export const AuditLogResource = GroupAuditLogResource;
-
 export type ListGroupAuditLogsResponse = ApiResponse<
   GroupAuditLogResource[],
-  { groupId: Uuid }
+  { groupId: Uuid; totalCount?: number }
 >;

@@ -41,7 +41,6 @@ export interface SendBatchRemindersOutput {
   failed: Array<{
     groupId: Uuid;
     debtorId: Uuid;
-    status: number;
     code: string;
     message: string;
   }>;
@@ -96,24 +95,22 @@ export const SendReminderResource = createTransformer<
 });
 
 export interface SendBatchRemindersResource {
-  sent: SendReminderResource[];
+  sent: SendReminderOutput[];
   rateLimited: Array<{
     groupId: Uuid;
     debtorId: Uuid;
     message: string;
-    cooldown: ReminderCooldownResource;
   }>;
   failed: Array<{
     groupId: Uuid;
     debtorId: Uuid;
-    status: number;
     code: string;
     message: string;
   }>;
 }
 
 export const SendBatchRemindersResource = createTransformer<
-  SendBatchRemindersResource,
+  SendBatchRemindersOutput,
   SendBatchRemindersResource
 >("SendBatchRemindersResource", {
   sent: "sent",
@@ -121,7 +118,10 @@ export const SendBatchRemindersResource = createTransformer<
   failed: "failed",
 });
 
-export type ListRemindersResponse = ApiResponse<ReminderCooldownResource[]>;
+export type ListRemindersResponse = ApiResponse<
+  ReminderCooldownResource[],
+  { groupId?: Uuid; totalCount?: number }
+>;
 
 export type SendReminderResponse = ApiResponse<SendReminderResource>;
 
