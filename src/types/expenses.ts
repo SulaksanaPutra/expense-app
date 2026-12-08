@@ -1,12 +1,26 @@
-type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: Json | undefined }
-  | Json[];
+export const SPLIT_METHOD = {
+  EQUAL: "EQUAL",
+  PERCENTAGE: "PERCENTAGE",
+  EXACT: "EXACT",
+  SHARES: "SHARES",
+} as const;
 
-export type ExpenseSplitMethod = "EQUAL" | "PERCENTAGE" | "EXACT" | "SHARES";
+export type SplitMethod = (typeof SPLIT_METHOD)[keyof typeof SPLIT_METHOD];
+
+export type ExpenseSplitMethod = SplitMethod;
+
+export const EXPENSE_CATEGORY = {
+  GROCERIES: "Groceries",
+  HOUSING_UTILITIES: "Housing & Utilities",
+  DINING_SOCIAL: "Dining & Social",
+  TRAVEL_FUEL: "Travel & Fuel",
+  SUPPLIES_MISC: "Supplies & Misc",
+  ENTERTAINMENT: "Entertainment",
+  GENERAL: "General",
+} as const;
+
+export type ExpenseCategory =
+  (typeof EXPENSE_CATEGORY)[keyof typeof EXPENSE_CATEGORY];
 
 export interface SplitBreakdownItem {
   user_id: string;
@@ -25,10 +39,9 @@ export interface Expense {
   expense_date: string;
   amount_cents: number;
   currency: string;
-  split_method: ExpenseSplitMethod;
+  split_method: SplitMethod;
   split_breakdown: SplitBreakdownItem[];
   receipt_url: string | null;
-  adjustment_for_expense_id: string | null;
   is_locked: boolean;
   deleted_at: string | null;
   created_at: string;
@@ -40,7 +53,6 @@ export type ExpenseInsert = Omit<
   | "id"
   | "expense_date"
   | "receipt_url"
-  | "adjustment_for_expense_id"
   | "is_locked"
   | "deleted_at"
   | "created_at"
@@ -52,7 +64,6 @@ export type ExpenseInsert = Omit<
       | "id"
       | "expense_date"
       | "receipt_url"
-      | "adjustment_for_expense_id"
       | "is_locked"
       | "deleted_at"
       | "created_at"
@@ -61,20 +72,3 @@ export type ExpenseInsert = Omit<
   >;
 
 export type ExpenseUpdate = Partial<Expense>;
-
-export interface ExpenseRevision {
-  id: string;
-  expense_id: string;
-  updated_by: string;
-  old_snapshot: Json;
-  new_snapshot: Json;
-  created_at: string;
-}
-
-export type ExpenseRevisionInsert = Omit<
-  ExpenseRevision,
-  "id" | "created_at"
-> &
-  Partial<Pick<ExpenseRevision, "id" | "created_at">>;
-
-export type ExpenseRevisionUpdate = Partial<ExpenseRevision>;

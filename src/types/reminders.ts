@@ -1,4 +1,11 @@
-export type ReminderChannel = "PUSH" | "EMAIL" | "SMS";
+export const REMINDER_CHANNEL = {
+  PUSH: "PUSH",
+  EMAIL: "EMAIL",
+  SMS: "SMS",
+} as const;
+
+export type ReminderChannel =
+  (typeof REMINDER_CHANNEL)[keyof typeof REMINDER_CHANNEL];
 
 export interface ReminderLog {
   id: string;

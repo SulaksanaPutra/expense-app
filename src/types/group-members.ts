@@ -1,5 +1,16 @@
-export type MemberRole = "ADMIN" | "MEMBER";
-export type MemberStatus = "ACTIVE" | "FORMER_MEMBER";
+export const MEMBER_ROLE = {
+  ADMIN: "ADMIN",
+  MEMBER: "MEMBER",
+} as const;
+
+export type MemberRole = (typeof MEMBER_ROLE)[keyof typeof MEMBER_ROLE];
+
+export const MEMBER_STATUS = {
+  ACTIVE: "ACTIVE",
+  FORMER_MEMBER: "FORMER_MEMBER",
+} as const;
+
+export type MemberStatus = (typeof MEMBER_STATUS)[keyof typeof MEMBER_STATUS];
 
 export interface GroupMember {
   group_id: string;

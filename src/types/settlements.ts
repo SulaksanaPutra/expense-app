@@ -1,14 +1,23 @@
-export type SettlementStatus = "PENDING_CONFIRMATION" | "CONFIRMED";
+export const SETTLEMENT_STATUS = {
+  PENDING_CONFIRMATION: "PENDING_CONFIRMATION",
+  CONFIRMED: "CONFIRMED",
+} as const;
 
-export type PaymentRail =
-  | "VENMO"
-  | "ZELLE"
-  | "CASH_APP"
-  | "CASH"
-  | "BANK_SETTLEMENT"
-  | "AUTO_SETTLED"
-  | "APPLE_CARD"
-  | "OTHER";
+export type SettlementStatus =
+  (typeof SETTLEMENT_STATUS)[keyof typeof SETTLEMENT_STATUS];
+
+export const PAYMENT_RAIL = {
+  VENMO: "VENMO",
+  ZELLE: "ZELLE",
+  CASH_APP: "CASH_APP",
+  CASH: "CASH",
+  BANK_SETTLEMENT: "BANK_SETTLEMENT",
+  AUTO_SETTLED: "AUTO_SETTLED",
+  APPLE_CARD: "APPLE_CARD",
+  OTHER: "OTHER",
+} as const;
+
+export type PaymentRail = (typeof PAYMENT_RAIL)[keyof typeof PAYMENT_RAIL];
 
 export interface Settlement {
   id: string;

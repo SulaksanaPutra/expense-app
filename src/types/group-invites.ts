@@ -1,4 +1,12 @@
-export type GroupInviteStatus = "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
+export const GROUP_INVITE_STATUS = {
+  PENDING: "PENDING",
+  ACCEPTED: "ACCEPTED",
+  EXPIRED: "EXPIRED",
+  REVOKED: "REVOKED",
+} as const;
+
+export type GroupInviteStatus =
+  (typeof GROUP_INVITE_STATUS)[keyof typeof GROUP_INVITE_STATUS];
 
 export interface GroupInvite {
   id: string;
