@@ -8,7 +8,6 @@ export interface HealthResponse {
 export interface ReadyResponse {
   ok: boolean;
   status: "ready" | "degraded";
-  httpStatus: 200 | 503;
   checks: {
     env: "ok" | "missing";
     supabase: "ok" | "error" | "skipped";

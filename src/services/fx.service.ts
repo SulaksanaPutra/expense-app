@@ -1,36 +1,53 @@
 import type { GetFxRateOutput, GetFxRateRequest } from "@/dto/fx";
-import { hasSupabaseEnv } from "@/lib/auth/guards";
-import {
-  BadRequestError,
-  RateLimitError,
-  UnauthorizedError,
-} from "@/lib/errors";
-import { checkRateLimit } from "@/lib/security/rate-limit";
-import { getFallbackFxRate, isValidCurrencyCode } from "@/utils/money";
-import { getAuthenticatedUserId } from "./session.service";
+import { ValidationDomainError } from "@/lib/errors";
+import { FX_RATE_SOURCE, type FxRate } from "@/types";
 
 const FX_CACHE_TTL_MS = 5 * 60 * 1000;
 const FX_FALLBACK_CACHE_TTL_MS = 20_000;
 const FX_CACHE_MAX_ENTRIES = 500;
 
-interface FxCacheEntry {
-  rate: number;
-  isFallback: boolean;
-  expiresAt: number;
+const DEFAULT_USD_PER_UNIT: Record<string, number> = {
+  USD: 1,
+  EUR: 1.085,
+  GBP: 1.27,
+  CAD: 0.725,
+  AUD: 0.655,
+  CHF: 1.135,
+  JPY: 0.006667,
+  IDR: 0.000063,
+  SGD: 0.745,
+  THB: 0.029,
+  MYR: 0.225,
+  KRW: 0.00072,
+  INR: 0.0119,
+  MXN: 0.05,
+};
+
+function isValidCurrencyCode(code: string): boolean {
+  return /^[A-Z]{3}$/.test(code);
 }
 
-const fxCache = new Map<string, FxCacheEntry>();
+function getFallbackFxRate(from: string, to: string): number {
+  const normFrom = from.trim().toUpperCase();
+  const normTo = to.trim().toUpperCase();
+  if (normFrom === normTo) return 1;
+  const fromUsd = DEFAULT_USD_PER_UNIT[normFrom] ?? 1;
+  const toUsd = DEFAULT_USD_PER_UNIT[normTo] ?? 1;
+  return Number((fromUsd / toUsd).toFixed(6));
+}
+
+const fxCache = new Map<string, FxRate>();
 const fxInFlight = new Map<
   string,
-  Promise<{ rate: number; isFallback: boolean }>
+  Promise<Pick<FxRate, "rate" | "isFallback">>
 >();
 
-export function clearFxCacheForTests(): void {
+function clearCacheForTests(): void {
   fxCache.clear();
   fxInFlight.clear();
 }
 
-function setFxCache(key: string, entry: FxCacheEntry): void {
+function setFxCache(key: string, entry: FxRate): void {
   if (fxCache.size >= FX_CACHE_MAX_ENTRIES && !fxCache.has(key)) {
     const oldestKey = fxCache.keys().next().value;
     if (oldestKey !== undefined) {
@@ -40,40 +57,82 @@ function setFxCache(key: string, entry: FxCacheEntry): void {
   fxCache.set(key, entry);
 }
 
-export async function getFxRate(
-  request: GetFxRateRequest,
-): Promise<GetFxRateOutput> {
-  let rateLimitKey = "local-demo";
+async function fetchUpstreamRate(
+  from: string,
+  to: string,
+  cacheKey: string,
+): Promise<Pick<FxRate, "rate" | "isFallback">> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2000);
 
-  if (hasSupabaseEnv()) {
-    const userId = await getAuthenticatedUserId();
-    if (!userId) {
-      throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
-    }
-    rateLimitKey = userId;
-  }
-
-  const rl = await checkRateLimit({
-    key: `fx:${rateLimitKey}`,
-    limit: 60,
-    windowSeconds: 60,
-  });
-  if (!rl.allowed) {
-    throw new RateLimitError(
-      "Too many FX rate requests. Please try again shortly.",
-      rl.retryAfterSeconds,
-      "RATE_LIMITED",
+  try {
+    const response = await fetch(
+      `https://api.frankfurter.app/latest?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+      { signal: controller.signal },
     );
+
+    if (response.ok) {
+      const data = (await response.json()) as {
+        rates?: Record<string, number>;
+      };
+      const liveRate = data.rates?.[to];
+      if (
+        typeof liveRate === "number" &&
+        Number.isFinite(liveRate) &&
+        liveRate > 0
+      ) {
+        const result: Pick<FxRate, "rate" | "isFallback"> = {
+          rate: Number(liveRate.toFixed(6)),
+          isFallback: false,
+        };
+        setFxCache(cacheKey, {
+          pair: cacheKey,
+          from,
+          to,
+          ...result,
+          expiresAt: Date.now() + FX_CACHE_TTL_MS,
+        });
+        return result;
+      }
+    } else if (response.body) {
+      try {
+        await response.body.cancel();
+      } catch (cancelErr) {
+        console.warn(
+          "fxService.cancelBodyFailed",
+          cancelErr instanceof Error ? cancelErr.message : String(cancelErr),
+        );
+      }
+    }
+  } catch (err) {
+    console.warn(
+      "fxService.fetchFailed",
+      err instanceof Error ? err.message : String(err),
+    );
+  } finally {
+    clearTimeout(timer);
   }
 
+  const fallbackResult: Pick<FxRate, "rate" | "isFallback"> = {
+    rate: getFallbackFxRate(from, to),
+    isFallback: true,
+  };
+  setFxCache(cacheKey, {
+    pair: cacheKey,
+    from,
+    to,
+    ...fallbackResult,
+    expiresAt: Date.now() + FX_FALLBACK_CACHE_TTL_MS,
+  });
+  return fallbackResult;
+}
+
+async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
   const from = (request.from ?? "USD").trim().toUpperCase();
   const to = (request.to ?? "USD").trim().toUpperCase();
 
   if (!isValidCurrencyCode(from) || !isValidCurrencyCode(to)) {
-    throw new BadRequestError(
-      "Valid 3-letter ISO-4217 currency codes are required.",
-      "INVALID_CURRENCY",
-    );
+    throw new ValidationDomainError({ code: "INVALID_CURRENCY" });
   }
 
   if (from === to) {
@@ -81,7 +140,7 @@ export async function getFxRate(
       from,
       to,
       rate: 1,
-      source: "API",
+      source: FX_RATE_SOURCE.API,
       isFallback: false,
     };
   }
@@ -94,64 +153,18 @@ export async function getFxRate(
       from,
       to,
       rate: cached.rate,
-      source: "API",
+      source: cached.isFallback
+        ? FX_RATE_SOURCE.FALLBACK
+        : FX_RATE_SOURCE.CACHE,
       isFallback: cached.isFallback,
     };
   }
 
   let pending = fxInFlight.get(cacheKey);
   if (!pending) {
-    pending = (async (): Promise<{ rate: number; isFallback: boolean }> => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2000);
-      try {
-        const response = await fetch(
-          `https://api.frankfurter.app/latest?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-          { signal: controller.signal },
-        );
-
-        if (response.ok) {
-          const data = (await response.json()) as {
-            rates?: Record<string, number>;
-          };
-          const liveRate = data.rates?.[to];
-          if (
-            typeof liveRate === "number" &&
-            Number.isFinite(liveRate) &&
-            liveRate > 0
-          ) {
-            const result = {
-              rate: Number(liveRate.toFixed(6)),
-              isFallback: false,
-            };
-            setFxCache(cacheKey, {
-              ...result,
-              expiresAt: Date.now() + FX_CACHE_TTL_MS,
-            });
-            return result;
-          }
-        } else {
-          await response.body?.cancel().catch(() => {});
-        }
-      } catch {
-        // Fall back to deterministic reference rate when offline or rate-limited.
-      } finally {
-        clearTimeout(timer);
-      }
-
-      const fallbackResult = {
-        rate: getFallbackFxRate(from, to),
-        isFallback: true,
-      };
-      setFxCache(cacheKey, {
-        ...fallbackResult,
-        expiresAt: Date.now() + FX_FALLBACK_CACHE_TTL_MS,
-      });
-      return fallbackResult;
-    })().finally(() => {
+    pending = fetchUpstreamRate(from, to, cacheKey).finally(() => {
       fxInFlight.delete(cacheKey);
     });
-
     fxInFlight.set(cacheKey, pending);
   }
 
@@ -160,7 +173,12 @@ export async function getFxRate(
     from,
     to,
     rate: resolved.rate,
-    source: "API",
+    source: resolved.isFallback ? FX_RATE_SOURCE.FALLBACK : FX_RATE_SOURCE.API,
     isFallback: resolved.isFallback,
   };
 }
+
+export const fxService = {
+  getRate,
+  clearCacheForTests,
+};

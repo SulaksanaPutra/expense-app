@@ -1,83 +1,82 @@
-import type {
-  GetShellContextRequest,
-  LoadShellContextOutput,
-} from "@/dto/shell";
-import { InternalServerError } from "@/lib/errors";
-import type { Group, Notification } from "@/types";
 import {
-  getAuthenticatedMemberships,
-  getAuthenticatedProfile,
-  getRequestSupabaseClient,
-} from "./session.service";
+  PAYMENT_RAIL,
+  SPLIT_METHOD,
+  type ExpenseSplitMethod,
+  type Group,
+  type GroupCategory,
+  type GroupMember,
+  type GroupStatus,
+  type GroupType,
+  type MemberRole,
+  type MemberStatus,
+  type PaymentRail,
+  type SplitMode,
+  type User,
+  type UserSetting,
+} from "@/types";
 
-export async function loadShellContext(
-  request: GetShellContextRequest = {},
-): Promise<LoadShellContextOutput> {
-  const supabase = await getRequestSupabaseClient();
-  if (!supabase) {
+function buildShellGroups(
+  groups: Group[],
+  memberships: GroupMember[],
+): Array<{
+  id: string;
+  name: string;
+  slug?: string;
+  status: GroupStatus;
+  groupType: GroupType;
+  category?: GroupCategory;
+  baseCurrency: string;
+  splitMode?: SplitMode;
+  currentUserRole?: MemberRole | null;
+  currentUserStatus?: MemberStatus | null;
+  activeSplitCount: number;
+}> {
+  const membershipByGroupId = new Map(
+    memberships.map((membership) => [membership.group_id, membership]),
+  );
+
+  return groups.map((group) => {
+    const selfMembership = membershipByGroupId.get(group.id);
     return {
-      user: null,
-      groups: [],
-      memberships: [],
-      notifications: [],
+      id: group.id,
+      name: group.name,
+      slug: group.slug,
+      status: group.status,
+      groupType: group.group_type,
+      category: group.category,
+      baseCurrency: group.base_currency,
+      splitMode: group.split_mode,
+      currentUserRole: selfMembership?.role ?? null,
+      currentUserStatus: selfMembership?.status ?? null,
+      activeSplitCount: 0,
     };
-  }
-
-  const [user, memberships] = await Promise.all([
-    getAuthenticatedProfile(),
-    getAuthenticatedMemberships(),
-  ]);
-
-  if (!user) {
-    return {
-      user: null,
-      groups: [],
-      memberships: [],
-      notifications: [],
-    };
-  }
-
-  const includeNotifications = request.includeNotifications !== false;
-
-  const [groupsRes, notificationsRes] = await Promise.all([
-    supabase
-      .from("groups")
-      .select("*")
-      .neq("status", "ARCHIVED")
-      .order("created_at", { ascending: true }),
-    includeNotifications
-      ? supabase
-          .from("notifications")
-          .select(
-            "id, user_id, group_id, actor_id, expense_id, revision_id, type, title, description, delta_cents, currency, href, is_read, created_at",
-          )
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(25)
-      : Promise.resolve({ data: [] as Notification[], error: null }),
-  ]);
-
-  if (groupsRes.error) {
-    throw new InternalServerError(
-      groupsRes.error.message || "Unable to load shell groups.",
-      "SERVER_ERROR",
-    );
-  }
-
-  if (notificationsRes.error) {
-    throw new InternalServerError(
-      notificationsRes.error.message || "Unable to load shell notifications.",
-      "SERVER_ERROR",
-    );
-  }
-
-  const groups: Group[] = groupsRes.data ?? [];
-  const notifications: Notification[] = notificationsRes.data ?? [];
-
-  return {
-    user,
-    groups,
-    memberships,
-    notifications,
-  };
+  });
 }
+
+function resolveDefaultSplitMethod(
+  user: User,
+  userSettings: UserSetting | null,
+): ExpenseSplitMethod {
+  return (
+    userSettings?.notification_prefs?.default_split_method ??
+    user.notification_prefs?.default_split_method ??
+    SPLIT_METHOD.EQUAL
+  );
+}
+
+function resolveDefaultPaymentRail(
+  user: User,
+  userSettings: UserSetting | null,
+): PaymentRail {
+  return (
+    userSettings?.notification_prefs?.payment_methods?.[0]?.rail ??
+    user.notification_prefs?.payment_methods?.[0]?.rail ??
+    PAYMENT_RAIL.VENMO
+  );
+}
+
+export const shellService = {
+  buildShellGroups,
+  resolveDefaultSplitMethod,
+  resolveDefaultPaymentRail,
+};
