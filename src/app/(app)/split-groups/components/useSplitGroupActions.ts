@@ -1,44 +1,25 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import type { ToastItem } from "@/components/ui";
 import type { ShellGroupSummary } from "@/components/shell/types";
-import { formatCycleLabel } from "@/utils/url-state";
-import type { GroupAuditLogResource } from "@/dto/audit-logs";
-import type { BillingCycleResource } from "@/dto/billing-cycles";
-import type { GroupInviteResource } from "@/dto/group-invites";
+import type { GroupResource } from "@/dto/groups";
+import type { ReminderCooldownResource } from "@/dto/reminders";
+import { useGroupsLifecycle } from "@/hooks/use-groups-lifecycle";
+import { useGroupsMembership } from "@/hooks/use-groups-membership";
+import { useGroupsMutations } from "@/hooks/use-groups-mutations";
+import { useGroupsReminders } from "@/hooks/use-groups-reminders";
+import { buildInviteJoinUrl } from "./group-ui-helpers";
 import type {
-  GroupMemberResource,
-  RemoveGroupMemberResource,
-} from "@/dto/group-members";
-import type {
-  ArchiveGroupResource,
-  GroupResource,
-} from "@/dto/groups";
-import type {
-  ReminderCooldownResource,
-  SendReminderResource,
-} from "@/dto/reminders";
-import type { SettlementResource } from "@/dto/settlements";
-import { formatMinorUnits } from "@/utils/money";
-import {
-  buildInviteJoinUrl,
-  formatCooldownLabel,
-  getReminderCooldownKey,
-  REMINDER_COOLDOWN_MS,
-  toShellGroupSummary,
-} from "./group-ui-helpers";
+  GroupViewTab,
+  SplitGroupMemberView,
+  SplitGroupViewModel,
+  ToastPayload,
+} from "./types";
 
-type GroupAuditLogEntry = GroupAuditLogResource;
-type ReminderCooldownInfo = ReminderCooldownResource;
-type SplitGroupDetail = GroupResource;
-type SplitGroupMemberDetail = GroupMemberResource;
-type GroupStatus = GroupResource["status"];
-type MemberStatus = GroupMemberResource["status"];
-type SplitMode = GroupResource["defaultSplitMode"];
-
-export function buildInvitePath(group: SplitGroupDetail): string {
+export function buildInvitePath(
+  group: Pick<GroupResource, "slug" | "inviteToken">,
+): string {
   if (!group.inviteToken) return "";
   const origin =
     typeof window !== "undefined" && window.location?.origin
@@ -48,43 +29,44 @@ export function buildInvitePath(group: SplitGroupDetail): string {
 }
 
 export interface UseSplitGroupActionsParams {
-  allGroups: SplitGroupDetail[];
-  activeGroups: SplitGroupDetail[];
-  initialReminderCooldowns?: ReminderCooldownInfo[];
+  allGroups: SplitGroupViewModel[];
+  activeGroups: SplitGroupViewModel[];
+  currentUserId?: string;
+  initialReminderCooldowns?: ReminderCooldownResource[];
   cycle: string;
   inspectedArchivedId: string | null;
   setInspectedArchivedId: React.Dispatch<React.SetStateAction<string | null>>;
-  setViewTab: React.Dispatch<React.SetStateAction<"active" | "archived">>;
-  setCreatedGroups: React.Dispatch<React.SetStateAction<SplitGroupDetail[]>>;
+  setViewTab: React.Dispatch<React.SetStateAction<GroupViewTab>>;
+  setCreatedGroups: React.Dispatch<React.SetStateAction<SplitGroupViewModel[]>>;
   setDepartedGroupIds: React.Dispatch<React.SetStateAction<string[]>>;
   setGroupOverrides: React.Dispatch<
-    React.SetStateAction<Record<string, Partial<SplitGroupDetail>>>
+    React.SetStateAction<Record<string, Partial<SplitGroupViewModel>>>
   >;
-  archiveTargetGroup: SplitGroupDetail | null;
+  archiveTargetGroup: SplitGroupViewModel | null;
   setArchiveTargetGroup: React.Dispatch<
-    React.SetStateAction<SplitGroupDetail | null>
+    React.SetStateAction<SplitGroupViewModel | null>
   >;
-  deleteTargetGroup: SplitGroupDetail | null;
+  deleteTargetGroup: SplitGroupViewModel | null;
   setDeleteTargetGroup: React.Dispatch<
-    React.SetStateAction<SplitGroupDetail | null>
+    React.SetStateAction<SplitGroupViewModel | null>
   >;
-  leaveTargetGroup: SplitGroupDetail | null;
+  leaveTargetGroup: SplitGroupViewModel | null;
   setLeaveTargetGroup: React.Dispatch<
-    React.SetStateAction<SplitGroupDetail | null>
+    React.SetStateAction<SplitGroupViewModel | null>
   >;
   removeTarget: {
-    group: SplitGroupDetail;
-    member: SplitGroupMemberDetail;
+    group: SplitGroupViewModel;
+    member: SplitGroupMemberView;
   } | null;
   setRemoveTarget: React.Dispatch<
     React.SetStateAction<{
-      group: SplitGroupDetail;
-      member: SplitGroupMemberDetail;
+      group: SplitGroupViewModel;
+      member: SplitGroupMemberView;
     } | null>
   >;
-  closeCycleTargetGroup: SplitGroupDetail | null;
+  closeCycleTargetGroup: SplitGroupViewModel | null;
   setCloseCycleTargetGroup: React.Dispatch<
-    React.SetStateAction<SplitGroupDetail | null>
+    React.SetStateAction<SplitGroupViewModel | null>
   >;
   upsertGroup: (
     group: ShellGroupSummary,
@@ -92,54 +74,14 @@ export interface UseSplitGroupActionsParams {
   ) => void;
 }
 
-export function useSplitGroupActions({
-  allGroups,
-  activeGroups,
-  initialReminderCooldowns,
-  cycle,
-  inspectedArchivedId,
-  setInspectedArchivedId,
-  setViewTab,
-  setCreatedGroups,
-  setDepartedGroupIds,
-  setGroupOverrides,
-  archiveTargetGroup,
-  setArchiveTargetGroup,
-  deleteTargetGroup,
-  setDeleteTargetGroup,
-  leaveTargetGroup,
-  setLeaveTargetGroup,
-  removeTarget,
-  setRemoveTarget,
-  closeCycleTargetGroup,
-  setCloseCycleTargetGroup,
-  upsertGroup,
-}: UseSplitGroupActionsParams) {
-  const router = useRouter();
-  const [actionLoading, setActionLoading] = React.useState(false);
+export function useSplitGroupActions(params: UseSplitGroupActionsParams) {
   const [copiedGroupId, setCopiedGroupId] = React.useState<string | null>(null);
   const [copyStatusText, setCopyStatusText] = React.useState("");
-  const [regeneratingGroupId, setRegeneratingGroupId] = React.useState<
-    string | null
-  >(null);
-  const [restoringGroupId, setRestoringGroupId] = React.useState<string | null>(
-    null,
-  );
-  const [cooldownOverrides, setCooldownOverrides] = React.useState<
-    Record<string, ReminderCooldownInfo>
-  >({});
-  const [sendingReminderKeys, setSendingReminderKeys] = React.useState<
-    Record<string, boolean>
-  >({});
-  const [nowTickMs, setNowTickMs] = React.useState(() => Date.now());
   const [toasts, setToasts] = React.useState<ToastItem[]>([]);
   const toastCounterRef = React.useRef(0);
   const copyTimerRef = React.useRef<number | null>(null);
-  const actionLockRef = React.useRef(false);
-  const restoringLockRef = React.useRef(false);
-  const inFlightReminderKeysRef = React.useRef<Set<string>>(new Set());
 
-  const pushToast = React.useCallback((toast: Omit<ToastItem, "id">) => {
+  const pushToast = React.useCallback((toast: ToastPayload) => {
     toastCounterRef.current += 1;
     const id = `sg-toast-${toastCounterRef.current}`;
     setToasts((prev) => [...prev, { ...toast, id }]);
@@ -157,59 +99,58 @@ export function useSplitGroupActions({
     };
   }, []);
 
-  const cooldownMap = React.useMemo(() => {
-    const map: Record<string, ReminderCooldownInfo> = {};
-    for (const item of initialReminderCooldowns ?? []) {
-      map[getReminderCooldownKey(item.groupId, item.debtorId)] = item;
-    }
-    for (const [key, item] of Object.entries(cooldownOverrides)) {
-      map[key] = item;
-    }
-    return map;
-  }, [cooldownOverrides, initialReminderCooldowns]);
+  const reminders = useGroupsReminders({
+    initialReminderCooldowns: params.initialReminderCooldowns,
+    pushToast,
+  });
 
-  const hasActiveCooldown = React.useMemo(() => {
-    return Object.values(cooldownMap).some((info) => {
-      const nextAllowedMs = Date.parse(info.nextAllowedAt);
-      return Number.isFinite(nextAllowedMs) && nextAllowedMs > nowTickMs;
-    });
-  }, [cooldownMap, nowTickMs]);
+  const lifecycle = useGroupsLifecycle({
+    inspectedArchivedId: params.inspectedArchivedId,
+    setInspectedArchivedId: params.setInspectedArchivedId,
+    setViewTab: params.setViewTab,
+    setDepartedGroupIds: params.setDepartedGroupIds,
+    setGroupOverrides: params.setGroupOverrides,
+    archiveTargetGroup: params.archiveTargetGroup,
+    setArchiveTargetGroup: params.setArchiveTargetGroup,
+    deleteTargetGroup: params.deleteTargetGroup,
+    setDeleteTargetGroup: params.setDeleteTargetGroup,
+    upsertGroup: params.upsertGroup,
+    pushToast,
+  });
 
-  React.useEffect(() => {
-    if (!hasActiveCooldown) return;
-    const timer = window.setInterval(() => {
-      setNowTickMs(Date.now());
-    }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [hasActiveCooldown]);
+  const membership = useGroupsMembership({
+    allGroups: params.allGroups,
+    currentUserId: params.currentUserId,
+    cycle: params.cycle,
+    setDepartedGroupIds: params.setDepartedGroupIds,
+    setGroupOverrides: params.setGroupOverrides,
+    leaveTargetGroup: params.leaveTargetGroup,
+    setLeaveTargetGroup: params.setLeaveTargetGroup,
+    removeTarget: params.removeTarget,
+    setRemoveTarget: params.setRemoveTarget,
+    closeCycleTargetGroup: params.closeCycleTargetGroup,
+    setCloseCycleTargetGroup: params.setCloseCycleTargetGroup,
+    pushToast,
+  });
 
-  const getActiveCooldown = React.useCallback(
-    (groupId: string, debtorId: string): ReminderCooldownInfo | null => {
-      const key = getReminderCooldownKey(groupId, debtorId);
-      const info = cooldownMap[key];
-      if (!info) return null;
-      const nextAllowedMs = Date.parse(info.nextAllowedAt);
-      if (!Number.isFinite(nextAllowedMs) || nextAllowedMs <= nowTickMs) {
-        return null;
-      }
-      const remainingMs = nextAllowedMs - nowTickMs;
-      const remainingHours = Math.max(1, Math.ceil(remainingMs / 3_600_000));
-      return {
-        ...info,
-        remainingMs,
-        remainingHours,
-      };
-    },
-    [cooldownMap, nowTickMs],
-  );
+  const mutations = useGroupsMutations({
+    allGroups: params.allGroups,
+    activeGroups: params.activeGroups,
+    currentUserId: params.currentUserId,
+    setInspectedArchivedId: params.setInspectedArchivedId,
+    setViewTab: params.setViewTab,
+    setCreatedGroups: params.setCreatedGroups,
+    setGroupOverrides: params.setGroupOverrides,
+    upsertGroup: params.upsertGroup,
+    pushToast,
+  });
 
   const handleCopyInviteLink = React.useCallback(
-    async (group: SplitGroupDetail) => {
+    async (group: SplitGroupViewModel) => {
       const link = buildInvitePath(group);
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
-
       try {
         if (!navigator?.clipboard?.writeText) {
           throw new Error("Clipboard API unavailable");
@@ -226,13 +167,16 @@ export function useSplitGroupActions({
           setCopiedGroupId((curr) => (curr === group.id ? null : curr));
           setCopyStatusText("");
         }, 2000);
-      } catch {
+      } catch (err) {
         setCopiedGroupId(null);
         setCopyStatusText("Copy failed");
         pushToast({
           tone: "info",
           title: "Copy failed",
-          description: "Select and copy the invitation link manually.",
+          description:
+            err instanceof Error && err.message !== "Clipboard API unavailable"
+              ? err.message
+              : "Select and copy the invitation link manually.",
         });
         copyTimerRef.current = window.setTimeout(() => {
           setCopyStatusText("");
@@ -242,903 +186,28 @@ export function useSplitGroupActions({
     [pushToast],
   );
 
-  const handleRegenerateInviteLink = React.useCallback(
-    async (group: SplitGroupDetail) => {
-      if (group.currentUserRole !== "ADMIN") return;
-      setRegeneratingGroupId(group.id);
-
-      try {
-        const response = await fetch("/api/group-invites/regenerate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ groupId: group.id }),
-        });
-        const payload = (await response.json()) as {
-          data?: GroupInviteResource;
-          error?: string;
-        };
-
-        if (!response.ok || !payload.data?.inviteToken) {
-          pushToast({
-            tone: "error",
-            title: "Could not regenerate link",
-            description:
-              payload.error ||
-              "Failed to rotate invite link. Please try again.",
-          });
-          return;
-        }
-
-        const inviteData = payload.data;
-        setGroupOverrides((prev) => {
-          const existingLogs =
-            prev[group.id]?.auditLogs ?? group.auditLogs ?? [];
-          const nextVersion = inviteData.inviteTokenVersion;
-          const regenEntry: GroupAuditLogEntry = {
-            id: `local-regen-${group.id}-${Date.now()}`,
-            groupId: group.id,
-            category: "GOVERNANCE",
-            eventType: "INVITE_LINK_REGENERATED",
-            actorId: null,
-            actorName: "Group Admin",
-            summary: `Regenerated invite link${nextVersion ? ` (v${nextVersion})` : ""} and revoked prior links`,
-            details: nextVersion
-              ? [`Active invite token version: v${nextVersion}`]
-              : [],
-            createdAt: new Date().toISOString(),
-          };
-
-          return {
-            ...prev,
-            [group.id]: {
-              ...prev[group.id],
-              inviteToken: inviteData.inviteToken,
-              inviteTokenVersion: inviteData.inviteTokenVersion,
-              auditLogs: [regenEntry, ...existingLogs],
-            },
-          };
-        });
-        setCopiedGroupId(null);
-        pushToast({
-          tone: "success",
-          title: "Invite link regenerated",
-          description: "All previous invite links for this group are now revoked.",
-        });
-        router.refresh();
-      } catch {
-        pushToast({
-          tone: "error",
-          title: "Network error",
-          description: "Could not regenerate invite link. Please try again.",
-        });
-      } finally {
-        setRegeneratingGroupId(null);
-      }
-    },
-    [pushToast, router, setGroupOverrides],
-  );
-
-  const handleRatiosSaved = React.useCallback(
-    (result: {
-      groupId: string;
-      groupStatus: GroupStatus;
-      defaultSplitMode: SplitMode;
-      memberShares: Array<{ userId: string; sharePercentage: number }>;
-      auditEntry?: GroupAuditLogEntry;
-    }) => {
-      const shareByUser = new Map(
-        result.memberShares.map((item) => [item.userId, item.sharePercentage]),
-      );
-
-      setGroupOverrides((prev) => {
-        const currentGroup = activeGroups.find((g) => g.id === result.groupId);
-        if (!currentGroup) return prev;
-        const existingLogs =
-          prev[result.groupId]?.auditLogs ?? currentGroup.auditLogs ?? [];
-        const nextAuditLogs = result.auditEntry
-          ? [result.auditEntry, ...existingLogs]
-          : existingLogs;
-
-        return {
-          ...prev,
-          [result.groupId]: {
-            ...prev[result.groupId],
-            status: result.groupStatus,
-            defaultSplitMode: result.defaultSplitMode,
-            auditLogs: nextAuditLogs,
-            members: currentGroup.members.map((member) => ({
-              ...member,
-              sharePercentage:
-                shareByUser.get(member.userId) ?? member.sharePercentage,
-            })),
-          },
-        };
-      });
-
-      pushToast({
-        tone: "success",
-        title: "Split ratios updated",
-        description:
-          result.defaultSplitMode === "EQUAL"
-            ? "Equal split allocation saved for all active members."
-            : "Custom split ratios saved and group status restored to active.",
-      });
-      router.refresh();
-    },
-    [activeGroups, pushToast, router, setGroupOverrides],
-  );
-
-  const handleRulesSaved = React.useCallback(
-    (updatedGroup: SplitGroupDetail, shellGroup: ShellGroupSummary) => {
-      setGroupOverrides((prev) => {
-        const existing = allGroups.find((g) => g.id === updatedGroup.id);
-        const existingMemberMap = new Map(
-          (existing?.members ?? []).map((m) => [m.userId, m]),
-        );
-        const mergedMembers =
-          updatedGroup.members.length > 0
-            ? updatedGroup.members.map((m) => {
-                const prevMember = existingMemberMap.get(m.userId);
-                return {
-                  ...m,
-                  paidThisPeriodCents:
-                    prevMember?.paidThisPeriodCents ?? m.paidThisPeriodCents,
-                  netBalanceCents:
-                    prevMember?.netBalanceCents ?? m.netBalanceCents,
-                };
-              })
-            : (existing?.members ?? []);
-
-        return {
-          ...prev,
-          [updatedGroup.id]: {
-            ...prev[updatedGroup.id],
-            status: updatedGroup.status,
-            baseCurrency: updatedGroup.baseCurrency,
-            defaultSplitMode: updatedGroup.defaultSplitMode,
-            billingCycleAnchorDay: updatedGroup.billingCycleAnchorDay,
-            cycleResetDay: updatedGroup.cycleResetDay,
-            autoSettleOnReset: updatedGroup.autoSettleOnReset,
-            allowAnyMemberAddExpense: updatedGroup.allowAnyMemberAddExpense,
-            requireReceiptOver100: updatedGroup.requireReceiptOver100,
-            sendCycleCloseReminders: updatedGroup.sendCycleCloseReminders,
-            members: mergedMembers,
-          },
-        };
-      });
-
-      upsertGroup(shellGroup);
-      pushToast({
-        tone: "success",
-        title: "Split rules saved",
-        description: `Updated split rules and policies for ${updatedGroup.name}.`,
-      });
-      router.refresh();
-    },
-    [allGroups, pushToast, router, setGroupOverrides, upsertGroup],
-  );
-
-  const handleGroupCreated = React.useCallback(
-    ({
-      group,
-      shellGroup,
-    }: {
-      group: SplitGroupDetail;
-      shellGroup: ShellGroupSummary;
-    }) => {
-      setCreatedGroups((prev) => {
-        if (prev.some((item) => item.id === group.id)) {
-          return prev;
-        }
-        return [...prev, group];
-      });
-      setViewTab("active");
-      setInspectedArchivedId(null);
-      upsertGroup(shellGroup, { activate: true });
-      pushToast({
-        tone: "success",
-        title: "Split group created",
-        description: `${group.name} is now your active group.`,
-      });
-      router.refresh();
-    },
-    [pushToast, router, setCreatedGroups, setInspectedArchivedId, setViewTab, upsertGroup],
-  );
-
-  const handleGroupUpdated = React.useCallback(
-    ({
-      group,
-      shellGroup,
-      invitedEmails,
-      removedMemberIds,
-    }: {
-      group: SplitGroupDetail;
-      shellGroup: ShellGroupSummary;
-      invitedEmails: string[];
-      removedMemberIds: string[];
-    }) => {
-      const removedSet = new Set(removedMemberIds);
-      setGroupOverrides((prev) => {
-        const existing = allGroups.find((g) => g.id === group.id);
-        const mergedMembers =
-          group.members.length > 0
-            ? group.members
-            : (existing?.members ?? []).filter(
-                (m) => !removedSet.has(m.userId),
-              );
-
-        return {
-          ...prev,
-          [group.id]: {
-            ...prev[group.id],
-            name: group.name,
-            category: group.category,
-            groupType: group.groupType,
-            baseCurrency: group.baseCurrency,
-            defaultSplitMode: group.defaultSplitMode,
-            members: mergedMembers,
-          },
-        };
-      });
-
-      upsertGroup(shellGroup);
-      pushToast({
-        tone: "success",
-        title: "Group updated",
-        description:
-          invitedEmails.length > 0
-            ? `Saved changes to ${group.name} and invited ${invitedEmails.length} ${invitedEmails.length === 1 ? "member" : "members"}.`
-            : `Saved changes to ${group.name}.`,
-      });
-      router.refresh();
-    },
-    [allGroups, pushToast, router, setGroupOverrides, upsertGroup],
-  );
-
-  const handleArchiveGroupConfirm = React.useCallback(async () => {
-    if (!archiveTargetGroup || actionLockRef.current) return;
-    actionLockRef.current = true;
-    setActionLoading(true);
-    try {
-      const response = await fetch(
-        `/api/groups/${encodeURIComponent(archiveTargetGroup.id)}/archive`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({}),
-        },
-      );
-      const payload = (await response.json().catch(() => ({}))) as {
-        data?: ArchiveGroupResource;
-        error?: string;
-      };
-
-      if (!response.ok || !payload.data) {
-        pushToast({
-          tone: "error",
-          title: "Could not archive group",
-          description: payload.error || "Failed to archive group.",
-        });
-        return;
-      }
-
-      const archiveData = payload.data;
-      const archivedId = archiveTargetGroup.id;
-      const archivedName = archiveTargetGroup.name;
-      const archivedAt = archiveData.archivedAt ?? new Date().toISOString();
-      setGroupOverrides((prev) => {
-        const existingLogs =
-          prev[archivedId]?.auditLogs ?? archiveTargetGroup.auditLogs ?? [];
-        return {
-          ...prev,
-          [archivedId]: {
-            ...prev[archivedId],
-            status: "ARCHIVED",
-            archivedAt,
-            auditLogs: archiveData.auditEntry
-              ? [archiveData.auditEntry, ...existingLogs]
-              : existingLogs,
-          },
-        };
-      });
-      upsertGroup({
-        ...toShellGroupSummary(archiveTargetGroup),
-        status: "ARCHIVED",
-      });
-      if (inspectedArchivedId === archivedId) {
-        setInspectedArchivedId(null);
-      }
-      setArchiveTargetGroup(null);
-      pushToast({
-        tone: "success",
-        title: "Group archived",
-        description: `${archivedName} is now read-only under Archived.`,
-      });
-      router.refresh();
-    } catch {
-      pushToast({
-        tone: "error",
-        title: "Network error",
-        description: "Unable to archive group. Please try again.",
-      });
-    } finally {
-      actionLockRef.current = false;
-      setActionLoading(false);
-    }
-  }, [
-    archiveTargetGroup,
-    inspectedArchivedId,
-    pushToast,
-    router,
-    setArchiveTargetGroup,
-    setGroupOverrides,
-    setInspectedArchivedId,
-    upsertGroup,
-  ]);
-
-  const handleRestoreGroup = React.useCallback(
-    async (group: SplitGroupDetail) => {
-      if (restoringLockRef.current) return;
-      restoringLockRef.current = true;
-      setRestoringGroupId(group.id);
-      try {
-        const response = await fetch(
-          `/api/groups/${encodeURIComponent(group.id)}/restore`,
-          { method: "POST" },
-        );
-        const payload = (await response.json().catch(() => ({}))) as {
-          data?: ArchiveGroupResource;
-          error?: string;
-        };
-
-        if (!response.ok || !payload.data) {
-          pushToast({
-            tone: "error",
-            title: "Could not restore group",
-            description: payload.error || "Failed to restore group.",
-          });
-          return;
-        }
-
-        const restoreData = payload.data;
-        const nextStatus: GroupStatus = restoreData.status ?? "ACTIVE";
-        setGroupOverrides((prev) => {
-          const existingLogs =
-            prev[group.id]?.auditLogs ?? group.auditLogs ?? [];
-          return {
-            ...prev,
-            [group.id]: {
-              ...prev[group.id],
-              status: nextStatus,
-              archivedAt: null,
-              auditLogs: restoreData.auditEntry
-                ? [restoreData.auditEntry, ...existingLogs]
-                : existingLogs,
-            },
-          };
-        });
-        upsertGroup(
-          {
-            ...toShellGroupSummary(group),
-            status: nextStatus,
-          },
-          { activate: true },
-        );
-        setInspectedArchivedId(null);
-        setViewTab("active");
-        pushToast({
-          tone: "success",
-          title: "Group restored",
-          description: `${group.name} is active again.`,
-        });
-        router.refresh();
-      } catch {
-        pushToast({
-          tone: "error",
-          title: "Network error",
-          description: "Unable to restore group. Please try again.",
-        });
-      } finally {
-        restoringLockRef.current = false;
-        setRestoringGroupId(null);
-      }
-    },
-    [
-      pushToast,
-      router,
-      setGroupOverrides,
-      setInspectedArchivedId,
-      setViewTab,
-      upsertGroup,
-    ],
-  );
-
-  const handleDeleteGroupConfirm = React.useCallback(async () => {
-    if (!deleteTargetGroup || actionLockRef.current) return;
-    actionLockRef.current = true;
-    setActionLoading(true);
-    try {
-      const response = await fetch(
-        `/api/groups/${encodeURIComponent(deleteTargetGroup.id)}`,
-        { method: "DELETE" },
-      );
-      const payload = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
-
-      if (!response.ok) {
-        pushToast({
-          tone: "error",
-          title: "Could not delete group",
-          description: payload.error || "Failed to permanently delete group.",
-        });
-        return;
-      }
-
-      const deletedId = deleteTargetGroup.id;
-      const deletedName = deleteTargetGroup.name;
-      setDepartedGroupIds((prev) =>
-        prev.includes(deletedId) ? prev : [...prev, deletedId],
-      );
-      if (inspectedArchivedId === deletedId) {
-        setInspectedArchivedId(null);
-      }
-      setDeleteTargetGroup(null);
-      pushToast({
-        tone: "success",
-        title: "Group deleted",
-        description: `${deletedName} has been permanently deleted.`,
-      });
-      router.refresh();
-    } catch {
-      pushToast({
-        tone: "error",
-        title: "Network error",
-        description: "Unable to delete group. Please try again.",
-      });
-    } finally {
-      actionLockRef.current = false;
-      setActionLoading(false);
-    }
-  }, [
-    deleteTargetGroup,
-    inspectedArchivedId,
-    pushToast,
-    router,
-    setDeleteTargetGroup,
-    setDepartedGroupIds,
-    setInspectedArchivedId,
-  ]);
-
-  const handleLeaveGroupConfirm = React.useCallback(async () => {
-    if (!leaveTargetGroup || actionLockRef.current) return;
-    actionLockRef.current = true;
-    setActionLoading(true);
-    try {
-      const response = await fetch(
-        `/api/groups/${encodeURIComponent(leaveTargetGroup.id)}/leave`,
-        { method: "POST" },
-      );
-      const payload = (await response.json()) as {
-        error?: string;
-      };
-
-      if (!response.ok) {
-        pushToast({
-          tone: "error",
-          title: "Cannot leave group",
-          description:
-            payload.error || "Unable to leave group. Please try again.",
-        });
-        return;
-      }
-
-      const departedId = leaveTargetGroup.id;
-      const departedName = leaveTargetGroup.name;
-      setDepartedGroupIds((prev) =>
-        prev.includes(departedId) ? prev : [...prev, departedId],
-      );
-      setLeaveTargetGroup(null);
-      pushToast({
-        tone: "success",
-        title: "Left split group",
-        description: `You have departed ${departedName}.`,
-      });
-      router.refresh();
-    } catch {
-      pushToast({
-        tone: "error",
-        title: "Network error",
-        description: "Unable to leave group. Please try again.",
-      });
-    } finally {
-      actionLockRef.current = false;
-      setActionLoading(false);
-    }
-  }, [leaveTargetGroup, pushToast, router, setDepartedGroupIds, setLeaveTargetGroup]);
-
-  const handleRemoveMemberConfirm = React.useCallback(async () => {
-    if (!removeTarget || actionLockRef.current) return;
-    const { group, member } = removeTarget;
-    actionLockRef.current = true;
-    setActionLoading(true);
-
-    try {
-      const response = await fetch(
-        `/api/group-members/${encodeURIComponent(member.userId)}?groupId=${encodeURIComponent(group.id)}`,
-        { method: "DELETE" },
-      );
-      const payload = (await response.json()) as {
-        data?: RemoveGroupMemberResource;
-        error?: string;
-      };
-
-      if (!response.ok || !payload.data) {
-        pushToast({
-          tone: "error",
-          title: "Could not remove member",
-          description:
-            payload.error || "Failed to remove member. Please try again.",
-        });
-        return;
-      }
-
-      const removeData = payload.data;
-      const shareByUser = new Map(
-        (removeData.memberShares ?? []).map((item) => [item.userId, item]),
-      );
-
-      setGroupOverrides((prev) => {
-        const current = allGroups.find((g) => g.id === group.id) ?? group;
-        const existingLogs =
-          prev[group.id]?.auditLogs ?? current.auditLogs ?? [];
-        const nextAuditLogs = removeData.auditEntry
-          ? [removeData.auditEntry, ...existingLogs]
-          : existingLogs;
-
-        const nextMembers =
-          removeData.transition === "REMOVED"
-            ? current.members
-                .filter((m) => m.userId !== member.userId)
-                .map((m) => ({
-                  ...m,
-                  sharePercentage:
-                    shareByUser.get(m.userId)?.sharePercentage ??
-                    m.sharePercentage,
-                }))
-            : current.members.map((m) => {
-                if (m.userId === member.userId) {
-                  return {
-                    ...m,
-                    status: "FORMER_MEMBER" as MemberStatus,
-                    role: "MEMBER" as const,
-                    sharePercentage: 0,
-                  };
-                }
-                return {
-                  ...m,
-                  sharePercentage:
-                    shareByUser.get(m.userId)?.sharePercentage ??
-                    m.sharePercentage,
-                };
-              });
-
-        return {
-          ...prev,
-          [group.id]: {
-            ...prev[group.id],
-            status: removeData.groupStatus ?? current.status,
-            members: nextMembers,
-            auditLogs: nextAuditLogs,
-          },
-        };
-      });
-
-      setRemoveTarget(null);
-      pushToast({
-        tone: "success",
-        title:
-          removeData.transition === "FORMER_MEMBER"
-            ? "Member transitioned to Former Member"
-            : "Member removed",
-        description:
-          removeData.transition === "FORMER_MEMBER"
-            ? `${member.name} is excluded from future splits and can still settle remaining balances.`
-            : `${member.name} has been removed from ${group.name}.`,
-      });
-      router.refresh();
-    } catch {
-      pushToast({
-        tone: "error",
-        title: "Network error",
-        description: "Could not remove member. Please try again.",
-      });
-    } finally {
-      actionLockRef.current = false;
-      setActionLoading(false);
-    }
-  }, [allGroups, pushToast, removeTarget, router, setGroupOverrides, setRemoveTarget]);
-
-  const handleCloseCycleConfirm = React.useCallback(async () => {
-    if (!closeCycleTargetGroup || actionLockRef.current) return;
-    actionLockRef.current = true;
-    setActionLoading(true);
-    try {
-      const response = await fetch("/api/billing-cycles/close", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          groupId: closeCycleTargetGroup.id,
-          cycleSlug: cycle,
-        }),
-      });
-      const payload = (await response.json().catch(() => ({}))) as {
-        data?: {
-          billingCycle?: BillingCycleResource;
-          lockedExpenseCount?: number;
-        };
-        error?: string;
-      };
-      if (!response.ok || !payload.data) {
-        pushToast({
-          tone: "error",
-          title: "Close cycle failed",
-          description: payload.error || "Unable to close billing cycle.",
-        });
-        return;
-      }
-
-      const lockedCount = payload.data.lockedExpenseCount ?? 0;
-      setGroupOverrides((prev) => ({
-        ...prev,
-        [closeCycleTargetGroup.id]: {
-          ...prev[closeCycleTargetGroup.id],
-          isCurrentCycleClosed: true,
-        },
-      }));
-      const label = formatCycleLabel(cycle);
-      pushToast({
-        tone: "success",
-        title: "Billing cycle closed & locked",
-        description: `${label} for ${closeCycleTargetGroup.name} is now CLOSED (${lockedCount} ${lockedCount === 1 ? "expense" : "expenses"} locked).`,
-      });
-      setCloseCycleTargetGroup(null);
-      router.refresh();
-    } catch {
-      pushToast({
-        tone: "error",
-        title: "Network error",
-        description: "Unable to close billing cycle. Please try again.",
-      });
-    } finally {
-      actionLockRef.current = false;
-      setActionLoading(false);
-    }
-  }, [
-    closeCycleTargetGroup,
-    cycle,
-    pushToast,
-    router,
-    setCloseCycleTargetGroup,
-    setGroupOverrides,
-  ]);
-
-  const handleSendMemberReminder = React.useCallback(
-    async (group: SplitGroupDetail, member: SplitGroupMemberDetail) => {
-      const key = getReminderCooldownKey(group.id, member.userId);
-      if (inFlightReminderKeysRef.current.has(key) || sendingReminderKeys[key]) {
-        return;
-      }
-
-      inFlightReminderKeysRef.current.add(key);
-      setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
-      try {
-        const response = await fetch("/api/reminders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            groupId: group.id,
-            debtorId: member.userId,
-            amountCents: Math.abs(member.netBalanceCents),
-          }),
-        });
-        const payload = (await response.json()) as {
-          data?: SendReminderResource;
-          error?: string;
-          details?: {
-            cooldown?: ReminderCooldownInfo;
-            remainingHours?: number;
-            nextAllowedAt?: string;
-            lastSentAt?: string;
-          };
-        };
-
-        if (response.status === 429) {
-          const details = payload.details;
-          const remainingHours = Math.max(
-            1,
-            Math.trunc(
-              details?.cooldown?.remainingHours ?? details?.remainingHours ?? 24,
-            ),
-          );
-          const now = Date.now();
-          const cooldown: ReminderCooldownInfo = details?.cooldown ?? {
-            groupId: group.id,
-            debtorId: member.userId,
-            creditorId: "",
-            channel: "PUSH",
-            sentAt: details?.lastSentAt ?? new Date(now).toISOString(),
-            nextAllowedAt:
-              details?.nextAllowedAt ??
-              new Date(
-                now + Math.min(REMINDER_COOLDOWN_MS, remainingHours * 3_600_000),
-              ).toISOString(),
-            remainingMs: remainingHours * 3_600_000,
-            remainingHours,
-          };
-          setCooldownOverrides((prev) => ({ ...prev, [key]: cooldown }));
-          pushToast({
-            tone: "warning",
-            title: "Reminder cooldown active",
-            description:
-              payload.error ||
-              `${member.name}: ${formatCooldownLabel(cooldown.remainingHours)}.`,
-          });
-          return;
-        }
-
-        if (!response.ok || !payload.data) {
-          pushToast({
-            tone: "error",
-            title: "Could not send reminder",
-            description:
-              payload.error || "Unable to send settlement reminder.",
-          });
-          return;
-        }
-
-        const reminderData = payload.data;
-        const now = Date.now();
-        const cooldown: ReminderCooldownInfo = reminderData.cooldown ?? {
-          groupId: group.id,
-          debtorId: member.userId,
-          creditorId: "",
-          channel: reminderData.channel ?? "PUSH",
-          sentAt: new Date(now).toISOString(),
-          nextAllowedAt: new Date(now + REMINDER_COOLDOWN_MS).toISOString(),
-          remainingMs: REMINDER_COOLDOWN_MS,
-          remainingHours: 24,
-        };
-        setCooldownOverrides((prev) => ({ ...prev, [key]: cooldown }));
-        setNowTickMs(Date.now());
-
-        const viaSms = reminderData.channel === "SMS";
-        pushToast({
-          tone: "success",
-          title: viaSms ? "SMS reminder sent" : "Push reminder sent",
-          description: viaSms
-            ? `Dispatched SMS and in-app nudge to ${member.name}.`
-            : `Sent Push/in-app settlement reminder to ${member.name}.`,
-        });
-        router.refresh();
-      } catch {
-        pushToast({
-          tone: "error",
-          title: "Network error",
-          description: "Unable to send settlement reminder right now.",
-        });
-      } finally {
-        inFlightReminderKeysRef.current.delete(key);
-        setSendingReminderKeys((prev) => {
-          const next = { ...prev };
-          delete next[key];
-          return next;
-        });
-      }
-    },
-    [pushToast, router, sendingReminderKeys],
-  );
-
-  const handleSettlementRecorded = React.useCallback(
-    (settlement: SettlementResource) => {
-      if (settlement.status === "PENDING_CONFIRMATION") {
-        pushToast({
-          tone: "info",
-          title: "Payment marked as paid",
-          description: `Logged ${formatMinorUnits(settlement.amountCents, settlement.currency)} payment pending recipient confirmation.`,
-        });
-        router.refresh();
-        return;
-      }
-
-      setGroupOverrides((prev) => {
-        const target = allGroups.find((g) => g.id === settlement.groupId);
-        if (!target) return prev;
-        const currentMembers = prev[target.id]?.members ?? target.members;
-        const updatedMembers = currentMembers.map((m) => {
-          if (m.userId === settlement.payerId) {
-            return {
-              ...m,
-              netBalanceCents: m.netBalanceCents + settlement.amountCents,
-            };
-          }
-          if (m.userId === settlement.recipientId) {
-            return {
-              ...m,
-              netBalanceCents: m.netBalanceCents - settlement.amountCents,
-            };
-          }
-          return m;
-        });
-        const payer = updatedMembers.find(
-          (m) => m.userId === settlement.payerId,
-        );
-        const recipient = updatedMembers.find(
-          (m) => m.userId === settlement.recipientId,
-        );
-        const selfMember = updatedMembers.find((m) => m.isCurrentUser);
-        const existingLogs =
-          prev[target.id]?.auditLogs ?? target.auditLogs ?? [];
-        const railLabel = settlement.paymentRail ?? "OTHER";
-        const newAuditEntry: GroupAuditLogEntry = {
-          id: `settlement-${settlement.id}`,
-          groupId: target.id,
-          category: "LEDGER",
-          eventType: "SETTLEMENT_RECORDED",
-          actorId: settlement.payerId,
-          actorName: payer?.name ?? "Member",
-          summary: `${payer?.name ?? "Member"} settled ${formatMinorUnits(settlement.amountCents, settlement.currency || target.baseCurrency)} with ${recipient?.name ?? "Member"}`,
-          details: [`Payment rail: ${railLabel}`],
-          createdAt: settlement.settledAt,
-        };
-        return {
-          ...prev,
-          [target.id]: {
-            ...prev[target.id],
-            members: updatedMembers,
-            userNetLedgerCents:
-              selfMember?.netBalanceCents ?? target.userNetLedgerCents,
-            isFullySettled: updatedMembers.every(
-              (m) => m.netBalanceCents === 0,
-            ),
-            auditLogs: [newAuditEntry, ...existingLogs],
-          },
-        };
-      });
-      pushToast({
-        tone: "success",
-        title: "Settlement recorded",
-        description: `Logged ${formatMinorUnits(settlement.amountCents, settlement.currency)} settlement.`,
-      });
-      router.refresh();
-    },
-    [allGroups, pushToast, router, setGroupOverrides],
-  );
-
   return {
-    actionLoading,
+    actionLoading: lifecycle.lifecycleLoading || membership.membershipLoading,
     copiedGroupId,
     copyStatusText,
-    regeneratingGroupId,
-    restoringGroupId,
-    sendingReminderKeys,
+    restoringGroupId: lifecycle.restoringGroupId,
+    sendingReminderKeys: reminders.sendingReminderKeys,
     toasts,
     pushToast,
     dismissToast,
-    getActiveCooldown,
+    getActiveCooldown: reminders.getActiveCooldown,
     handleCopyInviteLink,
-    handleRegenerateInviteLink,
-    handleRatiosSaved,
-    handleRulesSaved,
-    handleGroupCreated,
-    handleGroupUpdated,
-    handleArchiveGroupConfirm,
-    handleRestoreGroup,
-    handleDeleteGroupConfirm,
-    handleLeaveGroupConfirm,
-    handleRemoveMemberConfirm,
-    handleCloseCycleConfirm,
-    handleSendMemberReminder,
-    handleSettlementRecorded,
+    handleRatiosSaved: mutations.handleRatiosSaved,
+    handleRulesSaved: mutations.handleRulesSaved,
+    handleGroupCreated: mutations.handleGroupCreated,
+    handleGroupUpdated: mutations.handleGroupUpdated,
+    handleArchiveGroupConfirm: lifecycle.handleArchiveGroupConfirm,
+    handleRestoreGroup: lifecycle.handleRestoreGroup,
+    handleDeleteGroupConfirm: lifecycle.handleDeleteGroupConfirm,
+    handleLeaveGroupConfirm: membership.handleLeaveGroupConfirm,
+    handleRemoveMemberConfirm: membership.handleRemoveMemberConfirm,
+    handleCloseCycleConfirm: membership.handleCloseCycleConfirm,
+    handleSendMemberReminder: reminders.handleSendMemberReminder,
+    handleSettlementRecorded: mutations.handleSettlementRecorded,
   };
 }

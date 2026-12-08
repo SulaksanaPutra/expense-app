@@ -1,18 +1,9 @@
 "use client";
 
 import * as React from "react";
-import {
-  CheckCircle2,
-  Download,
-  PlusSquare,
-  RefreshCw,
-  Settings,
-  ShieldCheck,
-  UserPlus,
-} from "lucide-react";
+import { Download, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   AlertBanner,
-  Badge,
   Button,
   Card,
   Dialog,
@@ -20,114 +11,37 @@ import {
   SegmentedControl,
   TabPanel,
 } from "@/components/ui";
-import { cn } from "@/utils/cn";
-import type { BadgeTone, SegmentedOption } from "@/components/ui";
+import type { SegmentedOption } from "@/components/ui";
 import type {
   GroupAuditLogResource,
   ListGroupAuditLogsRequest,
 } from "@/dto/audit-logs";
-import type { GroupResource } from "@/dto/groups";
+import { cn } from "@/utils/cn";
+import { AuditLogEntryRow } from "./AuditLogEntryRow";
 import {
   buildAuditLogExportPayload,
   filterAuditLogEntries,
 } from "./group-ui-helpers";
+import type { SplitGroupViewModel } from "./types";
 
 type AuditLogUiFilter = NonNullable<ListGroupAuditLogsRequest["filter"]>;
-type GroupAuditLogEntry = GroupAuditLogResource;
-type SplitGroupDetail = GroupResource;
 
 export interface AuditLogDrawerProps {
   open: boolean;
   onClose: () => void;
-  group: SplitGroupDetail;
+  group: SplitGroupViewModel;
 }
 
 const FILTER_OPTIONS: Array<SegmentedOption<AuditLogUiFilter>> = [
   { value: "ALL", label: "All Events", panelId: "audit-log-panel-ALL" },
   { value: "EXPENSES", label: "Expenses", panelId: "audit-log-panel-EXPENSES" },
   { value: "RULES", label: "Rules", panelId: "audit-log-panel-RULES" },
-  { value: "SETTLEMENTS", label: "Settlements", panelId: "audit-log-panel-SETTLEMENTS" },
+  {
+    value: "SETTLEMENTS",
+    label: "Settlements",
+    panelId: "audit-log-panel-SETTLEMENTS",
+  },
 ];
-
-function getEntryBadgeMeta(entry: GroupAuditLogEntry): {
-  label: string;
-  tone: BadgeTone;
-} {
-  switch (entry.eventType) {
-    case "EXPENSE_ADDED":
-      return { label: "Expense Added", tone: "neutral" };
-    case "EXPENSE_REVISION":
-      return { label: "Expense Edited", tone: "warning" };
-    case "SETTLEMENT_RECORDED":
-      return { label: "Settled", tone: "success" };
-    case "RATIOS_UPDATED":
-    case "SPLIT_MODE_CHANGED":
-    case "NEEDS_RATIO_UPDATE_CLEARED":
-    case "NEEDS_RATIO_UPDATE_FLAGGED":
-      return { label: "Rule Updated", tone: "info" };
-    case "MEMBER_JOINED":
-      return { label: "Member Joined", tone: "neutral" };
-    case "MEMBER_REMOVED":
-    case "MEMBER_LEFT":
-      return { label: "Member Removed", tone: "warning" };
-    case "INVITE_LINK_REGENERATED":
-      return { label: "Invite Updated", tone: "info" };
-    case "GROUP_CREATED":
-      return { label: "Group Created", tone: "info" };
-    case "GROUP_ARCHIVED":
-      return { label: "Archived", tone: "warning" };
-    default:
-      return { label: "Event", tone: "neutral" };
-  }
-}
-
-function renderEntryIcon(entry: GroupAuditLogEntry) {
-  if (
-    entry.eventType === "EXPENSE_ADDED" ||
-    entry.eventType === "EXPENSE_REVISION"
-  ) {
-    return (
-      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <PlusSquare className="h-4 w-4" aria-hidden="true" />
-      </span>
-    );
-  }
-  if (entry.eventType === "SETTLEMENT_RECORDED") {
-    return (
-      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-      </span>
-    );
-  }
-  if (
-    entry.eventType === "MEMBER_JOINED" ||
-    entry.eventType === "MEMBER_REMOVED" ||
-    entry.eventType === "MEMBER_LEFT"
-  ) {
-    return (
-      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant">
-        <UserPlus className="h-4 w-4" aria-hidden="true" />
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-      <Settings className="h-4 w-4" aria-hidden="true" />
-    </span>
-  );
-}
-
-function formatAuditTimestamp(isoString: string): string {
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return isoString;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(parsed);
-}
 
 function sanitizeAuditDetail(detail: string): string {
   return detail.replaceAll(
@@ -137,10 +51,10 @@ function sanitizeAuditDetail(detail: string): string {
 }
 
 function mergeAuditEntries(
-  primary: GroupAuditLogEntry[],
-  secondary: GroupAuditLogEntry[],
-): GroupAuditLogEntry[] {
-  const byId = new Map<string, GroupAuditLogEntry>();
+  primary: GroupAuditLogResource[],
+  secondary: GroupAuditLogResource[],
+): GroupAuditLogResource[] {
+  const byId = new Map<string, GroupAuditLogResource>();
   for (const item of secondary) {
     byId.set(item.id, item);
   }
@@ -157,7 +71,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [fetchedState, setFetchedState] = React.useState<{
     groupId: string;
-    entries: GroupAuditLogEntry[];
+    entries: GroupAuditLogResource[];
   } | null>(null);
   const [isLoading, setIsLoading] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -182,7 +96,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
           throw new Error(payload.error || "Unable to load audit log.");
         }
         const payload = (await response.json()) as {
-          data?: GroupAuditLogEntry[];
+          data?: GroupAuditLogResource[];
         };
         if (!cancelled) {
           setFetchedState({
@@ -217,7 +131,8 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
   }, []);
 
   const hasFetchedCurrentGroup = fetchedState?.groupId === group.id;
-  const showInitialSkeleton = open && (isLoading || !hasFetchedCurrentGroup) && !loadError;
+  const showInitialSkeleton =
+    open && (isLoading || !hasFetchedCurrentGroup) && !loadError;
 
   const entries = React.useMemo(() => {
     const localEntries = group.auditLogs ?? [];
@@ -298,7 +213,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
             variant="pill-tabs"
             options={FILTER_OPTIONS}
             value={filter}
-            onChange={(val) => setFilter(val)}
+            onChange={setFilter}
             className="w-full sm:w-auto"
           />
           <SearchInput
@@ -318,126 +233,92 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
           tabId={`audit-log-filter-tabs-tab-${filter}`}
           active
         >
-        {showInitialSkeleton && entries.length === 0 && (
-          <div
-            id="audit-log-loading-skeleton"
-            data-testid="audit-log-loading-skeleton"
-            role="status"
-            aria-busy="true"
-            aria-label="Loading audit history"
-            className="flex min-h-64 flex-col divide-y divide-outline-variant/40"
-          >
-            {[0, 1, 2, 3].map((idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-1"
-              >
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className="h-8 w-8 shrink-0 animate-pulse motion-reduce:animate-none rounded-full bg-surface-container-low" />
-                  <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
-                    <div className="h-3.5 w-3/4 animate-pulse motion-reduce:animate-none rounded-sm bg-hairline" />
-                    <div className="h-3 w-1/2 animate-pulse motion-reduce:animate-none rounded-sm bg-hairline/70" />
-                  </div>
-                </div>
-                <div className="h-5 w-24 shrink-0 animate-pulse motion-reduce:animate-none rounded-pill bg-surface-container-low" />
-              </div>
-            ))}
-            <span className="sr-only">Loading audit history...</span>
-          </div>
-        )}
-
-        {loadError && entries.length === 0 && (
-          <AlertBanner
-            tone="error"
-            title="Could not load audit history"
-            description={loadError}
-            action={
-              <Button
-                id="audit-log-retry-btn"
-                type="button"
-                variant="secondary"
-                size="sm"
-                leftIcon={
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                }
-                onClick={handleRefresh}
-              >
-                Retry
-              </Button>
-            }
-          />
-        )}
-
-        {!showInitialSkeleton && !loadError && filteredEntries.length === 0 && (
-          <Card
-            variant="sub-card"
-            padding="md"
-            className="flex flex-col items-center gap-2 py-10 text-center"
-          >
-            <ShieldCheck
-              className="h-6 w-6 text-outline"
-              aria-hidden="true"
-            />
-            <p className="text-sm font-semibold text-on-surface">
-              No matching audit events
-            </p>
-            <p className="max-w-xs text-xs leading-relaxed text-outline">
-              {searchQuery.trim()
-                ? "Try clearing your search text or switching event filters."
-                : filter === "ALL"
-                  ? "Expenses, split rule updates, member joins, and settlements will appear here."
-                  : "Switch to All Events or perform an action in this category to see history."}
-            </p>
-          </Card>
-        )}
-
-        {filteredEntries.length > 0 && (
-          <ol
-            aria-label="Group audit log entries"
-            className={cn(
-              "divide-y divide-outline-variant/40",
-              !showInitialSkeleton && "motion-page-reveal",
-            )}
-          >
-            {filteredEntries.map((entry) => {
-              const badgeMeta = getEntryBadgeMeta(entry);
-              const primaryDetail = entry.details[0];
-              return (
-                <li
-                  key={entry.id}
-                  className="flex flex-col justify-between gap-2.5 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center"
+          {showInitialSkeleton && entries.length === 0 && (
+            <div
+              id="audit-log-loading-skeleton"
+              data-testid="audit-log-loading-skeleton"
+              role="status"
+              aria-busy="true"
+              aria-label="Loading audit history"
+              className="flex min-h-64 flex-col divide-y divide-outline-variant/40"
+            >
+              {[0, 1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-1"
                 >
-                  <div className="flex min-w-0 items-start gap-3">
-                    {renderEntryIcon(entry)}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-body-sm font-medium leading-snug text-on-surface">
-                        {entry.summary}
-                      </p>
-                      <p className="mt-0.5 text-xs text-outline tabular-nums">
-                        {primaryDetail ? `${primaryDetail} · ` : ""}
-                        <time dateTime={entry.createdAt}>
-                          {formatAuditTimestamp(entry.createdAt)}
-                        </time>
-                      </p>
-                      {entry.details.length > 1 && (
-                        <ul className="mt-1 space-y-0.5 text-label-sm text-on-surface-variant">
-                          {entry.details.slice(1).map((detail, idx) => (
-                            <li key={`${entry.id}-detail-${idx}`}>{detail}</li>
-                          ))}
-                        </ul>
-                      )}
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-surface-container-low motion-reduce:animate-none" />
+                    <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
+                      <div className="h-3.5 w-3/4 animate-pulse rounded-sm bg-hairline motion-reduce:animate-none" />
+                      <div className="h-3 w-1/2 animate-pulse rounded-sm bg-hairline/70 motion-reduce:animate-none" />
                     </div>
                   </div>
-                  <div className="shrink-0 self-start sm:self-center">
-                    <Badge tone={badgeMeta.tone} size="sm">
-                      {badgeMeta.label}
-                    </Badge>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
+                  <div className="h-5 w-24 shrink-0 animate-pulse rounded-pill bg-surface-container-low motion-reduce:animate-none" />
+                </div>
+              ))}
+              <span className="sr-only">Loading audit history...</span>
+            </div>
+          )}
+
+          {loadError && entries.length === 0 && (
+            <AlertBanner
+              tone="error"
+              title="Could not load audit history"
+              description={loadError}
+              action={
+                <Button
+                  id="audit-log-retry-btn"
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  }
+                  onClick={handleRefresh}
+                >
+                  Retry
+                </Button>
+              }
+            />
+          )}
+
+          {!showInitialSkeleton && !loadError && filteredEntries.length === 0 && (
+            <Card
+              variant="sub-card"
+              padding="md"
+              className="flex flex-col items-center gap-2 py-10 text-center"
+            >
+              <ShieldCheck
+                className="h-6 w-6 text-outline"
+                aria-hidden="true"
+              />
+              <p className="text-sm font-semibold text-on-surface">
+                No matching audit events
+              </p>
+              <p className="max-w-xs text-xs leading-relaxed text-outline">
+                {searchQuery.trim()
+                  ? "Try clearing your search text or switching event filters."
+                  : filter === "ALL"
+                    ? "Expenses, split rule updates, member joins, and settlements will appear here."
+                    : "Switch to All Events or perform an action in this category to see history."}
+              </p>
+            </Card>
+          )}
+
+          {filteredEntries.length > 0 && (
+            <ol
+              aria-label="Group audit log entries"
+              className={cn(
+                "divide-y divide-outline-variant/40",
+                !showInitialSkeleton && "motion-page-reveal",
+              )}
+            >
+              {filteredEntries.map((entry) => (
+                <AuditLogEntryRow key={entry.id} entry={entry} />
+              ))}
+            </ol>
+          )}
         </TabPanel>
       </div>
     </Dialog>

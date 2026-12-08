@@ -3,21 +3,20 @@
 import * as React from "react";
 import { Badge, Button, SegmentedControl } from "@/components/ui";
 import type { SegmentedOption } from "@/components/ui";
-import type { GroupResource } from "@/dto/groups";
-type SplitGroupDetail = GroupResource;
 import { formatMinorUnits } from "@/utils/money";
 import { formatSplitRuleLabel } from "./SplitGroupCard";
+import type { SplitGroupViewModel } from "./types";
 
 export type SpotlightTab = "members" | "rules";
 
 export interface SplitGroupSpotlightHeaderProps {
-  group: SplitGroupDetail;
+  group: SplitGroupViewModel;
   perMemberCents: number;
   spotlightTab: SpotlightTab;
   spotlightTabOptions: Array<SegmentedOption<SpotlightTab>>;
   onSpotlightTabChange: (tab: SpotlightTab) => void;
   onOpenAuditLog: () => void;
-  onEditGroup: (group: SplitGroupDetail) => void;
+  onEditGroup: (group: SplitGroupViewModel) => void;
 }
 
 export function SplitGroupSpotlightHeader({
@@ -65,7 +64,7 @@ export function SplitGroupSpotlightHeader({
             options={spotlightTabOptions}
             value={spotlightTab}
             onChange={onSpotlightTabChange}
-            className="w-full sm:w-auto [&>button]:flex-1 [&>button]:px-2.5 [&>button]:text-xs sm:[&>button]:flex-initial sm:[&>button]:px-4 sm:[&>button]:text-body-sm"
+            className="w-full sm:w-auto"
           />
         </div>
         <Button

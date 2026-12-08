@@ -28,8 +28,8 @@ import {
   getCurrencyMinorDigits,
 } from "@/utils/money";
 import { resolveGroupCategory } from "./group-ui-helpers";
+import type { SplitGroupViewModel } from "./types";
 
-type SplitGroupDetail = GroupResource;
 type GroupCategory = NonNullable<GroupResource["category"]>;
 
 export const GROUP_CATEGORY_LABELS: Record<GroupCategory, string> = {
@@ -51,10 +51,10 @@ const GROUP_CATEGORY_ICONS: Record<
   OTHER: MoreHorizontal,
 };
 
-export function formatSplitRuleLabel(group: SplitGroupDetail): string {
+export function formatSplitRuleLabel(group: SplitGroupViewModel): string {
   const activeCount = group.members.filter((m) => m.status === "ACTIVE").length;
 
-  if (group.defaultSplitMode === "EQUAL") {
+  if (group.splitMode === "EQUAL") {
     if (activeCount === 2) {
       return "2-Way (50/50)";
     }
@@ -66,11 +66,11 @@ export function formatSplitRuleLabel(group: SplitGroupDetail): string {
     return "Equal Split";
   }
 
-  if (group.defaultSplitMode === "PERCENTAGE") {
+  if (group.splitMode === "PERCENTAGE") {
     return "Percentage Split";
   }
 
-  if (group.defaultSplitMode === "SHARES") {
+  if (group.splitMode === "SHARES") {
     return "Shares Split";
   }
 
@@ -78,13 +78,13 @@ export function formatSplitRuleLabel(group: SplitGroupDetail): string {
 }
 
 export interface SplitGroupCardProps {
-  group: SplitGroupDetail;
+  group: SplitGroupViewModel;
   isSelected: boolean;
   onSelectGroup: (groupId: string) => void;
-  onEditGroup: (group: SplitGroupDetail) => void;
-  onOpenSplitRules: (group: SplitGroupDetail) => void;
-  onOpenAuditLog: (group: SplitGroupDetail) => void;
-  onArchiveGroup: (group: SplitGroupDetail) => void;
+  onEditGroup: (group: SplitGroupViewModel) => void;
+  onOpenSplitRules: (group: SplitGroupViewModel) => void;
+  onOpenAuditLog: (group: SplitGroupViewModel) => void;
+  onArchiveGroup: (group: SplitGroupViewModel) => void;
 }
 
 export function SplitGroupCard({
@@ -254,7 +254,8 @@ export function SplitGroupCard({
           <AvatarStack
             members={activeMembers.map((m) => ({
               id: m.userId,
-              name: m.name,
+              name: m.user.fullName,
+              src: m.user.avatarUrl,
             }))}
             max={4}
             size="sm"
