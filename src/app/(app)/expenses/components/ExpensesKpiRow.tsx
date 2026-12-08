@@ -10,11 +10,11 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, ProgressBar } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
-import type { ExpensesKpiSummaryResource } from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
+import type { ExpensesKpiSummary } from "./expenses-rollup";
 
 export interface ExpensesKpiRowProps {
-  kpi: ExpensesKpiSummaryResource;
+  kpi: ExpensesKpiSummary;
   filteredCount: number;
   cycleShortLabel: string;
   prevCycleShort: string;
@@ -39,7 +39,6 @@ export function ExpensesKpiRow({
       data-tour="expenses-kpis"
       className="motion-page-reveal grid grid-cols-1 gap-5 md:grid-cols-3"
     >
-      {/* KPI 1: TOTAL GROUP EXPENSES */}
       <Card
         variant="kpi"
         padding="md"
@@ -93,7 +92,6 @@ export function ExpensesKpiRow({
         </div>
       </Card>
 
-      {/* KPI 2: YOUR PERSONAL SHARE */}
       <Card
         variant="kpi"
         padding="md"
@@ -147,7 +145,6 @@ export function ExpensesKpiRow({
         </div>
       </Card>
 
-      {/* KPI 3: UNSETTLED / PENDING */}
       <Card
         variant="kpi"
         padding="md"

@@ -10,7 +10,6 @@ export default function ExpensesLoading() {
       aria-label="Loading expenses ledger"
       className="flex flex-col gap-6 pb-12"
     >
-      {/* Mobile skeleton (< lg) */}
       <div className="flex flex-col gap-3.5 lg:hidden">
         <div className="flex items-center justify-between gap-3 rounded-card border border-hairline bg-surface-container-lowest px-4 py-3">
           <div className="min-w-0 flex-1 space-y-2">
@@ -57,7 +56,6 @@ export default function ExpensesLoading() {
         </div>
       </div>
 
-      {/* Desktop skeleton (>= lg) */}
       <div className="hidden lg:flex lg:flex-col lg:gap-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="flex flex-col gap-2">

@@ -1,0 +1,310 @@
+"use client";
+
+import * as React from "react";
+import type { ShellGroupSummary } from "@/components/shell/types";
+import type { BillingCycleResource } from "@/dto/billing-cycles";
+import type { PaginationMeta } from "@/dto/common";
+import type { ExpenseResource } from "@/dto/expenses";
+import type { GroupBalanceResource } from "@/dto/group-balances";
+import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
+import type { GroupDebtResource } from "@/dto/group-debts";
+import type { SettlementResource } from "@/dto/settlements";
+import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+import {
+  computeExpensesKpiSummary,
+  type ExpenseOwnershipFilter,
+  type ExpenseSortOption,
+  type ExpenseStatusFilter,
+  type ExpensesKpiSummary,
+  type LedgerGroupSummary,
+} from "@/app/(app)/expenses/components/expenses-rollup";
+import {
+  useExpensesGroupMetricsFetch,
+  useExpensesListFetch,
+} from "./use-expenses-fetchers";
+import { useExpensesRealtimeSync } from "./use-expenses-realtime";
+
+export function useExpensesLedgerState(params: {
+  currentUserId: string;
+  initialGroups: LedgerGroupSummary[];
+  shellGroups?: ShellGroupSummary[];
+  initialExpenses: ExpenseResource[];
+  initialBalances?: GroupBalanceResource[];
+  initialDebts?: GroupDebtResource[];
+  initialCycleSummaries?: GroupCycleSummaryResource[];
+  initialPrevCycleSummaries?: GroupCycleSummaryResource[];
+  initialSettlements: SettlementResource[];
+  initialBillingCycles: BillingCycleResource[];
+  initialFxRates?: Readonly<Record<string, number>>;
+  initialSummary?: ExpensesKpiSummary;
+  initialPagination?: PaginationMeta;
+  personalShareCapCents?: number | null;
+  activeGroupId: string;
+  cycle: string;
+  searchQuery: string;
+  ownershipFilter: ExpenseOwnershipFilter;
+  statusFilter: ExpenseStatusFilter;
+  selectedCategory: string;
+  sortBy: ExpenseSortOption;
+  currentPage: number;
+  pageSize: number;
+  effectiveUserBaseCurrency: string;
+}) {
+  const {
+    currentUserId,
+    initialGroups,
+    shellGroups,
+    initialExpenses,
+    initialBalances = [],
+    initialDebts = [],
+    initialCycleSummaries = [],
+    initialPrevCycleSummaries = [],
+    initialSettlements,
+    initialBillingCycles,
+    initialFxRates,
+    initialSummary,
+    initialPagination,
+    personalShareCapCents = null,
+    activeGroupId,
+    cycle,
+    searchQuery,
+    ownershipFilter,
+    statusFilter,
+    selectedCategory,
+    sortBy,
+    currentPage,
+    pageSize,
+    effectiveUserBaseCurrency,
+  } = params;
+
+  const [addedExpenses, setAddedExpenses] = React.useState<ExpenseResource[]>([]);
+  const [editedExpenses, setEditedExpenses] = React.useState<
+    Record<string, ExpenseResource>
+  >({});
+  const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>([]);
+  const [highlightedExpenseId, setHighlightedExpenseId] = React.useState<
+    string | null
+  >(null);
+  const highlightTimerRef = React.useRef<number | null>(null);
+  const initialExpenseIdsRef = React.useRef<Set<string>>(
+    new Set(initialExpenses.map((e) => e.id)),
+  );
+  React.useEffect(() => {
+    initialExpenseIdsRef.current = new Set(initialExpenses.map((e) => e.id));
+  }, [initialExpenses]);
+
+  const [refreshTick, setRefreshTick] = React.useState(0);
+  const refreshLedger = React.useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  const mergedGroups = React.useMemo<LedgerGroupSummary[]>(() => {
+    if (!shellGroups || shellGroups.length === 0) return initialGroups;
+    const byId = new Map<string, LedgerGroupSummary>();
+    for (const g of initialGroups) byId.set(g.id, g);
+    for (const sg of shellGroups) {
+      if (!byId.has(sg.id)) {
+        byId.set(sg.id, {
+          id: sg.id,
+          name: sg.name,
+          slug: sg.slug ?? sg.id,
+          status: sg.status,
+          baseCurrency: sg.baseCurrency,
+          splitMode: sg.splitMode ?? "EQUAL",
+          operationalBudgetCents: null,
+          billingCycleAnchorDay: 1,
+          cycleResetDay: 1,
+          autoSettleOnReset: true,
+          currentUserRole: sg.currentUserRole ?? null,
+          currentUserStatus: sg.currentUserStatus ?? null,
+          members: (sg.members ?? []).map((m) => ({
+            userId: m.id,
+            fullName: m.fullName,
+            avatarUrl: m.avatarUrl ?? null,
+            status: "ACTIVE",
+          })),
+        });
+      }
+    }
+    return Array.from(byId.values());
+  }, [initialGroups, shellGroups]);
+
+  const scopedGroups = React.useMemo(
+    () =>
+      !activeGroupId || activeGroupId === ALL_GROUPS_VALUE
+        ? mergedGroups
+        : mergedGroups.filter((g) => g.id === activeGroupId),
+    [activeGroupId, mergedGroups],
+  );
+
+  const { serverExpenses, serverPagination, listError } = useExpensesListFetch({
+    activeGroupId,
+    cycle,
+    selectedCategory,
+    ownershipFilter,
+    statusFilter,
+    searchQuery,
+    sortBy,
+    currentPage,
+    pageSize,
+    refreshTick,
+  });
+
+  const scopedGroupIdsKey = scopedGroups.map((g) => g.id).join(",");
+  const {
+    serverBalances,
+    serverDebts,
+    serverCycleSummaries,
+    serverPrevCycleSummaries,
+    serverBillingCycles,
+    metricsError,
+  } = useExpensesGroupMetricsFetch({
+    scopedGroupIdsKey,
+    cycle,
+    refreshTick,
+  });
+
+  const triggerExpenseHighlight = React.useCallback((expenseId: string) => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    setHighlightedExpenseId(expenseId);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedExpenseId((curr) => (curr === expenseId ? null : curr));
+      highlightTimerRef.current = null;
+    }, 950);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  useExpensesRealtimeSync({
+    initialExpenseIdsRef,
+    setAddedExpenses,
+    setEditedExpenses,
+    setDeletedExpenseIds,
+    triggerExpenseHighlight,
+    refreshLedger,
+  });
+
+  const [addedSettlements, setAddedSettlements] = React.useState<
+    SettlementResource[]
+  >([]);
+  const [addedBillingCycles, setAddedBillingCycles] = React.useState<
+    BillingCycleResource[]
+  >([]);
+
+  const settlements = React.useMemo(() => {
+    const byId = new Map<string, SettlementResource>();
+    for (const item of addedSettlements) byId.set(item.id, item);
+    for (const item of initialSettlements) {
+      if (!byId.has(item.id)) byId.set(item.id, item);
+    }
+    return Array.from(byId.values());
+  }, [addedSettlements, initialSettlements]);
+
+  const billingCycles = React.useMemo(() => {
+    const base = serverBillingCycles ?? initialBillingCycles;
+    const byId = new Map<string, BillingCycleResource>();
+    for (const bc of addedBillingCycles) byId.set(bc.id, bc);
+    for (const bc of base) {
+      if (!byId.has(bc.id)) byId.set(bc.id, bc);
+    }
+    return Array.from(byId.values());
+  }, [addedBillingCycles, initialBillingCycles, serverBillingCycles]);
+
+  const balances = serverBalances ?? initialBalances;
+  const debts = serverDebts ?? initialDebts;
+  const cycleSummaries = serverCycleSummaries ?? initialCycleSummaries;
+  const prevCycleSummaries =
+    serverPrevCycleSummaries ?? initialPrevCycleSummaries;
+
+  const expenses = React.useMemo(() => {
+    const baseSource = serverExpenses ?? initialExpenses;
+    const deletedSet = new Set(deletedExpenseIds);
+    const byId = new Map<string, ExpenseResource>();
+    for (const item of addedExpenses) {
+      if (!deletedSet.has(item.id)) byId.set(item.id, item);
+    }
+    for (const item of baseSource) {
+      if (!deletedSet.has(item.id) && !byId.has(item.id)) {
+        byId.set(item.id, item);
+      }
+    }
+    return Array.from(byId.values()).map((rawItem) =>
+      rawItem.id in editedExpenses ? editedExpenses[rawItem.id] : rawItem,
+    );
+  }, [
+    addedExpenses,
+    deletedExpenseIds,
+    editedExpenses,
+    initialExpenses,
+    serverExpenses,
+  ]);
+
+  const kpi = React.useMemo<ExpensesKpiSummary>(() => {
+    if (
+      initialSummary &&
+      serverCycleSummaries === null &&
+      initialCycleSummaries.length === 0
+    ) {
+      return initialSummary;
+    }
+    return computeExpensesKpiSummary({
+      scopedGroups,
+      balances,
+      debts,
+      cycleSummaries,
+      prevCycleSummaries,
+      currentUserId,
+      activeGroupId,
+      cycleSlug: cycle,
+      effectiveDisplayCurrency: effectiveUserBaseCurrency,
+      personalShareCapCents,
+      fxRatesToTarget: initialFxRates,
+    });
+  }, [
+    activeGroupId,
+    balances,
+    currentUserId,
+    cycle,
+    cycleSummaries,
+    debts,
+    effectiveUserBaseCurrency,
+    initialCycleSummaries.length,
+    initialFxRates,
+    initialSummary,
+    personalShareCapCents,
+    prevCycleSummaries,
+    scopedGroups,
+    serverCycleSummaries,
+  ]);
+
+  const pagination = serverPagination ?? initialPagination ?? null;
+  const syncError = listError ?? metricsError ?? null;
+
+  return {
+    mergedGroups,
+    expenses,
+    balances,
+    debts,
+    settlements,
+    billingCycles,
+    kpi,
+    pagination,
+    syncError,
+    highlightedExpenseId,
+    triggerExpenseHighlight,
+    refreshLedger,
+    setAddedExpenses,
+    setEditedExpenses,
+    setDeletedExpenseIds,
+    setAddedSettlements,
+    setAddedBillingCycles,
+  };
+}
