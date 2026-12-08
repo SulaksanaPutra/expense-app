@@ -1,90 +1,19 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type {
-  JoinGroupOutput,
-  JoinGroupRequest,
-  RegenerateGroupInviteOutput,
-  RegenerateGroupInviteRequest,
-  SendGroupInviteOutput,
-  SendGroupInviteRequest,
-} from "@/dto/group-invites";
+import type { PaginationRequest } from "@/dto/common";
+import { ServiceNotConfiguredError, ValidationDomainError } from "@/lib/errors";
+import { getPaginationRange } from "@/lib/pagination";
+import { sessionService } from "@/services/session.service";
 import {
-  AppError,
-  ConflictError,
-  ForbiddenError,
-  InternalServerError,
-  NotFoundError,
-  ServiceUnavailableError,
-  UnauthorizedError,
-  ValidationError,
-} from "@/lib/errors";
-import {
-  getAuthenticatedMemberships,
-  getAuthenticatedProfile,
-  getAuthenticatedUserId,
-  getRequestSupabaseClient,
-} from "@/services/session.service";
-import type { GroupMember, User } from "@/types";
+  GROUP_INVITE_STATUS,
+  type GroupInvite,
+  type GroupInviteInsert,
+} from "@/types";
 
-export const INVITE_TOKEN_TTL_DAYS = 14;
-export const INVITE_TOKEN_TTL_MS = INVITE_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
-
-export interface SignedInvitePayload {
-  g: string;
-  s: string;
-  v: number;
-  iat: number;
-  exp?: number;
-}
-
-export type InviteTokenVerifyErrorCode =
-  | "MISSING_TOKEN"
-  | "MALFORMED_TOKEN"
-  | "INVALID_SIGNATURE"
-  | "MISMATCHED_SLUG"
-  | "EXPIRED"
-  | "REVOKED";
-
-export type VerifySignedInviteResult =
-  | { ok: true; payload: SignedInvitePayload }
-  | { ok: false; code: InviteTokenVerifyErrorCode; message: string };
+const INVITE_TOKEN_TTL_DAYS = 14;
 
 const DEV_FALLBACK_SECRET = "ledgersplit-dev-invite-signing-secret-v1";
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type RequestSupabaseClient = NonNullable<
-  Awaited<ReturnType<typeof getRequestSupabaseClient>>
->;
-
-interface AuthContext {
-  supabase: RequestSupabaseClient;
-  userId: string;
-  memberships: GroupMember[];
-  profile: User | null;
-}
-
-async function resolveAuthContext(): Promise<AuthContext> {
-  const [supabase, userId, memberships, profile] = await Promise.all([
-    getRequestSupabaseClient(),
-    getAuthenticatedUserId(),
-    getAuthenticatedMemberships(),
-    getAuthenticatedProfile(),
-  ]);
-
-  if (!supabase) {
-    throw new ServiceUnavailableError(
-      "Supabase environment is not configured.",
-      "SUPABASE_NOT_CONFIGURED",
-    );
-  }
-
-  if (!userId) {
-    throw new UnauthorizedError("Authentication required.");
-  }
-
-  return { supabase, userId, memberships, profile };
-}
-
-export function getInviteSigningSecret(explicitSecret?: string): string {
+function getInviteSigningSecret(explicitSecret?: string): string {
   if (explicitSecret) {
     return explicitSecret;
   }
@@ -95,10 +24,7 @@ export function getInviteSigningSecret(explicitSecret?: string): string {
   }
 
   if (process.env.NODE_ENV === "production") {
-    throw new InternalServerError(
-      "INVITE_TOKEN_SECRET must be configured in production.",
-      "SERVER_MISCONFIGURED",
-    );
+    throw new ServiceNotConfiguredError({ code: "INVITE_TOKEN_SECRET_MISSING" });
   }
 
   return DEV_FALLBACK_SECRET;
@@ -114,7 +40,7 @@ function buildInvitePath(slug: string, token: string): string {
   return `/join/${encodeURIComponent(slug)}?token=${encodeURIComponent(token)}`;
 }
 
-export function createSignedInviteToken(params: {
+function createSignedInviteToken(params: {
   groupId: string;
   slug: string;
   version: number;
@@ -129,11 +55,17 @@ export function createSignedInviteToken(params: {
     !Number.isInteger(version) ||
     version < 1
   ) {
-    throw new ValidationError("Invalid invite token parameters.");
+    throw new ValidationDomainError({ code: "INVALID_INVITE_TOKEN_PARAMS" });
   }
 
   const issuedAtMs = params.issuedAtMs ?? Date.now();
-  const payload: SignedInvitePayload = {
+  const payload: {
+    g: string;
+    s: string;
+    v: number;
+    iat: number;
+    exp?: number;
+  } = {
     g: params.groupId,
     s: params.slug,
     v: version,
@@ -159,14 +91,35 @@ export function createSignedInviteToken(params: {
   return `${payloadB64}.${signatureB64}`;
 }
 
-export function verifySignedInviteToken(params: {
+function verifySignedInviteToken(params: {
   token: string | null | undefined;
   expectedSlug: string;
   currentVersion?: number;
   nowMs?: number;
   maxAgeMs?: number;
   secret?: string;
-}): VerifySignedInviteResult {
+}):
+  | {
+      ok: true;
+      payload: {
+        g: string;
+        s: string;
+        v: number;
+        iat: number;
+        exp?: number;
+      };
+    }
+  | {
+      ok: false;
+      code:
+        | "MISSING_TOKEN"
+        | "MALFORMED_TOKEN"
+        | "INVALID_SIGNATURE"
+        | "MISMATCHED_SLUG"
+        | "EXPIRED"
+        | "REVOKED";
+      message: string;
+    } {
   const rawToken = typeof params.token === "string" ? params.token.trim() : "";
   if (!rawToken) {
     return {
@@ -191,7 +144,6 @@ export function verifySignedInviteToken(params: {
 
   const payloadB64 = rawToken.slice(0, dotIndex);
   const providedSigB64 = rawToken.slice(dotIndex + 1);
-
   const expectedSigB64 = signPayloadEncoded(
     payloadB64,
     getInviteSigningSecret(params.secret),
@@ -231,7 +183,13 @@ export function verifySignedInviteToken(params: {
     };
   }
 
-  const candidate = parsed as Partial<SignedInvitePayload>;
+  const candidate = parsed as Partial<{
+    g: string;
+    s: string;
+    v: number;
+    iat: number;
+    exp?: number;
+  }>;
   if (
     typeof candidate.g !== "string" ||
     !candidate.g ||
@@ -306,263 +264,83 @@ export function verifySignedInviteToken(params: {
   };
 }
 
-export async function sendGroupInvite(
-  request: SendGroupInviteRequest,
-): Promise<SendGroupInviteOutput> {
-  const { supabase, userId, memberships } = await resolveAuthContext();
-  const membership = memberships.find((m) => m.group_id === request.groupId);
-  if (
-    !membership ||
-    membership.status !== "ACTIVE" ||
-    membership.role !== "ADMIN"
-  ) {
-    throw new ForbiddenError(
-      "Only active group admins can send group invites.",
-    );
+async function listByGroup(
+  groupId: string,
+  request: PaginationRequest = {},
+): Promise<{ invites: GroupInvite[]; totalCount: number }> {
+  const supabase = await sessionService.getClient();
+  const { from, to } = getPaginationRange(request);
+
+  const { data, count } = await supabase
+    .from("group_invites")
+    .select("*", { count: "exact" })
+    .eq("group_id", groupId)
+    .order("created_at", { ascending: false })
+    .range(from, to);
+
+  return {
+    invites: data,
+    totalCount: count ?? data.length,
+  };
+}
+
+async function getById(inviteId: string, groupId?: string): Promise<GroupInvite> {
+  const supabase = await sessionService.getClient();
+  let query = supabase.from("group_invites").select("*").eq("id", inviteId);
+  if (groupId) {
+    query = query.eq("group_id", groupId);
   }
+  return query.single();
+}
 
-  const email = request.email?.trim().toLowerCase() ?? "";
-  if (!EMAIL_REGEX.test(email)) {
-    throw new ValidationError("Please provide a valid email address.");
-  }
+async function getByToken(token: string): Promise<GroupInvite> {
+  const supabase = await sessionService.getClient();
+  return supabase.from("group_invites").select("*").eq("token", token).single();
+}
 
-  const { data: group, error: groupErr } = await supabase
-    .from("groups")
-    .select("id, slug, status, invite_token_version")
-    .eq("id", request.groupId)
-    .maybeSingle();
-
-  if (groupErr) {
-    throw new InternalServerError(
-      groupErr.message || "Unable to load group.",
-      "SERVER_ERROR",
-    );
-  }
-
-  if (!group) {
-    throw new NotFoundError("Split group not found.");
-  }
-
-  if (group.status === "ARCHIVED") {
-    throw new ConflictError(
-      "Archived groups are read-only and cannot send invites.",
-      "GROUP_ARCHIVED",
-    );
-  }
-
-  const nowMs = Date.now();
-  const token = createSignedInviteToken({
-    groupId: group.id,
-    slug: group.slug,
-    version: group.invite_token_version ?? 1,
-    issuedAtMs: nowMs,
-    expiresInMs: INVITE_TOKEN_TTL_MS,
-  });
-
-  const expiresAt = new Date(nowMs + INVITE_TOKEN_TTL_MS).toISOString();
-
-  const { data: invite, error: insertErr } = await supabase
+async function create(payload: GroupInviteInsert): Promise<GroupInvite> {
+  const supabase = await sessionService.getClient();
+  return supabase
     .from("group_invites")
     .insert({
-      group_id: group.id,
-      invited_email: email,
-      invited_by: userId,
-      token,
-      status: "PENDING",
-      expires_at: expiresAt,
+      ...payload,
+      status: payload.status ?? GROUP_INVITE_STATUS.PENDING,
     })
     .select("*")
     .single();
-
-  if (insertErr || !invite) {
-    throw new InternalServerError(
-      insertErr?.message || "Unable to create group invite.",
-      "SERVER_ERROR",
-    );
-  }
-
-  return {
-    invite,
-    invitePath: buildInvitePath(group.slug, token),
-  };
 }
 
-export async function regenerateGroupInvite(
-  request: RegenerateGroupInviteRequest,
-): Promise<RegenerateGroupInviteOutput> {
-  const { supabase, memberships } = await resolveAuthContext();
-  const membership = memberships.find((m) => m.group_id === request.groupId);
-  if (
-    !membership ||
-    membership.status !== "ACTIVE" ||
-    membership.role !== "ADMIN"
-  ) {
-    throw new ForbiddenError(
-      "Only active group admins can regenerate invite links.",
-    );
-  }
-
-  const { data: group, error: groupErr } = await supabase
-    .from("groups")
-    .select("id, slug, status, invite_token_version")
-    .eq("id", request.groupId)
-    .maybeSingle();
-
-  if (groupErr) {
-    throw new InternalServerError(
-      groupErr.message || "Unable to load group.",
-      "SERVER_ERROR",
-    );
-  }
-
-  if (!group) {
-    throw new NotFoundError("Split group not found.");
-  }
-
-  if (group.status === "ARCHIVED") {
-    throw new ConflictError(
-      "Archived groups are read-only.",
-      "GROUP_ARCHIVED",
-    );
-  }
-
-  const nextVersion = (group.invite_token_version ?? 1) + 1;
-  const inviteToken = createSignedInviteToken({
-    groupId: group.id,
-    slug: group.slug,
-    version: nextVersion,
-    expiresInMs: INVITE_TOKEN_TTL_MS,
-  });
-
-  const { error: revokeErr } = await supabase
+async function revoke(groupId: string, inviteId: string): Promise<GroupInvite> {
+  const supabase = await sessionService.getClient();
+  return supabase
     .from("group_invites")
-    .update({ status: "REVOKED" })
-    .eq("group_id", group.id)
-    .eq("status", "PENDING");
-
-  if (revokeErr) {
-    throw new InternalServerError(
-      revokeErr.message || "Unable to revoke previous pending invites.",
-      "SERVER_ERROR",
-    );
-  }
-
-  return {
-    groupId: group.id,
-    slug: group.slug,
-    inviteToken,
-    inviteTokenVersion: nextVersion,
-    invitePath: buildInvitePath(group.slug, inviteToken),
-  };
-}
-
-export async function revokeGroupInvite(
-  groupId: string,
-  inviteId: string,
-): Promise<{ inviteId: string; status: "REVOKED" }> {
-  const { supabase, memberships } = await resolveAuthContext();
-  const membership = memberships.find((m) => m.group_id === groupId);
-  if (
-    !membership ||
-    membership.status !== "ACTIVE" ||
-    membership.role !== "ADMIN"
-  ) {
-    throw new ForbiddenError("Only active group admins can revoke invites.");
-  }
-
-  const { data: revoked, error } = await supabase
-    .from("group_invites")
-    .update({ status: "REVOKED" })
+    .update({ status: GROUP_INVITE_STATUS.REVOKED })
     .eq("id", inviteId)
     .eq("group_id", groupId)
-    .eq("status", "PENDING")
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
-    throw new InternalServerError(
-      error.message || "Unable to revoke group invite.",
-      "SERVER_ERROR",
-    );
-  }
-
-  if (!revoked) {
-    throw new NotFoundError("Pending invite not found.");
-  }
-
-  return {
-    inviteId,
-    status: "REVOKED",
-  };
+    .eq("status", GROUP_INVITE_STATUS.PENDING)
+    .select("*")
+    .single();
 }
 
-export async function joinGroup(
-  request: JoinGroupRequest,
-): Promise<JoinGroupOutput> {
-  const { supabase, memberships, profile } = await resolveAuthContext();
-
-  const { data: group, error: groupErr } = await supabase
-    .from("groups")
-    .select("id, slug, status, invite_token_version")
-    .eq("slug", request.slug)
-    .maybeSingle();
-
-  if (groupErr) {
-    throw new InternalServerError(
-      groupErr.message || "Unable to load group.",
-      "SERVER_ERROR",
-    );
-  }
-
-  if (!group) {
-    throw new NotFoundError("Split group not found.");
-  }
-
-  if (group.status === "ARCHIVED") {
-    throw new ConflictError(
-      "This group is archived and cannot accept new members.",
-      "GROUP_ARCHIVED",
-    );
-  }
-
-  const verification = verifySignedInviteToken({
-    token: request.token,
-    expectedSlug: group.slug,
-    currentVersion: group.invite_token_version,
-    maxAgeMs: INVITE_TOKEN_TTL_MS,
-  });
-
-  if (!verification.ok) {
-    const status =
-      verification.code === "EXPIRED" || verification.code === "REVOKED"
-        ? 410
-        : 400;
-    throw new AppError(verification.message, status, verification.code);
-  }
-
-  const existingMember = memberships.find((m) => m.group_id === group.id);
-  if (existingMember) {
-    return {
-      groupId: group.id,
-      slug: group.slug,
-      status: group.status,
-      joinedSharePercentage: existingMember.share_percentage,
-    };
-  }
-
-  if (profile?.email) {
-    await supabase
-      .from("group_invites")
-      .update({ status: "ACCEPTED" })
-      .eq("group_id", group.id)
-      .eq("invited_email", profile.email.toLowerCase())
-      .eq("status", "PENDING");
-  }
-
-  return {
-    groupId: group.id,
-    slug: group.slug,
-    status: group.status,
-    joinedSharePercentage: 0,
-  };
+async function accept(inviteId: string): Promise<GroupInvite> {
+  const supabase = await sessionService.getClient();
+  return supabase
+    .from("group_invites")
+    .update({ status: GROUP_INVITE_STATUS.ACCEPTED })
+    .eq("id", inviteId)
+    .eq("status", GROUP_INVITE_STATUS.PENDING)
+    .select("*")
+    .single();
 }
+
+export const groupInvitesService = {
+  listByGroup,
+  getById,
+  getByToken,
+  create,
+  revoke,
+  accept,
+  createSignedInviteToken,
+  verifySignedInviteToken,
+  buildInvitePath,
+};
