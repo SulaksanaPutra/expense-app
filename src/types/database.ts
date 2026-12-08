@@ -383,5 +383,3 @@ export type Database = {
     CompositeTypes: Record<string, never>;
   };
 };
-
-export type * from "./index";

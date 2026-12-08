@@ -1,5 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ActionResult } from "@/dto/common";
 import type {
   CreateExpenseOutput,
   CreateExpenseRequest,
@@ -12,6 +10,16 @@ import type {
   UpdateExpenseOutput,
   UpdateExpenseRequest,
 } from "@/dto/expenses";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  InternalServerError,
+  NotFoundError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+  ValidationError,
+} from "@/lib/errors";
 import {
   evaluateExpenseLockAndSettlement,
   filterAndSortExpenses,
@@ -29,24 +37,26 @@ import type {
   BillingCycle,
   Expense,
   ExpenseInsert,
+  ExpenseRevisionInsert,
   GroupMember,
   Settlement,
   SplitBreakdownItem,
 } from "@/types";
-import type { Database, Json } from "@/types/database";
 import { parseCycleParam } from "@/utils/cycles";
 
 const REPORT_ROW_LIMIT = 10_000;
 
+type RequestSupabaseClient = NonNullable<
+  Awaited<ReturnType<typeof getRequestSupabaseClient>>
+>;
+
 interface AuthContext {
-  supabase: SupabaseClient<Database>;
+  supabase: RequestSupabaseClient;
   userId: string;
   memberships: GroupMember[];
 }
 
-async function resolveAuthContext(): Promise<
-  { ok: true; ctx: AuthContext } | { ok: false; failure: ActionResult<never> }
-> {
+async function resolveAuthContext(): Promise<AuthContext> {
   const [supabase, userId, memberships] = await Promise.all([
     getRequestSupabaseClient(),
     getAuthenticatedUserId(),
@@ -54,33 +64,20 @@ async function resolveAuthContext(): Promise<
   ]);
 
   if (!supabase) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 503,
-        code: "SUPABASE_NOT_CONFIGURED",
-        error: "Supabase environment is not configured.",
-      },
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_NOT_CONFIGURED",
+    );
   }
 
   if (!userId) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 401,
-        code: "UNAUTHORIZED",
-        error: "Authentication required.",
-      },
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
-  return { ok: true, ctx: { supabase, userId, memberships } };
+  return { supabase, userId, memberships };
 }
 
-function toJsonSnapshot(expense: Expense): Json {
+function toJsonSnapshot(expense: Expense): ExpenseRevisionInsert["old_snapshot"] {
   return {
     id: expense.id,
     group_id: expense.group_id,
@@ -115,37 +112,41 @@ function mapSplitBreakdownRequests(
   }));
 }
 
-async function checkExpenseLockStatus(params: {
-  supabase: SupabaseClient<Database>;
+async function assertExpenseUnlocked(params: {
+  supabase: RequestSupabaseClient;
   expense: Expense;
   userId: string;
-}): Promise<{ locked: boolean; errorMessage?: string }> {
+}): Promise<void> {
   const { supabase, expense, userId } = params;
   if (expense.is_locked) {
-    return { locked: true };
+    throw new ConflictError(
+      "This expense is locked and cannot be modified.",
+      "EXPENSE_LOCKED",
+    );
   }
 
-  const [{ data: cycleRows, error: cycleErr }, { data: settlementRows, error: settleErr }] =
-    await Promise.all([
-      supabase
-        .from("billing_cycles")
-        .select("group_id, period_start, period_end, status")
-        .eq("group_id", expense.group_id)
-        .eq("status", "CLOSED"),
-      supabase
-        .from("settlements")
-        .select("group_id, payer_id, recipient_id, status, settled_at")
-        .eq("group_id", expense.group_id),
-    ]);
+  const [
+    { data: cycleRows, error: cycleErr },
+    { data: settlementRows, error: settleErr },
+  ] = await Promise.all([
+    supabase
+      .from("billing_cycles")
+      .select("group_id, period_start, period_end, status")
+      .eq("group_id", expense.group_id)
+      .eq("status", "CLOSED"),
+    supabase
+      .from("settlements")
+      .select("group_id, payer_id, recipient_id, status, settled_at")
+      .eq("group_id", expense.group_id),
+  ]);
 
   if (cycleErr || settleErr) {
-    return {
-      locked: false,
-      errorMessage:
-        cycleErr?.message ||
+    throw new InternalServerError(
+      cycleErr?.message ||
         settleErr?.message ||
         "Unable to verify expense lock state.",
-    };
+      "SERVER_ERROR",
+    );
   }
 
   const evaluation = evaluateExpenseLockAndSettlement({
@@ -155,31 +156,33 @@ async function checkExpenseLockStatus(params: {
       Pick<BillingCycle, "group_id" | "period_start" | "period_end" | "status">
     >,
     settlements: (settlementRows ?? []) as Array<
-      Pick<Settlement, "group_id" | "payer_id" | "recipient_id" | "status" | "settled_at">
+      Pick<
+        Settlement,
+        "group_id" | "payer_id" | "recipient_id" | "status" | "settled_at"
+      >
     >,
   });
 
-  return { locked: evaluation.isLocked };
+  if (evaluation.isLocked) {
+    throw new ConflictError(
+      "This expense is locked and cannot be modified.",
+      "EXPENSE_LOCKED",
+    );
+  }
 }
 
 export async function listExpenses(
   request: ListExpensesRequest = {},
-): Promise<ActionResult<ListExpensesOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<ListExpensesOutput> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const requestedGroupId = request.groupId?.trim();
 
   if (requestedGroupId && requestedGroupId !== "all") {
     const isMember = memberships.some((m) => m.group_id === requestedGroupId);
     if (!isMember) {
-      return {
-        ok: false,
-        status: 403,
-        code: "FORBIDDEN",
-        error: "You do not have access to this group's expenses.",
-      };
+      throw new ForbiddenError(
+        "You do not have access to this group's expenses.",
+      );
     }
   }
 
@@ -189,7 +192,7 @@ export async function listExpenses(
       : memberships.map((m) => m.group_id);
 
   if (groupIds.length === 0) {
-    return { ok: true, data: { expenses: [], totalCount: 0 } };
+    return { expenses: [], totalCount: 0 };
   }
 
   const { data: rows, error } = await supabase
@@ -200,12 +203,10 @@ export async function listExpenses(
     .order("expense_date", { ascending: false });
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Unable to load expenses.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to load expenses.",
+      "SERVER_ERROR",
+    );
   }
 
   const filtered = filterAndSortExpenses({
@@ -221,33 +222,24 @@ export async function listExpenses(
   });
 
   return {
-    ok: true,
-    data: {
-      expenses: filtered,
-      totalCount: filtered.length,
-    },
+    expenses: filtered,
+    totalCount: filtered.length,
   };
 }
 
 export async function getExpensesReport(
   request: ExpensesReportRequest = {},
-): Promise<ActionResult<ExpensesReportOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<ExpensesReportOutput> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const requestedGroupId = request.groupId?.trim();
   const cycleSlug = parseCycleParam(request.cycleSlug);
 
   if (requestedGroupId && requestedGroupId !== "all") {
     const isMember = memberships.some((m) => m.group_id === requestedGroupId);
     if (!isMember) {
-      return {
-        ok: false,
-        status: 403,
-        code: "FORBIDDEN",
-        error: "You do not have access to this group's expense report.",
-      };
+      throw new ForbiddenError(
+        "You do not have access to this group's expense report.",
+      );
     }
   }
 
@@ -263,14 +255,11 @@ export async function getExpensesReport(
 
   if (groupIds.length === 0) {
     return {
-      ok: true,
-      data: {
-        scopeLabel,
-        cycleSlug,
-        expenses: [],
-        totalCount: 0,
-        truncated: false,
-      },
+      scopeLabel,
+      cycleSlug,
+      expenses: [],
+      totalCount: 0,
+      truncated: false,
     };
   }
 
@@ -283,12 +272,10 @@ export async function getExpensesReport(
     .limit(REPORT_ROW_LIMIT + 1);
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Unable to generate expenses report.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to generate expenses report.",
+      "SERVER_ERROR",
+    );
   }
 
   const filtered = filterAndSortExpenses({
@@ -307,50 +294,38 @@ export async function getExpensesReport(
   const truncated = totalCount > REPORT_ROW_LIMIT;
 
   return {
-    ok: true,
-    data: {
-      scopeLabel,
-      cycleSlug,
-      expenses: filtered.slice(0, REPORT_ROW_LIMIT),
-      totalCount,
-      truncated,
-    },
+    scopeLabel,
+    cycleSlug,
+    expenses: filtered.slice(0, REPORT_ROW_LIMIT),
+    totalCount,
+    truncated,
   };
 }
 
 export async function createExpense(
   request: CreateExpenseRequest,
-): Promise<ActionResult<CreateExpenseOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<CreateExpenseOutput> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (!membership || membership.status !== "ACTIVE") {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group members can create expenses.",
-    };
+    throw new ForbiddenError(
+      "Only active group members can create expenses.",
+    );
   }
 
   const description = request.description?.trim() ?? "";
   const category = request.category?.trim() ?? "";
   if (!description || !category) {
-    return {
-      ok: false,
-      status: 400,
-      code: "VALIDATION_ERROR",
-      error: "Description and category are required.",
-    };
+    throw new ValidationError("Description and category are required.");
   }
 
   const [{ data: group, error: groupErr }, { data: memberRows, error: memberErr }] =
     await Promise.all([
       supabase
         .from("groups")
-        .select("id, status, base_currency, allow_any_member_add_expense")
+        .select(
+          "id, status, base_currency, allow_any_member_add_expense, require_receipt_over_100",
+        )
         .eq("id", request.groupId)
         .maybeSingle(),
       supabase
@@ -361,56 +336,81 @@ export async function createExpense(
     ]);
 
   if (groupErr || memberErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        groupErr?.message ||
+    throw new InternalServerError(
+      groupErr?.message ||
         memberErr?.message ||
         "Unable to verify group configuration.",
-    };
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "Archived groups are read-only.",
-    };
+    throw new ConflictError(
+      "Archived groups are read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   if (!group.allow_any_member_add_expense && membership.role !== "ADMIN") {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only group admins can add expenses in this group.",
-    };
+    throw new ForbiddenError(
+      "Only group admins can add expenses in this group.",
+    );
+  }
+
+  if (
+    group.require_receipt_over_100 &&
+    request.amountCents > 10_000 &&
+    !request.receiptUrl
+  ) {
+    throw new BadRequestError(
+      "A receipt is required for expenses over $100.",
+      "RECEIPT_REQUIRED",
+    );
+  }
+
+  const adjustmentTargetId = request.adjustmentForExpenseId?.trim() || null;
+  if (adjustmentTargetId) {
+    const { data: targetExpense, error: targetErr } = await supabase
+      .from("expenses")
+      .select("id, is_locked")
+      .eq("id", adjustmentTargetId)
+      .eq("group_id", request.groupId)
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (targetErr) {
+      throw new InternalServerError(
+        targetErr.message || "Unable to verify target expense for adjustment.",
+        "SERVER_ERROR",
+      );
+    }
+
+    if (!targetExpense) {
+      throw new NotFoundError("Target expense for adjustment not found.");
+    }
+
+    if (!targetExpense.is_locked) {
+      throw new BadRequestError(
+        "Offsetting adjustments can only be created for locked expenses.",
+        "EXPENSE_NOT_LOCKED",
+      );
+    }
   }
 
   const activeMemberIds = (memberRows ?? []).map((m) => m.user_id);
   const paidBy = request.paidBy?.trim() || userId;
   if (!activeMemberIds.includes(paidBy)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_PAYER",
-      error: "Payer must be an active member of the group.",
-    };
+    throw new BadRequestError(
+      "Payer must be an active member of the group.",
+      "INVALID_PAYER",
+    );
   }
 
-  const allowNegative = Boolean(request.adjustmentForExpenseId);
+  const allowNegative = Boolean(adjustmentTargetId);
   const splitMethod = request.splitMethod ?? "EQUAL";
   const rawBreakdown =
     request.splitBreakdown && request.splitBreakdown.length > 0
@@ -431,12 +431,7 @@ export async function createExpense(
   });
 
   if (!validation.ok) {
-    return {
-      ok: false,
-      status: 400,
-      code: validation.code,
-      error: validation.message,
-    };
+    throw new BadRequestError(validation.message, validation.code);
   }
 
   const expenseDate =
@@ -449,12 +444,10 @@ export async function createExpense(
     .eq("status", "CLOSED");
 
   if (cycleErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: cycleErr.message || "Unable to verify billing cycle state.",
-    };
+    throw new InternalServerError(
+      cycleErr.message || "Unable to verify billing cycle state.",
+      "SERVER_ERROR",
+    );
   }
 
   const expDay = expenseDate.slice(0, 10);
@@ -464,13 +457,10 @@ export async function createExpense(
       expDay <= bc.period_end.slice(0, 10),
   );
   if (inClosedCycle && !allowNegative) {
-    return {
-      ok: false,
-      status: 409,
-      code: "CYCLE_CLOSED",
-      error:
-        "This billing cycle is closed. Create an adjustment expense instead.",
-    };
+    throw new ConflictError(
+      "This billing cycle is closed. Create an adjustment expense instead.",
+      "CYCLE_CLOSED",
+    );
   }
 
   const insertPayload: ExpenseInsert = {
@@ -485,7 +475,7 @@ export async function createExpense(
     split_method: splitMethod,
     split_breakdown: validation.breakdown,
     receipt_url: request.receiptUrl ?? null,
-    adjustment_for_expense_id: request.adjustmentForExpenseId ?? null,
+    adjustment_for_expense_id: adjustmentTargetId,
   };
 
   const { data: created, error: insertErr } = await supabase
@@ -495,32 +485,24 @@ export async function createExpense(
     .single();
 
   if (insertErr || !created) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: insertErr?.message || "Unable to create expense.",
-    };
+    throw new InternalServerError(
+      insertErr?.message || "Unable to create expense.",
+      "SERVER_ERROR",
+    );
   }
 
-  return { ok: true, data: { expense: created } };
+  return { expense: created };
 }
 
 export async function updateExpense(
   request: UpdateExpenseRequest,
-): Promise<ActionResult<UpdateExpenseOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<UpdateExpenseOutput> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (!membership || membership.status !== "ACTIVE") {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group members can update expenses.",
-    };
+    throw new ForbiddenError(
+      "Only active group members can update expenses.",
+    );
   }
 
   const { data: existing, error: fetchErr } = await supabase
@@ -532,55 +514,24 @@ export async function updateExpense(
     .maybeSingle();
 
   if (fetchErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: fetchErr.message || "Unable to load expense.",
-    };
+    throw new InternalServerError(
+      fetchErr.message || "Unable to load expense.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!existing) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Expense not found.",
-    };
+    throw new NotFoundError("Expense not found.");
   }
+
+  await assertExpenseUnlocked({ supabase, expense: existing, userId });
 
   const isAuthorized =
     existing.created_by === userId || membership.role === "ADMIN";
   if (!isAuthorized) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only the expense creator or an active group admin can edit it.",
-    };
-  }
-
-  const lockState = await checkExpenseLockStatus({
-    supabase,
-    expense: existing,
-    userId,
-  });
-  if (lockState.errorMessage) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: lockState.errorMessage,
-    };
-  }
-  if (lockState.locked) {
-    return {
-      ok: false,
-      status: 409,
-      code: "EXPENSE_LOCKED",
-      error:
-        "This expense is locked by a closed cycle or confirmed settlement.",
-    };
+    throw new ForbiddenError(
+      "Only the expense creator or an active group admin can edit it.",
+    );
   }
 
   const { data: memberRows, error: memberErr } = await supabase
@@ -590,12 +541,10 @@ export async function updateExpense(
     .eq("status", "ACTIVE");
 
   if (memberErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: memberErr.message || "Unable to verify active group members.",
-    };
+    throw new InternalServerError(
+      memberErr.message || "Unable to verify active group members.",
+      "SERVER_ERROR",
+    );
   }
 
   const activeMemberIds = (memberRows ?? []).map((m) => m.user_id);
@@ -616,12 +565,7 @@ export async function updateExpense(
   });
 
   if (!validation.ok) {
-    return {
-      ok: false,
-      status: 400,
-      code: validation.code,
-      error: validation.message,
-    };
+    throw new BadRequestError(validation.message, validation.code);
   }
 
   const nowIso = new Date().toISOString();
@@ -650,12 +594,10 @@ export async function updateExpense(
     .single();
 
   if (updateErr || !updated) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: updateErr?.message || "Unable to update expense.",
-    };
+    throw new InternalServerError(
+      updateErr?.message || "Unable to update expense.",
+      "SERVER_ERROR",
+    );
   }
 
   await supabase.from("expense_revisions").insert({
@@ -665,24 +607,18 @@ export async function updateExpense(
     new_snapshot: toJsonSnapshot(updated),
   });
 
-  return { ok: true, data: { expense: updated } };
+  return { expense: updated };
 }
 
 export async function deleteExpense(
   request: DeleteExpenseRequest,
-): Promise<ActionResult<DeleteExpenseOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<DeleteExpenseOutput> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (!membership || membership.status !== "ACTIVE") {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group members can delete expenses.",
-    };
+    throw new ForbiddenError(
+      "Only active group members can delete expenses.",
+    );
   }
 
   const { data: existing, error: fetchErr } = await supabase
@@ -694,55 +630,24 @@ export async function deleteExpense(
     .maybeSingle();
 
   if (fetchErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: fetchErr.message || "Unable to load expense.",
-    };
+    throw new InternalServerError(
+      fetchErr.message || "Unable to load expense.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!existing) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Expense not found.",
-    };
+    throw new NotFoundError("Expense not found.");
   }
+
+  await assertExpenseUnlocked({ supabase, expense: existing, userId });
 
   const isAuthorized =
     existing.created_by === userId || membership.role === "ADMIN";
   if (!isAuthorized) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only the expense creator or an active group admin can delete it.",
-    };
-  }
-
-  const lockState = await checkExpenseLockStatus({
-    supabase,
-    expense: existing,
-    userId,
-  });
-  if (lockState.errorMessage) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: lockState.errorMessage,
-    };
-  }
-  if (lockState.locked) {
-    return {
-      ok: false,
-      status: 409,
-      code: "EXPENSE_LOCKED",
-      error:
-        "This expense is locked by a closed cycle or confirmed settlement.",
-    };
+    throw new ForbiddenError(
+      "Only the expense creator or an active group admin can delete it.",
+    );
   }
 
   const deletedAt = new Date().toISOString();
@@ -754,19 +659,14 @@ export async function deleteExpense(
     .is("deleted_at", null);
 
   if (deleteErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: deleteErr.message || "Unable to delete expense.",
-    };
+    throw new InternalServerError(
+      deleteErr.message || "Unable to delete expense.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      expenseId: existing.id,
-      deletedAt,
-    },
+    expenseId: existing.id,
+    deletedAt,
   };
 }

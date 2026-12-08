@@ -44,14 +44,17 @@ import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
 import { SettingsClient, type SettingsUserProfile } from "@/app/(app)/settings/components";
 import { ExpensesClient } from "@/app/(app)/expenses/components";
+import type { LedgerGroupSummary } from "@/app/(app)/expenses/components/useExpensesLedger";
+import type {
+  CategoryBreakdownResource,
+  ExpenseResource,
+  ExpensesKpiSummaryResource,
+} from "@/dto/expenses";
 import {
-  computeCategoryBreakdown,
   computeExpensesKpiSummary,
-  toExpenseResource,
-  toExpensesKpiSummaryResource,
-  type ExpenseGroupInfo,
-  type ExpenseLedgerRecord,
-} from "@/services/expenses";
+  type LedgerGroupInfo,
+} from "@/services/engines/expense-ledger";
+import type { Expense } from "@/types";
 
 const originalFetch = globalThis.fetch;
 
@@ -101,7 +104,7 @@ const SHELL_USER: ShellUserSummary = {
   autoIncludeInExpenses: true,
 };
 
-const EXPENSE_GROUPS: ExpenseGroupInfo[] = [
+const EXPENSE_GROUPS: LedgerGroupSummary[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -128,7 +131,22 @@ const EXPENSE_GROUPS: ExpenseGroupInfo[] = [
   },
 ];
 
-const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
+const LEDGER_GROUPS: LedgerGroupInfo[] = EXPENSE_GROUPS.map((g) => ({
+  id: g.id,
+  name: g.name,
+  base_currency: g.baseCurrency,
+  operational_budget_cents: g.operationalBudgetCents,
+  billing_cycle_anchor_day: g.billingCycleAnchorDay,
+  cycle_reset_day: 1,
+  auto_settle_on_reset: false,
+  members: g.members.map((m) => ({
+    user_id: m.userId,
+    status: m.status,
+    name: m.name,
+  })),
+}));
+
+const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-1",
     groupId: "grp-apt4b",
@@ -143,18 +161,12 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-05T12:00:00.000Z",
     amountCents: 160_000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 80_000 },
-      { user_id: "u-elena", share_cents: 80_000 },
+      { userId: "u-alex", shareCents: 80_000 },
+      { userId: "u-elena", shareCents: 80_000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -162,6 +174,29 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
     isSettledForUser: false,
   },
 ];
+
+const ENGINE_EXPENSES: Expense[] = SAMPLE_EXPENSES.map((e) => ({
+  id: e.id,
+  group_id: e.groupId,
+  created_by: e.createdBy,
+  paid_by: e.paidBy,
+  description: e.description,
+  category: e.category,
+  expense_date: e.expenseDate,
+  amount_cents: e.amountCents,
+  currency: e.currency,
+  split_method: e.splitMethod,
+  split_breakdown: e.splitBreakdown.map((s) => ({
+    user_id: s.userId,
+    share_cents: s.shareCents,
+  })),
+  receipt_url: e.receiptUrl,
+  adjustment_for_expense_id: e.adjustmentForExpenseId,
+  is_locked: e.isLocked,
+  created_at: e.expenseDate,
+  updated_at: e.expenseDate,
+  deleted_at: null,
+}));
 
 afterEach(() => {
   cleanup();
@@ -318,8 +353,8 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
         }
         if (url.startsWith("/api/expenses")) {
           const kpi = computeExpensesKpiSummary({
-            expenses: SAMPLE_EXPENSES,
-            groups: EXPENSE_GROUPS,
+            expenses: ENGINE_EXPENSES,
+            groups: LEDGER_GROUPS,
             settlements: [],
             activeGroupId: "grp-apt4b",
             cycleSlug: "2026-11",
@@ -327,14 +362,26 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
             userBaseCurrency: updatedProfile.displayCurrency,
             personalShareCapCents: updatedProfile.personalShareCapCents,
           });
-          const summary = toExpensesKpiSummaryResource(kpi);
+          const summary: ExpensesKpiSummaryResource = { ...kpi };
+          const categoryBreakdown: CategoryBreakdownResource[] =
+            kpi.categoryTotals.map((c) => ({
+              category: c.category,
+              amountCents: c.amountCents,
+              count: c.count,
+              sharePercent:
+                kpi.totalGroupExpensesCents > 0
+                  ? Math.round(
+                      (c.amountCents / kpi.totalGroupExpensesCents) * 1000,
+                    ) / 10
+                  : 0,
+            }));
           return {
             ok: true,
             json: async () => ({
-              data: SAMPLE_EXPENSES.map(toExpenseResource),
+              data: SAMPLE_EXPENSES,
               meta: {
                 summary,
-                categoryBreakdown: computeCategoryBreakdown(summary),
+                categoryBreakdown,
                 peerBalances: [],
                 simplifiedDebts: [],
                 settlements: [],
@@ -365,7 +412,7 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
                 userBaseCurrency="USD"
                 personalShareCapCents={null}
                 initialGroups={EXPENSE_GROUPS}
-                initialExpenses={SAMPLE_EXPENSES.map(toExpenseResource)}
+                initialExpenses={SAMPLE_EXPENSES}
                 initialSettlements={[]}
                 initialBillingCycles={[]}
               />

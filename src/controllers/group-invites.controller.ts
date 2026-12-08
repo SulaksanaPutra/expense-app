@@ -1,4 +1,5 @@
-import type { ActionResult, ApiResponse } from "@/dto/common";
+import { z } from "zod";
+import type { ApiResponse } from "@/dto/common";
 import type {
   EmailInviteResource,
   GroupInviteResource,
@@ -9,7 +10,7 @@ import type {
   SendGroupInviteRequest,
   SendGroupInviteResponse,
 } from "@/dto/group-invites";
-import type { GroupStatus, GroupType, SplitMode } from "@/types";
+import { ValidationError } from "@/lib/errors";
 import { appendGroupAuditLog } from "@/services/audit-logs.service";
 import {
   INVITE_TOKEN_TTL_MS,
@@ -24,6 +25,39 @@ import {
   getAuthenticatedProfile,
   getAuthenticatedUserId,
 } from "@/services/session.service";
+import type { GroupStatus, GroupType, SplitMode } from "@/types";
+
+const sendGroupInviteInputSchema: z.ZodType<SendGroupInviteRequest> = z.object({
+  groupId: z.string().uuid(),
+  email: z.string().email(),
+});
+
+const regenerateGroupInviteInputSchema: z.ZodType<RegenerateGroupInviteRequest> =
+  z.object({
+    groupId: z.string().uuid(),
+  });
+
+const joinGroupInputSchema: z.ZodType<JoinGroupRequest> = z.object({
+  slug: z.string().min(1),
+  token: z.string().min(1),
+});
+
+const getGroupInvitePreviewInputSchema = z.object({
+  slug: z.string().min(1),
+  token: z.string().min(1),
+});
+
+function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new ValidationError(
+      firstIssue?.message || "Validation failed",
+      parsed.error.flatten(),
+    );
+  }
+  return parsed.data;
+}
 
 export interface GroupInvitePreviewResource {
   groupId: string;
@@ -49,14 +83,12 @@ export interface GroupInvitePreviewResult {
 }
 
 export async function sendGroupInviteController(
-  request: SendGroupInviteRequest,
-): Promise<ActionResult<SendGroupInviteResponse>> {
-  const result = await sendGroupInvite(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<SendGroupInviteResponse> {
+  const request = parseOrThrow(sendGroupInviteInputSchema, rawInput);
+  const output = await sendGroupInvite(request);
 
-  const { invite, invitePath } = result.data;
+  const { invite, invitePath } = output;
   const resource: EmailInviteResource = {
     id: invite.id,
     groupId: invite.group_id,
@@ -68,81 +100,71 @@ export async function sendGroupInviteController(
   };
 
   return {
-    ok: true,
-    data: {
-      data: resource,
-    },
+    data: resource,
   };
 }
 
 export async function regenerateGroupInviteController(
-  request: RegenerateGroupInviteRequest,
-): Promise<ActionResult<RegenerateGroupInviteResponse>> {
-  const result = await regenerateGroupInvite(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<RegenerateGroupInviteResponse> {
+  const request = parseOrThrow(regenerateGroupInviteInputSchema, rawInput);
+  const output = await regenerateGroupInvite(request);
 
   await appendGroupAuditLog({
     groupId: request.groupId,
     eventType: "INVITE_LINK_REGENERATED",
-    summary: `Regenerated invite link (v${result.data.inviteTokenVersion})`,
+    summary: `Regenerated invite link (v${output.inviteTokenVersion})`,
     metadata: {
-      inviteTokenVersion: result.data.inviteTokenVersion,
+      inviteTokenVersion: output.inviteTokenVersion,
     },
   }).catch(() => {});
 
   const resource: GroupInviteResource = {
-    groupId: result.data.groupId,
-    slug: result.data.slug,
-    inviteToken: result.data.inviteToken,
-    inviteTokenVersion: result.data.inviteTokenVersion,
-    invitePath: result.data.invitePath,
+    groupId: output.groupId,
+    slug: output.slug,
+    inviteToken: output.inviteToken,
+    inviteTokenVersion: output.inviteTokenVersion,
+    invitePath: output.invitePath,
   };
 
   return {
-    ok: true,
-    data: {
-      data: resource,
-    },
+    data: resource,
   };
 }
 
 export async function joinGroupController(
-  request: JoinGroupRequest,
-): Promise<ActionResult<JoinGroupResponse>> {
-  const result = await joinGroup(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<JoinGroupResponse> {
+  const request = parseOrThrow(joinGroupInputSchema, rawInput);
+  const output = await joinGroup(request);
 
   await appendGroupAuditLog({
-    groupId: result.data.groupId,
+    groupId: output.groupId,
     eventType: "MEMBER_JOINED",
-    summary: `Joined group via invite link (${result.data.slug})`,
+    summary: `Joined group via invite link (${output.slug})`,
     metadata: {
-      slug: result.data.slug,
-      joinedSharePercentage: result.data.joinedSharePercentage,
+      slug: output.slug,
+      joinedSharePercentage: output.joinedSharePercentage,
     },
   }).catch(() => {});
 
   return {
-    ok: true,
     data: {
-      data: {
-        groupId: result.data.groupId,
-        slug: result.data.slug,
-        status: result.data.status,
-        joinedSharePercentage: result.data.joinedSharePercentage,
-      },
+      groupId: output.groupId,
+      slug: output.slug,
+      status: output.status,
+      joinedSharePercentage: output.joinedSharePercentage,
     },
   };
 }
 
 export async function getGroupInvitePreviewController(
-  slug: string,
-  token: string,
-): Promise<ActionResult<ApiResponse<GroupInvitePreviewResult>>> {
+  rawInput: unknown,
+): Promise<ApiResponse<GroupInvitePreviewResult>> {
+  const { slug, token } = parseOrThrow(
+    getGroupInvitePreviewInputSchema,
+    rawInput,
+  );
   const [userId, profile, memberships] = await Promise.all([
     getAuthenticatedUserId(),
     getAuthenticatedProfile(),
@@ -160,16 +182,13 @@ export async function getGroupInvitePreviewController(
 
   if (!verification.ok) {
     return {
-      ok: true,
       data: {
-        data: {
-          status: "invalid",
-          code: verification.code,
-          message: verification.message,
-          slug,
-          isAuthenticated,
-          userEmail,
-        },
+        status: "invalid",
+        code: verification.code,
+        message: verification.message,
+        slug,
+        isAuthenticated,
+        userEmail,
       },
     };
   }
@@ -182,9 +201,11 @@ export async function getGroupInvitePreviewController(
   let defaultSplitMode: SplitMode = "EQUAL";
 
   if (isAuthenticated) {
-    const groupsRes = await listGroups({ includeArchived: true });
-    if (groupsRes.ok) {
-      const matched = groupsRes.data.groups.find(
+    const groupsOut = await listGroups({ includeArchived: true }).catch(
+      () => null,
+    );
+    if (groupsOut) {
+      const matched = groupsOut.groups.find(
         (g) => g.id === groupId || g.slug === slug,
       );
       if (matched) {
@@ -200,25 +221,22 @@ export async function getGroupInvitePreviewController(
   const existingMembership = memberships.find((m) => m.group_id === groupId);
 
   return {
-    ok: true,
     data: {
-      data: {
-        status: "valid",
+      status: "valid",
+      slug,
+      isAuthenticated,
+      userEmail,
+      invite: {
+        groupId,
+        name: groupName,
         slug,
-        isAuthenticated,
-        userEmail,
-        invite: {
-          groupId,
-          name: groupName,
-          slug,
-          groupType,
-          status: groupStatus,
-          baseCurrency,
-          defaultSplitMode,
-          activeMemberCount: 1,
-          alreadyMember: Boolean(existingMembership),
-          projectedSharePercentage: existingMembership?.share_percentage ?? 0,
-        },
+        groupType,
+        status: groupStatus,
+        baseCurrency,
+        defaultSplitMode,
+        activeMemberCount: 1,
+        alreadyMember: Boolean(existingMembership),
+        projectedSharePercentage: existingMembership?.share_percentage ?? 0,
       },
     },
   };

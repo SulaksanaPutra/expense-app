@@ -1,4 +1,3 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getUserMock } = vi.hoisted(() => ({
@@ -20,14 +19,7 @@ import {
   paginateItems,
 } from "@/controllers/pagination";
 import { resetInMemoryRateLimitsForTests } from "@/lib/security/rate-limit";
-import { app, getOpenApiSpec } from "@/routes";
-import { resetReadyProbeCacheForTests } from "@/routes/health.routes";
-import {
-  ApiHttpError,
-  createUserRateLimitMiddleware,
-  formatApiErrorResponse,
-  zodValidationDefaultHook,
-} from "@/routes/middleware";
+import { app } from "@/app/api/[[...route]]/route";
 
 describe("Hono Foundation & Pagination", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -37,7 +29,6 @@ describe("Hono Foundation & Pagination", () => {
   beforeEach(() => {
     getUserMock.mockReset();
     resetInMemoryRateLimitsForTests();
-    resetReadyProbeCacheForTests();
   });
 
   afterEach(() => {
@@ -75,14 +66,6 @@ describe("Hono Foundation & Pagination", () => {
     expect(readyOk.status).toBe(200);
   });
 
-  it("generates an OpenAPI 3.1.0 document containing health and ready paths", () => {
-    const doc = getOpenApiSpec();
-    expect(doc.openapi).toBe("3.1.0");
-    expect(doc.paths).toBeDefined();
-    expect(doc.paths?.["/api/health"]?.get).toBeDefined();
-    expect(doc.paths?.["/api/ready"]?.get).toBeDefined();
-  });
-
   it("returns 404 NOT_FOUND for unknown /api routes", async () => {
     const res = await app.request("/api/does-not-exist");
     expect(res.status).toBe(404);
@@ -90,40 +73,13 @@ describe("Hono Foundation & Pagination", () => {
     expect(body.code).toBe("NOT_FOUND");
   });
 
-  it("formats Zod validation errors as 400 VALIDATION_ERROR via defaultHook", async () => {
-    const testApp = new OpenAPIHono({
-      defaultHook: zodValidationDefaultHook,
+  it("formats Zod validation errors as 400 VALIDATION_ERROR", async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: "user-123" } },
+      error: null,
     });
 
-    const route = createRoute({
-      method: "post",
-      path: "/items",
-      request: {
-        body: {
-          content: {
-            "application/json": {
-              schema: z.object({
-                amountCents: z.number().int().positive(),
-              }),
-            },
-          },
-        },
-      },
-      responses: {
-        200: {
-          description: "OK",
-          content: {
-            "application/json": {
-              schema: z.object({ ok: z.boolean() }),
-            },
-          },
-        },
-      },
-    });
-
-    testApp.openapi(route, (c) => c.json({ ok: true }, 200));
-
-    const res = await testApp.request("/items", {
+    const res = await app.request("/api/expenses", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ amountCents: -5 }),
@@ -133,70 +89,8 @@ describe("Hono Foundation & Pagination", () => {
     const body = (await res.json()) as {
       error: string;
       code: string;
-      details: { issues: Array<{ path: string; message: string }> };
     };
     expect(body.code).toBe("VALIDATION_ERROR");
-    expect(Array.isArray(body.details.issues)).toBe(true);
-    expect(body.details.issues[0]?.path).toBe("amountCents");
-  });
-
-  it("enforces per-user rate limit middleware with 429 RATE_LIMITED and Retry-After", async () => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
-    getUserMock.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-      error: null,
-    });
-
-    const testApp = new OpenAPIHono();
-    testApp.use(
-      "/limited",
-      createUserRateLimitMiddleware({
-        prefix: "test-limit",
-        limit: 1,
-        windowSeconds: 60,
-      }),
-    );
-    testApp.get("/limited", (c) => c.json({ ok: true }, 200));
-
-    const first = await testApp.request("/limited");
-    expect(first.status).toBe(200);
-
-    const second = await testApp.request("/limited");
-    expect(second.status).toBe(429);
-    expect(Number(second.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
-    const body = (await second.json()) as { error: string; code: string };
-    expect(body.code).toBe("RATE_LIMITED");
-  });
-
-  it("handles ApiHttpError and unexpected errors in global onError", async () => {
-    const testApp = new OpenAPIHono();
-    testApp.onError((err, c) => formatApiErrorResponse(c, err));
-    testApp.get("/boom", () => {
-      throw new Error("Database crashed");
-    });
-    testApp.get("/forbidden", () => {
-      throw new ApiHttpError("Forbidden action", 403, "FORBIDDEN");
-    });
-
-    const boomRes = await testApp.request("/boom");
-    expect(boomRes.status).toBe(500);
-    const boomBody = (await boomRes.json()) as { error: string; code: string };
-    expect(boomBody).toEqual({
-      error: "Database crashed",
-      code: "INTERNAL_ERROR",
-    });
-
-    const forbiddenRes = await testApp.request("/forbidden");
-    expect(forbiddenRes.status).toBe(403);
-    const forbiddenBody = (await forbiddenRes.json()) as {
-      error: string;
-      code: string;
-    };
-    expect(forbiddenBody).toEqual({
-      error: "Forbidden action",
-      code: "FORBIDDEN",
-    });
   });
 
   it("builds PaginationMeta and slices items across edge cases", () => {

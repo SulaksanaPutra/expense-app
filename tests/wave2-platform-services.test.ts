@@ -236,12 +236,12 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
   });
 
   describe("401 Authentication Isolation", () => {
-    it("returns 401 UNAUTHORIZED across protected services when unauthenticated", async () => {
+    it("throws 401 UNAUTHORIZED across protected services when unauthenticated", async () => {
       mockSession.userId = null;
       mockSession.profile = null;
       mockSession.memberships = [];
 
-      const results = await Promise.all([
+      const calls = [
         listGroupAuditLogs({ groupId: GROUP_ID }),
         listReminders(),
         sendReminder({ groupId: GROUP_ID, debtorId: OTHER_USER_ID }),
@@ -258,27 +258,26 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
           periodStart: "2026-11-01",
           periodEnd: "2026-11-30",
         }),
-      ]);
+      ];
 
-      for (const res of results) {
-        expect(res.ok).toBe(false);
-        if (!res.ok) {
-          expect(res.status).toBe(401);
-          expect(res.code).toBe("UNAUTHORIZED");
-        }
+      for (const promise of calls) {
+        await expect(promise).rejects.toMatchObject({
+          status: 401,
+          code: "UNAUTHORIZED",
+        });
       }
     });
   });
 
   describe("#184 Audit Logs Service", () => {
-    it("returns 403 FORBIDDEN for non-members", async () => {
+    it("throws 403 FORBIDDEN for non-members", async () => {
       mockSession.memberships = [];
-      const res = await listGroupAuditLogs({ groupId: GROUP_ID });
-      expect(res.ok).toBe(false);
-      if (!res.ok) {
-        expect(res.status).toBe(403);
-        expect(res.code).toBe("FORBIDDEN");
-      }
+      await expect(
+        listGroupAuditLogs({ groupId: GROUP_ID }),
+      ).rejects.toMatchObject({
+        status: 403,
+        code: "FORBIDDEN",
+      });
     });
 
     it("lists and filters audit logs and supports single-table append", async () => {
@@ -309,21 +308,15 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
       });
 
       const allRes = await listGroupAuditLogs({ groupId: GROUP_ID });
-      expect(allRes.ok).toBe(true);
-      if (allRes.ok) {
-        expect(allRes.data.entries).toHaveLength(2);
-      }
+      expect(allRes.entries).toHaveLength(2);
 
       const rulesRes = await listGroupAuditLogs({
         groupId: GROUP_ID,
         filter: "RULES",
         searchQuery: "ratios",
       });
-      expect(rulesRes.ok).toBe(true);
-      if (rulesRes.ok) {
-        expect(rulesRes.data.entries).toHaveLength(1);
-        expect(rulesRes.data.entries[0]?.id).toBe("a1");
-      }
+      expect(rulesRes.entries).toHaveLength(1);
+      expect(rulesRes.entries[0]?.id).toBe("a1");
 
       mockSession.supabase = createTableMock({
         group_audit_logs: () => ({
@@ -345,10 +338,7 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         eventType: "GROUP_ARCHIVED",
         summary: "Archived group",
       });
-      expect(appendRes.ok).toBe(true);
-      if (appendRes.ok) {
-        expect(appendRes.data.event_type).toBe("GROUP_ARCHIVED");
-      }
+      expect(appendRes.event_type).toBe("GROUP_ARCHIVED");
     });
   });
 
@@ -389,15 +379,12 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         }),
       });
 
-      const res = await sendReminder(
-        { groupId: GROUP_ID, debtorId: OTHER_USER_ID },
-        { nowMs },
-      );
-      expect(res.ok).toBe(false);
-      if (!res.ok) {
-        expect(res.status).toBe(429);
-        expect(res.code).toBe("REMINDER_COOLDOWN");
-      }
+      await expect(
+        sendReminder({ groupId: GROUP_ID, debtorId: OTHER_USER_ID }, { nowMs }),
+      ).rejects.toMatchObject({
+        status: 429,
+        code: "REMINDER_COOLDOWN",
+      });
     });
 
     it("sends reminder via sandbox SMS when opted-in and verified, and supports list/batch", async () => {
@@ -478,12 +465,9 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         },
         { nowMs },
       );
-      expect(res.ok).toBe(true);
-      if (res.ok) {
-        expect(res.data.sent).toHaveLength(1);
-        expect(res.data.sent[0]?.channel).toBe("SMS");
-        expect(res.data.sent[0]?.deliveryMode).toBe("sandbox_sms");
-      }
+      expect(res.sent).toHaveLength(1);
+      expect(res.sent[0]?.channel).toBe("SMS");
+      expect(res.sent[0]?.deliveryMode).toBe("sandbox_sms");
 
       mockSession.supabase = createTableMock({
         reminder_logs: () => ({
@@ -501,19 +485,14 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         }),
       });
       const listRes = await listReminders({ groupId: GROUP_ID }, { nowMs });
-      expect(listRes.ok).toBe(true);
-      if (listRes.ok) {
-        expect(listRes.data.logs).toHaveLength(1);
-      }
+      expect(listRes.logs).toHaveLength(1);
     });
 
     it("rejects non-active members with 403", async () => {
       mockSession.memberships = [makeMembership({ status: "FORMER_MEMBER" })];
-      const listRes = await listReminders({ groupId: GROUP_ID });
-      expect(listRes.ok).toBe(false);
-      if (!listRes.ok) {
-        expect(listRes.status).toBe(403);
-      }
+      await expect(listReminders({ groupId: GROUP_ID })).rejects.toMatchObject({
+        status: 403,
+      });
     });
   });
 
@@ -545,23 +524,14 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
       });
 
       const listRes = await listNotifications({ limit: 10 });
-      expect(listRes.ok).toBe(true);
-      if (listRes.ok) {
-        expect(listRes.data.notifications).toHaveLength(1);
-        expect(listRes.data.unreadCount).toBe(1);
-      }
+      expect(listRes.notifications).toHaveLength(1);
+      expect(listRes.unreadCount).toBe(1);
 
       const countRes = await getUnreadNotificationCount();
-      expect(countRes.ok).toBe(true);
-      if (countRes.ok) {
-        expect(countRes.data.unreadCount).toBe(1);
-      }
+      expect(countRes.unreadCount).toBe(1);
 
       const markRes = await markNotificationsRead({ ids: ["n1"] });
-      expect(markRes.ok).toBe(true);
-      if (markRes.ok) {
-        expect(markRes.data.updatedCount).toBe(1);
-      }
+      expect(markRes.updatedCount).toBe(1);
 
       const insertRes = await insertNotifications([
         {
@@ -571,10 +541,7 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
           description: "Please settle",
         },
       ]);
-      expect(insertRes.ok).toBe(true);
-      if (insertRes.ok) {
-        expect(insertRes.data.insertedCount).toBe(1);
-      }
+      expect(insertRes.insertedCount).toBe(1);
     });
   });
 
@@ -584,40 +551,35 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         group_members: () => ({ data: null, error: null }),
       });
 
-      const forbiddenRes = await getReceiptSignedUrl({
-        path: `${OTHER_USER_ID}/${GROUP_ID}/receipt.png`,
-      });
-      expect(forbiddenRes.ok).toBe(false);
-      if (!forbiddenRes.ok) {
-        expect(forbiddenRes.status).toBe(403);
-      }
+      await expect(
+        getReceiptSignedUrl({
+          path: `${OTHER_USER_ID}/${GROUP_ID}/receipt.png`,
+        }),
+      ).rejects.toMatchObject({ status: 403 });
 
       const ownerRes = await getReceiptSignedUrl({
         path: `${USER_ID}/${GROUP_ID}/receipt.png`,
       });
-      expect(ownerRes.ok).toBe(true);
-      if (ownerRes.ok) {
-        expect(ownerRes.data.signedUrl).toBe(
-          "https://storage.example/signed-receipt",
-        );
-        expect(ownerRes.data.expiresInSeconds).toBe(60);
-      }
+      expect(ownerRes.signedUrl).toBe(
+        "https://storage.example/signed-receipt",
+      );
+      expect(ownerRes.expiresInSeconds).toBe(60);
     });
 
     it("validates magic bytes and uploads valid PNG receipt", async () => {
-      const badRes = await uploadReceipt(
-        {
-          fileName: "bad.png",
-          mimeType: "image/png",
-          sizeBytes: 100,
-        },
-        new Uint8Array([0x00, 0x01, 0x02, 0x03]),
-      );
-      expect(badRes.ok).toBe(false);
-      if (!badRes.ok) {
-        expect(badRes.status).toBe(400);
-        expect(badRes.code).toBe("INVALID_RECEIPT_MAGIC_BYTES");
-      }
+      await expect(
+        uploadReceipt(
+          {
+            fileName: "bad.png",
+            mimeType: "image/png",
+            sizeBytes: 100,
+          },
+          new Uint8Array([0x00, 0x01, 0x02, 0x03]),
+        ),
+      ).rejects.toMatchObject({
+        status: 400,
+        code: "INVALID_RECEIPT_MAGIC_BYTES",
+      });
 
       const pngHeader = new Uint8Array([
         0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
@@ -630,10 +592,7 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         },
         pngHeader,
       );
-      expect(okRes.ok).toBe(true);
-      if (okRes.ok) {
-        expect(okRes.data.receiptUrl.startsWith("receipts://")).toBe(true);
-      }
+      expect(okRes.receiptUrl.startsWith("receipts://")).toBe(true);
     });
   });
 
@@ -671,20 +630,14 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
       });
 
       const getRes = await getSettings();
-      expect(getRes.ok).toBe(true);
-      if (getRes.ok) {
-        expect(getRes.data.groupCount).toBe(1);
-        expect(getRes.data.handles).toHaveLength(1);
-      }
+      expect(getRes.groupCount).toBe(1);
+      expect(getRes.handles).toHaveLength(1);
 
       const updateRes = await updateSettings({
         fullName: "Alex Updated",
         displayCurrency: "EUR",
       });
-      expect(updateRes.ok).toBe(true);
-      if (updateRes.ok) {
-        expect(updateRes.data.user.full_name).toBe("Alex Updated");
-      }
+      expect(updateRes.user.full_name).toBe("Alex Updated");
 
       let handleCallCount = 0;
       mockSession.supabase = createTableMock({
@@ -703,24 +656,21 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         handleId: "h1",
         handle: "@alex-new",
       });
-      expect(updateHandleRes.ok).toBe(true);
-      if (updateHandleRes.ok) {
-        expect(updateHandleRes.data.handles).toHaveLength(1);
-      }
+      expect(updateHandleRes.handles).toHaveLength(1);
 
       const deleteHandleRes = await deleteSettlementHandle({ handleId: "h1" });
-      expect(deleteHandleRes.ok).toBe(true);
+      expect(deleteHandleRes.deletedHandleId).toBe("h1");
 
-      const invalidHandleRes = await createSettlementHandle({
-        provider: "VENMO",
-        handle: "   ",
-        isDefault: true,
+      await expect(
+        createSettlementHandle({
+          provider: "VENMO",
+          handle: "   ",
+          isDefault: true,
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        code: "INVALID_HANDLE",
       });
-      expect(invalidHandleRes.ok).toBe(false);
-      if (!invalidHandleRes.ok) {
-        expect(invalidHandleRes.status).toBe(400);
-        expect(invalidHandleRes.code).toBe("INVALID_HANDLE");
-      }
 
       mockSession.supabase = createTableMock({
         group_members: () => ({
@@ -734,12 +684,9 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         }),
       });
       const reportRes = await getSettingsReport({ groupId: GROUP_ID });
-      expect(reportRes.ok).toBe(true);
-      if (reportRes.ok) {
-        expect(reportRes.data.expenses).toHaveLength(1);
-        expect(reportRes.data.truncated).toBe(false);
-        expect(reportRes.data.totalCount).toBe(1);
-      }
+      expect(reportRes.expenses).toHaveLength(1);
+      expect(reportRes.truncated).toBe(false);
+      expect(reportRes.totalCount).toBe(1);
     });
 
     it("blocks account deletion with 409 when unsettled balances exist", async () => {
@@ -771,17 +718,12 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
       });
 
       const statusRes = await getAccountStatus();
-      expect(statusRes.ok).toBe(true);
-      if (statusRes.ok) {
-        expect(statusRes.data.canDelete).toBe(false);
-      }
+      expect(statusRes.canDelete).toBe(false);
 
-      const delRes = await deleteAccount();
-      expect(delRes.ok).toBe(false);
-      if (!delRes.ok) {
-        expect(delRes.status).toBe(409);
-        expect(delRes.code).toBe("UNSETTLED_BALANCES");
-      }
+      await expect(deleteAccount()).rejects.toMatchObject({
+        status: 409,
+        code: "UNSETTLED_BALANCES",
+      });
     });
   });
 
@@ -811,45 +753,33 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         },
       );
 
-      const badEmail = await sendMagicLink(
-        { email: "not-an-email" },
-        "https://ledgersplit.app",
-      );
-      expect(badEmail.ok).toBe(false);
+      await expect(
+        sendMagicLink({ email: "not-an-email" }, "https://ledgersplit.app"),
+      ).rejects.toMatchObject({ status: 400 });
 
       const magicRes = await sendMagicLink(
         { email: "alex@example.com", redirectTo: "/expenses" },
         "https://ledgersplit.app",
       );
-      expect(magicRes.ok).toBe(true);
+      expect(magicRes.sent).toBe(true);
 
       const oauthRes = await initiateGoogleOAuth(
         { redirectTo: "/dashboard" },
         "https://ledgersplit.app",
       );
-      expect(oauthRes.ok).toBe(true);
+      expect(oauthRes.url).toContain("accounts.google.com");
 
       const cbRes = await handleAuthCallback({
         code: "pkce-code",
         next: "/expenses",
         origin: "https://ledgersplit.app",
       });
-      expect(cbRes.ok).toBe(true);
-      if (cbRes.ok) {
-        expect(cbRes.data.redirectUrl).toBe("https://ledgersplit.app/expenses");
-      }
+      expect(cbRes.redirectUrl).toBe("https://ledgersplit.app/expenses");
 
-      const passkeyRes = await handlePasskeyProxy();
-      expect(passkeyRes.ok).toBe(false);
-      if (!passkeyRes.ok) {
-        expect(passkeyRes.status).toBe(501);
-      }
+      await expect(handlePasskeyProxy()).rejects.toMatchObject({ status: 501 });
 
       const signoutRes = await signOutUser({ origin: "https://ledgersplit.app" });
-      expect(signoutRes.ok).toBe(true);
-      if (signoutRes.ok) {
-        expect(signoutRes.data.redirectUrl).toBe("https://ledgersplit.app/login");
-      }
+      expect(signoutRes.redirectUrl).toBe("https://ledgersplit.app/login");
     });
 
     it("executes scoped search, FX lookup, realtime poll, shell context, and dashboard summary", async () => {
@@ -894,51 +824,34 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
       });
 
       const searchRes = await searchWorkspace({ q: "Apt" });
-      expect(searchRes.ok).toBe(true);
-      if (searchRes.ok) {
-        expect(searchRes.data.groups).toHaveLength(1);
-        expect(searchRes.data.expenses).toHaveLength(1);
-      }
+      expect(searchRes.groups).toHaveLength(1);
+      expect(searchRes.expenses).toHaveLength(1);
 
       const fxSame = await getFxRate({ from: "USD", to: "USD" });
-      expect(fxSame.ok).toBe(true);
-      if (fxSame.ok) {
-        expect(fxSame.data.rate).toBe(1);
-      }
+      expect(fxSame.rate).toBe(1);
 
       const rtRes = await pollRealtimeEvents({
         groupId: GROUP_ID,
         since: "2026-12-01T00:00:00.000Z",
       });
-      expect(rtRes.ok).toBe(true);
-      if (rtRes.ok) {
-        expect(rtRes.data.hasChanges).toBe(true);
-      }
+      expect(rtRes.hasChanges).toBe(true);
 
       const shellRes = await loadShellContext();
-      expect(shellRes.ok).toBe(true);
-      if (shellRes.ok) {
-        expect(shellRes.data.user?.id).toBe(USER_ID);
-        expect(shellRes.data.groups).toHaveLength(1);
-      }
+      expect(shellRes.user?.id).toBe(USER_ID);
+      expect(shellRes.groups).toHaveLength(1);
 
       const dashRes = await getDashboardSummary({ groupId: GROUP_ID });
-      expect(dashRes.ok).toBe(true);
-      if (dashRes.ok) {
-        expect(dashRes.data.totalExpenseCount).toBe(1);
-      }
+      expect(dashRes.totalExpenseCount).toBe(1);
     });
 
     it("validates cron bearer secret and runs admin cycle reset", async () => {
       process.env.CRON_SECRET = "super-secret";
-      const badCron = await runCycleResetCron({
-        bearerToken: "wrong-secret",
-        runDate: "2026-12-01",
-      });
-      expect(badCron.ok).toBe(false);
-      if (!badCron.ok) {
-        expect(badCron.status).toBe(401);
-      }
+      await expect(
+        runCycleResetCron({
+          bearerToken: "wrong-secret",
+          runDate: "2026-12-01",
+        }),
+      ).rejects.toMatchObject({ status: 401 });
 
       mockSession.hasAdminEnv = true;
       mockSession.adminClient = createTableMock({
@@ -949,10 +862,7 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         bearerToken: "super-secret",
         runDate: "2026-12-01",
       });
-      expect(okCron.ok).toBe(true);
-      if (okCron.ok) {
-        expect(okCron.data.evaluatedGroups).toBe(0);
-      }
+      expect(okCron.evaluatedGroups).toBe(0);
       delete process.env.CRON_SECRET;
     });
 
@@ -993,11 +903,8 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         periodStart: "2026-11-01",
         periodEnd: "2026-11-30",
       });
-      expect(closeRes.ok).toBe(true);
-      if (closeRes.ok) {
-        expect(closeRes.data.billingCycleId).toBe("bc-1");
-        expect(closeRes.data.autoSettlementsCreated).toBe(2);
-      }
+      expect(closeRes.billingCycleId).toBe("bc-1");
+      expect(closeRes.autoSettlementsCreated).toBe(2);
 
       const groupRes = await createGroupAtomic({
         name: "Apt 4B",
@@ -1008,18 +915,12 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         defaultSplitMode: "EQUAL",
         billingCycleAnchorDay: 1,
       });
-      expect(groupRes.ok).toBe(true);
-      if (groupRes.ok) {
-        expect(groupRes.data.groupId).toBe(GROUP_ID);
-      }
+      expect(groupRes.groupId).toBe(GROUP_ID);
 
       const handleRes = await setDefaultSettlementHandleAtomic({
         handleId: "h1",
       });
-      expect(handleRes.ok).toBe(true);
-      if (handleRes.ok) {
-        expect(handleRes.data.handleId).toBe("h1");
-      }
+      expect(handleRes.handleId).toBe("h1");
     });
   });
 });

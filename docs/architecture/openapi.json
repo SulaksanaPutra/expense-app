@@ -2,32 +2,11 @@
   "openapi": "3.1.0",
   "info": {
     "title": "LedgerSplit API",
-    "version": "0.1.0",
-    "description": "Deterministic OpenAPI specification generated from src/app/api/**/route.ts."
+    "version": "2.0.0",
+    "description": "Deterministic OpenAPI 3.1.0 specification generated from src/app/api/[[...route]]/route.ts."
   },
   "paths": {
     "/api/account": {
-      "get": {
-        "operationId": "get_account",
-        "tags": [
-          "account"
-        ],
-        "summary": "GET /api/account",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      },
       "delete": {
         "operationId": "delete_account",
         "tags": [
@@ -38,11 +17,49 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/audit-logs": {
+      "get": {
+        "operationId": "get_audit_logs",
+        "tags": [
+          "audit-logs"
+        ],
+        "summary": "GET /api/audit-logs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -61,11 +78,17 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -84,11 +107,17 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -102,7 +131,7 @@
         "summary": "GET /api/auth/passkey",
         "responses": {
           "501": {
-            "description": "HTTP 501"
+            "description": "Not Implemented"
           }
         }
       },
@@ -114,31 +143,7 @@
         "summary": "POST /api/auth/passkey",
         "responses": {
           "501": {
-            "description": "HTTP 501"
-          }
-        }
-      },
-      "put": {
-        "operationId": "put_auth_passkey",
-        "tags": [
-          "auth"
-        ],
-        "summary": "PUT /api/auth/passkey",
-        "responses": {
-          "501": {
-            "description": "HTTP 501"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "delete_auth_passkey",
-        "tags": [
-          "auth"
-        ],
-        "summary": "DELETE /api/auth/passkey",
-        "responses": {
-          "501": {
-            "description": "HTTP 501"
+            "description": "Not Implemented"
           }
         }
       }
@@ -154,18 +159,6 @@
           }
         }
       ],
-      "get": {
-        "operationId": "get_auth_passkey_action",
-        "tags": [
-          "auth"
-        ],
-        "summary": "GET /api/auth/passkey/{action}",
-        "responses": {
-          "501": {
-            "description": "HTTP 501"
-          }
-        }
-      },
       "post": {
         "operationId": "post_auth_passkey_action",
         "tags": [
@@ -173,70 +166,63 @@
         ],
         "summary": "POST /api/auth/passkey/{action}",
         "responses": {
-          "501": {
-            "description": "HTTP 501"
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
-      },
-      "put": {
-        "operationId": "put_auth_passkey_action",
+      }
+    },
+    "/api/billing-cycles/close": {
+      "post": {
+        "operationId": "post_billing_cycles_close",
         "tags": [
-          "auth"
+          "billing-cycles"
         ],
-        "summary": "PUT /api/auth/passkey/{action}",
+        "summary": "POST /api/billing-cycles/close",
         "responses": {
-          "501": {
-            "description": "HTTP 501"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "delete_auth_passkey_action",
-        "tags": [
-          "auth"
-        ],
-        "summary": "DELETE /api/auth/passkey/{action}",
-        "responses": {
-          "501": {
-            "description": "HTTP 501"
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
     },
     "/api/cron/cycle-reset": {
-      "get": {
-        "operationId": "get_cron_cycle_reset",
-        "tags": [
-          "cron"
-        ],
-        "summary": "Run billing cycle reset and 48h pre-close reminders via cron bearer token or authenticated group admin.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      },
       "post": {
         "operationId": "post_cron_cycle_reset",
         "tags": [
           "cron"
         ],
-        "summary": "Trigger billing cycle reset and 48h pre-close reminders via cron bearer token or authenticated group admin.",
+        "summary": "POST /api/cron/cycle-reset",
         "responses": {
           "200": {
             "description": "OK"
@@ -250,11 +236,11 @@
           "403": {
             "description": "Forbidden"
           },
+          "404": {
+            "description": "Not Found"
+          },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -276,14 +262,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "429": {
-            "description": "Too Many Requests"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -296,8 +282,17 @@
         ],
         "summary": "GET /api/dev/demo-login",
         "responses": {
-          "307": {
-            "description": "Temporary Redirect"
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "404": {
             "description": "Not Found"
@@ -325,26 +320,52 @@
           "401": {
             "description": "Unauthorized"
           },
-          "429": {
-            "description": "Too Many Requests"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_expenses",
+        "tags": [
+          "expenses"
+        ],
+        "summary": "POST /api/expenses",
+        "responses": {
+          "201": {
+            "description": "Created"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
     },
-    "/api/expenses/export": {
+    "/api/expenses/report": {
       "get": {
-        "operationId": "get_expenses_export",
+        "operationId": "get_expenses_report",
         "tags": [
           "expenses"
         ],
-        "summary": "Export cycle- and group-scoped ledger transactions in RFC-4180 CSV or JSON.",
-        "description": "Export cycle- and group-scoped ledger transactions in RFC-4180 CSV or JSON. Query params: `group` (`all` or group UUID), `cycle` (`YYYY-MM`), `format` (`csv` | `json`), and optional ledger filters (`cat`, `ownership`, `status`, `q`, `sort`).",
+        "summary": "GET /api/expenses/report",
         "responses": {
           "200": {
             "description": "OK"
@@ -355,14 +376,80 @@
           "401": {
             "description": "Unauthorized"
           },
-          "429": {
-            "description": "Too Many Requests"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/expenses/{expenseId}": {
+      "parameters": [
+        {
+          "name": "expenseId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "patch_expenses_expenseId",
+        "tags": [
+          "expenses"
+        ],
+        "summary": "PATCH /api/expenses/{expenseId}",
+        "responses": {
+          "200": {
+            "description": "OK"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_expenses_expenseId",
+        "tags": [
+          "expenses"
+        ],
+        "summary": "DELETE /api/expenses/{expenseId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -384,8 +471,225 @@
           "401": {
             "description": "Unauthorized"
           },
-          "429": {
-            "description": "Too Many Requests"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/group-invites": {
+      "post": {
+        "operationId": "post_group_invites",
+        "tags": [
+          "group-invites"
+        ],
+        "summary": "POST /api/group-invites",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/group-invites/join": {
+      "post": {
+        "operationId": "post_group_invites_join",
+        "tags": [
+          "group-invites"
+        ],
+        "summary": "POST /api/group-invites/join",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/group-invites/regenerate": {
+      "post": {
+        "operationId": "post_group_invites_regenerate",
+        "tags": [
+          "group-invites"
+        ],
+        "summary": "POST /api/group-invites/regenerate",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/group-members/guests": {
+      "post": {
+        "operationId": "post_group_members_guests",
+        "tags": [
+          "group-members"
+        ],
+        "summary": "POST /api/group-members/guests",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/group-members/guests/claim": {
+      "post": {
+        "operationId": "post_group_members_guests_claim",
+        "tags": [
+          "group-members"
+        ],
+        "summary": "POST /api/group-members/guests/claim",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/group-members/{userId}": {
+      "parameters": [
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "patch_group_members_userId",
+        "tags": [
+          "group-members"
+        ],
+        "summary": "PATCH /api/group-members/{userId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_group_members_userId",
+        "tags": [
+          "group-members"
+        ],
+        "summary": "DELETE /api/group-members/{userId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -401,14 +705,20 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       },
@@ -428,34 +738,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/join": {
-      "post": {
-        "operationId": "post_groups_join",
-        "tags": [
-          "groups"
-        ],
-        "summary": "POST /api/groups/join",
-        "responses": {
-          "200": {
-            "description": "OK"
+          "403": {
+            "description": "Forbidden"
           },
-          "400": {
-            "description": "Bad Request"
+          "404": {
+            "description": "Not Found"
           },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "description": "Service Unavailable"
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -471,6 +761,33 @@
           }
         }
       ],
+      "get": {
+        "operationId": "get_groups_groupId",
+        "tags": [
+          "groups"
+        ],
+        "summary": "GET /api/groups/{groupId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
       "patch": {
         "operationId": "patch_groups_groupId",
         "tags": [
@@ -487,8 +804,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       },
@@ -508,8 +831,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -532,132 +861,6 @@
         ],
         "summary": "POST /api/groups/{groupId}/archive",
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/audit-log": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "get": {
-        "operationId": "get_groups_groupId_audit_log",
-        "tags": [
-          "groups"
-        ],
-        "summary": "GET /api/groups/{groupId}/audit-log",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/billing-cycles/close": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "post": {
-        "operationId": "post_groups_groupId_billing_cycles_close",
-        "tags": [
-          "groups"
-        ],
-        "summary": "POST /api/groups/{groupId}/billing-cycles/close",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/expenses": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "get": {
-        "operationId": "get_groups_groupId_expenses",
-        "tags": [
-          "groups"
-        ],
-        "summary": "GET /api/groups/{groupId}/expenses",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      },
-      "post": {
-        "operationId": "post_groups_groupId_expenses",
-        "tags": [
-          "groups"
-        ],
-        "summary": "POST /api/groups/{groupId}/expenses",
-        "responses": {
           "201": {
             "description": "Created"
           },
@@ -667,223 +870,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "429": {
-            "description": "Too Many Requests"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/expenses/{expenseId}": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "expenseId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "patch": {
-        "operationId": "patch_groups_groupId_expenses_expenseId",
-        "tags": [
-          "groups"
-        ],
-        "summary": "PATCH /api/groups/{groupId}/expenses/{expenseId}",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "delete_groups_groupId_expenses_expenseId",
-        "tags": [
-          "groups"
-        ],
-        "summary": "DELETE /api/groups/{groupId}/expenses/{expenseId}",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/guests": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "post": {
-        "operationId": "post_groups_groupId_guests",
-        "tags": [
-          "groups"
-        ],
-        "summary": "POST /api/groups/{groupId}/guests",
-        "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/guests/claim": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "post": {
-        "operationId": "post_groups_groupId_guests_claim",
-        "tags": [
-          "groups"
-        ],
-        "summary": "POST /api/groups/{groupId}/guests/claim",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/invite": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "post": {
-        "operationId": "post_groups_groupId_invite",
-        "tags": [
-          "groups"
-        ],
-        "summary": "POST /api/groups/{groupId}/invite",
-        "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/invite/regenerate": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "post": {
-        "operationId": "post_groups_groupId_invite_regenerate",
-        "tags": [
-          "groups"
-        ],
-        "summary": "POST /api/groups/{groupId}/invite/regenerate",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -906,8 +900,8 @@
         ],
         "summary": "POST /api/groups/{groupId}/leave",
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created"
           },
           "400": {
             "description": "Bad Request"
@@ -915,49 +909,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/members/{userId}": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "userId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "delete": {
-        "operationId": "delete_groups_groupId_members_userId",
-        "tags": [
-          "groups"
-        ],
-        "summary": "DELETE /api/groups/{groupId}/members/{userId}",
-        "responses": {
-          "200": {
-            "description": "OK"
+          "403": {
+            "description": "Forbidden"
           },
-          "400": {
-            "description": "Bad Request"
+          "404": {
+            "description": "Not Found"
           },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "503": {
-            "description": "Service Unavailable"
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -989,104 +948,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/recurring-rules": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "get": {
-        "operationId": "get_groups_groupId_recurring_rules",
-        "tags": [
-          "groups"
-        ],
-        "summary": "GET /api/groups/{groupId}/recurring-rules",
-        "responses": {
-          "410": {
-            "description": "HTTP 410"
-          }
-        }
-      },
-      "post": {
-        "operationId": "post_groups_groupId_recurring_rules",
-        "tags": [
-          "groups"
-        ],
-        "summary": "POST /api/groups/{groupId}/recurring-rules",
-        "responses": {
-          "410": {
-            "description": "HTTP 410"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/reminders": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "get": {
-        "operationId": "get_groups_groupId_reminders",
-        "tags": [
-          "groups"
-        ],
-        "summary": "List active 24h settlement reminder cooldowns for the authenticated creditor in a group.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
           "403": {
             "description": "Forbidden"
           },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      },
-      "post": {
-        "operationId": "post_groups_groupId_reminders",
-        "tags": [
-          "groups"
-        ],
-        "summary": "Dispatch settlement reminder(s) for a group with 24h cooldown and SMS opt-in gating.",
-        "responses": {
-          "201": {
-            "description": "Created"
+          "404": {
+            "description": "Not Found"
           },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "description": "Service Unavailable"
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -1109,66 +978,6 @@
         ],
         "summary": "POST /api/groups/{groupId}/restore",
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/settlements": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "get": {
-        "operationId": "get_groups_groupId_settlements",
-        "tags": [
-          "groups"
-        ],
-        "summary": "GET /api/groups/{groupId}/settlements",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      },
-      "post": {
-        "operationId": "post_groups_groupId_settlements",
-        "tags": [
-          "groups"
-        ],
-        "summary": "POST /api/groups/{groupId}/settlements",
-        "responses": {
           "201": {
             "description": "Created"
           },
@@ -1178,106 +987,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/groups/{groupId}/settlements/{settlementId}": {
-      "parameters": [
-        {
-          "name": "groupId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "settlementId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "patch": {
-        "operationId": "patch_groups_groupId_settlements_settlementId",
-        "tags": [
-          "groups"
-        ],
-        "summary": "PATCH /api/groups/{groupId}/settlements/{settlementId}",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
           "403": {
             "description": "Forbidden"
           },
           "404": {
             "description": "Not Found"
           },
-          "409": {
-            "description": "Conflict"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "delete_groups_groupId_settlements_settlementId",
-        "tags": [
-          "groups"
-        ],
-        "summary": "DELETE /api/groups/{groupId}/settlements/{settlementId}",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "429": {
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -1307,14 +1024,20 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       },
@@ -1328,14 +1051,20 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -1348,6 +1077,9 @@
         ],
         "summary": "GET /api/ready",
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "503": {
             "description": "Service Unavailable"
           }
@@ -1365,14 +1097,20 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -1388,9 +1126,6 @@
           "200": {
             "description": "OK"
           },
-          "307": {
-            "description": "Temporary Redirect"
-          },
           "400": {
             "description": "Bad Request"
           },
@@ -1403,8 +1138,8 @@
           "404": {
             "description": "Not Found"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       },
@@ -1424,14 +1159,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "413": {
-            "description": "Payload Too Large"
+          "403": {
+            "description": "Forbidden"
           },
-          "429": {
-            "description": "Too Many Requests"
+          "404": {
+            "description": "Not Found"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -1442,16 +1177,25 @@
         "tags": [
           "reminders"
         ],
-        "summary": "List all active 24h settlement reminder cooldowns for the authenticated creditor across groups.",
+        "summary": "GET /api/reminders",
         "responses": {
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       },
@@ -1460,10 +1204,10 @@
         "tags": [
           "reminders"
         ],
-        "summary": "Send one or a cross-group batch of settlement reminders with strict 24h cooldown and SMS opt-in gating.",
+        "summary": "POST /api/reminders",
         "responses": {
-          "201": {
-            "description": "Created"
+          "200": {
+            "description": "OK"
           },
           "400": {
             "description": "Bad Request"
@@ -1471,11 +1215,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "429": {
-            "description": "Too Many Requests"
+          "403": {
+            "description": "Forbidden"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -1491,17 +1238,20 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
-          "429": {
-            "description": "Too Many Requests"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -1517,14 +1267,20 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       },
@@ -1544,38 +1300,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/settings/export": {
-      "get": {
-        "operationId": "get_settings_export",
-        "tags": [
-          "settings"
-        ],
-        "summary": "Export full ledger history across all user groups in RFC-4180 CSV or JSON.",
-        "description": "Export full ledger history across all user groups in RFC-4180 CSV or JSON. Query params: `format` (`csv` | `json`).",
-        "responses": {
-          "200": {
-            "description": "OK"
+          "403": {
+            "description": "Forbidden"
           },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "429": {
-            "description": "Too Many Requests"
+          "404": {
+            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         }
       }
@@ -1591,11 +1323,20 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       },
@@ -1606,14 +1347,23 @@
         ],
         "summary": "POST /api/settings/passkeys",
         "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
-          "501": {
-            "description": "HTTP 501"
+          "403": {
+            "description": "Forbidden"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       },
@@ -1633,8 +1383,43 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/settings/report": {
+      "get": {
+        "operationId": "get_settings_report",
+        "tags": [
+          "settings"
+        ],
+        "summary": "GET /api/settings/report",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -1650,11 +1435,20 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       },
@@ -1674,8 +1468,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -1691,11 +1491,20 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       },
@@ -1715,8 +1524,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -1748,8 +1563,14 @@
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       },
@@ -1763,11 +1584,142 @@
           "200": {
             "description": "OK"
           },
+          "400": {
+            "description": "Bad Request"
+          },
           "401": {
             "description": "Unauthorized"
           },
-          "503": {
-            "description": "Service Unavailable"
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/settlements": {
+      "get": {
+        "operationId": "get_settlements",
+        "tags": [
+          "settlements"
+        ],
+        "summary": "GET /api/settlements",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_settlements",
+        "tags": [
+          "settlements"
+        ],
+        "summary": "POST /api/settlements",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/settlements/{settlementId}": {
+      "parameters": [
+        {
+          "name": "settlementId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "patch_settlements_settlementId",
+        "tags": [
+          "settlements"
+        ],
+        "summary": "PATCH /api/settlements/{settlementId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_settlements_settlementId",
+        "tags": [
+          "settlements"
+        ],
+        "summary": "DELETE /api/settlements/{settlementId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }

@@ -5,6 +5,7 @@ import {
   getSecuritySessionsController,
   getSettingsController,
 } from "@/controllers/settings.controller";
+import { isAppError } from "@/lib/errors";
 import { SettingsClient } from "./components/SettingsClient";
 import type { SettingsUserProfile } from "./components/types";
 
@@ -22,17 +23,25 @@ export default async function SettingsPage() {
       null,
   };
 
-  const [settingsRes, accountRes, securityRes] = await Promise.all([
-    getSettingsController({ includeHandles: true }),
-    getAccountStatusController(),
-    getSecuritySessionsController(requestMeta),
-  ]);
+  const [settingsSettled, accountSettled, securitySettled] =
+    await Promise.allSettled([
+      getSettingsController({ includeHandles: true }),
+      getAccountStatusController(),
+      getSecuritySessionsController(requestMeta),
+    ]);
 
-  if (!settingsRes.ok && settingsRes.status === 401) {
+  if (
+    settingsSettled.status === "rejected" &&
+    isAppError(settingsSettled.reason) &&
+    settingsSettled.reason.status === 401
+  ) {
     redirect("/login?next=%2Fsettings");
   }
 
-  const profileResource = settingsRes.ok ? settingsRes.data.data.profile : null;
+  const settingsData =
+    settingsSettled.status === "fulfilled" ? settingsSettled.value.data : null;
+  const profileResource = settingsData?.profile ?? null;
+
   const initialProfile: SettingsUserProfile = profileResource
     ? {
         ...profileResource,
@@ -65,17 +74,28 @@ export default async function SettingsPage() {
         createdAt: new Date().toISOString(),
       };
 
-  const loadError = !settingsRes.ok ? settingsRes.error : null;
+  const loadError =
+    settingsSettled.status === "rejected"
+      ? settingsSettled.reason instanceof Error
+        ? settingsSettled.reason.message
+        : "Failed to load settings."
+      : null;
 
   return (
     <SettingsClient
       initialProfile={initialProfile}
-      initialSettlementHandles={
-        settingsRes.ok ? settingsRes.data.data.settlementHandles : []
+      initialSettlementHandles={settingsData?.settlementHandles ?? []}
+      groupCount={settingsData?.groupCount ?? 0}
+      balances={
+        accountSettled.status === "fulfilled"
+          ? accountSettled.value.data.balances
+          : []
       }
-      groupCount={settingsRes.ok ? settingsRes.data.data.groupCount : 0}
-      balances={accountRes.ok ? accountRes.data.data.balances : []}
-      initialSecurity={securityRes.ok ? securityRes.data.data : undefined}
+      initialSecurity={
+        securitySettled.status === "fulfilled"
+          ? securitySettled.value.data
+          : undefined
+      }
       loadError={loadError}
     />
   );

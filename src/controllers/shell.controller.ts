@@ -1,13 +1,30 @@
-import type { ActionResult } from "@/dto/common";
+import { z } from "zod";
 import type {
-  GetShellContextRequest,
   GetShellContextResponse,
   ShellGroupResource,
   ShellUserResource,
 } from "@/dto/shell";
+import { ValidationError } from "@/lib/errors";
 import { loadShellContext } from "@/services/shell.service";
 import type { Group, GroupMember, User } from "@/types";
 import { mapNotificationToResource } from "./notifications.controller";
+
+const getShellContextSchema = z
+  .object({
+    includeNotifications: z.boolean().optional(),
+  })
+  .optional()
+  .default({});
+
+function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstMessage =
+      parsed.error.issues[0]?.message || "Request validation failed.";
+    throw new ValidationError(firstMessage, parsed.error.flatten());
+  }
+  return parsed.data;
+}
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -70,23 +87,17 @@ function mapShellGroup(
 }
 
 export async function getShellContextController(
-  request: GetShellContextRequest = {},
-): Promise<ActionResult<GetShellContextResponse>> {
-  const result = await loadShellContext(request);
-  if (!result.ok) {
-    return result;
-  }
-
-  const { user, groups, memberships, notifications } = result.data;
+  rawInput: unknown = {},
+): Promise<GetShellContextResponse> {
+  const request = parseInput(getShellContextSchema, rawInput);
+  const { user, groups, memberships, notifications } =
+    await loadShellContext(request);
 
   return {
-    ok: true,
     data: {
-      data: {
-        user: mapShellUser(user),
-        groups: groups.map((group) => mapShellGroup(group, memberships, user)),
-        notifications: notifications.map(mapNotificationToResource),
-      },
+      user: mapShellUser(user),
+      groups: groups.map((group) => mapShellGroup(group, memberships, user)),
+      notifications: notifications.map(mapNotificationToResource),
     },
   };
 }

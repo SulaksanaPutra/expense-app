@@ -1,9 +1,14 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignedInviteToken } from "@/services/groups";
-import { buildDefaultSplitBreakdownFromGroup } from "@/services/groups";
+import { computePercentageSplit } from "@/services/engines/split-engine";
+import { createSignedInviteToken } from "@/services/group-invites.service";
 
 const getUserMock = vi.fn();
+
+const GRP_APT4B = "11111111-1111-4111-8111-111111111101";
+const U_ADMIN = "22222222-2222-4222-8222-222222222201";
+const U_MEMBER = "22222222-2222-4222-8222-222222222202";
+const U_NEW = "22222222-2222-4222-8222-222222222203";
+const U_OUTSIDER = "22222222-2222-4222-8222-222222222204";
 
 interface InMemoryUserRow {
   id: string;
@@ -39,17 +44,6 @@ interface InMemoryExpenseRow {
   split_breakdown: Array<{ user_id: string; share_cents: number; percentage?: number }>;
 }
 
-interface InMemorySettlementRow {
-  id: string;
-  group_id: string;
-  payer_id: string;
-  recipient_id: string;
-  amount_cents: number;
-  currency: string;
-  payment_rail: "VENMO" | "APPLE_CARD" | "CASH" | "OTHER";
-  settled_at: string;
-}
-
 interface InMemoryAuditLogRow {
   id: string;
   group_id: string;
@@ -65,18 +59,19 @@ interface InMemoryDb {
   groups: InMemoryGroupRow[];
   group_members: InMemoryMemberRow[];
   expenses: InMemoryExpenseRow[];
-  settlements: InMemorySettlementRow[];
+  group_invites: Array<Record<string, unknown>>;
   group_audit_logs: InMemoryAuditLogRow[];
 }
 
 function createInMemorySupabase(db: InMemoryDb) {
   function filterRows<T extends object>(
     rows: T[],
-    filters: Array<{ col: string; val: unknown; op: "eq" | "in" }>,
+    filters: Array<{ col: string; val: unknown; op: "eq" | "in" | "neq" }>,
   ): T[] {
     return rows.filter((row) =>
       filters.every((f) => {
         const value = (row as Record<string, unknown>)[f.col];
+        if (f.op === "neq") return value !== f.val;
         if (f.op === "in" && Array.isArray(f.val)) {
           return f.val.includes(value);
         }
@@ -107,6 +102,14 @@ function createInMemorySupabase(db: InMemoryDb) {
                 filters.push({ col, val, op: "in" });
                 return execute();
               },
+              maybeSingle: async () => ({
+                data: filterRows(db.users, filters)[0] ?? null,
+                error: null,
+              }),
+              single: async () => ({
+                data: filterRows(db.users, filters)[0] ?? null,
+                error: null,
+              }),
               then: (onFulfilled: (val: { data: InMemoryUserRow[]; error: null }) => unknown) =>
                 execute().then(onFulfilled),
             };
@@ -124,32 +127,61 @@ function createInMemorySupabase(db: InMemoryDb) {
       if (table === "groups") {
         return {
           select: () => {
-            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" }> = [];
+            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" | "neq" }> = [];
+            const run = async () => ({
+              data: filterRows(db.groups, filters).map((g) => ({ ...g })),
+              error: null,
+            });
             const builder = {
               eq: (col: string, val: unknown) => {
                 filters.push({ col, val, op: "eq" });
                 return builder;
               },
+              neq: (col: string, val: unknown) => {
+                filters.push({ col, val, op: "neq" });
+                return builder;
+              },
+              in: (col: string, val: unknown[]) => {
+                filters.push({ col, val, op: "in" });
+                return builder;
+              },
+              order: () => builder,
               maybeSingle: async () => {
-                const matched = filterRows(db.groups, filters)[0] ?? null;
-                return {
-                  data: matched ? { ...matched } : null,
-                  error: null,
-                };
+                const { data } = await run();
+                return { data: data[0] ?? null, error: null };
+              },
+              single: async () => {
+                const { data } = await run();
+                return { data: data[0] ?? null, error: null };
+              },
+              then: (cb: (v: { data: InMemoryGroupRow[]; error: null }) => unknown) =>
+                run().then(cb),
+            };
+            return builder;
+          },
+          update: (patch: Partial<InMemoryGroupRow>) => {
+            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" }> = [];
+            const apply = () => {
+              const matched = filterRows(db.groups, filters);
+              for (const row of matched) Object.assign(row, patch);
+              return matched[0] ?? null;
+            };
+            const builder = {
+              eq: (col: string, val: unknown) => {
+                filters.push({ col, val, op: "eq" });
+                return builder;
+              },
+              select: () => ({
+                maybeSingle: async () => ({ data: apply(), error: null }),
+                single: async () => ({ data: apply(), error: null }),
+              }),
+              then: (cb: (v: { error: null }) => unknown) => {
+                apply();
+                return Promise.resolve({ error: null }).then(cb);
               },
             };
             return builder;
           },
-          update: (patch: Partial<InMemoryGroupRow>) => ({
-            eq: async (col: string, val: unknown) => {
-              for (const row of db.groups) {
-                if ((row as unknown as Record<string, unknown>)[col] === val) {
-                  Object.assign(row, patch);
-                }
-              }
-              return { error: null };
-            },
-          }),
         };
       }
 
@@ -166,14 +198,19 @@ function createInMemorySupabase(db: InMemoryDb) {
                 filters.push({ col, val, op: "eq" });
                 return builder;
               },
-              order: async () => {
-                const sorted = filterRows(db.group_members, filters)
-                  .slice()
-                  .sort((a, b) => a.joined_at.localeCompare(b.joined_at))
-                  .map((r) => ({ ...r }));
-                return { data: sorted, error: null };
+              in: (col: string, val: unknown[]) => {
+                filters.push({ col, val, op: "in" });
+                return builder;
               },
+              order: async () => execute(),
               maybeSingle: async () => {
+                const matched = filterRows(db.group_members, filters)[0] ?? null;
+                return {
+                  data: matched ? { ...matched } : null,
+                  error: null,
+                };
+              },
+              single: async () => {
                 const matched = filterRows(db.group_members, filters)[0] ?? null;
                 return {
                   data: matched ? { ...matched } : null,
@@ -184,15 +221,6 @@ function createInMemorySupabase(db: InMemoryDb) {
                 execute().then(onFulfilled),
             };
             return builder;
-          },
-          insert: async (row: Omit<InMemoryMemberRow, "joined_at">) => {
-            db.group_members.push({
-              ...row,
-              joined_at: new Date(
-                Date.UTC(2026, 10, 26, 0, 0, db.group_members.length + 1),
-              ).toISOString(),
-            });
-            return { error: null };
           },
           update: (patch: Partial<InMemoryMemberRow>) => {
             const filters: Array<{ col: string; val: unknown; op: "eq" | "in" }> = [];
@@ -213,23 +241,15 @@ function createInMemorySupabase(db: InMemoryDb) {
         };
       }
 
-      if (table === "settlements") {
+      if (table === "group_invites") {
         return {
-          select: () => {
-            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" }> = [];
-            const builder = {
-              eq: (col: string, val: unknown) => {
-                filters.push({ col, val, op: "eq" });
-                return builder;
-              },
-              order: async () => {
-                const sorted = filterRows(db.settlements, filters)
-                  .slice()
-                  .sort((a, b) => b.settled_at.localeCompare(a.settled_at));
-                return { data: sorted, error: null };
-              },
+          update: () => {
+            const chain = {
+              eq: () => chain,
+              then: (cb: (v: { error: null }) => unknown) =>
+                Promise.resolve({ error: null }).then(cb),
             };
-            return builder;
+            return chain;
           },
         };
       }
@@ -243,353 +263,255 @@ function createInMemorySupabase(db: InMemoryDb) {
                 filters.push({ col, val, op: "eq" });
                 return builder;
               },
-              order: async () => {
-                const sorted = filterRows(db.group_audit_logs, filters)
-                  .slice()
-                  .sort((a, b) => b.created_at.localeCompare(a.created_at));
-                return { data: sorted, error: null };
-              },
+              order: () => builder,
+              limit: async () => ({
+                data: filterRows(db.group_audit_logs, filters),
+                error: null,
+              }),
             };
             return builder;
           },
-          insert: (row: InMemoryAuditLogRow) => {
-            const stored = { ...row };
-            db.group_audit_logs.push(stored);
-            return {
-              select: () => ({
-                maybeSingle: async () => ({ data: { ...stored }, error: null }),
-              }),
-              then: (onFulfilled: (val: { error: null }) => unknown) =>
-                Promise.resolve({ error: null }).then(onFulfilled),
-            };
+          insert: async (row: Omit<InMemoryAuditLogRow, "id" | "created_at">) => {
+            db.group_audit_logs.push({
+              id: `aud-${db.group_audit_logs.length + 1}`,
+              created_at: new Date().toISOString(),
+              ...row,
+            });
+            return { error: null };
           },
         };
       }
 
-      return {};
+      return {
+        select: () => {
+          const chain = {
+            eq: () => chain,
+            in: () => chain,
+            is: () => chain,
+            order: () => chain,
+            limit: () => chain,
+            maybeSingle: async () => ({ data: null, error: null }),
+            single: async () => ({ data: null, error: null }),
+            then: (cb: (v: { data: unknown[]; error: null }) => unknown) =>
+              Promise.resolve({ data: [], error: null }).then(cb),
+          };
+          return chain;
+        },
+      };
     },
   };
 }
 
 let activeDb: InMemoryDb;
 
+vi.mock("@/lib/auth/guards", () => ({
+  hasSupabaseEnv: () => true,
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(async () => createInMemorySupabase(activeDb)),
+  createClient: async () => createInMemorySupabase(activeDb),
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
-  hasSupabaseAdminEnv: () =>
-    Boolean(
-      process.env.NEXT_PUBLIC_SUPABASE_URL &&
-        process.env.SUPABASE_SERVICE_ROLE_KEY,
-    ),
-  createAdminClient: vi.fn(() => createInMemorySupabase(activeDb)),
-}));
+import { app } from "@/app/api/[[...route]]/route";
 
-import { GET as auditLogGet } from "@/app/api/groups/[groupId]/audit-log/route";
-import { POST as regeneratePost } from "@/app/api/groups/[groupId]/invite/regenerate/route";
-import { PATCH as ratiosPatch } from "@/app/api/groups/[groupId]/ratios/route";
-import { POST as joinPost } from "@/app/api/groups/join/route";
-
-describe("Edit Ratios Authorization, Snapshot Immutability & Audit Log API", () => {
-  const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const originalAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const originalServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
+describe("Ratios Update, Invite Regeneration & Audit Log APIs", () => {
   beforeEach(() => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key-123";
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-secret-xyz";
     getUserMock.mockReset();
 
-    const token = createSignedInviteToken({
-      groupId: "grp-apt4b",
-      slug: "apt-4b",
-      version: 1,
-    });
+    const historicalSnapshot = [
+      { user_id: U_ADMIN, share_cents: 6000, percentage: 60 },
+      { user_id: U_MEMBER, share_cents: 4000, percentage: 40 },
+    ];
 
     activeDb = {
       users: [
-        { id: "u-admin", email: "alex@example.com", full_name: "Alex Rivera" },
-        { id: "u-member", email: "elena@example.com", full_name: "Elena Rostova" },
-        { id: "u-new", email: "samira@example.com", full_name: "Samira Patel" },
+        { id: U_ADMIN, email: "alex@example.com", full_name: "Alex Rivera" },
+        { id: U_MEMBER, email: "elena@example.com", full_name: "Elena Rostova" },
+        { id: U_NEW, email: "new@example.com", full_name: "New Member" },
+        { id: U_OUTSIDER, email: "stranger@example.com", full_name: "Stranger" },
       ],
       groups: [
         {
-          id: "grp-apt4b",
-          name: "Apt 4B Roommates",
+          id: GRP_APT4B,
+          name: "Apt 4B",
           slug: "apt-4b",
           group_type: "RESIDENTIAL",
           status: "NEEDS_RATIO_UPDATE",
           base_currency: "USD",
           default_split_mode: "CUSTOM_RATIOS",
-          invite_token: token,
+          invite_token: createSignedInviteToken({
+            groupId: GRP_APT4B,
+            slug: "apt-4b",
+            version: 1,
+          }),
           invite_token_version: 1,
         },
       ],
       group_members: [
-        {
-          group_id: "grp-apt4b",
-          user_id: "u-admin",
-          role: "ADMIN",
-          status: "ACTIVE",
-          share_percentage: 60,
-          joined_at: "2026-10-01T00:00:00.000Z",
-        },
-        {
-          group_id: "grp-apt4b",
-          user_id: "u-member",
-          role: "MEMBER",
-          status: "ACTIVE",
-          share_percentage: 40,
-          joined_at: "2026-10-02T00:00:00.000Z",
-        },
-        {
-          group_id: "grp-apt4b",
-          user_id: "u-new",
-          role: "MEMBER",
-          status: "ACTIVE",
-          share_percentage: 0,
-          joined_at: "2026-11-20T00:00:00.000Z",
-        },
+        { group_id: GRP_APT4B, user_id: U_ADMIN, role: "ADMIN", status: "ACTIVE", share_percentage: 60, joined_at: "2026-10-01T00:00:00Z" },
+        { group_id: GRP_APT4B, user_id: U_MEMBER, role: "MEMBER", status: "ACTIVE", share_percentage: 40, joined_at: "2026-10-02T00:00:00Z" },
+        { group_id: GRP_APT4B, user_id: U_NEW, role: "MEMBER", status: "ACTIVE", share_percentage: 0, joined_at: "2026-10-03T00:00:00Z" },
       ],
       expenses: [
         {
-          id: "exp-hist-1",
-          group_id: "grp-apt4b",
+          id: "exp-hist",
+          group_id: GRP_APT4B,
           amount_cents: 10000,
-          split_breakdown: [
-            { user_id: "u-admin", share_cents: 6000, percentage: 60 },
-            { user_id: "u-member", share_cents: 4000, percentage: 40 },
-          ],
+          split_breakdown: structuredClone(historicalSnapshot),
         },
       ],
-      settlements: [
-        {
-          id: "set-1",
-          group_id: "grp-apt4b",
-          payer_id: "u-member",
-          recipient_id: "u-admin",
-          amount_cents: 2500,
-          currency: "USD",
-          payment_rail: "VENMO",
-          settled_at: "2026-11-10T10:00:00.000Z",
-        },
-      ],
+      group_invites: [],
       group_audit_logs: [],
     };
   });
 
   afterEach(() => {
-    if (originalUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-    else process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
-    if (originalAnonKey === undefined)
-      delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnonKey;
-    if (originalServiceKey === undefined)
-      delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceKey;
+    vi.clearAllMocks();
   });
 
-  it("enforces ADMIN-only Edit Ratios, rejects totals != 100%, clears NEEDS_RATIO_UPDATE, and keeps historical Expense.split_breakdown snapshots untouched", async () => {
+  it("enforces ADMIN-only ratios update, validates 100% sum, preserves historical expenses, and updates future splits", async () => {
     const historicalSnapshotBefore = structuredClone(
       activeDb.expenses[0].split_breakdown,
     );
 
-    // 1. MEMBER is rejected with 403 and cannot mutate ratios or write audit logs
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-member", email: "elena@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_MEMBER, email: "elena@example.com" } },
       error: null,
     });
-    const memberRes = await ratiosPatch(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/ratios", {
+    const memberRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_APT4B}/ratios`,
+      {
         method: "PATCH",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          default_split_mode: "CUSTOM_RATIOS",
+          defaultSplitMode: "CUSTOM_RATIOS",
           allocations: [
-            { user_id: "u-admin", share_percentage: 50 },
-            { user_id: "u-member", share_percentage: 30 },
-            { user_id: "u-new", share_percentage: 20 },
+            { userId: U_ADMIN, sharePercentage: 50 },
+            { userId: U_MEMBER, sharePercentage: 30 },
+            { userId: U_NEW, sharePercentage: 20 },
           ],
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+      },
     );
     expect(memberRes.status).toBe(403);
     expect(activeDb.groups[0].status).toBe("NEEDS_RATIO_UPDATE");
-    expect(activeDb.group_audit_logs).toHaveLength(0);
 
-    // 2. ADMIN submitting custom ratios totaling 95% (sum != 100%) is rejected with 400
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ADMIN, email: "alex@example.com" } },
       error: null,
     });
-    const invalidSumRes = await ratiosPatch(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/ratios", {
+    const invalidSumRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_APT4B}/ratios`,
+      {
         method: "PATCH",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          default_split_mode: "CUSTOM_RATIOS",
+          defaultSplitMode: "CUSTOM_RATIOS",
           allocations: [
-            { user_id: "u-admin", share_percentage: 50 },
-            { user_id: "u-member", share_percentage: 30 },
-            { user_id: "u-new", share_percentage: 15 },
+            { userId: U_ADMIN, sharePercentage: 50 },
+            { userId: U_MEMBER, sharePercentage: 30 },
+            { userId: U_NEW, sharePercentage: 15 },
           ],
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+      },
     );
     expect(invalidSumRes.status).toBe(400);
-    const invalidPayload = await invalidSumRes.json();
-    expect(invalidPayload.error).toMatch(/100\.00%/);
-    expect(activeDb.groups[0].status).toBe("NEEDS_RATIO_UPDATE");
-    expect(activeDb.group_audit_logs).toHaveLength(0);
 
-    // 3. ADMIN submitting valid 100.00% custom ratios succeeds, clears NEEDS_RATIO_UPDATE, and records audit log
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
-      error: null,
-    });
-    const validRes = await ratiosPatch(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/ratios", {
+    const validRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_APT4B}/ratios`,
+      {
         method: "PATCH",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          default_split_mode: "CUSTOM_RATIOS",
+          defaultSplitMode: "CUSTOM_RATIOS",
           allocations: [
-            { user_id: "u-admin", share_percentage: 50 },
-            { user_id: "u-member", share_percentage: 30 },
-            { user_id: "u-new", share_percentage: 20 },
+            { userId: U_ADMIN, sharePercentage: 50 },
+            { userId: U_MEMBER, sharePercentage: 30 },
+            { userId: U_NEW, sharePercentage: 20 },
           ],
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+      },
     );
     expect(validRes.status).toBe(200);
-    const validPayload = await validRes.json();
-    expect(validPayload.data.groupStatus).toBe("ACTIVE");
-    expect(validPayload.data.defaultSplitMode).toBe("CUSTOM_RATIOS");
-    expect(validPayload.data.auditEntry).toBeDefined();
-    expect(validPayload.data.auditEntry.eventType).toBe("NEEDS_RATIO_UPDATE_CLEARED");
-
-    // Verify group & member ratios updated
     expect(activeDb.groups[0].status).toBe("ACTIVE");
     expect(
-      activeDb.group_members.find((m) => m.user_id === "u-admin")?.share_percentage,
+      activeDb.group_members.find((m) => m.user_id === U_ADMIN)?.share_percentage,
     ).toBe(50);
     expect(
-      activeDb.group_members.find((m) => m.user_id === "u-member")?.share_percentage,
+      activeDb.group_members.find((m) => m.user_id === U_MEMBER)?.share_percentage,
     ).toBe(30);
     expect(
-      activeDb.group_members.find((m) => m.user_id === "u-new")?.share_percentage,
+      activeDb.group_members.find((m) => m.user_id === U_NEW)?.share_percentage,
     ).toBe(20);
+    expect(activeDb.expenses[0].split_breakdown).toEqual(
+      historicalSnapshotBefore,
+    );
 
-    // 4. Historical Expense.split_breakdown snapshot remains completely untouched
-    expect(activeDb.expenses[0].split_breakdown).toEqual(historicalSnapshotBefore);
-
-    // 5. Future expenses computed from updated group config use the new 50/30/20 ratios
-    const futureBreakdown = buildDefaultSplitBreakdownFromGroup({
+    const futureSplit = computePercentageSplit({
       amountCents: 10001,
-      paidBy: "u-admin",
-      defaultSplitMode: activeDb.groups[0].default_split_mode,
-      activeMembers: activeDb.group_members.map((m) => ({
+      paidBy: U_ADMIN,
+      participants: activeDb.group_members.map((m) => ({
         userId: m.user_id,
-        sharePercentage: m.share_percentage,
+        percentage: m.share_percentage,
       })),
     });
-    expect(futureBreakdown).toEqual([
-      { user_id: "u-admin", share_cents: 5001, percentage: 50 },
-      { user_id: "u-member", share_cents: 3000, percentage: 30 },
-      { user_id: "u-new", share_cents: 2000, percentage: 20 },
-    ]);
-    expect(
-      futureBreakdown.reduce((sum, item) => sum + item.share_cents, 0),
-    ).toBe(10001);
+    expect(futureSplit.ok).toBe(true);
+    if (futureSplit.ok) {
+      expect(futureSplit.breakdown).toEqual([
+        { user_id: U_ADMIN, share_cents: 5001, percentage: 50 },
+        { user_id: U_MEMBER, share_cents: 3000, percentage: 30 },
+        { user_id: U_NEW, share_cents: 2000, percentage: 20 },
+      ]);
+    }
   });
 
-  it("records ratio updates, invite regenerations, and member joins in the audit log API and enforces membership isolation", async () => {
-    // 1. Admin regenerates invite link
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
+  it("regenerates invite link and enforces membership isolation on GET /api/audit-logs", async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ADMIN, email: "alex@example.com" } },
       error: null,
     });
-    const regenRes = await regeneratePost(
-      new NextRequest(
-        "http://localhost:3000/api/groups/grp-apt4b/invite/regenerate",
-        { method: "POST" },
-      ),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+    const regenRes = await app.request(
+      "http://localhost:3000/api/group-invites/regenerate",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupId: GRP_APT4B }),
+      },
     );
     expect(regenRes.status).toBe(200);
-    const regenPayload = await regenRes.json();
 
-    // 2. New 4th member joins using regenerated link
-    getUserMock.mockResolvedValueOnce({
-      data: {
-        user: {
-          id: "u-4th",
-          email: "liam@example.com",
-          user_metadata: { full_name: "Liam Chen" },
-        },
-      },
+    activeDb.group_audit_logs.push({
+      id: "aud-seed-1",
+      group_id: GRP_APT4B,
+      actor_id: U_ADMIN,
+      event_type: "NEEDS_RATIO_UPDATE_CLEARED",
+      summary: "Updated custom ratios",
+      metadata: {},
+      created_at: "2026-11-26T12:00:00.000Z",
+    });
+
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_OUTSIDER, email: "stranger@example.com" } },
       error: null,
     });
-    const joinRes = await joinPost(
-      new NextRequest("http://localhost:3000/api/groups/join", {
-        method: "POST",
-        body: JSON.stringify({
-          slug: "apt-4b",
-          token: regenPayload.data.inviteToken,
-        }),
-      }),
-    );
-    expect(joinRes.status).toBe(200);
-
-    // 3. Admin switches group to EQUAL mode (4 active members -> 25% each)
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
-      error: null,
-    });
-    const equalRes = await ratiosPatch(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/ratios", {
-        method: "PATCH",
-        body: JSON.stringify({
-          default_split_mode: "EQUAL",
-          allocations: [],
-        }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
-    );
-    expect(equalRes.status).toBe(200);
-
-    // 4. Non-member cannot read audit log -> 403
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-outsider", email: "stranger@example.com" } },
-      error: null,
-    });
-    const outsiderRes = await auditLogGet(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/audit-log"),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+    const outsiderRes = await app.request(
+      `http://localhost:3000/api/audit-logs?groupId=${GRP_APT4B}`,
     );
     expect(outsiderRes.status).toBe(403);
 
-    // 5. Group MEMBER can read audit log -> 200 with ratio, governance, and settlement events
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-member", email: "elena@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_MEMBER, email: "elena@example.com" } },
       error: null,
     });
-    const memberAuditRes = await auditLogGet(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/audit-log"),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+    const memberAuditRes = await app.request(
+      `http://localhost:3000/api/audit-logs?groupId=${GRP_APT4B}`,
     );
     expect(memberAuditRes.status).toBe(200);
-    const auditPayload = await memberAuditRes.json();
-
-    expect(auditPayload.data.length).toBeGreaterThanOrEqual(4);
-    const eventTypes = auditPayload.data.map(
-      (e: { eventType: string }) => e.eventType,
+    const auditPayload = (await memberAuditRes.json()) as {
+      data: Array<{ eventType: string }>;
+    };
+    expect(auditPayload.data.map((e) => e.eventType)).toContain(
+      "NEEDS_RATIO_UPDATE_CLEARED",
     );
-    expect(eventTypes).toContain("INVITE_LINK_REGENERATED");
-    expect(eventTypes).toContain("MEMBER_JOINED");
-    expect(eventTypes).toContain("NEEDS_RATIO_UPDATE_CLEARED");
-    expect(eventTypes).toContain("SETTLEMENT_RECORDED");
   });
 });

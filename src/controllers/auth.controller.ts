@@ -1,15 +1,9 @@
-import type {
-  GoogleOAuthRequest,
-  GoogleOAuthResponse,
-  SendMagicLinkRequest,
-  SendMagicLinkResponse,
-} from "@/dto/auth";
-import type { ActionResult } from "@/dto/common";
+import { z } from "zod";
+import type { GoogleOAuthResponse, SendMagicLinkResponse } from "@/dto/auth";
+import { AppError, ValidationError } from "@/lib/errors";
 import {
   type AuthCallbackOutput,
-  type AuthCallbackRequest,
   type SignOutOutput,
-  type SignOutRequest,
   handleAuthCallback,
   handlePasskeyProxy,
   initiateGoogleOAuth,
@@ -17,58 +11,110 @@ import {
   signOutUser,
 } from "@/services/auth.service";
 
-export async function sendMagicLinkController(
-  request: SendMagicLinkRequest,
-  origin: string,
-): Promise<ActionResult<SendMagicLinkResponse>> {
-  const result = await sendMagicLink(request, origin);
-  if (!result.ok) {
-    return result;
+const magicLinkSchema = z.object({
+  email: z.string().email(),
+  redirectTo: z.string().optional(),
+  next: z.string().optional(),
+  origin: z.string().min(1),
+});
+
+const googleOAuthSchema = z.object({
+  redirectTo: z.string().optional(),
+  next: z.string().optional(),
+  origin: z.string().min(1),
+});
+
+const authCallbackSchema = z.object({
+  code: z.string().nullable().optional(),
+  oauthError: z.string().nullable().optional(),
+  next: z.string().nullable().optional(),
+  origin: z.string().min(1),
+});
+
+const signOutSchema = z.object({
+  redirectTo: z.string().nullable().optional(),
+  origin: z.string().min(1),
+});
+
+const passkeyActionSchema = z
+  .object({
+    action: z.string().min(1).optional(),
+  })
+  .optional()
+  .default({});
+
+function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstMessage =
+      parsed.error.issues[0]?.message || "Request validation failed.";
+    throw new ValidationError(firstMessage, parsed.error.flatten());
   }
+  return parsed.data;
+}
+
+export async function sendMagicLinkController(
+  rawInput: unknown,
+): Promise<SendMagicLinkResponse> {
+  const input = parseInput(magicLinkSchema, rawInput);
+  const result = await sendMagicLink(
+    {
+      email: input.email,
+      redirectTo: input.redirectTo ?? input.next,
+    },
+    input.origin,
+  );
 
   return {
-    ok: true,
     data: {
-      data: {
-        sent: result.data.sent,
-      },
+      sent: result.sent,
     },
   };
 }
 
 export async function initiateGoogleOAuthController(
-  request: GoogleOAuthRequest,
-  origin: string,
-): Promise<ActionResult<GoogleOAuthResponse>> {
-  const result = await initiateGoogleOAuth(request, origin);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<GoogleOAuthResponse> {
+  const input = parseInput(googleOAuthSchema, rawInput);
+  const result = await initiateGoogleOAuth(
+    {
+      redirectTo: input.redirectTo ?? input.next,
+    },
+    input.origin,
+  );
 
   return {
-    ok: true,
     data: {
-      data: {
-        url: result.data.url,
-      },
+      url: result.url,
     },
   };
 }
 
 export async function handleAuthCallbackController(
-  request: AuthCallbackRequest,
-): Promise<ActionResult<AuthCallbackOutput>> {
-  return handleAuthCallback(request);
+  rawInput: unknown,
+): Promise<AuthCallbackOutput> {
+  const input = parseInput(authCallbackSchema, rawInput);
+  return handleAuthCallback(input);
 }
 
 export async function signOutUserController(
-  request: SignOutRequest,
-): Promise<ActionResult<SignOutOutput>> {
-  return signOutUser(request);
+  rawInput: unknown,
+): Promise<SignOutOutput> {
+  const input = parseInput(signOutSchema, rawInput);
+  return signOutUser(input);
 }
 
-export async function handlePasskeyProxyController(): Promise<
-  ActionResult<never>
-> {
+export async function handlePasskeyProxyController(
+  rawInput: unknown = {},
+): Promise<never> {
+  parseInput(passkeyActionSchema, rawInput);
   return handlePasskeyProxy();
+}
+
+export async function devDemoLoginController(): Promise<never> {
+  throw new AppError(
+    "Demo login is not enabled on this server.",
+    501,
+    "NOT_IMPLEMENTED",
+  );
 }

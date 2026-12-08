@@ -3,7 +3,12 @@ import type {
   DeleteAccountRequest,
   GetAccountStatusOutput,
 } from "@/dto/account";
-import type { ActionResult } from "@/dto/common";
+import {
+  ConflictError,
+  InternalServerError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import type { SplitBreakdownItem } from "@/types";
 import { formatMinorUnits } from "@/utils/money";
@@ -59,27 +64,18 @@ function computeUserNetBalanceCents(params: {
   return net;
 }
 
-export async function getAccountStatus(): Promise<
-  ActionResult<GetAccountStatusOutput>
-> {
+export async function getAccountStatus(): Promise<GetAccountStatusOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const { data: memberships, error: memErr } = await supabase
@@ -88,21 +84,16 @@ export async function getAccountStatus(): Promise<
     .eq("user_id", userId);
 
   if (memErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: memErr.message || "Unable to verify group balances.",
-    };
+    throw new InternalServerError(
+      memErr.message || "Unable to verify group balances.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!memberships || memberships.length === 0) {
     return {
-      ok: true,
-      data: {
-        canDelete: true,
-        balances: [],
-      },
+      canDelete: true,
+      balances: [],
     };
   }
 
@@ -129,16 +120,13 @@ export async function getAccountStatus(): Promise<
   ]);
 
   if (groupsError || expensesError || settlementsError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        groupsError?.message ||
+    throw new InternalServerError(
+      groupsError?.message ||
         expensesError?.message ||
         settlementsError?.message ||
         "Unable to load group ledger balances.",
-    };
+      "SERVER_ERROR",
+    );
   }
 
   const groupsById = new Map((groupRows ?? []).map((g) => [g.id, g]));
@@ -198,56 +186,40 @@ export async function getAccountStatus(): Promise<
   const canDelete = balances.every((b) => b.netBalanceCents === 0);
 
   return {
-    ok: true,
-    data: {
-      canDelete,
-      balances,
-    },
+    canDelete,
+    balances,
   };
 }
 
 export async function deleteAccount(
   _request: DeleteAccountRequest = {},
-): Promise<ActionResult<DeleteAccountOutput>> {
+): Promise<DeleteAccountOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const statusResult = await getAccountStatus();
-  if (!statusResult.ok) {
-    return statusResult;
-  }
-
-  const unsettledGroups = statusResult.data.balances.filter(
+  const unsettledGroups = statusResult.balances.filter(
     (b) => b.netBalanceCents !== 0,
   );
   if (unsettledGroups.length > 0) {
     const summaryText = unsettledGroups
       .map((g) => `${g.groupName} (${g.formattedBalance})`)
       .join(", ");
-    return {
-      ok: false,
-      status: 409,
-      code: "UNSETTLED_BALANCES",
-      error: `Account deletion is blocked while you have unpaid balances in: ${summaryText}. Settle all group balances to zero first.`,
-      details: { unsettledGroups },
-    };
+    throw new ConflictError(
+      `Account deletion is blocked while you have unpaid balances in: ${summaryText}. Settle all group balances to zero first.`,
+      "UNSETTLED_BALANCES",
+      { unsettledGroups },
+    );
   }
 
   const adminSupabase = hasSupabaseAdminEnv() ? createAdminClient() : null;
@@ -308,7 +280,7 @@ export async function deleteAccount(
     hasHistoricalRefs = false;
   }
 
-  for (const membership of statusResult.data.balances) {
+  for (const membership of statusResult.balances) {
     if (membership.groupStatus !== "ARCHIVED") {
       if (membership.role === "ADMIN") {
         const { data: otherMembers } = await supabase
@@ -337,12 +309,10 @@ export async function deleteAccount(
         .eq("user_id", userId);
 
       if (removeErr) {
-        return {
-          ok: false,
-          status: 500,
-          code: "SERVER_ERROR",
-          error: removeErr.message || "Unable to leave split group.",
-        };
+        throw new InternalServerError(
+          removeErr.message || "Unable to leave split group.",
+          "SERVER_ERROR",
+        );
       }
     }
   }
@@ -365,14 +335,11 @@ export async function deleteAccount(
   if (hasHistoricalRefs) {
     const anonymizeError = await anonymizeUserProfile();
     if (anonymizeError) {
-      return {
-        ok: false,
-        status: 500,
-        code: "SERVER_ERROR",
-        error:
-          anonymizeError.message ||
+      throw new InternalServerError(
+        anonymizeError.message ||
           "Unable to anonymize user account with historical ledger references.",
-      };
+        "SERVER_ERROR",
+      );
     }
   } else {
     const { error: deleteUserError } = await dbClient
@@ -387,24 +354,18 @@ export async function deleteAccount(
       if (isFkViolation) {
         const anonymizeError = await anonymizeUserProfile();
         if (anonymizeError) {
-          return {
-            ok: false,
-            status: 500,
-            code: "SERVER_ERROR",
-            error:
-              anonymizeError.message ||
+          throw new InternalServerError(
+            anonymizeError.message ||
               "Unable to anonymize user account due to historical ledger references.",
-          };
+            "SERVER_ERROR",
+          );
         }
       } else {
-        return {
-          ok: false,
-          status: 500,
-          code: "SERVER_ERROR",
-          error:
-            deleteUserError.message ||
+        throw new InternalServerError(
+          deleteUserError.message ||
             "Unable to delete user account due to historical ledger references.",
-        };
+          "SERVER_ERROR",
+        );
       }
     }
   }
@@ -412,22 +373,16 @@ export async function deleteAccount(
   if (adminSupabase?.auth?.admin?.deleteUser) {
     const result = await adminSupabase.auth.admin.deleteUser(userId);
     if (result?.error) {
-      return {
-        ok: false,
-        status: 500,
-        code: "SERVER_ERROR",
-        error:
-          result.error.message || "Failed to delete Supabase auth user.",
-      };
+      throw new InternalServerError(
+        result.error.message || "Failed to delete Supabase auth user.",
+        "SERVER_ERROR",
+      );
     }
   }
 
   await supabase.auth.signOut?.({ scope: "local" })?.catch?.(() => {});
 
   return {
-    ok: true,
-    data: {
-      deletedUserId: userId,
-    },
+    deletedUserId: userId,
   };
 }

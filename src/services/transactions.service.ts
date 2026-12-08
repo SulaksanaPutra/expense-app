@@ -1,4 +1,12 @@
-import type { ActionResult, CurrencyCode, IsoDateString, Uuid } from "@/dto/common";
+import type { CurrencyCode, IsoDateString, Uuid } from "@/dto/common";
+import {
+  BadRequestError,
+  ConflictError,
+  InternalServerError,
+  NotFoundError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import {
   getAuthenticatedUserId,
   getRequestSupabaseClient,
@@ -57,35 +65,25 @@ interface TransactionRpcClient {
 
 export async function closeBillingCycleAtomic(
   request: CloseBillingCycleAtomicRequest,
-): Promise<ActionResult<CloseBillingCycleAtomicOutput>> {
+): Promise<CloseBillingCycleAtomicOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
   const groupId = request.groupId?.trim();
   if (!groupId || !request.periodStart || !request.periodEnd) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_PAYLOAD",
-      error: "groupId, periodStart, and periodEnd are required.",
-    };
+    throw new BadRequestError(
+      "groupId, periodStart, and periodEnd are required.",
+      "INVALID_PAYLOAD",
+    );
   }
 
   const rpcClient = supabase as unknown as TransactionRpcClient;
@@ -102,55 +100,42 @@ export async function closeBillingCycleAtomic(
   });
 
   if (error || !data?.billing_cycle_id) {
-    const status = error?.code === "P0001" ? 409 : 500;
-    return {
-      ok: false,
-      status,
-      code: error?.code || "RPC_TRANSACTION_FAILED",
-      error: error?.message || "Failed to close billing cycle atomically.",
-    };
+    const code = error?.code || "RPC_TRANSACTION_FAILED";
+    const message =
+      error?.message || "Failed to close billing cycle atomically.";
+    if (error?.code === "P0001") {
+      throw new ConflictError(message, code);
+    }
+    throw new InternalServerError(message, code);
   }
 
   return {
-    ok: true,
-    data: {
-      billingCycleId: data.billing_cycle_id,
-      autoSettlementsCreated: Number(data.auto_settlements_created ?? 0),
-      lockedExpenseCount: Number(data.locked_expense_count ?? 0),
-    },
+    billingCycleId: data.billing_cycle_id,
+    autoSettlementsCreated: Number(data.auto_settlements_created ?? 0),
+    lockedExpenseCount: Number(data.locked_expense_count ?? 0),
   };
 }
 
 export async function createGroupAtomic(
   request: CreateGroupAtomicRequest,
-): Promise<ActionResult<CreateGroupAtomicOutput>> {
+): Promise<CreateGroupAtomicOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
   if (!request.name?.trim() || !request.slug?.trim()) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_PAYLOAD",
-      error: "Group name and slug are required.",
-    };
+    throw new BadRequestError(
+      "Group name and slug are required.",
+      "INVALID_PAYLOAD",
+    );
   }
 
   const rpcClient = supabase as unknown as TransactionRpcClient;
@@ -169,55 +154,41 @@ export async function createGroupAtomic(
   });
 
   if (error || !data?.group_id) {
-    const status = error?.code === "23505" ? 409 : 500;
-    return {
-      ok: false,
-      status,
-      code: error?.code || "RPC_TRANSACTION_FAILED",
-      error: error?.message || "Failed to create group atomically.",
-    };
+    const code = error?.code || "RPC_TRANSACTION_FAILED";
+    const message = error?.message || "Failed to create group atomically.";
+    if (error?.code === "23505") {
+      throw new ConflictError(message, code);
+    }
+    throw new InternalServerError(message, code);
   }
 
   return {
-    ok: true,
-    data: {
-      groupId: data.group_id,
-      slug: data.slug ?? request.slug.trim(),
-    },
+    groupId: data.group_id,
+    slug: data.slug ?? request.slug.trim(),
   };
 }
 
 export async function setDefaultSettlementHandleAtomic(
   request: SetDefaultSettlementHandleAtomicRequest,
-): Promise<ActionResult<SetDefaultSettlementHandleAtomicOutput>> {
+): Promise<SetDefaultSettlementHandleAtomicOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
   const handleId = request.handleId?.trim();
   if (!handleId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_HANDLE_ID",
-      error: "Settlement handle ID is required.",
-    };
+    throw new BadRequestError(
+      "Settlement handle ID is required.",
+      "INVALID_HANDLE_ID",
+    );
   }
 
   const rpcClient = supabase as unknown as TransactionRpcClient;
@@ -230,20 +201,17 @@ export async function setDefaultSettlementHandleAtomic(
   );
 
   if (error || !data?.handle_id) {
-    const status = error?.code === "P0002" ? 404 : 500;
-    return {
-      ok: false,
-      status,
-      code: error?.code || "RPC_TRANSACTION_FAILED",
-      error:
-        error?.message || "Failed to update default settlement handle atomically.",
-    };
+    const code = error?.code || "RPC_TRANSACTION_FAILED";
+    const message =
+      error?.message ||
+      "Failed to update default settlement handle atomically.";
+    if (error?.code === "P0002") {
+      throw new NotFoundError(message, code);
+    }
+    throw new InternalServerError(message, code);
   }
 
   return {
-    ok: true,
-    data: {
-      handleId: data.handle_id,
-    },
+    handleId: data.handle_id,
   };
 }

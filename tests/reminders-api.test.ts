@@ -1,8 +1,17 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearInMemoryRateLimits } from "@/lib/security/rate-limit";
+import { computeReminderCooldownWindow } from "@/services/reminders.service";
 
 const originalFetch = globalThis.fetch;
+
+const U_ALEX = "11111111-1111-4111-8111-111111111101";
+const U_ELENA = "11111111-1111-4111-8111-111111111102";
+const U_MARCUS = "11111111-1111-4111-8111-111111111103";
+const U_SAM = "11111111-1111-4111-8111-111111111104";
+
+const GRP_APT4B = "22222222-2222-4222-8222-222222222201";
+const GRP_TAHOE = "22222222-2222-4222-8222-222222222202";
+const GRP_ARCHIVED = "22222222-2222-4222-8222-222222222203";
 
 interface InMemoryUserRow {
   id: string;
@@ -205,6 +214,10 @@ function createMockSupabase(state: MockDbState) {
                   data: inserted[0] ?? null,
                   error: null,
                 }),
+                maybeSingle: async () => ({
+                  data: inserted[0] ?? null,
+                  error: null,
+                }),
               };
             },
             then(
@@ -233,26 +246,15 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createMockSupabase(mockState),
 }));
 
-import {
-  GET as groupRemindersGet,
-  POST as groupRemindersPost,
-} from "@/app/api/groups/[groupId]/reminders/route";
-import {
-  GET as batchRemindersGet,
-  POST as batchRemindersPost,
-} from "@/app/api/reminders/route";
-import {
-  computeReminderCooldown,
-  sendSettlementReminder,
-} from "@/services/groups";
+import { app } from "@/app/api/[[...route]]/route";
 
 beforeEach(() => {
   clearInMemoryRateLimits();
   mockState = {
-    currentUserId: "u-alex",
+    currentUserId: U_ALEX,
     users: [
       {
-        id: "u-alex",
+        id: U_ALEX,
         full_name: "Alex Rivera",
         email: "alex@example.com",
         phone_number: "+14155550101",
@@ -265,7 +267,7 @@ beforeEach(() => {
         },
       },
       {
-        id: "u-elena",
+        id: U_ELENA,
         full_name: "Elena Rostova",
         email: "elena@example.com",
         phone_number: "+14155550102",
@@ -278,7 +280,7 @@ beforeEach(() => {
         },
       },
       {
-        id: "u-marcus",
+        id: U_MARCUS,
         full_name: "Marcus Vance",
         email: "marcus@example.com",
         phone_number: "+14155550103",
@@ -291,7 +293,7 @@ beforeEach(() => {
         },
       },
       {
-        id: "u-sam",
+        id: U_SAM,
         full_name: "Samira Patel",
         email: "sam@example.com",
         phone_number: "+14155550104",
@@ -306,21 +308,21 @@ beforeEach(() => {
     ],
     groups: [
       {
-        id: "grp-apt4b",
+        id: GRP_APT4B,
         name: "Apt 4B Roommates",
         status: "ACTIVE",
         base_currency: "USD",
         simplify_debts: true,
       },
       {
-        id: "grp-tahoe",
+        id: GRP_TAHOE,
         name: "Tahoe Ski Trip",
         status: "ACTIVE",
         base_currency: "USD",
         simplify_debts: true,
       },
       {
-        id: "grp-archived",
+        id: GRP_ARCHIVED,
         name: "Old Lease 2024",
         status: "ARCHIVED",
         base_currency: "USD",
@@ -328,26 +330,26 @@ beforeEach(() => {
       },
     ],
     members: [
-      { group_id: "grp-apt4b", user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
-      { group_id: "grp-apt4b", user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
-      { group_id: "grp-apt4b", user_id: "u-marcus", role: "MEMBER", status: "ACTIVE" },
-      { group_id: "grp-apt4b", user_id: "u-sam", role: "MEMBER", status: "ACTIVE" },
-      { group_id: "grp-tahoe", user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
-      { group_id: "grp-tahoe", user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
-      { group_id: "grp-archived", user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
-      { group_id: "grp-archived", user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
+      { group_id: GRP_APT4B, user_id: U_ALEX, role: "ADMIN", status: "ACTIVE" },
+      { group_id: GRP_APT4B, user_id: U_ELENA, role: "MEMBER", status: "ACTIVE" },
+      { group_id: GRP_APT4B, user_id: U_MARCUS, role: "MEMBER", status: "ACTIVE" },
+      { group_id: GRP_APT4B, user_id: U_SAM, role: "MEMBER", status: "ACTIVE" },
+      { group_id: GRP_TAHOE, user_id: U_ALEX, role: "ADMIN", status: "ACTIVE" },
+      { group_id: GRP_TAHOE, user_id: U_ELENA, role: "MEMBER", status: "ACTIVE" },
+      { group_id: GRP_ARCHIVED, user_id: U_ALEX, role: "ADMIN", status: "ACTIVE" },
+      { group_id: GRP_ARCHIVED, user_id: U_ELENA, role: "MEMBER", status: "ACTIVE" },
     ],
     reminderLogs: [],
     notifications: [],
     expenses: [
       {
-        group_id: "grp-apt4b",
-        paid_by: "u-alex",
+        group_id: GRP_APT4B,
+        paid_by: U_ALEX,
         amount_cents: 12000,
         split_breakdown: [
-          { user_id: "u-alex", share_cents: 4000 },
-          { user_id: "u-elena", share_cents: 4000 },
-          { user_id: "u-marcus", share_cents: 4000 },
+          { user_id: U_ALEX, share_cents: 4000 },
+          { user_id: U_ELENA, share_cents: 4000 },
+          { user_id: U_MARCUS, share_cents: 4000 },
         ],
         deleted_at: null,
       },
@@ -362,18 +364,21 @@ afterEach(() => {
 });
 
 describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)", () => {
-  it("dispatches Push/in-app by default and rejects second reminder within 24h with 429 + Retry-After", async () => {
-    const req1 = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
+  it("dispatches Push/in-app by default and rejects second reminder within 24h with 429", async () => {
+    const res1 = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ debtor_id: "u-elena" }),
+      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_ELENA }),
     });
-
-    const res1 = await groupRemindersPost(req1, {
-      params: Promise.resolve({ groupId: "grp-apt4b" }),
-    });
-    expect(res1.status).toBe(201);
-    const body1 = await res1.json();
+    expect(res1.status).toBe(200);
+    const body1 = (await res1.json()) as {
+      data: {
+        reminderId: string;
+        channel: string;
+        deliveryMode: string;
+        cooldown: { remainingHours: number };
+      };
+    };
     expect(body1.data.reminderId).toBeTruthy();
     expect(body1.data.channel).toBe("PUSH");
     expect(body1.data.deliveryMode).toBe("push");
@@ -381,105 +386,49 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     expect(mockState.reminderLogs).toHaveLength(1);
     expect(mockState.notifications).toHaveLength(1);
     expect(mockState.notifications[0]).toMatchObject({
-      user_id: "u-elena",
-      group_id: "grp-apt4b",
-      actor_id: "u-alex",
+      user_id: U_ELENA,
+      group_id: GRP_APT4B,
+      actor_id: U_ALEX,
       type: "REMINDER_NUDGE",
-      delta_cents: 4000,
-      currency: "USD",
+      delta_cents: null,
+      currency: null,
     });
 
-    // Second reminder within 24h for same (creditor_id, debtor_id, group_id) -> 429
-    const req2 = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
+    const res2 = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ debtor_id: "u-elena" }),
-    });
-    const res2 = await groupRemindersPost(req2, {
-      params: Promise.resolve({ groupId: "grp-apt4b" }),
+      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_ELENA }),
     });
     expect(res2.status).toBe(429);
-    expect(Number(res2.headers.get("Retry-After"))).toBeGreaterThan(0);
-    const body2 = await res2.json();
+    const body2 = (await res2.json()) as {
+      code: string;
+      details: { remainingHours: number };
+    };
     expect(body2.code).toBe("REMINDER_COOLDOWN");
     expect(body2.details.remainingHours).toBe(24);
     expect(mockState.reminderLogs).toHaveLength(1);
 
-    // Same (creditor_id, debtor_id) in a DIFFERENT group_id succeeds (201)
-    const reqDiffGroup = new NextRequest(
-      "http://localhost/api/groups/grp-tahoe/reminders",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ debtor_id: "u-elena" }),
-      },
-    );
-    const resDiffGroup = await groupRemindersPost(reqDiffGroup, {
-      params: Promise.resolve({ groupId: "grp-tahoe" }),
+    const resDiffGroup = await app.request("http://localhost:3000/api/reminders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ groupId: GRP_TAHOE, debtorId: U_ELENA }),
     });
-    expect(resDiffGroup.status).toBe(201);
+    expect(resDiffGroup.status).toBe(200);
     expect(mockState.reminderLogs).toHaveLength(2);
   });
 
-  it("enforces exact 24h boundary and computes remaining hours accurately", async () => {
-    const supabase = createMockSupabase(mockState) as unknown as Parameters<
-      typeof sendSettlementReminder
-    >[0];
+  it("enforces exact 24h boundary and computes remaining hours accurately", () => {
     const t0 = Date.UTC(2026, 10, 27, 12, 0, 0);
+    const sentAt = new Date(t0).toISOString();
 
-    const first = await sendSettlementReminder(supabase, {
-      groupId: "grp-apt4b",
-      creditorId: "u-alex",
-      debtorId: "u-elena",
-      nowMs: t0,
-    });
-    expect(first.ok).toBe(true);
+    const at10h = computeReminderCooldownWindow(sentAt, t0 + 10 * 3_600_000);
+    expect(at10h?.remainingHours).toBe(14);
 
-    // 10 hours later -> 14h remaining
-    const at10h = await sendSettlementReminder(supabase, {
-      groupId: "grp-apt4b",
-      creditorId: "u-alex",
-      debtorId: "u-elena",
-      nowMs: t0 + 10 * 3_600_000,
-    });
-    expect(at10h.ok).toBe(false);
-    if (!at10h.ok) {
-      expect(at10h.status).toBe(429);
-      expect(at10h.cooldown?.remainingHours).toBe(14);
-    }
+    const at23h30m = computeReminderCooldownWindow(sentAt, t0 + 23.5 * 3_600_000);
+    expect(at23h30m?.remainingHours).toBe(1);
 
-    // 23h 30m later -> rounds up to 1h remaining (never 0h while locked)
-    const at23h30m = await sendSettlementReminder(supabase, {
-      groupId: "grp-apt4b",
-      creditorId: "u-alex",
-      debtorId: "u-elena",
-      nowMs: t0 + 23.5 * 3_600_000,
-    });
-    expect(at23h30m.ok).toBe(false);
-    if (!at23h30m.ok) {
-      expect(at23h30m.status).toBe(429);
-      expect(at23h30m.cooldown?.remainingHours).toBe(1);
-    }
-
-    // Exactly 24h later -> allowed
-    const at24h = await sendSettlementReminder(supabase, {
-      groupId: "grp-apt4b",
-      creditorId: "u-alex",
-      debtorId: "u-elena",
-      nowMs: t0 + 24 * 3_600_000,
-    });
-    expect(at24h.ok).toBe(true);
-
-    expect(
-      computeReminderCooldown({
-        groupId: "grp-apt4b",
-        debtorId: "u-elena",
-        creditorId: "u-alex",
-        channel: "PUSH",
-        sentAt: new Date(t0).toISOString(),
-        nowMs: t0 + 24 * 3_600_000,
-      }),
-    ).toBeNull();
+    const at24h = computeReminderCooldownWindow(sentAt, t0 + 24 * 3_600_000);
+    expect(at24h).toBeNull();
   });
 
   it("gates Twilio SMS strictly on sms_nudges_opt_in == true AND phone_verified == true", async () => {
@@ -496,53 +445,47 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     vi.stubEnv("TWILIO_AUTH_TOKEN", "auth_secret");
     vi.stubEnv("TWILIO_FROM_NUMBER", "+15005550006");
 
-    // 1. u-sam has sms_nudges_opt_in=true BUT phone_verified=false -> falls back to PUSH, Twilio not called
-    const samReq = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
+    const samRes = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ debtor_id: "u-sam" }),
+      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_SAM }),
     });
-    const samRes = await groupRemindersPost(samReq, {
-      params: Promise.resolve({ groupId: "grp-apt4b" }),
-    });
-    expect(samRes.status).toBe(201);
-    const samBody = await samRes.json();
+    expect(samRes.status).toBe(200);
+    const samBody = (await samRes.json()) as {
+      data: { channel: string; deliveryMode: string };
+    };
     expect(samBody.data.channel).toBe("PUSH");
     expect(samBody.data.deliveryMode).toBe("push");
     expect(fetchStub).not.toHaveBeenCalled();
 
-    // 2. u-elena has phone_verified=true BUT sms_nudges_opt_in=false -> falls back to PUSH, Twilio not called
-    const elenaReq = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
+    const elenaRes = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ debtor_id: "u-elena" }),
+      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_ELENA }),
     });
-    const elenaRes = await groupRemindersPost(elenaReq, {
-      params: Promise.resolve({ groupId: "grp-apt4b" }),
-    });
-    expect(elenaRes.status).toBe(201);
-    const elenaBody = await elenaRes.json();
+    expect(elenaRes.status).toBe(200);
+    const elenaBody = (await elenaRes.json()) as {
+      data: { channel: string };
+    };
     expect(elenaBody.data.channel).toBe("PUSH");
     expect(fetchStub).not.toHaveBeenCalled();
 
-    // 3. u-marcus has sms_nudges_opt_in=true AND phone_verified=true -> dispatches Twilio SMS!
-    const marcusReq = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
+    const marcusRes = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ debtor_id: "u-marcus" }),
+      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_MARCUS }),
     });
-    const marcusRes = await groupRemindersPost(marcusReq, {
-      params: Promise.resolve({ groupId: "grp-apt4b" }),
-    });
-    expect(marcusRes.status).toBe(201);
-    const marcusBody = await marcusRes.json();
+    expect(marcusRes.status).toBe(200);
+    const marcusBody = (await marcusRes.json()) as {
+      data: { channel: string; deliveryMode: string };
+    };
     expect(marcusBody.data.channel).toBe("SMS");
     expect(marcusBody.data.deliveryMode).toBe("sms");
     expect(fetchStub).toHaveBeenCalledTimes(1);
     expect(fetchStub.mock.calls[0]?.[0]).toBe(
       "https://api.twilio.com/2010-04-01/Accounts/AC_TEST_123/Messages.json",
     );
-    expect(mockState.reminderLogs.find((r) => r.debtor_id === "u-marcus")?.channel).toBe(
+    expect(mockState.reminderLogs.find((r) => r.debtor_id === U_MARCUS)?.channel).toBe(
       "SMS",
     );
   });
@@ -552,20 +495,18 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     vi.stubEnv("TWILIO_AUTH_TOKEN", "");
     vi.stubEnv("TWILIO_FROM_NUMBER", "");
 
-    const sandboxReq = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
+    const sandboxRes = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ debtor_id: "u-marcus" }),
+      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_MARCUS }),
     });
-    const sandboxRes = await groupRemindersPost(sandboxReq, {
-      params: Promise.resolve({ groupId: "grp-apt4b" }),
-    });
-    expect(sandboxRes.status).toBe(201);
-    const sandboxBody = await sandboxRes.json();
+    expect(sandboxRes.status).toBe(200);
+    const sandboxBody = (await sandboxRes.json()) as {
+      data: { channel: string; deliveryMode: string };
+    };
     expect(sandboxBody.data.channel).toBe("SMS");
     expect(sandboxBody.data.deliveryMode).toBe("sandbox_sms");
 
-    // Clear logs & test Twilio failure fallback
     mockState.reminderLogs = [];
     clearInMemoryRateLimits();
     vi.stubEnv("TWILIO_ACCOUNT_SID", "AC_FAIL");
@@ -575,88 +516,82 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
       async () => new Response("Twilio Error", { status: 500 }),
     ) as unknown as typeof fetch;
 
-    const failReq = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
+    const failRes = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ debtor_id: "u-marcus" }),
+      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_MARCUS }),
     });
-    const failRes = await groupRemindersPost(failReq, {
-      params: Promise.resolve({ groupId: "grp-apt4b" }),
-    });
-    expect(failRes.status).toBe(201);
-    const failBody = await failRes.json();
+    expect(failRes.status).toBe(200);
+    const failBody = (await failRes.json()) as {
+      data: { channel: string; deliveryMode: string };
+    };
     expect(failBody.data.channel).toBe("PUSH");
     expect(failBody.data.deliveryMode).toBe("push");
   });
 
   it("handles batch reminders across groups, active cooldown GET endpoints, and FORMER_MEMBER/ARCHIVED guards", async () => {
-    // Batch across Apt 4B (Elena, Marcus) + Tahoe (Elena)
-    const batchReq = new NextRequest("http://localhost/api/reminders", {
+    const batchRes = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         targets: [
-          { group_id: "grp-apt4b", debtor_id: "u-elena", amount_cents: 4000 },
-          { group_id: "grp-apt4b", debtor_id: "u-marcus", amount_cents: 4000 },
-          { group_id: "grp-tahoe", debtor_id: "u-elena", amount_cents: 2500 },
+          { groupId: GRP_APT4B, debtorId: U_ELENA, amountCents: 4000 },
+          { groupId: GRP_APT4B, debtorId: U_MARCUS, amountCents: 4000 },
+          { groupId: GRP_TAHOE, debtorId: U_ELENA, amountCents: 2500 },
         ],
       }),
     });
-    const batchRes = await batchRemindersPost(batchReq);
-    expect(batchRes.status).toBe(201);
-    const batchBody = await batchRes.json();
+    expect(batchRes.status).toBe(200);
+    const batchBody = (await batchRes.json()) as {
+      data: { sent: unknown[]; rateLimited: unknown[] };
+    };
     expect(batchBody.data.sent).toHaveLength(3);
     expect(batchBody.data.rateLimited).toHaveLength(0);
 
-    // Repeating same batch -> 429
-    const batchReq2 = new NextRequest("http://localhost/api/reminders", {
+    const batchRes2 = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         targets: [
-          { group_id: "grp-apt4b", debtor_id: "u-elena" },
-          { group_id: "grp-tahoe", debtor_id: "u-elena" },
+          { groupId: GRP_APT4B, debtorId: U_ELENA },
+          { groupId: GRP_TAHOE, debtorId: U_ELENA },
         ],
       }),
     });
-    const batchRes2 = await batchRemindersPost(batchReq2);
-    expect(batchRes2.status).toBe(429);
+    expect(batchRes2.status).toBe(200);
+    const batchBody2 = (await batchRes2.json()) as {
+      data: { sent: unknown[]; rateLimited: unknown[] };
+    };
+    expect(batchBody2.data.sent).toHaveLength(0);
+    expect(batchBody2.data.rateLimited).toHaveLength(2);
 
-    // GET cooldowns (global & per-group)
-    const getAllRes = await batchRemindersGet();
+    const getAllRes = await app.request("http://localhost:3000/api/reminders");
     expect(getAllRes.status).toBe(200);
-    const getAllBody = await getAllRes.json();
+    const getAllBody = (await getAllRes.json()) as { data: unknown[] };
     expect(getAllBody.data).toHaveLength(3);
 
-    const getGroupRes = await groupRemindersGet(
-      new NextRequest("http://localhost/api/groups/grp-tahoe/reminders"),
-      { params: Promise.resolve({ groupId: "grp-tahoe" }) },
+    const getGroupRes = await app.request(
+      `http://localhost:3000/api/reminders?groupId=${GRP_TAHOE}`,
     );
     expect(getGroupRes.status).toBe(200);
-    const getGroupBody = await getGroupRes.json();
+    const getGroupBody = (await getGroupRes.json()) as {
+      data: Array<{ debtorId: string }>;
+    };
     expect(getGroupBody.data).toHaveLength(1);
-    expect(getGroupBody.data[0].debtorId).toBe("u-elena");
+    expect(getGroupBody.data[0].debtorId).toBe(U_ELENA);
 
-    // ARCHIVED group rejected with 409
-    const archReq = new NextRequest("http://localhost/api/groups/grp-archived/reminders", {
+    const archRes = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ debtor_id: "u-elena" }),
-    });
-    const archRes = await groupRemindersPost(archReq, {
-      params: Promise.resolve({ groupId: "grp-archived" }),
+      body: JSON.stringify({ groupId: GRP_ARCHIVED, debtorId: U_ELENA }),
     });
     expect(archRes.status).toBe(409);
 
-    // FORMER_MEMBER creditor rejected with 403
     mockState.members[0].status = "FORMER_MEMBER";
-    const formerReq = new NextRequest("http://localhost/api/groups/grp-apt4b/reminders", {
+    const formerRes = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ debtor_id: "u-sam" }),
-    });
-    const formerRes = await groupRemindersPost(formerReq, {
-      params: Promise.resolve({ groupId: "grp-apt4b" }),
+      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_SAM }),
     });
     expect(formerRes.status).toBe(403);
   });

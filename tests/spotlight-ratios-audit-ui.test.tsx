@@ -35,14 +35,34 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell";
-import type { ShellUserSummary } from "@/components/shell";
+import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
 import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
-import type { GroupAuditLogEntry } from "@/services/groups/audit-log";
-import { toShellGroupSummary } from "@/services/groups/service";
-import type {
-  SplitGroupDetail,
-  SplitGroupsPageData,
-} from "@/services/groups/types";
+import type { SplitGroupsPageData } from "@/app/(app)/split-groups/components/SplitGroupsClient";
+import type { GroupAuditLogResource as GroupAuditLogEntry } from "@/dto/audit-logs";
+import type { GroupResource as SplitGroupDetail } from "@/dto/groups";
+
+function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
+  return {
+    id: group.id,
+    name: group.name,
+    slug: group.slug,
+    groupType: group.groupType,
+    category: group.category,
+    status: group.status,
+    baseCurrency: group.baseCurrency,
+    defaultSplitMode: group.defaultSplitMode,
+    allowAnyMemberAddExpense: group.allowAnyMemberAddExpense,
+    requireReceiptOver100: group.requireReceiptOver100,
+    currentUserRole: group.currentUserRole,
+    activeSplitCount: group.cycleTransactionCount,
+    members: group.members.map((m) => ({
+      id: m.userId,
+      name: m.name,
+      sharePercentage: m.sharePercentage,
+      shareUnits: m.shareUnits,
+    })),
+  };
+}
 
 const CURRENT_USER: ShellUserSummary = {
   id: "usr-1",
@@ -91,16 +111,13 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     status: "NEEDS_RATIO_UPDATE",
     baseCurrency: "USD",
     defaultSplitMode: "CUSTOM_RATIOS",
-    simplifyDebts: true,
     operationalBudgetCents: 450000,
     billingCycleAnchorDay: 1,
-    leaseEndDate: "2027-08-31",
     inviteToken: "signed-token-v1",
     inviteTokenVersion: 1,
     cycleTurnoverCents: 384250,
     cycleTransactionCount: 4,
     userNetLedgerCents: 46250,
-    recurringRuleCount: 2,
     isFullySettled: false,
     currentUserRole: "ADMIN",
     auditLogs: INITIAL_AUDIT_LOGS,
@@ -168,7 +185,6 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
         payerName: "Elena Rostova",
         recipientId: "usr-1",
         recipientName: "Alex Rivera",
-        recipientInstantTag: null,
         amountCents: 46250,
         currency: "USD",
       },
@@ -182,16 +198,13 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "CUSTOM_RATIOS",
-    simplifyDebts: true,
     operationalBudgetCents: null,
     billingCycleAnchorDay: 1,
-    leaseEndDate: null,
     inviteToken: "tahoe-token-v1",
     inviteTokenVersion: 1,
     cycleTurnoverCents: 120000,
     cycleTransactionCount: 2,
     userNetLedgerCents: 0,
-    recurringRuleCount: 0,
     isFullySettled: true,
     currentUserRole: "MEMBER",
     auditLogs: [

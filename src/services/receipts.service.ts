@@ -1,10 +1,19 @@
-import type { ActionResult } from "@/dto/common";
 import type {
   GetReceiptSignedUrlOutput,
   GetReceiptSignedUrlRequest,
   UploadReceiptOutput,
   UploadReceiptRequest,
 } from "@/dto/receipts";
+import {
+  AppError,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  RateLimitError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import {
   getAuthenticatedUserId,
@@ -174,9 +183,7 @@ interface StorageListEntry {
   metadata?: { size?: unknown } | null;
 }
 
-async function getUserReceiptStorageBytes(
-  userId: string,
-): Promise<number> {
+async function getUserReceiptStorageBytes(userId: string): Promise<number> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) return 0;
 
@@ -235,35 +242,26 @@ async function getUserReceiptStorageBytes(
 
 export async function getReceiptSignedUrl(
   request: GetReceiptSignedUrlRequest,
-): Promise<ActionResult<GetReceiptSignedUrlOutput>> {
+): Promise<GetReceiptSignedUrlOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const storagePath = normalizeReceiptStoragePath(request.path ?? "");
   if (!storagePath) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_RECEIPT_PATH",
-      error: "Valid receipt storage path is required.",
-    };
+    throw new BadRequestError(
+      "Valid receipt storage path is required.",
+      "INVALID_RECEIPT_PATH",
+    );
   }
 
   const [ownerId, groupId] = storagePath.split("/");
@@ -286,12 +284,10 @@ export async function getReceiptSignedUrl(
   }
 
   if (!authorized) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "You do not have access to this receipt.",
-    };
+    throw new ForbiddenError(
+      "You do not have access to this receipt.",
+      "FORBIDDEN",
+    );
   }
 
   const { data: signed, error: signError } = await supabase.storage
@@ -299,46 +295,34 @@ export async function getReceiptSignedUrl(
     .createSignedUrl(storagePath, RECEIPT_SIGNED_URL_TTL_SECONDS);
 
   if (signError || !signed?.signedUrl) {
-    return {
-      ok: false,
-      status: 404,
-      code: "RECEIPT_NOT_FOUND",
-      error: signError?.message || "Unable to generate receipt download link.",
-    };
+    throw new NotFoundError(
+      signError?.message || "Unable to generate receipt download link.",
+      "RECEIPT_NOT_FOUND",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      signedUrl: signed.signedUrl,
-      storagePath,
-      expiresInSeconds: RECEIPT_SIGNED_URL_TTL_SECONDS,
-    },
+    signedUrl: signed.signedUrl,
+    storagePath,
+    expiresInSeconds: RECEIPT_SIGNED_URL_TTL_SECONDS,
   };
 }
 
 export async function uploadReceipt(
   request: UploadReceiptRequest,
   fileBytes?: Uint8Array,
-): Promise<ActionResult<UploadReceiptOutput>> {
+): Promise<UploadReceiptOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const rl = await checkRateLimit({
@@ -347,50 +331,39 @@ export async function uploadReceipt(
     windowSeconds: 15 * 60,
   });
   if (!rl.allowed) {
-    return {
-      ok: false,
-      status: 429,
-      code: "RATE_LIMITED",
-      error: "Too many receipt uploads. Please try again later.",
-      details: { retryAfterSeconds: rl.retryAfterSeconds },
-    };
+    throw new RateLimitError(
+      "Too many receipt uploads. Please try again later.",
+      rl.retryAfterSeconds,
+      "RATE_LIMITED",
+    );
   }
 
   if (!Number.isFinite(request.sizeBytes) || request.sizeBytes <= 0) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_RECEIPT_FILE",
-      error: "A non-empty receipt file is required.",
-    };
+    throw new BadRequestError(
+      "A non-empty receipt file is required.",
+      "INVALID_RECEIPT_FILE",
+    );
   }
 
   if (!isAllowedReceiptMetadata(request.fileName, request.mimeType)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_RECEIPT_TYPE",
-      error: "Receipt must be an image (PNG, JPG, WebP, GIF, HEIC) or PDF.",
-    };
+    throw new BadRequestError(
+      "Receipt must be an image (PNG, JPG, WebP, GIF, HEIC) or PDF.",
+      "INVALID_RECEIPT_TYPE",
+    );
   }
 
   if (request.sizeBytes > MAX_SINGLE_RECEIPT_BYTES) {
-    return {
-      ok: false,
-      status: 400,
-      code: "RECEIPT_TOO_LARGE",
-      error: "Receipt file must be 25 MB or smaller.",
-    };
+    throw new BadRequestError(
+      "Receipt file must be 25 MB or smaller.",
+      "RECEIPT_TOO_LARGE",
+    );
   }
 
   if (fileBytes && !hasValidReceiptMagicBytes(fileBytes.slice(0, 16))) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_RECEIPT_MAGIC_BYTES",
-      error:
-        "Receipt file contents do not match a supported image (PNG, JPG, WebP, GIF, HEIC) or PDF.",
-    };
+    throw new BadRequestError(
+      "Receipt file contents do not match a supported image (PNG, JPG, WebP, GIF, HEIC) or PDF.",
+      "INVALID_RECEIPT_MAGIC_BYTES",
+    );
   }
 
   const groupId = request.groupId?.trim();
@@ -410,53 +383,41 @@ export async function uploadReceipt(
     ]);
 
     if (!group) {
-      return {
-        ok: false,
-        status: 404,
-        code: "NOT_FOUND",
-        error: "Split group not found.",
-      };
+      throw new NotFoundError("Split group not found.", "NOT_FOUND");
     }
 
     if (group.status === "ARCHIVED") {
-      return {
-        ok: false,
-        status: 409,
-        code: "GROUP_ARCHIVED",
-        error: "Archived groups are strictly read-only.",
-      };
+      throw new ConflictError(
+        "Archived groups are strictly read-only.",
+        "GROUP_ARCHIVED",
+      );
     }
 
     if (!membership || membership.status !== "ACTIVE") {
-      return {
-        ok: false,
-        status: 403,
-        code: "FORBIDDEN",
-        error: "Active group membership is required to upload receipts.",
-      };
+      throw new ForbiddenError(
+        "Active group membership is required to upload receipts.",
+        "FORBIDDEN",
+      );
     }
 
     if (
       group.allow_any_member_add_expense === false &&
       membership.role !== "ADMIN"
     ) {
-      return {
-        ok: false,
-        status: 403,
-        code: "EXPENSE_CREATION_RESTRICTED",
-        error: "Only group admins can add expenses in this group.",
-      };
+      throw new ForbiddenError(
+        "Only group admins can add expenses in this group.",
+        "EXPENSE_CREATION_RESTRICTED",
+      );
     }
   }
 
   const existingBytes = await getUserReceiptStorageBytes(userId);
   if (existingBytes + request.sizeBytes > MAX_USER_RECEIPT_STORAGE_BYTES) {
-    return {
-      ok: false,
-      status: 413,
-      code: "STORAGE_QUOTA_EXCEEDED",
-      error: "Receipt storage quota exceeded (250 MB maximum per user).",
-    };
+    throw new AppError(
+      "Receipt storage quota exceeded (250 MB maximum per user).",
+      413,
+      "STORAGE_QUOTA_EXCEEDED",
+    );
   }
 
   const sanitizedName =
@@ -472,21 +433,15 @@ export async function uploadReceipt(
     });
 
   if (uploadError) {
-    return {
-      ok: false,
-      status: 503,
-      code: "RECEIPT_UPLOAD_UNAVAILABLE",
-      error:
-        "Receipt file storage is unavailable right now. Expense will be logged without receipt.",
-    };
+    throw new ServiceUnavailableError(
+      "Receipt file storage is unavailable right now. Expense will be logged without receipt.",
+      "RECEIPT_UPLOAD_UNAVAILABLE",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      receiptUrl: `receipts://${storagePath}`,
-      storagePath,
-      sizeBytes: request.sizeBytes,
-    },
+    receiptUrl: `receipts://${storagePath}`,
+    storagePath,
+    sizeBytes: request.sizeBytes,
   };
 }

@@ -9,18 +9,22 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     requestUrl.searchParams.get("next") ??
     requestUrl.searchParams.get("redirect");
 
-  const result = await handleAuthCallbackController({
-    code,
-    oauthError,
-    next,
-    origin: requestUrl.origin,
-  });
+  try {
+    const result = await handleAuthCallbackController({
+      code,
+      oauthError,
+      next,
+      origin: requestUrl.origin,
+    });
 
-  if (!result.ok) {
+    return NextResponse.redirect(new URL(result.redirectUrl));
+  } catch (err) {
     const fallbackUrl = new URL("/login", requestUrl.origin);
-    fallbackUrl.searchParams.set("error", result.error);
+    const message =
+      err instanceof Error && err.message
+        ? err.message
+        : "Authentication callback failed.";
+    fallbackUrl.searchParams.set("error", message);
     return NextResponse.redirect(fallbackUrl);
   }
-
-  return NextResponse.redirect(new URL(result.data.redirectUrl));
 }

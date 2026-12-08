@@ -629,11 +629,11 @@ describe("Wave 2 Services (#182 & #183)", () => {
   });
 
   describe("401 UNAUTHORIZED short-circuiting", () => {
-    it("returns 401 across all domain services when unauthenticated", async () => {
+    it("throws 401 across all domain services when unauthenticated", async () => {
       mockSession.supabase = createMockSupabase(() => ({ data: [], error: null }));
       mockSession.userId = null;
 
-      const results = await Promise.all([
+      const calls = [
         listExpenses({}),
         getExpensesReport({}),
         listSettlements({ groupId: GROUP_1 }),
@@ -641,14 +641,13 @@ describe("Wave 2 Services (#182 & #183)", () => {
         listGroups({}),
         listGroupMembers(GROUP_1),
         sendGroupInvite({ groupId: GROUP_1, email: "a@example.com" }),
-      ]);
+      ];
 
-      for (const res of results) {
-        expect(res.ok).toBe(false);
-        if (!res.ok) {
-          expect(res.status).toBe(401);
-          expect(res.code).toBe("UNAUTHORIZED");
-        }
+      for (const promise of calls) {
+        await expect(promise).rejects.toMatchObject({
+          status: 401,
+          code: "UNAUTHORIZED",
+        });
       }
     });
   });
@@ -665,20 +664,17 @@ describe("Wave 2 Services (#182 & #183)", () => {
         return { data: [], error: null };
       });
 
-      const forbidden = await listExpenses({ groupId: GROUP_2 });
-      expect(forbidden.ok).toBe(false);
-      if (!forbidden.ok) expect(forbidden.status).toBe(403);
+      await expect(listExpenses({ groupId: GROUP_2 })).rejects.toMatchObject({
+        status: 403,
+      });
 
       const report = await getExpensesReport({
         groupId: GROUP_1,
         cycleSlug: "2026-12",
       });
-      expect(report.ok).toBe(true);
-      if (report.ok) {
-        expect(report.data.expenses).toHaveLength(10_000);
-        expect(report.data.totalCount).toBe(10_001);
-        expect(report.data.truncated).toBe(true);
-      }
+      expect(report.expenses).toHaveLength(10_000);
+      expect(report.totalCount).toBe(10_001);
+      expect(report.truncated).toBe(true);
     });
 
     it("blocks updates/deletes on locked expenses (409) and records revisions when unlocked", async () => {
@@ -695,20 +691,20 @@ describe("Wave 2 Services (#182 & #183)", () => {
         return { data: [], error: null };
       });
 
-      const lockedUpdate = await updateExpense({
-        groupId: GROUP_1,
-        expenseId: lockedExp.id,
-        description: "New",
-      });
-      expect(lockedUpdate.ok).toBe(false);
-      if (!lockedUpdate.ok) expect(lockedUpdate.status).toBe(409);
+      await expect(
+        updateExpense({
+          groupId: GROUP_1,
+          expenseId: lockedExp.id,
+          description: "New",
+        }),
+      ).rejects.toMatchObject({ status: 409 });
 
-      const lockedDelete = await deleteExpense({
-        groupId: GROUP_1,
-        expenseId: lockedExp.id,
-      });
-      expect(lockedDelete.ok).toBe(false);
-      if (!lockedDelete.ok) expect(lockedDelete.status).toBe(409);
+      await expect(
+        deleteExpense({
+          groupId: GROUP_1,
+          expenseId: lockedExp.id,
+        }),
+      ).rejects.toMatchObject({ status: 409 });
 
       mockSession.supabase = createMockSupabase(({ table, op }) => {
         if (table === "expenses" && op === "select") {
@@ -738,7 +734,7 @@ describe("Wave 2 Services (#182 & #183)", () => {
         expenseId: unlockedExp.id,
         description: "Updated",
       });
-      expect(updated.ok).toBe(true);
+      expect(updated.expense.description).toBe("Updated");
       expect(revisionInserted).toBe(true);
     });
 
@@ -755,14 +751,14 @@ describe("Wave 2 Services (#182 & #183)", () => {
         return { data: [], error: null };
       });
 
-      const res = await createExpense({
-        groupId: GROUP_1,
-        description: "Dinner",
-        category: "Dining & Social",
-        amountCents: 2000,
-      });
-      expect(res.ok).toBe(false);
-      if (!res.ok) expect(res.status).toBe(409);
+      await expect(
+        createExpense({
+          groupId: GROUP_1,
+          description: "Dinner",
+          category: "Dining & Social",
+          amountCents: 2000,
+        }),
+      ).rejects.toMatchObject({ status: 409 });
     });
   });
 
@@ -799,17 +795,17 @@ describe("Wave 2 Services (#182 & #183)", () => {
         groupId: GROUP_1,
         settlementId: pending.id,
       });
-      expect(confirmRes.ok).toBe(true);
+      expect(confirmRes.settlement.status).toBe("CONFIRMED");
       expect(lockedExpenseIds).toEqual({ is_locked: true });
 
-      const badCreate = await createSettlement({
-        groupId: GROUP_1,
-        payerId: USER_1,
-        recipientId: USER_1,
-        amountCents: 500,
-      });
-      expect(badCreate.ok).toBe(false);
-      if (!badCreate.ok) expect(badCreate.status).toBe(400);
+      await expect(
+        createSettlement({
+          groupId: GROUP_1,
+          payerId: USER_1,
+          recipientId: USER_1,
+          amountCents: 500,
+        }),
+      ).rejects.toMatchObject({ status: 400 });
 
       mockSession.supabase = createMockSupabase(({ table, op }) => {
         if (table === "groups") return { data: makeGroup(), error: null };
@@ -829,7 +825,7 @@ describe("Wave 2 Services (#182 & #183)", () => {
         groupId: GROUP_1,
         settlementId: pending.id,
       });
-      expect(delRes.ok).toBe(true);
+      expect(delRes.settlementId).toBe(pending.id);
     });
   });
 
@@ -866,11 +862,8 @@ describe("Wave 2 Services (#182 & #183)", () => {
         groupId: GROUP_1,
         cycleSlug: "2026-12",
       });
-      expect(res.ok).toBe(true);
-      if (res.ok) {
-        expect(res.data.billingCycle.status).toBe("CLOSED");
-        expect(res.data.lockedExpenseCount).toBe(2);
-      }
+      expect(res.billingCycle.status).toBe("CLOSED");
+      expect(res.lockedExpenseCount).toBe(2);
     });
   });
 
@@ -907,13 +900,13 @@ describe("Wave 2 Services (#182 & #183)", () => {
         billingCycleAnchorDay: 1,
         memberEmails: [],
       });
-      expect(created.ok).toBe(true);
+      expect(created.group.id).toBe(GROUP_1);
 
       const updated = await updateGroup({
         groupId: GROUP_1,
         name: "Renamed",
       });
-      expect(updated.ok).toBe(true);
+      expect(updated.group.id).toBe(GROUP_1);
 
       const ratios = await updateGroupRatios({
         groupId: GROUP_1,
@@ -923,11 +916,10 @@ describe("Wave 2 Services (#182 & #183)", () => {
           { userId: USER_2, sharePercentage: 40 },
         ],
       });
-      expect(ratios.ok).toBe(true);
+      expect(ratios.group.id).toBe(GROUP_1);
 
       const archived = await archiveGroup({ groupId: GROUP_1 });
-      expect(archived.ok).toBe(true);
-      if (archived.ok) expect(archived.data.status).toBe("ARCHIVED");
+      expect(archived.status).toBe("ARCHIVED");
 
       mockSession.supabase = createMockSupabase(({ table, op }) => {
         if (table === "groups" && op === "select") {
@@ -946,13 +938,10 @@ describe("Wave 2 Services (#182 & #183)", () => {
       });
 
       const restored = await restoreGroup({ groupId: GROUP_1 });
-      expect(restored.ok).toBe(true);
-      if (restored.ok) {
-        expect(restored.data.status).toBe("NEEDS_RATIO_UPDATE");
-      }
+      expect(restored.status).toBe("NEEDS_RATIO_UPDATE");
 
       const deleteUnsettled = await deleteGroup({ groupId: GROUP_1 });
-      expect(deleteUnsettled.ok).toBe(true);
+      expect(deleteUnsettled.groupId).toBe(GROUP_1);
     });
   });
 
@@ -981,28 +970,25 @@ describe("Wave 2 Services (#182 & #183)", () => {
         return { data: [], error: null };
       });
 
-      const blockedLeave = await leaveGroup({ groupId: GROUP_1 });
-      expect(blockedLeave.ok).toBe(false);
-      if (!blockedLeave.ok) expect(blockedLeave.code).toBe("UNSETTLED_BALANCE");
-
-      const selfRemove = await removeGroupMember({
-        groupId: GROUP_1,
-        targetUserId: USER_1,
+      await expect(leaveGroup({ groupId: GROUP_1 })).rejects.toMatchObject({
+        code: "UNSETTLED_BALANCE",
       });
-      expect(selfRemove.ok).toBe(false);
-      if (!selfRemove.ok) {
-        expect(selfRemove.code).toBe("SELF_REMOVE_USE_LEAVE");
-      }
+
+      await expect(
+        removeGroupMember({
+          groupId: GROUP_1,
+          targetUserId: USER_1,
+        }),
+      ).rejects.toMatchObject({
+        code: "SELF_REMOVE_USE_LEAVE",
+      });
 
       const formerRes = await removeGroupMember({
         groupId: GROUP_1,
         targetUserId: USER_2,
       });
-      expect(formerRes.ok).toBe(true);
-      if (formerRes.ok) {
-        expect(formerRes.data.transition).toBe("FORMER_MEMBER");
-        expect(formerRes.data.netBalanceCents).toBe(-500);
-      }
+      expect(formerRes.transition).toBe("FORMER_MEMBER");
+      expect(formerRes.netBalanceCents).toBe(-500);
 
       mockSession.supabase = createMockSupabase(({ table, op }) => {
         if (table === "groups") return { data: makeGroup(), error: null };
@@ -1016,13 +1002,13 @@ describe("Wave 2 Services (#182 & #183)", () => {
       });
 
       const guest = await createGroupGuest({ groupId: GROUP_1, name: "Guest" });
-      expect(guest.ok).toBe(true);
+      expect(guest.isGuest).toBe(true);
 
       const claimed = await claimGroupGuest({
         groupId: GROUP_1,
         guestUserId: USER_3,
       });
-      expect(claimed.ok).toBe(true);
+      expect(claimed.groupId).toBe(GROUP_1);
     });
   });
 
@@ -1091,17 +1077,16 @@ describe("Wave 2 Services (#182 & #183)", () => {
         groupId: GROUP_1,
         email: "friend@example.com",
       });
-      expect(sent.ok).toBe(true);
+      expect(sent.invite.id).toBe("inv-1");
 
       const regen = await regenerateGroupInvite({ groupId: GROUP_1 });
-      expect(regen.ok).toBe(true);
-      if (regen.ok) expect(regen.data.inviteTokenVersion).toBe(2);
+      expect(regen.inviteTokenVersion).toBe(2);
 
       const rev = await revokeGroupInvite(GROUP_1, "inv-1");
-      expect(rev.ok).toBe(true);
+      expect(rev.inviteId).toBe("inv-1");
 
       const joined = await joinGroup({ slug: "test-house", token });
-      expect(joined.ok).toBe(true);
+      expect(joined.groupId).toBe(GROUP_1);
     });
   });
 });

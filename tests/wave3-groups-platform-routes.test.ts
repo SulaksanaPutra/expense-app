@@ -1,5 +1,5 @@
-import { OpenAPIHono } from "@hono/zod-openapi";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AppError } from "@/lib/errors";
 
 const GROUP_ID = "11111111-1111-4111-8111-111111111111";
 const USER_ID = "22222222-2222-4222-8222-222222222222";
@@ -75,91 +75,72 @@ vi.mock("@/services/session.service", () => ({
   getAuthenticatedMemberships: vi.fn(async () => [mockMembership]),
   resolveRateLimitActorKey: vi.fn(async () => USER_ID),
   getRequestSupabaseClient: vi.fn(async () => null),
+  runWithRequestSessionCache: <T>(fn: () => Promise<T>) => fn(),
 }));
 
 vi.mock("@/services/groups.service", () => ({
   listGroups: vi.fn(async () => ({
-    ok: true,
-    data: { groups: [mockGroup], cycleSlug: "2026-12" },
+    groups: [mockGroup],
+    cycleSlug: "2026-12",
   })),
   createGroup: vi.fn(async () => ({
-    ok: true,
-    data: { group: mockGroup },
+    group: mockGroup,
   })),
   updateGroup: vi.fn(async () => ({
-    ok: true,
-    data: { group: mockGroup },
+    group: mockGroup,
   })),
   updateGroupRatios: vi.fn(async () => ({
-    ok: true,
-    data: { group: mockGroup },
+    group: mockGroup,
   })),
   archiveGroup: vi.fn(async () => ({
-    ok: true,
-    data: {
-      groupId: GROUP_ID,
-      status: "ARCHIVED" as const,
-      tripAutoArchiveEnabled: true,
-      tripAutoArchiveDays: 14,
-      residentialLeasePromptEnabled: true,
-      leasePromptSnoozedUntil: null,
-      archivedAt: NOW_ISO,
-    },
+    groupId: GROUP_ID,
+    status: "ARCHIVED" as const,
+    tripAutoArchiveEnabled: true,
+    tripAutoArchiveDays: 14,
+    residentialLeasePromptEnabled: true,
+    leasePromptSnoozedUntil: null,
+    archivedAt: NOW_ISO,
   })),
   restoreGroup: vi.fn(async () => ({
-    ok: true,
-    data: {
-      groupId: GROUP_ID,
-      status: "ACTIVE" as const,
-      tripAutoArchiveEnabled: true,
-      tripAutoArchiveDays: 14,
-      residentialLeasePromptEnabled: true,
-      leasePromptSnoozedUntil: null,
-      archivedAt: null,
-    },
+    groupId: GROUP_ID,
+    status: "ACTIVE" as const,
+    tripAutoArchiveEnabled: true,
+    tripAutoArchiveDays: 14,
+    residentialLeasePromptEnabled: true,
+    leasePromptSnoozedUntil: null,
+    archivedAt: null,
   })),
   deleteGroup: vi.fn(async () => ({
-    ok: true,
-    data: { groupId: GROUP_ID },
+    groupId: GROUP_ID,
   })),
 }));
 
 vi.mock("@/services/group-members.service", () => ({
   listGroupMembers: vi.fn(async () => ({
-    ok: true,
-    data: { members: [mockMembership] },
+    members: [mockMembership],
   })),
   createGroupGuest: vi.fn(async () => ({
-    ok: true,
-    data: {
-      member: { ...mockMembership, user_id: OTHER_USER_ID, role: "MEMBER" as const },
-      fullName: "Budi",
-      isGuest: true,
-    },
+    member: { ...mockMembership, user_id: OTHER_USER_ID, role: "MEMBER" as const },
+    fullName: "Budi",
+    isGuest: true,
   })),
   claimGroupGuest: vi.fn(async () => ({
-    ok: true,
-    data: { groupId: GROUP_ID, guestUserId: OTHER_USER_ID },
+    groupId: GROUP_ID,
+    guestUserId: OTHER_USER_ID,
   })),
   leaveGroup: vi.fn(async () => ({
-    ok: true,
-    data: {
-      groupId: GROUP_ID,
-      groupName: "Apartment 4B",
-      groupStatus: "ACTIVE" as const,
-      remainingActiveCount: 1,
-    },
+    groupId: GROUP_ID,
+    groupName: "Apartment 4B",
+    groupStatus: "ACTIVE" as const,
+    remainingActiveCount: 1,
   })),
   removeGroupMember: vi.fn(async () => ({
-    ok: true,
-    data: {
-      groupId: GROUP_ID,
-      targetUserId: OTHER_USER_ID,
-      transition: "REMOVED" as const,
-      netBalanceCents: 0,
-      groupStatus: "ACTIVE" as const,
-      memberShares: [{ userId: USER_ID, status: "ACTIVE" as const, sharePercentage: 100 }],
-    },
+    groupId: GROUP_ID,
+    targetUserId: OTHER_USER_ID,
+    transition: "REMOVED" as const,
+    netBalanceCents: 0,
+    groupStatus: "ACTIVE" as const,
+    memberShares: [{ userId: USER_ID, status: "ACTIVE" as const, sharePercentage: 100 }],
   })),
 }));
 
@@ -170,71 +151,56 @@ vi.mock("@/services/group-invites.service", () => ({
     payload: { g: GROUP_ID, s: "apartment-4b-1234", v: 1, iat: Date.now() },
   })),
   sendGroupInvite: vi.fn(async () => ({
-    ok: true,
-    data: {
-      invite: {
-        id: "66666666-6666-4666-8666-666666666666",
-        group_id: GROUP_ID,
-        invited_email: "friend@example.com",
-        invited_by: USER_ID,
-        token: "tok.sig",
-        status: "PENDING" as const,
-        expires_at: NOW_ISO,
-        created_at: NOW_ISO,
-      },
-      invitePath: "/join/apartment-4b-1234?token=tok.sig",
+    invite: {
+      id: "66666666-6666-4666-8666-666666666666",
+      group_id: GROUP_ID,
+      invited_email: "friend@example.com",
+      invited_by: USER_ID,
+      token: "tok.sig",
+      status: "PENDING" as const,
+      expires_at: NOW_ISO,
+      created_at: NOW_ISO,
     },
+    invitePath: "/join/apartment-4b-1234?token=tok.sig",
   })),
   regenerateGroupInvite: vi.fn(async () => ({
-    ok: true,
-    data: {
-      groupId: GROUP_ID,
-      slug: "apartment-4b-1234",
-      inviteToken: "new.sig",
-      inviteTokenVersion: 2,
-      invitePath: "/join/apartment-4b-1234?token=new.sig",
-    },
+    groupId: GROUP_ID,
+    slug: "apartment-4b-1234",
+    inviteToken: "new.sig",
+    inviteTokenVersion: 2,
+    invitePath: "/join/apartment-4b-1234?token=new.sig",
   })),
   joinGroup: vi.fn(async () => ({
-    ok: true,
-    data: {
-      groupId: GROUP_ID,
-      slug: "apartment-4b-1234",
-      status: "ACTIVE" as const,
-      joinedSharePercentage: 50,
-    },
+    groupId: GROUP_ID,
+    slug: "apartment-4b-1234",
+    status: "ACTIVE" as const,
+    joinedSharePercentage: 50,
   })),
 }));
 
 vi.mock("@/services/audit-logs.service", () => ({
   listGroupAuditLogs: vi.fn(async () => ({
-    ok: true,
-    data: {
-      groupId: GROUP_ID,
-      entries: [
-        {
-          id: "77777777-7777-4777-8777-777777777777",
-          group_id: GROUP_ID,
-          actor_id: USER_ID,
-          event_type: "GROUP_CREATED" as const,
-          summary: "Created group Apartment 4B",
-          metadata: {},
-          created_at: NOW_ISO,
-        },
-      ],
-    },
+    groupId: GROUP_ID,
+    entries: [
+      {
+        id: "77777777-7777-4777-8777-777777777777",
+        group_id: GROUP_ID,
+        actor_id: USER_ID,
+        event_type: "GROUP_CREATED" as const,
+        summary: "Created group Apartment 4B",
+        metadata: {},
+        created_at: NOW_ISO,
+      },
+    ],
   })),
   appendGroupAuditLog: vi.fn(async (params: { groupId: string; eventType: string; summary: string }) => ({
-    ok: true,
-    data: {
-      id: "88888888-8888-4888-8888-888888888888",
-      group_id: params.groupId,
-      actor_id: USER_ID,
-      event_type: params.eventType,
-      summary: params.summary,
-      metadata: {},
-      created_at: NOW_ISO,
-    },
+    id: "88888888-8888-4888-8888-888888888888",
+    group_id: params.groupId,
+    actor_id: USER_ID,
+    event_type: params.eventType,
+    summary: params.summary,
+    metadata: {},
+    created_at: NOW_ISO,
   })),
 }));
 
@@ -247,335 +213,249 @@ vi.mock("@/services/reminders.service", () => ({
     remainingHours: 1,
   })),
   listReminders: vi.fn(async () => ({
-    ok: true,
-    data: { logs: [] },
+    logs: [],
   })),
   sendReminder: vi.fn(async () => ({
-    ok: true,
-    data: {
-      reminderId: "99999999-9999-4999-8999-999999999999",
-      channel: "PUSH" as const,
-      deliveryMode: "push" as const,
-      sentAt: NOW_ISO,
-    },
+    reminderId: "99999999-9999-4999-8999-999999999999",
+    channel: "PUSH" as const,
+    deliveryMode: "push" as const,
+    sentAt: NOW_ISO,
   })),
   sendBatchReminders: vi.fn(async () => ({
-    ok: true,
-    data: { sent: [], rateLimited: [], failed: [] },
+    sent: [],
+    rateLimited: [],
+    failed: [],
   })),
 }));
 
 vi.mock("@/services/settings.service", () => ({
   SETTINGS_REPORT_MAX_ROWS: 10_000,
   getSettings: vi.fn(async () => ({
-    ok: true,
-    data: { user: mockUser, groupCount: 1, handles: [] },
+    user: mockUser,
+    groupCount: 1,
+    handles: [],
   })),
   updateSettings: vi.fn(async () => ({
-    ok: true,
-    data: { user: mockUser },
+    user: mockUser,
   })),
   listSettlementHandles: vi.fn(async () => ({
-    ok: true,
-    data: { handles: [] },
+    handles: [],
   })),
   createSettlementHandle: vi.fn(async () => ({
-    ok: true,
-    data: {
-      handle: {
-        id: HANDLE_ID,
-        user_id: USER_ID,
-        provider: "VENMO" as const,
-        handle: "@jordan",
-        display_note: null,
-        is_default: true,
-        created_at: NOW_ISO,
-        updated_at: NOW_ISO,
-      },
-      handles: [],
+    handle: {
+      id: HANDLE_ID,
+      user_id: USER_ID,
+      provider: "VENMO" as const,
+      handle: "@jordan",
+      display_note: null,
+      is_default: true,
+      created_at: NOW_ISO,
+      updated_at: NOW_ISO,
     },
+    handles: [],
   })),
   updateSettlementHandle: vi.fn(async () => ({
-    ok: true,
-    data: {
-      handle: {
-        id: HANDLE_ID,
-        user_id: USER_ID,
-        provider: "VENMO" as const,
-        handle: "@jordan",
-        display_note: null,
-        is_default: true,
-        created_at: NOW_ISO,
-        updated_at: NOW_ISO,
-      },
-      handles: [],
+    handle: {
+      id: HANDLE_ID,
+      user_id: USER_ID,
+      provider: "VENMO" as const,
+      handle: "@jordan",
+      display_note: null,
+      is_default: true,
+      created_at: NOW_ISO,
+      updated_at: NOW_ISO,
     },
+    handles: [],
   })),
   deleteSettlementHandle: vi.fn(async () => ({
-    ok: true,
-    data: { deletedHandleId: HANDLE_ID, handles: [] },
+    deletedHandleId: HANDLE_ID,
+    handles: [],
   })),
   getSecuritySessions: vi.fn(async () => ({
-    ok: true,
-    data: {
-      sso: {
-        googleConnected: true,
-        email: "jordan@example.com",
-        providerLabel: "Google Workspace SSO",
-        statusLabel: "Active",
-        twoFactorEnforced: true,
-      },
-      passkeys: [],
-      sessions: [],
+    sso: {
+      googleConnected: true,
+      email: "jordan@example.com",
+      providerLabel: "Google Workspace SSO",
+      statusLabel: "Active",
+      twoFactorEnforced: true,
     },
+    passkeys: [],
+    sessions: [],
   })),
   revokeSessions: vi.fn(async () => ({
-    ok: true,
-    data: {
-      scope: "others" as const,
-      signedOutLocal: false,
-      sessions: [],
-      message: "Signed out all other devices.",
-    },
+    scope: "others" as const,
+    signedOutLocal: false,
+    sessions: [],
+    message: "Signed out all other devices.",
   })),
   listPasskeys: vi.fn(async () => ({
-    ok: true,
-    data: { passkeys: [], managedBy: "supabase_auth" as const },
+    passkeys: [],
+    managedBy: "supabase_auth" as const,
   })),
   deletePasskey: vi.fn(async () => ({
-    ok: true,
-    data: {
-      removedPasskeyId: "pk-1",
-      passkeys: [],
-      managedBy: "supabase_auth" as const,
-    },
+    removedPasskeyId: "pk-1",
+    passkeys: [],
+    managedBy: "supabase_auth" as const,
   })),
   getSettingsReport: vi.fn(async () => ({
-    ok: true,
-    data: { expenses: [], totalCount: 0, truncated: false },
+    expenses: [],
+    totalCount: 0,
+    truncated: false,
   })),
 }));
 
 vi.mock("@/services/notifications.service", () => ({
   listNotifications: vi.fn(async () => ({
-    ok: true,
-    data: {
-      notifications: [
-        {
-          id: NOTIF_ID,
-          user_id: USER_ID,
-          group_id: GROUP_ID,
-          actor_id: OTHER_USER_ID,
-          expense_id: null,
-          revision_id: null,
-          type: "NEW_EXPENSE" as const,
-          title: "New expense",
-          description: "Groceries added",
-          delta_cents: 1200,
-          currency: "USD",
-          href: "/expenses",
-          is_read: false,
-          created_at: NOW_ISO,
-        },
-      ],
-      unreadCount: 1,
-    },
+    notifications: [
+      {
+        id: NOTIF_ID,
+        user_id: USER_ID,
+        group_id: GROUP_ID,
+        actor_id: OTHER_USER_ID,
+        expense_id: null,
+        revision_id: null,
+        type: "NEW_EXPENSE" as const,
+        title: "New expense",
+        description: "Groceries added",
+        delta_cents: 1200,
+        currency: "USD",
+        href: "/expenses",
+        is_read: false,
+        created_at: NOW_ISO,
+      },
+    ],
+    unreadCount: 1,
   })),
   markNotificationsRead: vi.fn(async () => ({
-    ok: true,
-    data: { updatedCount: 1 },
+    updatedCount: 1,
   })),
   insertNotifications: vi.fn(async () => ({
-    ok: true,
-    data: { insertedCount: 1 },
+    insertedCount: 1,
   })),
 }));
 
 vi.mock("@/services/receipts.service", () => ({
   getReceiptSignedUrl: vi.fn(async () => ({
-    ok: true,
-    data: {
-      signedUrl: "https://storage.example.com/signed",
-      storagePath: `${USER_ID}/${GROUP_ID}/receipt.png`,
-      expiresInSeconds: 60,
-    },
+    signedUrl: "https://storage.example.com/signed",
+    storagePath: `${USER_ID}/${GROUP_ID}/receipt.png`,
+    expiresInSeconds: 60,
   })),
   uploadReceipt: vi.fn(async () => ({
-    ok: true,
-    data: {
-      receiptUrl: `receipts://${USER_ID}/${GROUP_ID}/receipt.png`,
-      storagePath: `${USER_ID}/${GROUP_ID}/receipt.png`,
-      sizeBytes: 128,
-    },
+    receiptUrl: `receipts://${USER_ID}/${GROUP_ID}/receipt.png`,
+    storagePath: `${USER_ID}/${GROUP_ID}/receipt.png`,
+    sizeBytes: 128,
   })),
 }));
 
 vi.mock("@/services/account.service", () => ({
   getAccountStatus: vi.fn(async () => ({
-    ok: true,
-    data: { canDelete: true, balances: [] },
+    canDelete: true,
+    balances: [],
   })),
   deleteAccount: vi.fn(async () => ({
-    ok: true,
-    data: { deletedUserId: USER_ID },
+    deletedUserId: USER_ID,
   })),
 }));
 
 vi.mock("@/services/auth.service", () => ({
-  sendMagicLink: vi.fn(async () => ({ ok: true, data: { sent: true } })),
+  sendMagicLink: vi.fn(async () => ({ sent: true })),
   initiateGoogleOAuth: vi.fn(async () => ({
-    ok: true,
-    data: { url: "https://accounts.google.com/o/oauth2/auth" },
+    url: "https://accounts.google.com/o/oauth2/auth",
   })),
   handleAuthCallback: vi.fn(async () => ({
-    ok: true,
-    data: { redirectUrl: "http://localhost:3000/dashboard" },
+    redirectUrl: "http://localhost:3000/dashboard",
   })),
   signOutUser: vi.fn(async () => ({
-    ok: true,
-    data: {
-      redirectUrl: "http://localhost:3000/login",
-      clearSupabaseCookies: false,
-    },
+    redirectUrl: "http://localhost:3000/login",
+    clearSupabaseCookies: false,
   })),
-  handlePasskeyProxy: vi.fn(async () => ({
-    ok: false,
-    status: 501,
-    code: "PASSKEY_UNSUPPORTED",
-    error: "Passkey sign-in is not enabled on this server yet.",
-  })),
+  handlePasskeyProxy: vi.fn(async () => {
+    throw new AppError(
+      "Passkey sign-in is not enabled on this server yet.",
+      501,
+      "PASSKEY_UNSUPPORTED",
+    );
+  }),
 }));
 
 vi.mock("@/services/search.service", () => ({
   searchWorkspace: vi.fn(async () => ({
-    ok: true,
-    data: { groups: [], expenses: [] },
+    groups: [],
+    expenses: [],
   })),
 }));
 
 vi.mock("@/services/fx.service", () => ({
   getFxRate: vi.fn(async () => ({
-    ok: true,
-    data: {
-      from: "USD",
-      to: "EUR",
-      rate: 0.92,
-      source: "API" as const,
-      isFallback: false,
-    },
+    from: "USD",
+    to: "EUR",
+    rate: 0.92,
+    source: "API" as const,
+    isFallback: false,
   })),
 }));
 
 vi.mock("@/services/realtime.service", () => ({
   pollRealtimeEvents: vi.fn(async () => ({
-    ok: true,
-    data: {
-      cursor: NOW_ISO,
-      notifications: [],
-      unreadCount: 0,
-      ledgerUpdatedAt: NOW_ISO,
-      hasChanges: false,
-      serverTime: NOW_ISO,
-    },
+    cursor: NOW_ISO,
+    notifications: [],
+    unreadCount: 0,
+    ledgerUpdatedAt: NOW_ISO,
+    hasChanges: false,
+    serverTime: NOW_ISO,
   })),
 }));
 
 vi.mock("@/services/cron.service", () => ({
   runCycleResetCron: vi.fn(async () => ({
-    ok: true,
-    data: {
-      runDate: "2026-12-08",
-      evaluatedGroups: 1,
-      remindersSent: 0,
-      reminderGroupsNotified: 0,
-      reminderGroupsSkippedAlreadySent: 0,
-      reminderGroupsSkippedDisabled: 0,
-      cyclesClosed: 0,
-      cyclesAlreadyClosed: 0,
-      manualGroupsLeftOpen: 0,
-      lockedExpenses: 0,
-      autoSettlementsCreated: 0,
-      autoSettledTotalCents: 0,
-      outcomes: [],
-    },
+    runDate: "2026-12-08",
+    evaluatedGroups: 1,
+    remindersSent: 0,
+    reminderGroupsNotified: 0,
+    reminderGroupsSkippedAlreadySent: 0,
+    reminderGroupsSkippedDisabled: 0,
+    cyclesClosed: 0,
+    cyclesAlreadyClosed: 0,
+    manualGroupsLeftOpen: 0,
+    lockedExpenses: 0,
+    autoSettlementsCreated: 0,
+    autoSettledTotalCents: 0,
+    outcomes: [],
   })),
 }));
 
 vi.mock("@/services/shell.service", () => ({
   loadShellContext: vi.fn(async () => ({
-    ok: true,
-    data: {
-      user: mockUser,
-      groups: [mockGroup],
-      memberships: [mockMembership],
-      notifications: [],
-    },
+    user: mockUser,
+    groups: [mockGroup],
+    memberships: [mockMembership],
+    notifications: [],
   })),
 }));
 
 vi.mock("@/services/expenses.service", () => ({
   listExpenses: vi.fn(async () => ({
-    ok: true,
-    data: { expenses: [], totalCount: 0 },
+    expenses: [],
+    totalCount: 0,
   })),
 }));
 
 vi.mock("@/services/settlements.service", () => ({
   listSettlements: vi.fn(async () => ({
-    ok: true,
-    data: { settlements: [], totalCount: 0 },
+    settlements: [],
+    totalCount: 0,
   })),
 }));
 
 vi.mock("@/services/billing-cycles.service", () => ({
   listBillingCycles: vi.fn(async () => ({
-    ok: true,
-    data: { billingCycles: [] },
+    billingCycles: [],
   })),
 }));
 
+import { app } from "@/app/api/[[...route]]/route";
 import { listGroupsController } from "@/controllers/groups.controller";
 import { getShellContextController } from "@/controllers/shell.controller";
-import { accountRoutes } from "@/routes/account.routes";
-import { auditLogsRoutes } from "@/routes/audit-logs.routes";
-import { authRoutes } from "@/routes/auth.routes";
-import { cronRoutes } from "@/routes/cron.routes";
-import { fxRoutes } from "@/routes/fx.routes";
-import { groupInvitesRoutes } from "@/routes/group-invites.routes";
-import { groupMembersRoutes } from "@/routes/group-members.routes";
-import { groupsRoutes } from "@/routes/groups.routes";
-import {
-  formatApiErrorResponse,
-  zodValidationDefaultHook,
-} from "@/routes/middleware";
-import { notificationsRoutes } from "@/routes/notifications.routes";
-import { realtimeRoutes } from "@/routes/realtime.routes";
-import { receiptsRoutes } from "@/routes/receipts.routes";
-import { remindersRoutes } from "@/routes/reminders.routes";
-import { searchRoutes } from "@/routes/search.routes";
-import { settingsRoutes } from "@/routes/settings.routes";
-
-function buildTestApp(): OpenAPIHono {
-  const testApp = new OpenAPIHono({
-    defaultHook: zodValidationDefaultHook,
-  }).basePath("/api");
-  testApp.onError((err, c) => formatApiErrorResponse(c, err));
-  testApp.route("/", groupsRoutes);
-  testApp.route("/", groupMembersRoutes);
-  testApp.route("/", groupInvitesRoutes);
-  testApp.route("/", auditLogsRoutes);
-  testApp.route("/", remindersRoutes);
-  testApp.route("/", settingsRoutes);
-  testApp.route("/", notificationsRoutes);
-  testApp.route("/", receiptsRoutes);
-  testApp.route("/", accountRoutes);
-  testApp.route("/", authRoutes);
-  testApp.route("/", searchRoutes);
-  testApp.route("/", fxRoutes);
-  testApp.route("/", realtimeRoutes);
-  testApp.route("/", cronRoutes);
-  return testApp;
-}
 
 describe("Wave 3 Groups & Platform Hono Routes and Controller Parity", () => {
   beforeEach(() => {
@@ -583,7 +463,6 @@ describe("Wave 3 Groups & Platform Hono Routes and Controller Parity", () => {
   });
 
   it("serves /api/groups and matches listGroupsController SSR parity", async () => {
-    const app = buildTestApp();
     const res = await app.request("/api/groups?cycleSlug=2026-12&includeArchived=true");
     expect(res.status).toBe(200);
     const body = (await res.json()) as { data: unknown[]; meta: { cycleSlug: string } };
@@ -594,16 +473,11 @@ describe("Wave 3 Groups & Platform Hono Routes and Controller Parity", () => {
       cycleSlug: "2026-12",
       includeArchived: true,
     });
-    expect(ssrRes.ok).toBe(true);
-    if (ssrRes.ok) {
-      expect(ssrRes.data.data).toHaveLength(1);
-      expect(ssrRes.data.meta?.cycleSlug).toBe("2026-12");
-    }
+    expect(ssrRes.data).toHaveLength(1);
+    expect(ssrRes.meta?.cycleSlug).toBe("2026-12");
   });
 
   it("handles group lifecycle routes (POST, PATCH, archive, restore, leave, ratios, DELETE)", async () => {
-    const app = buildTestApp();
-
     const createRes = await app.request("/api/groups", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -660,8 +534,6 @@ describe("Wave 3 Groups & Platform Hono Routes and Controller Parity", () => {
   });
 
   it("handles flattened group-members, group-invites, audit-logs, and reminders routes", async () => {
-    const app = buildTestApp();
-
     const guestRes = await app.request("/api/group-members/guests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -722,8 +594,6 @@ describe("Wave 3 Groups & Platform Hono Routes and Controller Parity", () => {
   });
 
   it("handles settings, report, handles, sessions, passkeys, and platform routes", async () => {
-    const app = buildTestApp();
-
     const getSettingsRes = await app.request("/api/settings");
     expect(getSettingsRes.status).toBe(200);
 
@@ -772,9 +642,6 @@ describe("Wave 3 Groups & Platform Hono Routes and Controller Parity", () => {
     expect(magicRes.status).toBe(200);
 
     const shellRes = await getShellContextController();
-    expect(shellRes.ok).toBe(true);
-    if (shellRes.ok) {
-      expect(shellRes.data.data.groups).toHaveLength(1);
-    }
+    expect(shellRes.data.groups).toHaveLength(1);
   });
 });

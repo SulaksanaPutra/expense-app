@@ -2,7 +2,13 @@ import type {
   ListGroupAuditLogsOutput,
   ListGroupAuditLogsRequest,
 } from "@/dto/audit-logs";
-import type { ActionResult } from "@/dto/common";
+import {
+  BadRequestError,
+  ForbiddenError,
+  InternalServerError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import type {
   GroupAuditEventType,
   GroupAuditLog,
@@ -41,59 +47,47 @@ function matchesFilter(
   );
 }
 
-function matchesSearchQuery(entry: GroupAuditLog, searchQuery: string): boolean {
+function matchesSearchQuery(
+  entry: GroupAuditLog,
+  searchQuery: string,
+): boolean {
   const normalized = searchQuery.trim().toLowerCase();
   if (!normalized) return true;
   const metadataText =
     entry.metadata && typeof entry.metadata === "object"
       ? JSON.stringify(entry.metadata)
       : "";
-  const haystack = `${entry.summary} ${entry.event_type} ${metadataText}`.toLowerCase();
+  const haystack =
+    `${entry.summary} ${entry.event_type} ${metadataText}`.toLowerCase();
   return haystack.includes(normalized);
 }
 
 export async function listGroupAuditLogs(
   request: ListGroupAuditLogsRequest,
-): Promise<ActionResult<ListGroupAuditLogsOutput>> {
+): Promise<ListGroupAuditLogsOutput> {
   const groupId = request.groupId?.trim();
   if (!groupId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "MISSING_GROUP_ID",
-      error: "Group ID is required.",
-    };
+    throw new BadRequestError("Group ID is required.", "MISSING_GROUP_ID");
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
   const memberships = await getAuthenticatedMemberships();
   const isMember = memberships.some((m) => m.group_id === groupId);
   if (!isMember) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "You must be a member of this group to view its audit log.",
-    };
+    throw new ForbiddenError(
+      "You must be a member of this group to view its audit log.",
+    );
   }
 
   const { data, error } = await supabase
@@ -104,27 +98,23 @@ export async function listGroupAuditLogs(
     .limit(AUDIT_QUERY_LIMIT);
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "AUDIT_LOG_FAILED",
-      error: error.message || "Unable to load group audit logs.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to load group audit logs.",
+      "AUDIT_LOG_FAILED",
+    );
   }
 
   const filter = request.filter ?? "ALL";
   const searchQuery = request.searchQuery ?? "";
 
   const entries = (data ?? []).filter(
-    (entry) => matchesFilter(entry, filter) && matchesSearchQuery(entry, searchQuery),
+    (entry) =>
+      matchesFilter(entry, filter) && matchesSearchQuery(entry, searchQuery),
   );
 
   return {
-    ok: true,
-    data: {
-      groupId,
-      entries,
-    },
+    groupId,
+    entries,
   };
 }
 
@@ -139,25 +129,17 @@ export interface AppendGroupAuditLogParams {
 
 export async function appendGroupAuditLog(
   params: AppendGroupAuditLogParams,
-): Promise<ActionResult<GroupAuditLog>> {
+): Promise<GroupAuditLog> {
   const groupId = params.groupId?.trim();
   if (!groupId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "MISSING_GROUP_ID",
-      error: "Group ID is required.",
-    };
+    throw new BadRequestError("Group ID is required.", "MISSING_GROUP_ID");
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+    );
   }
 
   const resolvedActorId =
@@ -182,16 +164,11 @@ export async function appendGroupAuditLog(
     .single();
 
   if (error || !data) {
-    return {
-      ok: false,
-      status: 500,
-      code: "AUDIT_LOG_APPEND_FAILED",
-      error: error?.message || "Failed to append audit log entry.",
-    };
+    throw new InternalServerError(
+      error?.message || "Failed to append audit log entry.",
+      "AUDIT_LOG_APPEND_FAILED",
+    );
   }
 
-  return {
-    ok: true,
-    data,
-  };
+  return data;
 }

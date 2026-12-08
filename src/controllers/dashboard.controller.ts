@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { mapBillingCycleToResource } from "@/controllers/billing-cycles.controller";
 import {
   buildLedgerEnrichmentContext,
@@ -7,15 +8,62 @@ import {
 } from "@/controllers/expenses.controller";
 import { paginateItems } from "@/controllers/pagination";
 import { mapSettlementToResource } from "@/controllers/settlements.controller";
-import type { ActionResult } from "@/dto/common";
 import type {
   GetDashboardRequest,
   GetDashboardResponse,
 } from "@/dto/dashboard";
+import { ValidationError } from "@/lib/errors";
 import { getDashboardSummary } from "@/services/dashboard.service";
 import { listExpenses } from "@/services/expenses.service";
 
 const DEFAULT_RECENT_EXPENSES_PAGE_SIZE = 5;
+
+const getDashboardInputSchema = z
+  .object({
+    groupId: z.string().optional(),
+    group: z.string().optional(),
+    cycleSlug: z.string().optional(),
+    cycle: z.string().optional(),
+    category: z.string().optional(),
+    cat: z.string().optional(),
+    ownership: z.enum(["all", "paid-by-me", "split-with-me"]).optional(),
+    status: z.enum(["all", "settled", "pending"]).optional(),
+    searchQuery: z.string().optional(),
+    q: z.string().optional(),
+    sortBy: z
+      .enum(["date-desc", "date-asc", "amount-desc", "amount-asc", "share-desc"])
+      .optional(),
+    sort: z
+      .enum(["date-desc", "date-asc", "amount-desc", "amount-asc", "share-desc"])
+      .optional(),
+    page: z.coerce.number().int().positive().optional(),
+    pageSize: z.coerce.number().int().positive().optional(),
+  })
+  .transform(
+    (v): GetDashboardRequest => ({
+      groupId: v.groupId ?? v.group,
+      cycleSlug: v.cycleSlug ?? v.cycle,
+      category: v.category ?? v.cat,
+      ownership: v.ownership,
+      status: v.status,
+      searchQuery: v.searchQuery ?? v.q,
+      sortBy: v.sortBy ?? v.sort,
+      page: v.page,
+      pageSize: v.pageSize,
+    }),
+  );
+
+function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new ValidationError(
+      firstIssue?.message || "Validation failed",
+      parsed.error.flatten(),
+    );
+  }
+  return parsed.data;
+}
 
 export interface DashboardPageViewData {
   response: GetDashboardResponse;
@@ -26,16 +74,13 @@ export interface DashboardPageViewData {
 }
 
 export async function getDashboardController(
-  request: GetDashboardRequest = {},
-): Promise<ActionResult<GetDashboardResponse>> {
-  const summaryResult = await getDashboardSummary(request);
-  if (!summaryResult.ok) {
-    return summaryResult;
-  }
+  rawInput: unknown = {},
+): Promise<GetDashboardResponse> {
+  const request = parseOrThrow(getDashboardInputSchema, rawInput);
+  const summaryOutput = await getDashboardSummary(request);
+  const { groupId, cycleSlug, totalExpenseCount } = summaryOutput;
 
-  const { groupId, cycleSlug, totalExpenseCount } = summaryResult.data;
-
-  const [expensesResult, context] = await Promise.all([
+  const [expensesOutput, context] = await Promise.all([
     listExpenses({
       groupId,
       cycleSlug,
@@ -51,18 +96,14 @@ export async function getDashboardController(
     }),
   ]);
 
-  if (!expensesResult.ok) {
-    return expensesResult;
-  }
-
   const analytics = computeLedgerAnalytics({
-    expenses: expensesResult.data.expenses,
+    expenses: expensesOutput.expenses,
     context,
     activeGroupId: groupId,
     cycleSlug,
   });
 
-  const expenseResources = expensesResult.data.expenses.map((expense) =>
+  const expenseResources = expensesOutput.expenses.map((expense) =>
     mapExpenseToResource({ expense, context }),
   );
   const paginated = paginateItems(expenseResources, {
@@ -71,34 +112,29 @@ export async function getDashboardController(
   });
 
   return {
-    ok: true,
     data: {
-      data: {
-        summary: analytics.summary,
-        categoryBreakdown: analytics.categoryBreakdown,
-        peerBalances: analytics.peerBalances,
-        simplifiedDebts: analytics.simplifiedDebts,
-        recentExpenses: paginated.items,
-        settlements: context.settlements.map(mapSettlementToResource),
-        billingCycles: context.billingCycles.map(mapBillingCycleToResource),
-      },
-      meta: {
-        groupId,
-        cycleSlug,
-        totalExpenseCount,
-        pagination: paginated.pagination,
-      },
+      summary: analytics.summary,
+      categoryBreakdown: analytics.categoryBreakdown,
+      peerBalances: analytics.peerBalances,
+      simplifiedDebts: analytics.simplifiedDebts,
+      recentExpenses: paginated.items,
+      settlements: context.settlements.map(mapSettlementToResource),
+      billingCycles: context.billingCycles.map(mapBillingCycleToResource),
+    },
+    meta: {
+      groupId,
+      cycleSlug,
+      totalExpenseCount,
+      pagination: paginated.pagination,
     },
   };
 }
 
 export async function loadDashboardPageController(
-  request: GetDashboardRequest = {},
-): Promise<ActionResult<DashboardPageViewData>> {
-  const dashboardResult = await getDashboardController(request);
-  if (!dashboardResult.ok) {
-    return dashboardResult;
-  }
+  rawInput: unknown = {},
+): Promise<DashboardPageViewData> {
+  const request = parseOrThrow(getDashboardInputSchema, rawInput);
+  const response = await getDashboardController(request);
 
   const context = await buildLedgerEnrichmentContext({
     groupId: request.groupId ?? "all",
@@ -106,13 +142,10 @@ export async function loadDashboardPageController(
   });
 
   return {
-    ok: true,
-    data: {
-      response: dashboardResult.data,
-      currentUserId: context.currentUserId,
-      userBaseCurrency: context.userBaseCurrency,
-      personalShareCapCents: context.personalShareCapCents,
-      groups: context.ssrGroups,
-    },
+    response,
+    currentUserId: context.currentUserId,
+    userBaseCurrency: context.userBaseCurrency,
+    personalShareCapCents: context.personalShareCapCents,
+    groups: context.ssrGroups,
   };
 }

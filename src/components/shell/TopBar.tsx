@@ -33,6 +33,10 @@ import type { SegmentedOption, ToastItem } from "@/components/ui";
 import { AddEditExpenseModal } from "@/components/shared";
 import { getRouteTourScope, useOnboarding } from "@/components/onboarding";
 import { cn } from "@/utils/cn";
+import {
+  downloadExpensesReport,
+  type ExpensesReportExportRow,
+} from "@/utils/export";
 import { formatMinorUnits } from "@/utils/money";
 import { useActiveGroup } from "./ActiveGroupContext";
 import { useIsDesktop } from "./useIsDesktop";
@@ -352,27 +356,45 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
     form.submit();
   };
 
-  const handleExportMonthlyLedger = () => {
+  const handleExportMonthlyLedger = async () => {
     setAccountMenuOpen(false);
     const params = new URLSearchParams({
-      group: activeGroupId,
-      cycle,
-      format: "csv",
+      groupId: activeGroupId,
+      cycleSlug: cycle,
     });
-    const exportUrl = `/api/expenses/export?${params.toString()}`;
-    if (typeof document !== "undefined") {
-      const link = document.createElement("a");
-      link.href = exportUrl;
-      link.download = `ledgersplit-${cycle}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    }
+    const reportUrl = `/api/expenses/report?${params.toString()}`;
     pushToast({
       tone: "info",
       title: "Export started",
-      description: `Downloading ${formatCycleLabel(cycle, "long")} ledger CSV.`,
+      description: `Preparing ${formatCycleLabel(cycle, "long")} ledger CSV.`,
     });
+    try {
+      const res = await fetch(reportUrl);
+      if (!res.ok) {
+        pushToast({
+          tone: "error",
+          title: "Export failed",
+          description: "Unable to load ledger report right now.",
+        });
+        return;
+      }
+      const payload = (await res.json()) as {
+        data?: { expenses?: ExpensesReportExportRow[] };
+      };
+      const expenses = payload.data?.expenses ?? [];
+      downloadExpensesReport({
+        scopeLabel: activeGroup?.name ?? "All Groups",
+        cycleSlug: cycle,
+        expenses,
+        format: "csv",
+      });
+    } catch {
+      pushToast({
+        tone: "error",
+        title: "Export failed",
+        description: "Unable to download ledger CSV.",
+      });
+    }
   };
 
   const displayName = user?.fullName?.trim() || user?.email || "LedgerSplit User";

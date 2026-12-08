@@ -1,4 +1,4 @@
-import type { ActionResult } from "@/dto/common";
+import { z } from "zod";
 import type {
   ListRemindersRequest,
   ListRemindersResponse,
@@ -9,6 +9,7 @@ import type {
   SendReminderResource,
   SendReminderResponse,
 } from "@/dto/reminders";
+import { ValidationError } from "@/lib/errors";
 import { insertNotifications } from "@/services/notifications.service";
 import {
   REMINDER_COOLDOWN_MS,
@@ -19,6 +20,33 @@ import {
 } from "@/services/reminders.service";
 import { getAuthenticatedUserId } from "@/services/session.service";
 import type { ReminderChannel, ReminderLog } from "@/types";
+
+const listRemindersInputSchema: z.ZodType<ListRemindersRequest> = z.object({
+  groupId: z.string().uuid().optional(),
+});
+
+const singleTargetSchema: z.ZodType<SendReminderRequest> = z.object({
+  groupId: z.string().uuid(),
+  debtorId: z.string().uuid(),
+  amountCents: z.number().int().positive().nullable().optional(),
+});
+
+const sendBatchRemindersInputSchema: z.ZodType<SendBatchRemindersRequest> =
+  z.object({
+    targets: z.array(singleTargetSchema).min(1),
+  });
+
+function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new ValidationError(
+      firstIssue?.message || "Validation failed",
+      parsed.error.flatten(),
+    );
+  }
+  return parsed.data;
+}
 
 function buildCooldownResource(params: {
   groupId: string;
@@ -69,28 +97,21 @@ function mapReminderLogToCooldown(log: ReminderLog): ReminderCooldownResource {
 }
 
 export async function listRemindersController(
-  request: ListRemindersRequest = {},
-): Promise<ActionResult<ListRemindersResponse>> {
-  const result = await listReminders(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown = {},
+): Promise<ListRemindersResponse> {
+  const request = parseOrThrow(listRemindersInputSchema, rawInput);
+  const output = await listReminders(request);
 
   return {
-    ok: true,
-    data: {
-      data: result.data.logs.map(mapReminderLogToCooldown),
-    },
+    data: output.logs.map(mapReminderLogToCooldown),
   };
 }
 
 export async function sendReminderController(
-  request: SendReminderRequest,
-): Promise<ActionResult<SendReminderResponse>> {
-  const result = await sendReminder(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<SendReminderResponse> {
+  const request = parseOrThrow(singleTargetSchema, rawInput);
+  const output = await sendReminder(request);
 
   const creditorId = (await getAuthenticatedUserId()) ?? "";
   await insertNotifications([
@@ -108,43 +129,38 @@ export async function sendReminderController(
       currency: null,
       href: `/expenses?group=${encodeURIComponent(request.groupId)}`,
       is_read: false,
-      created_at: result.data.sentAt,
+      created_at: output.sentAt,
     },
   ]).catch(() => {});
 
   const resource: SendReminderResource = {
-    reminderId: result.data.reminderId,
-    channel: result.data.channel,
-    deliveryMode: result.data.deliveryMode,
+    reminderId: output.reminderId,
+    channel: output.channel,
+    deliveryMode: output.deliveryMode,
     cooldown: buildCooldownResource({
       groupId: request.groupId,
       debtorId: request.debtorId,
       creditorId,
-      channel: result.data.channel,
-      sentAt: result.data.sentAt,
+      channel: output.channel,
+      sentAt: output.sentAt,
     }),
   };
 
   return {
-    ok: true,
-    data: {
-      data: resource,
-    },
+    data: resource,
   };
 }
 
 export async function sendBatchRemindersController(
-  request: SendBatchRemindersRequest,
-): Promise<ActionResult<SendBatchRemindersResponse>> {
-  const result = await sendBatchReminders(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<SendBatchRemindersResponse> {
+  const request = parseOrThrow(sendBatchRemindersInputSchema, rawInput);
+  const output = await sendBatchReminders(request);
 
   const creditorId = (await getAuthenticatedUserId()) ?? "";
   const nowIso = new Date().toISOString();
 
-  const sentResources: SendReminderResource[] = result.data.sent.map(
+  const sentResources: SendReminderResource[] = output.sent.map(
     (item, idx) => {
       const target = request.targets[idx];
       return {
@@ -162,9 +178,9 @@ export async function sendBatchRemindersController(
     },
   );
 
-  if (result.data.sent.length > 0) {
+  if (output.sent.length > 0) {
     const notifs = request.targets
-      .slice(0, result.data.sent.length)
+      .slice(0, output.sent.length)
       .map((target) => ({
         id: crypto.randomUUID(),
         user_id: target.debtorId,
@@ -185,24 +201,21 @@ export async function sendBatchRemindersController(
   }
 
   return {
-    ok: true,
     data: {
-      data: {
-        sent: sentResources,
-        rateLimited: result.data.rateLimited.map((item) => ({
+      sent: sentResources,
+      rateLimited: output.rateLimited.map((item) => ({
+        groupId: item.groupId,
+        debtorId: item.debtorId,
+        message: item.message,
+        cooldown: buildCooldownResource({
           groupId: item.groupId,
           debtorId: item.debtorId,
-          message: item.message,
-          cooldown: buildCooldownResource({
-            groupId: item.groupId,
-            debtorId: item.debtorId,
-            creditorId,
-            channel: "PUSH",
-            sentAt: nowIso,
-          }),
-        })),
-        failed: result.data.failed,
-      },
+          creditorId,
+          channel: "PUSH",
+          sentAt: nowIso,
+        }),
+      })),
+      failed: output.failed,
     },
   };
 }

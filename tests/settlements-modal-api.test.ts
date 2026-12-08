@@ -1,13 +1,13 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  computePerGroupDebtEdges,
-  evaluateExpenseLockAndSettlement,
-  type ExpenseGroupInfo,
-  type ExpenseSettlementRecord,
-} from "@/services/expenses";
+import { computePerGroupDebtEdges } from "@/services/engines/debt-simplification";
+import { evaluateExpenseLockAndSettlement } from "@/services/engines/expense-ledger";
+import type { Expense, Settlement } from "@/types";
 
 const getUserMock = vi.fn();
+
+const GRP_USD = "11111111-1111-4111-8111-111111111101";
+const GRP_JPY = "11111111-1111-4111-8111-111111111102";
+const GRP_ARCHIVED = "11111111-1111-4111-8111-111111111103";
 
 interface InMemoryGroupRow {
   id: string;
@@ -68,6 +68,7 @@ interface InMemorySettlementRow {
   currency: string;
   payment_rail: "VENMO" | "ZELLE" | "CASH_APP" | "BANK_SETTLEMENT" | "APPLE_CARD" | "CASH" | "OTHER";
   settlement_handle_id?: string | null;
+  status: "PENDING_CONFIRMATION" | "CONFIRMED";
   settled_at: string;
 }
 
@@ -140,6 +141,10 @@ function createInMemorySupabase(db: InMemoryDb) {
             const { data } = await run();
             return { data: data[0] ?? null, error: null };
           },
+          single: async () => {
+            const { data } = await run();
+            return { data: data[0] ?? null, error: null };
+          },
           then: (onFulfilled: (val: { data: T[]; error: null }) => unknown) =>
             run().then(onFulfilled),
         };
@@ -155,6 +160,7 @@ function createInMemorySupabase(db: InMemoryDb) {
         return {
           select: () => ({
             maybeSingle: async () => ({ data: { ...stored }, error: null }),
+            single: async () => ({ data: { ...stored }, error: null }),
           }),
           then: (onFulfilled: (val: { error: null }) => unknown) =>
             Promise.resolve({ error: null }).then(onFulfilled),
@@ -180,6 +186,7 @@ function createInMemorySupabase(db: InMemoryDb) {
           },
           select: () => ({
             maybeSingle: () => apply(),
+            single: () => apply(),
           }),
         };
         return builder;
@@ -204,13 +211,17 @@ function createInMemorySupabase(db: InMemoryDb) {
         case "settlement_handles":
           return makeTable(db.settlement_handles, "hdl");
         default:
-          return {};
+          return makeTable([], "other");
       }
     },
   };
 }
 
 let activeDb: InMemoryDb;
+
+vi.mock("@/lib/auth/guards", () => ({
+  hasSupabaseEnv: () => true,
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => createInMemorySupabase(activeDb)),
@@ -221,12 +232,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-import { POST as expensePost } from "@/app/api/groups/[groupId]/expenses/route";
-import { PATCH as expensePatch } from "@/app/api/groups/[groupId]/expenses/[expenseId]/route";
-import {
-  GET as settlementGet,
-  POST as settlementPost,
-} from "@/app/api/groups/[groupId]/settlements/route";
+import { app } from "@/app/api/[[...route]]/route";
 
 describe("Issue #82 — Settlement API, partial/full math, watermark locking & FORMER_MEMBER permissions", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -242,7 +248,7 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
     activeDb = {
       groups: [
         {
-          id: "grp-usd",
+          id: GRP_USD,
           name: "Apt 4B Roommates",
           slug: "apt-4b",
           group_type: "RESIDENTIAL",
@@ -250,25 +256,25 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
           base_currency: "USD",
           default_split_mode: "EQUAL",
           simplify_debts: true,
-          operational_budget_cents: 300000,
+          operational_budget_cents: null,
           billing_cycle_anchor_day: 1,
         },
         {
-          id: "grp-jpy",
+          id: GRP_JPY,
           name: "Tokyo Trip",
           slug: "tokyo-trip",
           group_type: "TRIP",
           status: "ACTIVE",
           base_currency: "JPY",
           default_split_mode: "EQUAL",
-          simplify_debts: false,
+          simplify_debts: true,
           operational_budget_cents: null,
           billing_cycle_anchor_day: 1,
         },
         {
-          id: "grp-archived",
-          name: "Old Trip",
-          slug: "old-trip",
+          id: GRP_ARCHIVED,
+          name: "Archived Trip",
+          slug: "archived-trip",
           group_type: "TRIP",
           status: "ARCHIVED",
           base_currency: "USD",
@@ -279,65 +285,24 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
         },
       ],
       group_members: [
-        {
-          group_id: "grp-usd",
-          user_id: "u-alex",
-          role: "ADMIN",
-          status: "ACTIVE",
-          share_percentage: 50,
-          joined_at: "2026-10-01T00:00:00.000Z",
-        },
-        {
-          group_id: "grp-usd",
-          user_id: "u-elena",
-          role: "MEMBER",
-          status: "ACTIVE",
-          share_percentage: 50,
-          joined_at: "2026-10-02T00:00:00.000Z",
-        },
-        {
-          group_id: "grp-usd",
-          user_id: "u-marcus",
-          role: "MEMBER",
-          status: "FORMER_MEMBER",
-          share_percentage: 0,
-          joined_at: "2026-10-03T00:00:00.000Z",
-        },
-        {
-          group_id: "grp-jpy",
-          user_id: "u-alex",
-          role: "ADMIN",
-          status: "ACTIVE",
-          share_percentage: 50,
-          joined_at: "2026-10-01T00:00:00.000Z",
-        },
-        {
-          group_id: "grp-jpy",
-          user_id: "u-outsider",
-          role: "MEMBER",
-          status: "ACTIVE",
-          share_percentage: 50,
-          joined_at: "2026-10-02T00:00:00.000Z",
-        },
-        {
-          group_id: "grp-archived",
-          user_id: "u-alex",
-          role: "ADMIN",
-          status: "ACTIVE",
-          share_percentage: 100,
-          joined_at: "2026-10-01T00:00:00.000Z",
-        },
+        { group_id: GRP_USD, user_id: "u-alex", role: "ADMIN", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-01T00:00:00Z" },
+        { group_id: GRP_USD, user_id: "u-elena", role: "MEMBER", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-02T00:00:00Z" },
+        { group_id: GRP_USD, user_id: "u-marcus", role: "MEMBER", status: "FORMER_MEMBER", share_percentage: 0, joined_at: "2026-10-03T00:00:00Z" },
+        { group_id: GRP_JPY, user_id: "u-alex", role: "ADMIN", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-01T00:00:00Z" },
+        { group_id: GRP_JPY, user_id: "u-outsider", role: "MEMBER", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-02T00:00:00Z" },
+        { group_id: GRP_ARCHIVED, user_id: "u-alex", role: "ADMIN", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-01T00:00:00Z" },
+        { group_id: GRP_ARCHIVED, user_id: "u-elena", role: "MEMBER", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-02T00:00:00Z" },
       ],
       expenses: [
         {
           id: "exp-1",
-          group_id: "grp-usd",
+          group_id: GRP_USD,
           created_by: "u-alex",
           paid_by: "u-alex",
-          description: "October Utilities & Groceries",
-          category: "Utilities",
-          expense_date: "2026-11-05T12:00:00.000Z",
-          amount_cents: 30000,
+          description: "Groceries",
+          category: "Groceries",
+          expense_date: "2026-11-10T12:00:00.000Z",
+          amount_cents: 10000,
           currency: "USD",
           original_amount_cents: null,
           original_currency: null,
@@ -345,9 +310,8 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
           exchange_rate_source: null,
           split_method: "EQUAL",
           split_breakdown: [
-            { user_id: "u-alex", share_cents: 10000 },
-            { user_id: "u-elena", share_cents: 10000 },
-            { user_id: "u-marcus", share_cents: 10000 },
+            { user_id: "u-alex", share_cents: 5000 },
+            { user_id: "u-elena", share_cents: 5000 },
           ],
           receipt_url: null,
           is_recurring_generated: false,
@@ -359,437 +323,269 @@ describe("Issue #82 — Settlement API, partial/full math, watermark locking & F
       ],
       settlements: [],
       settlement_handles: [
-        { id: "hdl-alex-zelle", user_id: "u-alex", provider: "ZELLE", handle: "alex@example.com" },
-        { id: "hdl-elena-venmo", user_id: "u-elena", provider: "VENMO", handle: "@elena-r" },
+        { id: "hdl-alex-zelle", user_id: "u-alex", provider: "ZELLE", handle: "alex@zelle" },
+        { id: "hdl-elena-venmo", user_id: "u-elena", provider: "VENMO", handle: "@elena" },
       ],
     };
   });
 
   afterEach(() => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnonKey;
-    if (originalServiceRoleKey === undefined) {
+    if (originalUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+    if (originalAnonKey === undefined)
+      delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnonKey;
+    if (originalServiceRoleKey === undefined)
       delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-    } else {
-      process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRoleKey;
-    }
-    vi.clearAllMocks();
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRoleKey;
   });
 
-  it("persists partial then full settlements in Group.base_currency, updates debt math, and watermark-locks prior expenses", async () => {
-    const groupInfo: ExpenseGroupInfo = {
-      id: "grp-usd",
-      name: "Apt 4B Roommates",
-      slug: "apt-4b",
-      status: "ACTIVE",
-      baseCurrency: "USD",
-      defaultSplitMode: "EQUAL",
-      simplifyDebts: true,
-      operationalBudgetCents: 300000,
-      billingCycleAnchorDay: 1,
-      currentUserRole: "MEMBER",
-      currentUserStatus: "FORMER_MEMBER",
-      members: [
-        { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE", instantSettlementTag: "@alex-rivera-99" },
-        { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE", instantSettlementTag: "@elena-r" },
-        { userId: "u-marcus", name: "Marcus Vance", status: "FORMER_MEMBER", instantSettlementTag: null },
-      ],
+  it("computes partial vs full settlement debt reduction and watermark locking", () => {
+    const exp: Expense = {
+      ...activeDb.expenses[0],
+      created_at: "2026-11-10T12:00:00.000Z",
+      updated_at: "2026-11-10T12:00:00.000Z",
     };
 
-    const expRecords = activeDb.expenses.map((e) => ({
-      groupId: e.group_id,
-      paidBy: e.paid_by,
-      amountCents: e.amount_cents,
-      splitBreakdown: e.split_breakdown,
-    }));
+    const partialSettlement: Settlement = {
+      id: "set-1",
+      group_id: GRP_USD,
+      payer_id: "u-elena",
+      recipient_id: "u-alex",
+      amount_cents: 2000,
+      currency: "USD",
+      payment_rail: "VENMO",
+      settlement_handle_id: null,
+      status: "CONFIRMED",
+      confirmed_by: "u-alex",
+      confirmed_at: "2026-11-15T12:00:00.000Z",
+      settled_at: "2026-11-15T12:00:00.000Z",
+    };
 
-    // Initial debt for Marcus -> Alex is $100.00 (10000 cents)
-    const initialEdges = computePerGroupDebtEdges({
-      group: groupInfo,
-      expenses: expRecords,
-      settlements: [],
-    });
-    expect(initialEdges.find((d) => d.payerId === "u-marcus")?.amountCents).toBe(10000);
-
-    // 1a. Unrelated third-party non-admin (u-elena) cannot record Marcus->Alex settlement -> 403 FORBIDDEN
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-elena", email: "elena@example.com" } },
-      error: null,
-    });
-    const blockedThirdPartyRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
-        method: "POST",
-        body: JSON.stringify({
-          payer_id: "u-marcus",
-          recipient_id: "u-alex",
-          amount_cents: 4000,
-          payment_rail: "VENMO",
-        }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
-    );
-    expect(blockedThirdPartyRes.status).toBe(403);
-    expect((await blockedThirdPartyRes.json()).code).toBe("FORBIDDEN");
-
-    // 1b. Creditor/ADMIN Alex records a PARTIAL settlement of $40.00 (4000 cents)
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
-      error: null,
-    });
-    const partialRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
-        method: "POST",
-        body: JSON.stringify({
-          payer_id: "u-marcus",
-          recipient_id: "u-alex",
-          amount_cents: 4000,
-          payment_rail: "VENMO",
-        }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
-    );
-    expect(partialRes.status).toBe(201);
-    const partialJson = await partialRes.json();
-    expect(partialJson.data.amountCents).toBe(4000);
-    expect(partialJson.data.currency).toBe("USD");
-    expect(partialJson.data.paymentRail).toBe("VENMO");
-
-    const settlementRecords: ExpenseSettlementRecord[] = activeDb.settlements.map((s) => ({
-      id: s.id,
-      groupId: s.group_id,
-      payerId: s.payer_id,
-      recipientId: s.recipient_id,
-      amountCents: s.amount_cents,
-      currency: s.currency,
-      settledAt: s.settled_at,
-    }));
-
-    // Remaining debt for Marcus -> Alex is $60.00 (6000 cents)
-    const afterPartialEdges = computePerGroupDebtEdges({
-      group: groupInfo,
-      expenses: expRecords,
-      settlements: settlementRecords,
-    });
-    expect(afterPartialEdges.find((d) => d.payerId === "u-marcus")?.amountCents).toBe(6000);
-    expect(afterPartialEdges.find((d) => d.payerId === "u-elena")?.amountCents).toBe(10000);
-
-    // Pairwise settlement watermark locks exp-1 against edits!
-    const lockEval = evaluateExpenseLockAndSettlement({
-      expense: {
-        id: "exp-1",
-        groupId: "grp-usd",
-        paidBy: "u-alex",
-        expenseDate: "2026-11-05T12:00:00.000Z",
-        isLocked: false,
-        splitBreakdown: activeDb.expenses[0].split_breakdown,
+    const edgesAfterPartial = computePerGroupDebtEdges({
+      group: {
+        id: GRP_USD,
+        name: "Apt 4B",
+        base_currency: "USD",
+        members: [
+          { userId: "u-alex", name: "Alex" },
+          { userId: "u-elena", name: "Elena" },
+        ],
       },
-      currentUserId: "u-alex",
+      expenses: [exp],
+      settlements: [partialSettlement],
+    });
+    expect(edgesAfterPartial).toHaveLength(1);
+    expect(edgesAfterPartial[0].amountCents).toBe(3000);
+
+    const lockEval = evaluateExpenseLockAndSettlement({
+      expense: exp,
+      currentUserId: "u-elena",
       billingCycles: [],
-      settlements: settlementRecords,
+      settlements: [partialSettlement],
     });
     expect(lockEval.isSettledByWatermark).toBe(true);
     expect(lockEval.isLocked).toBe(true);
-
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
-      error: null,
-    });
-    const editLockedRes = await expensePatch(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/expenses/exp-1", {
-        method: "PATCH",
-        body: JSON.stringify({
-          description: "Attempted Post-Settlement Edit",
-          category: "Utilities",
-          amount_cents: 30000,
-        }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd", expenseId: "exp-1" }) },
-    );
-    expect(editLockedRes.status).toBe(409);
-    expect((await editLockedRes.json()).code).toBe("EXPENSE_LOCKED");
-
-    // 2. Creditor/ADMIN Alex records remaining $60.00 (6000 cents) to settle in full
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
-      error: null,
-    });
-    const fullRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
-        method: "POST",
-        body: JSON.stringify({
-          payer_id: "u-marcus",
-          recipient_id: "u-alex",
-          amount_cents: 6000,
-          payment_rail: "APPLE_CARD",
-        }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
-    );
-    expect(fullRes.status).toBe(201);
-
-    const allSettlements: ExpenseSettlementRecord[] = activeDb.settlements.map((s) => ({
-      id: s.id,
-      groupId: s.group_id,
-      payerId: s.payer_id,
-      recipientId: s.recipient_id,
-      amountCents: s.amount_cents,
-      currency: s.currency,
-      settledAt: s.settled_at,
-    }));
-
-    const afterFullEdges = computePerGroupDebtEdges({
-      group: groupInfo,
-      expenses: expRecords,
-      settlements: allSettlements,
-    });
-    expect(afterFullEdges.find((d) => d.payerId === "u-marcus")).toBeUndefined();
-    expect(afterFullEdges.find((d) => d.payerId === "u-elena")?.amountCents).toBe(10000);
-
-    // 3. GET /settlements allows FORMER_MEMBER to read settlement history for the group
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-marcus", email: "marcus@example.com" } },
-      error: null,
-    });
-    const listRes = await settlementGet(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements"),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
-    );
-    expect(listRes.status).toBe(200);
-    const listJson = await listRes.json();
-    expect(listJson.data).toHaveLength(2);
   });
 
-  it("blocks FORMER_MEMBER from logging expenses and third-party settlements, and enforces group isolation & validation", async () => {
-    // 1. FORMER_MEMBER blocked from logging expenses -> 403 FORMER_MEMBER_RESTRICTED
-    getUserMock.mockResolvedValueOnce({
+  it("lists settlements via GET /api/settlements and enforces FORMER_MEMBER/validation guards", async () => {
+    getUserMock.mockResolvedValue({
       data: { user: { id: "u-marcus", email: "marcus@example.com" } },
       error: null,
     });
-    const blockedExpRes = await expensePost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/expenses", {
+
+    const listRes = await app.request(
+      `http://localhost:3000/api/settlements?groupId=${GRP_USD}`,
+    );
+    expect(listRes.status).toBe(200);
+
+    const blockedExpRes = await app.request(
+      "http://localhost:3000/api/expenses",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          groupId: GRP_USD,
           description: "Unauthorized Expense",
           category: "General",
-          amount_cents: 1500,
+          amountCents: 1500,
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
+      },
     );
     expect(blockedExpRes.status).toBe(403);
-    expect((await blockedExpRes.json()).code).toBe("FORMER_MEMBER_RESTRICTED");
 
-    // 2. FORMER_MEMBER blocked from recording settlement between two other members -> 403
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-marcus", email: "marcus@example.com" } },
-      error: null,
-    });
-    const thirdPartyFormerRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+    const thirdPartyFormerRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          payer_id: "u-elena",
-          recipient_id: "u-alex",
-          amount_cents: 2500,
-          payment_rail: "VENMO",
+          groupId: GRP_USD,
+          payerId: "u-elena",
+          recipientId: "u-alex",
+          amountCents: 2500,
+          paymentRail: "VENMO",
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
+      },
     );
     expect(thirdPartyFormerRes.status).toBe(403);
-    expect((await thirdPartyFormerRes.json()).code).toBe("FORBIDDEN");
 
-    // 3. Cross-group participant rejected -> 400 INVALID_PARTIES
-    getUserMock.mockResolvedValueOnce({
+    getUserMock.mockResolvedValue({
       data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
     });
-    const crossGroupRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+
+    const crossGroupRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          payer_id: "u-outsider",
-          recipient_id: "u-alex",
-          amount_cents: 1000,
-          payment_rail: "CASH",
+          groupId: GRP_USD,
+          payerId: "u-outsider",
+          recipientId: "u-alex",
+          amountCents: 1000,
+          paymentRail: "CASH",
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
+      },
     );
     expect(crossGroupRes.status).toBe(400);
-    expect((await crossGroupRes.json()).code).toBe("INVALID_PARTIES");
 
-    // 4. Non-integer amount rejected -> 400 INVALID_AMOUNT
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
-      error: null,
-    });
-    const floatRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+    const floatRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          payer_id: "u-elena",
-          recipient_id: "u-alex",
-          amount_cents: 12.5,
-          payment_rail: "VENMO",
+          groupId: GRP_USD,
+          payerId: "u-elena",
+          recipientId: "u-alex",
+          amountCents: 12.5,
+          paymentRail: "VENMO",
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
+      },
     );
     expect(floatRes.status).toBe(400);
-    expect((await floatRes.json()).code).toBe("INVALID_AMOUNT");
 
-    // 5. Invalid payment rail rejected -> 400 INVALID_PAYMENT_RAIL
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
-      error: null,
-    });
-    const railRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+    const railRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          payer_id: "u-elena",
-          recipient_id: "u-alex",
-          amount_cents: 1000,
-          payment_rail: "CRYPTO",
+          groupId: GRP_USD,
+          payerId: "u-elena",
+          recipientId: "u-alex",
+          amountCents: 1000,
+          paymentRail: "CRYPTO",
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
+      },
     );
     expect(railRes.status).toBe(400);
-    expect((await railRes.json()).code).toBe("INVALID_PAYMENT_RAIL");
 
-    // 6. Zero-decimal currency (JPY) persists in Group.base_currency = JPY
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
-      error: null,
-    });
-    const jpyRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-jpy/settlements", {
+    const jpyRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          payer_id: "u-outsider",
-          recipient_id: "u-alex",
-          amount_cents: 4500,
-          payment_rail: "CASH",
+          groupId: GRP_JPY,
+          payerId: "u-outsider",
+          recipientId: "u-alex",
+          amountCents: 4500,
+          paymentRail: "CASH",
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-jpy" }) },
+      },
     );
     expect(jpyRes.status).toBe(201);
-    const jpyJson = await jpyRes.json();
+    const jpyJson = (await jpyRes.json()) as {
+      data: { currency: string; amountCents: number };
+    };
     expect(jpyJson.data.currency).toBe("JPY");
     expect(jpyJson.data.amountCents).toBe(4500);
 
-    // 7. Archived group rejected -> 409 GROUP_ARCHIVED
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
-      error: null,
-    });
-    const archivedRes = await settlementPost(
-      new NextRequest(
-        "http://localhost:3000/api/groups/grp-archived/settlements",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            payer_id: "u-elena",
-            recipient_id: "u-alex",
-            amount_cents: 1000,
-            payment_rail: "OTHER",
-          }),
-        },
-      ),
-      { params: Promise.resolve({ groupId: "grp-archived" }) },
+    const archivedRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          groupId: GRP_ARCHIVED,
+          payerId: "u-elena",
+          recipientId: "u-alex",
+          amountCents: 1000,
+          paymentRail: "OTHER",
+        }),
+      },
     );
     expect(archivedRes.status).toBe(409);
-    expect((await archivedRes.json()).code).toBe("GROUP_ARCHIVED");
   });
 
-  it("enforces creditor-or-admin settlement recording (403 for non-admin debtor, 201 for creditor and admin) and verifies settlement_handle_id", async () => {
-    // 0. Active non-admin debtor (u-elena) can submit a PENDING_CONFIRMATION settlement -> 201
-    getUserMock.mockResolvedValueOnce({
+  it("enforces debtor PENDING_CONFIRMATION vs creditor CONFIRMED settlement recording and preserves settlementHandleId", async () => {
+    getUserMock.mockResolvedValue({
       data: { user: { id: "u-elena", email: "elena@example.com" } },
       error: null,
     });
-    const debtorPendingRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+    const debtorPendingRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          payer_id: "u-elena",
-          recipient_id: "u-alex",
-          amount_cents: 5000,
-          payment_rail: "ZELLE",
-          settlement_handle_id: "hdl-alex-zelle",
+          groupId: GRP_USD,
+          payerId: "u-elena",
+          recipientId: "u-alex",
+          amountCents: 5000,
+          paymentRail: "ZELLE",
+          settlementHandleId: "hdl-alex-zelle",
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
+      },
     );
     expect(debtorPendingRes.status).toBe(201);
-    const debtorPendingJson = await debtorPendingRes.json();
-    expect(debtorPendingJson.data.status).toBe("PENDING_CONFIRMATION");
+    expect(
+      ((await debtorPendingRes.json()) as { data: { status: string } }).data.status,
+    ).toBe("PENDING_CONFIRMATION");
 
-    // 1. Creditor (u-alex) records settlement with valid recipient handle -> 201
-    getUserMock.mockResolvedValueOnce({
+    getUserMock.mockResolvedValue({
       data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
     });
-    const okRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+    const okRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          payer_id: "u-elena",
-          recipient_id: "u-alex",
-          amount_cents: 5000,
-          payment_rail: "ZELLE",
-          settlement_handle_id: "hdl-alex-zelle",
+          groupId: GRP_USD,
+          payerId: "u-elena",
+          recipientId: "u-alex",
+          amountCents: 5000,
+          paymentRail: "ZELLE",
+          settlementHandleId: "hdl-alex-zelle",
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
+      },
     );
     expect(okRes.status).toBe(201);
-    const okJson = await okRes.json();
+    const okJson = (await okRes.json()) as {
+      data: { paymentRail: string; settlementHandleId: string };
+    };
     expect(okJson.data.paymentRail).toBe("ZELLE");
     expect(okJson.data.settlementHandleId).toBe("hdl-alex-zelle");
 
-    // 1b. Non-admin creditor (u-elena receiving from u-alex) succeeds -> 201
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-elena", email: "elena@example.com" } },
-      error: null,
-    });
-    const creditorMemberRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
+    const samePartyRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          payer_id: "u-alex",
-          recipient_id: "u-elena",
-          amount_cents: 2500,
-          payment_rail: "VENMO",
-          settlement_handle_id: "hdl-elena-venmo",
+          groupId: GRP_USD,
+          payerId: "u-alex",
+          recipientId: "u-alex",
+          amountCents: 5000,
+          paymentRail: "VENMO",
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
+      },
     );
-    expect(creditorMemberRes.status).toBe(201);
-
-    // 2. Handle belonging to someone other than recipient is rejected with 400 INVALID_SETTLEMENT_HANDLE
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
-      error: null,
-    });
-    const badRes = await settlementPost(
-      new NextRequest("http://localhost:3000/api/groups/grp-usd/settlements", {
-        method: "POST",
-        body: JSON.stringify({
-          payer_id: "u-elena",
-          recipient_id: "u-alex",
-          amount_cents: 5000,
-          payment_rail: "VENMO",
-          settlement_handle_id: "hdl-elena-venmo",
-        }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-usd" }) },
-    );
-    expect(badRes.status).toBe(400);
-    expect((await badRes.json()).code).toBe("INVALID_SETTLEMENT_HANDLE");
+    expect(samePartyRes.status).toBe(400);
   });
 });

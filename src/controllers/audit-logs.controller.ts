@@ -1,18 +1,36 @@
+import { z } from "zod";
 import type {
   GroupAuditLogResource,
   ListGroupAuditLogsRequest,
   ListGroupAuditLogsResponse,
 } from "@/dto/audit-logs";
-import type { ActionResult } from "@/dto/common";
+import { ValidationError } from "@/lib/errors";
 import { listGroupAuditLogs } from "@/services/audit-logs.service";
 import type { GroupAuditEventType, GroupAuditLog } from "@/types";
+
+const listGroupAuditLogsInputSchema: z.ZodType<ListGroupAuditLogsRequest> =
+  z.object({
+    groupId: z.string().uuid(),
+    filter: z.enum(["ALL", "EXPENSES", "RULES", "SETTLEMENTS"]).optional(),
+    searchQuery: z.string().optional(),
+  });
+
+function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new ValidationError(
+      firstIssue?.message || "Validation failed",
+      parsed.error.flatten(),
+    );
+  }
+  return parsed.data;
+}
 
 function resolveAuditCategory(
   eventType: GroupAuditEventType,
 ): GroupAuditLogResource["category"] {
-  if (
-    eventType === "BILLING_CYCLE_CLOSED"
-  ) {
+  if (eventType === "BILLING_CYCLE_CLOSED") {
     return "LEDGER";
   }
   if (
@@ -56,20 +74,15 @@ export function mapAuditLogToResource(
 }
 
 export async function listGroupAuditLogsController(
-  request: ListGroupAuditLogsRequest,
-): Promise<ActionResult<ListGroupAuditLogsResponse>> {
-  const result = await listGroupAuditLogs(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<ListGroupAuditLogsResponse> {
+  const request = parseOrThrow(listGroupAuditLogsInputSchema, rawInput);
+  const output = await listGroupAuditLogs(request);
 
   return {
-    ok: true,
-    data: {
-      data: result.data.entries.map((entry) => mapAuditLogToResource(entry)),
-      meta: {
-        groupId: result.data.groupId,
-      },
+    data: output.entries.map((entry) => mapAuditLogToResource(entry)),
+    meta: {
+      groupId: output.groupId,
     },
   };
 }

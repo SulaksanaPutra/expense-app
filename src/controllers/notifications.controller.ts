@@ -1,16 +1,45 @@
-import type { ActionResult } from "@/dto/common";
+import { z } from "zod";
 import type {
-  ListNotificationsRequest,
   ListNotificationsResponse,
-  MarkNotificationsReadRequest,
   MarkNotificationsReadResponse,
   NotificationResource,
 } from "@/dto/notifications";
+import { ValidationError } from "@/lib/errors";
 import {
   listNotifications,
   markNotificationsRead,
 } from "@/services/notifications.service";
 import type { Notification } from "@/types";
+
+const listNotificationsSchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    unreadOnly: z
+      .union([
+        z.boolean(),
+        z.enum(["true", "false"]).transform((v) => v === "true"),
+      ])
+      .optional(),
+  })
+  .optional()
+  .default({});
+
+const markNotificationsReadSchema = z
+  .object({
+    ids: z.array(z.string().uuid()).optional(),
+  })
+  .optional()
+  .default({});
+
+function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstMessage =
+      parsed.error.issues[0]?.message || "Request validation failed.";
+    throw new ValidationError(firstMessage, parsed.error.flatten());
+  }
+  return parsed.data;
+}
 
 export function mapNotificationToResource(
   notification: Notification,
@@ -35,38 +64,28 @@ export function mapNotificationToResource(
 }
 
 export async function listNotificationsController(
-  request: ListNotificationsRequest = {},
-): Promise<ActionResult<ListNotificationsResponse>> {
+  rawInput: unknown = {},
+): Promise<ListNotificationsResponse> {
+  const request = parseInput(listNotificationsSchema, rawInput);
   const result = await listNotifications(request);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
-    data: {
-      data: result.data.notifications.map(mapNotificationToResource),
-      meta: {
-        unreadCount: result.data.unreadCount,
-      },
+    data: result.notifications.map(mapNotificationToResource),
+    meta: {
+      unreadCount: result.unreadCount,
     },
   };
 }
 
 export async function markNotificationsReadController(
-  request: MarkNotificationsReadRequest = {},
-): Promise<ActionResult<MarkNotificationsReadResponse>> {
+  rawInput: unknown = {},
+): Promise<MarkNotificationsReadResponse> {
+  const request = parseInput(markNotificationsReadSchema, rawInput);
   const result = await markNotificationsRead(request);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
     data: {
-      data: {
-        updatedCount: result.data.updatedCount,
-      },
+      updatedCount: result.updatedCount,
     },
   };
 }

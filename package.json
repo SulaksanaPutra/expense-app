@@ -28,7 +28,6 @@
     "test:a11y": "playwright test --config verifications/tier1/a11y/playwright.a11y.config.ts --shuffle"
   },
   "dependencies": {
-    "@hono/zod-openapi": "^1.6.4",
     "@supabase/ssr": "^0.9.0",
     "@supabase/supabase-js": "^2.90.0",
     "hono": "^5.0.0",

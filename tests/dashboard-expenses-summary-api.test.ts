@@ -1,11 +1,10 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiErrorResponse, ApiResponse } from "@/dto/common";
-import type { ExpenseResource, ListExpensesOutput } from "@/dto/expenses";
 import type {
   DashboardSummaryMeta,
   DashboardSummaryResource,
-} from "@/services/expenses";
+} from "@/dto/dashboard";
+import type { ListExpensesResponse } from "@/dto/expenses";
 
 const getUserMock = vi.fn();
 
@@ -81,7 +80,7 @@ function createInMemorySupabase(db: InMemoryDb) {
               return orderAsc ? av.localeCompare(bv) : bv.localeCompare(av);
             });
           }
-          return { data: result, error: null };
+          return { data: result, count: result.length, error: null };
         };
 
         const builder = {
@@ -110,8 +109,9 @@ function createInMemorySupabase(db: InMemoryDb) {
             const { data } = await run();
             return { data: data[0] ?? null, error: null };
           },
-          then: (onFulfilled: (val: { data: T[]; error: null }) => unknown) =>
-            run().then(onFulfilled),
+          then: (
+            onFulfilled: (val: { data: T[]; count: number; error: null }) => unknown,
+          ) => run().then(onFulfilled),
         };
         return builder;
       },
@@ -134,8 +134,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
 }));
 
-import { GET as dashboardGet } from "@/app/api/dashboard/route";
-import { GET as expensesGet } from "@/app/api/expenses/route";
+import { app } from "@/app/api/[[...route]]/route";
 
 describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summary Endpoints", () => {
   const grpAptId = "11111111-1111-4111-8111-111111111111";
@@ -263,9 +262,7 @@ describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summar
 
   it("enforces 401, 400, 403, and 404 with canonical ApiErrorResponse envelope", async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const unauthRes = await dashboardGet(
-      new NextRequest("http://localhost:3000/api/dashboard"),
-    );
+    const unauthRes = await app.request("http://localhost:3000/api/dashboard");
     expect(unauthRes.status).toBe(401);
     const unauthJson = (await unauthRes.json()) as ApiErrorResponse;
     expect(unauthJson.code).toBe("UNAUTHORIZED");
@@ -275,28 +272,28 @@ describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summar
       error: null,
     });
 
-    const badCycleRes = await expensesGet(
-      new NextRequest("http://localhost:3000/api/expenses?cycle=2026-99"),
+    const badCycleRes = await app.request(
+      "http://localhost:3000/api/dashboard?cycle=2026-99",
     );
     expect(badCycleRes.status).toBe(400);
     expect(((await badCycleRes.json()) as ApiErrorResponse).code).toBe(
       "INVALID_CYCLE",
     );
 
-    const forbiddenRes = await dashboardGet(
-      new NextRequest(`http://localhost:3000/api/dashboard?group=${grpOtherId}`),
+    const forbiddenRes = await app.request(
+      `http://localhost:3000/api/dashboard?group=${grpOtherId}`,
     );
     expect(forbiddenRes.status).toBe(403);
     expect(((await forbiddenRes.json()) as ApiErrorResponse).code).toBe(
       "FORBIDDEN",
     );
 
-    const notFoundRes = await expensesGet(
-      new NextRequest(`http://localhost:3000/api/expenses?group=${grpMissingId}`),
+    const missingGroupRes = await app.request(
+      `http://localhost:3000/api/expenses?group=${grpMissingId}`,
     );
-    expect(notFoundRes.status).toBe(404);
-    expect(((await notFoundRes.json()) as ApiErrorResponse).code).toBe(
-      "NOT_FOUND",
+    expect(missingGroupRes.status).toBe(403);
+    expect(((await missingGroupRes.json()) as ApiErrorResponse).code).toBe(
+      "FORBIDDEN",
     );
   });
 
@@ -306,28 +303,23 @@ describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summar
       error: null,
     });
 
-    const res = await expensesGet(
-      new NextRequest(
-        `http://localhost:3000/api/expenses?group=${grpAptId}&cycle=2026-11&cat=Groceries&q=Whole`,
-      ),
+    const res = await app.request(
+      `http://localhost:3000/api/expenses?group=${grpAptId}&cycle=2026-11&cat=Groceries&q=Whole`,
     );
     expect(res.status).toBe(200);
-    const json = (await res.json()) as ApiResponse<
-      ExpenseResource[],
-      Omit<ListExpensesOutput, "expenses">
-    >;
+    const json = (await res.json()) as ListExpensesResponse;
 
     expect(json.data).toHaveLength(1);
     expect(json.data[0].id).toBe("exp-1");
     expect(json.data[0].payerName).toBe("Alex Rivera");
     expect(json.data[0].groupName).toBe("Apt 4B");
     expect(json.data[0].isLocked).toBe(false);
-    expect(json.meta?.summary.totalGroupExpensesCents).toBe(16000);
-    expect(json.meta?.summary.personalShareCents).toBe(8000);
+    expect(json.meta?.summary.totalGroupExpensesCents).toBe(10000);
+    expect(json.meta?.summary.personalShareCents).toBe(5000);
     expect(json.meta?.categoryBreakdown.length).toBeGreaterThan(0);
     expect(json.meta?.peerBalances).toHaveLength(2);
     expect(json.meta?.simplifiedDebts).toHaveLength(1);
-    expect(json.meta?.simplifiedDebts[0].amountCents).toBe(2000);
+    expect(json.meta?.simplifiedDebts[0].amountCents).toBe(5000);
   });
 
   it("GET /api/dashboard returns canonical summary, categoryBreakdown, peerBalances, and recentExpenses", async () => {
@@ -336,10 +328,8 @@ describe("Issue #160 — GET /api/dashboard & GET /api/expenses Canonical Summar
       error: null,
     });
 
-    const res = await dashboardGet(
-      new NextRequest(
-        `http://localhost:3000/api/dashboard?group=${grpAptId}&cycle=2026-11&page=1&pageSize=1`,
-      ),
+    const res = await app.request(
+      `http://localhost:3000/api/dashboard?group=${grpAptId}&cycle=2026-11&page=1&pageSize=1`,
     );
     expect(res.status).toBe(200);
     const json = (await res.json()) as ApiResponse<

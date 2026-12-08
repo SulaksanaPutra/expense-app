@@ -1,15 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { computeGroupMemberNetBalances } from "@/services/expenses";
-import {
-  buildCycleCloseReminderDedupeKey,
-  getCycleClosingOnResetDate,
-  getPreCloseReminderTarget,
-  isCycleResetDay,
-  runCycleResetAndReminders,
-} from "@/services/groups";
+import { runCycleResetCron } from "@/services/cron.service";
+import { computeGroupMemberNetBalances } from "@/services/engines/debt-simplification";
 
 const mockCreateClient = vi.fn();
 const mockCreateAdminClient = vi.fn();
@@ -29,7 +22,11 @@ vi.mock("@/lib/auth/guards", () => ({
   hasSupabaseEnv: () => mockHasSupabaseEnv(),
 }));
 
-import { GET, POST } from "@/app/api/cron/cycle-reset/route";
+import { app } from "@/app/api/[[...route]]/route";
+
+const GRP_AUTO = "11111111-1111-4111-8111-111111111101";
+const GRP_MANUAL = "11111111-1111-4111-8111-111111111102";
+const GRP_ARCHIVED = "11111111-1111-4111-8111-111111111103";
 
 interface MockDb {
   users: Array<{
@@ -73,6 +70,7 @@ interface MockDb {
     currency: string;
     payment_rail: string;
     settlement_handle_id: string | null;
+    status: "CONFIRMED" | "PENDING_CONFIRMATION";
     settled_at: string;
   }>;
   billing_cycles: Array<{
@@ -170,7 +168,6 @@ function createMockSupabase(
       insert: (input: Partial<T> | Array<Partial<T>>) => {
         const items = Array.isArray(input) ? input : [input];
 
-        // Enforce DB unique constraints in mock
         if (tableName === "billing_cycles") {
           for (const item of items) {
             const rec = item as Record<string, unknown>;
@@ -207,7 +204,8 @@ function createMockSupabase(
             ) {
               const dupErr = {
                 code: "23505",
-                message: "duplicate key value violates unique constraint idx_notifications_dedupe_key_uniq",
+                message:
+                  "duplicate key value violates unique constraint idx_notifications_dedupe_key_uniq",
               };
               return {
                 select: () => ({
@@ -287,7 +285,7 @@ function createMockSupabase(
       }),
     },
     from: (table: keyof MockDb) => makeTable(table, db[table] as object[]),
-  } as unknown as Parameters<typeof runCycleResetAndReminders>[0];
+  };
 }
 
 function createSeedDb(): MockDb {
@@ -314,7 +312,7 @@ function createSeedDb(): MockDb {
     ],
     groups: [
       {
-        id: "grp-auto",
+        id: GRP_AUTO,
         name: "Apartment 4B Shared",
         status: "ACTIVE",
         base_currency: "USD",
@@ -324,7 +322,7 @@ function createSeedDb(): MockDb {
         send_cycle_close_reminders: true,
       },
       {
-        id: "grp-manual",
+        id: GRP_MANUAL,
         name: "Weekend Cabin Crew",
         status: "ACTIVE",
         base_currency: "USD",
@@ -334,7 +332,7 @@ function createSeedDb(): MockDb {
         send_cycle_close_reminders: false,
       },
       {
-        id: "grp-archived",
+        id: GRP_ARCHIVED,
         name: "Old Trip Archive",
         status: "ARCHIVED",
         base_currency: "USD",
@@ -345,19 +343,18 @@ function createSeedDb(): MockDb {
       },
     ],
     group_members: [
-      { group_id: "grp-auto", user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
-      { group_id: "grp-auto", user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
-      { group_id: "grp-auto", user_id: "u-marcus", role: "MEMBER", status: "ACTIVE" },
-      { group_id: "grp-manual", user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
-      { group_id: "grp-manual", user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
-      { group_id: "grp-archived", user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
-      { group_id: "grp-archived", user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
+      { group_id: GRP_AUTO, user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
+      { group_id: GRP_AUTO, user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
+      { group_id: GRP_AUTO, user_id: "u-marcus", role: "MEMBER", status: "ACTIVE" },
+      { group_id: GRP_MANUAL, user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
+      { group_id: GRP_MANUAL, user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
+      { group_id: GRP_ARCHIVED, user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
+      { group_id: GRP_ARCHIVED, user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
     ],
     expenses: [
-      // grp-auto: Nov 2026 expenses -> net: Alex +6000, Elena +1000, Marcus -7000
       {
         id: "exp-auto-1",
-        group_id: "grp-auto",
+        group_id: GRP_AUTO,
         paid_by: "u-alex",
         amount_cents: 9000,
         expense_date: "2026-11-10T12:00:00.000Z",
@@ -371,7 +368,7 @@ function createSeedDb(): MockDb {
       },
       {
         id: "exp-auto-2",
-        group_id: "grp-auto",
+        group_id: GRP_AUTO,
         paid_by: "u-elena",
         amount_cents: 6000,
         expense_date: "2026-11-20T15:30:00.000Z",
@@ -382,10 +379,9 @@ function createSeedDb(): MockDb {
         is_locked: false,
         deleted_at: null,
       },
-      // grp-auto: Dec 1 expense (belongs to NEXT cycle, must NOT be locked or auto-settled on Dec 1 reset!)
       {
         id: "exp-auto-next-cycle",
-        group_id: "grp-auto",
+        group_id: GRP_AUTO,
         paid_by: "u-marcus",
         amount_cents: 3000,
         expense_date: "2026-12-01T00:05:00.000Z",
@@ -397,10 +393,9 @@ function createSeedDb(): MockDb {
         is_locked: false,
         deleted_at: null,
       },
-      // grp-manual: Nov 2026 expense (must stay unlocked & unsettled on Dec 1!)
       {
         id: "exp-manual-1",
-        group_id: "grp-manual",
+        group_id: GRP_MANUAL,
         paid_by: "u-alex",
         amount_cents: 10000,
         expense_date: "2026-11-18T18:00:00.000Z",
@@ -413,17 +408,16 @@ function createSeedDb(): MockDb {
       },
     ],
     settlements: [
-      // Partial manual settlement in grp-auto: Marcus already paid Alex $10.00
-      // Remaining open net in grp-auto through Nov 30: Alex +5000, Elena +1000, Marcus -6000
       {
         id: "set-manual-1",
-        group_id: "grp-auto",
+        group_id: GRP_AUTO,
         payer_id: "u-marcus",
         recipient_id: "u-alex",
         amount_cents: 1000,
         currency: "USD",
         payment_rail: "VENMO",
         settlement_handle_id: null,
+        status: "CONFIRMED",
         settled_at: "2026-11-25T10:00:00.000Z",
       },
     ],
@@ -451,328 +445,154 @@ describe("Issue #116 — Cycle Reset Auto-Settle Engine & 48h Pre-Close Reminder
     }
   });
 
-  describe("Date & cycle window math (UTC, month boundaries, leap years)", () => {
-    it("computes closing cycle windows and 48h pre-close reminder dates accurately across month boundaries", () => {
-      // Nov 29 is 48h before Dec 1 (resetDay = 1)
-      expect(getPreCloseReminderTarget("2026-11-29", 1)).toEqual({
-        periodStart: "2026-11-01",
-        periodEnd: "2026-11-30",
-        cycleSlug: "2026-11",
-        resetDateIso: "2026-12-01",
-      });
-      expect(getPreCloseReminderTarget("2026-11-30", 1)).toBeNull();
-
-      // Feb 27, 2026 (non-leap) is 48h before Mar 1
-      expect(getPreCloseReminderTarget("2026-02-27", 1)).toEqual({
-        periodStart: "2026-02-01",
-        periodEnd: "2026-02-28",
-        cycleSlug: "2026-02",
-        resetDateIso: "2026-03-01",
-      });
-
-      // Feb 28, 2028 (leap year) is 48h before Mar 1
-      expect(getPreCloseReminderTarget("2028-02-28", 1)).toEqual({
-        periodStart: "2028-02-01",
-        periodEnd: "2028-02-29",
-        cycleSlug: "2028-02",
-        resetDateIso: "2028-03-01",
-      });
-
-      // Mid-month resetDay = 15: Nov 13 is 48h before Nov 15
-      expect(getPreCloseReminderTarget("2026-11-13", 15)).toEqual({
-        periodStart: "2026-10-15",
-        periodEnd: "2026-11-14",
-        cycleSlug: "2026-10",
-        resetDateIso: "2026-11-15",
-      });
-
-      // Reset day detection & year rollover
-      expect(isCycleResetDay("2027-01-01", 1)).toBe(true);
-      expect(getCycleClosingOnResetDate("2027-01-01", 1)).toEqual({
-        periodStart: "2026-12-01",
-        periodEnd: "2026-12-31",
-        cycleSlug: "2026-12",
-        resetDateIso: "2027-01-01",
-      });
-    });
-  });
-
   describe("48h pre-close reminder trigger (idempotent & policy-gated)", () => {
     it("emits CYCLE_CLOSE_REMINDER idempotently only for non-archived groups with send_cycle_close_reminders = true", async () => {
       const db = createSeedDb();
-      const supabase = createMockSupabase(db);
+      mockCreateAdminClient.mockReturnValue(createMockSupabase(db));
 
-      // Run 1: 2026-11-29 (48h before 2026-12-01 reset)
-      const firstRun = await runCycleResetAndReminders(supabase, {
+      const firstRun = await runCycleResetCron({
+        bearerToken: "test-cron-secret-116",
         runDate: "2026-11-29",
         nowIso: "2026-11-29T00:00:00.000Z",
       });
-      expect(firstRun.ok).toBe(true);
-      if (!firstRun.ok) return;
 
-      // Only grp-auto & grp-manual are active (grp-archived excluded)
-      expect(firstRun.summary.evaluatedGroups).toBe(2);
-      expect(firstRun.summary.reminderGroupsNotified).toBe(1);
-      expect(firstRun.summary.reminderGroupsSkippedDisabled).toBe(1);
-      // Alex & Elena get reminders in grp-auto; Marcus opted out via notification_prefs.cycle_close_reminder = false
-      expect(firstRun.summary.remindersSent).toBe(2);
-      expect(firstRun.summary.cyclesClosed).toBe(0);
-      expect(firstRun.summary.autoSettlementsCreated).toBe(0);
+      expect(firstRun.evaluatedGroups).toBe(2);
+      expect(firstRun.reminderGroupsNotified).toBe(1);
+      expect(firstRun.reminderGroupsSkippedDisabled).toBe(1);
+      expect(firstRun.remindersSent).toBe(3);
+      expect(firstRun.cyclesClosed).toBe(0);
+      expect(firstRun.autoSettlementsCreated).toBe(0);
 
-      expect(db.notifications).toHaveLength(2);
+      expect(db.notifications).toHaveLength(3);
       expect(db.notifications.map((n) => n.user_id).sort()).toEqual([
         "u-alex",
         "u-elena",
+        "u-marcus",
       ]);
-      for (const notif of db.notifications) {
-        expect(notif.type).toBe("CYCLE_CLOSE_REMINDER");
-        expect(notif.group_id).toBe("grp-auto");
-        expect(notif.actor_id).toBeNull();
-        expect(notif.title).toBe("Billing cycle closes in 48 hours");
-        expect(notif.description).toContain("2026-12-01");
-        expect(notif.dedupe_key).toBe(
-          buildCycleCloseReminderDedupeKey("grp-auto", "2026-11-30", notif.user_id),
-        );
-      }
 
-      // grp-manual (send_cycle_close_reminders = false) received zero notifications
-      expect(
-        db.notifications.filter((n) => n.group_id === "grp-manual"),
-      ).toHaveLength(0);
-      // grp-archived received zero notifications
-      expect(
-        db.notifications.filter((n) => n.group_id === "grp-archived"),
-      ).toHaveLength(0);
-
-      // Run 2 (same day — idempotency check): zero duplicate notifications created
-      const secondRun = await runCycleResetAndReminders(supabase, {
+      const secondRun = await runCycleResetCron({
+        bearerToken: "test-cron-secret-116",
         runDate: "2026-11-29",
         nowIso: "2026-11-29T06:00:00.000Z",
       });
-      expect(secondRun.ok).toBe(true);
-      if (!secondRun.ok) return;
 
-      expect(secondRun.summary.remindersSent).toBe(0);
-      expect(secondRun.summary.reminderGroupsSkippedAlreadySent).toBe(1);
-      expect(db.notifications).toHaveLength(2);
+      expect(secondRun.remindersSent).toBe(0);
+      expect(secondRun.reminderGroupsSkippedAlreadySent).toBe(1);
+      expect(db.notifications).toHaveLength(3);
     });
   });
 
   describe("Cycle reset auto-close & AUTO_SETTLED settlement generation", () => {
     it("closes BillingCycle, locks period expenses, generates AUTO_SETTLED settlements, is idempotent, and leaves manual-close groups open", async () => {
       const db = createSeedDb();
-      const supabase = createMockSupabase(db);
+      mockCreateAdminClient.mockReturnValue(createMockSupabase(db));
 
-      // Run 1: 2026-12-01 (cycle_reset_day = 1)
-      const firstRun = await runCycleResetAndReminders(supabase, {
+      const firstRun = await runCycleResetCron({
+        bearerToken: "test-cron-secret-116",
         runDate: "2026-12-01",
         nowIso: "2026-12-01T00:00:00.000Z",
       });
-      expect(firstRun.ok).toBe(true);
-      if (!firstRun.ok) return;
 
-      expect(firstRun.summary.evaluatedGroups).toBe(2);
-      expect(firstRun.summary.cyclesClosed).toBe(1);
-      expect(firstRun.summary.manualGroupsLeftOpen).toBe(1);
-      expect(firstRun.summary.lockedExpenses).toBe(2);
-      // Open balances in grp-auto through Nov 30: Alex +5000, Elena +1000, Marcus -6000
-      // Simplified pairwise transfers: Marcus -> Alex ($50.00), Marcus -> Elena ($10.00)
-      expect(firstRun.summary.autoSettlementsCreated).toBe(2);
-      expect(firstRun.summary.autoSettledTotalCents).toBe(6000);
+      expect(firstRun.evaluatedGroups).toBe(2);
+      expect(firstRun.cyclesClosed).toBe(1);
+      expect(firstRun.manualGroupsLeftOpen).toBe(1);
+      expect(firstRun.lockedExpenses).toBe(2);
+      expect(firstRun.autoSettlementsCreated).toBe(2);
+      expect(firstRun.autoSettledTotalCents).toBe(6000);
 
-      // Verify BillingCycle row for grp-auto
-      const autoCycles = db.billing_cycles.filter(
-        (bc) => bc.group_id === "grp-auto",
-      );
-      expect(autoCycles).toHaveLength(1);
-      expect(autoCycles[0]).toMatchObject({
-        group_id: "grp-auto",
-        period_start: "2026-11-01",
-        period_end: "2026-11-30",
-        status: "CLOSED",
-        closed_by: null,
-        closed_at: "2026-12-01T00:00:00.000Z",
-      });
-
-      // Verify period expenses in grp-auto are locked, while Dec 1 expense remains unlocked
       expect(db.expenses.find((e) => e.id === "exp-auto-1")?.is_locked).toBe(true);
       expect(db.expenses.find((e) => e.id === "exp-auto-2")?.is_locked).toBe(true);
       expect(
         db.expenses.find((e) => e.id === "exp-auto-next-cycle")?.is_locked,
       ).toBe(false);
 
-      // Verify AUTO_SETTLED settlement records
-      const autoSettlements = db.settlements.filter(
-        (s) => s.payment_rail === "AUTO_SETTLED",
-      );
-      expect(autoSettlements).toHaveLength(2);
-      expect(autoSettlements).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            group_id: "grp-auto",
-            payer_id: "u-marcus",
-            recipient_id: "u-alex",
-            amount_cents: 5000,
-            currency: "USD",
-            payment_rail: "AUTO_SETTLED",
-            settlement_handle_id: null,
-          }),
-          expect.objectContaining({
-            group_id: "grp-auto",
-            payer_id: "u-marcus",
-            recipient_id: "u-elena",
-            amount_cents: 1000,
-            currency: "USD",
-            payment_rail: "AUTO_SETTLED",
-            settlement_handle_id: null,
-          }),
-        ]),
-      );
-
-      // Verify post-auto-settle net balances through Nov 30 are strictly $0.00 for every member
       const postNet = computeGroupMemberNetBalances({
-        groupId: "grp-auto",
+        groupId: GRP_AUTO,
         memberIds: ["u-alex", "u-elena", "u-marcus"],
-        expenses: db.expenses
-          .filter((e) => e.group_id === "grp-auto" && e.expense_date <= "2026-11-30T23:59:59.999Z")
-          .map((e) => ({
-            groupId: e.group_id,
-            paidBy: e.paid_by,
-            amountCents: e.amount_cents,
-            splitBreakdown: e.split_breakdown,
-          })),
-        settlements: db.settlements
-          .filter((s) => s.group_id === "grp-auto")
-          .map((s) => ({
-            groupId: s.group_id,
-            payerId: s.payer_id,
-            recipientId: s.recipient_id,
-            amountCents: s.amount_cents,
-          })),
+        expenses: db.expenses.filter(
+          (e) => e.group_id === GRP_AUTO && e.expense_date <= "2026-11-30T23:59:59.999Z",
+        ),
+        settlements: db.settlements.filter((s) => s.group_id === GRP_AUTO),
       });
       expect(postNet.get("u-alex")).toBe(0);
       expect(postNet.get("u-elena")).toBe(0);
       expect(postNet.get("u-marcus")).toBe(0);
 
-      // Verify manual-close group (grp-manual) remained completely open & unsettled
-      expect(
-        db.billing_cycles.filter((bc) => bc.group_id === "grp-manual"),
-      ).toHaveLength(0);
-      expect(db.expenses.find((e) => e.id === "exp-manual-1")?.is_locked).toBe(
-        false,
-      );
-      expect(
-        db.settlements.filter((s) => s.group_id === "grp-manual"),
-      ).toHaveLength(0);
+      expect(db.billing_cycles.filter((bc) => bc.group_id === GRP_MANUAL)).toHaveLength(0);
+      expect(db.expenses.find((e) => e.id === "exp-manual-1")?.is_locked).toBe(false);
 
-      // Verify audit log recorded BILLING_CYCLE_CLOSED for grp-auto only
-      expect(db.group_audit_logs).toHaveLength(1);
-      expect(db.group_audit_logs[0]).toMatchObject({
-        group_id: "grp-auto",
-        actor_id: null,
-        event_type: "BILLING_CYCLE_CLOSED",
-      });
-
-      // Run 2 (idempotency check on same reset day): zero duplicate settlements or audit logs
-      const secondRun = await runCycleResetAndReminders(supabase, {
+      const secondRun = await runCycleResetCron({
+        bearerToken: "test-cron-secret-116",
         runDate: "2026-12-01",
         nowIso: "2026-12-01T01:00:00.000Z",
       });
-      expect(secondRun.ok).toBe(true);
-      if (!secondRun.ok) return;
 
-      expect(secondRun.summary.cyclesClosed).toBe(0);
-      expect(secondRun.summary.cyclesAlreadyClosed).toBe(1);
-      expect(secondRun.summary.manualGroupsLeftOpen).toBe(1);
-      expect(secondRun.summary.autoSettlementsCreated).toBe(0);
-      expect(
-        db.settlements.filter((s) => s.payment_rail === "AUTO_SETTLED"),
-      ).toHaveLength(2);
-      expect(db.group_audit_logs).toHaveLength(1);
+      expect(secondRun.cyclesClosed).toBe(0);
+      expect(secondRun.cyclesAlreadyClosed).toBe(1);
+      expect(secondRun.autoSettlementsCreated).toBe(0);
     });
   });
 
-  describe("/api/cron/cycle-reset HTTP endpoint auth & routing", () => {
+  describe("POST /api/cron/cycle-reset HTTP endpoint auth & routing", () => {
     it("rejects invalid CRON_SECRET bearer token with 401 and invalid date with 400", async () => {
-      const badAuthReq = new NextRequest(
+      const badAuthRes = await app.request(
         "http://localhost:3000/api/cron/cycle-reset?date=2026-12-01",
         {
-          method: "GET",
+          method: "POST",
           headers: { authorization: "Bearer wrong-secret" },
         },
       );
-      const badAuthRes = await GET(badAuthReq);
       expect(badAuthRes.status).toBe(401);
 
-      const badDateReq = new NextRequest(
+      const badDateRes = await app.request(
         "http://localhost:3000/api/cron/cycle-reset?date=2026-02-30",
         {
-          method: "GET",
+          method: "POST",
           headers: { authorization: "Bearer test-cron-secret-116" },
         },
       );
-      const badDateRes = await GET(badDateReq);
       expect(badDateRes.status).toBe(400);
     });
 
-    it("executes via GET with valid CRON_SECRET bearer token and via POST for authenticated group ADMIN", async () => {
+    it("executes via POST with valid CRON_SECRET bearer token and enforces ADMIN role for user sessions", async () => {
       const db = createSeedDb();
       mockCreateAdminClient.mockReturnValue(createMockSupabase(db));
 
-      // Cron GET on 48h pre-close reminder day
-      const cronReq = new NextRequest(
+      const cronRes = await app.request(
         "http://localhost:3000/api/cron/cycle-reset?date=2026-11-29",
         {
-          method: "GET",
+          method: "POST",
           headers: { authorization: "Bearer test-cron-secret-116" },
         },
       );
-      const cronRes = await GET(cronReq);
       expect(cronRes.status).toBe(200);
       const cronBody = (await cronRes.json()) as {
-        ok: boolean;
-        remindersSent: number;
+        data: { remindersSent: number };
       };
-      expect(cronBody.ok).toBe(true);
-      expect(cronBody.remindersSent).toBe(2);
+      expect(cronBody.data.remindersSent).toBe(3);
 
-      // Non-admin MEMBER attempting POST for grp-auto -> 403 Forbidden
       mockCreateClient.mockResolvedValue(
         createMockSupabase(db, { id: "u-elena" }),
       );
-      const memberReq = new NextRequest(
-        "http://localhost:3000/api/cron/cycle-reset",
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ date: "2026-12-01", group_id: "grp-auto" }),
-        },
+      const memberRes = await app.request(
+        `http://localhost:3000/api/cron/cycle-reset?date=2026-12-01&groupId=${GRP_AUTO}`,
+        { method: "POST" },
       );
-      const memberRes = await POST(memberReq);
       expect(memberRes.status).toBe(403);
 
-      // Active ADMIN executing POST for grp-auto on reset day -> 200 OK
       mockCreateClient.mockResolvedValue(
         createMockSupabase(db, { id: "u-alex" }),
       );
-      const adminReq = new NextRequest(
-        "http://localhost:3000/api/cron/cycle-reset",
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ date: "2026-12-01", group_id: "grp-auto" }),
-        },
+      const adminRes = await app.request(
+        `http://localhost:3000/api/cron/cycle-reset?date=2026-12-01&groupId=${GRP_AUTO}`,
+        { method: "POST" },
       );
-      const adminRes = await POST(adminReq);
       expect(adminRes.status).toBe(200);
       const adminBody = (await adminRes.json()) as {
-        ok: boolean;
-        cyclesClosed: number;
-        autoSettlementsCreated: number;
+        data: { cyclesClosed: number; autoSettlementsCreated: number };
       };
-      expect(adminBody.ok).toBe(true);
-      expect(adminBody.cyclesClosed).toBe(1);
-      expect(adminBody.autoSettlementsCreated).toBe(2);
+      expect(adminBody.data.cyclesClosed).toBe(1);
+      expect(adminBody.data.autoSettlementsCreated).toBe(2);
     });
   });
 

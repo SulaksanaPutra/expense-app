@@ -1,9 +1,5 @@
-import type {
-  ExpenseSplitMethod,
-  MemberStatus,
-  SplitBreakdownItem,
-  SplitMode,
-} from "@/types";
+import type { ExpenseSplitMethod, SplitBreakdownItem } from "@/types";
+import { getCurrencyMinorDigits, isValidCurrencyCode } from "@/utils/money";
 
 export const EXPENSE_CATEGORIES = [
   "Groceries",
@@ -35,31 +31,6 @@ export interface SharesParticipantInput {
 export type SplitComputationResult =
   | { ok: true; breakdown: SplitBreakdownItem[] }
   | { ok: false; code: string; message: string };
-
-export interface MemberRatioInput {
-  userId: string;
-  sharePercentage: number;
-}
-
-export type ValidateCustomRatiosResult =
-  | { ok: true; normalized: Map<string, number> }
-  | { ok: false; message: string };
-
-export interface MemberShareUnitsInput {
-  userId: string;
-  shareUnits: number;
-}
-
-export type ValidateShareUnitsResult =
-  | { ok: true; normalized: Map<string, number> }
-  | { ok: false; message: string };
-
-export interface GroupMemberSplitCandidate {
-  userId: string;
-  status: MemberStatus;
-  sharePercentage: number;
-  shareUnits?: number;
-}
 
 function buildPayerFirstDistributionOrder(
   eligibleIndices: readonly number[],
@@ -188,12 +159,7 @@ export function computePercentageSplit(params: {
     seen.add(entry.userId);
 
     const pct = entry.percentage;
-    if (
-      typeof pct !== "number" ||
-      !Number.isFinite(pct) ||
-      pct < 0 ||
-      pct > 100
-    ) {
+    if (typeof pct !== "number" || !Number.isFinite(pct) || pct < 0 || pct > 100) {
       return {
         ok: false,
         code: "INVALID_PERCENTAGE",
@@ -520,10 +486,7 @@ export function validateSplitBreakdown(params: {
     };
   }
 
-  if (
-    !Array.isArray(params.splitBreakdown) ||
-    params.splitBreakdown.length === 0
-  ) {
+  if (!Array.isArray(params.splitBreakdown) || params.splitBreakdown.length === 0) {
     return {
       ok: false,
       code: "NO_PARTICIPANTS",
@@ -669,14 +632,14 @@ export function validateSplitBreakdown(params: {
         paidBy: params.paidBy,
         participants: normalized.map((item) => ({
           userId: item.user_id,
-          percentage: item.percentage ?? 0,
+          percentage: item.percentage!,
         })),
         allowNegative: params.allowNegative,
       });
       if (!expected.ok) {
         return expected;
       }
-      const expectedById = new Map<string, number>(
+      const expectedById = new Map(
         expected.breakdown.map((b) => [b.user_id, b.share_cents]),
       );
       for (const item of normalized) {
@@ -693,7 +656,7 @@ export function validateSplitBreakdown(params: {
       const bigAmount = BigInt(safeAmount);
       const bigTenThousand = BigInt(10_000);
       for (const item of normalized) {
-        const bps = Math.round((item.percentage ?? 0) * 100);
+        const bps = Math.round(item.percentage! * 100);
         const floorShare = Number((bigAmount * BigInt(bps)) / bigTenThousand);
         const validShare =
           bps === 0
@@ -737,14 +700,14 @@ export function validateSplitBreakdown(params: {
         paidBy: params.paidBy,
         participants: normalized.map((item) => ({
           userId: item.user_id,
-          shares: item.shares ?? 0,
+          shares: item.shares!,
         })),
         allowNegative: params.allowNegative,
       });
       if (!expected.ok) {
         return expected;
       }
-      const expectedById = new Map<string, number>(
+      const expectedById = new Map(
         expected.breakdown.map((b) => [b.user_id, b.share_cents]),
       );
       for (const item of normalized) {
@@ -760,7 +723,7 @@ export function validateSplitBreakdown(params: {
     } else {
       const SHARE_SCALE = 10_000;
       const weights = normalized.map((item) =>
-        BigInt(Math.round((item.shares ?? 0) * SHARE_SCALE)),
+        BigInt(Math.round(item.shares! * SHARE_SCALE)),
       );
       const totalWeight = weights.reduce((sum, w) => sum + w, BigInt(0));
       const bigAmount = BigInt(safeAmount);
@@ -791,243 +754,334 @@ export function validateSplitBreakdown(params: {
   return { ok: true, breakdown: normalized };
 }
 
+export function convertForeignAmountToBaseMinorUnits(params: {
+  originalAmountCents: number;
+  originalCurrency: string;
+  exchangeRate: number;
+  baseCurrency: string;
+}): number | null {
+  const { originalAmountCents, originalCurrency, exchangeRate, baseCurrency } =
+    params;
+
+  if (
+    !Number.isSafeInteger(originalAmountCents) ||
+    originalAmountCents <= 0 ||
+    typeof exchangeRate !== "number" ||
+    !Number.isFinite(exchangeRate) ||
+    exchangeRate <= 0
+  ) {
+    return null;
+  }
+
+  const origCode = originalCurrency.trim().toUpperCase();
+  const baseCode = baseCurrency.trim().toUpperCase();
+  if (!isValidCurrencyCode(origCode) || !isValidCurrencyCode(baseCode)) {
+    return null;
+  }
+
+  if (origCode === baseCode) {
+    return originalAmountCents;
+  }
+
+  const rateScaled = Math.round(exchangeRate * 1_000_000);
+  if (!Number.isSafeInteger(rateScaled) || rateScaled <= 0) {
+    return null;
+  }
+
+  const origDigits = getCurrencyMinorDigits(origCode);
+  const baseDigits = getCurrencyMinorDigits(baseCode);
+
+  const bigTen = BigInt(10);
+  const numerator =
+    BigInt(originalAmountCents) *
+    BigInt(rateScaled) *
+    bigTen ** BigInt(baseDigits);
+  const denominator = BigInt(1_000_000) * bigTen ** BigInt(origDigits);
+
+  const rounded = (numerator + denominator / BigInt(2)) / denominator;
+  const result = Number(rounded);
+  if (!Number.isSafeInteger(result) || result <= 0) {
+    return null;
+  }
+  return result;
+}
+
 export function computeEqualSharePercentages(
   memberIds: readonly string[],
 ): Map<string, number> {
+  const seen = new Set<string>();
+  const uniqueIds: string[] = [];
+  for (const id of memberIds) {
+    if (typeof id === "string" && id.length > 0 && !seen.has(id)) {
+      seen.add(id);
+      uniqueIds.push(id);
+    }
+  }
+
   const result = new Map<string, number>();
-  const count = memberIds.length;
+  const count = uniqueIds.length;
   if (count === 0) {
     return result;
   }
 
-  const totalBps = 10_000;
-  const baseBps = Math.floor(totalBps / count);
-  const remainderBps = totalBps % count;
+  const baseBps = Math.floor(10_000 / count);
+  let remainder = 10_000 - baseBps * count;
 
-  memberIds.forEach((memberId, index) => {
-    const memberBps = baseBps + (index < remainderBps ? 1 : 0);
-    result.set(memberId, memberBps / 100);
-  });
+  for (const id of uniqueIds) {
+    const extra = remainder > 0 ? 1 : 0;
+    if (remainder > 0) remainder -= 1;
+    result.set(id, (baseBps + extra) / 100);
+  }
 
   return result;
 }
 
+export type RatioValidationResult =
+  | { ok: true }
+  | { ok: false; code: string; message: string };
+
 export function validateCustomRatios(
-  allocations: readonly MemberRatioInput[],
+  allocations: readonly { userId: string; sharePercentage: number }[],
   activeMemberIds: readonly string[],
-): ValidateCustomRatiosResult {
-  if (activeMemberIds.length === 0) {
-    return { ok: false, message: "Group has no active members to allocate." };
+): RatioValidationResult {
+  if (!Array.isArray(activeMemberIds) || activeMemberIds.length === 0) {
+    return {
+      ok: false,
+      code: "NO_ACTIVE_MEMBERS",
+      message: "Group must have at least one active member.",
+    };
+  }
+
+  if (!Array.isArray(allocations) || allocations.length === 0) {
+    return {
+      ok: false,
+      code: "INVALID_RATIOS",
+      message: "Provide split percentage allocations for all active members.",
+    };
   }
 
   const activeSet = new Set(activeMemberIds);
-  const byUser = new Map<string, number>();
+  const seen = new Set<string>();
   let totalBps = 0;
 
   for (const entry of allocations) {
-    if (!entry || typeof entry.userId !== "string") {
-      return { ok: false, message: "Invalid member allocation entry." };
+    if (!entry || typeof entry.userId !== "string" || !entry.userId) {
+      return {
+        ok: false,
+        code: "INVALID_PARTICIPANT",
+        message: "Each allocation must include a valid userId.",
+      };
     }
     if (!activeSet.has(entry.userId)) {
       return {
         ok: false,
+        code: "INVALID_PARTICIPANT",
         message: "Allocations may only include active group members.",
       };
     }
-    if (byUser.has(entry.userId)) {
+    if (seen.has(entry.userId)) {
       return {
         ok: false,
-        message: "Duplicate member allocation provided.",
+        code: "DUPLICATE_PARTICIPANT",
+        message: "Duplicate member in split ratio allocations.",
+      };
+    }
+    seen.add(entry.userId);
+
+    const pct = entry.sharePercentage;
+    if (
+      typeof pct !== "number" ||
+      !Number.isFinite(pct) ||
+      pct < 0 ||
+      pct > 100
+    ) {
+      return {
+        ok: false,
+        code: "INVALID_PERCENTAGE",
+        message: "Share percentages must be between 0 and 100.",
       };
     }
 
-    const rawPct = entry.sharePercentage;
-    if (typeof rawPct !== "number" || !Number.isFinite(rawPct)) {
-      return {
-        ok: false,
-        message: "Each member share percentage must be a valid number.",
-      };
-    }
-    if (rawPct < 0 || rawPct > 100) {
-      return {
-        ok: false,
-        message: "Share percentages must be between 0% and 100%.",
-      };
-    }
-
-    const scaled = rawPct * 100;
+    const scaled = pct * 100;
     const bps = Math.round(scaled);
     if (Math.abs(scaled - bps) > 1e-6) {
       return {
         ok: false,
+        code: "INVALID_PERCENTAGE_PRECISION",
         message: "Share percentages support up to 2 decimal places.",
       };
     }
-
-    byUser.set(entry.userId, bps / 100);
     totalBps += bps;
   }
 
-  for (const activeId of activeMemberIds) {
-    if (!byUser.has(activeId)) {
-      return {
-        ok: false,
-        message:
-          "Every active group member must have an assigned share percentage.",
-      };
-    }
-  }
-
-  if (totalBps !== 10_000) {
-    const currentTotal = (totalBps / 100).toFixed(2);
+  if (seen.size !== activeSet.size) {
     return {
       ok: false,
-      message: `Active member shares must sum to 100.00% (currently ${currentTotal}%).`,
+      code: "MISSING_MEMBER_ALLOCATION",
+      message: "Allocations must include every active group member.",
     };
   }
 
-  return { ok: true, normalized: byUser };
+  if (totalBps !== 10_000) {
+    return {
+      ok: false,
+      code: "PERCENTAGE_SUM_MISMATCH",
+      message: `Split percentages must sum to 100.00% (currently ${(totalBps / 100).toFixed(2)}%).`,
+    };
+  }
+
+  return { ok: true };
 }
 
 export function validateShareUnits(
-  allocations: readonly MemberShareUnitsInput[],
+  allocations: readonly { userId: string; shareUnits: number }[],
   activeMemberIds: readonly string[],
-): ValidateShareUnitsResult {
-  if (activeMemberIds.length === 0) {
-    return { ok: false, message: "Group has no active members to allocate." };
+): RatioValidationResult {
+  if (!Array.isArray(activeMemberIds) || activeMemberIds.length === 0) {
+    return {
+      ok: false,
+      code: "NO_ACTIVE_MEMBERS",
+      message: "Group must have at least one active member.",
+    };
+  }
+
+  if (!Array.isArray(allocations) || allocations.length === 0) {
+    return {
+      ok: false,
+      code: "INVALID_SHARES",
+      message: "Provide share units for all active members.",
+    };
   }
 
   const activeSet = new Set(activeMemberIds);
-  const byUser = new Map<string, number>();
+  const seen = new Set<string>();
   let totalUnits = 0;
 
   for (const entry of allocations) {
-    if (!entry || typeof entry.userId !== "string") {
-      return { ok: false, message: "Invalid member share unit entry." };
+    if (!entry || typeof entry.userId !== "string" || !entry.userId) {
+      return {
+        ok: false,
+        code: "INVALID_PARTICIPANT",
+        message: "Each allocation must include a valid userId.",
+      };
     }
     if (!activeSet.has(entry.userId)) {
       return {
         ok: false,
+        code: "INVALID_PARTICIPANT",
         message: "Allocations may only include active group members.",
       };
     }
-    if (byUser.has(entry.userId)) {
+    if (seen.has(entry.userId)) {
       return {
         ok: false,
-        message: "Duplicate member allocation provided.",
+        code: "DUPLICATE_PARTICIPANT",
+        message: "Duplicate member in share unit allocations.",
       };
     }
+    seen.add(entry.userId);
 
-    const rawUnits = entry.shareUnits;
-    if (
-      typeof rawUnits !== "number" ||
-      !Number.isFinite(rawUnits) ||
-      rawUnits < 0
-    ) {
+    const units = entry.shareUnits;
+    if (typeof units !== "number" || !Number.isFinite(units) || units < 0) {
       return {
         ok: false,
+        code: "INVALID_SHARES",
         message: "Share units must be non-negative numbers.",
       };
     }
-    const cleanUnits = Math.round(rawUnits * 10_000) / 10_000;
-    byUser.set(entry.userId, cleanUnits);
-    totalUnits += cleanUnits;
-  }
 
-  for (const activeId of activeMemberIds) {
-    if (!byUser.has(activeId)) {
+    const scaled = units * 10_000;
+    const rounded = Math.round(scaled);
+    if (!Number.isSafeInteger(rounded) || Math.abs(scaled - rounded) > 1e-4) {
       return {
         ok: false,
-        message: "Every active group member must have assigned share units.",
+        code: "INVALID_SHARES_PRECISION",
+        message: "Share units support up to 4 decimal places.",
       };
     }
+    totalUnits += rounded / 10_000;
+  }
+
+  if (seen.size !== activeSet.size) {
+    return {
+      ok: false,
+      code: "MISSING_MEMBER_ALLOCATION",
+      message: "Allocations must include every active group member.",
+    };
   }
 
   if (totalUnits <= 0) {
     return {
       ok: false,
+      code: "INVALID_SHARES",
       message: "Total share units must be greater than zero.",
     };
   }
 
-  return { ok: true, normalized: byUser };
-}
-
-export function filterEligibleSplitMembers<T extends { status: MemberStatus }>(
-  members: readonly T[],
-): T[] {
-  return members.filter((member) => member.status === "ACTIVE");
+  return { ok: true };
 }
 
 export function buildDefaultSplitBreakdownFromGroup(params: {
   amountCents: number;
   paidBy: string;
-  defaultSplitMode: SplitMode;
-  activeMembers: ReadonlyArray<{
-    userId: string;
-    sharePercentage: number;
-    shareUnits?: number;
-  }>;
-}): SplitBreakdownItem[] {
-  const { amountCents, paidBy, defaultSplitMode, activeMembers } = params;
-  const safeAmount = Math.trunc(amountCents);
-  if (activeMembers.length === 0) return [];
-
-  if (defaultSplitMode === "EQUAL") {
-    return computeEqualSplit({
-      amountCents: safeAmount,
-      paidBy,
-      participantIds: activeMembers.map((m) => m.userId),
-    });
+  defaultSplitMode: string;
+  members: readonly {
+    user_id: string;
+    status?: string;
+    share_percentage?: number | null;
+    share_units?: number | null;
+  }[];
+  allowNegative?: boolean;
+}): SplitComputationResult {
+  const activeMembers = params.members.filter(
+    (m) => !m.status || m.status === "ACTIVE",
+  );
+  if (activeMembers.length === 0) {
+    return {
+      ok: false,
+      code: "NO_PARTICIPANTS",
+      message: "Group has no active members to split among.",
+    };
   }
 
-  if (defaultSplitMode === "SHARES") {
-    const sharesResult = computeSharesSplit({
-      amountCents: safeAmount,
-      paidBy,
+  if (params.defaultSplitMode === "SHARES") {
+    return computeSharesSplit({
+      amountCents: params.amountCents,
+      paidBy: params.paidBy,
       participants: activeMembers.map((m) => ({
-        userId: m.userId,
-        shares:
-          typeof m.shareUnits === "number" && Number.isFinite(m.shareUnits)
-            ? m.shareUnits
-            : 1,
+        userId: m.user_id,
+        shares: Number(m.share_units ?? 1),
       })),
+      allowNegative: params.allowNegative,
     });
-    if (sharesResult.ok) {
-      return sharesResult.breakdown;
-    }
   }
 
-  const pctResult = computePercentageSplit({
-    amountCents: safeAmount,
-    paidBy,
-    participants: activeMembers.map((m) => ({
-      userId: m.userId,
-      percentage: m.sharePercentage,
-    })),
-  });
-  if (pctResult.ok) {
-    return pctResult.breakdown;
+  if (
+    params.defaultSplitMode === "PERCENTAGE" ||
+    params.defaultSplitMode === "CUSTOM"
+  ) {
+    return computePercentageSplit({
+      amountCents: params.amountCents,
+      paidBy: params.paidBy,
+      participants: activeMembers.map((m) => ({
+        userId: m.user_id,
+        percentage: Number(m.share_percentage ?? 0),
+      })),
+      allowNegative: params.allowNegative,
+    });
   }
 
-  return computeEqualSplit({
-    amountCents: safeAmount,
-    paidBy,
-    participantIds: activeMembers.map((m) => m.userId),
-  });
-}
-
-export function buildDefaultSplitExcludingFormerMembers(params: {
-  amountCents: number;
-  paidBy: string;
-  defaultSplitMode: SplitMode;
-  members: readonly GroupMemberSplitCandidate[];
-}): SplitBreakdownItem[] {
-  const activeMembers = filterEligibleSplitMembers(params.members);
-  return buildDefaultSplitBreakdownFromGroup({
+  const breakdown = computeEqualSplit({
     amountCents: params.amountCents,
     paidBy: params.paidBy,
-    defaultSplitMode: params.defaultSplitMode,
-    activeMembers,
+    participantIds: activeMembers.map((m) => m.user_id),
   });
+  if (breakdown.length === 0) {
+    return {
+      ok: false,
+      code: "INVALID_AMOUNT",
+      message: "Unable to compute equal split breakdown.",
+    };
+  }
+  return { ok: true, breakdown };
 }

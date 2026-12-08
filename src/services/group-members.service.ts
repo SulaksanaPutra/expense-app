@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ActionResult } from "@/dto/common";
 import type {
   ClaimGroupGuestOutput,
   ClaimGroupGuestRequest,
@@ -11,6 +9,16 @@ import type {
   RemoveGroupMemberOutput,
   RemoveGroupMemberRequest,
 } from "@/dto/group-members";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  InternalServerError,
+  NotFoundError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+  ValidationError,
+} from "@/lib/errors";
 import { computeGroupMemberNetBalances } from "@/services/engines/debt-simplification";
 import { computeEqualSharePercentages } from "@/services/engines/split-engine";
 import {
@@ -25,18 +33,19 @@ import type {
   SplitBreakdownItem,
   SplitMode,
 } from "@/types";
-import type { Database } from "@/types/database";
 import { formatMinorUnits } from "@/utils/money";
 
+type RequestSupabaseClient = NonNullable<
+  Awaited<ReturnType<typeof getRequestSupabaseClient>>
+>;
+
 interface AuthContext {
-  supabase: SupabaseClient<Database>;
+  supabase: RequestSupabaseClient;
   userId: string;
   memberships: GroupMember[];
 }
 
-async function resolveAuthContext(): Promise<
-  { ok: true; ctx: AuthContext } | { ok: false; failure: ActionResult<never> }
-> {
+async function resolveAuthContext(): Promise<AuthContext> {
   const [supabase, userId, memberships] = await Promise.all([
     getRequestSupabaseClient(),
     getAuthenticatedUserId(),
@@ -44,43 +53,28 @@ async function resolveAuthContext(): Promise<
   ]);
 
   if (!supabase) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 503,
-        code: "SUPABASE_NOT_CONFIGURED",
-        error: "Supabase environment is not configured.",
-      },
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_NOT_CONFIGURED",
+    );
   }
 
   if (!userId) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 401,
-        code: "UNAUTHORIZED",
-        error: "Authentication required.",
-      },
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
-  return { ok: true, ctx: { supabase, userId, memberships } };
+  return { supabase, userId, memberships };
 }
 
 async function rebalanceRemainingActiveMembers(params: {
-  supabase: SupabaseClient<Database>;
+  supabase: RequestSupabaseClient;
   groupId: string;
   currentStatus: GroupStatus;
   defaultSplitMode: SplitMode;
   remainingActiveMembers: readonly GroupMember[];
 }): Promise<{
-  ok: boolean;
   nextGroupStatus: GroupStatus;
   updatedShares: Map<string, number>;
-  errorMessage?: string;
 }> {
   const {
     supabase,
@@ -94,7 +88,7 @@ async function rebalanceRemainingActiveMembers(params: {
   let nextGroupStatus: GroupStatus = currentStatus;
 
   if (remainingActiveMembers.length === 0) {
-    return { ok: true, nextGroupStatus, updatedShares };
+    return { nextGroupStatus, updatedShares };
   }
 
   if (defaultSplitMode === "EQUAL") {
@@ -110,16 +104,13 @@ async function rebalanceRemainingActiveMembers(params: {
         .eq("group_id", groupId)
         .eq("user_id", member.user_id);
       if (error) {
-        return {
-          ok: false,
-          nextGroupStatus,
-          updatedShares,
-          errorMessage:
-            error.message || "Failed to recalculate equal member shares.",
-        };
+        throw new InternalServerError(
+          error.message || "Failed to recalculate equal member shares.",
+          "SERVER_ERROR",
+        );
       }
     }
-    return { ok: true, nextGroupStatus, updatedShares };
+    return { nextGroupStatus, updatedShares };
   }
 
   let totalBps = 0;
@@ -135,20 +126,16 @@ async function rebalanceRemainingActiveMembers(params: {
     nextGroupStatus = "ACTIVE";
   }
 
-  return { ok: true, nextGroupStatus, updatedShares };
+  return { nextGroupStatus, updatedShares };
 }
 
 async function fetchGroupBalances(
-  supabase: SupabaseClient<Database>,
+  supabase: RequestSupabaseClient,
   groupId: string,
-): Promise<
-  | {
-      ok: true;
-      members: GroupMember[];
-      netBalanceByUser: Map<string, number>;
-    }
-  | { ok: false; message: string }
-> {
+): Promise<{
+  members: GroupMember[];
+  netBalanceByUser: Map<string, number>;
+}> {
   const [
     { data: memberRows, error: membersErr },
     { data: expenseRows, error: expensesErr },
@@ -171,14 +158,13 @@ async function fetchGroupBalances(
   ]);
 
   if (membersErr || expensesErr || settlementsErr) {
-    return {
-      ok: false,
-      message:
-        membersErr?.message ||
+    throw new InternalServerError(
+      membersErr?.message ||
         expensesErr?.message ||
         settlementsErr?.message ||
         "Unable to compute member balances.",
-    };
+      "SERVER_ERROR",
+    );
   }
 
   const members = memberRows ?? [];
@@ -199,24 +185,18 @@ async function fetchGroupBalances(
     settlements: settlementRows ?? [],
   });
 
-  return { ok: true, members, netBalanceByUser };
+  return { members, netBalanceByUser };
 }
 
 export async function listGroupMembers(
   groupId: string,
-): Promise<ActionResult<{ members: GroupMember[] }>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<{ members: GroupMember[] }> {
+  const { supabase, memberships } = await resolveAuthContext();
   const isMember = memberships.some((m) => m.group_id === groupId);
   if (!isMember) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "You do not have access to this group's members.",
-    };
+    throw new ForbiddenError(
+      "You do not have access to this group's members.",
+    );
   }
 
   const { data: rows, error } = await supabase
@@ -226,42 +206,29 @@ export async function listGroupMembers(
     .order("joined_at", { ascending: true });
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Unable to load group members.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to load group members.",
+      "SERVER_ERROR",
+    );
   }
 
-  return { ok: true, data: { members: rows ?? [] } };
+  return { members: rows ?? [] };
 }
 
 export async function createGroupGuest(
   request: CreateGroupGuestRequest,
-): Promise<ActionResult<CreateGroupGuestOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<CreateGroupGuestOutput> {
+  const { supabase, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (!membership || membership.status !== "ACTIVE") {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group members can add guest members.",
-    };
+    throw new ForbiddenError(
+      "Only active group members can add guest members.",
+    );
   }
 
   const fullName = request.name?.trim() ?? "";
   if (!fullName) {
-    return {
-      ok: false,
-      status: 400,
-      code: "VALIDATION_ERROR",
-      error: "Guest name is required.",
-    };
+    throw new ValidationError("Guest name is required.");
   }
 
   const { data: group, error: groupErr } = await supabase
@@ -271,30 +238,21 @@ export async function createGroupGuest(
     .maybeSingle();
 
   if (groupErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupErr.message || "Unable to verify group status.",
-    };
+    throw new InternalServerError(
+      groupErr.message || "Unable to verify group status.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "Archived groups are read-only.",
-    };
+    throw new ConflictError(
+      "Archived groups are read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const guestUserId = randomUUID();
@@ -312,31 +270,23 @@ export async function createGroupGuest(
     .single();
 
   if (insertErr || !member) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: insertErr?.message || "Unable to add guest member.",
-    };
+    throw new InternalServerError(
+      insertErr?.message || "Unable to add guest member.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      member,
-      fullName,
-      isGuest: true,
-    },
+    member,
+    fullName,
+    isGuest: true,
   };
 }
 
 export async function claimGroupGuest(
   request: ClaimGroupGuestRequest,
-): Promise<ActionResult<ClaimGroupGuestOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId } = auth.ctx;
+): Promise<ClaimGroupGuestOutput> {
+  const { supabase, userId } = await resolveAuthContext();
 
   const { data: group, error: groupErr } = await supabase
     .from("groups")
@@ -345,30 +295,21 @@ export async function claimGroupGuest(
     .maybeSingle();
 
   if (groupErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupErr.message || "Unable to verify group.",
-    };
+    throw new InternalServerError(
+      groupErr.message || "Unable to verify group.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "Archived groups are read-only.",
-    };
+    throw new ConflictError(
+      "Archived groups are read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const { data: guestRow, error: guestErr } = await supabase
@@ -379,21 +320,14 @@ export async function claimGroupGuest(
     .maybeSingle();
 
   if (guestErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: guestErr.message || "Unable to load guest membership.",
-    };
+    throw new InternalServerError(
+      guestErr.message || "Unable to load guest membership.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!guestRow) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Guest member not found in this group.",
-    };
+    throw new NotFoundError("Guest member not found in this group.");
   }
 
   const { error: claimErr } = await supabase
@@ -403,30 +337,22 @@ export async function claimGroupGuest(
     .eq("user_id", request.guestUserId);
 
   if (claimErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: claimErr.message || "Unable to claim guest membership.",
-    };
+    throw new InternalServerError(
+      claimErr.message || "Unable to claim guest membership.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      groupId: request.groupId,
-      guestUserId: request.guestUserId,
-    },
+    groupId: request.groupId,
+    guestUserId: request.guestUserId,
   };
 }
 
 export async function leaveGroup(
   request: LeaveGroupRequest,
-): Promise<ActionResult<LeaveGroupOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId } = auth.ctx;
+): Promise<LeaveGroupOutput> {
+  const { supabase, userId } = await resolveAuthContext();
 
   const { data: group, error: groupError } = await supabase
     .from("groups")
@@ -435,51 +361,30 @@ export async function leaveGroup(
     .maybeSingle();
 
   if (groupError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupError.message || "Unable to load split group.",
-    };
+    throw new InternalServerError(
+      groupError.message || "Unable to load split group.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error:
-        "Archived groups are read-only and memberships cannot be altered.",
-    };
+    throw new ConflictError(
+      "Archived groups are read-only and memberships cannot be altered.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const ledger = await fetchGroupBalances(supabase, group.id);
-  if (!ledger.ok) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: ledger.message,
-    };
-  }
-
   const selfMember = ledger.members.find((m) => m.user_id === userId);
   if (!selfMember) {
-    return {
-      ok: false,
-      status: 403,
-      code: "NOT_MEMBER",
-      error: "You are not a member of this split group.",
-    };
+    throw new ForbiddenError(
+      "You are not a member of this split group.",
+      "NOT_MEMBER",
+    );
   }
 
   const netBalanceCents = ledger.netBalanceByUser.get(userId) ?? 0;
@@ -488,12 +393,10 @@ export async function leaveGroup(
       Math.abs(netBalanceCents),
       group.base_currency,
     );
-    return {
-      ok: false,
-      status: 409,
-      code: "UNSETTLED_BALANCE",
-      error: `Cannot leave ${group.name} while you have an unpaid balance of ${absFormatted}. Settle all balances to zero first.`,
-    };
+    throw new ConflictError(
+      `Cannot leave ${group.name} while you have an unpaid balance of ${absFormatted}. Settle all balances to zero first.`,
+      "UNSETTLED_BALANCE",
+    );
   }
 
   const remainingActiveMembers = ledger.members.filter(
@@ -516,14 +419,11 @@ export async function leaveGroup(
       .eq("user_id", successor.user_id);
 
     if (promoteError) {
-      return {
-        ok: false,
-        status: 500,
-        code: "SERVER_ERROR",
-        error:
-          promoteError.message ||
+      throw new InternalServerError(
+        promoteError.message ||
           "Unable to promote a successor Admin before leaving.",
-      };
+        "SERVER_ERROR",
+      );
     }
   }
 
@@ -534,12 +434,10 @@ export async function leaveGroup(
     .eq("user_id", userId);
 
   if (deleteError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: deleteError.message || "Unable to leave split group.",
-    };
+    throw new InternalServerError(
+      deleteError.message || "Unable to leave split group.",
+      "SERVER_ERROR",
+    );
   }
 
   const rebalanced = await rebalanceRemainingActiveMembers({
@@ -550,41 +448,23 @@ export async function leaveGroup(
     remainingActiveMembers,
   });
 
-  if (!rebalanced.ok) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        rebalanced.errorMessage || "Unable to update member split shares.",
-    };
-  }
-
   return {
-    ok: true,
-    data: {
-      groupId: group.id,
-      groupName: group.name,
-      groupStatus: rebalanced.nextGroupStatus,
-      remainingActiveCount: remainingActiveMembers.length,
-    },
+    groupId: group.id,
+    groupName: group.name,
+    groupStatus: rebalanced.nextGroupStatus,
+    remainingActiveCount: remainingActiveMembers.length,
   };
 }
 
 export async function removeGroupMember(
   request: RemoveGroupMemberRequest,
-): Promise<ActionResult<RemoveGroupMemberOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId } = auth.ctx;
+): Promise<RemoveGroupMemberOutput> {
+  const { supabase, userId } = await resolveAuthContext();
   if (userId === request.targetUserId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "SELF_REMOVE_USE_LEAVE",
-      error: "Use Leave Group to depart from a group yourself.",
-    };
+    throw new BadRequestError(
+      "Use Leave Group to depart from a group yourself.",
+      "SELF_REMOVE_USE_LEAVE",
+    );
   }
 
   const { data: group, error: groupError } = await supabase
@@ -594,79 +474,48 @@ export async function removeGroupMember(
     .maybeSingle();
 
   if (groupError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupError.message || "Unable to load split group.",
-    };
+    throw new InternalServerError(
+      groupError.message || "Unable to load split group.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   const ledger = await fetchGroupBalances(supabase, group.id);
-  if (!ledger.ok) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: ledger.message,
-    };
-  }
-
   const actorMember = ledger.members.find((m) => m.user_id === userId);
   if (
     !actorMember ||
     actorMember.status !== "ACTIVE" ||
     actorMember.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group admins can remove members.",
-    };
+    throw new ForbiddenError("Only active group admins can remove members.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "Archived groups are read-only and members cannot be removed.",
-    };
+    throw new ConflictError(
+      "Archived groups are read-only and members cannot be removed.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const targetMember = ledger.members.find(
     (m) => m.user_id === request.targetUserId,
   );
   if (!targetMember) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Target member not found in this group.",
-    };
+    throw new NotFoundError("Target member not found in this group.");
   }
 
   const netBalanceCents =
     ledger.netBalanceByUser.get(request.targetUserId) ?? 0;
 
   if (targetMember.status === "FORMER_MEMBER" && netBalanceCents !== 0) {
-    return {
-      ok: false,
-      status: 409,
-      code: "UNSETTLED_BALANCE",
-      error:
-        "This former member still has an unsettled balance and must remain in FORMER_MEMBER status until settled.",
-    };
+    throw new ConflictError(
+      "This former member still has an unsettled balance and must remain in FORMER_MEMBER status until settled.",
+      "UNSETTLED_BALANCE",
+    );
   }
 
   let transition: "FORMER_MEMBER" | "REMOVED";
@@ -683,14 +532,11 @@ export async function removeGroupMember(
       .eq("user_id", request.targetUserId);
 
     if (updateError) {
-      return {
-        ok: false,
-        status: 500,
-        code: "SERVER_ERROR",
-        error:
-          updateError.message ||
+      throw new InternalServerError(
+        updateError.message ||
           "Unable to transition member to FORMER_MEMBER.",
-      };
+        "SERVER_ERROR",
+      );
     }
   } else {
     transition = "REMOVED";
@@ -701,12 +547,10 @@ export async function removeGroupMember(
       .eq("user_id", request.targetUserId);
 
     if (deleteError) {
-      return {
-        ok: false,
-        status: 500,
-        code: "SERVER_ERROR",
-        error: deleteError.message || "Unable to remove member from group.",
-      };
+      throw new InternalServerError(
+        deleteError.message || "Unable to remove member from group.",
+        "SERVER_ERROR",
+      );
     }
   }
 
@@ -721,16 +565,6 @@ export async function removeGroupMember(
     defaultSplitMode: group.default_split_mode,
     remainingActiveMembers,
   });
-
-  if (!rebalanced.ok) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        rebalanced.errorMessage || "Unable to update member split shares.",
-    };
-  }
 
   const memberShares: Array<{
     userId: string;
@@ -752,14 +586,11 @@ export async function removeGroupMember(
   }
 
   return {
-    ok: true,
-    data: {
-      groupId: group.id,
-      targetUserId: request.targetUserId,
-      transition,
-      netBalanceCents,
-      groupStatus: rebalanced.nextGroupStatus,
-      memberShares,
-    },
+    groupId: group.id,
+    targetUserId: request.targetUserId,
+    transition,
+    netBalanceCents,
+    groupStatus: rebalanced.nextGroupStatus,
+    memberShares,
   };
 }

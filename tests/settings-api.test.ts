@@ -1,6 +1,5 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NotificationPrefs } from "@/types/database";
+import type { NotificationPrefs } from "@/types";
 
 const getUserMock = vi.fn();
 const updateUserAuthMock = vi.fn();
@@ -88,6 +87,7 @@ interface InMemoryDb {
   expenses: InMemoryExpenseRow[];
   settlements: InMemorySettlementRow[];
   billing_cycles: InMemoryBillingCycleRow[];
+  settlement_handles: Array<Record<string, unknown>>;
 }
 
 function createInMemorySupabase(db: InMemoryDb) {
@@ -97,7 +97,7 @@ function createInMemorySupabase(db: InMemoryDb) {
     op: "eq" | "neq" | "in" | "is";
   };
 
-  function filterRows<T extends object>(rows: T[], filters: Filter[]): T[] {
+  function filterRows<T extends object>(rows: T[] = [], filters: Filter[]): T[] {
     return rows.filter((row) =>
       filters.every((f) => {
         const value = (row as Record<string, unknown>)[f.col];
@@ -132,6 +132,9 @@ function createInMemorySupabase(db: InMemoryDb) {
             return builder;
           },
           order() {
+            return builder;
+          },
+          limit() {
             return builder;
           },
           async maybeSingle() {
@@ -172,6 +175,10 @@ function createInMemorySupabase(db: InMemoryDb) {
           select() {
             return {
               async maybeSingle() {
+                const matched = applyUpdate();
+                return { data: matched[0] ?? null, error: null };
+              },
+              async single() {
                 const matched = applyUpdate();
                 return { data: matched[0] ?? null, error: null };
               },
@@ -233,7 +240,7 @@ function createInMemorySupabase(db: InMemoryDb) {
       signOut: vi.fn().mockResolvedValue({ error: null }),
     },
     from(table: keyof InMemoryDb) {
-      return makeTable(db[table] as unknown as object[]);
+      return makeTable((db[table] as unknown as object[] | undefined) ?? []);
     },
   };
 }
@@ -253,12 +260,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => null,
 }));
 
-import {
-  GET as getSettings,
-  PATCH as patchSettings,
-} from "@/app/api/settings/route";
-import { GET as exportLedger } from "@/app/api/settings/export/route";
-import { DELETE as deleteAccount } from "@/app/api/account/route";
+import { app } from "@/app/api/[[...route]]/route";
 
 describe("Settings v2 API & Account Guard Integration", () => {
   beforeEach(() => {
@@ -383,6 +385,7 @@ describe("Settings v2 API & Account Guard Integration", () => {
       ],
       settlements: [],
       billing_cycles: [],
+      settlement_handles: [],
     };
 
     getUserMock.mockResolvedValue({
@@ -403,7 +406,7 @@ describe("Settings v2 API & Account Guard Integration", () => {
   });
 
   it("loads v2 profile fields and active group count via GET /api/settings", async () => {
-    const res = await getSettings();
+    const res = await app.request("http://localhost:3000/api/settings");
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: {
@@ -415,10 +418,10 @@ describe("Settings v2 API & Account Guard Integration", () => {
           personalShareCapCents: number | null;
           autoIncludeInExpenses: boolean;
           notificationPrefs: {
-            new_expense_added: boolean;
-            settlement_recorded: boolean;
-            cycle_close_reminder: boolean;
-            monthly_summary_digest: boolean;
+            newExpenseAdded: boolean;
+            settlementRecorded: boolean;
+            cycleCloseReminder: boolean;
+            monthlySummaryDigest: boolean;
           };
         };
         groupCount: number;
@@ -432,35 +435,33 @@ describe("Settings v2 API & Account Guard Integration", () => {
     expect(body.data.profile.personalShareCapCents).toBe(160000);
     expect(body.data.profile.autoIncludeInExpenses).toBe(true);
     expect(body.data.profile.notificationPrefs).toEqual({
-      new_expense_added: true,
-      settlement_recorded: true,
-      cycle_close_reminder: true,
-      monthly_summary_digest: false,
+      newExpenseAdded: true,
+      settlementRecorded: true,
+      cycleCloseReminder: true,
+      monthlySummaryDigest: false,
     });
     expect(body.data.groupCount).toBe(2);
   });
 
   it("persists all v2 settings fields via PATCH /api/settings and reloads cleanly via GET", async () => {
-    const req = new NextRequest("http://localhost:3000/api/settings", {
+    const patchRes = await app.request("http://localhost:3000/api/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        full_name: "Jordan Doe",
-        phone_number: "+1 (415) 555-0199",
+        fullName: "Jordan Doe",
+        phoneNumber: "+1 (415) 555-0199",
         timezone: "America/New_York",
-        display_currency: "EUR",
-        personal_share_cap_cents: 245000,
-        auto_include_in_expenses: false,
-        notification_prefs: {
-          new_expense_added: false,
-          settlement_recorded: true,
-          cycle_close_reminder: false,
-          monthly_summary_digest: true,
+        displayCurrency: "EUR",
+        personalShareCapCents: 245000,
+        autoIncludeInExpenses: false,
+        notificationPrefs: {
+          newExpenseAdded: false,
+          settlementRecorded: true,
+          cycleCloseReminder: false,
+          monthlySummaryDigest: true,
         },
       }),
     });
-
-    const patchRes = await patchSettings(req);
     expect(patchRes.status).toBe(200);
     const patchBody = (await patchRes.json()) as {
       data: {
@@ -471,10 +472,10 @@ describe("Settings v2 API & Account Guard Integration", () => {
         personalShareCapCents: number | null;
         autoIncludeInExpenses: boolean;
         notificationPrefs: {
-          new_expense_added: boolean;
-          settlement_recorded: boolean;
-          cycle_close_reminder: boolean;
-          monthly_summary_digest: boolean;
+          newExpenseAdded: boolean;
+          settlementRecorded: boolean;
+          cycleCloseReminder: boolean;
+          monthlySummaryDigest: boolean;
         };
       };
     };
@@ -487,15 +488,14 @@ describe("Settings v2 API & Account Guard Integration", () => {
       personalShareCapCents: 245000,
       autoIncludeInExpenses: false,
       notificationPrefs: {
-        new_expense_added: false,
-        settlement_recorded: true,
-        cycle_close_reminder: false,
-        monthly_summary_digest: true,
+        newExpenseAdded: false,
+        settlementRecorded: true,
+        cycleCloseReminder: false,
+        monthlySummaryDigest: true,
       },
     });
 
-    // Reload via GET /api/settings and confirm persisted state matches
-    const getRes = await getSettings();
+    const getRes = await app.request("http://localhost:3000/api/settings");
     expect(getRes.status).toBe(200);
     const reloaded = (await getRes.json()) as {
       data: {
@@ -508,63 +508,46 @@ describe("Settings v2 API & Account Guard Integration", () => {
     expect(activeDb.users[0].timezone).toBe("America/New_York");
   });
 
-  it("rejects invalid timezone, currency, and personal_share_cap_cents on PATCH /api/settings", async () => {
-    const badTz = await patchSettings(
-      new NextRequest("http://localhost:3000/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ timezone: "Mars/Olympus_Mons" }),
-      }),
-    );
+  it("rejects invalid timezone, currency, and personalShareCapCents on PATCH /api/settings", async () => {
+    const badTz = await app.request("http://localhost:3000/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ timezone: "Mars/Olympus_Mons" }),
+    });
     expect(badTz.status).toBe(400);
 
-    const badCur = await patchSettings(
-      new NextRequest("http://localhost:3000/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ display_currency: "ZZ" }),
-      }),
-    );
+    const badCur = await app.request("http://localhost:3000/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ displayCurrency: "ZZ" }),
+    });
     expect(badCur.status).toBe(400);
 
-    const badCap = await patchSettings(
-      new NextRequest("http://localhost:3000/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ personal_share_cap_cents: -500 }),
-      }),
-    );
+    const badCap = await app.request("http://localhost:3000/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ personalShareCapCents: -500 }),
+    });
     expect(badCap.status).toBe(400);
   });
 
-  it("exports full ledger history across all groups in CSV and JSON", async () => {
-    const csvReq = new NextRequest(
-      "http://localhost:3000/api/settings/export?format=csv",
-    );
-    const csvRes = await exportLedger(csvReq);
-    expect(csvRes.status).toBe(200);
-    expect(csvRes.headers.get("content-type")).toContain("text/csv");
-    const csvText = await csvRes.text();
-    expect(csvText).toContain("Trader Joe's");
-    expect(csvText).toContain("Apt 4B Roommates");
-
-    const jsonReq = new NextRequest(
-      "http://localhost:3000/api/settings/export?format=json",
-    );
-    const jsonRes = await exportLedger(jsonReq);
+  it("exports full ledger history across all groups via GET /api/settings/report", async () => {
+    const jsonRes = await app.request("http://localhost:3000/api/settings/report");
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.headers.get("content-type")).toContain("application/json");
-    const jsonBody = JSON.parse(await jsonRes.text()) as {
-      groups: unknown[];
-      expenses: unknown[];
+    const jsonBody = (await jsonRes.json()) as {
+      data: {
+        expenses: Array<{ id: string; description: string }>;
+      };
     };
-    expect(jsonBody.groups).toHaveLength(2);
-    expect(jsonBody.expenses).toHaveLength(1);
+    expect(jsonBody.data.expenses).toHaveLength(1);
+    expect(jsonBody.data.expenses[0].description).toBe("Trader Joe's");
   });
 
   it("blocks DELETE /api/account when user has a non-zero net balance in any group", async () => {
-    // u-alex paid $120.00 split 50/50 -> +$60.00 net balance in grp-apt4b
-    const blockedRes = await deleteAccount();
+    const blockedRes = await app.request("http://localhost:3000/api/account", {
+      method: "DELETE",
+    });
     expect(blockedRes.status).toBe(409);
     const blockedBody = (await blockedRes.json()) as {
       code?: string;

@@ -1,29 +1,22 @@
-import type { ActionResult } from "@/dto/common";
+import { z } from "zod";
 import type { ExpenseResource } from "@/dto/expenses";
 import type {
-  CreateSettlementHandleRequest,
   CreateSettlementHandleResponse,
-  DeletePasskeyRequest,
   DeletePasskeyResponse,
-  DeleteSettlementHandleRequest,
   DeleteSettlementHandleResponse,
   GetSecuritySessionsResponse,
-  GetSettingsRequest,
   GetSettingsResponse,
   ListPasskeysResponse,
   ListSettlementHandlesResponse,
-  RevokeSessionsRequest,
   RevokeSessionsResponse,
   SettingsNotificationPrefsResource,
-  SettingsReportRequest,
   SettingsReportResponse,
   SettlementHandleResource,
-  UpdateSettingsRequest,
   UpdateSettingsResponse,
-  UpdateSettlementHandleRequest,
   UpdateSettlementHandleResponse,
   UserProfileResource,
 } from "@/dto/settings";
+import { ValidationError } from "@/lib/errors";
 import {
   type RequestDeviceMeta,
   SETTINGS_REPORT_MAX_ROWS,
@@ -40,6 +33,106 @@ import {
   updateSettlementHandle,
 } from "@/services/settings.service";
 import type { Expense, SettlementHandle, User } from "@/types";
+
+export type { RequestDeviceMeta };
+
+const providerSchema = z.enum([
+  "VENMO",
+  "ZELLE",
+  "CASH_APP",
+  "PAYPAL",
+  "WISE",
+  "REVOLUT",
+  "BANK_TRANSFER",
+  "CUSTOM",
+]);
+
+const getSettingsSchema = z
+  .object({
+    includeHandles: z
+      .union([
+        z.boolean(),
+        z.enum(["true", "false"]).transform((v) => v !== "false"),
+      ])
+      .optional(),
+  })
+  .optional()
+  .default({});
+
+const updateSettingsSchema = z.object({
+  fullName: z.string().min(2).max(100).optional(),
+  phoneNumber: z.string().max(32).nullable().optional(),
+  avatarUrl: z.string().nullable().optional(),
+  timezone: z.string().max(80).optional(),
+  displayCurrency: z.string().min(3).max(3).optional(),
+  personalShareCapCents: z.number().int().min(0).nullable().optional(),
+  autoIncludeInExpenses: z.boolean().optional(),
+  notificationPrefs: z
+    .object({
+      newExpenseAdded: z.boolean().optional(),
+      settlementRecorded: z.boolean().optional(),
+      cycleCloseReminder: z.boolean().optional(),
+      monthlySummaryDigest: z.boolean().optional(),
+    })
+    .optional(),
+});
+
+const createHandleSchema = z.object({
+  provider: providerSchema,
+  handle: z.string().min(1).max(120),
+  displayNote: z.string().max(120).nullable().optional(),
+  isDefault: z.boolean().optional(),
+});
+
+const updateHandleSchema = z.object({
+  handleId: z.string().uuid(),
+  provider: providerSchema.optional(),
+  handle: z.string().min(1).max(120).optional(),
+  displayNote: z.string().max(120).nullable().optional(),
+  isDefault: z.boolean().optional(),
+});
+
+const deleteHandleSchema = z.object({
+  handleId: z.string().uuid(),
+});
+
+const deviceMetaSchema = z
+  .object({
+    userAgent: z.string().nullable().optional(),
+    ipAddress: z.string().nullable().optional(),
+    location: z.string().nullable().optional(),
+  })
+  .optional()
+  .default({});
+
+const revokeSessionsSchema = z.object({
+  scope: z.enum(["others", "local"]).optional(),
+  sessionId: z.string().optional(),
+  userAgent: z.string().nullable().optional(),
+  ipAddress: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+});
+
+const deletePasskeySchema = z.object({
+  passkeyId: z.string().min(1),
+});
+
+const settingsReportSchema = z
+  .object({
+    groupId: z.string().uuid().optional(),
+  })
+  .optional()
+  .default({});
+
+function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstMessage =
+      parsed.error.issues[0]?.message || "Request validation failed.";
+    throw new ValidationError(firstMessage, parsed.error.flatten());
+  }
+  return parsed.data;
+}
 
 function mapNotificationPrefs(
   raw: User["notification_prefs"] | undefined,
@@ -126,215 +219,161 @@ function mapReportExpenseToResource(expense: Expense): ExpenseResource {
 }
 
 export async function getSettingsController(
-  request: GetSettingsRequest = {},
-): Promise<ActionResult<GetSettingsResponse>> {
+  rawInput: unknown = {},
+): Promise<GetSettingsResponse> {
+  const request = parseInput(getSettingsSchema, rawInput);
   const result = await getSettings(request);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
     data: {
-      data: {
-        profile: mapUserToProfileResource(result.data.user),
-        groupCount: result.data.groupCount,
-        settlementHandles: result.data.handles.map(
-          mapSettlementHandleToResource,
-        ),
-      },
+      profile: mapUserToProfileResource(result.user),
+      groupCount: result.groupCount,
+      settlementHandles: result.handles.map(mapSettlementHandleToResource),
     },
   };
 }
 
 export async function updateSettingsController(
-  request: UpdateSettingsRequest,
-): Promise<ActionResult<UpdateSettingsResponse>> {
+  rawInput: unknown,
+): Promise<UpdateSettingsResponse> {
+  const request = parseInput(updateSettingsSchema, rawInput);
   const result = await updateSettings(request);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
-    data: {
-      data: mapUserToProfileResource(result.data.user),
-    },
+    data: mapUserToProfileResource(result.user),
   };
 }
 
-export async function listSettlementHandlesController(): Promise<
-  ActionResult<ListSettlementHandlesResponse>
-> {
+export async function listSettlementHandlesController(): Promise<ListSettlementHandlesResponse> {
   const result = await listSettlementHandles();
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
-    data: {
-      data: result.data.handles.map(mapSettlementHandleToResource),
-    },
+    data: result.handles.map(mapSettlementHandleToResource),
   };
 }
 
 export async function createSettlementHandleController(
-  request: CreateSettlementHandleRequest,
-): Promise<ActionResult<CreateSettlementHandleResponse>> {
+  rawInput: unknown,
+): Promise<CreateSettlementHandleResponse> {
+  const request = parseInput(createHandleSchema, rawInput);
   const result = await createSettlementHandle(request);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
-    data: {
-      data: mapSettlementHandleToResource(result.data.handle),
-      meta: {
-        handles: result.data.handles.map(mapSettlementHandleToResource),
-      },
+    data: mapSettlementHandleToResource(result.handle),
+    meta: {
+      handles: result.handles.map(mapSettlementHandleToResource),
     },
   };
 }
 
 export async function updateSettlementHandleController(
-  request: UpdateSettlementHandleRequest,
-): Promise<ActionResult<UpdateSettlementHandleResponse>> {
+  rawInput: unknown,
+): Promise<UpdateSettlementHandleResponse> {
+  const request = parseInput(updateHandleSchema, rawInput);
   const result = await updateSettlementHandle(request);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
-    data: {
-      data: mapSettlementHandleToResource(result.data.handle),
-      meta: {
-        handles: result.data.handles.map(mapSettlementHandleToResource),
-      },
+    data: mapSettlementHandleToResource(result.handle),
+    meta: {
+      handles: result.handles.map(mapSettlementHandleToResource),
     },
   };
 }
 
 export async function deleteSettlementHandleController(
-  request: DeleteSettlementHandleRequest,
-): Promise<ActionResult<DeleteSettlementHandleResponse>> {
+  rawInput: unknown,
+): Promise<DeleteSettlementHandleResponse> {
+  const request = parseInput(deleteHandleSchema, rawInput);
   const result = await deleteSettlementHandle(request);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
     data: {
-      data: {
-        deletedHandleId: result.data.deletedHandleId,
-        handles: result.data.handles.map(mapSettlementHandleToResource),
-      },
+      deletedHandleId: result.deletedHandleId,
+      handles: result.handles.map(mapSettlementHandleToResource),
     },
   };
 }
 
 export async function getSecuritySessionsController(
-  meta: RequestDeviceMeta = {},
-): Promise<ActionResult<GetSecuritySessionsResponse>> {
+  rawInput: unknown = {},
+): Promise<GetSecuritySessionsResponse> {
+  const meta = parseInput(deviceMetaSchema, rawInput);
   const result = await getSecuritySessions(meta);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
     data: {
-      data: {
-        sso: result.data.sso,
-        passkeys: result.data.passkeys,
-        sessions: result.data.sessions,
-      },
+      sso: result.sso,
+      passkeys: result.passkeys,
+      sessions: result.sessions,
     },
   };
 }
 
 export async function revokeSessionsController(
-  request: RevokeSessionsRequest,
-  meta: RequestDeviceMeta = {},
-): Promise<ActionResult<RevokeSessionsResponse>> {
-  const result = await revokeSessions(request, meta);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<RevokeSessionsResponse> {
+  const input = parseInput(revokeSessionsSchema, rawInput);
+  const result = await revokeSessions(
+    {
+      scope: input.scope,
+      sessionId: input.sessionId,
+    },
+    {
+      userAgent: input.userAgent,
+      ipAddress: input.ipAddress,
+      location: input.location,
+    },
+  );
 
   return {
-    ok: true,
     data: {
-      data: {
-        scope: result.data.scope,
-        signedOutLocal: result.data.signedOutLocal,
-        sessions: result.data.sessions,
-      },
+      scope: result.scope,
+      signedOutLocal: result.signedOutLocal,
+      sessions: result.sessions,
     },
   };
 }
 
-export async function listPasskeysController(): Promise<
-  ActionResult<ListPasskeysResponse>
-> {
+export async function listPasskeysController(): Promise<ListPasskeysResponse> {
   const result = await listPasskeys();
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
-    data: {
-      data: result.data.passkeys,
-      meta: {
-        managedBy: result.data.managedBy,
-      },
+    data: result.passkeys,
+    meta: {
+      managedBy: result.managedBy,
     },
   };
 }
 
 export async function deletePasskeyController(
-  request: DeletePasskeyRequest,
-): Promise<ActionResult<DeletePasskeyResponse>> {
+  rawInput: unknown,
+): Promise<DeletePasskeyResponse> {
+  const request = parseInput(deletePasskeySchema, rawInput);
   const result = await deletePasskey(request);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
     data: {
-      data: {
-        removedPasskeyId: result.data.removedPasskeyId,
-        passkeys: result.data.passkeys,
-        managedBy: result.data.managedBy,
-      },
+      removedPasskeyId: result.removedPasskeyId,
+      passkeys: result.passkeys,
+      managedBy: result.managedBy,
     },
   };
 }
 
 export async function getSettingsReportController(
-  request: SettingsReportRequest = {},
-): Promise<ActionResult<SettingsReportResponse>> {
+  rawInput: unknown = {},
+): Promise<SettingsReportResponse> {
+  const request = parseInput(settingsReportSchema, rawInput);
   const result = await getSettingsReport(request);
-  if (!result.ok) {
-    return result;
-  }
 
   return {
-    ok: true,
     data: {
-      data: {
-        expenses: result.data.expenses.map(mapReportExpenseToResource),
-      },
-      meta: {
-        truncated: result.data.truncated,
-        totalCount: result.data.totalCount,
-        limit: SETTINGS_REPORT_MAX_ROWS,
-      },
+      expenses: result.expenses.map(mapReportExpenseToResource),
+    },
+    meta: {
+      truncated: result.truncated,
+      totalCount: result.totalCount,
+      limit: SETTINGS_REPORT_MAX_ROWS,
     },
   };
 }

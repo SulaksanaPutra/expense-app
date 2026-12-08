@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SettlementHandleProvider } from "@/types/database";
+import type { SettlementHandleProvider } from "@/types";
 
 const getUserMock = vi.fn();
+
+const SH_VENMO = "11111111-1111-4111-8111-111111111101";
+const SH_ZELLE = "11111111-1111-4111-8111-111111111102";
+const SH_OTHER_USER = "11111111-1111-4111-8111-111111111103";
 
 interface InMemoryHandleRow {
   id: string;
@@ -94,7 +97,7 @@ function createInMemorySupabase(db: InMemoryDb) {
             Date.UTC(2026, 10, 28, 12, 0, idCounter),
           ).toISOString();
           const created: InMemoryHandleRow = {
-            id: `sh-${idCounter}`,
+            id: `11111111-1111-4111-8111-1111111111${String(idCounter).padStart(2, "0")}`,
             user_id: payload.user_id,
             provider: payload.provider,
             handle: payload.handle,
@@ -108,6 +111,9 @@ function createInMemorySupabase(db: InMemoryDb) {
             select() {
               return {
                 async maybeSingle() {
+                  return { data: created, error: null };
+                },
+                async single() {
                   return { data: created, error: null };
                 },
               };
@@ -137,6 +143,10 @@ function createInMemorySupabase(db: InMemoryDb) {
             select() {
               return {
                 async maybeSingle() {
+                  const matched = applyUpdate();
+                  return { data: matched[0] ?? null, error: null };
+                },
+                async single() {
                   const matched = applyUpdate();
                   return { data: matched[0] ?? null, error: null };
                 },
@@ -201,14 +211,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
 }));
 
-import {
-  GET as listHandles,
-  POST as createHandle,
-} from "@/app/api/settings/settlement-handles/route";
-import {
-  PATCH as updateHandle,
-  DELETE as deleteHandle,
-} from "@/app/api/settings/settlement-handles/[handleId]/route";
+import { app } from "@/app/api/[[...route]]/route";
 
 describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
   beforeEach(() => {
@@ -216,7 +219,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     activeDb = {
       settlement_handles: [
         {
-          id: "sh-venmo",
+          id: SH_VENMO,
           user_id: "u-jordan",
           provider: "VENMO",
           handle: "@jordan-davis",
@@ -226,7 +229,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
           updated_at: "2026-11-01T10:00:00.000Z",
         },
         {
-          id: "sh-zelle",
+          id: SH_ZELLE,
           user_id: "u-jordan",
           provider: "ZELLE",
           handle: "+1 (415) 890-3412",
@@ -236,7 +239,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
           updated_at: "2026-11-02T10:00:00.000Z",
         },
         {
-          id: "sh-other-user",
+          id: SH_OTHER_USER,
           user_id: "u-elena",
           provider: "VENMO",
           handle: "@elena-r",
@@ -265,31 +268,35 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
 
   it("rejects unauthenticated requests with 401", async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const res = await listHandles();
+    const res = await app.request(
+      "http://localhost:3000/api/settings/settlement-handles",
+    );
     expect(res.status).toBe(401);
   });
 
   it("lists only the authenticated user's handles with the default handle first", async () => {
-    const res = await listHandles();
+    const res = await app.request(
+      "http://localhost:3000/api/settings/settlement-handles",
+    );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: Array<{ id: string; provider: string; isDefault: boolean }>;
     };
     expect(body.data).toHaveLength(2);
     expect(body.data[0]).toMatchObject({
-      id: "sh-venmo",
+      id: SH_VENMO,
       provider: "VENMO",
       isDefault: true,
     });
     expect(body.data[1]).toMatchObject({
-      id: "sh-zelle",
+      id: SH_ZELLE,
       provider: "ZELLE",
       isDefault: false,
     });
   });
 
-  it("creates a Cash App handle with is_default=true and atomically clears prior default for that user only", async () => {
-    const req = new NextRequest(
+  it("creates a Cash App handle with isDefault=true and atomically clears prior default for that user only", async () => {
+    const res = await app.request(
       "http://localhost:3000/api/settings/settlement-handles",
       {
         method: "POST",
@@ -297,13 +304,11 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
         body: JSON.stringify({
           provider: "CASH_APP",
           handle: "  $jordandavis  ",
-          display_note: "  Main Cash App  ",
-          is_default: true,
+          displayNote: "  Main Cash App  ",
+          isDefault: true,
         }),
       },
     );
-
-    const res = await createHandle(req);
     expect(res.status).toBe(201);
     const body = (await res.json()) as {
       data: {
@@ -325,70 +330,67 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
       isDefault: true,
     });
 
-    // At most one default for u-jordan
     const jordanDefaults = activeDb.settlement_handles.filter(
       (h) => h.user_id === "u-jordan" && h.is_default,
     );
     expect(jordanDefaults).toHaveLength(1);
     expect(jordanDefaults[0]?.id).toBe(body.data.id);
 
-    // Other user's default handle is untouched
     const elenaHandle = activeDb.settlement_handles.find(
-      (h) => h.id === "sh-other-user",
+      (h) => h.id === SH_OTHER_USER,
     );
     expect(elenaHandle?.is_default).toBe(true);
   });
 
-  it("validates provider, handle, and is_default on POST", async () => {
-    const badProvider = await createHandle(
-      new NextRequest("http://localhost:3000/api/settings/settlement-handles", {
+  it("validates provider, handle, and isDefault on POST", async () => {
+    const badProvider = await app.request(
+      "http://localhost:3000/api/settings/settlement-handles",
+      {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider: "UNKNOWN_RAIL", handle: "@jordan" }),
-      }),
+      },
     );
     expect(badProvider.status).toBe(400);
 
-    const emptyHandle = await createHandle(
-      new NextRequest("http://localhost:3000/api/settings/settlement-handles", {
+    const emptyHandle = await app.request(
+      "http://localhost:3000/api/settings/settlement-handles",
+      {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider: "VENMO", handle: "   " }),
-      }),
+      },
     );
     expect(emptyHandle.status).toBe(400);
 
-    const badDefaultFlag = await createHandle(
-      new NextRequest("http://localhost:3000/api/settings/settlement-handles", {
+    const badDefaultFlag = await app.request(
+      "http://localhost:3000/api/settings/settlement-handles",
+      {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: "ZELLE",
           handle: "+1 (415) 555-0199",
-          is_default: "yes",
+          isDefault: "yes",
         }),
-      }),
+      },
     );
     expect(badDefaultFlag.status).toBe(400);
   });
 
   it("updates a handle and atomically switches default via PATCH", async () => {
-    const req = new NextRequest(
-      "http://localhost:3000/api/settings/settlement-handles/sh-zelle",
+    const res = await app.request(
+      `http://localhost:3000/api/settings/settlement-handles/${SH_ZELLE}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           handle: "jordan@fastmail.com",
-          display_note: "Chase Zelle",
-          is_default: true,
+          displayNote: "Chase Zelle",
+          isDefault: true,
         }),
       },
     );
-
-    const res = await updateHandle(req, {
-      params: Promise.resolve({ handleId: "sh-zelle" }),
-    });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: {
@@ -403,54 +405,45 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     };
 
     expect(body.data).toMatchObject({
-      id: "sh-zelle",
+      id: SH_ZELLE,
       handle: "jordan@fastmail.com",
       displayNote: "Chase Zelle",
       isDefault: true,
     });
 
     const venmoRow = activeDb.settlement_handles.find(
-      (h) => h.id === "sh-venmo",
+      (h) => h.id === SH_VENMO,
     );
     const zelleRow = activeDb.settlement_handles.find(
-      (h) => h.id === "sh-zelle",
+      (h) => h.id === SH_ZELLE,
     );
     expect(venmoRow?.is_default).toBe(false);
     expect(zelleRow?.is_default).toBe(true);
-    expect(body.meta.handles[0]?.id).toBe("sh-zelle");
+    expect(body.meta.handles[0]?.id).toBe(SH_ZELLE);
   });
 
   it("returns 404 when patching or deleting another user's handle", async () => {
-    const patchRes = await updateHandle(
-      new NextRequest(
-        "http://localhost:3000/api/settings/settlement-handles/sh-other-user",
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ is_default: true }),
-        },
-      ),
-      { params: Promise.resolve({ handleId: "sh-other-user" }) },
+    const patchRes = await app.request(
+      `http://localhost:3000/api/settings/settlement-handles/${SH_OTHER_USER}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isDefault: true }),
+      },
     );
     expect(patchRes.status).toBe(404);
 
-    const deleteRes = await deleteHandle(
-      new NextRequest(
-        "http://localhost:3000/api/settings/settlement-handles/sh-other-user",
-        { method: "DELETE" },
-      ),
-      { params: Promise.resolve({ handleId: "sh-other-user" }) },
+    const deleteRes = await app.request(
+      `http://localhost:3000/api/settings/settlement-handles/${SH_OTHER_USER}`,
+      { method: "DELETE" },
     );
     expect(deleteRes.status).toBe(404);
   });
 
   it("deletes an owned handle via DELETE and returns remaining handles", async () => {
-    const res = await deleteHandle(
-      new NextRequest(
-        "http://localhost:3000/api/settings/settlement-handles/sh-zelle",
-        { method: "DELETE" },
-      ),
-      { params: Promise.resolve({ handleId: "sh-zelle" }) },
+    const res = await app.request(
+      `http://localhost:3000/api/settings/settlement-handles/${SH_ZELLE}`,
+      { method: "DELETE" },
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -459,8 +452,8 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
         handles: Array<{ id: string }>;
       };
     };
-    expect(body.data.deletedHandleId).toBe("sh-zelle");
-    expect(body.data.handles.map((h) => h.id)).toEqual(["sh-venmo"]);
+    expect(body.data.deletedHandleId).toBe(SH_ZELLE);
+    expect(body.data.handles.map((h) => h.id)).toEqual([SH_VENMO]);
   });
 
   it("ships SQL trigger migration enforcing atomic single-default settlement handle per user", () => {
@@ -475,6 +468,8 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     expect(sql).toMatch(
       /CREATE TRIGGER trg_settlement_handles_single_default/i,
     );
-    expect(sql).toMatch(/BEFORE INSERT OR UPDATE OF is_default ON public\.settlement_handles/i);
+    expect(sql).toMatch(
+      /BEFORE INSERT OR UPDATE OF is_default ON public\.settlement_handles/i,
+    );
   });
 });

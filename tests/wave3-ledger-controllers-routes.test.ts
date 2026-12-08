@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { OpenAPIHono } from "@hono/zod-openapi";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UnauthorizedError } from "@/lib/errors";
 import {
   downloadExpensesReport,
   escapeCsvCell,
@@ -88,12 +88,14 @@ vi.mock("@/services/session.service", () => ({
   getAuthenticatedProfile: getAuthenticatedProfileMock,
   getAuthenticatedMemberships: getAuthenticatedMembershipsMock,
   resolveRateLimitActorKey: vi.fn().mockResolvedValue("u-alex"),
+  runWithRequestSessionCache: <T>(fn: () => Promise<T>) => fn(),
 }));
 
 vi.mock("@/services/audit-logs.service", () => ({
   appendGroupAuditLog: appendGroupAuditLogMock,
 }));
 
+import { app } from "@/app/api/[[...route]]/route";
 import { closeBillingCycleController } from "@/controllers/billing-cycles.controller";
 import { getDashboardController } from "@/controllers/dashboard.controller";
 import {
@@ -109,26 +111,6 @@ import {
   deleteSettlementController,
   listSettlementsController,
 } from "@/controllers/settlements.controller";
-import { billingCyclesRoutes } from "@/routes/billing-cycles.routes";
-import { dashboardRoutes } from "@/routes/dashboard.routes";
-import { expensesRoutes } from "@/routes/expenses.routes";
-import {
-  formatApiErrorResponse,
-  zodValidationDefaultHook,
-} from "@/routes/middleware";
-import { settlementsRoutes } from "@/routes/settlements.routes";
-
-function createTestApiApp(): OpenAPIHono {
-  const app = new OpenAPIHono({
-    defaultHook: zodValidationDefaultHook,
-  }).basePath("/api");
-  app.onError((err, c) => formatApiErrorResponse(c, err));
-  app.route("/", expensesRoutes);
-  app.route("/", settlementsRoutes);
-  app.route("/", billingCyclesRoutes);
-  app.route("/", dashboardRoutes);
-  return app;
-}
 
 const SAMPLE_GROUP = {
   id: "grp-1",
@@ -240,96 +222,84 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       },
     ]);
     listGroupsMock.mockResolvedValue({
-      ok: true,
-      data: { groups: [SAMPLE_GROUP], cycleSlug: "2026-12" },
+      groups: [SAMPLE_GROUP],
+      cycleSlug: "2026-12",
     });
     listGroupMembersMock.mockResolvedValue({
-      ok: true,
-      data: {
-        members: [
-          {
-            group_id: "grp-1",
-            user_id: "u-alex",
-            role: "ADMIN",
-            status: "ACTIVE",
-            share_percentage: 50,
-            share_units: 1,
-            joined_at: "2026-01-01T00:00:00.000Z",
-          },
-          {
-            group_id: "grp-1",
-            user_id: "u-elena",
-            role: "MEMBER",
-            status: "ACTIVE",
-            share_percentage: 50,
-            share_units: 1,
-            joined_at: "2026-01-01T00:00:00.000Z",
-          },
-        ],
-      },
+      members: [
+        {
+          group_id: "grp-1",
+          user_id: "u-alex",
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 50,
+          share_units: 1,
+          joined_at: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          group_id: "grp-1",
+          user_id: "u-elena",
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 50,
+          share_units: 1,
+          joined_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
     });
     listSettlementsMock.mockResolvedValue({
-      ok: true,
-      data: { settlements: [SAMPLE_SETTLEMENT], totalCount: 1 },
+      settlements: [SAMPLE_SETTLEMENT],
+      totalCount: 1,
     });
     listBillingCyclesMock.mockResolvedValue({
-      ok: true,
-      data: { billingCycles: [] },
+      billingCycles: [],
     });
     listExpensesMock.mockResolvedValue({
-      ok: true,
-      data: { expenses: [SAMPLE_EXPENSE], totalCount: 1 },
+      expenses: [SAMPLE_EXPENSE],
+      totalCount: 1,
     });
     getExpensesReportMock.mockResolvedValue({
-      ok: true,
-      data: {
-        scopeLabel: "group:grp-1",
-        cycleSlug: "2026-12",
-        expenses: [SAMPLE_EXPENSE],
-        totalCount: 1,
-        truncated: false,
-      },
+      scopeLabel: "group:grp-1",
+      cycleSlug: "2026-12",
+      expenses: [SAMPLE_EXPENSE],
+      totalCount: 1,
+      truncated: false,
     });
     createExpenseMock.mockResolvedValue({
-      ok: true,
-      data: { expense: SAMPLE_EXPENSE },
+      expense: SAMPLE_EXPENSE,
     });
     updateExpenseMock.mockResolvedValue({
-      ok: true,
-      data: { expense: { ...SAMPLE_EXPENSE, description: "Updated Groceries" } },
+      expense: { ...SAMPLE_EXPENSE, description: "Updated Groceries" },
     });
     deleteExpenseMock.mockResolvedValue({
-      ok: true,
-      data: { expenseId: "exp-1", deletedAt: "2026-12-08T00:00:00.000Z" },
+      expenseId: "exp-1",
+      deletedAt: "2026-12-08T00:00:00.000Z",
     });
     createSettlementMock.mockResolvedValue({
-      ok: true,
-      data: { settlement: SAMPLE_SETTLEMENT },
+      settlement: SAMPLE_SETTLEMENT,
     });
     confirmSettlementMock.mockResolvedValue({
-      ok: true,
-      data: {
-        settlement: {
-          ...SAMPLE_SETTLEMENT,
-          status: "CONFIRMED",
-          confirmed_by: "u-alex",
-          confirmed_at: "2026-12-08T00:00:00.000Z",
-        },
+      settlement: {
+        ...SAMPLE_SETTLEMENT,
+        status: "CONFIRMED",
+        confirmed_by: "u-alex",
+        confirmed_at: "2026-12-08T00:00:00.000Z",
       },
     });
     deleteSettlementMock.mockResolvedValue({
-      ok: true,
-      data: { settlementId: "set-1", deletedAt: "2026-12-08T00:00:00.000Z" },
+      settlementId: "set-1",
+      deletedAt: "2026-12-08T00:00:00.000Z",
     });
     closeBillingCycleMock.mockResolvedValue({
-      ok: true,
-      data: { billingCycle: SAMPLE_CYCLE, lockedExpenseCount: 1 },
+      billingCycle: SAMPLE_CYCLE,
+      lockedExpenseCount: 1,
     });
     getDashboardSummaryMock.mockResolvedValue({
-      ok: true,
-      data: { groupId: "grp-1", cycleSlug: "2026-12", totalExpenseCount: 1 },
+      groupId: "grp-1",
+      cycleSlug: "2026-12",
+      totalExpenseCount: 1,
     });
-    appendGroupAuditLogMock.mockResolvedValue({ ok: true, data: {} });
+    appendGroupAuditLogMock.mockResolvedValue({});
   });
 
   afterEach(() => {
@@ -337,7 +307,6 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
   });
 
   it("matches GET /api/expenses HTTP response with listExpensesController in-process parity", async () => {
-    const app = createTestApiApp();
     const res = await app.request(
       "/api/expenses?groupId=grp-1&cycleSlug=2026-12&page=1&pageSize=10",
     );
@@ -350,18 +319,13 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       page: 1,
       pageSize: 10,
     });
-    expect(controllerResult.ok).toBe(true);
-    if (controllerResult.ok) {
-      expect(httpBody).toEqual(controllerResult.data);
-      expect(httpBody.data).toHaveLength(1);
-      expect(httpBody.data[0].groupName).toBe("Apt 4B");
-      expect(httpBody.meta.pagination.totalItems).toBe(1);
-    }
+    expect(httpBody).toEqual(controllerResult);
+    expect(httpBody.data).toHaveLength(1);
+    expect(httpBody.data[0].groupName).toBe("Apt 4B");
+    expect(httpBody.meta.pagination.totalItems).toBe(1);
   });
 
   it("handles POST, PATCH, DELETE /api/expenses and GET /api/expenses/report", async () => {
-    const app = createTestApiApp();
-
     const createRes = await app.request("/api/expenses", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -380,10 +344,7 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       category: "Groceries",
       amountCents: 10_000,
     });
-    expect(directCreated.ok).toBe(true);
-    if (directCreated.ok) {
-      expect(createdBody).toEqual(directCreated.data);
-    }
+    expect(createdBody).toEqual(directCreated);
 
     const patchRes = await app.request("/api/expenses/exp-1", {
       method: "PATCH",
@@ -400,10 +361,7 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       expenseId: "exp-1",
       description: "Updated Groceries",
     });
-    expect(directUpdated.ok).toBe(true);
-    if (directUpdated.ok) {
-      expect(patchBody).toEqual(directUpdated.data);
-    }
+    expect(patchBody).toEqual(directUpdated);
 
     const deleteRes = await app.request("/api/expenses/exp-1?groupId=grp-1", {
       method: "DELETE",
@@ -414,10 +372,7 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       groupId: "grp-1",
       expenseId: "exp-1",
     });
-    expect(directDeleted.ok).toBe(true);
-    if (directDeleted.ok) {
-      expect(deleteBody).toEqual(directDeleted.data);
-    }
+    expect(deleteBody).toEqual(directDeleted);
 
     const reportRes = await app.request(
       "/api/expenses/report?groupId=grp-1&cycleSlug=2026-12",
@@ -428,25 +383,17 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       groupId: "grp-1",
       cycleSlug: "2026-12",
     });
-    expect(directReport.ok).toBe(true);
-    if (directReport.ok) {
-      expect(reportBody).toEqual(directReport.data);
-      expect(reportBody.meta.limit).toBe(10_000);
-      expect(reportBody.meta.truncated).toBe(false);
-    }
+    expect(reportBody).toEqual(directReport);
+    expect(reportBody.meta.limit).toBe(10_000);
+    expect(reportBody.meta.truncated).toBe(false);
   });
 
   it("handles GET/POST/PATCH/DELETE /api/settlements and POST /api/billing-cycles/close", async () => {
-    const app = createTestApiApp();
-
     const listRes = await app.request("/api/settlements?groupId=grp-1");
     expect(listRes.status).toBe(200);
     const listBody = await listRes.json();
     const directList = await listSettlementsController({ groupId: "grp-1" });
-    expect(directList.ok).toBe(true);
-    if (directList.ok) {
-      expect(listBody).toEqual(directList.data);
-    }
+    expect(listBody).toEqual(directList);
 
     const createRes = await app.request("/api/settlements", {
       method: "POST",
@@ -468,10 +415,7 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       amountCents: 5_000,
       paymentRail: "VENMO",
     });
-    expect(directCreate.ok).toBe(true);
-    if (directCreate.ok) {
-      expect(createBody).toEqual(directCreate.data);
-    }
+    expect(createBody).toEqual(directCreate);
 
     const confirmRes = await app.request("/api/settlements/set-1?groupId=grp-1", {
       method: "PATCH",
@@ -482,10 +426,7 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       groupId: "grp-1",
       settlementId: "set-1",
     });
-    expect(directConfirm.ok).toBe(true);
-    if (directConfirm.ok) {
-      expect(confirmBody).toEqual(directConfirm.data);
-    }
+    expect(confirmBody).toEqual(directConfirm);
 
     const deleteRes = await app.request("/api/settlements/set-1?groupId=grp-1", {
       method: "DELETE",
@@ -496,10 +437,7 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       groupId: "grp-1",
       settlementId: "set-1",
     });
-    expect(directDelete.ok).toBe(true);
-    if (directDelete.ok) {
-      expect(deleteBody).toEqual(directDelete.data);
-    }
+    expect(deleteBody).toEqual(directDelete);
 
     const closeRes = await app.request("/api/billing-cycles/close", {
       method: "POST",
@@ -512,15 +450,10 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       groupId: "grp-1",
       cycleSlug: "2026-12",
     });
-    expect(directClose.ok).toBe(true);
-    if (directClose.ok) {
-      expect(closeBody).toEqual(directClose.data);
-    }
+    expect(closeBody).toEqual(directClose);
   });
 
   it("matches GET /api/dashboard parity and propagates 401 unauthorized", async () => {
-    const app = createTestApiApp();
-
     const okRes = await app.request("/api/dashboard?groupId=grp-1&cycleSlug=2026-12");
     expect(okRes.status).toBe(200);
     const okBody = await okRes.json();
@@ -528,17 +461,11 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       groupId: "grp-1",
       cycleSlug: "2026-12",
     });
-    expect(directDash.ok).toBe(true);
-    if (directDash.ok) {
-      expect(okBody).toEqual(directDash.data);
-    }
+    expect(okBody).toEqual(directDash);
 
-    getDashboardSummaryMock.mockResolvedValueOnce({
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    });
+    getDashboardSummaryMock.mockRejectedValueOnce(
+      new UnauthorizedError("Authentication required.", "UNAUTHORIZED"),
+    );
     const unauthRes = await app.request("/api/dashboard");
     expect(unauthRes.status).toBe(401);
     const unauthBody = await unauthRes.json();

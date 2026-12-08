@@ -1,10 +1,14 @@
 import type { GoogleOAuthRequest, SendMagicLinkRequest } from "@/dto/auth";
-import type { ActionResult } from "@/dto/common";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   DEFAULT_AUTH_REDIRECT,
   sanitizeRedirectPath,
 } from "@/lib/auth/redirects";
+import {
+  AppError,
+  BadRequestError,
+  ServiceUnavailableError,
+} from "@/lib/errors";
 import { getRequestSupabaseClient } from "./session.service";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -60,43 +64,32 @@ function resolveSafeOAuthError(oauthError: string | null | undefined): string {
 export async function sendMagicLink(
   request: SendMagicLinkRequest,
   origin: string,
-): Promise<ActionResult<SendMagicLinkOutput>> {
+): Promise<SendMagicLinkOutput> {
   if (!hasSupabaseEnv()) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SUPABASE_UNCONFIGURED",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_UNCONFIGURED",
+    );
   }
 
   const email = (request.email ?? "").trim();
   if (!email) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_EMAIL",
-      error: "Enter your email address.",
-    };
+    throw new BadRequestError("Enter your email address.", "INVALID_EMAIL");
   }
 
   if (!EMAIL_PATTERN.test(email)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_EMAIL",
-      error: "Enter an email address in the format you@example.com.",
-    };
+    throw new BadRequestError(
+      "Enter an email address in the format you@example.com.",
+      "INVALID_EMAIL",
+    );
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SUPABASE_UNCONFIGURED",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_UNCONFIGURED",
+    );
   }
 
   const safeNext = sanitizeRedirectPath(
@@ -130,41 +123,33 @@ export async function sendMagicLink(
         ? maybeErr.code
         : "MAGIC_LINK_FAILED";
 
-    return {
-      ok: false,
+    throw new AppError(
+      error.message || "Unable to send magic link. Please try again.",
       status,
       code,
-      error: error.message || "Unable to send magic link. Please try again.",
-    };
+    );
   }
 
-  return {
-    ok: true,
-    data: { sent: true },
-  };
+  return { sent: true };
 }
 
 export async function initiateGoogleOAuth(
   request: GoogleOAuthRequest,
   origin: string,
-): Promise<ActionResult<GoogleOAuthOutput>> {
+): Promise<GoogleOAuthOutput> {
   if (!hasSupabaseEnv()) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SUPABASE_UNCONFIGURED",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_UNCONFIGURED",
+    );
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SUPABASE_UNCONFIGURED",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_UNCONFIGURED",
+    );
   }
 
   const safeNext = sanitizeRedirectPath(
@@ -182,23 +167,18 @@ export async function initiateGoogleOAuth(
   });
 
   if (error || !data?.url) {
-    return {
-      ok: false,
-      status: 400,
-      code: "OAUTH_FAILED",
-      error: error?.message || "Unable to start Google sign-in.",
-    };
+    throw new BadRequestError(
+      error?.message || "Unable to start Google sign-in.",
+      "OAUTH_FAILED",
+    );
   }
 
-  return {
-    ok: true,
-    data: { url: data.url },
-  };
+  return { url: data.url };
 }
 
 export async function handleAuthCallback(
   request: AuthCallbackRequest,
-): Promise<ActionResult<AuthCallbackOutput>> {
+): Promise<AuthCallbackOutput> {
   const nextPath = sanitizeRedirectPath(request.next, DEFAULT_AUTH_REDIRECT);
 
   if (request.oauthError || !request.code) {
@@ -207,10 +187,7 @@ export async function handleAuthCallback(
     if (nextPath !== DEFAULT_AUTH_REDIRECT) {
       loginUrl.searchParams.set("next", nextPath);
     }
-    return {
-      ok: true,
-      data: { redirectUrl: loginUrl.toString() },
-    };
+    return { redirectUrl: loginUrl.toString() };
   }
 
   const supabase = await getRequestSupabaseClient();
@@ -220,10 +197,7 @@ export async function handleAuthCallback(
       "error",
       "Authentication service is temporarily unavailable. Please try again.",
     );
-    return {
-      ok: true,
-      data: { redirectUrl: loginUrl.toString() },
-    };
+    return { redirectUrl: loginUrl.toString() };
   }
 
   const { data, error } = await supabase.auth.exchangeCodeForSession(
@@ -239,10 +213,7 @@ export async function handleAuthCallback(
     if (nextPath !== DEFAULT_AUTH_REDIRECT) {
       loginUrl.searchParams.set("next", nextPath);
     }
-    return {
-      ok: true,
-      data: { redirectUrl: loginUrl.toString() },
-    };
+    return { redirectUrl: loginUrl.toString() };
   }
 
   const user = data?.user;
@@ -271,17 +242,14 @@ export async function handleAuthCallback(
   }
 
   return {
-    ok: true,
-    data: {
-      redirectUrl: new URL(nextPath, request.origin).toString(),
-      userId: user?.id,
-    },
+    redirectUrl: new URL(nextPath, request.origin).toString(),
+    userId: user?.id,
   };
 }
 
 export async function signOutUser(
   request: SignOutRequest,
-): Promise<ActionResult<SignOutOutput>> {
+): Promise<SignOutOutput> {
   let signOutFailed = false;
 
   if (hasSupabaseEnv()) {
@@ -309,20 +277,15 @@ export async function signOutUser(
       : redirectTarget;
 
   return {
-    ok: true,
-    data: {
-      redirectUrl: new URL(finalTarget, request.origin).toString(),
-      clearSupabaseCookies: signOutFailed,
-    },
+    redirectUrl: new URL(finalTarget, request.origin).toString(),
+    clearSupabaseCookies: signOutFailed,
   };
 }
 
-export async function handlePasskeyProxy(): Promise<ActionResult<never>> {
-  return {
-    ok: false,
-    status: 501,
-    code: "PASSKEY_UNSUPPORTED",
-    error:
-      "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
-  };
+export async function handlePasskeyProxy(): Promise<never> {
+  throw new AppError(
+    "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
+    501,
+    "PASSKEY_UNSUPPORTED",
+  );
 }

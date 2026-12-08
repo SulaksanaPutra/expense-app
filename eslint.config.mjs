@@ -6,10 +6,31 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@hono/zod-openapi", "@hono/zod-openapi/*"],
+              message:
+                "@hono/zod-openapi is forbidden; use direct Hono catch-all dispatch and controller-owned Zod validation.",
+            },
+            {
+              group: ["@/routes", "@/routes/*"],
+              message:
+                "src/routes/ is forbidden; dispatch directly from src/app/api/[[...route]]/route.ts to src/controllers/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: [
       "src/components/**/*.{ts,tsx}",
       "src/app/**/components/**/*.{ts,tsx}",
-      "src/utils/**/*.{ts,tsx}",
     ],
     rules: {
       "no-restricted-imports": [
@@ -17,24 +38,69 @@ const eslintConfig = defineConfig([
         {
           patterns: [
             {
+              group: ["@hono/zod-openapi", "@hono/zod-openapi/*"],
+              message: "@hono/zod-openapi is forbidden.",
+            },
+            {
               group: ["@/lib/supabase", "@/lib/supabase/*", "@supabase/*"],
               message:
-                "Client components and utils must not import Supabase SDKs or server Supabase clients. Call API routes instead.",
+                "Client components must not import Supabase SDKs or server Supabase clients. Call API routes instead.",
             },
             {
               group: ["@/services", "@/services/*"],
               message:
-                "Client components and utils must not import server-only domain services under src/services/.",
+                "Client components must not import server-only domain services under src/services/.",
             },
             {
               group: ["@/controllers", "@/controllers/*", "@/routes", "@/routes/*"],
               message:
-                "Client components and utils must not import server-only controllers or routes.",
+                "Client components must not import server-only controllers or routes.",
             },
             {
               group: ["@/types", "@/types/*"],
               message:
-                "Client components and utils must not import server-only domain entities or database types. Import DTOs from @/dto/* instead.",
+                "Client components must not import server-only domain entities or database types. Import DTOs from @/dto/* instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/utils/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@hono/zod-openapi", "@hono/zod-openapi/*"],
+              message: "@hono/zod-openapi is forbidden.",
+            },
+            {
+              group: ["@/lib/supabase", "@/lib/supabase/*", "@supabase/*"],
+              message:
+                "Pure utils must not import Supabase SDKs or server Supabase clients.",
+            },
+            {
+              group: ["@/services", "@/services/*"],
+              message:
+                "Pure utils must not import server-only domain services under src/services/.",
+            },
+            {
+              group: ["@/controllers", "@/controllers/*", "@/routes", "@/routes/*"],
+              message:
+                "Pure utils must not import server-only controllers or routes.",
+            },
+            {
+              group: ["@/types", "@/types/*"],
+              message:
+                "Pure utils must not import domain entities or database types under src/types/.",
+            },
+            {
+              group: ["@/dto", "@/dto/*"],
+              message:
+                "Pure utils must not import transfer objects under src/dto/.",
             },
           ],
         },
@@ -45,7 +111,7 @@ const eslintConfig = defineConfig([
     files: [
       "src/services/**/*.ts",
       "src/controllers/**/*.ts",
-      "src/routes/**/*.ts",
+      "src/app/api/[[...route]]/route.ts",
     ],
     rules: {
       "@typescript-eslint/explicit-module-boundary-types": "error",

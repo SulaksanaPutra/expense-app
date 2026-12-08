@@ -7,8 +7,8 @@ import {
   computeSharesSplit,
   convertForeignAmountToBaseMinorUnits,
   validateSplitBreakdown,
-} from "@/services/expenses";
-import type { ExpenseSplitMethod, SplitBreakdownItem } from "@/types/database";
+} from "@/services/engines/split-engine";
+import type { ExpenseSplitMethod, SplitBreakdownItem } from "@/types";
 
 describe("EXPENSE_CATEGORIES", () => {
   it("exports the exact 7 canonical expense categories in order", () => {
@@ -1112,7 +1112,6 @@ describe("validateSplitBreakdown", () => {
   });
 
   it("validates PERCENTAGE breakdowns with and without paidBy across positive and negative amounts", () => {
-    // Missing percentage on one item when another has it
     expect(
       validateSplitBreakdown({
         amountCents: 100,
@@ -1129,7 +1128,6 @@ describe("validateSplitBreakdown", () => {
       message: "Each split entry must include a percentage.",
     });
 
-    // Invalid percentage range
     expect(
       validateSplitBreakdown({
         amountCents: 100,
@@ -1143,7 +1141,6 @@ describe("validateSplitBreakdown", () => {
       message: "Split percentages must be between 0 and 100.",
     });
 
-    // Percentage sum != 100%
     expect(
       validateSplitBreakdown({
         amountCents: 100,
@@ -1160,7 +1157,6 @@ describe("validateSplitBreakdown", () => {
       message: "Percentage split must sum to 100.00% (currently 99.00%).",
     });
 
-    // With paidBy: exact match succeeds, wrong cent recipient fails
     expect(
       validateSplitBreakdown({
         amountCents: 101,
@@ -1192,7 +1188,6 @@ describe("validateSplitBreakdown", () => {
         "Split share_cents must match the deterministic percentage allocation.",
     });
 
-    // Without paidBy: 0% must have 0 cents; non-zero accepts floor or floor+1 (positive)
     expect(
       validateSplitBreakdown({
         amountCents: 101,
@@ -1223,7 +1218,6 @@ describe("validateSplitBreakdown", () => {
         "Split share_cents must match the deterministic percentage allocation.",
     });
 
-    // Without paidBy, negative adjustment: floor or floor-1 accepted, floor+1 rejected
     expect(
       validateSplitBreakdown({
         amountCents: -101,
@@ -1257,7 +1251,6 @@ describe("validateSplitBreakdown", () => {
   });
 
   it("validates SHARES breakdowns with and without paidBy across positive and negative amounts", () => {
-    // Missing shares on one item when another has it
     expect(
       validateSplitBreakdown({
         amountCents: 100,
@@ -1274,7 +1267,6 @@ describe("validateSplitBreakdown", () => {
       message: "Each split entry must include a shares weight.",
     });
 
-    // Negative shares weight
     expect(
       validateSplitBreakdown({
         amountCents: 100,
@@ -1288,7 +1280,6 @@ describe("validateSplitBreakdown", () => {
       message: "Split shares must be non-negative numbers.",
     });
 
-    // Total shares <= 0
     expect(
       validateSplitBreakdown({
         amountCents: 100,
@@ -1305,7 +1296,6 @@ describe("validateSplitBreakdown", () => {
       message: "Total shares must be greater than zero.",
     });
 
-    // With paidBy: exact match succeeds, wrong cent recipient fails
     expect(
       validateSplitBreakdown({
         amountCents: 101,
@@ -1337,7 +1327,6 @@ describe("validateSplitBreakdown", () => {
         "Split share_cents must match the deterministic shares allocation.",
     });
 
-    // Without paidBy: 0 shares must have 0 cents; positive accepts floor or floor+1
     expect(
       validateSplitBreakdown({
         amountCents: 101,
@@ -1368,7 +1357,6 @@ describe("validateSplitBreakdown", () => {
         "Split share_cents must match the deterministic shares allocation.",
     });
 
-    // Without paidBy, negative adjustment
     expect(
       validateSplitBreakdown({
         amountCents: -101,
@@ -1400,7 +1388,6 @@ describe("validateSplitBreakdown", () => {
         "Split share_cents must match the deterministic shares allocation.",
     });
 
-    // When shares field is omitted entirely on SHARES method, sum validation still passes
     expect(
       validateSplitBreakdown({
         amountCents: 100,
@@ -1437,7 +1424,6 @@ describe("convertForeignAmountToBaseMinorUnits", () => {
       }),
     ).toBe(1100);
 
-    // 100 cents * 1.005 = 100.5 -> rounds half-up to 101
     expect(
       convertForeignAmountToBaseMinorUnits({
         originalAmountCents: 100,
@@ -1449,7 +1435,6 @@ describe("convertForeignAmountToBaseMinorUnits", () => {
   });
 
   it("adjusts for minor-digit differences (JPY 0-decimal <-> USD 2-decimal)", () => {
-    // 1000 JPY * 0.0067 USD/JPY = $6.70 = 670 cents
     expect(
       convertForeignAmountToBaseMinorUnits({
         originalAmountCents: 1000,
@@ -1459,7 +1444,6 @@ describe("convertForeignAmountToBaseMinorUnits", () => {
       }),
     ).toBe(670);
 
-    // 1000 cents ($10.00) * 150 JPY/USD = 1500 JPY
     expect(
       convertForeignAmountToBaseMinorUnits({
         originalAmountCents: 1000,
@@ -1552,7 +1536,6 @@ describe("convertForeignAmountToBaseMinorUnits", () => {
       }),
     ).toBeNull();
 
-    // 1 cent USD -> JPY at rate 0.0001 -> 0.000001 JPY -> rounds to 0 -> null
     expect(
       convertForeignAmountToBaseMinorUnits({
         originalAmountCents: 1,

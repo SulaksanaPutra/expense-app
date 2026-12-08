@@ -1,6 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ActionResult } from "@/dto/common";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import type {
   ArchiveGroupOutput,
   ArchiveGroupRequest,
@@ -16,6 +14,16 @@ import type {
   UpdateGroupRatiosRequest,
   UpdateGroupRequest,
 } from "@/dto/groups";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  InternalServerError,
+  NotFoundError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+  ValidationError,
+} from "@/lib/errors";
 import { computeGroupLedgerMetrics } from "@/services/engines/expense-ledger";
 import {
   validateCustomRatios,
@@ -34,7 +42,6 @@ import type {
   GroupType,
   SplitBreakdownItem,
 } from "@/types";
-import type { Database } from "@/types/database";
 import { parseCycleParam } from "@/utils/cycles";
 import { isValidCurrencyCode } from "@/utils/money";
 
@@ -42,15 +49,17 @@ const DEFAULT_TRIP_AUTO_ARCHIVE_DAYS = 14;
 const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const DEV_FALLBACK_SECRET = "ledgersplit-dev-invite-signing-secret-v1";
 
+type RequestSupabaseClient = NonNullable<
+  Awaited<ReturnType<typeof getRequestSupabaseClient>>
+>;
+
 interface AuthContext {
-  supabase: SupabaseClient<Database>;
+  supabase: RequestSupabaseClient;
   userId: string;
   memberships: GroupMember[];
 }
 
-async function resolveAuthContext(): Promise<
-  { ok: true; ctx: AuthContext } | { ok: false; failure: ActionResult<never> }
-> {
+async function resolveAuthContext(): Promise<AuthContext> {
   const [supabase, userId, memberships] = await Promise.all([
     getRequestSupabaseClient(),
     getAuthenticatedUserId(),
@@ -58,30 +67,17 @@ async function resolveAuthContext(): Promise<
   ]);
 
   if (!supabase) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 503,
-        code: "SUPABASE_NOT_CONFIGURED",
-        error: "Supabase environment is not configured.",
-      },
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_NOT_CONFIGURED",
+    );
   }
 
   if (!userId) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 401,
-        code: "UNAUTHORIZED",
-        error: "Authentication required.",
-      },
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
-  return { ok: true, ctx: { supabase, userId, memberships } };
+  return { supabase, userId, memberships };
 }
 
 function categoryToGroupType(category: GroupCategory): GroupType {
@@ -106,7 +102,10 @@ function signInitialInviteToken(groupId: string, slug: string): string {
     process.env.INVITE_TOKEN_SECRET?.trim() ||
     (process.env.NODE_ENV === "production" ? "" : DEV_FALLBACK_SECRET);
   if (!secret) {
-    throw new Error("INVITE_TOKEN_SECRET must be configured in production.");
+    throw new InternalServerError(
+      "INVITE_TOKEN_SECRET must be configured in production.",
+      "SERVER_MISCONFIGURED",
+    );
   }
   const nowMs = Date.now();
   const payload = {
@@ -127,16 +126,13 @@ function signInitialInviteToken(groupId: string, slug: string): string {
 
 export async function listGroups(
   request: ListGroupsRequest = {},
-): Promise<ActionResult<ListGroupsOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<ListGroupsOutput> {
+  const { supabase, memberships } = await resolveAuthContext();
   const cycleSlug = parseCycleParam(request.cycleSlug);
   const groupIds = memberships.map((m) => m.group_id);
 
   if (groupIds.length === 0) {
-    return { ok: true, data: { groups: [], cycleSlug } };
+    return { groups: [], cycleSlug };
   }
 
   let query = supabase
@@ -152,48 +148,33 @@ export async function listGroups(
   const { data: rows, error } = await query;
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Unable to load split groups.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to load split groups.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      groups: rows ?? [],
-      cycleSlug,
-    },
+    groups: rows ?? [],
+    cycleSlug,
   };
 }
 
 export async function createGroup(
   request: CreateGroupRequest,
-): Promise<ActionResult<CreateGroupOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId } = auth.ctx;
+): Promise<CreateGroupOutput> {
+  const { supabase, userId } = await resolveAuthContext();
   const name = request.name?.trim() ?? "";
   if (!name) {
-    return {
-      ok: false,
-      status: 400,
-      code: "VALIDATION_ERROR",
-      error: "Group name is required.",
-    };
+    throw new ValidationError("Group name is required.");
   }
 
   const baseCurrency = request.baseCurrency?.trim().toUpperCase() ?? "USD";
   if (!isValidCurrencyCode(baseCurrency)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_CURRENCY",
-      error: "Base currency must be a valid 3-letter ISO currency code.",
-    };
+    throw new BadRequestError(
+      "Base currency must be a valid 3-letter ISO currency code.",
+      "INVALID_CURRENCY",
+    );
   }
 
   if (
@@ -201,26 +182,23 @@ export async function createGroup(
     (!Number.isSafeInteger(request.operationalBudgetCents) ||
       request.operationalBudgetCents < 0)
   ) {
-    return {
-      ok: false,
-      status: 400,
-      code: "VALIDATION_ERROR",
-      error: "Operational budget must be a non-negative integer or null.",
-    };
+    throw new ValidationError(
+      "Operational budget must be a non-negative integer or null.",
+    );
   }
 
   const anchorDay = Math.trunc(request.billingCycleAnchorDay);
   if (anchorDay < 1 || anchorDay > 28) {
-    return {
-      ok: false,
-      status: 400,
-      code: "VALIDATION_ERROR",
-      error: "Billing cycle anchor day must be between 1 and 28.",
-    };
+    throw new ValidationError(
+      "Billing cycle anchor day must be between 1 and 28.",
+    );
   }
 
+  const groupId = randomUUID();
   const slug = buildGroupSlug(name);
+  const inviteToken = signInitialInviteToken(groupId, slug);
   const insertPayload: GroupInsert = {
+    id: groupId,
     name,
     slug,
     category: request.category,
@@ -231,6 +209,7 @@ export async function createGroup(
     operational_budget_cents: request.operationalBudgetCents,
     billing_cycle_anchor_day: anchorDay,
     cycle_reset_day: anchorDay,
+    invite_token: inviteToken,
     invite_token_version: 1,
     created_by: userId,
   };
@@ -242,48 +221,44 @@ export async function createGroup(
     .single();
 
   if (insertErr || !created) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: insertErr?.message || "Unable to create split group.",
-    };
+    throw new InternalServerError(
+      insertErr?.message || "Unable to create split group.",
+      "SERVER_ERROR",
+    );
   }
 
-  const inviteToken = signInitialInviteToken(created.id, created.slug);
-  const { data: updated, error: tokenErr } = await supabase
-    .from("groups")
-    .update({ invite_token: inviteToken })
-    .eq("id", created.id)
-    .select("*")
-    .maybeSingle();
+  const { error: memberErr } = await supabase.from("group_members").insert({
+    group_id: created.id,
+    user_id: userId,
+    role: "ADMIN",
+    status: "ACTIVE",
+    share_percentage: 100,
+    share_units: 1,
+  });
 
-  if (tokenErr) {
-    return { ok: true, data: { group: { ...created, invite_token: inviteToken } } };
+  if (memberErr) {
+    throw new InternalServerError(
+      memberErr.message || "Unable to add group creator as admin.",
+      "SERVER_ERROR",
+    );
   }
 
-  return { ok: true, data: { group: updated ?? { ...created, invite_token: inviteToken } } };
+  return { group: created };
 }
 
 export async function updateGroup(
   request: UpdateGroupRequest,
-): Promise<ActionResult<UpdateGroupOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<UpdateGroupOutput> {
+  const { supabase, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (
     !membership ||
     membership.status !== "ACTIVE" ||
     membership.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group admins can update group settings.",
-    };
+    throw new ForbiddenError(
+      "Only active group admins can update group settings.",
+    );
   }
 
   const { data: existing, error: fetchErr } = await supabase
@@ -293,53 +268,118 @@ export async function updateGroup(
     .maybeSingle();
 
   if (fetchErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: fetchErr.message || "Unable to load group.",
-    };
+    throw new InternalServerError(
+      fetchErr.message || "Unable to load group.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!existing) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (existing.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "Archived groups are read-only.",
-    };
+    throw new ConflictError(
+      "Archived groups are read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   if (request.baseCurrency !== undefined) {
     const code = request.baseCurrency.trim().toUpperCase();
     if (!isValidCurrencyCode(code)) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_CURRENCY",
-        error: "Base currency must be a valid 3-letter ISO currency code.",
-      };
+      throw new BadRequestError(
+        "Base currency must be a valid 3-letter ISO currency code.",
+        "INVALID_CURRENCY",
+      );
     }
   }
 
   if (request.cycleResetDay !== undefined) {
     const day = Math.trunc(request.cycleResetDay);
     if (day < 1 || day > 28) {
-      return {
-        ok: false,
-        status: 400,
-        code: "VALIDATION_ERROR",
-        error: "Cycle reset day must be between 1 and 28.",
-      };
+      throw new ValidationError("Cycle reset day must be between 1 and 28.");
+    }
+  }
+
+  const nextSplitMode =
+    request.defaultSplitMode ?? existing.default_split_mode;
+  const requiresPercentageValidation =
+    nextSplitMode === "PERCENTAGE" ||
+    nextSplitMode === "CUSTOM" ||
+    nextSplitMode === "CUSTOM_RATIOS";
+
+  if (
+    request.allocations !== undefined ||
+    (request.defaultSplitMode !== undefined && requiresPercentageValidation)
+  ) {
+    const { data: memberRows, error: memberErr } = await supabase
+      .from("group_members")
+      .select("user_id, share_percentage, share_units")
+      .eq("group_id", request.groupId)
+      .eq("status", "ACTIVE");
+
+    if (memberErr) {
+      throw new InternalServerError(
+        memberErr.message || "Unable to load active group members.",
+        "SERVER_ERROR",
+      );
+    }
+
+    const activeMembers = memberRows ?? [];
+    const activeMemberIds = activeMembers.map((m) => m.user_id);
+
+    if (nextSplitMode === "SHARES" && request.allocations) {
+      const shareCheck = validateShareUnits(
+        request.allocations.map((a) => ({
+          userId: a.userId,
+          shareUnits: a.shareUnits ?? 1,
+        })),
+        activeMemberIds,
+      );
+      if (!shareCheck.ok) {
+        throw new BadRequestError(shareCheck.message, "INVALID_RATIOS");
+      }
+      for (const alloc of request.allocations) {
+        await supabase
+          .from("group_members")
+          .update({ share_units: alloc.shareUnits ?? 1 })
+          .eq("group_id", request.groupId)
+          .eq("user_id", alloc.userId);
+      }
+    } else if (requiresPercentageValidation) {
+      const ratiosToCheck = request.allocations
+        ? request.allocations.map((a) => ({
+            userId: a.userId,
+            sharePercentage: a.sharePercentage ?? 0,
+          }))
+        : activeMembers.map((m) => ({
+            userId: m.user_id,
+            sharePercentage: Number(m.share_percentage ?? 0),
+          }));
+
+      const ratioCheck = validateCustomRatios(ratiosToCheck, activeMemberIds);
+      if (!ratioCheck.ok) {
+        throw new BadRequestError(
+          "Custom split percentages must sum to 100%",
+          "INVALID_RATIOS",
+        );
+      }
+
+      if (request.allocations) {
+        for (const alloc of request.allocations) {
+          await supabase
+            .from("group_members")
+            .update({
+              share_percentage: alloc.sharePercentage ?? 0,
+              ...(alloc.shareUnits !== undefined
+                ? { share_units: alloc.shareUnits }
+                : {}),
+            })
+            .eq("group_id", request.groupId)
+            .eq("user_id", alloc.userId);
+        }
+      }
     }
   }
 
@@ -376,36 +416,28 @@ export async function updateGroup(
     .single();
 
   if (updateErr || !updated) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: updateErr?.message || "Unable to update group.",
-    };
+    throw new InternalServerError(
+      updateErr?.message || "Unable to update group.",
+      "SERVER_ERROR",
+    );
   }
 
-  return { ok: true, data: { group: updated } };
+  return { group: updated };
 }
 
 export async function updateGroupRatios(
   request: UpdateGroupRatiosRequest,
-): Promise<ActionResult<UpdateGroupRatiosOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<UpdateGroupRatiosOutput> {
+  const { supabase, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (
     !membership ||
     membership.status !== "ACTIVE" ||
     membership.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group admins can update split ratios.",
-    };
+    throw new ForbiddenError(
+      "Only active group admins can update split ratios.",
+    );
   }
 
   const [{ data: existing, error: groupErr }, { data: memberRows, error: memberErr }] =
@@ -423,31 +455,21 @@ export async function updateGroupRatios(
     ]);
 
   if (groupErr || memberErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        groupErr?.message || memberErr?.message || "Unable to load group data.",
-    };
+    throw new InternalServerError(
+      groupErr?.message || memberErr?.message || "Unable to load group data.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!existing) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (existing.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "Archived groups are read-only.",
-    };
+    throw new ConflictError(
+      "Archived groups are read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const activeMemberIds = (memberRows ?? []).map((m) => m.user_id);
@@ -461,12 +483,26 @@ export async function updateGroupRatios(
       activeMemberIds,
     );
     if (!shareCheck.ok) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_RATIOS",
-        error: shareCheck.message,
-      };
+      throw new BadRequestError(shareCheck.message, "INVALID_RATIOS");
+    }
+
+    for (const alloc of request.allocations) {
+      const { error: memUpdErr } = await supabase
+        .from("group_members")
+        .update({
+          share_units: alloc.shareUnits ?? 1,
+          ...(alloc.sharePercentage !== undefined
+            ? { share_percentage: alloc.sharePercentage }
+            : {}),
+        })
+        .eq("group_id", request.groupId)
+        .eq("user_id", alloc.userId);
+      if (memUpdErr) {
+        throw new InternalServerError(
+          memUpdErr.message || "Unable to persist member share units.",
+          "SERVER_ERROR",
+        );
+      }
     }
   } else if (request.defaultSplitMode !== "EQUAL") {
     const ratioCheck = validateCustomRatios(
@@ -477,12 +513,26 @@ export async function updateGroupRatios(
       activeMemberIds,
     );
     if (!ratioCheck.ok) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_RATIOS",
-        error: ratioCheck.message,
-      };
+      throw new BadRequestError(ratioCheck.message, "INVALID_RATIOS");
+    }
+
+    for (const alloc of request.allocations) {
+      const { error: memUpdErr } = await supabase
+        .from("group_members")
+        .update({
+          share_percentage: alloc.sharePercentage ?? 0,
+          ...(alloc.shareUnits !== undefined
+            ? { share_units: alloc.shareUnits }
+            : {}),
+        })
+        .eq("group_id", request.groupId)
+        .eq("user_id", alloc.userId);
+      if (memUpdErr) {
+        throw new InternalServerError(
+          memUpdErr.message || "Unable to persist member share percentages.",
+          "SERVER_ERROR",
+        );
+      }
     }
   }
 
@@ -498,36 +548,28 @@ export async function updateGroupRatios(
     .single();
 
   if (updateErr || !updated) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: updateErr?.message || "Unable to update group split mode.",
-    };
+    throw new InternalServerError(
+      updateErr?.message || "Unable to update group split mode.",
+      "SERVER_ERROR",
+    );
   }
 
-  return { ok: true, data: { group: updated } };
+  return { group: updated };
 }
 
 export async function archiveGroup(
   request: ArchiveGroupRequest,
-): Promise<ActionResult<ArchiveGroupOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<ArchiveGroupOutput> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (
     !membership ||
     membership.status !== "ACTIVE" ||
     membership.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group admins can manage group archive status.",
-    };
+    throw new ForbiddenError(
+      "Only active group admins can manage group archive status.",
+    );
   }
 
   const { data: group, error: groupError } = await supabase
@@ -537,21 +579,14 @@ export async function archiveGroup(
     .maybeSingle();
 
   if (groupError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupError.message || "Unable to load group details.",
-    };
+    throw new InternalServerError(
+      groupError.message || "Unable to load group details.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   const nextTripEnabled =
@@ -586,40 +621,32 @@ export async function archiveGroup(
       .single();
 
     if (snoozeErr || !snoozed) {
-      return {
-        ok: false,
-        status: 500,
-        code: "SERVER_ERROR",
-        error: snoozeErr?.message || "Failed to snooze lease archive prompt.",
-      };
+      throw new InternalServerError(
+        snoozeErr?.message || "Failed to snooze lease archive prompt.",
+        "SERVER_ERROR",
+      );
     }
 
     return {
-      ok: true,
-      data: {
-        groupId: snoozed.id,
-        status: snoozed.status,
-        tripAutoArchiveEnabled: snoozed.trip_auto_archive_enabled,
-        tripAutoArchiveDays: snoozed.trip_auto_archive_days,
-        residentialLeasePromptEnabled: snoozed.residential_lease_prompt_enabled,
-        leasePromptSnoozedUntil: snoozed.lease_prompt_snoozed_until,
-        archivedAt: snoozed.archived_at,
-      },
+      groupId: snoozed.id,
+      status: snoozed.status,
+      tripAutoArchiveEnabled: snoozed.trip_auto_archive_enabled,
+      tripAutoArchiveDays: snoozed.trip_auto_archive_days,
+      residentialLeasePromptEnabled: snoozed.residential_lease_prompt_enabled,
+      leasePromptSnoozedUntil: snoozed.lease_prompt_snoozed_until,
+      archivedAt: snoozed.archived_at,
     };
   }
 
   if (group.status === "ARCHIVED") {
     return {
-      ok: true,
-      data: {
-        groupId: group.id,
-        status: "ARCHIVED",
-        tripAutoArchiveEnabled: nextTripEnabled,
-        tripAutoArchiveDays: nextTripDays,
-        residentialLeasePromptEnabled: nextLeasePromptEnabled,
-        leasePromptSnoozedUntil: group.lease_prompt_snoozed_until,
-        archivedAt: group.archived_at,
-      },
+      groupId: group.id,
+      status: "ARCHIVED",
+      tripAutoArchiveEnabled: nextTripEnabled,
+      tripAutoArchiveDays: nextTripDays,
+      residentialLeasePromptEnabled: nextLeasePromptEnabled,
+      leasePromptSnoozedUntil: group.lease_prompt_snoozed_until,
+      archivedAt: group.archived_at,
     };
   }
 
@@ -638,47 +665,36 @@ export async function archiveGroup(
     .eq("id", group.id);
 
   if (updateError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: updateError.message || "Failed to archive split group.",
-    };
+    throw new InternalServerError(
+      updateError.message || "Failed to archive split group.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      groupId: group.id,
-      status: "ARCHIVED",
-      tripAutoArchiveEnabled: nextTripEnabled,
-      tripAutoArchiveDays: nextTripDays,
-      residentialLeasePromptEnabled: nextLeasePromptEnabled,
-      leasePromptSnoozedUntil: group.lease_prompt_snoozed_until,
-      archivedAt: nowIso,
-    },
+    groupId: group.id,
+    status: "ARCHIVED",
+    tripAutoArchiveEnabled: nextTripEnabled,
+    tripAutoArchiveDays: nextTripDays,
+    residentialLeasePromptEnabled: nextLeasePromptEnabled,
+    leasePromptSnoozedUntil: group.lease_prompt_snoozed_until,
+    archivedAt: nowIso,
   };
 }
 
 export async function restoreGroup(
   request: RestoreGroupRequest,
-): Promise<ActionResult<RestoreGroupOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<RestoreGroupOutput> {
+  const { supabase, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (
     !membership ||
     membership.status !== "ACTIVE" ||
     membership.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group admins can restore archived groups.",
-    };
+    throw new ForbiddenError(
+      "Only active group admins can restore archived groups.",
+    );
   }
 
   const { data: group, error: groupError } = await supabase
@@ -688,35 +704,25 @@ export async function restoreGroup(
     .maybeSingle();
 
   if (groupError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupError.message || "Unable to load group details.",
-    };
+    throw new InternalServerError(
+      groupError.message || "Unable to load group details.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status !== "ARCHIVED") {
     return {
-      ok: true,
-      data: {
-        groupId: group.id,
-        status: group.status,
-        tripAutoArchiveEnabled: group.trip_auto_archive_enabled,
-        tripAutoArchiveDays: group.trip_auto_archive_days,
-        residentialLeasePromptEnabled: group.residential_lease_prompt_enabled,
-        leasePromptSnoozedUntil: group.lease_prompt_snoozed_until,
-        archivedAt: null,
-      },
+      groupId: group.id,
+      status: group.status,
+      tripAutoArchiveEnabled: group.trip_auto_archive_enabled,
+      tripAutoArchiveDays: group.trip_auto_archive_days,
+      residentialLeasePromptEnabled: group.residential_lease_prompt_enabled,
+      leasePromptSnoozedUntil: group.lease_prompt_snoozed_until,
+      archivedAt: null,
     };
   }
 
@@ -751,48 +757,36 @@ export async function restoreGroup(
     .eq("id", group.id);
 
   if (updateError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: updateError.message || "Failed to restore archived group.",
-    };
+    throw new InternalServerError(
+      updateError.message || "Failed to restore archived group.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      groupId: group.id,
-      status: nextStatus,
-      tripAutoArchiveEnabled: group.trip_auto_archive_enabled,
-      tripAutoArchiveDays: group.trip_auto_archive_days,
-      residentialLeasePromptEnabled: group.residential_lease_prompt_enabled,
-      leasePromptSnoozedUntil: group.lease_prompt_snoozed_until,
-      archivedAt: null,
-    },
+    groupId: group.id,
+    status: nextStatus,
+    tripAutoArchiveEnabled: group.trip_auto_archive_enabled,
+    tripAutoArchiveDays: group.trip_auto_archive_days,
+    residentialLeasePromptEnabled: group.residential_lease_prompt_enabled,
+    leasePromptSnoozedUntil: group.lease_prompt_snoozed_until,
+    archivedAt: null,
   };
 }
 
 export async function deleteGroup(
   request: DeleteGroupRequest,
-): Promise<ActionResult<{ groupId: string }>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<{ groupId: string }> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (
     !membership ||
     membership.status !== "ACTIVE" ||
     membership.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error:
-        "Only active group admins can permanently delete an archived group.",
-    };
+    throw new ForbiddenError(
+      "Only active group admins can permanently delete an archived group.",
+    );
   }
 
   const { data: group, error: groupError } = await supabase
@@ -802,30 +796,21 @@ export async function deleteGroup(
     .maybeSingle();
 
   if (groupError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupError.message || "Unable to load group details.",
-    };
+    throw new InternalServerError(
+      groupError.message || "Unable to load group details.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status !== "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_NOT_ARCHIVED",
-      error: "Archive the group before permanently deleting it.",
-    };
+    throw new ConflictError(
+      "Archive the group before permanently deleting it.",
+      "GROUP_NOT_ARCHIVED",
+    );
   }
 
   const [
@@ -851,16 +836,13 @@ export async function deleteGroup(
   ]);
 
   if (membersErr || expensesErr || settlementsErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        membersErr?.message ||
+    throw new InternalServerError(
+      membersErr?.message ||
         expensesErr?.message ||
         settlementsErr?.message ||
         "Unable to verify group balances before deletion.",
-    };
+      "SERVER_ERROR",
+    );
   }
 
   const normalizedExpenses = (expenseRows ?? []).map((e) => ({
@@ -887,12 +869,10 @@ export async function deleteGroup(
   ).filter((bal) => Math.trunc(bal) !== 0).length;
 
   if (unsettledMemberCount > 0) {
-    return {
-      ok: false,
-      status: 409,
-      code: "UNSETTLED_BALANCES",
-      error: `Cannot permanently delete ${group.name}: ${unsettledMemberCount} ${unsettledMemberCount === 1 ? "member still has" : "members still have"} an unsettled balance.`,
-    };
+    throw new ConflictError(
+      `Cannot permanently delete ${group.name}: ${unsettledMemberCount} ${unsettledMemberCount === 1 ? "member still has" : "members still have"} an unsettled balance.`,
+      "UNSETTLED_BALANCES",
+    );
   }
 
   const { error: deleteError } = await supabase
@@ -901,13 +881,11 @@ export async function deleteGroup(
     .eq("id", group.id);
 
   if (deleteError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: deleteError.message || "Failed to permanently delete group.",
-    };
+    throw new InternalServerError(
+      deleteError.message || "Failed to permanently delete group.",
+      "SERVER_ERROR",
+    );
   }
 
-  return { ok: true, data: { groupId: group.id } };
+  return { groupId: group.id };
 }

@@ -1,16 +1,20 @@
-import { NextResponse } from "next/server";
-import type { ApiErrorResponse, ApiResponse } from "@/dto/common";
+import type { ApiResponse } from "@/dto/common";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  InternalServerError,
+  NotFoundError,
+  RateLimitError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 
 export function okResponse<T, M = Record<string, unknown>>(
   data: T,
   meta?: M,
-  init?: ResponseInit | number,
-): NextResponse<ApiResponse<T, M>> {
-  const responseInit: ResponseInit =
-    typeof init === "number" ? { status: init } : (init ?? { status: 200 });
-  const body: ApiResponse<T, M> =
-    meta !== undefined ? { data, meta } : { data };
-  return NextResponse.json(body, responseInit);
+): ApiResponse<T, M> {
+  return meta !== undefined ? { data, meta } : { data };
 }
 
 export function errorResponse(
@@ -19,16 +23,27 @@ export function errorResponse(
   options?: {
     code?: string;
     details?: unknown;
-    headers?: HeadersInit;
   },
-): NextResponse<ApiErrorResponse> {
-  const body: ApiErrorResponse = {
-    error,
-    ...(options?.code ? { code: options.code } : {}),
-    ...(options?.details !== undefined ? { details: options.details } : {}),
-  };
-  return NextResponse.json(body, {
-    status,
-    ...(options?.headers ? { headers: options.headers } : {}),
-  });
+): never {
+  const code = options?.code;
+  const details = options?.details;
+
+  switch (status) {
+    case 401:
+      throw new UnauthorizedError(error, code);
+    case 403:
+      throw new ForbiddenError(error, code, details);
+    case 404:
+      throw new NotFoundError(error, code, details);
+    case 409:
+      throw new ConflictError(error, code, details);
+    case 429:
+      throw new RateLimitError(error, undefined, code);
+    case 503:
+      throw new ServiceUnavailableError(error, code, details);
+    case 500:
+      throw new InternalServerError(error, code, details);
+    default:
+      throw new BadRequestError(error, code, details);
+  }
 }

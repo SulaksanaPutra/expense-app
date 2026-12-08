@@ -1,5 +1,4 @@
 import type { User as AuthUser } from "@supabase/supabase-js";
-import type { ActionResult } from "@/dto/common";
 import type {
   CreateSettlementHandleRequest,
   DeletePasskeyRequest,
@@ -16,13 +15,22 @@ import type {
   UpdateSettingsRequest,
   UpdateSettlementHandleRequest,
 } from "@/dto/settings";
+import {
+  AppError,
+  BadRequestError,
+  ForbiddenError,
+  InternalServerError,
+  NotFoundError,
+  RateLimitError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import type {
   Expense,
   NotificationPrefs,
   SettlementHandle,
   SettlementHandleProvider,
-  User,
 } from "@/types";
 import { isValidCurrencyCode } from "@/utils/money";
 import {
@@ -377,25 +385,18 @@ function extractSsoStatus(user: AuthUser): SsoProviderStatusOutput {
 
 export async function getSettings(
   request: GetSettingsRequest = {},
-): Promise<ActionResult<GetSettingsOutput>> {
+): Promise<GetSettingsOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const includeHandles = request.includeHandles !== false;
@@ -420,30 +421,24 @@ export async function getSettings(
   ]);
 
   if (!profile) {
-    return {
-      ok: false,
-      status: 404,
-      code: "USER_NOT_FOUND",
-      error: "User profile record was not found.",
-    };
+    throw new NotFoundError(
+      "User profile record was not found.",
+      "USER_NOT_FOUND",
+    );
   }
 
   if (membershipsRes.error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: membershipsRes.error.message || "Unable to load group count.",
-    };
+    throw new InternalServerError(
+      membershipsRes.error.message || "Unable to load group count.",
+      "SERVER_ERROR",
+    );
   }
 
   if (handlesRes.error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: handlesRes.error.message || "Unable to load settlement handles.",
-    };
+    throw new InternalServerError(
+      handlesRes.error.message || "Unable to load settlement handles.",
+      "SERVER_ERROR",
+    );
   }
 
   const groupCount = new Set(
@@ -451,58 +446,44 @@ export async function getSettings(
   ).size;
 
   return {
-    ok: true,
-    data: {
-      user: profile,
-      groupCount,
-      handles: sortHandles(handlesRes.data ?? []),
-    },
+    user: profile,
+    groupCount,
+    handles: sortHandles(handlesRes.data ?? []),
   };
 }
 
 export async function updateSettings(
   request: UpdateSettingsRequest,
-): Promise<ActionResult<UpdateSettingsOutput>> {
+): Promise<UpdateSettingsOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const existing = await getAuthenticatedProfile();
   if (!existing) {
-    return {
-      ok: false,
-      status: 404,
-      code: "USER_NOT_FOUND",
-      error: "User profile record was not found.",
-    };
+    throw new NotFoundError(
+      "User profile record was not found.",
+      "USER_NOT_FOUND",
+    );
   }
 
   let nextFullName = existing.full_name;
   if (request.fullName !== undefined) {
     const trimmed = request.fullName.trim();
     if (trimmed.length < 2 || trimmed.length > 100) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_FULL_NAME",
-        error: "Full name must be between 2 and 100 characters.",
-      };
+      throw new BadRequestError(
+        "Full name must be between 2 and 100 characters.",
+        "INVALID_FULL_NAME",
+      );
     }
     nextFullName = trimmed;
   }
@@ -511,12 +492,7 @@ export async function updateSettings(
   if (request.phoneNumber !== undefined) {
     const phoneCheck = normalizePhoneNumber(request.phoneNumber);
     if (!phoneCheck.ok) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_PHONE",
-        error: phoneCheck.message,
-      };
+      throw new BadRequestError(phoneCheck.message, "INVALID_PHONE");
     }
     nextPhoneNumber = phoneCheck.value;
   }
@@ -525,12 +501,7 @@ export async function updateSettings(
   if (request.timezone !== undefined) {
     const tzCheck = validateTimezone(request.timezone);
     if (!tzCheck.ok) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_TIMEZONE",
-        error: tzCheck.message,
-      };
+      throw new BadRequestError(tzCheck.message, "INVALID_TIMEZONE");
     }
     nextTimezone = tzCheck.value;
   }
@@ -540,12 +511,10 @@ export async function updateSettings(
   if (request.displayCurrency !== undefined) {
     const code = request.displayCurrency.trim().toUpperCase();
     if (!isValidCurrencyCode(code)) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_CURRENCY",
-        error: "Display currency must be a valid 3-letter ISO-4217 code.",
-      };
+      throw new BadRequestError(
+        "Display currency must be a valid 3-letter ISO-4217 code.",
+        "INVALID_CURRENCY",
+      );
     }
     nextDisplayCurrency = code;
   }
@@ -558,13 +527,10 @@ export async function updateSettings(
       !Number.isSafeInteger(request.personalShareCapCents) ||
       request.personalShareCapCents < 0
     ) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_PERSONAL_CAP",
-        error:
-          "Personal monthly share cap must be a non-negative integer in minor units.",
-      };
+      throw new BadRequestError(
+        "Personal monthly share cap must be a non-negative integer in minor units.",
+        "INVALID_PERSONAL_CAP",
+      );
     } else {
       nextCapCents = request.personalShareCapCents;
     }
@@ -578,12 +544,7 @@ export async function updateSettings(
   if (request.avatarUrl !== undefined) {
     const avatarCheck = validateAvatarUrl(request.avatarUrl);
     if (!avatarCheck.ok) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_AVATAR",
-        error: avatarCheck.message,
-      };
+      throw new BadRequestError(avatarCheck.message, "INVALID_AVATAR");
     }
     if (typeof supabase.auth.updateUser === "function") {
       await supabase.auth.updateUser({
@@ -626,43 +587,29 @@ export async function updateSettings(
     .single();
 
   if (updateErr || !updatedUser) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: updateErr?.message || "Failed to update settings.",
-    };
+    throw new InternalServerError(
+      updateErr?.message || "Failed to update settings.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      user: updatedUser,
-    },
+    user: updatedUser,
   };
 }
 
-export async function listSettlementHandles(): Promise<
-  ActionResult<ListSettlementHandlesOutput>
-> {
+export async function listSettlementHandles(): Promise<ListSettlementHandlesOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const { data, error } = await supabase
@@ -675,74 +622,49 @@ export async function listSettlementHandles(): Promise<
     .order("created_at", { ascending: true });
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Unable to load settlement handles.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to load settlement handles.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      handles: sortHandles(data ?? []),
-    },
+    handles: sortHandles(data ?? []),
   };
 }
 
 export async function createSettlementHandle(
   request: CreateSettlementHandleRequest,
-): Promise<ActionResult<MutateSettlementHandleOutput>> {
+): Promise<MutateSettlementHandleOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const provider = request.provider?.trim().toUpperCase().replace(/\s+/g, "_");
   if (!provider || !VALID_PROVIDER_SET.has(provider)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_PROVIDER",
-      error:
-        "Provider must be Venmo, Zelle, Cash App, PayPal, Wise, Revolut, Bank Transfer, or Custom.",
-    };
+    throw new BadRequestError(
+      "Provider must be Venmo, Zelle, Cash App, PayPal, Wise, Revolut, Bank Transfer, or Custom.",
+      "INVALID_PROVIDER",
+    );
   }
 
   const handleCheck = normalizeHandleTag(request.handle ?? "");
   if (!handleCheck.ok) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_HANDLE",
-      error: handleCheck.message,
-    };
+    throw new BadRequestError(handleCheck.message, "INVALID_HANDLE");
   }
 
   const noteCheck = normalizeDisplayNote(request.displayNote);
   if (!noteCheck.ok) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_DISPLAY_NOTE",
-      error: noteCheck.message,
-    };
+    throw new BadRequestError(noteCheck.message, "INVALID_DISPLAY_NOTE");
   }
 
   const isDefault = Boolean(request.isDefault);
@@ -757,12 +679,10 @@ export async function createSettlementHandle(
     .eq("provider", validatedProvider);
 
   if (dupErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: dupErr.message || "Unable to verify existing settlement handles.",
-    };
+    throw new InternalServerError(
+      dupErr.message || "Unable to verify existing settlement handles.",
+      "SERVER_ERROR",
+    );
   }
 
   const normalizedTag = handleCheck.value.toLowerCase();
@@ -772,11 +692,8 @@ export async function createSettlementHandle(
   if (duplicate) {
     const listRes = await listSettlementHandles();
     return {
-      ok: true,
-      data: {
-        handle: duplicate,
-        handles: listRes.ok ? listRes.data.handles : [duplicate],
-      },
+      handle: duplicate,
+      handles: listRes.handles,
     };
   }
 
@@ -788,13 +705,10 @@ export async function createSettlementHandle(
       .eq("is_default", true);
 
     if (clearRes.error) {
-      return {
-        ok: false,
-        status: 500,
-        code: "SERVER_ERROR",
-        error:
-          clearRes.error.message || "Unable to update existing default handle.",
-      };
+      throw new InternalServerError(
+        clearRes.error.message || "Unable to update existing default handle.",
+        "SERVER_ERROR",
+      );
     }
   }
 
@@ -813,55 +727,41 @@ export async function createSettlementHandle(
     .single();
 
   if (insertErr || !created) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: insertErr?.message || "Failed to create settlement handle.",
-    };
+    throw new InternalServerError(
+      insertErr?.message || "Failed to create settlement handle.",
+      "SERVER_ERROR",
+    );
   }
 
   const listRes = await listSettlementHandles();
   return {
-    ok: true,
-    data: {
-      handle: created,
-      handles: listRes.ok ? listRes.data.handles : [created],
-    },
+    handle: created,
+    handles: listRes.handles,
   };
 }
 
 export async function updateSettlementHandle(
   request: UpdateSettlementHandleRequest,
-): Promise<ActionResult<MutateSettlementHandleOutput>> {
+): Promise<MutateSettlementHandleOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const handleId = request.handleId?.trim();
   if (!handleId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_HANDLE_ID",
-      error: "Settlement handle ID is required.",
-    };
+    throw new BadRequestError(
+      "Settlement handle ID is required.",
+      "INVALID_HANDLE_ID",
+    );
   }
 
   const { data: existing, error: fetchErr } = await supabase
@@ -874,34 +774,27 @@ export async function updateSettlementHandle(
     .maybeSingle();
 
   if (fetchErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: fetchErr.message || "Unable to load settlement handle.",
-    };
+    throw new InternalServerError(
+      fetchErr.message || "Unable to load settlement handle.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!existing) {
-    return {
-      ok: false,
-      status: 404,
-      code: "HANDLE_NOT_FOUND",
-      error: "Settlement handle not found.",
-    };
+    throw new NotFoundError(
+      "Settlement handle not found.",
+      "HANDLE_NOT_FOUND",
+    );
   }
 
   let nextProvider = existing.provider;
   if (request.provider !== undefined) {
     const normalized = request.provider.trim().toUpperCase().replace(/\s+/g, "_");
     if (!VALID_PROVIDER_SET.has(normalized)) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_PROVIDER",
-        error:
-          "Provider must be Venmo, Zelle, Cash App, PayPal, Wise, Revolut, Bank Transfer, or Custom.",
-      };
+      throw new BadRequestError(
+        "Provider must be Venmo, Zelle, Cash App, PayPal, Wise, Revolut, Bank Transfer, or Custom.",
+        "INVALID_PROVIDER",
+      );
     }
     nextProvider = normalized as SettlementHandleProvider;
   }
@@ -910,12 +803,7 @@ export async function updateSettlementHandle(
   if (request.handle !== undefined) {
     const handleCheck = normalizeHandleTag(request.handle);
     if (!handleCheck.ok) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_HANDLE",
-        error: handleCheck.message,
-      };
+      throw new BadRequestError(handleCheck.message, "INVALID_HANDLE");
     }
     nextHandle = handleCheck.value;
   }
@@ -924,12 +812,7 @@ export async function updateSettlementHandle(
   if (request.displayNote !== undefined) {
     const noteCheck = normalizeDisplayNote(request.displayNote);
     if (!noteCheck.ok) {
-      return {
-        ok: false,
-        status: 400,
-        code: "INVALID_DISPLAY_NOTE",
-        error: noteCheck.message,
-      };
+      throw new BadRequestError(noteCheck.message, "INVALID_DISPLAY_NOTE");
     }
     nextDisplayNote = noteCheck.value;
   }
@@ -946,13 +829,10 @@ export async function updateSettlementHandle(
       .neq("id", handleId);
 
     if (clearRes.error) {
-      return {
-        ok: false,
-        status: 500,
-        code: "SERVER_ERROR",
-        error:
-          clearRes.error.message || "Unable to update existing default handle.",
-      };
+      throw new InternalServerError(
+        clearRes.error.message || "Unable to update existing default handle.",
+        "SERVER_ERROR",
+      );
     }
   }
 
@@ -972,55 +852,41 @@ export async function updateSettlementHandle(
     .single();
 
   if (updateErr || !updated) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: updateErr?.message || "Failed to update settlement handle.",
-    };
+    throw new InternalServerError(
+      updateErr?.message || "Failed to update settlement handle.",
+      "SERVER_ERROR",
+    );
   }
 
   const listRes = await listSettlementHandles();
   return {
-    ok: true,
-    data: {
-      handle: updated,
-      handles: listRes.ok ? listRes.data.handles : [updated],
-    },
+    handle: updated,
+    handles: listRes.handles,
   };
 }
 
 export async function deleteSettlementHandle(
   request: DeleteSettlementHandleRequest,
-): Promise<ActionResult<DeleteSettlementHandleOutput>> {
+): Promise<DeleteSettlementHandleOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const handleId = request.handleId?.trim();
   if (!handleId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_HANDLE_ID",
-      error: "Settlement handle ID is required.",
-    };
+    throw new BadRequestError(
+      "Settlement handle ID is required.",
+      "INVALID_HANDLE_ID",
+    );
   }
 
   const { data: existing, error: fetchErr } = await supabase
@@ -1031,21 +897,17 @@ export async function deleteSettlementHandle(
     .maybeSingle();
 
   if (fetchErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: fetchErr.message || "Unable to verify settlement handle.",
-    };
+    throw new InternalServerError(
+      fetchErr.message || "Unable to verify settlement handle.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!existing) {
-    return {
-      ok: false,
-      status: 404,
-      code: "HANDLE_NOT_FOUND",
-      error: "Settlement handle not found.",
-    };
+    throw new NotFoundError(
+      "Settlement handle not found.",
+      "HANDLE_NOT_FOUND",
+    );
   }
 
   const { error: deleteErr } = await supabase
@@ -1055,35 +917,28 @@ export async function deleteSettlementHandle(
     .eq("user_id", userId);
 
   if (deleteErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: deleteErr.message || "Failed to delete settlement handle.",
-    };
+    throw new InternalServerError(
+      deleteErr.message || "Failed to delete settlement handle.",
+      "SERVER_ERROR",
+    );
   }
 
   const listRes = await listSettlementHandles();
   return {
-    ok: true,
-    data: {
-      deletedHandleId: handleId,
-      handles: listRes.ok ? listRes.data.handles : [],
-    },
+    deletedHandleId: handleId,
+    handles: listRes.handles,
   };
 }
 
 export async function getSecuritySessions(
   meta: RequestDeviceMeta = {},
-): Promise<ActionResult<GetSecuritySessionsOutput>> {
+): Promise<GetSecuritySessionsOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const {
@@ -1092,12 +947,7 @@ export async function getSecuritySessions(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const sessionRes =
@@ -1107,27 +957,22 @@ export async function getSecuritySessions(
   );
 
   return {
-    ok: true,
-    data: {
-      sso: extractSsoStatus(user),
-      passkeys: [],
-      sessions: [buildCurrentDeviceSession(user.id, meta, currentSessionId)],
-    },
+    sso: extractSsoStatus(user),
+    passkeys: [],
+    sessions: [buildCurrentDeviceSession(user.id, meta, currentSessionId)],
   };
 }
 
 export async function revokeSessions(
   request: RevokeSessionsRequest,
   meta: RequestDeviceMeta = {},
-): Promise<ActionResult<RevokeSessionsOutput>> {
+): Promise<RevokeSessionsOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const {
@@ -1136,12 +981,7 @@ export async function revokeSessions(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const sessionRes =
@@ -1159,38 +999,29 @@ export async function revokeSessions(
 
   const { error } = await supabase.auth.signOut({ scope: resolvedScope });
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        error.message ||
+    throw new InternalServerError(
+      error.message ||
         (resolvedScope === "local"
           ? "Failed to sign out current device."
           : "Failed to sign out other devices."),
-    };
+      "SERVER_ERROR",
+    );
   }
 
   if (resolvedScope === "local") {
     return {
-      ok: true,
-      data: {
-        scope: "local",
-        signedOutLocal: true,
-        sessions: [],
-        message: "Signed out current device.",
-      },
+      scope: "local",
+      signedOutLocal: true,
+      sessions: [],
+      message: "Signed out current device.",
     };
   }
 
   return {
-    ok: true,
-    data: {
-      scope: "others",
-      signedOutLocal: false,
-      sessions: [buildCurrentDeviceSession(user.id, meta, currentSessionId)],
-      message: "Signed out all other devices.",
-    },
+    scope: "others",
+    signedOutLocal: false,
+    sessions: [buildCurrentDeviceSession(user.id, meta, currentSessionId)],
+    message: "Signed out all other devices.",
   };
 }
 
@@ -1209,154 +1040,112 @@ interface PasskeyApi {
   }>;
 }
 
-export async function listPasskeys(): Promise<ActionResult<ListPasskeysOutput>> {
+export async function listPasskeys(): Promise<ListPasskeysOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const passkeyApi = (supabase.auth as unknown as { passkey?: PasskeyApi })
     .passkey;
   if (typeof passkeyApi?.list !== "function") {
-    return {
-      ok: true,
-      data: { passkeys: [], managedBy: "supabase_auth" },
-    };
+    return { passkeys: [], managedBy: "supabase_auth" };
   }
 
   try {
     const { data, error } = await passkeyApi.list();
     if (error || !Array.isArray(data)) {
-      return {
-        ok: true,
-        data: { passkeys: [], managedBy: "supabase_auth" },
-      };
+      return { passkeys: [], managedBy: "supabase_auth" };
     }
 
     return {
-      ok: true,
-      data: {
-        passkeys: data.map((item) => ({
-          id: item.id,
-          credentialId: item.id,
-          name: item.friendly_name?.trim() || "Passkey",
-          createdAt: item.created_at,
-          lastUsedAt: item.last_used_at ?? null,
-          provider: "supabase",
-        })),
-        managedBy: "supabase_auth",
-      },
+      passkeys: data.map((item) => ({
+        id: item.id,
+        credentialId: item.id,
+        name: item.friendly_name?.trim() || "Passkey",
+        createdAt: item.created_at,
+        lastUsedAt: item.last_used_at ?? null,
+        provider: "supabase",
+      })),
+      managedBy: "supabase_auth",
     };
   } catch {
-    return {
-      ok: true,
-      data: { passkeys: [], managedBy: "supabase_auth" },
-    };
+    return { passkeys: [], managedBy: "supabase_auth" };
   }
 }
 
 export async function deletePasskey(
   request: DeletePasskeyRequest,
-): Promise<ActionResult<DeletePasskeyOutput>> {
+): Promise<DeletePasskeyOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const passkeyId = request.passkeyId?.trim();
   if (!passkeyId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_PASSKEY_ID",
-      error: "Passkey ID is required.",
-    };
+    throw new BadRequestError(
+      "Passkey ID is required.",
+      "INVALID_PASSKEY_ID",
+    );
   }
 
   const passkeyApi = (supabase.auth as unknown as { passkey?: PasskeyApi })
     .passkey;
   if (typeof passkeyApi?.delete !== "function") {
-    return {
-      ok: false,
-      status: 501,
-      code: "PASSKEY_UNSUPPORTED",
-      error:
-        "Passkey deletion is managed via Supabase Auth (supabase.auth.passkey.delete).",
-    };
+    throw new AppError(
+      "Passkey deletion is managed via Supabase Auth (supabase.auth.passkey.delete).",
+      501,
+      "PASSKEY_UNSUPPORTED",
+    );
   }
 
   const { error: deleteErr } = await passkeyApi.delete({ passkeyId });
   if (deleteErr) {
-    return {
-      ok: false,
-      status: 400,
-      code: "PASSKEY_DELETE_FAILED",
-      error: deleteErr.message || "Failed to remove passkey.",
-    };
+    throw new BadRequestError(
+      deleteErr.message || "Failed to remove passkey.",
+      "PASSKEY_DELETE_FAILED",
+    );
   }
 
   const listRes = await listPasskeys();
   return {
-    ok: true,
-    data: {
-      removedPasskeyId: passkeyId,
-      passkeys: listRes.ok ? listRes.data.passkeys : [],
-      managedBy: "supabase_auth",
-    },
+    removedPasskeyId: passkeyId,
+    passkeys: listRes.passkeys,
+    managedBy: "supabase_auth",
   };
 }
 
 export async function getSettingsReport(
   request: SettingsReportRequest = {},
-): Promise<ActionResult<SettingsReportOutput>> {
+): Promise<SettingsReportOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const rl = await checkRateLimit({
@@ -1365,13 +1154,11 @@ export async function getSettingsReport(
     windowSeconds: 60,
   });
   if (!rl.allowed) {
-    return {
-      ok: false,
-      status: 429,
-      code: "RATE_LIMITED",
-      error: "Too many report requests. Please try again shortly.",
-      details: { retryAfterSeconds: rl.retryAfterSeconds },
-    };
+    throw new RateLimitError(
+      "Too many report requests. Please try again shortly.",
+      rl.retryAfterSeconds,
+      "RATE_LIMITED",
+    );
   }
 
   const targetGroupId = request.groupId?.trim();
@@ -1381,13 +1168,10 @@ export async function getSettingsReport(
     .eq("user_id", userId);
 
   if (memErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        memErr.message || "Unable to verify group memberships for report.",
-    };
+    throw new InternalServerError(
+      memErr.message || "Unable to verify group memberships for report.",
+      "SERVER_ERROR",
+    );
   }
 
   const memberGroupIds = Array.from(
@@ -1395,23 +1179,18 @@ export async function getSettingsReport(
   );
 
   if (targetGroupId && !memberGroupIds.includes(targetGroupId)) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "You do not have access to this group.",
-    };
+    throw new ForbiddenError(
+      "You do not have access to this group.",
+      "FORBIDDEN",
+    );
   }
 
   const scopedGroupIds = targetGroupId ? [targetGroupId] : memberGroupIds;
   if (scopedGroupIds.length === 0) {
     return {
-      ok: true,
-      data: {
-        expenses: [],
-        totalCount: 0,
-        truncated: false,
-      },
+      expenses: [],
+      totalCount: 0,
+      truncated: false,
     };
   }
 
@@ -1424,12 +1203,10 @@ export async function getSettingsReport(
     .limit(SETTINGS_REPORT_MAX_ROWS + 1);
 
   if (expErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: expErr.message || "Unable to load ledger report.",
-    };
+    throw new InternalServerError(
+      expErr.message || "Unable to load ledger report.",
+      "SERVER_ERROR",
+    );
   }
 
   const rawList: Expense[] = rows ?? [];
@@ -1437,15 +1214,11 @@ export async function getSettingsReport(
   const expenses = truncated
     ? rawList.slice(0, SETTINGS_REPORT_MAX_ROWS)
     : rawList;
-  const totalCount =
-    typeof count === "number" ? count : rawList.length;
+  const totalCount = typeof count === "number" ? count : rawList.length;
 
   return {
-    ok: true,
-    data: {
-      expenses,
-      totalCount,
-      truncated,
-    },
+    expenses,
+    totalCount,
+    truncated,
   };
 }

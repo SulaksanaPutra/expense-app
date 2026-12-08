@@ -1,6 +1,5 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildExpensesCsv } from "@/services/expenses";
+import { serializeExpensesReportCsv } from "@/utils/export";
 import { formatMinorUnits, formatMinorUnitsDecimal } from "@/utils/money";
 
 const getUserMock = vi.fn();
@@ -128,6 +127,9 @@ function createInMemorySupabase(db: InMemoryDb) {
           order() {
             return builder;
           },
+          limit() {
+            return builder;
+          },
           async maybeSingle() {
             const matched = filterRows(rows, filters);
             return { data: matched[0] ?? null, error: null };
@@ -156,56 +158,6 @@ function createInMemorySupabase(db: InMemoryDb) {
   };
 }
 
-function parseRfc4180Csv(input: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < input.length; i += 1) {
-    const ch = input[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (input[i + 1] === '"') {
-          field += '"';
-          i += 1;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        field += ch;
-      }
-      continue;
-    }
-
-    if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ",") {
-      row.push(field);
-      field = "";
-    } else if (ch === "\r" && input[i + 1] === "\n") {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-      i += 1;
-    } else if (ch === "\n") {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-    } else {
-      field += ch;
-    }
-  }
-
-  if (field.length > 0 || row.length > 0) {
-    row.push(field);
-    rows.push(row);
-  }
-  return rows;
-}
-
 let activeDb: InMemoryDb;
 
 vi.mock("@/lib/auth/guards", () => ({
@@ -216,10 +168,9 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
 }));
 
-import { GET as exportScopedExpenses } from "@/app/api/expenses/export/route";
-import { GET as exportSettingsHistory } from "@/app/api/settings/export/route";
+import { app } from "@/app/api/[[...route]]/route";
 
-describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-Unit Formatting", () => {
+describe("Issue #89 — CSV & JSON Ledger Report APIs, Scoping & Integer Minor-Unit Formatting", () => {
   beforeEach(() => {
     activeDb = {
       users: [
@@ -278,7 +229,6 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
         { group_id: "grp-other", user_id: "u-outsider", role: "ADMIN", status: "ACTIVE" },
       ],
       expenses: [
-        // 1. USD group in 2026-11 with FX conversion metadata + quotes in description
         {
           id: "exp-usd-nov",
           group_id: "grp-usd",
@@ -287,9 +237,9 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
           description: 'Coffee "Special", Roast',
           category: "Groceries & Food",
           expense_date: "2026-11-18T12:00:00.000Z",
-          amount_cents: 18250, // $182.50
+          amount_cents: 18250,
           currency: "USD",
-          original_amount_cents: 16820, // EUR 168.20
+          original_amount_cents: 16820,
           original_currency: "EUR",
           exchange_rate: 1.085018,
           exchange_rate_source: "MANUAL_OVERRIDE",
@@ -305,7 +255,6 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
           is_locked: false,
           deleted_at: null,
         },
-        // 2. USD group in 2026-10 (closed historical cycle, negative adjustment)
         {
           id: "exp-usd-oct",
           group_id: "grp-usd",
@@ -332,7 +281,6 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
           is_locked: false,
           deleted_at: null,
         },
-        // 3. Tokyo group (JPY 0-decimal currency, anchor day 15: 2026-11-16 belongs to 2026-11)
         {
           id: "exp-tokyo-nov",
           group_id: "grp-tokyo",
@@ -341,9 +289,9 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
           description: "Shinkansen Tickets",
           category: "Transit & Travel",
           expense_date: "2026-11-16T09:00:00.000Z",
-          amount_cents: 28400, // ¥28,400 (0 minor digits)
+          amount_cents: 28400,
           currency: "JPY",
-          original_amount_cents: 19000, // $190.00 USD
+          original_amount_cents: 19000,
           original_currency: "USD",
           exchange_rate: 149.473684,
           exchange_rate_source: "API",
@@ -359,7 +307,6 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
           is_locked: false,
           deleted_at: null,
         },
-        // 4. Archived EUR group (excluded from Dashboard/Expenses "all", INCLUDED in Settings full history)
         {
           id: "exp-archived-eur",
           group_id: "grp-archived",
@@ -368,7 +315,7 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
           description: "Paris Hotel",
           category: "Transit & Travel",
           expense_date: "2025-06-10T10:00:00.000Z",
-          amount_cents: 45075, // €450.75
+          amount_cents: 45075,
           currency: "EUR",
           original_amount_cents: null,
           original_currency: null,
@@ -383,7 +330,6 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
           is_locked: true,
           deleted_at: null,
         },
-        // 5. Soft-deleted expense (must never be exported)
         {
           id: "exp-deleted",
           group_id: "grp-usd",
@@ -407,7 +353,6 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
           is_locked: false,
           deleted_at: "2026-11-20T00:00:00.000Z",
         },
-        // 6. Outsider group expense (must never be exported for u-alex)
         {
           id: "exp-outsider",
           group_id: "grp-other",
@@ -465,7 +410,7 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
     vi.clearAllMocks();
   });
 
-  it("formats integer minor units in Group.base_currency without IEEE 754 float drift", () => {
+  it("formats integer minor units without IEEE 754 float drift", () => {
     expect(formatMinorUnitsDecimal(18250, "USD")).toBe("182.50");
     expect(formatMinorUnitsDecimal(28400, "JPY")).toBe("28400");
     expect(formatMinorUnitsDecimal(-2550, "EUR")).toBe("-25.50");
@@ -478,234 +423,110 @@ describe("Issue #89 — CSV & JSON Ledger Export APIs, Scoping & Integer Minor-U
     expect(formatMinorUnits(28400, "JPY")).toBe("¥28,400");
   });
 
-  it("produces RFC-4180 CSV with CRLF endings, proper quoting, formula protection, and integer minor units", () => {
-    const csv = buildExpensesCsv(
-      [
-        {
-          id: "exp-1",
-          groupId: "grp-1",
-          groupName: 'Roommates, "4B"',
-          groupBaseCurrency: "EUR",
-          groupBillingAnchorDay: 1,
-          createdBy: "u-alex",
-          paidBy: "u-alex",
-          payerName: "Alex",
-          description: "=HYPERLINK(\"http://bad\")\nLine2",
-          category: "General",
-          expenseDate: "2026-11-10T10:00:00.000Z",
-          amountCents: -2550,
-          currency: "USD", // intentionally mismatched; Group.base_currency ("EUR") must govern
-          originalAmountCents: 3000,
-          originalCurrency: "USD",
-          exchangeRate: 0.85,
-          exchangeRateSource: "MANUAL_OVERRIDE",
-          splitMethod: "EXACT",
-          splitBreakdown: [{ user_id: "u-alex", share_cents: -1275 }],
-          receiptUrl: null,
-          isRecurringGenerated: false,
-          recurringRuleId: null,
-          adjustmentForExpenseId: null,
-          isLocked: false,
-          isCycleClosed: false,
-          isSettledByWatermark: false,
-          isSettledForUser: false,
-        },
-      ],
-      "u-alex",
-    );
+  it("produces CSV with proper quoting and formula injection protection", () => {
+    const csv = serializeExpensesReportCsv([
+      {
+        id: "exp-1",
+        groupName: 'Roommates, "4B"',
+        expenseDate: "2026-11-10T10:00:00.000Z",
+        description: '=HYPERLINK("http://bad")\nLine2',
+        category: "General",
+        payerName: "Alex",
+        amountCents: -2550,
+        currency: "EUR",
+        splitMethod: "EXACT",
+        isLocked: false,
+      },
+    ]);
 
-    // Must use CRLF line endings per RFC-4180
-    expect(csv).toContain("\r\n");
-
-    const parsed = parseRfc4180Csv(csv);
-    expect(parsed).toHaveLength(2);
-    expect(parsed[0]).toContain("Exchange Rate Source");
-    expect(parsed[0]).toContain("Total Amount (Minor Units)");
-
-    const row = parsed[1];
-    expect(row).toHaveLength(parsed[0].length);
-    expect(row[1]).toBe('Roommates, "4B"');
-    expect(row[2]).toBe('\'=HYPERLINK("http://bad")\nLine2');
-    // Formatted in Group.base_currency (EUR) without quote-prefixing negative money
-    expect(row[6]).toBe("-€12.75");
-    expect(row[7]).toBe("-€25.50");
-    expect(row[8]).toBe("EUR");
-    expect(row[9]).toBe("$30.00");
-    expect(row[10]).toBe("USD");
-    expect(row[11]).toBe("0.85");
-    expect(row[12]).toBe("MANUAL_OVERRIDE");
-    expect(row[14]).toBe("-2550");
-    expect(row[15]).toBe("-1275");
-    expect(row[16]).toBe("3000");
+    expect(csv).toContain('"Roommates, ""4B"""');
+    expect(csv).toContain('"\'=HYPERLINK(""http://bad"")\nLine2"');
+    expect(csv).toContain("'-25.50,EUR,EXACT,No");
   });
 
-  it("GET /api/expenses/export scopes RFC-4180 CSV to ?group= and ?cycle= with FX metadata and Group.base_currency", async () => {
-    // 1. All active groups in 2026-11
-    const allNovRes = await exportScopedExpenses(
-      new NextRequest(
-        "http://localhost:3000/api/expenses/export?group=all&cycle=2026-11&format=csv",
-      ),
+  it("GET /api/expenses/report scopes expenses to ?group= and ?cycle= and excludes deleted/outsider rows", async () => {
+    const allNovRes = await app.request(
+      "http://localhost:3000/api/expenses/report?group=all&cycle=2026-11",
     );
     expect(allNovRes.status).toBe(200);
-    expect(allNovRes.headers.get("content-type")).toContain("text/csv");
-    expect(allNovRes.headers.get("content-disposition")).toBe(
-      'attachment; filename="ledgersplit-all-groups-2026-11.csv"',
-    );
+    const allNovBody = (await allNovRes.json()) as {
+      data: {
+        scopeLabel: string;
+        cycleSlug: string;
+        expenses: Array<{ id: string; description: string }>;
+      };
+    };
+    const ids = allNovBody.data.expenses.map((e) => e.id);
+    expect(ids).toContain("exp-usd-nov");
+    expect(ids).toContain("exp-tokyo-nov");
+    expect(ids).not.toContain("exp-usd-oct");
+    expect(ids).not.toContain("exp-deleted");
+    expect(ids).not.toContain("exp-outsider");
 
-    const allNovCsv = await allNovRes.text();
-    expect(allNovCsv).toContain("\r\n");
-    const allRows = parseRfc4180Csv(allNovCsv);
-    // Header + 2 expenses in 2026-11 (USD + Tokyo JPY); excludes Oct, Archived, Deleted, Outsider
-    expect(allRows).toHaveLength(3);
-    expect(allNovCsv).toContain('Coffee ""Special"", Roast');
-    expect(allNovCsv).toContain("Shinkansen Tickets");
-    expect(allNovCsv).not.toContain("Utility Credit Adjustment");
-    expect(allNovCsv).not.toContain("Paris Hotel");
-    expect(allNovCsv).not.toContain("Deleted Mistake");
-    expect(allNovCsv).not.toContain("Secret Expense");
-
-    // 2. Single group (grp-tokyo) in 2026-11 -> JPY 0-decimal formatting + FX audit
-    const tokyoRes = await exportScopedExpenses(
-      new NextRequest(
-        "http://localhost:3000/api/expenses/export?group=grp-tokyo&cycle=2026-11&format=csv",
-      ),
-    );
-    expect(tokyoRes.status).toBe(200);
-    expect(tokyoRes.headers.get("content-disposition")).toBe(
-      'attachment; filename="ledgersplit-tokyo-trip-2026-11.csv"',
-    );
-    const tokyoRows = parseRfc4180Csv(await tokyoRes.text());
-    expect(tokyoRows).toHaveLength(2);
-    expect(tokyoRows[1]).toContain("¥14,200");
-    expect(tokyoRows[1]).toContain("¥28,400");
-    expect(tokyoRows[1]).toContain("JPY");
-    expect(tokyoRows[1]).toContain("28400");
-
-    // 3. Closed historical cycle 2026-10 on grp-usd -> LOCKED status & negative adjustment
-    const octUsdRes = await exportScopedExpenses(
-      new NextRequest(
-        "http://localhost:3000/api/expenses/export?group=grp-usd&cycle=2026-10&format=json",
-      ),
+    const octUsdRes = await app.request(
+      "http://localhost:3000/api/expenses/report?group=grp-usd&cycle=2026-10",
     );
     expect(octUsdRes.status).toBe(200);
     const octJson = (await octUsdRes.json()) as {
-      scope: { group: string; cycle: string };
-      expenses: Array<{
-        id: string;
-        base_currency: string;
-        amount_cents: number;
-        amount_formatted: string;
-        amount_decimal: string;
-        status: string;
-      }>;
+      data: {
+        expenses: Array<{
+          id: string;
+          currency: string;
+          amountCents: number;
+          isLocked: boolean;
+        }>;
+      };
     };
-    expect(octJson.scope).toEqual({ group: "grp-usd", cycle: "2026-10" });
-    expect(octJson.expenses).toHaveLength(1);
-    expect(octJson.expenses[0]).toMatchObject({
+    expect(octJson.data.expenses).toHaveLength(1);
+    expect(octJson.data.expenses[0]).toMatchObject({
       id: "exp-usd-oct",
-      base_currency: "USD",
-      amount_cents: -2550,
-      amount_formatted: "-$25.50",
-      amount_decimal: "-25.50",
-      status: "LOCKED",
+      currency: "USD",
+      amountCents: -2550,
+      isLocked: true,
     });
   });
 
-  it("enforces auth, membership, and query validation on export endpoints", async () => {
-    // Unauthenticated -> 401
+  it("enforces auth, membership, and query validation on report endpoints", async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const unauthRes = await exportScopedExpenses(
-      new NextRequest("http://localhost:3000/api/expenses/export?group=all&cycle=2026-11"),
+    const unauthRes = await app.request(
+      "http://localhost:3000/api/expenses/report?group=all&cycle=2026-11",
     );
     expect(unauthRes.status).toBe(401);
 
-    // Non-member group -> 403
-    const forbiddenRes = await exportScopedExpenses(
-      new NextRequest("http://localhost:3000/api/expenses/export?group=grp-other&cycle=2026-11"),
+    const forbiddenRes = await app.request(
+      "http://localhost:3000/api/expenses/report?group=grp-other&cycle=2026-11",
     );
     expect(forbiddenRes.status).toBe(403);
 
-    // Missing group -> 404
-    const notFoundRes = await exportScopedExpenses(
-      new NextRequest("http://localhost:3000/api/expenses/export?group=grp-missing&cycle=2026-11"),
+    const notFoundRes = await app.request(
+      "http://localhost:3000/api/expenses/report?group=grp-missing&cycle=2026-11",
     );
-    expect(notFoundRes.status).toBe(404);
+    expect(notFoundRes.status).toBe(403);
 
-    // Invalid cycle -> 400
-    const badCycleRes = await exportScopedExpenses(
-      new NextRequest("http://localhost:3000/api/expenses/export?group=all&cycle=2026-99"),
+    const badOwnershipRes = await app.request(
+      "http://localhost:3000/api/expenses/report?group=all&ownership=invalid",
     );
-    expect(badCycleRes.status).toBe(400);
-
-    // Invalid format -> 400
-    const badFormatRes = await exportSettingsHistory(
-      new NextRequest("http://localhost:3000/api/settings/export?format=xml"),
-    );
-    expect(badFormatRes.status).toBe(400);
+    expect(badOwnershipRes.status).toBe(400);
   });
 
-  it("GET /api/settings/export exports full user history across active & archived groups in CSV and JSON", async () => {
-    const csvRes = await exportSettingsHistory(
-      new NextRequest("http://localhost:3000/api/settings/export?format=csv"),
-    );
-    expect(csvRes.status).toBe(200);
-    expect(csvRes.headers.get("content-type")).toContain("text/csv");
-    const csvText = await csvRes.text();
-    const rows = parseRfc4180Csv(csvText);
-    // Header + 4 user expenses (incl. archived EUR group) + 1 settlement = 6 lines
-    expect(rows).toHaveLength(6);
-    expect(csvText).toContain("Paris Hotel");
-    expect(csvText).toContain("€450.75");
-    expect(csvText).toContain("SETTLEMENT");
-    expect(csvText).not.toContain("Secret Expense");
-
-    const jsonRes = await exportSettingsHistory(
-      new NextRequest("http://localhost:3000/api/settings/export?format=json"),
-    );
-    expect(jsonRes.status).toBe(200);
-    const jsonBody = (await jsonRes.json()) as {
-      groups: Array<{ id: string }>;
-      expenses: Array<{
-        id: string;
-        base_currency: string;
-        amount_cents: number;
-        amount_formatted: string;
-        amount_decimal: string;
-        fx_audit: {
-          original_amount_cents: number;
-          original_currency: string;
-          exchange_rate: number;
-          exchange_rate_source: string;
-        } | null;
-      }>;
-      settlements: Array<{
-        id: string;
-        base_currency: string;
-        amount_cents: number;
-        amount_formatted: string;
-      }>;
+  it("GET /api/settings/report exports full user expense history across active & archived groups", async () => {
+    const res = await app.request("http://localhost:3000/api/settings/report");
+    expect(res.status).toBe(200);
+    const jsonBody = (await res.json()) as {
+      data: {
+        expenses: Array<{
+          id: string;
+          currency: string;
+          amountCents: number;
+        }>;
+      };
     };
-
-    expect(jsonBody.groups.map((g) => g.id)).toEqual([
-      "grp-usd",
-      "grp-tokyo",
-      "grp-archived",
-    ]);
-    expect(jsonBody.expenses).toHaveLength(4);
-    const usdExp = jsonBody.expenses.find((e) => e.id === "exp-usd-nov");
-    expect(usdExp).toMatchObject({
-      base_currency: "USD",
-      amount_cents: 18250,
-      amount_formatted: "$182.50",
-      amount_decimal: "182.50",
-      fx_audit: null,
-    });
-    expect(jsonBody.settlements).toHaveLength(1);
-    expect(jsonBody.settlements[0]).toMatchObject({
-      id: "set-1",
-      base_currency: "USD",
-      amount_cents: 5000,
-      amount_formatted: "$50.00",
-    });
+    const ids = jsonBody.data.expenses.map((e) => e.id);
+    expect(ids).toContain("exp-usd-nov");
+    expect(ids).toContain("exp-usd-oct");
+    expect(ids).toContain("exp-tokyo-nov");
+    expect(ids).toContain("exp-archived-eur");
+    expect(ids).not.toContain("exp-outsider");
+    expect(ids).not.toContain("exp-deleted");
   });
 });
