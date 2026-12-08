@@ -1,56 +1,33 @@
 import type {
-  Database,
   ExpenseSplitMethod,
+  Group,
   GroupCategory,
+  GroupMember,
   GroupStatus,
   GroupType,
   MemberRole,
   MemberStatus,
+  Notification,
   PaymentRail,
   SplitMode,
-} from "@/types/database";
-import type { ApiResponse } from "./common";
+  User,
+} from "@/types";
+import type { ApiResponse, CurrencyCode, Uuid } from "./common";
 import type { NotificationResource } from "./notifications";
-
-/**
- * Authenticated Shell Context 6-Tier Domain DTOs
- * Pure type-only module — zero runtime code.
- */
-
-// ---------------------------------------------------------------------------
-// Tier 1: API Request (Client -> BFF)
-// ---------------------------------------------------------------------------
 
 export interface GetShellContextRequest {
   includeNotifications?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Tier 2: Service Input (BFF -> Services)
-// ---------------------------------------------------------------------------
-
-export interface LoadShellContextInput {
-  actorUserId: string;
-  email?: string;
-  fullName?: string;
-  avatarUrl?: string | null;
+export interface LoadShellContextOutput {
+  user: User | null;
+  groups: Group[];
+  memberships: GroupMember[];
+  notifications: Notification[];
 }
 
-// ---------------------------------------------------------------------------
-// Tier 3: DB Entities (Services only — 1:1 Supabase rows)
-// ---------------------------------------------------------------------------
-
-export type ShellUserEntity = Database["public"]["Tables"]["users"]["Row"];
-export type ShellGroupEntity = Database["public"]["Tables"]["groups"]["Row"];
-export type ShellGroupMemberEntity =
-  Database["public"]["Tables"]["group_members"]["Row"];
-
-// ---------------------------------------------------------------------------
-// Tier 5: API Resources (BFF -> Client UI)
-// ---------------------------------------------------------------------------
-
 export interface ShellGroupMemberResource {
-  id: string;
+  id: Uuid;
   name: string;
   src?: string | null;
   initials?: string;
@@ -59,15 +36,14 @@ export interface ShellGroupMemberResource {
 }
 
 export interface ShellGroupResource {
-  id: string;
+  id: Uuid;
   name: string;
   slug?: string;
   status: GroupStatus;
   groupType: GroupType;
   category?: GroupCategory;
-  baseCurrency: string;
+  baseCurrency: CurrencyCode;
   defaultSplitMode?: SplitMode;
-  simplifyDebts?: boolean;
   allowAnyMemberAddExpense?: boolean;
   requireReceiptOver100?: boolean;
   currentUserRole?: MemberRole | null;
@@ -77,18 +53,16 @@ export interface ShellGroupResource {
 }
 
 export interface ShellUserResource {
-  id: string;
+  id: Uuid;
   fullName: string;
   email: string;
   avatarUrl?: string | null;
-  displayCurrency?: string;
-  baseCurrency?: string;
-  instantSettlementTag?: string | null;
+  displayCurrency?: CurrencyCode;
+  baseCurrency?: CurrencyCode;
   personalShareCapCents?: number | null;
   autoIncludeInExpenses?: boolean;
   defaultSplitMethod?: ExpenseSplitMethod;
   defaultPaymentRail?: PaymentRail;
-  receiptStorageUsedBytes?: number;
 }
 
 export interface ShellContextResource {
@@ -96,15 +70,5 @@ export interface ShellContextResource {
   groups: ShellGroupResource[];
   notifications: NotificationResource[];
 }
-
-// ---------------------------------------------------------------------------
-// Tier 4: Service Output (Services -> SSR / BFF)
-// ---------------------------------------------------------------------------
-
-export type LoadShellContextOutput = ShellContextResource;
-
-// ---------------------------------------------------------------------------
-// Tier 6: API Response (BFF -> Client UI)
-// ---------------------------------------------------------------------------
 
 export type GetShellContextResponse = ApiResponse<ShellContextResource>;

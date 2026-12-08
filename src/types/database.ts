@@ -1,90 +1,55 @@
-export type GroupType = "RESIDENTIAL" | "TRIP" | "RECURRING";
-export type GroupCategory = "HOME" | "TRIP" | "DINING" | "UTILITIES" | "OTHER";
-export type GroupStatus = "ACTIVE" | "NEEDS_RATIO_UPDATE" | "ARCHIVED";
-export type SplitMode =
-  | "EQUAL"
-  | "PERCENTAGE"
-  | "SHARES"
-  | "CUSTOM"
-  | "CUSTOM_RATIOS";
-export type MemberRole = "ADMIN" | "MEMBER";
-export type MemberStatus = "ACTIVE" | "FORMER_MEMBER";
-export type ExpenseSplitMethod = "EQUAL" | "PERCENTAGE" | "EXACT" | "SHARES";
-export type SettlementHandleProvider =
-  | "VENMO"
-  | "ZELLE"
-  | "CASH_APP"
-  | "PAYPAL"
-  | "WISE"
-  | "REVOLUT"
-  | "BANK_TRANSFER"
-  | "CUSTOM";
-export type GroupInviteStatus = "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
-export type SettlementStatus = "PENDING_CONFIRMATION" | "CONFIRMED";
-export type PaymentRail =
-  | "VENMO"
-  | "ZELLE"
-  | "CASH_APP"
-  | "CASH"
-  | "BANK_SETTLEMENT"
-  | "AUTO_SETTLED"
-  | "APPLE_CARD"
-  | "OTHER";
-export type BillingCycleStatus = "OPEN" | "CLOSED";
-export type ReminderChannel = "PUSH" | "EMAIL" | "SMS";
-export type NotificationType =
-  | "EXPENSE_REVISION"
-  | "NEW_EXPENSE"
-  | "SETTLEMENT_CONFIRMATION"
-  | "REMINDER_NUDGE"
-  | "LEASE_ARCHIVE_PROMPT"
-  | "CYCLE_CLOSE_REMINDER";
-export type GroupAuditEventType =
-  | "GROUP_CREATED"
-  | "RATIOS_UPDATED"
-  | "SPLIT_MODE_CHANGED"
-  | "NEEDS_RATIO_UPDATE_FLAGGED"
-  | "NEEDS_RATIO_UPDATE_CLEARED"
-  | "MEMBER_JOINED"
-  | "MEMBER_REJOINED"
-  | "MEMBER_LEFT"
-  | "MEMBER_REMOVED"
-  | "MEMBER_MARKED_FORMER"
-  | "MEMBER_ROLE_CHANGED"
-  | "INVITE_LINK_REGENERATED"
-  | "BILLING_CYCLE_CLOSED"
-  | "ARCHIVE_RULES_UPDATED"
-  | "GROUP_ARCHIVED"
-  | "GROUP_UNARCHIVED";
-
-export interface SavedPaymentMethod {
-  id: string;
-  label: string;
-  rail: PaymentRail;
-  handle: string;
-  is_default?: boolean;
-}
-
-export interface NotificationPrefs {
-  new_expense_added?: boolean;
-  settlement_recorded?: boolean;
-  cycle_close_reminder?: boolean;
-  monthly_summary_digest?: boolean;
-  new_expense?: boolean;
-  settlement_confirmation?: boolean;
-  monthly_recap?: boolean;
-  sms_nudges_opt_in?: boolean;
-  auto_settlement_reminders?: boolean;
-  default_split_method?: ExpenseSplitMethod;
-  payment_methods?: SavedPaymentMethod[];
-}
-
-export interface SplitBreakdownItem {
-  user_id: string;
-  share_cents: number;
-  percentage?: number;
-  shares?: number;
-}
+import type {
+  GroupAuditLog,
+  GroupAuditLogInsert,
+  GroupAuditLogUpdate,
+} from "./audit-logs";
+import type {
+  BillingCycle,
+  BillingCycleInsert,
+  BillingCycleUpdate,
+} from "./billing-cycles";
+import type {
+  Expense,
+  ExpenseInsert,
+  ExpenseRevision,
+  ExpenseRevisionInsert,
+  ExpenseRevisionUpdate,
+  ExpenseUpdate,
+} from "./expenses";
+import type {
+  GroupInvite,
+  GroupInviteInsert,
+  GroupInviteUpdate,
+} from "./group-invites";
+import type {
+  GroupMember,
+  GroupMemberInsert,
+  GroupMemberUpdate,
+} from "./group-members";
+import type { Group, GroupInsert, GroupUpdate } from "./groups";
+import type {
+  Notification,
+  NotificationInsert,
+  NotificationUpdate,
+} from "./notifications";
+import type {
+  ReminderLog,
+  ReminderLogInsert,
+  ReminderLogUpdate,
+} from "./reminders";
+import type {
+  SettlementHandle,
+  SettlementHandleInsert,
+  SettlementHandleUpdate,
+  User,
+  UserInsert,
+  UserUpdate,
+} from "./settings";
+import type {
+  Settlement,
+  SettlementInsert,
+  SettlementUpdate,
+} from "./settlements";
 
 export type Json =
   | string
@@ -94,91 +59,21 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-export interface Database {
+type AsRow<T> = { [K in keyof T]: T[K] };
+
+export type Database = {
   public: {
     Tables: {
       users: {
-        Row: {
-          id: string;
-          full_name: string;
-          email: string;
-          phone_number: string | null;
-          phone_verified: boolean;
-          timezone: string;
-          base_currency: string;
-          display_currency: string;
-          personal_share_cap_cents: number | null;
-          auto_include_in_expenses: boolean;
-          notification_prefs: NotificationPrefs;
-          is_guest?: boolean;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id: string;
-          full_name: string;
-          email: string;
-          phone_number?: string | null;
-          phone_verified?: boolean;
-          timezone?: string;
-          base_currency?: string;
-          display_currency?: string;
-          personal_share_cap_cents?: number | null;
-          auto_include_in_expenses?: boolean;
-          notification_prefs?: NotificationPrefs;
-          is_guest?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          full_name?: string;
-          email?: string;
-          phone_number?: string | null;
-          phone_verified?: boolean;
-          timezone?: string;
-          base_currency?: string;
-          display_currency?: string;
-          personal_share_cap_cents?: number | null;
-          auto_include_in_expenses?: boolean;
-          notification_prefs?: NotificationPrefs;
-          is_guest?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
+        Row: AsRow<User>;
+        Insert: AsRow<UserInsert>;
+        Update: AsRow<UserUpdate>;
         Relationships: [];
       };
       settlement_handles: {
-        Row: {
-          id: string;
-          user_id: string;
-          provider: SettlementHandleProvider;
-          handle: string;
-          display_note: string | null;
-          is_default: boolean;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          user_id: string;
-          provider: SettlementHandleProvider;
-          handle: string;
-          display_note?: string | null;
-          is_default?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          user_id?: string;
-          provider?: SettlementHandleProvider;
-          handle?: string;
-          display_note?: string | null;
-          is_default?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
+        Row: AsRow<SettlementHandle>;
+        Insert: AsRow<SettlementHandleInsert>;
+        Update: AsRow<SettlementHandleUpdate>;
         Relationships: [
           {
             foreignKeyName: "settlement_handles_user_id_fkey";
@@ -190,93 +85,9 @@ export interface Database {
         ];
       };
       groups: {
-        Row: {
-          id: string;
-          name: string;
-          slug: string;
-          group_type: GroupType;
-          category: GroupCategory;
-          status: GroupStatus;
-          base_currency: string;
-          default_split_mode: SplitMode;
-          operational_budget_cents: number | null;
-          billing_cycle_anchor_day: number;
-          cycle_reset_day: number;
-          auto_settle_on_reset: boolean;
-          allow_any_member_add_expense: boolean;
-          require_receipt_over_100: boolean;
-          send_cycle_close_reminders: boolean;
-          trip_auto_archive_enabled: boolean;
-          trip_auto_archive_days: number;
-          residential_lease_prompt_enabled: boolean;
-          zero_balance_since: string | null;
-          lease_prompt_snoozed_until: string | null;
-          archived_at: string | null;
-          archived_by: string | null;
-          invite_token: string;
-          invite_token_version: number;
-          created_by: string | null;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          name: string;
-          slug: string;
-          group_type: GroupType;
-          category?: GroupCategory;
-          status?: GroupStatus;
-          base_currency?: string;
-          default_split_mode?: SplitMode;
-          operational_budget_cents?: number | null;
-          billing_cycle_anchor_day?: number;
-          cycle_reset_day?: number;
-          auto_settle_on_reset?: boolean;
-          allow_any_member_add_expense?: boolean;
-          require_receipt_over_100?: boolean;
-          send_cycle_close_reminders?: boolean;
-          trip_auto_archive_enabled?: boolean;
-          trip_auto_archive_days?: number;
-          residential_lease_prompt_enabled?: boolean;
-          zero_balance_since?: string | null;
-          lease_prompt_snoozed_until?: string | null;
-          archived_at?: string | null;
-          archived_by?: string | null;
-          invite_token?: string;
-          invite_token_version?: number;
-          created_by?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          name?: string;
-          slug?: string;
-          group_type?: GroupType;
-          category?: GroupCategory;
-          status?: GroupStatus;
-          base_currency?: string;
-          default_split_mode?: SplitMode;
-          operational_budget_cents?: number | null;
-          billing_cycle_anchor_day?: number;
-          cycle_reset_day?: number;
-          auto_settle_on_reset?: boolean;
-          allow_any_member_add_expense?: boolean;
-          require_receipt_over_100?: boolean;
-          send_cycle_close_reminders?: boolean;
-          trip_auto_archive_enabled?: boolean;
-          trip_auto_archive_days?: number;
-          residential_lease_prompt_enabled?: boolean;
-          zero_balance_since?: string | null;
-          lease_prompt_snoozed_until?: string | null;
-          archived_at?: string | null;
-          archived_by?: string | null;
-          invite_token?: string;
-          invite_token_version?: number;
-          created_by?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
+        Row: AsRow<Group>;
+        Insert: AsRow<GroupInsert>;
+        Update: AsRow<GroupUpdate>;
         Relationships: [
           {
             foreignKeyName: "groups_created_by_fkey";
@@ -288,33 +99,9 @@ export interface Database {
         ];
       };
       group_members: {
-        Row: {
-          group_id: string;
-          user_id: string;
-          role: MemberRole;
-          status: MemberStatus;
-          share_percentage: number;
-          share_units: number;
-          joined_at: string;
-        };
-        Insert: {
-          group_id: string;
-          user_id: string;
-          role?: MemberRole;
-          status?: MemberStatus;
-          share_percentage?: number;
-          share_units?: number;
-          joined_at?: string;
-        };
-        Update: {
-          group_id?: string;
-          user_id?: string;
-          role?: MemberRole;
-          status?: MemberStatus;
-          share_percentage?: number;
-          share_units?: number;
-          joined_at?: string;
-        };
+        Row: AsRow<GroupMember>;
+        Insert: AsRow<GroupMemberInsert>;
+        Update: AsRow<GroupMemberUpdate>;
         Relationships: [
           {
             foreignKeyName: "group_members_group_id_fkey";
@@ -333,36 +120,9 @@ export interface Database {
         ];
       };
       group_invites: {
-        Row: {
-          id: string;
-          group_id: string;
-          invited_email: string;
-          invited_by: string;
-          token: string;
-          status: GroupInviteStatus;
-          expires_at: string;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          group_id: string;
-          invited_email: string;
-          invited_by: string;
-          token: string;
-          status?: GroupInviteStatus;
-          expires_at?: string;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          group_id?: string;
-          invited_email?: string;
-          invited_by?: string;
-          token?: string;
-          status?: GroupInviteStatus;
-          expires_at?: string;
-          created_at?: string;
-        };
+        Row: AsRow<GroupInvite>;
+        Insert: AsRow<GroupInviteInsert>;
+        Update: AsRow<GroupInviteUpdate>;
         Relationships: [
           {
             foreignKeyName: "group_invites_group_id_fkey";
@@ -381,36 +141,9 @@ export interface Database {
         ];
       };
       billing_cycles: {
-        Row: {
-          id: string;
-          group_id: string;
-          period_start: string;
-          period_end: string;
-          status: BillingCycleStatus;
-          closed_by: string | null;
-          closed_at: string | null;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          group_id: string;
-          period_start: string;
-          period_end: string;
-          status?: BillingCycleStatus;
-          closed_by?: string | null;
-          closed_at?: string | null;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          group_id?: string;
-          period_start?: string;
-          period_end?: string;
-          status?: BillingCycleStatus;
-          closed_by?: string | null;
-          closed_at?: string | null;
-          created_at?: string;
-        };
+        Row: AsRow<BillingCycle>;
+        Insert: AsRow<BillingCycleInsert>;
+        Update: AsRow<BillingCycleUpdate>;
         Relationships: [
           {
             foreignKeyName: "billing_cycles_group_id_fkey";
@@ -429,63 +162,9 @@ export interface Database {
         ];
       };
       expenses: {
-        Row: {
-          id: string;
-          group_id: string;
-          created_by: string;
-          paid_by: string;
-          description: string;
-          category: string;
-          expense_date: string;
-          amount_cents: number;
-          currency: string;
-          split_method: ExpenseSplitMethod;
-          split_breakdown: SplitBreakdownItem[];
-          receipt_url: string | null;
-          adjustment_for_expense_id: string | null;
-          is_locked: boolean;
-          deleted_at: string | null;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          group_id: string;
-          created_by: string;
-          paid_by: string;
-          description: string;
-          category: string;
-          expense_date?: string;
-          amount_cents: number;
-          currency: string;
-          split_method: ExpenseSplitMethod;
-          split_breakdown: SplitBreakdownItem[];
-          receipt_url?: string | null;
-          adjustment_for_expense_id?: string | null;
-          is_locked?: boolean;
-          deleted_at?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          group_id?: string;
-          created_by?: string;
-          paid_by?: string;
-          description?: string;
-          category?: string;
-          expense_date?: string;
-          amount_cents?: number;
-          currency?: string;
-          split_method?: ExpenseSplitMethod;
-          split_breakdown?: SplitBreakdownItem[];
-          receipt_url?: string | null;
-          adjustment_for_expense_id?: string | null;
-          is_locked?: boolean;
-          deleted_at?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
+        Row: AsRow<Expense>;
+        Insert: AsRow<ExpenseInsert>;
+        Update: AsRow<ExpenseUpdate>;
         Relationships: [
           {
             foreignKeyName: "expenses_group_id_fkey";
@@ -518,30 +197,9 @@ export interface Database {
         ];
       };
       expense_revisions: {
-        Row: {
-          id: string;
-          expense_id: string;
-          updated_by: string;
-          old_snapshot: Json;
-          new_snapshot: Json;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          expense_id: string;
-          updated_by: string;
-          old_snapshot: Json;
-          new_snapshot: Json;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          expense_id?: string;
-          updated_by?: string;
-          old_snapshot?: Json;
-          new_snapshot?: Json;
-          created_at?: string;
-        };
+        Row: AsRow<ExpenseRevision>;
+        Insert: AsRow<ExpenseRevisionInsert>;
+        Update: AsRow<ExpenseRevisionUpdate>;
         Relationships: [
           {
             foreignKeyName: "expense_revisions_expense_id_fkey";
@@ -559,103 +217,10 @@ export interface Database {
           },
         ];
       };
-      recurring_rules: {
-        Row: {
-          id: string;
-          group_id: string;
-          paid_by: string;
-          created_by: string | null;
-          description: string;
-          category: string;
-          amount_cents: number;
-          currency: string;
-          frequency: "MONTHLY";
-          day_of_month: number;
-          split_rule: "EQUAL" | "CUSTOM_RATIOS";
-          is_active: boolean;
-          next_run_date: string;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          group_id: string;
-          paid_by: string;
-          created_by?: string | null;
-          description: string;
-          category: string;
-          amount_cents: number;
-          currency: string;
-          frequency?: "MONTHLY";
-          day_of_month: number;
-          split_rule?: "EQUAL" | "CUSTOM_RATIOS";
-          is_active?: boolean;
-          next_run_date: string;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          group_id?: string;
-          paid_by?: string;
-          created_by?: string | null;
-          description?: string;
-          category?: string;
-          amount_cents?: number;
-          currency?: string;
-          frequency?: "MONTHLY";
-          day_of_month?: number;
-          split_rule?: "EQUAL" | "CUSTOM_RATIOS";
-          is_active?: boolean;
-          next_run_date?: string;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
       settlements: {
-        Row: {
-          id: string;
-          group_id: string;
-          payer_id: string;
-          recipient_id: string;
-          amount_cents: number;
-          currency: string;
-          payment_rail: PaymentRail;
-          settlement_handle_id: string | null;
-          status?: SettlementStatus;
-          confirmed_by?: string | null;
-          confirmed_at?: string | null;
-          settled_at: string;
-        };
-        Insert: {
-          id?: string;
-          group_id: string;
-          payer_id: string;
-          recipient_id: string;
-          amount_cents: number;
-          currency: string;
-          payment_rail: PaymentRail;
-          settlement_handle_id?: string | null;
-          status?: SettlementStatus;
-          confirmed_by?: string | null;
-          confirmed_at?: string | null;
-          settled_at?: string;
-        };
-        Update: {
-          id?: string;
-          group_id?: string;
-          payer_id?: string;
-          recipient_id?: string;
-          amount_cents?: number;
-          currency?: string;
-          payment_rail?: PaymentRail;
-          settlement_handle_id?: string | null;
-          status?: SettlementStatus;
-          confirmed_by?: string | null;
-          confirmed_at?: string | null;
-          settled_at?: string;
-        };
+        Row: AsRow<Settlement>;
+        Insert: AsRow<SettlementInsert>;
+        Update: AsRow<SettlementUpdate>;
         Relationships: [
           {
             foreignKeyName: "settlements_group_id_fkey";
@@ -688,30 +253,9 @@ export interface Database {
         ];
       };
       reminder_logs: {
-        Row: {
-          id: string;
-          creditor_id: string;
-          debtor_id: string;
-          group_id: string;
-          channel: ReminderChannel;
-          sent_at: string;
-        };
-        Insert: {
-          id?: string;
-          creditor_id: string;
-          debtor_id: string;
-          group_id: string;
-          channel: ReminderChannel;
-          sent_at?: string;
-        };
-        Update: {
-          id?: string;
-          creditor_id?: string;
-          debtor_id?: string;
-          group_id?: string;
-          channel?: ReminderChannel;
-          sent_at?: string;
-        };
+        Row: AsRow<ReminderLog>;
+        Insert: AsRow<ReminderLogInsert>;
+        Update: AsRow<ReminderLogUpdate>;
         Relationships: [
           {
             foreignKeyName: "reminder_logs_creditor_id_fkey";
@@ -737,33 +281,9 @@ export interface Database {
         ];
       };
       group_audit_logs: {
-        Row: {
-          id: string;
-          group_id: string;
-          actor_id: string | null;
-          event_type: GroupAuditEventType;
-          summary: string;
-          metadata: Json;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          group_id: string;
-          actor_id?: string | null;
-          event_type: GroupAuditEventType;
-          summary: string;
-          metadata?: Json;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          group_id?: string;
-          actor_id?: string | null;
-          event_type?: GroupAuditEventType;
-          summary?: string;
-          metadata?: Json;
-          created_at?: string;
-        };
+        Row: AsRow<GroupAuditLog>;
+        Insert: AsRow<GroupAuditLogInsert>;
+        Update: AsRow<GroupAuditLogUpdate>;
         Relationships: [
           {
             foreignKeyName: "group_audit_logs_group_id_fkey";
@@ -782,57 +302,9 @@ export interface Database {
         ];
       };
       notifications: {
-        Row: {
-          id: string;
-          user_id: string;
-          group_id: string | null;
-          actor_id: string | null;
-          expense_id: string | null;
-          revision_id: string | null;
-          type: NotificationType;
-          title: string;
-          description: string;
-          delta_cents: number | null;
-          currency: string | null;
-          href: string | null;
-          dedupe_key?: string | null;
-          is_read: boolean;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          user_id: string;
-          group_id?: string | null;
-          actor_id?: string | null;
-          expense_id?: string | null;
-          revision_id?: string | null;
-          type: NotificationType;
-          title: string;
-          description: string;
-          delta_cents?: number | null;
-          currency?: string | null;
-          href?: string | null;
-          dedupe_key?: string | null;
-          is_read?: boolean;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          user_id?: string;
-          group_id?: string | null;
-          actor_id?: string | null;
-          expense_id?: string | null;
-          revision_id?: string | null;
-          type?: NotificationType;
-          title?: string;
-          description?: string;
-          delta_cents?: number | null;
-          currency?: string | null;
-          href?: string | null;
-          dedupe_key?: string | null;
-          is_read?: boolean;
-          created_at?: string;
-        };
+        Row: AsRow<Notification>;
+        Insert: AsRow<NotificationInsert>;
+        Update: AsRow<NotificationUpdate>;
         Relationships: [
           {
             foreignKeyName: "notifications_user_id_fkey";
@@ -910,4 +382,6 @@ export interface Database {
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
-}
+};
+
+export type * from "./index";
