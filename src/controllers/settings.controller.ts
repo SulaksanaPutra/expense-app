@@ -138,7 +138,7 @@ export async function updateSettlementHandleController(
 ): Promise<UpdateSettlementHandleResponse> {
   const request = parseInput(
     z.object({
-      handleId: z.string().uuid(),
+      handleId: z.uuid(),
       provider: z
         .enum([
           "VENMO",
@@ -172,7 +172,7 @@ export async function deleteSettlementHandleController(
 ): Promise<DeleteSettlementHandleResponse> {
   const request = parseInput(
     z.object({
-      handleId: z.string().uuid(),
+      handleId: z.uuid(),
     }),
     rawInput,
   );
@@ -270,7 +270,7 @@ export async function getSettingsReportController(
   const request = parseInput(
     z
       .object({
-        groupId: z.string().uuid().optional(),
+        groupId: z.uuid().optional(),
       })
       .optional()
       .default({}),

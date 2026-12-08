@@ -14,7 +14,7 @@ export async function runCycleResetCronController(
       .object({
         bearerToken: z.string().nullable().optional(),
         runDate: z.string().optional(),
-        groupId: z.string().uuid().optional(),
+        groupId: z.uuid().optional(),
         nowIso: z.string().optional(),
       })
       .optional()

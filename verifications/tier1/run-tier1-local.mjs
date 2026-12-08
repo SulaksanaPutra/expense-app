@@ -57,6 +57,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "eslint.config.mjs",
     "verifications/tier1/arch/.dependency-cruiser.mjs",
     "verifications/tier1/arch/verify-layer-boundaries.mjs",
+    "verifications/tier1/arch/verify-architecture-patterns.mjs",
   ],
   security: [
     "src/app/api/**",
@@ -340,7 +341,13 @@ const ASPECT_GATE_MAP = {
   database: ["migration-audit"],
   "backend-api": ["typecheck", "lint", "openapi-contract-audit", "vitest"],
   "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest"],
-  architecture: ["typecheck", "lint", "dependency-cruiser", "verify-layer-boundaries"],
+  architecture: [
+    "typecheck",
+    "lint",
+    "dependency-cruiser",
+    "verify-layer-boundaries",
+    "verify-architecture-patterns",
+  ],
   security: ["typecheck", "lint", "anti-mocking-audit", "vitest"],
 };
 
@@ -408,6 +415,12 @@ function buildGateRegistry(rootDir) {
       type: "command",
       cmd: nodeCmd,
       args: ["verifications/tier1/arch/verify-layer-boundaries.mjs"],
+    },
+    "verify-architecture-patterns": {
+      name: "verify-architecture-patterns",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/arch/verify-architecture-patterns.mjs"],
     },
     "dependency-cruiser": {
       name: "dependency-cruiser",
@@ -584,6 +597,7 @@ function main() {
     "arbitrary-classes",
     "dependency-cruiser",
     "verify-layer-boundaries",
+    "verify-architecture-patterns",
     "migration-audit",
     "openapi-contract-audit",
     "anti-mocking-audit",

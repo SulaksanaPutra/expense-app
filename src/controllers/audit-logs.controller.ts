@@ -30,7 +30,7 @@ export async function listGroupAuditLogsController(
 ): Promise<ListGroupAuditLogsResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
       filter: z.enum(["ALL", "EXPENSES", "RULES", "SETTLEMENTS"]).optional(),
       searchQuery: z.string().optional(),
     }),
@@ -42,8 +42,8 @@ export async function listGroupAuditLogsController(
     data: output.entries.map((entry) => {
       const metadata =
         entry.metadata &&
-        typeof entry.metadata === "object" &&
-        !Array.isArray(entry.metadata)
+          typeof entry.metadata === "object" &&
+          !Array.isArray(entry.metadata)
           ? (entry.metadata as Record<string, unknown>)
           : undefined;
 

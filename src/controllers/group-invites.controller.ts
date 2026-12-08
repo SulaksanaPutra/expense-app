@@ -31,7 +31,7 @@ export async function sendGroupInviteController(
 ): Promise<SendGroupInviteResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
       email: z.string().email(),
     }),
     rawInput,
@@ -52,7 +52,7 @@ export async function regenerateGroupInviteController(
 ): Promise<RegenerateGroupInviteResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
     }),
     rawInput,
   );
@@ -65,7 +65,7 @@ export async function regenerateGroupInviteController(
     metadata: {
       inviteTokenVersion: output.inviteTokenVersion,
     },
-  }).catch(() => {});
+  }).catch(() => { });
 
   return {
     data: GroupInviteResource.from({
@@ -98,7 +98,7 @@ export async function joinGroupController(
       slug: output.slug,
       joinedSharePercentage: output.joinedSharePercentage,
     },
-  }).catch(() => {});
+  }).catch(() => { });
 
   return {
     data: JoinGroupResource.from({

@@ -1,6 +1,6 @@
 # ADR-0010: Domain-First Entities, 5-Tier Contracts, Shared Controllers, Flattened APIs & Hard-Blocking Tier 1 Gates
 
-- **Status:** Accepted (Supersedes [ADR-0009](./0009-modular-layered-architecture-and-dto-contract.md); Amends [ADR-0006](./0006-deterministic-architecture-documentation.md) for OpenAPI & module-map sources)
+- **Status:** Accepted (Supersedes [ADR-0009](./0009-modular-layered-architecture-and-dto-contract.md); Amends [ADR-0006](./0006-deterministic-architecture-documentation.md) for OpenAPI & module-map sources; Amended by [ADR-0011](./0011-controller-and-service-structure.md))
 - **Date:** 2026-12-08
 
 ## Context

@@ -5,15 +5,20 @@
 Canonical TypeScript entity definitions live unsuffixed in `src/types/<domain>.ts` (consumed by `src/types/database.ts`; see `docs/adr/0010-domain-entities-in-src-types.md`).
 
 ```
-User (1) ────────< GroupMember >──────── (1) Group
-  │                                            │
-  ├──< SettlementHandle                        ├──< BillingCycle
-  ├──< Current Session (Sign out other devices)├──< Expense ──< ExpenseRevision
-  │                                            ├──< GroupInvite
-  └────────────────────────────────────────────┴──< Settlement
+User (1) ────┬── (1) UserSetting
+  │          ├──< SettlementHandle
+  │          ├──< Current Session (Sign out other devices)
+  │          └──< GroupMember >──────── (1) Group ──── (1) GroupSetting
+  │                                       │
+  │                                       ├──< BillingCycle ── (1) GroupCycleSummary
+  │                                       ├──< Expense ──┬──< ExpenseRevision
+  │                                       │              └──< ExpenseAdjustment
+  │                                       ├──< GroupInvite
+  │                                       ├──< GroupBalance / GroupDebt
+  └───────────────────────────────────────┴──< Settlement
 ```
 
-### `User`
+### `User` (`users`)
 - `id`: UUID (Supabase Auth user ID)
 - `full_name`: string
 - `email`: string (unique, managed via Google SSO / Email)
@@ -21,8 +26,12 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `timezone`: string (IANA timezone, e.g., `America/Los_Angeles`)
 - `display_currency`: ISO-4217 `VARCHAR(3)` (rollup currency for `All Groups` Dashboard & Expenses totals)
 - `personal_share_cap_cents`: `BIGINT` (nullable, e.g., `160000` for `$1,600.00`)
+
+### `UserSetting` (`user_settings`)
+- `user_id`: UUID (primary key, references `User.id`)
 - `auto_include_in_expenses`: boolean (default `true`; pre-selects user in new expense splits)
 - `notification_prefs`: `{ new_expense_added: boolean, settlement_recorded: boolean, cycle_close_reminder: boolean, monthly_summary_digest: boolean }` (governs in-app notification preferences)
+- `updated_at`: timestamp
 
 ### `SettlementHandle`
 - `id`: UUID
@@ -33,7 +42,7 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `is_default`: boolean (at most one default handle per user; pre-selected when peers settle up)
 - `created_at`: timestamp
 
-### `Group` (`SplitGroup`)
+### `Group` (`groups`)
 - `id`: UUID
 - `name`: string (e.g., `Apartment 4B Shared`)
 - `slug`: string (unique, e.g., `apt-4b-8x9k`)
@@ -42,14 +51,18 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `status`: `'ACTIVE' | 'NEEDS_RATIO_UPDATE' | 'ARCHIVED'`
 - `archived_at`: timestamp (nullable)
 - `base_currency`: ISO-4217 `VARCHAR(3)` (canonical currency for all ledger arithmetic in this group)
-- `default_split_mode`: `'EQUAL' | 'PERCENTAGE' | 'SHARES' | 'CUSTOM'`
+- `split_mode`: `'EQUAL' | 'PERCENTAGE' | 'SHARES' | 'CUSTOM'`
 - `operational_budget_cents`: `BIGINT` (nullable, e.g., `400000`)
 - `cycle_reset_day`: integer (`1..28`, default `1`)
+- `invite_token`: raw UUID hex stored in DB (`invite_token_version` integer), used to mint and verify signed 14-day `/join/[slug]?token=...` invite link tokens (regenerable by Owner/Admin)
+
+### `GroupSetting` (`group_settings`)
+- `group_id`: UUID (primary key, references `Group.id`)
 - `auto_settle_on_reset`: boolean (default `true`; when `true`, cycle reset auto-closes and auto-creates `SETTLEMENT` records)
 - `allow_any_member_add_expense`: boolean (default `true`; when `false`, only `ADMIN`/`OWNER` can log expenses)
 - `require_receipt_over_100`: boolean (default `false`; requires receipt attachment when `amount_cents > 10000`)
 - `send_cycle_close_reminders`: boolean (default `true`; triggers in-app notification 48h prior to cycle cut-off)
-- `invite_token`: raw UUID hex stored in DB (`invite_token_version` integer), used to mint and verify signed 14-day `/join/[slug]?token=...` invite link tokens (regenerable by Owner/Admin)
+- `updated_at`: timestamp
 
 ### `GroupMember`
 - `group_id`: UUID
@@ -57,7 +70,7 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `role`: `'ADMIN' | 'MEMBER'` (`ADMIN` is displayed as `Owner` / `Primary Organizer` for group creator)
 - `status`: `'ACTIVE' | 'FORMER_MEMBER'`
 - `share_percentage`: numeric (`0..100`, sum of active members = `100.00` when `PERCENTAGE` / `CUSTOM` is active)
-- `share_units`: numeric (`>= 0`, used when `default_split_mode = 'SHARES'`)
+- `share_units`: numeric (`>= 0`, used when `split_mode = 'SHARES'`)
 - `joined_at`: timestamp
 
 ### `GroupInvite`
@@ -70,7 +83,7 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `expires_at`: timestamp (14-day expiry)
 - `created_at`: timestamp
 
-### `Expense`
+### `Expense` (`expenses`)
 - `id`: UUID
 - `group_id`: UUID
 - `created_by`: UUID
@@ -78,22 +91,37 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `description`: string (merchant / description)
 - `category`: string (e.g., `Groceries`, `Utilities`, `Dining`, `Travel`, `Entertainment`, `Supplies`)
 - `expense_date`: timestamp
-- `amount_cents`: `BIGINT NOT NULL` (in `Group.base_currency`)
+- `amount_cents`: `BIGINT NOT NULL` (`> 0`, in `Group.base_currency`)
 - `currency`: `VARCHAR(3) NOT NULL` (must equal `Group.base_currency`)
 - `split_method`: `'EQUAL' | 'PERCENTAGE' | 'EXACT' | 'SHARES'`
 - `split_breakdown`: JSONB array `[{ user_id, share_cents, percentage?, shares? }]` (immutable snapshot at write time)
-- `receipt_url`: string (nullable; required when `Group.require_receipt_over_100 == true` and `amount_cents > 10000`)
-- `adjustment_for_expense_id`: UUID (nullable, for Offsetting Adjustments)
+- `receipt_url`: string (nullable; required when `GroupSetting.require_receipt_over_100 == true` and `amount_cents > 10000`)
 - `is_locked`: boolean (computed/persisted lock state)
 - `deleted_at`: timestamp (nullable, soft delete)
 
-### `ExpenseRevision`
+### `ExpenseRevision` (`expense_revisions`)
+- Pre-lock edit audit history for unlocked expenses.
 - `id`: UUID
-- `expense_id`: UUID
-- `updated_by`: UUID
+- `expense_id`: UUID (references `Expense.id`)
+- `updated_by`: UUID (references `User.id`)
 - `old_snapshot`: JSONB
 - `new_snapshot`: JSONB
+- `is_latest`: boolean (partial unique index `WHERE is_latest = true` per `expense_id`)
 - `created_at`: timestamp
+
+### `ExpenseAdjustment` (`expense_adjustments`)
+- Append-only post-lock offsetting correction for locked expenses (replaces self-FK `adjustment_for_expense_id` on `expenses`). Never edited or deleted; dated in the current open billing cycle so closed cycles remain immutable.
+- `id`: UUID
+- `group_id`: UUID (references `Group.id`)
+- `expense_id`: UUID (references locked `Expense.id` on delete restrict)
+- `created_by`: UUID (references `User.id`)
+- `paid_by`: UUID (references `User.id`)
+- `reason`: string (explanation for the correction)
+- `delta_cents`: `BIGINT NOT NULL` (`<> 0`, signed compensating delta in `Group.base_currency`; guarded by `expense.amount_cents + SUM(delta_cents) >= 0`)
+- `currency`: `VARCHAR(3) NOT NULL` (must equal `Group.base_currency`)
+- `split_method`: `'EQUAL' | 'PERCENTAGE' | 'EXACT' | 'SHARES'`
+- `split_breakdown`: JSONB array `[{ user_id, share_cents, percentage?, shares? }]` (sums exactly to `delta_cents`)
+- `adjusted_at`: timestamp
 
 ### `Settlement`
 - `id`: UUID
@@ -124,6 +152,66 @@ User (1) ────────< GroupMember >──────── (1) Gro
 - `channel`: `'PUSH' | 'EMAIL' | 'SMS'`
 - `sent_at`: timestamp
 
+### Write-Time Materialized Read Models & Async Report Tables (ADR-0011)
+
+All ledger read models below are persisted strictly in `Group.base_currency` and updated synchronously inside atomic Postgres write RPCs (`FOR UPDATE` locked on `groups.id`) so read endpoints execute pure table reads without in-memory ledger replay:
+
+#### `GroupBalance` (`group_balances`)
+- `group_id`: UUID (references `Group.id`)
+- `user_id`: UUID (references `User.id`)
+- `currency`: ISO-4217 `VARCHAR(3)` (equals `Group.base_currency`)
+- `balance_cents`: `BIGINT NOT NULL` (exact lifetime integer minor units; positive = creditor, negative = debtor)
+- `unsettled_expense_count`: `INTEGER NOT NULL` (count of active unlocked expenses involving this member)
+- `updated_at`: timestamp
+
+#### `GroupDebt` (`group_debts`)
+- `id`: UUID
+- `group_id`: UUID (references `Group.id`)
+- `payer_id`: UUID (debtor paying)
+- `recipient_id`: UUID (creditor receiving)
+- `amount_cents`: `BIGINT NOT NULL` (`> 0`, in `Group.base_currency`)
+- `currency`: ISO-4217 `VARCHAR(3)` (equals `Group.base_currency`)
+- `updated_at`: timestamp
+
+#### `GroupCycleSummary` (`group_cycle_summaries`)
+- `id`: UUID
+- `group_id`: UUID (references `Group.id`)
+- `billing_cycle_id`: UUID (references `BillingCycle.id`, created/linked on first write in the cycle)
+- `cycle_slug`: string (e.g., `2026-12`, unique with `group_id`)
+- `currency`: ISO-4217 `VARCHAR(3)` (equals `Group.base_currency`)
+- `total_expenses_cents`: `BIGINT NOT NULL`
+- `total_settled_cents`: `BIGINT NOT NULL`
+- `transaction_count`: integer
+- `category_totals`: JSONB array `[{ category, amount_cents, transaction_count }]`
+- `member_totals`: JSONB array `[{ user_id, paid_cents, share_cents }]` (per-member spend and personal share for this cycle)
+- `updated_at`: timestamp
+
+#### `ExpenseReport` (`expense_reports`)
+- Lean, pre-provisioned flat export projection backing `GET /api/expenses/report` (used by both the Expenses Ledger export and Settings "Export Ledger Archive"; `/api/settings/report` is removed). Holds strictly normalized export columns (omitting `split_breakdown`, `receipt_url`, `created_by`, and denormalized `group_name`/`payer_full_name` strings); controllers batch-hydrate `payer: UserResource` and group details dynamically from `usersService` and `groupsService` on read. Maintained asynchronously by `POST /api/cron/reports`.
+- `expense_id`: UUID (primary key, references `Expense.id` on delete cascade)
+- `group_id`: UUID
+- `cycle_slug`: string
+- `expense_date`: timestamp
+- `description`: string
+- `category`: string
+- `paid_by`: UUID
+- `amount_cents`: `BIGINT NOT NULL`
+- `currency`: ISO-4217 `VARCHAR(3)`
+- `split_method`: `'EQUAL' | 'PERCENTAGE' | 'EXACT' | 'SHARES'`
+- `is_locked`: boolean
+- `synced_at`: timestamp
+
+#### `ReportOutboxEvent` (`report_outbox`)
+- Monotonically ordered transactional outbox populated inside atomic Postgres write RPCs, claimed concurrently via `claim_report_outbox_batch` (`FOR UPDATE SKIP LOCKED` with lease recovery), and folded in strict `id ASC` causal order by the application worker (`POST /api/cron/reports` → `cronController` orchestrating `transactionsService` + `expenseReportsService` + `reportOutboxService`) without re-scanning `expenses`, `groups`, or `users`.
+- `id`: `BIGINT GENERATED ALWAYS AS IDENTITY` (primary key; monotonic causal sequence)
+- `event_type`: `'EXPENSE_CREATED' | 'EXPENSE_UPDATED' | 'EXPENSE_DELETED' | 'EXPENSES_LOCKED'`
+- `payload`: JSONB (exact lean export delta needed to incrementally upsert, update, or delete rows in `expense_reports`)
+- `status`: `'PENDING' | 'PROCESSING' | 'PROCESSED' | 'FAILED'`
+- `claimed_at`: timestamp (nullable; lease timestamp for stale-claim recovery)
+- `created_at`: timestamp
+- `processed_at`: timestamp (nullable)
+- `last_error`: string (nullable)
+
 ---
 
 ## 2. State Lifecycles
@@ -135,40 +223,45 @@ User (1) ────────< GroupMember >──────── (1) Gro
    - Triggered when **either**:
      - The Expense's `BillingCycle` transitions to `CLOSED`, **OR**
      - Any confirmed `Settlement` (`status = 'CONFIRMED'`) exists in the same `group_id` with `settled_at >= expense.expense_date` between any pair of participants involved in that Expense (`paid_by` and any member in `split_breakdown`).
-   - **Terminal immutability:** Locked Expenses cannot be edited or soft-deleted. Discrepancies must be resolved via a new Expense with `adjustment_for_expense_id` set (Offsetting Adjustment).
+   - **Terminal immutability:** Locked Expenses cannot be edited or soft-deleted. Discrepancies must be resolved via an append-only `ExpenseAdjustment` row (`expense_adjustments`) referencing the locked `expense_id` in the current open billing cycle.
 
 ### Group Lifecycle
 - `ACTIVE` → `NEEDS_RATIO_UPDATE`: When a new member joins a Group in `PERCENTAGE` or `CUSTOM` mode (new member gets `0%`; ratio-based splits pause until Owner/Admin saves a valid 100% allocation).
 - `ACTIVE` → `ARCHIVED`: Owner/Admin archives the group (permitted even if unsettled balances exist; confirmation modal displays current net ledger and unsettled balance count). Group becomes strictly read-only.
 - `ARCHIVED` → `ACTIVE`: Owner/Admin clicks **`Restore Group`** from the Archived view, resuming expense entry and split rule edits.
-- `ARCHIVED` → **Permanently Deleted**: Owner/Admin clicks **`Delete`** on an archived group. **Blocked** if any member has a non-zero unsettled balance (`net_balance_cents != 0`); requires explicit confirmation when all balances have a zero net balance.
+- `ARCHIVED` → **Permanently Deleted**: Owner/Admin clicks **`Delete`** on an archived group. **Blocked** if any member has a non-zero unsettled balance (`balance_cents != 0`); requires explicit confirmation when all balances have a zero net balance.
 
 ### Billing Cycle & Auto-Settle Lifecycle
-- When `Group.auto_settle_on_reset == true`:
-  - 48 hours before `cycle_reset_day` (if `send_cycle_close_reminders == true`), send a cycle-close reminder notification.
+- When `GroupSetting.auto_settle_on_reset == true`:
+  - 48 hours before `cycle_reset_day` (if `GroupSetting.send_cycle_close_reminders == true`), send a cycle-close reminder notification.
   - On `cycle_reset_day`, close the current `BillingCycle` (`status = 'CLOSED'`, locking all period expenses) AND generate `SETTLEMENT` records (`payment_rail = 'AUTO_SETTLED'`) for all open simplified pairwise balances in that cycle.
-- When `Group.auto_settle_on_reset == false`:
+- When `GroupSetting.auto_settle_on_reset == false`:
   - Cycle closes manually by Owner/Admin; open balances remain pending until manually settled.
 
 ### Member & Account Lifecycle
-- `ACTIVE` → Self-Leave **Blocked** if `net_balance_cents != 0` in the Group (and `Delete Account` in Settings is **Blocked** if any Group has `net_balance_cents != 0`).
-- `ACTIVE` → `FORMER_MEMBER`: Owner/Admin removes a member with `net_balance_cents != 0`. Excluded from future default splits; retains ability to record Settlements to clear remaining debt.
+- `ACTIVE` → Self-Leave **Blocked** if `balance_cents != 0` in the Group (and `Delete Account` in Settings is **Blocked** if any Group has `balance_cents != 0`).
+- `ACTIVE` → `FORMER_MEMBER`: Owner/Admin removes a member with `balance_cents != 0`. Excluded from future default splits; retains ability to record Settlements to clear remaining debt.
 
 ---
 
 ## 3. Domain Invariants (Must Hold at All Times)
 
 1. **Integer Minor Units Only:** Every monetary value in storage, APIs, and calculations is `BIGINT` minor units (`cents`). Floating-point arithmetic is forbidden for balances and splits.
-2. **Zero Penny-Bleed Conservation Law:** For every Expense, `SUM(split_breakdown[].share_cents) == amount_cents`. For `EQUAL`, `PERCENTAGE`, and `SHARES` divisions with remainders, floor to integer cents (`floor(total * weight / total_weight)`) and assign residual cent(s) to `paid_by` (if in the split) or sequentially from participant index `0`.
+2. **Zero Penny-Bleed Conservation Law:** For every Expense (`amount_cents > 0`), `SUM(split_breakdown[].share_cents) == amount_cents`. For every `ExpenseAdjustment` (`delta_cents <> 0`), `SUM(split_breakdown[].share_cents) == delta_cents` and `expense.amount_cents + SUM(adjustments.delta_cents) >= 0`. For `EQUAL`, `PERCENTAGE`, and `SHARES` divisions with remainders, floor to integer cents (`floor(total * weight / total_weight)`) and assign residual cent(s) to `paid_by` (if in the split) or sequentially from participant index `0`.
 3. **Group Isolation Boundary:** Debt simplification (always-on per group), settlements, balances, and expense locking operate strictly within a single `group_id`. Cross-group netting is forbidden.
 4. **Single-Currency Ledger vs. Display-Only Rollup:** All `Expense.amount_cents`, `Settlement.amount_cents`, and per-group balance queries operate strictly in `Group.base_currency`. When `All Groups` is selected on Dashboard or Expenses, totals convert to `User.display_currency` at display time only without mutating group ledgers.
-5. **Point-in-Time Snapshot Integrity:** Updating group split rules, changing `default_split_mode`, or onboarding a new member never mutates existing `Expense.split_breakdown` rows.
+5. **Point-in-Time Snapshot Integrity:** Updating group split rules, changing `Group.split_mode`, or onboarding a new member never mutates existing `Expense.split_breakdown` rows.
 6. **Whole-Expense Lock Integrity:** Once any participant pair on an Expense is covered by a confirmed `Settlement` watermark or `BillingCycle.status == 'CLOSED'`, the entire Expense is immutable.
 7. **Policy Enforcement at Write Time:**
-   - If `Group.allow_any_member_add_expense == false`, `POST /api/expenses` rejects non-Admin members with `403 Forbidden`.
-   - If `Group.require_receipt_over_100 == true` and `amount_cents > 10000`, saving without a `receipt_url` is rejected with `400 Bad Request`.
+   - If `GroupSetting.allow_any_member_add_expense == false`, `POST /api/expenses` rejects non-Admin members with `403 Forbidden`.
+   - If `GroupSetting.require_receipt_over_100 == true` and `amount_cents > 10000`, saving without a `receipt_url` is rejected with `400 Bad Request`.
 8. **Reminder Rate Limit:** At most 1 manual reminder per `(creditor_id, debtor_id, group_id)` per 24 hours.
 9. **Archived Group Immutability:** While `Group.status == 'ARCHIVED'`, no new Expenses, Settlements, or rule edits are permitted until restored.
+10. **Write-Time Materialized Ledger Conservation:** After every atomic ledger write RPC (expense create/update/soft-delete, expense adjustment create, settlement confirm/delete, billing cycle close), within a single `group_id`:
+    - `SUM(group_balances.balance_cents) == 0`.
+    - For every member `u`, the net flow implied by `group_debts` (`SUM(received) - SUM(paid)`) equals `group_balances.balance_cents` for `u`.
+    - `group_cycle_summaries` (linked to `billing_cycles.id`, including `category_totals` and per-member `member_totals`) matches the active (non-deleted) `expenses`, `expense_adjustments`, and confirmed `settlements` in that `(group_id, cycle_slug)`, all strictly in `Group.base_currency`.
+11. **Causally Ordered Async Expense Report Projection:** Every expense create/update/delete or lock mutation inserts a monotonic `BIGINT`-sequenced event (`event_type` + lean `payload`) into `report_outbox` inside the same Postgres transaction; the application worker (`POST /api/cron/reports`) atomically claims batches via `claim_report_outbox_batch` (`FOR UPDATE SKIP LOCKED` with lease timeout), folds events in strict `id ASC` causal order before flushing bulk upserts/updates/deletes to `expense_reports` (zero full-table re-scans, zero out-of-order overwrites), and `GET /api/expenses/report` hydrates `payer: UserResource` and group details via batch lookups without mutating state or replaying the ledger on read.
 
 ---
 
