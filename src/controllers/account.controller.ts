@@ -5,17 +5,36 @@ import {
   type GetAccountStatusResponse,
 } from "@/dto/account";
 import { parseInput } from "@/lib/validation";
-import { deleteAccount, getAccountStatus } from "@/services/account.service";
+import { accountService } from "@/services/account.service";
+import { groupBalancesService } from "@/services/group-balances.service";
+import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
+import { sessionService } from "@/services/session.service";
+import { transactionsService } from "@/services/transactions.service";
 
-export async function getAccountStatusController(): Promise<GetAccountStatusResponse> {
-  const result = await getAccountStatus();
+async function getStatus(): Promise<GetAccountStatusResponse> {
+  const userId = await sessionService.getUserId();
+  const [memberships, groupBalances] = await Promise.all([
+    groupMembersService.listByUser(userId),
+    groupBalancesService.listByUser(userId),
+  ]);
+
+  const groupIds = memberships.map((membership) => membership.group_id);
+  const groups =
+    groupIds.length > 0 ? await groupsService.listByIds(groupIds) : [];
+
+  const status = accountService.buildStatus({
+    memberships,
+    groups,
+    groupBalances,
+  });
 
   return {
-    data: AccountStatusResource.from(result),
+    data: AccountStatusResource.from(status),
   };
 }
 
-export async function deleteAccountController(
+async function deleteAccount(
   rawInput: unknown = {},
 ): Promise<DeleteAccountResponse> {
   const request = parseInput(
@@ -27,11 +46,20 @@ export async function deleteAccountController(
       .default({}),
     rawInput,
   );
-  const result = await deleteAccount(request);
+  void request;
+
+  const userId = await sessionService.getUserId();
+  await transactionsService.deleteAccountAtomic(userId);
+  await accountService.deleteAuthUser(userId);
 
   return {
     data: {
-      deletedUserId: result.deletedUserId,
+      deletedUserId: userId,
     },
   };
 }
+
+export const accountController = {
+  getStatus,
+  deleteAccount,
+};
