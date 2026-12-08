@@ -141,7 +141,7 @@ const config = {
       name: "no-types-to-runtime",
       severity: "error",
       comment:
-        "src/types/<domain>.ts may only import sibling src/types/ files (never database.ts, src/dto/, src/controllers/, src/services/, src/app/, src/components/, or src/lib/).",
+        "src/types/<domain>.ts may define types/interfaces and pure `as const` domain constant objects, and may only import sibling src/types/ files (never database.ts, src/dto/, src/controllers/, src/services/, src/app/, src/components/, or src/lib/).",
       from: {
         path: "^src/types/",
         pathNot: ["^src/types/database\\.ts$", "^src/types/index\\.ts$"],

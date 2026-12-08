@@ -6,7 +6,7 @@
  * Uses only Node built-ins (Node 18+ compatible) with zero external installs.
  *
  * CLI usage:
- *   node verifications/tier1/arch/verify-layer-boundaries.mjs [--root=.] [--json]
+ *   node verifications/tier1/arch/verify-layer-boundaries.mjs [--root=.] [--json] [--rule=<ruleId>] [--path=<prefix1,prefix2>]
  */
 
 import fs from "node:fs";
@@ -42,6 +42,21 @@ const DROPPED_V1_FIELDS = [
 ];
 const LEGACY_QUERY_PARAM_RE =
   /\/api\/[^"'\s`]*[?&](?:group|cycle|cat|limit)=/;
+const HARD_CUTOVER_DROPPED_FIELDS = [
+  "default_split_mode",
+  "defaultSplitMode",
+  "adjustment_for_expense_id",
+  "adjustmentForExpenseId",
+  "net_balance_cents",
+  "netBalanceCents",
+  "payerName",
+  "recipientName",
+  "actorName",
+];
+const HARD_CUTOVER_DELETED_ENDPOINTS = [
+  "/api/dashboard",
+  "/api/settings/report",
+];
 
 function walkSourceFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -195,7 +210,13 @@ function hasExportedFunctionWithParams(cleanContent) {
  * @param {string} rootDir
  * @returns {{ ok: boolean, violations: Array<{ rule: string, file: string, detail: string }> }}
  */
-export function auditLayerBoundaries(rootDir) {
+function matchesPathPrefix(fileRel, prefixes) {
+  if (!prefixes || prefixes.length === 0) return true;
+  const normFile = fileRel.replace(/\\/g, "/").replace(/^\.\//, "");
+  return prefixes.some((prefix) => normFile.startsWith(prefix));
+}
+
+export function auditLayerBoundaries(rootDir, options = {}) {
   const resolvedRoot = path.resolve(rootDir);
   const srcDir = path.join(resolvedRoot, "src");
   const testsDir = path.join(resolvedRoot, "tests");
@@ -920,6 +941,20 @@ export function auditLayerBoundaries(rootDir) {
         }
       }
 
+      if (
+        /\bexport\s+(?:async\s+)?function\s+[A-Za-z0-9_]+\s*\(/.test(cleanContent) ||
+        /\bexport\s+(?:const|let)\s+[A-Za-z0-9_]+\s*=\s*(?:async\s*)?\([^)]*\)\s*(?::[^=]+)?=>/.test(
+          cleanContent,
+        ) ||
+        /^\s*(?:async\s+)?function\s+[A-Za-z0-9_]+\s*\(/m.test(cleanContent)
+      ) {
+        violations.push({
+          rule: "no-types-to-runtime",
+          file: rel,
+          detail: `Runtime function declaration is forbidden in domain entity file ${rel}; only types, interfaces, and pure \`as const\` domain constant objects are allowed.`,
+        });
+      }
+
       const entityExportRe =
         /\bexport\s+(?:interface|type)\s+([A-Z][A-Za-z0-9_]*)\b/g;
       let entityMatch;
@@ -987,6 +1022,27 @@ export function auditLayerBoundaries(rootDir) {
             detail: `Dropped v1 schema field "${field}" referenced in ${rel}.`,
           });
         }
+      }
+    }
+
+    // 17b. Hard-cutover residue check (#29) across src/**
+    for (const field of HARD_CUTOVER_DROPPED_FIELDS) {
+      if (new RegExp(`\\b${field}\\b`).test(cleanContent)) {
+        violations.push({
+          rule: "hard-cutover-residue",
+          file: rel,
+          detail: `Dropped legacy field "${field}" referenced in ${rel} (ADR-0011 #29).`,
+        });
+      }
+    }
+    for (const endpoint of HARD_CUTOVER_DELETED_ENDPOINTS) {
+      const escaped = endpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`${escaped}(?:[?"'\`/\\s]|$)`).test(cleanContent)) {
+        violations.push({
+          rule: "hard-cutover-residue",
+          file: rel,
+          detail: `Deleted legacy endpoint "${endpoint}" referenced in ${rel} (ADR-0011 #29).`,
+        });
       }
     }
 
@@ -1188,9 +1244,17 @@ export function auditLayerBoundaries(rootDir) {
     }
   }
 
+  const paths = Array.isArray(options.paths) ? options.paths : [];
+  const rule = options.rule ?? null;
+  const scopedViolations = violations.filter((v) => {
+    if (rule && v.rule !== rule) return false;
+    if (paths.length > 0 && !matchesPathPrefix(v.file, paths)) return false;
+    return true;
+  });
+
   return {
-    ok: violations.length === 0,
-    violations,
+    ok: scopedViolations.length === 0,
+    violations: scopedViolations,
   };
 }
 
@@ -1198,17 +1262,30 @@ function parseCliArgs(argv) {
   const args = {
     root: process.cwd(),
     json: false,
+    rule: null,
+    paths: [],
   };
   for (const arg of argv) {
     if (arg === "--json") args.json = true;
     else if (arg.startsWith("--root=")) args.root = arg.slice("--root=".length);
+    else if (arg.startsWith("--rule=")) args.rule = arg.slice("--rule=".length);
+    else if (arg.startsWith("--path=")) {
+      const raw = arg.slice("--path=".length);
+      for (const p of raw.split(",")) {
+        const norm = p.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+        if (norm) args.paths.push(norm);
+      }
+    }
   }
   return args;
 }
 
 function main() {
   const args = parseCliArgs(process.argv.slice(2));
-  const result = auditLayerBoundaries(args.root);
+  const result = auditLayerBoundaries(args.root, {
+    paths: args.paths,
+    rule: args.rule,
+  });
 
   if (args.json) {
     console.log(JSON.stringify(result, null, 2));

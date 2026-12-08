@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -38,6 +39,7 @@ import {
 import { auditMigrationSql } from "../verifications/tier1/db/check-migrations.mjs";
 import { analyzeTestFile } from "../verifications/tier1/semgrep/check-anti-mocking.mjs";
 import { routeChangedFilesToAspects } from "../verifications/tier1/run-tier1-local.mjs";
+import { runArchitecturePatternAudit } from "../verifications/tier1/arch/verify-architecture-patterns.mjs";
 
 /**
  * Deterministic Mulberry32 seeded PRNG for reproducible spec-conditioned
@@ -1128,5 +1130,313 @@ describe("Verification Governance Artifacts & Shadow-Audit Ledger", () => {
 
     expect(Array.isArray(ledger.graduated_regressions)).toBe(true);
     expect(Array.isArray(ledger.shadow_runs)).toBe(true);
+  });
+});
+
+
+describe("Tier 1 ADR-0011 Architecture Pattern Guard (verify-architecture-patterns.mjs)", () => {
+  const archScriptPath = path.resolve(
+    process.cwd(),
+    "verifications",
+    "tier1",
+    "arch",
+    "verify-architecture-patterns.mjs",
+  );
+
+  function createArchFixture(files: Record<string, string>): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "arch-pattern-"));
+    for (const [rel, content] of Object.entries(files)) {
+      const full = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content, "utf8");
+    }
+    return dir;
+  }
+
+  it("enforces ADR-0011 #7 strict 1:1 table ownership and zero-DB session/auth/account/security-sessions/health services", () => {
+    const fixture = createArchFixture({
+      "src/services/users.service.ts": [
+        "export const usersService = {",
+        '  get: async (db: { from: (t: string) => unknown }) => db.from("users"),',
+        "};",
+      ].join("\n"),
+      "src/services/user-settings.service.ts": [
+        "export const userSettingsService = {",
+        '  get: async (db: { from: (t: string) => unknown }) => db.from("user_settings"),',
+        "};",
+      ].join("\n"),
+      "src/services/group-settings.service.ts": [
+        "export const groupSettingsService = {",
+        '  get: async (db: { from: (t: string) => unknown }) => db.from("group_settings"),',
+        "};",
+      ].join("\n"),
+      "src/services/expense-revisions.service.ts": [
+        "export const expenseRevisionsService = {",
+        '  list: async (db: { from: (t: string) => unknown }) => db.from("expense_revisions"),',
+        "};",
+      ].join("\n"),
+      "src/services/expense-adjustments.service.ts": [
+        "export const expenseAdjustmentsService = {",
+        '  list: async (db: { from: (t: string) => unknown }) => db.from("expense_adjustments"),',
+        "};",
+      ].join("\n"),
+      "src/services/group-balances.service.ts": [
+        "export const groupBalancesService = {",
+        '  list: async (db: { from: (t: string) => unknown }) => db.from("group_balances"),',
+        "};",
+      ].join("\n"),
+      "src/services/group-debts.service.ts": [
+        "export const groupDebtsService = {",
+        '  list: async (db: { from: (t: string) => unknown }) => db.from("group_debts"),',
+        "};",
+      ].join("\n"),
+      "src/services/group-cycle-summaries.service.ts": [
+        "export const groupCycleSummariesService = {",
+        '  list: async (db: { from: (t: string) => unknown }) => db.from("group_cycle_summaries"),',
+        "};",
+      ].join("\n"),
+      "src/services/expense-reports.service.ts": [
+        "export const expenseReportsService = {",
+        '  list: async (db: { from: (t: string) => unknown }) => db.from("expense_reports"),',
+        "};",
+      ].join("\n"),
+      "src/services/report-outbox.service.ts": [
+        "export const reportOutboxService = {",
+        '  list: async (db: { from: (t: string) => unknown }) => db.from("report_outbox"),',
+        "};",
+      ].join("\n"),
+      "src/services/session.service.ts": [
+        "export const sessionService = {",
+        '  getProfile: async (db: { from: (t: string) => unknown }) => db.from("users"),',
+        "};",
+      ].join("\n"),
+      "src/services/auth.service.ts": [
+        "export const authService = {",
+        '  getUser: async (db: { from: (t: string) => unknown }) => db.from("users"),',
+        "};",
+      ].join("\n"),
+      "src/services/account.service.ts": [
+        "export const accountService = {",
+        '  getUser: async (db: { from: (t: string) => unknown }) => db.from("users"),',
+        "};",
+      ].join("\n"),
+      "src/services/security-sessions.service.ts": [
+        "export const securitySessionsService = {",
+        '  list: async (db: { from: (t: string) => unknown }) => db.from("users"),',
+        "};",
+      ].join("\n"),
+      "src/services/health.service.ts": [
+        "export const healthService = {",
+        '  check: async (db: { from: (t: string) => unknown }) => db.from("users"),',
+        "};",
+      ].join("\n"),
+    });
+
+    try {
+      const result = runArchitecturePatternAudit(fixture);
+      const ownershipViolations = result.violations.filter(
+        (v: { ruleId: string }) => v.ruleId === "single-table-service-ownership",
+      );
+      const violatingFiles = new Set(
+        ownershipViolations.map((v: { file: string }) => v.file),
+      );
+
+      for (const cleanFile of [
+        "src/services/users.service.ts",
+        "src/services/user-settings.service.ts",
+        "src/services/group-settings.service.ts",
+        "src/services/expense-revisions.service.ts",
+        "src/services/expense-adjustments.service.ts",
+        "src/services/group-balances.service.ts",
+        "src/services/group-debts.service.ts",
+        "src/services/group-cycle-summaries.service.ts",
+        "src/services/expense-reports.service.ts",
+        "src/services/report-outbox.service.ts",
+      ]) {
+        expect(violatingFiles.has(cleanFile)).toBe(false);
+      }
+
+      for (const badFile of [
+        "src/services/session.service.ts",
+        "src/services/auth.service.ts",
+        "src/services/account.service.ts",
+        "src/services/security-sessions.service.ts",
+        "src/services/health.service.ts",
+      ]) {
+        expect(violatingFiles.has(badFile)).toBe(true);
+      }
+    } finally {
+      fs.rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  it("enforces ADR-0011 #12 RecordNotFoundError catch-rethrow allowance, #13 lastSyncedAt meta key, and #18 session.service.ts mutant-type exemption", () => {
+    const fixture = createArchFixture({
+      "src/dto/expense-reports.ts": [
+        "export interface ExpenseReportResource { id: string; }",
+        "export type ExpenseReportResponse = ApiResponse<ExpenseReportResource[], { lastSyncedAt: string; totalCount: number; limit: number; truncated: boolean }>;",
+      ].join("\n"),
+      "src/services/session.service.ts": [
+        "interface RequestSessionCache { userId: string | null; }",
+        "export const sessionService = {",
+        "  getCache: (): RequestSessionCache => ({ userId: null }),",
+        "};",
+      ].join("\n"),
+      "src/services/groups.service.ts": [
+        "interface MutantLocalType { id: string; }",
+        "export const groupsService = {",
+        "  get: (x: MutantLocalType) => x.id,",
+        "};",
+      ].join("\n"),
+      "src/controllers/account.controller.ts": [
+        "class RecordNotFoundError extends Error {}",
+        "export const accountController = {",
+        "  getStatus: async (fn: () => Promise<string | null>) => {",
+        "    try {",
+        "      return await fn();",
+        "    } catch (err) {",
+        "      if (err instanceof RecordNotFoundError) {",
+        "        return null;",
+        "      }",
+        "      throw err;",
+        "    }",
+        "  },",
+        "  badCatch: async (fn: () => Promise<string | null>) => {",
+        "    try {",
+        "      return await fn();",
+        "    } catch {",
+        "      return null;",
+        "    }",
+        "  },",
+        "};",
+      ].join("\n"),
+    });
+
+    try {
+      const result = runArchitecturePatternAudit(fixture);
+      expect(
+        result.violations.some(
+          (v: { ruleId: string; file: string }) =>
+            v.ruleId === "lightweight-meta-and-no-god-resource" &&
+            v.file === "src/dto/expense-reports.ts",
+        ),
+      ).toBe(false);
+
+      expect(
+        result.violations.some(
+          (v: { ruleId: string; file: string }) =>
+            v.ruleId === "no-mutant-types" &&
+            v.file === "src/services/session.service.ts",
+        ),
+      ).toBe(false);
+      expect(
+        result.violations.some(
+          (v: { ruleId: string; file: string }) =>
+            v.ruleId === "no-mutant-types" &&
+            v.file === "src/services/groups.service.ts",
+        ),
+      ).toBe(true);
+
+      const silentCatches = result.violations.filter(
+        (v: { ruleId: string; file: string }) =>
+          v.ruleId === "no-silent-catch" &&
+          v.file === "src/controllers/account.controller.ts",
+      );
+      expect(silentCatches).toHaveLength(1);
+      expect(silentCatches[0].line).toBe(16);
+    } finally {
+      fs.rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  it("enforces ADR-0011 #28 no-inline-errors-or-http-in-domain while exempting centralized HTTP error mapper, and supports --path= and --rule= CLI filtering", () => {
+    const fixture = createArchFixture({
+      "src/services/clean.service.ts": [
+        "class RecordNotFoundError extends Error {}",
+        "export const cleanService = {",
+        "  get: () => {",
+        "    throw new RecordNotFoundError();",
+        "  },",
+        "};",
+      ].join("\n"),
+      "src/services/dirty.service.ts": [
+        "class ConflictError extends Error {}",
+        "export const dirtyService = {",
+        "  failRaw: () => {",
+        '    throw new Error("Unable to save");',
+        "  },",
+        "  failProse: () => {",
+        '    throw new ConflictError("Unable to update expense");',
+        "  },",
+        "};",
+      ].join("\n"),
+      "src/lib/supabase/server.ts": [
+        "export function mapDbError() {",
+        "  return { status: 404 };",
+        "}",
+      ].join("\n"),
+      "src/lib/errors.ts": [
+        "export class BadDomainError extends Error {",
+        "  readonly statusCode = 409;",
+        "}",
+      ].join("\n"),
+      "src/lib/errors/http-error-mapper.ts": [
+        "export function toHttpStatus() {",
+        "  return { status: 404, fallback: 500 };",
+        "}",
+      ].join("\n"),
+    });
+
+    try {
+      const fullRes = runArchitecturePatternAudit(fixture);
+      const rule28 = fullRes.violations.filter(
+        (v: { ruleId: string }) => v.ruleId === "no-inline-errors-or-http-in-domain",
+      );
+      const rule28Files = new Set(rule28.map((v: { file: string }) => v.file));
+
+      expect(rule28Files.has("src/services/clean.service.ts")).toBe(false);
+      expect(rule28Files.has("src/lib/errors/http-error-mapper.ts")).toBe(false);
+      expect(rule28Files.has("src/services/dirty.service.ts")).toBe(true);
+      expect(rule28Files.has("src/lib/supabase/server.ts")).toBe(true);
+      expect(rule28Files.has("src/lib/errors.ts")).toBe(true);
+
+      const cliClean = spawnSync(
+        process.execPath,
+        [
+          archScriptPath,
+          `--root=${fixture}`,
+          "--path=src/services/clean.service.ts,src/lib/errors/http-error-mapper.ts",
+          "--json",
+        ],
+        { encoding: "utf8" },
+      );
+      expect(cliClean.status, cliClean.stdout + cliClean.stderr).toBe(0);
+      expect(JSON.parse(cliClean.stdout).ok).toBe(true);
+
+      const cliScoped = spawnSync(
+        process.execPath,
+        [
+          archScriptPath,
+          `--root=${fixture}`,
+          "--path=src/services/dirty.service.ts",
+          "--rule=no-inline-errors-or-http-in-domain",
+          "--json",
+        ],
+        { encoding: "utf8" },
+      );
+      expect(cliScoped.status).not.toBe(0);
+      const parsedScoped = JSON.parse(cliScoped.stdout);
+      expect(parsedScoped.ok).toBe(false);
+      expect(parsedScoped.totalViolations).toBe(2);
+      expect(
+        parsedScoped.violations.every(
+          (v: { ruleId: string; file: string }) =>
+            v.ruleId === "no-inline-errors-or-http-in-domain" &&
+            v.file === "src/services/dirty.service.ts",
+        ),
+      ).toBe(true);
+    } finally {
+      fs.rmSync(fixture, { recursive: true, force: true });
+    }
   });
 });
