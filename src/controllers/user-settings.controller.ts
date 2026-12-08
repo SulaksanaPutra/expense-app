@@ -1,0 +1,74 @@
+import { z } from "zod";
+import {
+  UserSettingResource,
+  type GetUserSettingsResponse,
+  type UpdateUserSettingsResponse,
+} from "@/dto/user-settings";
+import { RecordNotFoundError } from "@/lib/errors";
+import { parseInput } from "@/lib/validation";
+import { sessionService } from "@/services/session.service";
+import { userSettingsService } from "@/services/user-settings.service";
+import { SPLIT_METHOD, type NotificationPrefs } from "@/types";
+
+async function get(): Promise<GetUserSettingsResponse> {
+  const userId = await sessionService.getUserId();
+  const setting = await userSettingsService.getByUserId(userId);
+
+  return {
+    data: UserSettingResource.from(setting),
+  };
+}
+
+async function update(rawInput: unknown): Promise<UpdateUserSettingsResponse> {
+  const request = parseInput(
+    z.object({
+      autoIncludeInExpenses: z.boolean().optional(),
+      notificationPrefs: z
+        .object({
+          newExpenseAdded: z.boolean().optional(),
+          settlementRecorded: z.boolean().optional(),
+          cycleCloseReminder: z.boolean().optional(),
+          monthlySummaryDigest: z.boolean().optional(),
+          smsNudgesOptIn: z.boolean().optional(),
+          autoSettlementReminders: z.boolean().optional(),
+          defaultSplitMethod: z
+            .enum([
+              SPLIT_METHOD.EQUAL,
+              SPLIT_METHOD.PERCENTAGE,
+              SPLIT_METHOD.EXACT,
+              SPLIT_METHOD.SHARES,
+            ])
+            .optional(),
+        })
+        .optional(),
+    }),
+    rawInput,
+  );
+
+  const userId = await sessionService.getUserId();
+
+  let existingPrefs: NotificationPrefs | undefined;
+  if (request.notificationPrefs !== undefined) {
+    try {
+      const existing = await userSettingsService.getByUserId(userId);
+      existingPrefs = existing.notification_prefs;
+    } catch (err) {
+      if (err instanceof RecordNotFoundError) {
+        existingPrefs = undefined;
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  const setting = await userSettingsService.upsert(userId, request, existingPrefs);
+
+  return {
+    data: UserSettingResource.from(setting),
+  };
+}
+
+export const userSettingsController = {
+  get,
+  update,
+};
