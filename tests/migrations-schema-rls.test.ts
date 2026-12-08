@@ -813,3 +813,304 @@ describe("Supabase Postgres Write-Time Read Models & Report Outbox Migration (#2
     expect(readModelsSql).not.toMatch(/(?:^|;)\s*TRUNCATE\b/im);
   });
 });
+
+const ATOMIC_EXPENSE_RPCS_204_MIGRATION_FILE = path.join(
+  MIGRATIONS_DIR,
+  "20261208000003_atomic_expense_and_adjustment_rpcs.sql",
+);
+
+function loadAtomicExpenseRpcs204Migration(): string {
+  return fs.readFileSync(ATOMIC_EXPENSE_RPCS_204_MIGRATION_FILE, "utf8");
+}
+
+function extractFunctionBlock(sql: string, fnName: string): string {
+  const regex = new RegExp(
+    `CREATE OR REPLACE FUNCTION public\\.${fnName}\\([\\s\\S]*?\\n\\$\\$;`,
+    "i",
+  );
+  const match = sql.match(regex);
+  expect(match, `Function public.${fnName} must exist`).not.toBeNull();
+  return match![0];
+}
+
+describe("Supabase Postgres Atomic Expense & Adjustment RPCs Migration (#204 / ADR-0011)", () => {
+  const rpcsSql = loadAtomicExpenseRpcs204Migration();
+
+  const RPC_NAMES = [
+    "create_expense_atomic",
+    "update_expense_atomic",
+    "delete_expense_atomic",
+    "create_expense_adjustment_atomic",
+  ] as const;
+
+  it("defines all 4 SECURITY DEFINER RPCs with search_path hardening, group FOR UPDATE lock, and strict execute grants", () => {
+    for (const fnName of RPC_NAMES) {
+      const fnBlock = extractFunctionBlock(rpcsSql, fnName);
+
+      expect(fnBlock, `${fnName} must be SECURITY DEFINER`).toMatch(
+        /SECURITY DEFINER/i,
+      );
+      expect(fnBlock, `${fnName} must set search_path = public`).toMatch(
+        /SET search_path = public/i,
+      );
+      expect(fnBlock, `${fnName} must lock public.groups FOR UPDATE`).toMatch(
+        /FROM public\.groups g\s+WHERE g\.id = p_group_id\s+FOR UPDATE;/i,
+      );
+      expect(fnBlock, `${fnName} must prevent caller spoofing with 42501`).toMatch(
+        /v_auth_uid := auth\.uid\(\);[\s\S]*?p_actor_id <> v_auth_uid[\s\S]*?ERRCODE = '42501'/i,
+      );
+      expect(
+        fnBlock,
+        `${fnName} must reject authenticated JWTs missing sub claim with 42501`,
+      ).toMatch(
+        /NULLIF\(current_setting\('request\.jwt\.claim\.role', true\), ''\) = 'authenticated' AND v_auth_uid IS NULL[\s\S]*?ERRCODE = '42501'/i,
+      );
+      expect(fnBlock, `${fnName} must raise P0002 when group not found`).toMatch(
+        /Group % not found[\s\S]*?ERRCODE = 'P0002'/i,
+      );
+      expect(fnBlock, `${fnName} must reject ARCHIVED groups with P0001`).toMatch(
+        /v_group_status = 'ARCHIVED'[\s\S]*?ERRCODE = 'P0001'/i,
+      );
+      expect(fnBlock, `${fnName} must require ACTIVE group membership with 42501`).toMatch(
+        /FROM public\.group_members gm[\s\S]*?gm\.status = 'ACTIVE'[\s\S]*?ERRCODE = '42501'/i,
+      );
+      expect(
+        fnBlock,
+        `${fnName} must synchronously recompute group read models`,
+      ).toMatch(/PERFORM public\.recompute_group_read_models\(p_group_id\);/i);
+
+      expect(
+        rpcsSql,
+        `${fnName} must revoke privileges from PUBLIC and anon`,
+      ).toMatch(
+        new RegExp(
+          `REVOKE ALL ON FUNCTION public\\.${fnName}\\([\\s\\S]*?\\) FROM PUBLIC, anon;`,
+          "i",
+        ),
+      );
+      expect(
+        rpcsSql,
+        `${fnName} must grant EXECUTE to authenticated and service_role`,
+      ).toMatch(
+        new RegExp(
+          `GRANT EXECUTE ON FUNCTION public\\.${fnName}\\([\\s\\S]*?\\) TO authenticated, service_role;`,
+          "i",
+        ),
+      );
+    }
+  });
+
+  it("enforces group policies, split conservation, and lean EXPENSE_CREATED outbox payload in create_expense_atomic", () => {
+    const fnBlock = extractFunctionBlock(rpcsSql, "create_expense_atomic");
+
+    expect(fnBlock).toMatch(
+      /NOT v_allow_any_member_add_expense AND v_actor_role <> 'ADMIN'[\s\S]*?ERRCODE = '42501'/i,
+    );
+    expect(fnBlock).toMatch(
+      /v_require_receipt_over_100 AND p_amount_cents > 10000 AND v_receipt_url IS NULL[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /v_currency <> v_base_currency[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(/v_share_num NUMERIC;/i);
+    expect(fnBlock).toMatch(/v_split_sum NUMERIC := 0;/i);
+    expect(fnBlock).toMatch(
+      /v_share_num < -9223372036854775808 OR v_share_num > 9223372036854775807[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /jsonb_typeof\(v_elem->'user_id'\) IS DISTINCT FROM 'string'[\s\S]*?jsonb_typeof\(v_elem->'share_cents'\) IS DISTINCT FROM 'number'/i,
+    );
+    expect(fnBlock).toMatch(/v_seen_user_ids UUID\[\] := ARRAY\[\]::UUID\[\];/i);
+    expect(fnBlock).toMatch(
+      /v_participant_id = ANY\(v_seen_user_ids\)[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /gm\.user_id = v_paid_by\s+AND gm\.status = 'ACTIVE'[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /gm\.user_id = v_participant_id\s+AND gm\.status = 'ACTIVE'[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /FROM public\.billing_cycles bc[\s\S]*?bc\.status = 'CLOSED'[\s\S]*?v_expense_date[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /v_split_sum <> p_amount_cents[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(/INSERT INTO public\.expenses/i);
+
+    const outboxMatch = fnBlock.match(
+      /INSERT INTO public\.report_outbox[\s\S]*?'EXPENSE_CREATED'[\s\S]*?jsonb_build_object\(([\s\S]*?)\),\s*'PENDING'/i,
+    );
+    expect(outboxMatch, "create_expense_atomic must enqueue EXPENSE_CREATED").not.toBeNull();
+    const outboxPayload = outboxMatch![1];
+    for (const col of [
+      "expense_id",
+      "group_id",
+      "cycle_slug",
+      "expense_date",
+      "description",
+      "category",
+      "paid_by",
+      "amount_cents",
+      "currency",
+      "split_method",
+      "is_locked",
+    ]) {
+      expect(outboxPayload).toContain(`'${col}'`);
+    }
+    for (const forbidden of [
+      "split_breakdown",
+      "receipt_url",
+      "created_by",
+      "group_name",
+      "payer_full_name",
+      "payer_name",
+    ]) {
+      expect(outboxPayload).not.toContain(`'${forbidden}'`);
+    }
+  });
+
+  it("enforces lock/delete guards, creator-or-admin auth, atomic is_latest revision rotation, and EXPENSE_UPDATED outbox in update_expense_atomic", () => {
+    const fnBlock = extractFunctionBlock(rpcsSql, "update_expense_atomic");
+
+    expect(fnBlock).toMatch(
+      /WHERE e\.id = p_expense_id\s+AND e\.group_id = p_group_id\s+FOR UPDATE;/i,
+    );
+    expect(fnBlock).toMatch(/v_existing\.deleted_at IS NOT NULL[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(/v_existing\.is_locked[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(
+      /FROM public\.billing_cycles bc[\s\S]*?bc\.status = 'CLOSED'[\s\S]*?v_existing\.expense_date[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /FROM public\.billing_cycles bc[\s\S]*?bc\.status = 'CLOSED'[\s\S]*?v_expense_date[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /v_existing\.created_by <> v_actor_id AND v_actor_role <> 'ADMIN'[\s\S]*?ERRCODE = '42501'/i,
+    );
+    expect(fnBlock).toMatch(
+      /gm\.user_id = v_paid_by\s+AND gm\.status = 'ACTIVE'[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(/v_share_num NUMERIC;/i);
+    expect(fnBlock).toMatch(/v_split_sum NUMERIC := 0;/i);
+    expect(fnBlock).toMatch(
+      /v_share_num < -9223372036854775808 OR v_share_num > 9223372036854775807[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /jsonb_typeof\(v_elem->'user_id'\) IS DISTINCT FROM 'string'[\s\S]*?jsonb_typeof\(v_elem->'share_cents'\) IS DISTINCT FROM 'number'/i,
+    );
+    expect(fnBlock).toMatch(/v_seen_user_ids UUID\[\] := ARRAY\[\]::UUID\[\];/i);
+    expect(fnBlock).toMatch(
+      /v_participant_id = ANY\(v_seen_user_ids\)[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /gm\.user_id = v_participant_id\s+AND gm\.status = 'ACTIVE'[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /v_require_receipt_over_100 AND v_amount_cents > 10000 AND v_receipt_url IS NULL[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /UPDATE public\.expense_revisions\s+SET is_latest = FALSE\s+WHERE expense_id = p_expense_id\s+AND is_latest = TRUE;/i,
+    );
+    expect(fnBlock).toMatch(
+      /INSERT INTO public\.expense_revisions[\s\S]*?is_latest[\s\S]*?TRUE\s*\);/i,
+    );
+    expect(fnBlock).not.toMatch(/adjustment_for_expense_id/i);
+
+    const outboxMatch = fnBlock.match(
+      /INSERT INTO public\.report_outbox[\s\S]*?'EXPENSE_UPDATED'[\s\S]*?jsonb_build_object\(([\s\S]*?)\),\s*'PENDING'/i,
+    );
+    expect(outboxMatch, "update_expense_atomic must enqueue EXPENSE_UPDATED").not.toBeNull();
+    const outboxPayload = outboxMatch![1];
+    for (const forbidden of [
+      "split_breakdown",
+      "receipt_url",
+      "created_by",
+      "group_name",
+      "payer_full_name",
+      "payer_name",
+    ]) {
+      expect(outboxPayload).not.toContain(`'${forbidden}'`);
+    }
+  });
+
+  it("enforces lock/delete guards, creator-or-admin auth, soft-delete, and EXPENSE_DELETED outbox in delete_expense_atomic", () => {
+    const fnBlock = extractFunctionBlock(rpcsSql, "delete_expense_atomic");
+
+    expect(fnBlock).toMatch(
+      /WHERE e\.id = p_expense_id\s+AND e\.group_id = p_group_id\s+FOR UPDATE;/i,
+    );
+    expect(fnBlock).toMatch(/v_existing\.deleted_at IS NOT NULL[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(/v_existing\.is_locked[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(
+      /FROM public\.billing_cycles bc[\s\S]*?bc\.status = 'CLOSED'[\s\S]*?v_existing\.expense_date[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /v_existing\.created_by <> v_actor_id AND v_actor_role <> 'ADMIN'[\s\S]*?ERRCODE = '42501'/i,
+    );
+    expect(fnBlock).toMatch(
+      /UPDATE public\.expenses\s+SET\s+deleted_at = NOW\(\)/i,
+    );
+
+    const outboxMatch = fnBlock.match(
+      /INSERT INTO public\.report_outbox[\s\S]*?'EXPENSE_DELETED'[\s\S]*?jsonb_build_object\(([\s\S]*?)\),\s*'PENDING'/i,
+    );
+    expect(outboxMatch, "delete_expense_atomic must enqueue EXPENSE_DELETED").not.toBeNull();
+    const outboxPayload = outboxMatch![1];
+    for (const forbidden of [
+      "split_breakdown",
+      "receipt_url",
+      "created_by",
+      "group_name",
+      "payer_full_name",
+      "payer_name",
+    ]) {
+      expect(outboxPayload).not.toContain(`'${forbidden}'`);
+    }
+  });
+
+  it("enforces locked target, non-zero delta, non-negative floor, split conservation, and append-only insert in create_expense_adjustment_atomic", () => {
+    const fnBlock = extractFunctionBlock(rpcsSql, "create_expense_adjustment_atomic");
+
+    expect(fnBlock).toMatch(
+      /NOT v_allow_any_member_add_expense AND v_actor_role <> 'ADMIN'[\s\S]*?ERRCODE = '42501'/i,
+    );
+    expect(fnBlock).toMatch(
+      /WHERE e\.id = p_expense_id\s+AND e\.group_id = p_group_id\s+FOR UPDATE;/i,
+    );
+    expect(fnBlock).toMatch(
+      /Target expense % not found in group %[\s\S]*?ERRCODE = 'P0002'/i,
+    );
+    expect(fnBlock).not.toMatch(/v_target_group_id <> p_group_id/i);
+    expect(fnBlock).toMatch(/v_target_deleted_at IS NOT NULL[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(/v_target_is_locked IS NOT TRUE[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(/p_delta_cents IS NULL OR p_delta_cents = 0[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(
+      /\(v_target_amount_cents::NUMERIC \+ COALESCE\(v_existing_deltas, 0\)::NUMERIC \+ p_delta_cents::NUMERIC\) < 0[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(/v_share_num NUMERIC;/i);
+    expect(fnBlock).toMatch(/v_split_sum NUMERIC := 0;/i);
+    expect(fnBlock).toMatch(
+      /v_share_num < -9223372036854775808 OR v_share_num > 9223372036854775807[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(
+      /jsonb_typeof\(v_elem->'user_id'\) IS DISTINCT FROM 'string'[\s\S]*?jsonb_typeof\(v_elem->'share_cents'\) IS DISTINCT FROM 'number'/i,
+    );
+    expect(fnBlock).toMatch(/v_seen_user_ids UUID\[\] := ARRAY\[\]::UUID\[\];/i);
+    expect(fnBlock).toMatch(
+      /v_participant_id = ANY\(v_seen_user_ids\)[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(/gm\.user_id = v_paid_by[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(/gm\.user_id = v_participant_id[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(
+      /FROM public\.billing_cycles bc[\s\S]*?bc\.status = 'CLOSED'[\s\S]*?v_adjusted_at[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fnBlock).toMatch(/v_split_sum <> p_delta_cents[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(fnBlock).toMatch(/INSERT INTO public\.expense_adjustments/i);
+  });
+
+  it("keeps zero views, zero suppression directives, and zero TRUNCATE statements", () => {
+    expect(rpcsSql).not.toMatch(/\bCREATE\s+(?:OR\s+REPLACE\s+)?VIEW\b/i);
+    expect(rpcsSql).not.toMatch(/\b(squawk-ignore|atlas:nolint)\b/i);
+    expect(rpcsSql).not.toMatch(/(?:^|;)\s*TRUNCATE\b/im);
+  });
+});
