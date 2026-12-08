@@ -1,145 +1,101 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
-import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { createClient } from "@/lib/supabase/server";
-import type { GroupMember, User } from "@/types";
+import { UnauthenticatedError } from "@/lib/errors";
+import {
+  createWrappedAdminClient,
+  type AdminSupabaseClient,
+} from "@/lib/supabase/admin";
+import {
+  createWrappedClient,
+  type WrappedServerSupabaseClient,
+} from "@/lib/supabase/server";
 
-export type RequestSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+export type RequestSupabaseClient = WrappedServerSupabaseClient;
+export type RequestAdminSupabaseClient = AdminSupabaseClient;
 
 interface RequestSessionStore {
-  supabaseClientPromise?: Promise<RequestSupabaseClient | null>;
+  supabaseClientPromise?: Promise<RequestSupabaseClient>;
+  adminClientPromise?: Promise<RequestAdminSupabaseClient>;
   userIdPromise?: Promise<string | null>;
-  profilePromise?: Promise<User | null>;
-  membershipsPromise?: Promise<GroupMember[]>;
 }
 
 const requestSessionStorage = new AsyncLocalStorage<RequestSessionStore>();
 
-export function runWithRequestSessionCache<T>(
-  fn: () => Promise<T>,
-): Promise<T> {
+function runWithRequestSessionCache<T>(fn: () => Promise<T>): Promise<T> {
   return requestSessionStorage.run({}, fn);
 }
 
-async function resolveRequestSupabaseClientUncached(): Promise<RequestSupabaseClient | null> {
-  if (!hasSupabaseEnv()) {
-    return null;
-  }
-  return createClient();
+async function resolveClientUncached(): Promise<RequestSupabaseClient> {
+  return createWrappedClient();
 }
 
-export const getRequestSupabaseClient = cache(
-  async (): Promise<RequestSupabaseClient | null> => {
-    const store = requestSessionStorage.getStore();
-    if (store) {
-      if (!store.supabaseClientPromise) {
-        store.supabaseClientPromise = resolveRequestSupabaseClientUncached();
-      }
-      return store.supabaseClientPromise;
+const getClient = cache(async (): Promise<RequestSupabaseClient> => {
+  const store = requestSessionStorage.getStore();
+  if (store) {
+    if (!store.supabaseClientPromise) {
+      store.supabaseClientPromise = resolveClientUncached();
     }
-    return resolveRequestSupabaseClientUncached();
-  },
-);
-
-async function resolveAuthenticatedUserIdUncached(): Promise<string | null> {
-  const supabase = await getRequestSupabaseClient();
-  if (!supabase) {
-    return null;
+    return store.supabaseClientPromise;
   }
+  return resolveClientUncached();
+});
 
-  try {
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
-    if (error || !user) {
-      return null;
-    }
-    return user.id;
-  } catch {
-    return null;
-  }
+async function resolveAdminClientUncached(): Promise<RequestAdminSupabaseClient> {
+  return createWrappedAdminClient();
 }
 
-export const getAuthenticatedUserId = cache(async (): Promise<string | null> => {
+const getAdminClient = cache(async (): Promise<RequestAdminSupabaseClient> => {
+  const store = requestSessionStorage.getStore();
+  if (store) {
+    if (!store.adminClientPromise) {
+      store.adminClientPromise = resolveAdminClientUncached();
+    }
+    return store.adminClientPromise;
+  }
+  return resolveAdminClientUncached();
+});
+
+async function resolveOptionalUserIdUncached(): Promise<string | null> {
+  const supabase = await getClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (error || !user) {
+    return null;
+  }
+  return user.id;
+}
+
+const getOptionalUserId = cache(async (): Promise<string | null> => {
   const store = requestSessionStorage.getStore();
   if (store) {
     if (!store.userIdPromise) {
-      store.userIdPromise = resolveAuthenticatedUserIdUncached();
+      store.userIdPromise = resolveOptionalUserIdUncached();
     }
     return store.userIdPromise;
   }
-  return resolveAuthenticatedUserIdUncached();
+  return resolveOptionalUserIdUncached();
 });
 
-async function resolveAuthenticatedProfileUncached(): Promise<User | null> {
-  const [supabase, userId] = await Promise.all([
-    getRequestSupabaseClient(),
-    getAuthenticatedUserId(),
-  ]);
-  if (!supabase || !userId) {
-    return null;
+async function getUserId(): Promise<string> {
+  const userId = await getOptionalUserId();
+  if (!userId) {
+    throw new UnauthenticatedError();
   }
-
-  const { data, error } = await supabase
-    .from("users")
-    .select("*")
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (error || !data) {
-    return null;
-  }
-  return data;
+  return userId;
 }
 
-export const getAuthenticatedProfile = cache(async (): Promise<User | null> => {
-  const store = requestSessionStorage.getStore();
-  if (store) {
-    if (!store.profilePromise) {
-      store.profilePromise = resolveAuthenticatedProfileUncached();
-    }
-    return store.profilePromise;
-  }
-  return resolveAuthenticatedProfileUncached();
-});
-
-async function resolveAuthenticatedMembershipsUncached(): Promise<
-  GroupMember[]
-> {
-  const [supabase, userId] = await Promise.all([
-    getRequestSupabaseClient(),
-    getAuthenticatedUserId(),
-  ]);
-  if (!supabase || !userId) {
-    return [];
-  }
-
-  const { data, error } = await supabase
-    .from("group_members")
-    .select("*")
-    .eq("user_id", userId);
-
-  if (error || !data) {
-    return [];
-  }
-  return data;
-}
-
-export const getAuthenticatedMemberships = cache(
-  async (): Promise<GroupMember[]> => {
-    const store = requestSessionStorage.getStore();
-    if (store) {
-      if (!store.membershipsPromise) {
-        store.membershipsPromise = resolveAuthenticatedMembershipsUncached();
-      }
-      return store.membershipsPromise;
-    }
-    return resolveAuthenticatedMembershipsUncached();
-  },
-);
-
-export async function resolveRateLimitActorKey(): Promise<string> {
-  const userId = await getAuthenticatedUserId();
+async function resolveRateLimitActorKey(): Promise<string> {
+  const userId = await getOptionalUserId();
   return userId ?? "anonymous";
 }
+
+export const sessionService = {
+  getClient,
+  getAdminClient,
+  getUserId,
+  getOptionalUserId,
+  resolveRateLimitActorKey,
+  runWithRequestSessionCache,
+};

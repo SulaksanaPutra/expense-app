@@ -148,8 +148,8 @@ export async function checkRateLimit(
           };
         }
       }
-    } catch {
-      // Transparently fall back to in-memory sliding window if RPC is unavailable or slow.
+    } catch (err) {
+      console.warn("[rate-limit] RPC fallback", err);
     }
   }
 

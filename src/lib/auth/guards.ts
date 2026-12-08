@@ -13,7 +13,6 @@ export function hasSupabaseEnv(): boolean {
 }
 
 export const getAuthenticatedUser = cache(async (): Promise<User | null> => {
-  // Opt into per-request dynamic rendering even when env vars are unset at build time.
   await cookies();
 
   if (!hasSupabaseEnv()) {
@@ -27,7 +26,8 @@ export const getAuthenticatedUser = cache(async (): Promise<User | null> => {
     } = await supabase.auth.getUser();
 
     return user ?? null;
-  } catch {
+  } catch (err) {
+    console.error("[auth/guards] Failed to resolve authenticated user", err);
     return null;
   }
 });
