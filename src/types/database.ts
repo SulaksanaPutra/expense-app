@@ -8,14 +8,38 @@ import type {
   BillingCycleInsert,
   BillingCycleUpdate,
 } from "./billing-cycles";
+import type { Json } from "./common";
 import type {
-  Expense,
-  ExpenseInsert,
+  ExpenseAdjustment,
+  ExpenseAdjustmentInsert,
+  ExpenseAdjustmentUpdate,
+} from "./expense-adjustments";
+import type {
+  ExpenseReport,
+  ExpenseReportInsert,
+  ExpenseReportUpdate,
+} from "./expense-reports";
+import type {
   ExpenseRevision,
   ExpenseRevisionInsert,
   ExpenseRevisionUpdate,
-  ExpenseUpdate,
-} from "./expenses";
+} from "./expense-revisions";
+import type { Expense, ExpenseInsert, ExpenseUpdate } from "./expenses";
+import type {
+  GroupBalance,
+  GroupBalanceInsert,
+  GroupBalanceUpdate,
+} from "./group-balances";
+import type {
+  GroupCycleSummary,
+  GroupCycleSummaryInsert,
+  GroupCycleSummaryUpdate,
+} from "./group-cycle-summaries";
+import type {
+  GroupDebt,
+  GroupDebtInsert,
+  GroupDebtUpdate,
+} from "./group-debts";
 import type {
   GroupInvite,
   GroupInviteInsert,
@@ -26,6 +50,11 @@ import type {
   GroupMemberInsert,
   GroupMemberUpdate,
 } from "./group-members";
+import type {
+  GroupSetting,
+  GroupSettingInsert,
+  GroupSettingUpdate,
+} from "./group-settings";
 import type { Group, GroupInsert, GroupUpdate } from "./groups";
 import type {
   Notification,
@@ -33,31 +62,38 @@ import type {
   NotificationUpdate,
 } from "./notifications";
 import type {
+  ApiRateLimit,
+  ApiRateLimitInsert,
+  ApiRateLimitUpdate,
+} from "./rate-limits";
+import type {
   ReminderLog,
   ReminderLogInsert,
   ReminderLogUpdate,
 } from "./reminders";
 import type {
+  ReportOutboxEvent,
+  ReportOutboxEventInsert,
+  ReportOutboxEventUpdate,
+} from "./report-outbox";
+import type {
   SettlementHandle,
   SettlementHandleInsert,
   SettlementHandleUpdate,
-  User,
-  UserInsert,
-  UserUpdate,
-} from "./settings";
+} from "./settlement-handles";
 import type {
   Settlement,
   SettlementInsert,
   SettlementUpdate,
 } from "./settlements";
+import type {
+  UserSetting,
+  UserSettingInsert,
+  UserSettingUpdate,
+} from "./user-settings";
+import type { User, UserInsert, UserUpdate } from "./users";
 
-export type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: Json | undefined }
-  | Json[];
+export type { Json } from "./common";
 
 type AsRow<T> = { [K in keyof T]: T[K] };
 
@@ -69,6 +105,20 @@ export type Database = {
         Insert: AsRow<UserInsert>;
         Update: AsRow<UserUpdate>;
         Relationships: [];
+      };
+      user_settings: {
+        Row: AsRow<UserSetting>;
+        Insert: AsRow<UserSettingInsert>;
+        Update: AsRow<UserSettingUpdate>;
+        Relationships: [
+          {
+            foreignKeyName: "user_settings_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       settlement_handles: {
         Row: AsRow<SettlementHandle>;
@@ -94,6 +144,20 @@ export type Database = {
             columns: ["created_by"];
             isOneToOne: false;
             referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      group_settings: {
+        Row: AsRow<GroupSetting>;
+        Insert: AsRow<GroupSettingInsert>;
+        Update: AsRow<GroupSettingUpdate>;
+        Relationships: [
+          {
+            foreignKeyName: "group_settings_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: true;
+            referencedRelation: "groups";
             referencedColumns: ["id"];
           },
         ];
@@ -187,13 +251,6 @@ export type Database = {
             referencedRelation: "users";
             referencedColumns: ["id"];
           },
-          {
-            foreignKeyName: "expenses_adjustment_for_expense_id_fkey";
-            columns: ["adjustment_for_expense_id"];
-            isOneToOne: false;
-            referencedRelation: "expenses";
-            referencedColumns: ["id"];
-          },
         ];
       };
       expense_revisions: {
@@ -211,6 +268,41 @@ export type Database = {
           {
             foreignKeyName: "expense_revisions_updated_by_fkey";
             columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      expense_adjustments: {
+        Row: AsRow<ExpenseAdjustment>;
+        Insert: AsRow<ExpenseAdjustmentInsert>;
+        Update: AsRow<ExpenseAdjustmentUpdate>;
+        Relationships: [
+          {
+            foreignKeyName: "expense_adjustments_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "groups";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "expense_adjustments_expense_id_fkey";
+            columns: ["expense_id"];
+            isOneToOne: false;
+            referencedRelation: "expenses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "expense_adjustments_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "expense_adjustments_paid_by_fkey";
+            columns: ["paid_by"];
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["id"];
@@ -343,6 +435,116 @@ export type Database = {
           },
         ];
       };
+      api_rate_limits: {
+        Row: AsRow<ApiRateLimit>;
+        Insert: AsRow<ApiRateLimitInsert>;
+        Update: AsRow<ApiRateLimitUpdate>;
+        Relationships: [];
+      };
+      group_balances: {
+        Row: AsRow<GroupBalance>;
+        Insert: AsRow<GroupBalanceInsert>;
+        Update: AsRow<GroupBalanceUpdate>;
+        Relationships: [
+          {
+            foreignKeyName: "group_balances_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "groups";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "group_balances_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      group_debts: {
+        Row: AsRow<GroupDebt>;
+        Insert: AsRow<GroupDebtInsert>;
+        Update: AsRow<GroupDebtUpdate>;
+        Relationships: [
+          {
+            foreignKeyName: "group_debts_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "groups";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "group_debts_payer_id_fkey";
+            columns: ["payer_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "group_debts_recipient_id_fkey";
+            columns: ["recipient_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      group_cycle_summaries: {
+        Row: AsRow<GroupCycleSummary>;
+        Insert: AsRow<GroupCycleSummaryInsert>;
+        Update: AsRow<GroupCycleSummaryUpdate>;
+        Relationships: [
+          {
+            foreignKeyName: "group_cycle_summaries_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "groups";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "group_cycle_summaries_billing_cycle_id_fkey";
+            columns: ["billing_cycle_id"];
+            isOneToOne: false;
+            referencedRelation: "billing_cycles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      expense_reports: {
+        Row: AsRow<ExpenseReport>;
+        Insert: AsRow<ExpenseReportInsert>;
+        Update: AsRow<ExpenseReportUpdate>;
+        Relationships: [
+          {
+            foreignKeyName: "expense_reports_expense_id_fkey";
+            columns: ["expense_id"];
+            isOneToOne: true;
+            referencedRelation: "expenses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "expense_reports_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "groups";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "expense_reports_paid_by_fkey";
+            columns: ["paid_by"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      report_outbox: {
+        Row: AsRow<ReportOutboxEvent>;
+        Insert: AsRow<ReportOutboxEventInsert>;
+        Update: AsRow<ReportOutboxEventUpdate>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -362,6 +564,14 @@ export type Database = {
         Args: { p_group_id: string };
         Returns: boolean;
       };
+      is_group_creator: {
+        Args: { p_group_id: string; p_user_id?: string };
+        Returns: boolean;
+      };
+      group_has_members: {
+        Args: { p_group_id: string };
+        Returns: boolean;
+      };
       get_member_net_balance_cents: {
         Args: { p_group_id: string; p_user_id: string };
         Returns: number;
@@ -377,6 +587,163 @@ export type Database = {
       claim_group_guest_member: {
         Args: { p_group_id: string; p_guest_user_id: string };
         Returns: boolean;
+      };
+      consume_rate_limit: {
+        Args: { p_bucket_key: string; p_limit: number; p_window_seconds: number };
+        Returns: Array<{
+          allowed: boolean;
+          remaining: number;
+          retry_after_seconds: number;
+        }>;
+      };
+      compute_cycle_slug: {
+        Args: { p_ts: string; p_cycle_reset_day: number };
+        Returns: string;
+      };
+      compute_cycle_date_range: {
+        Args: { p_cycle_slug: string; p_cycle_reset_day: number };
+        Returns: Array<{ period_start: string; period_end: string }>;
+      };
+      recompute_group_read_models: {
+        Args: { p_group_id: string };
+        Returns: undefined;
+      };
+      create_expense_atomic: {
+        Args: {
+          p_group_id: string;
+          p_actor_id: string;
+          p_paid_by: string;
+          p_description: string;
+          p_category: string;
+          p_expense_date: string;
+          p_amount_cents: number;
+          p_currency: string;
+          p_split_method: string;
+          p_split_breakdown: Json;
+          p_receipt_url?: string | null;
+        };
+        Returns: AsRow<Expense>;
+      };
+      update_expense_atomic: {
+        Args: {
+          p_group_id: string;
+          p_expense_id: string;
+          p_actor_id: string;
+          p_paid_by?: string | null;
+          p_description?: string | null;
+          p_category?: string | null;
+          p_expense_date?: string | null;
+          p_amount_cents?: number | null;
+          p_currency?: string | null;
+          p_split_method?: string | null;
+          p_split_breakdown?: Json | null;
+          p_receipt_url?: string | null;
+          p_clear_receipt_url?: boolean;
+        };
+        Returns: AsRow<Expense>;
+      };
+      delete_expense_atomic: {
+        Args: {
+          p_group_id: string;
+          p_expense_id: string;
+          p_actor_id?: string | null;
+        };
+        Returns: AsRow<Expense>;
+      };
+      create_expense_adjustment_atomic: {
+        Args: {
+          p_group_id: string;
+          p_expense_id: string;
+          p_actor_id: string;
+          p_paid_by: string;
+          p_reason: string;
+          p_delta_cents: number;
+          p_currency: string;
+          p_split_method: string;
+          p_split_breakdown: Json;
+          p_adjusted_at?: string | null;
+        };
+        Returns: AsRow<ExpenseAdjustment>;
+      };
+      create_settlement_atomic: {
+        Args: {
+          p_group_id: string;
+          p_actor_id: string;
+          p_payer_id: string;
+          p_recipient_id: string;
+          p_amount_cents: number;
+          p_currency: string;
+          p_payment_rail?: string;
+          p_settlement_handle_id?: string | null;
+          p_status?: string | null;
+          p_settled_at?: string | null;
+        };
+        Returns: AsRow<Settlement>;
+      };
+      confirm_settlement_atomic: {
+        Args: {
+          p_group_id: string;
+          p_settlement_id: string;
+          p_actor_id?: string | null;
+        };
+        Returns: AsRow<Settlement>;
+      };
+      delete_settlement_atomic: {
+        Args: {
+          p_group_id: string;
+          p_settlement_id: string;
+          p_actor_id?: string | null;
+        };
+        Returns: AsRow<Settlement>;
+      };
+      close_billing_cycle_atomic: {
+        Args: {
+          p_group_id: string;
+          p_period_start: string;
+          p_period_end: string;
+          p_closed_by?: string | null;
+          p_auto_settlements?: Json;
+        };
+        Returns: Json;
+      };
+      create_group_with_admin: {
+        Args: {
+          p_name: string;
+          p_slug: string;
+          p_group_type: string;
+          p_category: string;
+          p_base_currency: string;
+          p_split_mode: string;
+          p_billing_cycle_anchor_day: number;
+          p_created_by: string;
+          p_operational_budget_cents?: number | null;
+          p_invite_token?: string | null;
+          p_auto_settle_on_reset?: boolean;
+          p_allow_any_member_add_expense?: boolean;
+          p_require_receipt_over_100?: boolean;
+          p_send_cycle_close_reminders?: boolean;
+        };
+        Returns: Json;
+      };
+      set_default_settlement_handle: {
+        Args: {
+          p_user_id: string;
+          p_handle_id: string;
+        };
+        Returns: Json;
+      };
+      claim_report_outbox_batch: {
+        Args: {
+          p_batch_size?: number;
+          p_lease_timeout_seconds?: number;
+        };
+        Returns: Array<AsRow<ReportOutboxEvent>>;
+      };
+      delete_account_atomic: {
+        Args: {
+          p_user_id: string;
+        };
+        Returns: Json;
       };
     };
     Enums: Record<string, never>;
