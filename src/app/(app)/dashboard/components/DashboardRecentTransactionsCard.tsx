@@ -24,82 +24,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
-import type {
-  ExpenseResource,
-  ExpenseSplitItemResource,
-} from "@/dto/expenses";
+import type { ExpenseResource } from "@/dto/expenses";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import { getUserShareCents } from "./useDashboardLedger";
-
-type ExpenseSplitMethod = ExpenseResource["splitMethod"];
-
-function formatSplitLabel(
-  method: ExpenseSplitMethod,
-  splitBreakdown: readonly ExpenseSplitItemResource[],
-  currentUserId: string,
-): string {
-  const count = splitBreakdown.length;
-  if (method === "EQUAL") {
-    if (count === 2) return "2-Way (50/50)";
-    if (count > 0) {
-      const pct = 100 / count;
-      const pctStr = Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
-      return `${count}-Way Equal (${pctStr}%)`;
-    }
-    return "Equal Split";
-  }
-  if (method === "PERCENTAGE") {
-    const userItem = splitBreakdown.find((b) => b.userId === currentUserId);
-    if (userItem?.percentage !== undefined) {
-      return `${count}-Way Custom (${userItem.percentage}%)`;
-    }
-    return `${count}-Way Percentage`;
-  }
-  if (method === "SHARES") {
-    const totalShares = splitBreakdown.reduce(
-      (sum, item) => sum + (item.shares ?? 0),
-      0,
-    );
-    const userShares = splitBreakdown.find(
-      (b) => b.userId === currentUserId,
-    )?.shares;
-    if (totalShares > 0 && userShares !== undefined) {
-      return `${userShares}/${totalShares} Shares`;
-    }
-    return `${count}-Way Shares`;
-  }
-  return "Itemized Custom";
-}
-
-function formatDateParts(isoDate: string): {
-  date: string;
-  shortDate: string;
-  time: string;
-} {
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) {
-    return { date: isoDate, shortDate: isoDate, time: "" };
-  }
-  return {
-    date: new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(parsed),
-    shortDate: new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    }).format(parsed),
-    time: new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: "UTC",
-    }).format(parsed),
-  };
-}
+import { formatDateParts, formatSplitLabel } from "./dashboard-formatters";
+import { getUserShareCents } from "./dashboard-rollup";
 
 export interface DashboardRecentTransactionsCardProps {
   isDesktop?: boolean;
@@ -110,6 +39,30 @@ export interface DashboardRecentTransactionsCardProps {
   currentUserId: string;
   buildNavHref: (path: string) => string;
   onInspectExpense: (exp: ExpenseResource) => void;
+}
+
+function getCategoryIconMeta(category: string) {
+  const lower = category.trim().toLowerCase();
+  if (lower.includes("grocer") || lower.includes("food")) {
+    return { Icon: ShoppingBag, iconColor: "text-emerald-600" };
+  }
+  if (lower.includes("rent")) {
+    return { Icon: Home, iconColor: "text-teal-600" };
+  }
+  if (lower.includes("utilit") || lower.includes("hous")) {
+    return { Icon: Zap, iconColor: "text-primary" };
+  }
+  if (
+    lower.includes("dining") ||
+    lower.includes("restaurant") ||
+    lower.includes("coffee")
+  ) {
+    return { Icon: Utensils, iconColor: "text-amber-600" };
+  }
+  if (lower.includes("travel") || lower.includes("fuel") || lower.includes("trip")) {
+    return { Icon: Plane, iconColor: "text-violet-600" };
+  }
+  return { Icon: Tag, iconColor: "text-outline" };
 }
 
 export function DashboardRecentTransactionsCard({
@@ -197,11 +150,6 @@ export function DashboardRecentTransactionsCard({
                     <span className="truncate text-xs font-semibold text-ink">
                       {exp.description}
                     </span>
-                    {exp.adjustmentForExpenseId && (
-                      <Badge tone="warning" size="sm" className="shrink-0">
-                        Adjustment
-                      </Badge>
-                    )}
                   </div>
                   <p className="mt-0.5 truncate text-label-sm font-normal text-ink-muted-48">
                     {exp.category} · {dateParts.shortDate}
@@ -267,7 +215,8 @@ export function DashboardRecentTransactionsCard({
                 const netDeltaCents = isUserPayer
                   ? exp.amountCents - myShareCents
                   : -myShareCents;
-                const isSettled = exp.isSettledForUser || exp.isLocked;
+                const { Icon, iconColor } = getCategoryIconMeta(exp.category);
+                const payerFullName = exp.payer.fullName;
 
                 return (
                   <TableRow
@@ -286,55 +235,35 @@ export function DashboardRecentTransactionsCard({
                     </TableCell>
                     <TableCell className="min-w-28 max-w-36 px-2">
                       <div className="flex min-w-0 flex-col">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-body-sm font-semibold text-ink">
-                            {exp.description}
-                          </span>
-                          {exp.adjustmentForExpenseId && (
-                            <Badge tone="warning" size="sm">
-                              Adjustment
-                            </Badge>
-                          )}
-                        </div>
+                        <span className="truncate text-body-sm font-semibold text-ink">
+                          {exp.description}
+                        </span>
                         <span className="truncate text-label-sm font-medium text-ink-muted-48">
                           {exp.groupName}
                         </span>
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-2">
-                      {(() => {
-                        const lower = exp.category.trim().toLowerCase();
-                        const { Icon, iconColor } = lower.includes("grocer") || lower.includes("food")
-                          ? { Icon: ShoppingBag, iconColor: "text-emerald-600" }
-                          : lower.includes("rent")
-                            ? { Icon: Home, iconColor: "text-teal-600" }
-                            : lower.includes("utilit") || lower.includes("hous")
-                              ? { Icon: Zap, iconColor: "text-primary" }
-                              : lower.includes("dining") || lower.includes("restaurant") || lower.includes("coffee")
-                                ? { Icon: Utensils, iconColor: "text-amber-600" }
-                                : lower.includes("travel") || lower.includes("fuel") || lower.includes("trip")
-                                  ? { Icon: Plane, iconColor: "text-violet-600" }
-                                  : { Icon: Tag, iconColor: "text-outline" };
-                        return (
-                          <Badge
-                            tone="neutral"
-                            size="sm"
-                            className="bg-surface-pearl text-on-surface-variant"
-                          >
-                            <Icon className={`h-3 w-3 shrink-0 ${iconColor}`} aria-hidden={true} />
-                            <span>{exp.category}</span>
-                          </Badge>
-                        );
-                      })()}
+                      <Badge
+                        tone="neutral"
+                        size="sm"
+                        className="bg-surface-pearl text-on-surface-variant"
+                      >
+                        <Icon
+                          className={`h-3 w-3 shrink-0 ${iconColor}`}
+                          aria-hidden={true}
+                        />
+                        <span>{exp.category}</span>
+                      </Badge>
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-2">
                       <div className="inline-flex items-center gap-2">
-                        <Avatar name={exp.payerName} size="sm" />
+                        <Avatar name={payerFullName} size="sm" />
                         <span
-                          title={isUserPayer ? "You" : exp.payerName}
+                          title={isUserPayer ? "You" : payerFullName}
                           className="max-w-40 truncate text-xs font-medium text-ink-muted-80"
                         >
-                          {isUserPayer ? "You" : exp.payerName}
+                          {isUserPayer ? "You" : payerFullName}
                         </span>
                       </div>
                     </TableCell>
@@ -363,10 +292,10 @@ export function DashboardRecentTransactionsCard({
                     </TableCell>
                     <TableCell className="whitespace-nowrap pl-2 pr-3.5 text-center">
                       <Badge
-                        tone={isSettled ? "success" : "warning"}
+                        tone={exp.isLocked ? "success" : "warning"}
                         size="sm"
                       >
-                        {isSettled ? "Settled" : "Pending"}
+                        {exp.isLocked ? "Settled" : "Pending"}
                       </Badge>
                     </TableCell>
                   </TableRow>

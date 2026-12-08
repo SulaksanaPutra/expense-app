@@ -11,7 +11,7 @@ import {
 } from "@/components/ui";
 import type { ExpenseResource } from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
-import type { LedgerGroupSummary } from "./useDashboardLedger";
+import type { LedgerGroupSummary } from "./dashboard-rollup";
 
 function formatShortDate(isoDate: string): string {
   const parsed = new Date(isoDate);
@@ -158,11 +158,7 @@ export function DashboardExpenseDetailModal({
               <AlertBanner
                 tone="warning"
                 title="Immutable Locked Expense"
-                description={
-                  inspectExpense.isCycleClosed
-                    ? "This expense belongs to a closed billing cycle and cannot be edited or deleted. Log an Offsetting Adjustment if a correction is needed."
-                    : "A pairwise settlement watermark covers this expense, locking its split breakdown against edits."
-                }
+                description="This expense is locked by a closed billing cycle or settlement watermark and cannot be edited or deleted. Log an Offsetting Adjustment if a correction is needed."
               />
             )}
 
@@ -184,8 +180,8 @@ export function DashboardExpenseDetailModal({
                 </span>
                 <span className="font-semibold text-ink">
                   {inspectExpense.paidBy === currentUserId
-                    ? `You (${inspectExpense.payerName})`
-                    : inspectExpense.payerName}
+                    ? `You (${inspectExpense.payer.fullName})`
+                    : inspectExpense.payer.fullName}
                 </span>
               </div>
               <div>
@@ -201,16 +197,10 @@ export function DashboardExpenseDetailModal({
                   Status
                 </span>
                 <Badge
-                  tone={
-                    inspectExpense.isSettledForUser || inspectExpense.isLocked
-                      ? "success"
-                      : "warning"
-                  }
+                  tone={inspectExpense.isLocked ? "success" : "warning"}
                   size="sm"
                 >
-                  {inspectExpense.isSettledForUser || inspectExpense.isLocked
-                    ? "Settled"
-                    : "Pending"}
+                  {inspectExpense.isLocked ? "Settled" : "Pending"}
                 </Badge>
               </div>
             </div>
@@ -237,7 +227,7 @@ export function DashboardExpenseDetailModal({
                   const member = inspectGroup?.members.find(
                     (m) => m.userId === item.userId,
                   );
-                  const memberName = member?.name ?? "Group Member";
+                  const memberFullName = member?.fullName ?? "Group Member";
                   return (
                     <li
                       key={item.userId}
@@ -245,8 +235,8 @@ export function DashboardExpenseDetailModal({
                     >
                       <span className="font-medium text-ink">
                         {item.userId === currentUserId
-                          ? `${memberName} (You)`
-                          : memberName}
+                          ? `${memberFullName} (You)`
+                          : memberFullName}
                       </span>
                       <span className="font-semibold tabular-nums text-ink">
                         {formatMinorUnits(

@@ -4,62 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { Badge, Card, ProgressBar } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
-import type { ExpensesKpiSummaryResource } from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
-
-const CATEGORY_COLORS: Record<string, string> = {
-  "Groceries & Food": "#0066cc",
-  Groceries: "#0066cc",
-  "Housing & Utilities": "#22c55e",
-  "Rent & Housing": "#22c55e",
-  Utilities: "#22c55e",
-  "Dining & Social": "#f59e0b",
-  "Dining Out": "#f59e0b",
-  Dining: "#f59e0b",
-  "Food & Drink": "#f59e0b",
-  "Travel & Fuel": "#8b5cf6",
-  "Transit & Travel": "#8b5cf6",
-  Travel: "#8b5cf6",
-  Transport: "#8b5cf6",
-  Entertainment: "#ec4899",
-  "Supplies & Misc": "#64748b",
-  "Home Goods": "#64748b",
-  "Household Supplies": "#64748b",
-  General: "#64748b",
-};
-
-const CATEGORY_FALLBACK_PALETTE = [
-  "#0066cc",
-  "#22c55e",
-  "#f59e0b",
-  "#8b5cf6",
-  "#ec4899",
-  "#64748b",
-];
-
-function getCategoryColor(category: string, index = 0): string {
-  if (CATEGORY_COLORS[category]) return CATEGORY_COLORS[category];
-  const lower = category.toLowerCase();
-  if (lower.includes("grocer")) return "#0066cc";
-  if (lower.includes("utilit") || lower.includes("hous") || lower.includes("rent")) {
-    return "#22c55e";
-  }
-  if (lower.includes("dining") || lower.includes("food") || lower.includes("drink")) {
-    return "#f59e0b";
-  }
-  if (lower.includes("travel") || lower.includes("transit") || lower.includes("fuel")) {
-    return "#8b5cf6";
-  }
-  if (lower.includes("entertain")) return "#ec4899";
-  if (lower.includes("suppl") || lower.includes("misc") || lower.includes("general")) {
-    return "#64748b";
-  }
-  return CATEGORY_FALLBACK_PALETTE[index % CATEGORY_FALLBACK_PALETTE.length];
-}
+import { getCategoryColor } from "./dashboard-formatters";
+import type { DashboardKpiSummary } from "./dashboard-rollup";
 
 export interface DashboardCategoryBreakdownCardProps {
   isDesktop?: boolean;
-  kpi: ExpensesKpiSummaryResource;
+  kpi: DashboardKpiSummary;
   shortCycleLabel: string;
   cycleLabel: string;
   cycleRangePill: string;
@@ -140,7 +91,6 @@ export function DashboardCategoryBreakdownCard({
           </Badge>
         </div>
 
-        {/* Multi-segment ProgressBar (switches to danger >100% / warning >=85% of budget) */}
         <div className="mt-4 mb-5">
           <ProgressBar
             label="Monthly category spending breakdown"
@@ -172,7 +122,6 @@ export function DashboardCategoryBreakdownCard({
           />
         </div>
 
-        {/* 6-Category Ranked List */}
         {kpi.categoryTotals.length === 0 ? (
           <div className="rounded-panel border border-hairline bg-surface-pearl p-4 text-body-sm text-ink-muted-48">
             No expenses logged in {cycleLabel} yet. Use + Add Expense to record
