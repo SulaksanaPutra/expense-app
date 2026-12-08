@@ -1,21 +1,49 @@
+import { redirect } from "next/navigation";
+import { loadDashboardPageController } from "@/controllers/dashboard.controller";
 import { ExpensesClient } from "./components/ExpensesClient";
-import { requireAuthenticatedUser } from "@/lib/auth/guards";
-import { loadExpensesPage } from "@/services/expenses";
 
 export default async function ExpensesPage() {
-  const user = await requireAuthenticatedUser("/expenses");
-  const data = await loadExpensesPage(user.id);
+  const result = await loadDashboardPageController({ page: 1, pageSize: 8 });
+  if (!result.ok) {
+    if (result.status === 401) {
+      redirect("/login");
+    }
+    return (
+      <ExpensesClient
+        currentUserId=""
+        userBaseCurrency="USD"
+        personalShareCapCents={null}
+        initialGroups={[]}
+        initialExpenses={[]}
+        initialSettlements={[]}
+        initialBillingCycles={[]}
+        loadError={result.error}
+      />
+    );
+  }
+
+  const {
+    response,
+    currentUserId,
+    userBaseCurrency,
+    personalShareCapCents,
+    groups,
+  } = result.data;
+  const payload = response.data;
 
   return (
     <ExpensesClient
-      currentUserId={data.currentUserId}
-      userBaseCurrency={data.userBaseCurrency}
-      personalShareCapCents={data.personalShareCapCents}
-      initialGroups={data.groups}
-      initialExpenses={data.expenses}
-      initialSettlements={data.settlements}
-      initialBillingCycles={data.billingCycles}
-      loadError={data.loadError}
+      currentUserId={currentUserId}
+      userBaseCurrency={userBaseCurrency}
+      personalShareCapCents={personalShareCapCents}
+      initialGroups={groups}
+      initialExpenses={payload.recentExpenses}
+      initialSettlements={payload.settlements}
+      initialBillingCycles={payload.billingCycles}
+      initialSummary={payload.summary}
+      initialSimplifiedDebts={payload.simplifiedDebts}
+      initialPagination={response.meta?.pagination}
+      loadError={null}
     />
   );
 }

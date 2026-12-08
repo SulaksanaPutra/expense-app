@@ -12,19 +12,19 @@ import {
 } from "@/components/ui";
 import type { ToastItem } from "@/components/ui";
 import { cn } from "@/utils/cn";
-import type { ExpensesKpiSummaryResource } from "@/dto/expenses";
-import type { ReminderCooldownResource } from "@/dto/groups";
 import type {
-  ExpenseGroupInfo,
-  ExpenseSettlementRecord,
-  SimplifiedDebtEdge,
-} from "@/utils/expense-ledger";
+  ExpensesKpiSummaryResource,
+  SimplifiedDebtResource,
+} from "@/dto/expenses";
+import type { ReminderCooldownResource } from "@/dto/reminders";
+import type { SettlementResource } from "@/dto/settlements";
+import { formatMinorUnits } from "@/utils/money";
+import type { LedgerGroupSummary } from "./useDashboardLedger";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
-} from "@/utils/group-helpers";
-import { formatMinorUnits } from "@/utils/money";
-import { useDashboardMobileActions } from "./useDashboardMobileActions";
+  useDashboardMobileActions,
+} from "./useDashboardMobileActions";
 
 const CATEGORY_COLORS: Record<string, string> = {
   "Groceries & Food": "#0066cc",
@@ -79,16 +79,16 @@ function getCategoryColor(category: string, index = 0): string {
 export interface DashboardMobileInsightsCardProps {
   isDesktop: boolean;
   currentUserId: string;
-  scopedGroups: ExpenseGroupInfo[];
-  debtsByGroup: Array<{ group: ExpenseGroupInfo; edges: SimplifiedDebtEdge[] }>;
+  scopedGroups: LedgerGroupSummary[];
+  debtsByGroup: Array<{ group: LedgerGroupSummary; edges: SimplifiedDebtResource[] }>;
   kpi: ExpensesKpiSummaryResource;
   cycleLabel: string;
   cycleRangePill: string;
   initialReminderCooldowns: ReminderCooldownResource[];
-  pendingSettlements?: ExpenseSettlementRecord[];
+  pendingSettlements?: SettlementResource[];
   onSettlementConfirmed?: (settlementId: string) => void;
   onSettlementDismissed?: (settlementId: string) => void;
-  onSettleEdge: (edge: SimplifiedDebtEdge) => void;
+  onSettleEdge: (edge: SimplifiedDebtResource) => void;
   onPushToast: (toast: Omit<ToastItem, "id">) => void;
   onRefresh: () => void;
   buildNavHref: (path: string) => string;
@@ -152,7 +152,7 @@ export function DashboardMobileInsightsCard({
   const memberByGroupAndUserId = React.useMemo(() => {
     const outer = new Map<
       string,
-      Map<string, ExpenseGroupInfo["members"][number]>
+      Map<string, LedgerGroupSummary["members"][number]>
     >();
     for (const g of scopedGroups) {
       outer.set(g.id, new Map(g.members.map((m) => [m.userId, m])));

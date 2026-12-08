@@ -11,14 +11,13 @@ import {
   Input,
   SegmentedControl,
 } from "@/components/ui";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
+import type { GroupResource } from "@/dto/groups";
 import {
   computeEqualSharePercentages,
   validateShareUnits,
-} from "@/utils/group-helpers";
-import type {
-  GroupAuditLogResource,
-  GroupResource,
-} from "@/dto/groups";
+} from "./group-ui-helpers";
+
 type GroupAuditLogEntry = GroupAuditLogResource;
 type SplitGroupDetail = GroupResource;
 type GroupStatus = GroupResource["status"];
@@ -162,16 +161,16 @@ export function EditRatiosModal({
 
     const activeIds = activeMembers.map((m) => m.userId);
     let allocations: Array<{
-      user_id: string;
-      share_percentage: number;
-      share_units?: number;
+      userId: string;
+      sharePercentage: number;
+      shareUnits?: number;
     }> = [];
 
     if (splitMode === "EQUAL") {
       allocations = activeMembers.map((member) => ({
-        user_id: member.userId,
-        share_percentage: equalShares.get(member.userId) ?? 0,
-        share_units: 1,
+        userId: member.userId,
+        sharePercentage: equalShares.get(member.userId) ?? 0,
+        shareUnits: 1,
       }));
     } else if (splitMode === "SHARES") {
       const inputs = activeMembers.map((member) => ({
@@ -184,26 +183,26 @@ export function EditRatiosModal({
         return;
       }
       allocations = activeMembers.map((member) => ({
-        user_id: member.userId,
-        share_units: check.unitsByUser.get(member.userId) ?? 1,
-        share_percentage: check.percentagesByUser.get(member.userId) ?? 0,
+        userId: member.userId,
+        shareUnits: check.unitsByUser.get(member.userId) ?? 1,
+        sharePercentage: check.percentagesByUser.get(member.userId) ?? 0,
       }));
     } else {
       allocations = activeMembers.map((member) => ({
-        user_id: member.userId,
-        share_percentage: Number(ratioInputs[member.userId] ?? ""),
+        userId: member.userId,
+        sharePercentage: Number(ratioInputs[member.userId] ?? ""),
       }));
 
       for (const item of allocations) {
         if (
-          !Number.isFinite(item.share_percentage) ||
-          item.share_percentage < 0 ||
-          item.share_percentage > 100
+          !Number.isFinite(item.sharePercentage) ||
+          item.sharePercentage < 0 ||
+          item.sharePercentage > 100
         ) {
           setError("Each member share must be a number between 0 and 100.");
           return;
         }
-        const scaled = item.share_percentage * 100;
+        const scaled = item.sharePercentage * 100;
         if (Math.abs(scaled - Math.round(scaled)) > 1e-6) {
           setError("Share percentages support up to 2 decimal places.");
           return;
@@ -226,7 +225,7 @@ export function EditRatiosModal({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            default_split_mode: splitMode,
+            defaultSplitMode: splitMode,
             allocations,
           }),
         },
@@ -235,6 +234,7 @@ export function EditRatiosModal({
       const payload = (await response.json()) as {
         error?: string;
         data?: {
+          group?: GroupResource;
           groupId?: string;
           groupStatus?: GroupStatus;
           defaultSplitMode?: SplitMode;
@@ -243,16 +243,35 @@ export function EditRatiosModal({
         };
       };
 
-      if (!response.ok || !payload.data?.memberShares || !payload.data?.groupStatus) {
+      const updatedGroup = payload.data?.group;
+      const memberShares =
+        payload.data?.memberShares ??
+        (updatedGroup
+          ? updatedGroup.members.map((m) => ({
+              userId: m.userId,
+              sharePercentage: m.sharePercentage,
+            }))
+          : allocations.map((a) => ({
+              userId: a.userId,
+              sharePercentage: a.sharePercentage,
+            })));
+      const groupStatus =
+        payload.data?.groupStatus ?? updatedGroup?.status ?? "ACTIVE";
+      const defaultSplitMode =
+        payload.data?.defaultSplitMode ??
+        updatedGroup?.defaultSplitMode ??
+        splitMode;
+
+      if (!response.ok || !payload.data) {
         setError(payload.error || "Unable to save split ratios.");
         return;
       }
 
       onSaved({
-        groupId: payload.data.groupId ?? group.id,
-        groupStatus: payload.data.groupStatus,
-        defaultSplitMode: payload.data.defaultSplitMode ?? splitMode,
-        memberShares: payload.data.memberShares,
+        groupId: payload.data.groupId ?? updatedGroup?.id ?? group.id,
+        groupStatus,
+        defaultSplitMode,
+        memberShares,
         auditEntry: payload.data.auditEntry,
       });
       onClose();

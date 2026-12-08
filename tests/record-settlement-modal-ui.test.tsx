@@ -43,24 +43,16 @@ vi.mock("next/link", () => ({
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
 import { ExpensesClient } from "@/app/(app)/expenses/components";
+import type { LedgerGroupSummary } from "@/app/(app)/expenses/components/useExpensesLedger";
 import { RecordSettlementModal } from "@/components/shared";
-import {
-  computeCategoryBreakdown,
-  computeExpensesKpiSummary,
-  computeMultiGroupDebtEdges,
-  computePeerBalances,
-  evaluateExpenseLockAndSettlement,
-  toExpenseResource,
-  toExpensesKpiSummaryResource,
-  toSettlementResource,
-  toSimplifiedDebtResource,
-  type ExpenseGroupInfo,
-  type ExpenseLedgerRecord,
-  type ExpenseSettlementRecord,
-  type SimplifiedDebtEdge,
-} from "@/services/expenses";
+import type {
+  ExpenseResource,
+  ExpensesKpiSummaryResource,
+  SimplifiedDebtResource,
+} from "@/dto/expenses";
+import type { SettlementResource } from "@/dto/settlements";
 
-const DEBTS: SimplifiedDebtEdge[] = [
+const DEBTS: SimplifiedDebtResource[] = [
   {
     groupId: "grp-apt4b",
     groupName: "Apt 4B Roommates",
@@ -69,7 +61,15 @@ const DEBTS: SimplifiedDebtEdge[] = [
     payerName: "Marcus Vance",
     recipientId: "u-alex",
     recipientName: "Alex Rivera",
-    recipientInstantTag: "alex-rivera-99",
+    recipientSettlementHandles: [
+      {
+        id: "hdl-alex-venmo",
+        provider: "VENMO",
+        handle: "@alex-rivera-99",
+        displayNote: "Primary Venmo",
+        isDefault: true,
+      },
+    ],
     amountCents: 12000,
   },
   {
@@ -80,7 +80,15 @@ const DEBTS: SimplifiedDebtEdge[] = [
     payerName: "Elena Rostova",
     recipientId: "u-alex",
     recipientName: "Alex Rivera",
-    recipientInstantTag: "@alex-rivera-99",
+    recipientSettlementHandles: [
+      {
+        id: "hdl-alex-venmo",
+        provider: "VENMO",
+        handle: "@alex-rivera-99",
+        displayNote: "Primary Venmo",
+        isDefault: true,
+      },
+    ],
     amountCents: 4500,
   },
 ];
@@ -100,7 +108,7 @@ beforeEach(() => {
 
 describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", () => {
   it(
-    "pre-fills full owed balance, generates Venmo Log & Link deep link with @instant_settlement_tag, and submits partial settlement",
+    "pre-fills full owed balance, generates Venmo Log & Link deep link with @handle, and submits partial settlement",
     { timeout: 15000 },
     async () => {
       const user = userEvent.setup();
@@ -222,18 +230,23 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
 
       await waitFor(() => {
         expect(fetchSpy).toHaveBeenCalledWith(
-          "/api/groups/grp-apt4b/settlements",
+          "/api/settlements",
           expect.objectContaining({
             method: "POST",
-            body: JSON.stringify({
-              payer_id: "u-marcus",
-              recipient_id: "u-alex",
-              amount_cents: 5000,
-              payment_rail: "VENMO",
-            }),
           }),
         );
       });
+      const [, postInit] = fetchSpy.mock.calls[0];
+      expect(JSON.parse(String(postInit?.body))).toEqual(
+        expect.objectContaining({
+          groupId: "grp-apt4b",
+          payerId: "u-marcus",
+          recipientId: "u-alex",
+          amountCents: 5000,
+          paymentRail: "VENMO",
+          settlementHandleId: "hdl-alex-venmo",
+        }),
+      );
 
       expect(onSettled).toHaveBeenCalledTimes(1);
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -264,7 +277,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         },
       ];
 
-      const expenseGroups: ExpenseGroupInfo[] = [
+      const expenseGroups: LedgerGroupSummary[] = [
         {
           id: "grp-apt4b",
           name: "Apt 4B Roommates",
@@ -272,7 +285,6 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
           status: "ACTIVE",
           baseCurrency: "USD",
           defaultSplitMode: "EQUAL",
-          simplifyDebts: true,
           operationalBudgetCents: 200000,
           billingCycleAnchorDay: 1,
           currentUserRole: "MEMBER",
@@ -282,25 +294,22 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
               userId: "u-alex",
               name: "Alex Rivera",
               status: "ACTIVE",
-              instantSettlementTag: "@alex-rivera-99",
             },
             {
               userId: "u-elena",
               name: "Elena Rostova",
               status: "ACTIVE",
-              instantSettlementTag: "@elena-r",
             },
             {
               userId: "u-marcus",
               name: "Marcus Vance",
               status: "FORMER_MEMBER",
-              instantSettlementTag: null,
             },
           ],
         },
       ];
 
-      const expenses: ExpenseLedgerRecord[] = [
+      const expenses: ExpenseResource[] = [
         {
           id: "exp-1",
           groupId: "grp-apt4b",
@@ -315,24 +324,71 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
           expenseDate: "2026-11-05T12:00:00.000Z",
           amountCents: 30000,
           currency: "USD",
-          originalAmountCents: null,
-          originalCurrency: null,
-          exchangeRate: null,
-          exchangeRateSource: null,
           splitMethod: "EQUAL",
           splitBreakdown: [
-            { user_id: "u-alex", share_cents: 10000 },
-            { user_id: "u-elena", share_cents: 10000 },
-            { user_id: "u-marcus", share_cents: 10000 },
+            { userId: "u-alex", shareCents: 10000 },
+            { userId: "u-elena", shareCents: 10000 },
+            { userId: "u-marcus", shareCents: 10000 },
           ],
           receiptUrl: null,
-          isRecurringGenerated: false,
-          recurringRuleId: null,
           adjustmentForExpenseId: null,
           isLocked: false,
           isCycleClosed: false,
           isSettledByWatermark: false,
           isSettledForUser: false,
+        },
+      ];
+
+      const initialSummary: ExpensesKpiSummaryResource = {
+        totalGroupExpensesCents: 30000,
+        previousCycleExpensesCents: 0,
+        momDeltaPercent: null,
+        transactionCount: 1,
+        activeMemberCount: 2,
+        personalShareCents: 10000,
+        personalShareOfTotalPercent: 33.3,
+        personalShareCapCents: null,
+        personalCapPercent: null,
+        unsettledTotalCents: 10000,
+        pendingItemsCount: 1,
+        pendingPeerCount: 1,
+        youOweCount: 1,
+        youOwePeerCount: 1,
+        youOweCents: 10000,
+        owedToYouCount: 0,
+        owedToYouCents: 0,
+        netSettlementCents: -10000,
+        operationalBudgetCents: 200000,
+        budgetUtilizationPercent: 15,
+        displayCurrency: "USD",
+        hasMixedCurrencies: false,
+        isFxRolledUp: false,
+        nextSettlementDateIso: "2026-12-01T00:00:00.000Z",
+        nextSettlementDateLabel: "Dec 1, 2026",
+        categoryTotals: [
+          { category: "Rent & Housing", amountCents: 30000, count: 1 },
+        ],
+      };
+
+      const initialSimplifiedDebts: SimplifiedDebtResource[] = [
+        {
+          groupId: "grp-apt4b",
+          groupName: "Apt 4B Roommates",
+          currency: "USD",
+          payerId: "u-marcus",
+          payerName: "Marcus Vance",
+          recipientId: "u-alex",
+          recipientName: "Alex Rivera",
+          recipientSettlementHandles: [
+            {
+              id: "hdl-alex-venmo",
+              provider: "VENMO",
+              handle: "@alex-rivera-99",
+              displayNote: null,
+              isDefault: true,
+            },
+          ],
+          amountCents: 10000,
         },
       ];
 
@@ -342,8 +398,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         email: "marcus@example.com",
       };
 
-      let activeActorId = "u-marcus";
-      const recordedSettlements: ExpenseSettlementRecord[] = [];
+      const recordedSettlements: SettlementResource[] = [];
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
         const url =
           typeof input === "string"
@@ -363,11 +418,8 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
             }),
           } as Response;
         }
-        if (
-          url.startsWith("/api/groups/grp-apt4b/settlements") &&
-          init?.method === "POST"
-        ) {
-          const newSettlement: ExpenseSettlementRecord = {
+        if (url === "/api/settlements" && init?.method === "POST") {
+          const newSettlement: SettlementResource = {
             id: "set-former-1",
             groupId: "grp-apt4b",
             payerId: "u-marcus",
@@ -381,63 +433,43 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
           return {
             ok: true,
             json: async () => ({
-              data: toSettlementResource(newSettlement),
+              data: newSettlement,
             }),
           } as Response;
         }
         if (url.startsWith("/api/expenses")) {
-          const activeGroups =
-            activeActorId === "u-alex"
-              ? [
-                  {
-                    ...expenseGroups[0],
-                    currentUserRole: "ADMIN" as const,
-                    currentUserStatus: "ACTIVE" as const,
-                  },
-                ]
-              : expenseGroups;
-          const hydrated = expenses.map((e) => ({
+          const isSettled = recordedSettlements.length > 0;
+          const hydrated: ExpenseResource[] = expenses.map((e) => ({
             ...e,
-            ...evaluateExpenseLockAndSettlement({
-              expense: e,
-              currentUserId: activeActorId,
-              billingCycles: [],
-              settlements: recordedSettlements,
-            }),
+            isLocked: isSettled,
+            isSettledByWatermark: isSettled,
+            isSettledForUser: isSettled,
           }));
-          const kpi = computeExpensesKpiSummary({
-            expenses: hydrated,
-            groups: activeGroups,
-            settlements: recordedSettlements,
-            activeGroupId: "grp-apt4b",
-            cycleSlug: "2026-11",
-            currentUserId: activeActorId,
-            userBaseCurrency: "USD",
-            personalShareCapCents: null,
-          });
-          const summary = toExpensesKpiSummaryResource(kpi);
-          const simplifiedDebts = computeMultiGroupDebtEdges({
-            groups: activeGroups,
-            expenses: hydrated,
-            settlements: recordedSettlements,
-          }).map(toSimplifiedDebtResource);
           return {
             ok: true,
             json: async () => ({
-              data: hydrated.map(toExpenseResource),
+              data: hydrated,
               meta: {
-                summary,
-                categoryBreakdown: computeCategoryBreakdown(summary),
-                peerBalances: computePeerBalances({
-                  groups: activeGroups,
-                  expenses: hydrated,
-                  settlements: recordedSettlements,
-                  activeGroupId: "grp-apt4b",
-                  cycleSlug: "2026-11",
-                }),
-                simplifiedDebts,
-                settlements: recordedSettlements.map(toSettlementResource),
-                billingCycles: [],
+                summary: {
+                  ...initialSummary,
+                  unsettledTotalCents: isSettled ? 6000 : 10000,
+                  youOweCents: isSettled ? 6000 : 10000,
+                },
+                categoryBreakdown: [
+                  {
+                    category: "Rent & Housing",
+                    amountCents: 30000,
+                    count: 1,
+                    sharePercent: 100,
+                  },
+                ],
+                peerBalances: [],
+                simplifiedDebts: [
+                  {
+                    ...initialSimplifiedDebts[0],
+                    amountCents: isSettled ? 6000 : 10000,
+                  },
+                ],
               },
             }),
           } as Response;
@@ -455,6 +487,8 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
             initialExpenses={expenses}
             initialSettlements={[]}
             initialBillingCycles={[]}
+            initialSummary={initialSummary}
+            initialSimplifiedDebts={initialSimplifiedDebts}
           />
         </AppShell>,
       );
@@ -486,7 +520,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         name: "Record Settlement",
       });
 
-      // Only Marcus's self-involved pair is listed (Elena -> Alex is excluded for FORMER_MEMBER)
+      // Only Marcus's self-involved pair is listed
       await user.click(
         within(settleDialog).getByRole("button", { name: /Settlement Pair/i }),
       );
@@ -513,8 +547,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
 
       // Creditor / ADMIN Alex records the $40.00 partial settlement on /expenses
       cleanup();
-      activeActorId = "u-alex";
-      const adminGroups: ExpenseGroupInfo[] = [
+      const adminGroups: LedgerGroupSummary[] = [
         {
           ...expenseGroups[0],
           currentUserRole: "ADMIN",
@@ -535,6 +568,14 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
             initialExpenses={expenses}
             initialSettlements={[]}
             initialBillingCycles={[]}
+            initialSummary={{
+              ...initialSummary,
+              unsettledTotalCents: 10000,
+              youOweCents: 0,
+              owedToYouCents: 10000,
+              netSettlementCents: 10000,
+            }}
+            initialSimplifiedDebts={initialSimplifiedDebts}
           />
         </AppShell>,
       );
@@ -575,14 +616,14 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
   );
 
   it(
-    "pre-selects the creditor default SettlementHandle, supports switching handles (Venmo/Zelle/Cash App), and records settlement_handle_id on partial payment",
+    "pre-selects the creditor default SettlementHandle, supports switching handles (Venmo/Zelle/Cash App), and records settlementHandleId on partial payment",
     { timeout: 15000 },
     async () => {
       const user = userEvent.setup();
       const onSettled = vi.fn();
       const onClose = vi.fn();
 
-      const multiHandleDebts: SimplifiedDebtEdge[] = [
+      const multiHandleDebts: SimplifiedDebtResource[] = [
         {
           groupId: "grp-cabin",
           groupName: "Weekend Cabin Crew",
@@ -591,7 +632,6 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
           payerName: "Jordan Doe",
           recipientId: "u-sarah",
           recipientName: "Sarah Chen",
-          recipientInstantTag: "@sarah-chen",
           recipientSettlementHandles: [
             {
               id: "hdl-cashapp",
@@ -695,25 +735,29 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
 
       await waitFor(() => {
         expect(fetchSpy).toHaveBeenCalledWith(
-          "/api/groups/grp-cabin/settlements",
+          "/api/settlements",
           expect.objectContaining({
             method: "POST",
-            body: JSON.stringify({
-              payer_id: "u-jordan",
-              recipient_id: "u-sarah",
-              amount_cents: 10000,
-              payment_rail: "CASH_APP",
-              settlement_handle_id: "hdl-cashapp",
-            }),
           }),
         );
       });
+      const [, postInit] = fetchSpy.mock.calls[0];
+      expect(JSON.parse(String(postInit?.body))).toEqual(
+        expect.objectContaining({
+          groupId: "grp-cabin",
+          payerId: "u-jordan",
+          recipientId: "u-sarah",
+          amountCents: 10000,
+          paymentRail: "CASH_APP",
+          settlementHandleId: "hdl-cashapp",
+        }),
+      );
       expect(onSettled).toHaveBeenCalledTimes(1);
     },
   );
 
   it("truncates long group name badge with max-w-50 so payer and recipient names do not collapse", () => {
-    const longGroupDebt: SimplifiedDebtEdge[] = [
+    const longGroupDebt: SimplifiedDebtResource[] = [
       {
         groupId: "grp-long",
         groupName: "Summer Mediterranean Villa & Yacht Charter 2026 Extended",
@@ -722,7 +766,6 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         payerName: "Sarah Johnson",
         recipientId: "u-max",
         recipientName: "Maximilian Vance",
-        recipientInstantTag: null,
         amountCents: 25000,
       },
     ];

@@ -37,8 +37,8 @@ vi.mock("next/link", () => ({
 import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
 import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
-import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/services/expenses/ledger";
-import type { SimplifiedDebtResource } from "@/dto/expenses";
+import type { ExpenseGroupInfo } from "@/services/expenses/ledger";
+import type { ExpenseResource, SimplifiedDebtResource } from "@/dto/expenses";
 import type { ReminderCooldownInfo } from "@/services/groups/reminders";
 import type { SplitGroupsPageData } from "@/services/groups/types";
 
@@ -118,14 +118,13 @@ const GROUPS: ExpenseGroupInfo[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: 300000,
     billingCycleAnchorDay: 1,
     currentUserRole: "ADMIN",
     currentUserStatus: "ACTIVE",
     members: [
-      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE", instantSettlementTag: "@alex" },
-      { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE", instantSettlementTag: "@elena" },
+      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
+      { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE" },
     ],
   },
   {
@@ -135,19 +134,18 @@ const GROUPS: ExpenseGroupInfo[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: null,
     billingCycleAnchorDay: 1,
     currentUserRole: "ADMIN",
     currentUserStatus: "ACTIVE",
     members: [
-      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE", instantSettlementTag: "@alex" },
-      { userId: "u-marcus", name: "Marcus Vance", status: "ACTIVE", instantSettlementTag: "@marcus" },
+      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
+      { userId: "u-marcus", name: "Marcus Vance", status: "ACTIVE" },
     ],
   },
 ];
 
-const EXPENSES: ExpenseLedgerRecord[] = [
+const EXPENSES: ExpenseResource[] = [
   {
     id: "exp-1",
     groupId: "grp-apt4b",
@@ -162,18 +160,12 @@ const EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-10T12:00:00.000Z",
     amountCents: 8000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 4000 },
-      { user_id: "u-elena", share_cents: 4000 },
+      { userId: "u-alex", shareCents: 4000 },
+      { userId: "u-elena", shareCents: 4000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -194,18 +186,12 @@ const EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-12T12:00:00.000Z",
     amountCents: 5000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 2500 },
-      { user_id: "u-marcus", share_cents: 2500 },
+      { userId: "u-alex", shareCents: 2500 },
+      { userId: "u-marcus", shareCents: 2500 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -224,7 +210,6 @@ const INITIAL_SIMPLIFIED_DEBTS: SimplifiedDebtResource[] = [
     payerName: "Elena Rostova",
     recipientId: "u-alex",
     recipientName: "Alex Rivera",
-    recipientInstantTag: "@alex",
     amountCents: 4000,
   },
   {
@@ -235,7 +220,6 @@ const INITIAL_SIMPLIFIED_DEBTS: SimplifiedDebtResource[] = [
     payerName: "Marcus Vance",
     recipientId: "u-alex",
     recipientName: "Alex Rivera",
-    recipientInstantTag: "@alex",
     amountCents: 2500,
   },
 ];
@@ -254,7 +238,7 @@ beforeEach(() => {
 });
 
 describe("Reminder Pills & 24h Cooldown UI", () => {
-  it("dispatches single Remind and batch Send N reminders, then disables pills with Reminded today (Xh remaining)", async () => {
+  it("dispatches single Remind and batch Send N reminders, then disables pills with Reminded · Xh left", async () => {
     const user = userEvent.setup();
     const now = Date.now();
     const elenaCooldown: ReminderCooldownInfo = {
@@ -329,7 +313,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     await waitFor(() => {
       expect(elenaRemindBtn).toBeDisabled();
     });
-    expect(elenaRemindBtn).toHaveTextContent("Reminded today (24h remaining)");
+    expect(elenaRemindBtn).toHaveTextContent("Reminded · 24h left");
     expect(screen.getByText("Push reminder sent")).toBeInTheDocument();
 
     // Click single Remind for Marcus (SMS)
@@ -340,19 +324,20 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     await waitFor(() => {
       expect(marcusRemindBtn).toBeDisabled();
     });
-    expect(marcusRemindBtn).toHaveTextContent("Reminded today (24h remaining)");
+    expect(marcusRemindBtn).toHaveTextContent("Reminded · 24h left");
 
     const reminderCalls = fetchStub.mock.calls.filter(
       ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/dashboard?"),
     );
     expect(reminderCalls).toHaveLength(2);
-    expect(reminderCalls[0]?.[0]).toBe("/api/groups/grp-apt4b/reminders");
+    expect(reminderCalls[0]?.[0]).toBe("/api/reminders");
     expect(reminderCalls[0]?.[1]).toEqual(expect.objectContaining({ method: "POST" }));
-    expect(reminderCalls[1]?.[0]).toBe("/api/groups/grp-tahoe/reminders");
+    expect(reminderCalls[1]?.[0]).toBe("/api/reminders");
     expect(reminderCalls[1]?.[1]).toEqual(
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
+          groupId: "grp-tahoe",
           debtorId: "u-marcus",
           amountCents: 2500,
         }),
@@ -419,7 +404,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
 
     const elenaRemindBtn = screen.getByTestId("remind-peer-btn-grp-apt4b-u-elena");
     expect(elenaRemindBtn).toBeDisabled();
-    expect(elenaRemindBtn).toHaveTextContent("Reminded today (17h remaining)");
+    expect(elenaRemindBtn).toHaveTextContent("Reminded · 17h left");
 
     const marcusRemindBtn = screen.getByTestId("remind-peer-btn-grp-tahoe-u-marcus");
     expect(marcusRemindBtn).toBeEnabled();
@@ -428,7 +413,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     await waitFor(() => {
       expect(marcusRemindBtn).toBeDisabled();
     });
-    expect(marcusRemindBtn).toHaveTextContent("Reminded today (19h remaining)");
+    expect(marcusRemindBtn).toHaveTextContent("Reminded · 19h left");
     expect(screen.getByText("Reminder cooldown active")).toBeInTheDocument();
   });
 
@@ -474,15 +459,12 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
           status: "ACTIVE",
           baseCurrency: "USD",
           defaultSplitMode: "EQUAL",
-          simplifyDebts: true,
           operationalBudgetCents: 300000,
           billingCycleAnchorDay: 1,
-          leaseEndDate: null,
           inviteToken: "tok-apt4b",
           cycleTurnoverCents: 8000,
           cycleTransactionCount: 1,
           userNetLedgerCents: 4000,
-          recurringRuleCount: 0,
           isFullySettled: false,
           currentUserRole: "ADMIN",
           members: [
@@ -531,7 +513,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     await waitFor(() => {
       expect(remindBtn).toBeDisabled();
     });
-    expect(remindBtn).toHaveTextContent("Reminded today (24h remaining)");
+    expect(remindBtn).toHaveTextContent("Reminded · 24h");
     expect(screen.getByText("SMS reminder sent")).toBeInTheDocument();
   });
 });

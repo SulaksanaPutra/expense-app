@@ -1,6 +1,5 @@
+import { getGroupInvitePreviewController } from "@/controllers/group-invites.controller";
 import { JoinGroupClient } from "./components/JoinGroupClient";
-import { getAuthenticatedUser } from "@/lib/auth/guards";
-import { loadGroupInvitePreview } from "@/services/groups";
 
 export const dynamic = "force-dynamic";
 
@@ -23,23 +22,28 @@ export default async function JoinGroupPage({
         ? rawToken[0]
         : "";
 
-  const user = await getAuthenticatedUser();
-  const preview = await loadGroupInvitePreview({
-    slug,
-    token,
-    currentUserId: user?.id ?? null,
-  });
+  const previewRes = await getGroupInvitePreviewController(slug, token);
+  const preview = previewRes.ok
+    ? previewRes.data.data
+    : {
+        status: "invalid" as const,
+        code: previewRes.code ?? "INVALID_TOKEN",
+        message: previewRes.error,
+        slug,
+        isAuthenticated: false,
+        userEmail: null,
+      };
 
-  if (!preview.ok) {
+  if (preview.status === "invalid" || !preview.invite) {
     return (
       <main className="flex min-h-screen w-full items-center justify-center bg-canvas-parchment px-4 py-12">
         <JoinGroupClient
           state={{
             status: "invalid",
-            code: preview.code,
-            message: preview.message,
+            code: preview.code ?? "INVALID_TOKEN",
+            message: preview.message ?? "This invite link is invalid.",
             slug,
-            isAuthenticated: Boolean(user),
+            isAuthenticated: preview.isAuthenticated,
           }}
         />
       </main>
@@ -53,8 +57,8 @@ export default async function JoinGroupPage({
           status: "valid",
           invite: preview.invite,
           token,
-          isAuthenticated: Boolean(user),
-          userEmail: user?.email ?? null,
+          isAuthenticated: preview.isAuthenticated,
+          userEmail: preview.userEmail,
         }}
       />
     </main>

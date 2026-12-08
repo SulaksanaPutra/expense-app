@@ -13,27 +13,20 @@ import {
 import type { ToastItem } from "@/components/ui";
 import { useActiveGroup, useIsDesktop } from "@/components/shell";
 import type { ShellGroupSummary } from "@/components/shell/types";
+import { downloadExpensesReport } from "@/utils/export";
 import {
   ALL_GROUPS_VALUE,
   formatCycleLabel,
 } from "@/utils/url-state";
+import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { PaginationMeta } from "@/dto/common";
 import type {
-  BillingCycleResource,
   ExpenseResource,
   ExpensesKpiSummaryResource,
-  SettlementResource,
+  ExpensesReportResponse,
   SimplifiedDebtResource,
 } from "@/dto/expenses";
-import {
-  expenseResourceToLedgerRecord,
-  isBillingCycleClosedForWindow,
-  stepCycleSlugSafe,
-  type ExpenseBillingCycleRecord,
-  type ExpenseGroupInfo,
-  type ExpenseLedgerRecord,
-  type ExpenseSettlementRecord,
-} from "@/utils/expense-ledger";
+import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
 import { AddEditExpenseModal, RecordSettlementModal } from "@/components/shared";
 import { ExpensesDetailAndDeleteModals } from "./ExpensesDetailAndDeleteModals";
@@ -42,11 +35,14 @@ import { ExpensesKpiRow } from "./ExpensesKpiRow";
 import { ExpensesMobileList } from "./ExpensesMobileList";
 import { ExpensesTable } from "./ExpensesTable";
 import {
+  isBillingCycleClosedForWindow,
   parseOwnershipParam,
   parseSortParam,
   parseStatusParam,
+  stepCycleSlugSafe,
   useExpensesFilters,
   useExpensesLedgerState,
+  type LedgerGroupSummary,
 } from "./useExpensesLedger";
 
 const PAGE_SIZE = 8;
@@ -55,10 +51,10 @@ export interface ExpensesClientProps {
   currentUserId: string;
   userBaseCurrency: string;
   personalShareCapCents: number | null;
-  initialGroups: ExpenseGroupInfo[];
-  initialExpenses: Array<ExpenseLedgerRecord | ExpenseResource>;
-  initialSettlements: ExpenseSettlementRecord[];
-  initialBillingCycles: ExpenseBillingCycleRecord[];
+  initialGroups: LedgerGroupSummary[];
+  initialExpenses: ExpenseResource[];
+  initialSettlements: SettlementResource[];
+  initialBillingCycles: BillingCycleResource[];
   initialSummary?: ExpensesKpiSummaryResource;
   initialSimplifiedDebts?: SimplifiedDebtResource[];
   initialPagination?: PaginationMeta;
@@ -156,11 +152,11 @@ export function ExpensesClient({
     string | null
   >(null);
   const [inspectExpense, setInspectExpense] =
-    React.useState<ExpenseLedgerRecord | null>(null);
+    React.useState<ExpenseResource | null>(null);
   const [editingExpense, setEditingExpense] =
-    React.useState<ExpenseLedgerRecord | null>(null);
+    React.useState<ExpenseResource | null>(null);
   const [adjustingExpense, setAdjustingExpense] =
-    React.useState<ExpenseLedgerRecord | null>(null);
+    React.useState<ExpenseResource | null>(null);
   const [closeCycleConfirmOpen, setCloseCycleConfirmOpen] =
     React.useState(false);
   const [closingCycle, setClosingCycle] = React.useState(false);
@@ -168,7 +164,7 @@ export function ExpensesClient({
     null,
   );
   const [deletingExpense, setDeletingExpense] =
-    React.useState<ExpenseLedgerRecord | null>(null);
+    React.useState<ExpenseResource | null>(null);
   const [isDeletingExpense, setIsDeletingExpense] = React.useState(false);
   const [deleteExpenseError, setDeleteExpenseError] = React.useState<
     string | null
@@ -205,9 +201,7 @@ export function ExpensesClient({
       notificationCount?: number;
     }) => {
       const updated = payload.expense;
-      const nextRecord = expenseResourceToLedgerRecord(updated);
-
-      setEditedExpenses((prev) => ({ ...prev, [updated.id]: nextRecord }));
+      setEditedExpenses((prev) => ({ ...prev, [updated.id]: updated }));
       triggerExpenseHighlight(updated.id);
       const notifCount = payload.notificationCount ?? 0;
       pushToast({
@@ -232,15 +226,14 @@ export function ExpensesClient({
 
   const handleAdjustmentCreated = React.useCallback(
     (created: ExpenseResource) => {
-      const newRecord = expenseResourceToLedgerRecord(created);
       setAddedExpenses((prev) =>
-        prev.some((item) => item.id === newRecord.id) ? prev : [newRecord, ...prev],
+        prev.some((item) => item.id === created.id) ? prev : [created, ...prev],
       );
-      triggerExpenseHighlight(newRecord.id);
+      triggerExpenseHighlight(created.id);
       pushToast({
         tone: "success",
         title: "Offsetting adjustment logged",
-        description: `${created.description} (${formatMinorUnits(created.amountCents, created.currency)}) added to ${newRecord.groupName}.`,
+        description: `${created.description} (${formatMinorUnits(created.amountCents, created.currency)}) added to ${created.groupName}.`,
       });
       refreshLedger();
       router.refresh();
@@ -255,8 +248,12 @@ export function ExpensesClient({
 
     try {
       const res = await fetch(
-        `/api/groups/${encodeURIComponent(deletingExpense.groupId)}/expenses/${encodeURIComponent(deletingExpense.id)}`,
-        { method: "DELETE" },
+        `/api/expenses/${encodeURIComponent(deletingExpense.id)}?groupId=${encodeURIComponent(deletingExpense.groupId)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ groupId: deletingExpense.groupId }),
+        },
       );
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
@@ -292,6 +289,7 @@ export function ExpensesClient({
     deletingExpense,
     isDeletingExpense,
     pushToast,
+    refreshLedger,
     router,
     setDeletedExpenseIds,
   ]);
@@ -333,34 +331,19 @@ export function ExpensesClient({
     });
   };
 
-  const shellInstantTag = shellUser?.instantSettlementTag;
-
-  const effectiveGroups = React.useMemo<ExpenseGroupInfo[]>(() => {
+  const effectiveGroups = React.useMemo<LedgerGroupSummary[]>(() => {
     const shellById = new Map(shellGroups.map((sg) => [sg.id, sg]));
     return initialGroups.map((g) => {
       const sg = shellById.get(g.id);
-      const nextMembers =
-        shellInstantTag !== undefined
-          ? g.members.map((m) =>
-              m.userId === currentUserId
-                ? {
-                    ...m,
-                    instantSettlementTag: shellInstantTag ?? null,
-                  }
-                : m,
-            )
-          : g.members;
       if (!sg) {
-        return nextMembers === g.members ? g : { ...g, members: nextMembers };
+        return g;
       }
       return {
         ...g,
         defaultSplitMode: sg.defaultSplitMode ?? g.defaultSplitMode,
-        simplifyDebts: sg.simplifyDebts ?? g.simplifyDebts,
-        members: nextMembers,
       };
     });
-  }, [currentUserId, initialGroups, shellGroups, shellInstantTag]);
+  }, [initialGroups, shellGroups]);
 
   const scopedGroups = React.useMemo(
     () =>
@@ -444,14 +427,14 @@ export function ExpensesClient({
     setCloseCycleError(null);
     setClosingCycle(true);
     try {
-      const response = await fetch(
-        `/api/groups/${encodeURIComponent(activeLedgerGroup.id)}/billing-cycles/close`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ cycle }),
-        },
-      );
+      const response = await fetch("/api/billing-cycles/close", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          groupId: activeLedgerGroup.id,
+          cycleSlug: cycle,
+        }),
+      });
       const payload = (await response.json().catch(() => ({}))) as {
         data?: {
           billingCycle?: BillingCycleResource;
@@ -468,16 +451,7 @@ export function ExpensesClient({
       }
 
       const closed = payload.data.billingCycle;
-      setAddedBillingCycles((prev) => [
-        ...prev,
-        {
-          id: closed.id,
-          groupId: closed.groupId,
-          periodStart: closed.periodStart,
-          periodEnd: closed.periodEnd,
-          status: closed.status,
-        },
-      ]);
+      setAddedBillingCycles((prev) => [...prev, closed]);
       const lockedCount = payload.data.lockedExpenseCount ?? 0;
       refreshLedger();
       const label = formatCycleLabel(cycle);
@@ -506,15 +480,15 @@ export function ExpensesClient({
     return expenses.slice(start, start + PAGE_SIZE);
   }, [expenses, pagination, safePage]);
 
-  const handleExportCsv = () => {
+  const handleExportCsv = React.useCallback(async () => {
     const scopeParam = activeGroupId || ALL_GROUPS_VALUE;
+    const scopeLabel = activeGroup?.slug ?? "all-groups";
     const params = new URLSearchParams({
-      group: scopeParam,
-      cycle,
-      format: "csv",
+      groupId: scopeParam,
+      cycleSlug: cycle,
     });
     if (selectedCategory && selectedCategory !== "all") {
-      params.set("cat", selectedCategory);
+      params.set("category", selectedCategory);
     }
     if (ownershipFilter !== "all") {
       params.set("ownership", ownershipFilter);
@@ -523,25 +497,57 @@ export function ExpensesClient({
       params.set("status", statusFilter);
     }
     if (searchQuery.trim()) {
-      params.set("q", searchQuery.trim());
+      params.set("searchQuery", searchQuery.trim());
     }
     if (sortBy !== "date-desc") {
-      params.set("sort", sortBy);
+      params.set("sortBy", sortBy);
     }
-    const url = `/api/expenses/export?${params.toString()}`;
-    const link = document.createElement("a");
-    link.href = url;
-    const scopeLabel = activeGroup?.slug ?? "all-groups";
-    link.download = `ledgersplit-${scopeLabel}-${cycle}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    pushToast({
-      tone: "success",
-      title: "CSV export started",
-      description: `Downloading ${activeGroup ? activeGroup.name : "All Groups"} transactions for ${formatCycleLabel(cycle)}.`,
-    });
-  };
+
+    try {
+      const response = await fetch(`/api/expenses/report?${params.toString()}`);
+      const payload = (await response.json().catch(() => null)) as
+        | Partial<ExpensesReportResponse> & { error?: string }
+        | null;
+      if (!response.ok || !payload?.data) {
+        pushToast({
+          tone: "error",
+          title: "Export failed",
+          description:
+            payload?.error || "Unable to download expense report.",
+        });
+        return;
+      }
+
+      downloadExpensesReport({
+        scopeLabel,
+        cycleSlug: payload.data.cycleSlug || cycle,
+        expenses: payload.data.expenses,
+        format: "csv",
+        filename: `ledgersplit-${scopeLabel}-${cycle}.csv`,
+      });
+      pushToast({
+        tone: "success",
+        title: "CSV export started",
+        description: `Downloading ${activeGroup ? activeGroup.name : "All Groups"} transactions for ${formatCycleLabel(cycle)}.`,
+      });
+    } catch {
+      pushToast({
+        tone: "error",
+        title: "Export failed",
+        description: "Network error while exporting expense report.",
+      });
+    }
+  }, [
+    activeGroup,
+    activeGroupId,
+    cycle,
+    ownershipFilter,
+    pushToast,
+    searchQuery,
+    selectedCategory,
+    sortBy,
+    statusFilter,
+  ]);
 
   const cycleLabel = formatCycleLabel(cycle);
   const cycleShortLabel = formatCycleLabel(cycle, "short");
@@ -562,6 +568,7 @@ export function ExpensesClient({
     <div className="flex flex-col gap-6 pb-10">
       {loadError && (
         <AlertBanner
+          id="expenses-load-error-banner"
           tone="error"
           title="Unable to load complete ledger"
           description={loadError}
@@ -587,7 +594,6 @@ export function ExpensesClient({
         />
       )}
 
-      {/* Mobile Expenses Ledger Layout (< lg) */}
       {!isDesktop ? (
       <ExpensesMobileList
         kpi={kpi}
@@ -619,7 +625,9 @@ export function ExpensesClient({
         onResetFilters={handleResetFilters}
         onRetry={() => router.refresh()}
         onPageChange={handlePageChange}
-        onExportCsv={handleExportCsv}
+        onExportCsv={() => {
+          void handleExportCsv();
+        }}
         onOpenAddExpense={openAddExpense}
         onInspectExpense={setInspectExpense}
         onEditExpense={setEditingExpense}
@@ -635,9 +643,7 @@ export function ExpensesClient({
       />
 
       ) : (
-      /* Desktop Expenses Ledger Layout (>= lg) */
       <div className="flex flex-col gap-6">
-        {/* Page Header */}
         <section className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="min-w-0">
             <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
@@ -677,14 +683,15 @@ export function ExpensesClient({
               leftIcon={
                 <Download className="h-4 w-4 text-outline" aria-hidden="true" />
               }
-              onClick={handleExportCsv}
+              onClick={() => {
+                void handleExportCsv();
+              }}
             >
               Export CSV
             </Button>
           </div>
         </section>
 
-        {/* 3-Column KPI Summary Row */}
         <ExpensesKpiRow
           kpi={kpi}
           filteredCount={totalFilteredItems}
@@ -697,7 +704,6 @@ export function ExpensesClient({
           }}
         />
 
-        {/* Filter Toolbar + Ledger Table */}
         <div className="motion-page-reveal motion-stagger-1 flex flex-col gap-6">
           <ExpensesFilterBar
             transactionCount={kpi.transactionCount}
@@ -716,7 +722,6 @@ export function ExpensesClient({
             onResetFilters={handleResetFilters}
           />
 
-          {/* 8-Column Expenses Ledger Table + Pagination */}
           <Card
             variant="section"
             padding="none"
@@ -798,7 +803,6 @@ export function ExpensesClient({
         onConfirmDelete={handleConfirmSoftDelete}
       />
 
-      {/* Record Settlement Modal */}
       <RecordSettlementModal
         open={settleModalOpen}
         onClose={() => {
@@ -810,21 +814,8 @@ export function ExpensesClient({
         adminGroupIds={adminGroupIds}
         initialDebtKey={settleInitialDebtKey}
         defaultPaymentRail={shellUser?.defaultPaymentRail}
-        currentUserInstantTag={shellUser?.instantSettlementTag}
         onSettled={(created: SettlementResource) => {
-          setAddedSettlements((prev) => [
-            {
-              id: created.id,
-              groupId: created.groupId,
-              payerId: created.payerId,
-              recipientId: created.recipientId,
-              amountCents: created.amountCents,
-              currency: created.currency,
-              settledAt: created.settledAt,
-              status: created.status,
-            },
-            ...prev,
-          ]);
+          setAddedSettlements((prev) => [created, ...prev]);
           const railLabel = created.paymentRail ?? "OTHER";
           pushToast({
             tone: "success",
@@ -836,7 +827,6 @@ export function ExpensesClient({
         }}
       />
 
-      {/* Edit Expense Modal */}
       <AddEditExpenseModal
         open={editingExpense !== null}
         onClose={() => setEditingExpense(null)}
@@ -861,7 +851,6 @@ export function ExpensesClient({
         onUpdated={handleExpenseUpdated}
       />
 
-      {/* Offsetting Adjustment Modal */}
       <AddEditExpenseModal
         open={adjustingExpense !== null}
         onClose={() => setAdjustingExpense(null)}

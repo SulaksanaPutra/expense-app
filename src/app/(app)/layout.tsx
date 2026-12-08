@@ -1,28 +1,15 @@
 import * as React from "react";
 import { AppShell } from "@/components/shell";
-import type { LoadShellContextOutput } from "@/dto/shell";
-import { getAuthenticatedUser } from "@/lib/auth/guards";
-import { loadShellContext } from "@/services/shell";
+import { getShellContextController } from "@/controllers/shell.controller";
+import type { ShellContextResource } from "@/dto/shell";
 
 const getCachedShellContext = React.cache(
-  async function getCachedShellContext(): Promise<LoadShellContextOutput> {
-    const authUser = await getAuthenticatedUser();
-    if (!authUser) {
+  async function getCachedShellContext(): Promise<ShellContextResource> {
+    const result = await getShellContextController();
+    if (!result.ok) {
       return { user: null, groups: [], notifications: [] };
     }
-
-    return loadShellContext({
-      actorUserId: authUser.id,
-      email: authUser.email,
-      fullName:
-        typeof authUser.user_metadata?.full_name === "string"
-          ? authUser.user_metadata.full_name
-          : undefined,
-      avatarUrl:
-        typeof authUser.user_metadata?.avatar_url === "string"
-          ? authUser.user_metadata.avatar_url
-          : null,
-    });
+    return result.data.data;
   },
 );
 

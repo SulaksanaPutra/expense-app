@@ -22,20 +22,22 @@ import {
   Select,
 } from "@/components/ui";
 import type { SelectOption } from "@/components/ui";
+import type {
+  ExpenseResource,
+  ExpensesKpiSummaryResource,
+  SimplifiedDebtResource,
+} from "@/dto/expenses";
 import { cn } from "@/utils/cn";
+import { formatMinorUnits } from "@/utils/money";
+import { getSettlementDebtKey } from "@/components/shared";
 import {
   getUserShareCents,
   matchesExpenseCategory,
-  type ExpenseGroupInfo,
-  type ExpenseLedgerRecord,
   type ExpenseOwnershipFilter,
   type ExpenseSortOption,
   type ExpenseStatusFilter,
-  type ExpensesKpiSummary,
-  type SimplifiedDebtEdge,
-} from "@/utils/expense-ledger";
-import { formatMinorUnits } from "@/utils/money";
-import { getSettlementDebtKey } from "@/components/shared";
+  type LedgerGroupSummary,
+} from "./useExpensesLedger";
 
 const MOBILE_QUICK_CATEGORIES = [
   "Groceries",
@@ -78,23 +80,6 @@ function formatMobileDate(isoDate: string): string {
   return MOBILE_DATE_FORMATTER.format(parsed);
 }
 
-function formatMobileFxSubtitle(exp: ExpenseLedgerRecord): string | null {
-  if (
-    exp.originalAmountCents === null ||
-    !exp.originalCurrency ||
-    exp.originalCurrency === exp.currency
-  ) {
-    return null;
-  }
-  const origFormatted = formatMinorUnits(
-    exp.originalAmountCents,
-    exp.originalCurrency,
-  );
-  return exp.exchangeRate !== null && exp.exchangeRate !== undefined
-    ? `Orig. ${origFormatted} @ ${exp.exchangeRate}`
-    : `Orig. ${origFormatted}`;
-}
-
 function getCategoryDotColor(category: string): string {
   const lower = category.trim().toLowerCase();
   if (lower.includes("grocer") || lower.includes("food")) {
@@ -120,14 +105,14 @@ function getCategoryDotColor(category: string): string {
 }
 
 export interface ExpensesMobileListProps {
-  kpi: ExpensesKpiSummary;
+  kpi: ExpensesKpiSummaryResource;
   cycleShortLabel: string;
   cycleLabel: string;
   activeGroupName?: string | null;
   loadError?: string | null;
-  cycleScopedExpenses: ExpenseLedgerRecord[];
-  paginatedExpenses: ExpenseLedgerRecord[];
-  initialGroups: ExpenseGroupInfo[];
+  cycleScopedExpenses: ExpenseResource[];
+  paginatedExpenses: ExpenseResource[];
+  initialGroups: LedgerGroupSummary[];
   currentUserId: string;
   selectedCategory: string;
   ownershipFilter: ExpenseOwnershipFilter;
@@ -140,7 +125,7 @@ export interface ExpensesMobileListProps {
   totalPages: number;
   totalFilteredItems: number;
   pageSize: number;
-  settleableDebts: SimplifiedDebtEdge[];
+  settleableDebts: SimplifiedDebtResource[];
   onCategoryChange: (cat: string) => void;
   onOwnershipChange: (nextOwnership: string) => void;
   onStatusChange: (nextStatus: string) => void;
@@ -151,10 +136,10 @@ export interface ExpensesMobileListProps {
   onPageChange: (page: number) => void;
   onExportCsv: () => void;
   onOpenAddExpense: () => void;
-  onInspectExpense: (exp: ExpenseLedgerRecord) => void;
-  onEditExpense: (exp: ExpenseLedgerRecord) => void;
-  onRequestDeleteExpense: (exp: ExpenseLedgerRecord) => void;
-  onAdjustExpense: (exp: ExpenseLedgerRecord) => void;
+  onInspectExpense: (exp: ExpenseResource) => void;
+  onEditExpense: (exp: ExpenseResource) => void;
+  onRequestDeleteExpense: (exp: ExpenseResource) => void;
+  onAdjustExpense: (exp: ExpenseResource) => void;
   onSettleDebtKey: (debtKey: string) => void;
 }
 
@@ -198,7 +183,7 @@ export function ExpensesMobileList({
 }: ExpensesMobileListProps) {
   const [filterDialogOpen, setFilterDialogOpen] = React.useState(false);
   const [actionExpense, setActionExpense] =
-    React.useState<ExpenseLedgerRecord | null>(null);
+    React.useState<ExpenseResource | null>(null);
 
   const monthShort = (cycleShortLabel.split(" ")[0] || "MONTH").toUpperCase();
   const netCents = kpi.netSettlementCents;
@@ -246,7 +231,7 @@ export function ExpensesMobileList({
     (sortBy !== "date-desc" ? 1 : 0);
 
   const getExpensePermissions = React.useCallback(
-    (exp: ExpenseLedgerRecord) => {
+    (exp: ExpenseResource) => {
       const expGroup = initialGroups.find((g) => g.id === exp.groupId);
       const currentMember = expGroup?.members.find(
         (m) => m.userId === currentUserId,
@@ -276,7 +261,7 @@ export function ExpensesMobileList({
     [currentUserId, initialGroups, settleableDebts],
   );
 
-  const handleOpenDetails = (exp: ExpenseLedgerRecord) => {
+  const handleOpenDetails = (exp: ExpenseResource) => {
     const { canModify, canAdjust, preferredDebt } = getExpensePermissions(exp);
     if (!canModify && !canAdjust && !preferredDebt) {
       onInspectExpense(exp);
@@ -287,9 +272,6 @@ export function ExpensesMobileList({
 
   const actionPermissions = actionExpense
     ? getExpensePermissions(actionExpense)
-    : null;
-  const actionFxSubtitle = actionExpense
-    ? formatMobileFxSubtitle(actionExpense)
     : null;
 
   return (
@@ -303,7 +285,6 @@ export function ExpensesMobileList({
         </h1>
       </header>
 
-      {/* Compact Summary Header + Filter Sheet Trigger */}
       <section className="flex items-center justify-between gap-3 rounded-card border border-hairline bg-surface-container-lowest px-4 py-3">
         <div className="min-w-0">
           <p className="text-label-sm font-semibold uppercase tracking-wider text-outline">
@@ -340,7 +321,6 @@ export function ExpensesMobileList({
         </Button>
       </section>
 
-      {/* Horizontal Scrollable Category Filter Chips */}
       <div
         role="group"
         aria-label="Filter by category"
@@ -407,7 +387,6 @@ export function ExpensesMobileList({
         </div>
       )}
 
-      {/* Ledger Card Container */}
       <section
         aria-label="Mobile expenses ledger"
         data-tour="expenses-table"
@@ -514,7 +493,6 @@ export function ExpensesMobileList({
               !exp.isSettledForUser &&
               !isUserPayer &&
               myShareCents > 0;
-            const fxSubtitle = formatMobileFxSubtitle(exp);
 
             return (
               <article
@@ -548,11 +526,6 @@ export function ExpensesMobileList({
                     <p className="text-label-sm font-normal text-outline">
                       Total {formatMinorUnits(exp.amountCents, exp.currency)}
                     </p>
-                    {fxSubtitle && (
-                      <p className="text-label-sm font-normal text-outline">
-                        {fxSubtitle}
-                      </p>
-                    )}
                   </div>
                 </div>
 
@@ -604,7 +577,6 @@ export function ExpensesMobileList({
         )}
       </section>
 
-      {/* Pagination Controls */}
       {totalPages > 1 && (
         <div className="rounded-panel border border-hairline bg-surface-container-lowest px-4 py-3">
           <Pagination
@@ -619,7 +591,6 @@ export function ExpensesMobileList({
         </div>
       )}
 
-      {/* Mobile Filter & Sort Dialog */}
       <Dialog
         open={filterDialogOpen}
         onClose={() => setFilterDialogOpen(false)}
@@ -691,14 +662,13 @@ export function ExpensesMobileList({
         </div>
       </Dialog>
 
-      {/* Mobile Expense Details / Actions Dialog */}
       <Dialog
         open={actionExpense !== null}
         onClose={() => setActionExpense(null)}
         title={actionExpense?.description ?? "Expense Actions"}
         description={
           actionExpense
-            ? `${actionExpense.groupName} · ${formatMobileDate(actionExpense.expenseDate)} · ${formatMinorUnits(actionExpense.amountCents, actionExpense.currency)}${actionFxSubtitle ? ` (${actionFxSubtitle})` : ""}`
+            ? `${actionExpense.groupName} · ${formatMobileDate(actionExpense.expenseDate)} · ${formatMinorUnits(actionExpense.amountCents, actionExpense.currency)}`
             : undefined
         }
         size="sm"

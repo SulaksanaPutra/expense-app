@@ -40,12 +40,42 @@ import type {
   ShellNotificationItem,
   ShellUserSummary,
 } from "@/components/shell";
-import { createEmptyKpiSummary } from "@/utils/expense-ledger";
 import { ExpensesClient } from "@/app/(app)/expenses/components";
-import type {
-  ExpenseGroupInfo,
-  ExpenseLedgerRecord,
-} from "@/services/expenses";
+import type { LedgerGroupSummary } from "@/app/(app)/expenses/components/useExpensesLedger";
+import type { ExpenseResource, ExpensesKpiSummaryResource } from "@/dto/expenses";
+
+function makeEmptyKpiSummary(
+  displayCurrency: string,
+): ExpensesKpiSummaryResource {
+  return {
+    totalGroupExpensesCents: 0,
+    previousCycleExpensesCents: 0,
+    momDeltaPercent: null,
+    transactionCount: 0,
+    activeMemberCount: 0,
+    personalShareCents: 0,
+    personalShareOfTotalPercent: 0,
+    personalShareCapCents: null,
+    personalCapPercent: null,
+    unsettledTotalCents: 0,
+    pendingItemsCount: 0,
+    pendingPeerCount: 0,
+    youOweCount: 0,
+    youOwePeerCount: 0,
+    youOweCents: 0,
+    owedToYouCount: 0,
+    owedToYouCents: 0,
+    netSettlementCents: 0,
+    operationalBudgetCents: null,
+    budgetUtilizationPercent: null,
+    displayCurrency,
+    hasMixedCurrencies: false,
+    isFxRolledUp: false,
+    nextSettlementDateIso: "2026-12-01T00:00:00.000Z",
+    nextSettlementDateLabel: "Dec 1, 2026",
+    categoryTotals: [],
+  };
+}
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {
@@ -64,7 +94,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-function makeExpenseGroup(role: "ADMIN" | "MEMBER"): ExpenseGroupInfo[] {
+function makeExpenseGroup(role: "ADMIN" | "MEMBER"): LedgerGroupSummary[] {
   return [
     {
       id: "grp-apt4b",
@@ -73,29 +103,27 @@ function makeExpenseGroup(role: "ADMIN" | "MEMBER"): ExpenseGroupInfo[] {
       status: "ACTIVE",
       baseCurrency: "USD",
       defaultSplitMode: "EQUAL",
-      simplifyDebts: true,
       operationalBudgetCents: 200000,
       billingCycleAnchorDay: 1,
       currentUserRole: role,
+      currentUserStatus: "ACTIVE",
       members: [
         {
           userId: "u-alex",
           name: "Alex Rivera",
           status: "ACTIVE",
-          instantSettlementTag: "@alex",
         },
         {
           userId: "u-elena",
           name: "Elena Rostova",
           status: "ACTIVE",
-          instantSettlementTag: "@elena",
         },
       ],
     },
   ];
 }
 
-const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
+const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
     id: "exp-alex-unlocked",
     groupId: "grp-apt4b",
@@ -110,18 +138,12 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-20T12:00:00.000Z",
     amountCents: 10000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 5000, percentage: 50 },
-      { user_id: "u-elena", share_cents: 5000, percentage: 50 },
+      { userId: "u-alex", shareCents: 5000, percentage: 50 },
+      { userId: "u-elena", shareCents: 5000, percentage: 50 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -142,18 +164,12 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-18T12:00:00.000Z",
     amountCents: 8000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 4000, percentage: 50 },
-      { user_id: "u-elena", share_cents: 4000, percentage: 50 },
+      { userId: "u-alex", shareCents: 4000, percentage: 50 },
+      { userId: "u-elena", shareCents: 4000, percentage: 50 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -174,18 +190,12 @@ const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-10T12:00:00.000Z",
     amountCents: 2000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 1000, percentage: 50 },
-      { user_id: "u-elena", share_cents: 1000, percentage: 50 },
+      { userId: "u-alex", shareCents: 1000, percentage: 50 },
+      { userId: "u-elena", shareCents: 1000, percentage: 50 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: true,
     isCycleClosed: false,
@@ -288,7 +298,7 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
     { timeout: 15000 },
     async () => {
       const user = userEvent.setup();
-      const updatedElenaExpense = {
+      const updatedElenaExpense: ExpenseResource = {
         id: "exp-elena-unlocked",
         groupId: "grp-apt4b",
         groupName: "Apt 4B Roommates",
@@ -302,18 +312,12 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         expenseDate: "2026-11-18T12:00:00.000Z",
         amountCents: 12000,
         currency: "USD",
-        originalAmountCents: null,
-        originalCurrency: null,
-        exchangeRate: null,
-        exchangeRateSource: null,
-        splitMethod: "EQUAL" as const,
+        splitMethod: "EQUAL",
         splitBreakdown: [
           { userId: "u-alex", shareCents: 6000, percentage: 50 },
           { userId: "u-elena", shareCents: 6000, percentage: 50 },
         ],
         receiptUrl: null,
-        isRecurringGenerated: false,
-        recurringRuleId: null,
         adjustmentForExpenseId: null,
         isLocked: false,
         isCycleClosed: false,
@@ -328,7 +332,7 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
           const method = init?.method ?? "GET";
 
           if (
-            url === "/api/groups/grp-apt4b/expenses/exp-elena-unlocked" &&
+            url === "/api/expenses/exp-elena-unlocked" &&
             method === "PATCH"
           ) {
             currentTotalCents = 24000;
@@ -345,7 +349,7 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
           }
 
           if (
-            url === "/api/groups/grp-apt4b/expenses/exp-alex-unlocked" &&
+            url.startsWith("/api/expenses/exp-alex-unlocked") &&
             method === "DELETE"
           ) {
             currentTotalCents = 14000;
@@ -367,15 +371,13 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
                 data: SAMPLE_EXPENSES,
                 meta: {
                   summary: {
-                    ...createEmptyKpiSummary("USD", "2026-11"),
+                    ...makeEmptyKpiSummary("USD"),
                     totalGroupExpensesCents: currentTotalCents,
                     transactionCount: currentTotalCents === 14000 ? 2 : 3,
                   },
                   categoryBreakdown: [],
                   peerBalances: [],
                   simplifiedDebts: [],
-                  settlements: [],
-                  billingCycles: [],
                 },
               }),
               { status: 200, headers: { "Content-Type": "application/json" } },
@@ -399,7 +401,7 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
             initialSettlements={[]}
             initialBillingCycles={[]}
             initialSummary={{
-              ...createEmptyKpiSummary("USD", "2026-11"),
+              ...makeEmptyKpiSummary("USD"),
               totalGroupExpensesCents: 20000,
               transactionCount: 3,
             }}
@@ -441,7 +443,7 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
 
       await waitFor(() => {
         expect(fetchMock).toHaveBeenCalledWith(
-          "/api/groups/grp-apt4b/expenses/exp-elena-unlocked",
+          "/api/expenses/exp-elena-unlocked",
           expect.objectContaining({ method: "PATCH" }),
         );
       });
@@ -474,7 +476,7 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
 
       await waitFor(() => {
         expect(fetchMock).toHaveBeenCalledWith(
-          "/api/groups/grp-apt4b/expenses/exp-alex-unlocked",
+          expect.stringMatching(/^\/api\/expenses\/exp-alex-unlocked/),
           expect.objectContaining({ method: "DELETE" }),
         );
       });

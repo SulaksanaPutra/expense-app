@@ -39,7 +39,6 @@ import {
   previewPercentageSplit,
   previewSharesSplit,
 } from "@/utils/split-preview";
-import { computeEqualSharePercentages } from "@/utils/group-helpers";
 import { CreateGroupModal } from "./CreateGroupModal";
 import { useFxRate } from "./useFxRates";
 import {
@@ -51,11 +50,32 @@ import {
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
 } from "@/utils/money";
-import type { ExpenseLedgerRecord } from "@/utils/expense-ledger";
-import type { ExpenseResource } from "@/dto/expenses";
+import type {
+  CreateExpenseRequest,
+  ExpenseResource,
+  ExpenseSplitItemResource,
+  UpdateExpenseRequest,
+} from "@/dto/expenses";
 
 type ExpenseSplitMethod = ExpenseResource["splitMethod"];
-type SplitBreakdownItem = ExpenseLedgerRecord["splitBreakdown"][number];
+type SplitBreakdownItem = ExpenseSplitItemResource;
+
+function computeEqualSharePercentages(
+  memberIds: readonly string[],
+): Map<string, number> {
+  const result = new Map<string, number>();
+  if (memberIds.length === 0) return result;
+  const count = memberIds.length;
+  const totalBps = 10_000;
+  const baseBps = Math.floor(totalBps / count);
+  let remainder = totalBps - baseBps * count;
+  for (const id of memberIds) {
+    const extra = remainder > 0 ? 1 : 0;
+    if (remainder > 0) remainder -= 1;
+    result.set(id, (baseBps + extra) / 100);
+  }
+  return result;
+}
 
 const EXPENSE_CATEGORIES = [
   "Groceries",
@@ -71,14 +91,14 @@ export interface AddEditExpenseModalProps {
   open: boolean;
   onClose: () => void;
   mode?: "create" | "edit" | "adjustment";
-  expense?: ExpenseLedgerRecord | null;
+  expense?: ExpenseResource | null;
   onSwitchToAdjustment?: () => void;
   groups: ShellGroupSummary[];
   activeGroupId: string;
   currentUser: ShellUserSummary | null;
   cycle?: string;
   onReceiptStorageUsedBytesChange?: (usedBytes: number) => void;
-  onCreated?: (expense: ExpenseResource & { amount_cents: number }) => void;
+  onCreated?: (expense: ExpenseResource) => void;
   onUpdated?: (payload: {
     expense: ExpenseResource;
     revisionId?: string | null;
@@ -233,7 +253,7 @@ function buildInitialGroupState(
 
 function buildInitialEditState(
   group: ShellGroupSummary | null,
-  expense: ExpenseLedgerRecord,
+  expense: ExpenseResource,
   currentUser: ShellUserSummary | null,
 ): {
   amountInput: string;
@@ -256,10 +276,10 @@ function buildInitialEditState(
   const amountInput = formatMinorUnitsPlain(expense.amountCents, baseCurrency);
 
   const breakdownByUserId = new Map(
-    expense.splitBreakdown.map((item) => [item.user_id, item]),
+    expense.splitBreakdown.map((item) => [item.userId, item]),
   );
   const matchingActiveIds = expense.splitBreakdown
-    .map((item) => item.user_id)
+    .map((item) => item.userId)
     .filter((id) => activeMemberSet.has(id));
   const includedMemberIds =
     matchingActiveIds.length > 0
@@ -278,11 +298,11 @@ function buildInitialEditState(
         entry.percentage !== undefined
           ? entry.percentage
           : expense.amountCents > 0
-            ? Math.round((entry.share_cents / expense.amountCents) * 10_000) /
+            ? Math.round((entry.shareCents / expense.amountCents) * 10_000) /
               100
             : (equalMap.get(m.id) ?? 0);
       percentageInputs[m.id] = String(derivedPct);
-      exactInputs[m.id] = formatMinorUnitsPlain(entry.share_cents, baseCurrency);
+      exactInputs[m.id] = formatMinorUnitsPlain(entry.shareCents, baseCurrency);
       shareInputs[m.id] = String(
         entry.shares !== undefined
           ? entry.shares
@@ -614,7 +634,6 @@ function AddEditExpenseModalInner({
     [groupMembers, includedSet],
   );
 
-  // Non-authoritative live split preview for typing feedback (server validates on save)
   const splitEvaluation = React.useMemo((): {
     ok: boolean;
     breakdown: SplitBreakdownItem[];
@@ -655,13 +674,13 @@ function AddEditExpenseModalInner({
         : null;
       const breakdown: SplitBreakdownItem[] = preview
         ? preview.lines.map((line) => ({
-            user_id: line.userId,
-            share_cents: line.shareCents,
+            userId: line.userId,
+            shareCents: line.shareCents,
             percentage: line.percentage,
           }))
         : selectedMemberIds.map((id) => ({
-            user_id: id,
-            share_cents: 0,
+            userId: id,
+            shareCents: 0,
             percentage: 0,
           }));
 
@@ -710,8 +729,8 @@ function AddEditExpenseModalInner({
         return {
           ok: false,
           breakdown: participants.map((p) => ({
-            user_id: p.userId,
-            share_cents: 0,
+            userId: p.userId,
+            shareCents: 0,
             percentage: p.percentage,
           })),
           assignedCents: 0,
@@ -727,8 +746,8 @@ function AddEditExpenseModalInner({
         return {
           ok: false,
           breakdown: participants.map((p) => ({
-            user_id: p.userId,
-            share_cents: 0,
+            userId: p.userId,
+            shareCents: 0,
             percentage: p.percentage,
           })),
           assignedCents: 0,
@@ -740,8 +759,8 @@ function AddEditExpenseModalInner({
 
       const preview = previewPercentageSplit(totalCents, participants, paidBy);
       const breakdown: SplitBreakdownItem[] = preview.lines.map((line) => ({
-        user_id: line.userId,
-        share_cents: line.shareCents,
+        userId: line.userId,
+        shareCents: line.shareCents,
         percentage: line.percentage,
       }));
       const isValidPct = totalBps === 10_000 && preview.remainingCents === 0;
@@ -782,8 +801,8 @@ function AddEditExpenseModalInner({
         return {
           ok: false,
           breakdown: participants.map((p) => ({
-            user_id: p.userId,
-            share_cents: 0,
+            userId: p.userId,
+            shareCents: 0,
             shares: p.shares,
             percentage:
               totalShares > 0
@@ -803,8 +822,8 @@ function AddEditExpenseModalInner({
         return {
           ok: false,
           breakdown: participants.map((p) => ({
-            user_id: p.userId,
-            share_cents: 0,
+            userId: p.userId,
+            shareCents: 0,
             shares: p.shares,
             percentage: 0,
           })),
@@ -819,8 +838,8 @@ function AddEditExpenseModalInner({
         return {
           ok: false,
           breakdown: participants.map((p) => ({
-            user_id: p.userId,
-            share_cents: 0,
+            userId: p.userId,
+            shareCents: 0,
             shares: p.shares,
             percentage: 0,
           })),
@@ -834,8 +853,8 @@ function AddEditExpenseModalInner({
       const preview = previewSharesSplit(totalCents, participants, paidBy);
       const sharesByUserId = new Map(participants.map((p) => [p.userId, p.shares]));
       const breakdown: SplitBreakdownItem[] = preview.lines.map((line) => ({
-        user_id: line.userId,
-        share_cents: line.shareCents,
+        userId: line.userId,
+        shareCents: line.shareCents,
         shares: sharesByUserId.get(line.userId) ?? 0,
         percentage: line.percentage,
       }));
@@ -850,7 +869,6 @@ function AddEditExpenseModalInner({
       };
     }
 
-    // EXACT mode
     const exactParticipants: Array<{ userId: string; exactCents: number }> = [];
     let hasInvalidExact = false;
     let sumCents = 0;
@@ -878,8 +896,8 @@ function AddEditExpenseModalInner({
       return {
         ok: false,
         breakdown: exactParticipants.map((p) => ({
-          user_id: p.userId,
-          share_cents: p.exactCents,
+          userId: p.userId,
+          shareCents: p.exactCents,
         })),
         assignedCents: sumCents,
         totalBps: 0,
@@ -894,8 +912,8 @@ function AddEditExpenseModalInner({
       return {
         ok: false,
         breakdown: exactParticipants.map((p) => ({
-          user_id: p.userId,
-          share_cents: p.exactCents,
+          userId: p.userId,
+          shareCents: p.exactCents,
         })),
         assignedCents: sumCents,
         totalBps: 0,
@@ -909,8 +927,8 @@ function AddEditExpenseModalInner({
 
     const preview = previewExactSplit(totalCents, exactParticipants);
     const breakdown: SplitBreakdownItem[] = preview.lines.map((line) => ({
-      user_id: line.userId,
-      share_cents: line.shareCents,
+      userId: line.userId,
+      shareCents: line.shareCents,
       percentage: line.percentage,
     }));
     const isExactBalanced = preview.remainingCents === 0;
@@ -942,7 +960,7 @@ function AddEditExpenseModalInner({
   const breakdownByUser = React.useMemo(() => {
     const map = new Map<string, SplitBreakdownItem>();
     for (const item of splitEvaluation.breakdown) {
-      map.set(item.user_id, item);
+      map.set(item.userId, item);
     }
     return map;
   }, [splitEvaluation.breakdown]);
@@ -1211,8 +1229,8 @@ function AddEditExpenseModalInner({
 
       const endpoint =
         isEditMode && expense
-          ? `/api/groups/${encodeURIComponent(selectedGroup.id)}/expenses/${encodeURIComponent(expense.id)}`
-          : `/api/groups/${encodeURIComponent(selectedGroup.id)}/expenses`;
+          ? `/api/expenses/${encodeURIComponent(expense.id)}`
+          : "/api/expenses";
 
       const resolvedExpenseDate =
         isEditMode &&
@@ -1228,25 +1246,44 @@ function AddEditExpenseModalInner({
         requestHeaders["Idempotency-Key"] = idempotencyKeyRef.current;
       }
 
+      const resolvedDescription =
+        isForeignEntry && parsedInputAmountCents && parsedInputAmountCents > 0
+          ? `${trimmedDescription} (Paid ${formatMinorUnits(parsedInputAmountCents, effectiveEntryCurrency)})`.slice(0, 200)
+          : trimmedDescription;
+
+      const requestBody: CreateExpenseRequest | UpdateExpenseRequest =
+        isEditMode && expense
+          ? {
+              groupId: selectedGroup.id,
+              expenseId: expense.id,
+              paidBy,
+              description: resolvedDescription,
+              category,
+              amountCents: effectiveBaseAmountCents,
+              expenseDate: resolvedExpenseDate,
+              splitMethod,
+              splitBreakdown: splitEvaluation.breakdown,
+              receiptUrl,
+            }
+          : {
+              groupId: selectedGroup.id,
+              paidBy,
+              description: resolvedDescription,
+              category,
+              amountCents: effectiveBaseAmountCents,
+              expenseDate: resolvedExpenseDate,
+              splitMethod,
+              splitBreakdown: splitEvaluation.breakdown,
+              receiptUrl,
+              ...(isAdjustmentMode && expense
+                ? { adjustmentForExpenseId: expense.id }
+                : {}),
+            };
+
       const response = await fetch(endpoint, {
         method: isEditMode ? "PATCH" : "POST",
         headers: requestHeaders,
-        body: JSON.stringify({
-          paid_by: paidBy,
-          description:
-            isForeignEntry && parsedInputAmountCents && parsedInputAmountCents > 0
-              ? `${trimmedDescription} (Paid ${formatMinorUnits(parsedInputAmountCents, effectiveEntryCurrency)})`.slice(0, 200)
-              : trimmedDescription,
-          category,
-          amount_cents: effectiveBaseAmountCents,
-          expense_date: resolvedExpenseDate,
-          split_method: splitMethod,
-          split_breakdown: splitEvaluation.breakdown,
-          receipt_url: receiptUrl,
-          ...(isAdjustmentMode && expense
-            ? { adjustment_for_expense_id: expense.id }
-            : {}),
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       const payload = (await response.json()) as {
@@ -1274,7 +1311,7 @@ function AddEditExpenseModalInner({
       } else {
         hasSubmittedRef.current = true;
         idempotencyKeyRef.current = generateIdempotencyKey();
-        onCreated?.({ ...payload.data, amount_cents: payload.data.amountCents });
+        onCreated?.(payload.data);
         resetAllState(initialGroupId);
       }
       onClose();
@@ -1628,9 +1665,7 @@ function AddEditExpenseModalInner({
           </InfoNote>
         )}
 
-        {/* 1-4. Basics Section */}
         <div data-modal-tour="basics" className="flex flex-col gap-4">
-        {/* 1. Merchant / Description */}
         <Input
           id="expense-modal-description-input"
           label="Merchant / Description"
@@ -1656,7 +1691,6 @@ function AddEditExpenseModalInner({
           disabled={isLockedExpense || isExpenseCreationBlockedByPolicy}
         />
 
-        {/* 2. Amount, Currency & Date */}
         <div className="flex flex-col gap-2">
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div className="flex items-end gap-2">
@@ -1755,7 +1789,6 @@ function AddEditExpenseModalInner({
           )}
         </div>
 
-        {/* 3. Split Group & Category */}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <Select
             id="expense-modal-group-select"
@@ -1786,7 +1819,6 @@ function AddEditExpenseModalInner({
           />
         </div>
 
-        {/* 4. Paid By */}
         <Select
           id="expense-modal-paid-by-select"
           label="Paid By"
@@ -1802,7 +1834,6 @@ function AddEditExpenseModalInner({
         />
         </div>
 
-        {/* 5. Conditional Receipt Upload when Group.require_receipt_over_100 is active and amount > $100 */}
         {isReceiptRequired && (
           <Card
             variant="sub-card"
@@ -1879,7 +1910,6 @@ function AddEditExpenseModalInner({
           </Card>
         )}
 
-        {/* 6. Split Method SegmentedControl */}
         <div data-modal-tour="split-method" className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5">
@@ -1910,7 +1940,6 @@ function AddEditExpenseModalInner({
           />
         </div>
 
-        {/* 7. Split Distribution Sub-Card */}
         <div data-modal-tour="allocation">
         <TabPanel
           id={`expense-modal-split-panel-${splitMethod}`}
@@ -1937,7 +1966,7 @@ function AddEditExpenseModalInner({
                   const isIncluded = includedSet.has(member.id);
                   const isPayer = member.id === paidBy;
                   const item = breakdownByUser.get(member.id);
-                  const shareCents = isIncluded ? (item?.share_cents ?? 0) : 0;
+                  const shareCents = isIncluded ? (item?.shareCents ?? 0) : 0;
                   const sharePct = isIncluded ? (item?.percentage ?? 0) : 0;
                   const isToggleDisabled =
                     isLockedExpense || isExpenseCreationBlockedByPolicy;
@@ -2194,7 +2223,6 @@ function AddEditExpenseModalInner({
                             return;
                           }
 
-                          // Distribute extras proportionally with exact largest-remainder cent allocation
                           const allocations = selectedMemberIds.map((id, idx) => {
                             const dish = dishById.get(id) ?? 0;
                             const exactExtra = (extrasCents * dish) / subtotalCents;
@@ -2246,7 +2274,7 @@ function AddEditExpenseModalInner({
                   const isIncluded = includedSet.has(member.id);
                   const isPayer = member.id === paidBy;
                   const item = breakdownByUser.get(member.id);
-                  const shareCents = isIncluded ? (item?.share_cents ?? 0) : 0;
+                  const shareCents = isIncluded ? (item?.shareCents ?? 0) : 0;
                   const sharePct = isIncluded ? (item?.percentage ?? 0) : 0;
                   const isFieldDisabled =
                     !isIncluded ||
@@ -2451,7 +2479,6 @@ function AddEditExpenseModalInner({
             </>
           )}
 
-          {/* Live Allocation Balance Bar */}
           {selectedGroup && (() => {
             const isZeroMembers = selectedMemberIds.length === 0;
             const isSplitError = isZeroMembers || (isAmountValid && !splitEvaluation.ok);

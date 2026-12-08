@@ -35,10 +35,10 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
+import type { LedgerGroupSummary } from "@/app/(app)/dashboard/components/useDashboardLedger";
 import { ExpensesClient } from "@/app/(app)/expenses/components";
 import { SettingsClient, type SettingsUserProfile } from "@/app/(app)/settings/components";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
-import type { ExpenseGroupInfo } from "@/services/expenses/ledger";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {
@@ -54,7 +54,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const EXPENSE_GROUPS: ExpenseGroupInfo[] = [
+const EXPENSE_GROUPS: LedgerGroupSummary[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -62,7 +62,6 @@ const EXPENSE_GROUPS: ExpenseGroupInfo[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: 300_000,
     billingCycleAnchorDay: 1,
     currentUserRole: "ADMIN",
@@ -72,7 +71,6 @@ const EXPENSE_GROUPS: ExpenseGroupInfo[] = [
         userId: "u-alex",
         name: "Alex Rivera",
         status: "ACTIVE",
-        instantSettlementTag: null,
       },
     ],
   },
@@ -124,8 +122,28 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     URL.revokeObjectURL = originalRevokeObjectURL;
   });
 
-  it("triggers scoped /api/expenses/export CSV download from Dashboard", async () => {
+  it("triggers scoped /api/expenses/report client CSV download from Dashboard", async () => {
     const user = userEvent.setup();
+    const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/expenses/report")) {
+        return new Response(
+          JSON.stringify({
+            data: { scopeLabel: "group:grp-apt4b", cycleSlug: "2026-10", expenses: [] },
+            meta: { truncated: false, totalCount: 0, limit: 10000 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ data: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:https://ledgersplit.local/dash-csv");
+    URL.revokeObjectURL = vi.fn();
+
     render(
       <AppShell
         groups={SHELL_GROUPS}
@@ -141,18 +159,46 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     );
 
     await user.click(screen.getByRole("button", { name: /Export CSV/i }));
-    expect(clickedLinks).toEqual([
-      {
-        href: "/api/expenses/export?group=grp-apt4b&cycle=2026-10&format=csv",
-        download: "ledgersplit-apt-4b-2026-10.csv",
-      },
-    ]);
+    await waitFor(() => {
+      expect(clickedLinks).toEqual([
+        {
+          href: "blob:https://ledgersplit.local/dash-csv",
+          download: "ledgersplit-apt-4b-2026-10.csv",
+        },
+      ]);
+    });
+    const reportCalls = fetchMock.mock.calls.filter(([u]) =>
+      String(u).startsWith("/api/expenses/report"),
+    );
+    expect(reportCalls[0]?.[0]).toBe(
+      "/api/expenses/report?groupId=grp-apt4b&cycleSlug=2026-10",
+    );
   });
 
-  it("triggers scoped /api/expenses/export CSV download from Expenses", async () => {
+  it("triggers scoped /api/expenses/report client CSV download from Expenses", async () => {
     const user = userEvent.setup();
     mockPathname = "/expenses";
     mockSearchParams = new URLSearchParams("group=all&cycle=2026-11");
+
+    const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/expenses/report")) {
+        return new Response(
+          JSON.stringify({
+            data: { scopeLabel: "all-groups", cycleSlug: "2026-11", expenses: [] },
+            meta: { truncated: false, totalCount: 0, limit: 10000 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:https://ledgersplit.local/exp-csv");
+    URL.revokeObjectURL = vi.fn();
 
     render(
       <AppShell
@@ -172,15 +218,23 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     );
 
     await user.click(screen.getByRole("button", { name: /Export CSV/i }));
-    expect(clickedLinks).toEqual([
-      {
-        href: "/api/expenses/export?group=all&cycle=2026-11&format=csv",
-        download: "ledgersplit-all-groups-2026-11.csv",
-      },
-    ]);
+    await waitFor(() => {
+      expect(clickedLinks).toEqual([
+        {
+          href: "blob:https://ledgersplit.local/exp-csv",
+          download: "ledgersplit-all-groups-2026-11.csv",
+        },
+      ]);
+    });
+    const reportCalls = fetchMock.mock.calls.filter(([u]) =>
+      String(u).startsWith("/api/expenses/report"),
+    );
+    expect(reportCalls[0]?.[0]).toBe(
+      "/api/expenses/report?groupId=all&cycleSlug=2026-11",
+    );
   });
 
-  it("triggers full-history CSV and JSON downloads from Settings", async () => {
+  it("triggers full-history CSV and JSON downloads from Settings via /api/settings/report", async () => {
     const user = userEvent.setup();
     mockPathname = "/settings";
 
@@ -200,30 +254,17 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
-      if (url === "/api/settings/export?format=csv") {
-        return {
-          ok: true,
-          status: 200,
-          headers: new Headers({
-            "content-disposition":
-              'attachment; filename="ledgersplit-full-ledger-history.csv"',
+      if (url === "/api/settings/report") {
+        return new Response(
+          JSON.stringify({
+            data: {
+              exportedAt: "2026-12-08T00:00:00.000Z",
+              expenses: [],
+            },
+            meta: { truncated: false, totalCount: 0, limit: 10000 },
           }),
-          blob: async () => new Blob(["id,amount\n1,100\n"], { type: "text/csv" }),
-        } as Response;
-      }
-      if (url === "/api/settings/export?format=json") {
-        return {
-          ok: true,
-          status: 200,
-          headers: new Headers({
-            "content-disposition":
-              'attachment; filename="ledgersplit-full-ledger-history.json"',
-          }),
-          blob: async () =>
-            new Blob([JSON.stringify({ expenses: [] })], {
-              type: "application/json",
-            }),
-        } as Response;
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
       }
       throw new Error(`Unexpected fetch URL: ${url}`);
     });
@@ -257,11 +298,11 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       expect(clickedLinks).toEqual([
         {
           href: "blob:https://ledgersplit.local/csv-1",
-          download: "ledgersplit-full-ledger-history.csv",
+          download: "ledgersplit-export.csv",
         },
         {
           href: "blob:https://ledgersplit.local/json-2",
-          download: "ledgersplit-full-ledger-history.json",
+          download: "ledgersplit-export.json",
         },
       ]);
     });
@@ -269,8 +310,8 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     const exportCalls = fetchMock.mock.calls.filter(
       ([u]) => !String(u).startsWith("/api/realtime/events"),
     );
-    expect(exportCalls[0]?.[0]).toBe("/api/settings/export?format=csv");
-    expect(exportCalls[1]?.[0]).toBe("/api/settings/export?format=json");
+    expect(exportCalls[0]?.[0]).toBe("/api/settings/report");
+    expect(exportCalls[1]?.[0]).toBe("/api/settings/report");
     expect(revokeObjectURLMock).toHaveBeenCalledWith(
       "blob:https://ledgersplit.local/csv-1",
     );
@@ -279,7 +320,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     );
   });
 
-  it("shows an error toast when /api/settings/export returns 500", async () => {
+  it("shows an error toast when /api/settings/report returns 500", async () => {
     const user = userEvent.setup();
     mockPathname = "/settings";
 

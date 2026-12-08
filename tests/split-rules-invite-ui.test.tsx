@@ -94,7 +94,6 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: 400000,
     billingCycleAnchorDay: 1,
     cycleResetDay: 1,
@@ -102,13 +101,11 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     allowAnyMemberAddExpense: true,
     requireReceiptOver100: false,
     sendCycleCloseReminders: true,
-    leaseEndDate: null,
     inviteToken: "signed-tok-v1",
     inviteTokenVersion: 1,
     cycleTurnoverCents: 283770,
     cycleTransactionCount: 4,
     userNetLedgerCents: 58000,
-    recurringRuleCount: 0,
     isFullySettled: false,
     currentUserRole: "ADMIN",
     members: [
@@ -147,7 +144,6 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: null,
     billingCycleAnchorDay: 1,
     cycleResetDay: 1,
@@ -155,13 +151,11 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     allowAnyMemberAddExpense: true,
     requireReceiptOver100: false,
     sendCycleCloseReminders: true,
-    leaseEndDate: null,
     inviteToken: "lunch-tok-v1",
     inviteTokenVersion: 1,
     cycleTurnoverCents: 34000,
     cycleTransactionCount: 2,
     userNetLedgerCents: 0,
-    recurringRuleCount: 0,
     isFullySettled: true,
     currentUserRole: "MEMBER",
     members: [
@@ -315,12 +309,12 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
     const body = JSON.parse(
       (patchCall?.[1] as RequestInit).body as string,
     );
-    expect(body.default_split_mode).toBe("SHARES");
-    expect(body.allow_any_member_add_expense).toBe(false);
-    expect(body.require_receipt_over_100).toBe(true);
+    expect(body.defaultSplitMode).toBe("SHARES");
+    expect(body.allowAnyMemberAddExpense).toBe(false);
+    expect(body.requireReceiptOver100).toBe(true);
     expect(body.allocations).toEqual([
-      { user_id: "usr-1", share_units: 3, share_percentage: 75 },
-      { user_id: "usr-2", share_units: 1, share_percentage: 25 },
+      { userId: "usr-1", shareUnits: 3, sharePercentage: 75 },
+      { userId: "usr-2", shareUnits: 1, sharePercentage: 25 },
     ]);
   });
 
@@ -356,10 +350,10 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
       within(spotlight).getByRole("button", { name: "Send Invite" }),
     );
 
-    expect(fetchStub).toHaveBeenCalledWith("/api/groups/grp-apt-4b/invite", {
+    expect(fetchStub).toHaveBeenCalledWith("/api/group-invites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "alex.lee@example.com" }),
+      body: JSON.stringify({ groupId: "grp-apt-4b", email: "alex.lee@example.com" }),
     });
     expect(
       within(spotlight).getByText(

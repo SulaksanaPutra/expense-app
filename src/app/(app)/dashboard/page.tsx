@@ -1,21 +1,42 @@
+import { redirect } from "next/navigation";
+import { loadDashboardPageController } from "@/controllers/dashboard.controller";
 import { DashboardClient } from "./components/DashboardClient";
-import { requireAuthenticatedUser } from "@/lib/auth/guards";
-import { loadExpensesPage } from "@/services/expenses";
 
 export default async function DashboardPage() {
-  const user = await requireAuthenticatedUser("/dashboard");
-  const data = await loadExpensesPage(user.id);
+  const result = await loadDashboardPageController();
+  if (!result.ok) {
+    if (result.status === 401) {
+      redirect("/login");
+    }
+    return (
+      <DashboardClient
+        initialExpenses={[]}
+        currentUserId=""
+        userBaseCurrency="USD"
+        initialGroups={[]}
+        initialSettlements={[]}
+        initialBillingCycles={[]}
+        initialReminderCooldowns={[]}
+        loadError={result.error}
+      />
+    );
+  }
+
+  const { response, currentUserId, userBaseCurrency, groups } = result.data;
+  const payload = response.data;
 
   return (
     <DashboardClient
-      initialExpenses={data.expenses}
-      currentUserId={data.currentUserId}
-      userBaseCurrency={data.userBaseCurrency}
-      initialGroups={data.groups}
-      initialSettlements={data.settlements}
-      initialBillingCycles={data.billingCycles}
-      initialReminderCooldowns={data.reminderCooldowns}
-      loadError={data.loadError}
+      initialExpenses={payload.recentExpenses}
+      currentUserId={currentUserId}
+      userBaseCurrency={userBaseCurrency}
+      initialGroups={groups}
+      initialSettlements={payload.settlements}
+      initialBillingCycles={payload.billingCycles}
+      initialReminderCooldowns={[]}
+      initialSummary={payload.summary}
+      initialSimplifiedDebts={payload.simplifiedDebts}
+      loadError={null}
     />
   );
 }

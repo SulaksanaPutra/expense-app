@@ -13,8 +13,9 @@ import {
   useModalInstanceKey,
 } from "@/components/ui";
 import type { SelectOption } from "@/components/ui";
-import type { SettlementHandleProvider } from "@/dto/settings";
 import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settings";
+
+type SettlementHandleProvider = SettlementHandleItem["provider"];
 
 export interface SettlementHandleModalProps {
   open: boolean;
@@ -161,8 +162,8 @@ function SettlementHandleModalContent({
         body: JSON.stringify({
           provider,
           handle: trimmedHandle,
-          display_note: trimmedNote || null,
-          is_default: isDefault,
+          displayNote: trimmedNote || null,
+          isDefault,
         }),
       });
 

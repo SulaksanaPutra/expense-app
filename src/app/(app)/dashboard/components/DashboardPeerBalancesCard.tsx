@@ -5,32 +5,33 @@ import { Avatar, Badge, Button, Card } from "@/components/ui";
 import type { ToastItem } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { cn } from "@/utils/cn";
+import type { SimplifiedDebtResource } from "@/dto/expenses";
 import type {
-  ExpenseGroupInfo,
-  ExpenseSettlementRecord,
-  SimplifiedDebtEdge,
-} from "@/utils/expense-ledger";
+  ReminderCooldownResource,
+  SendReminderResource as SendReminderOutput,
+} from "@/dto/reminders";
+import type { SettlementResource } from "@/dto/settlements";
+import { formatMinorUnits } from "@/utils/money";
+import type { LedgerGroupSummary } from "./useDashboardLedger";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
-} from "@/utils/group-helpers";
-import type { ReminderCooldownResource, SendReminderOutput } from "@/dto/groups";
-import { formatMinorUnits } from "@/utils/money";
+} from "./useDashboardMobileActions";
 
 export interface DashboardPeerBalancesCardProps {
   isDesktop?: boolean;
   currentUserId: string;
-  scopedGroups: ExpenseGroupInfo[];
-  activeLedgerGroup: ExpenseGroupInfo | null;
-  debtsByGroup: Array<{ group: ExpenseGroupInfo; edges: SimplifiedDebtEdge[] }>;
+  scopedGroups: LedgerGroupSummary[];
+  activeLedgerGroup: LedgerGroupSummary | null;
+  debtsByGroup: Array<{ group: LedgerGroupSummary; edges: SimplifiedDebtResource[] }>;
   netSettlementCents: number;
   displayCurrency: string;
   initialReminderCooldowns: ReminderCooldownResource[];
-  pendingSettlements?: ExpenseSettlementRecord[];
+  pendingSettlements?: SettlementResource[];
   onSettlementConfirmed?: (settlementId: string) => void;
   onSettlementDismissed?: (settlementId: string) => void;
-  onSettleEdge: (edge: SimplifiedDebtEdge) => void;
+  onSettleEdge: (edge: SimplifiedDebtResource) => void;
   onPushToast: (toast: Omit<ToastItem, "id">) => void;
   onRefresh: () => void;
 }
@@ -151,17 +152,15 @@ export function DashboardPeerBalancesCard({
       inFlightReminderKeysRef.current.add(key);
       setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
       try {
-        const response = await fetch(
-          `/api/groups/${encodeURIComponent(groupId)}/reminders`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              debtorId,
-              amountCents,
-            }),
-          },
-        );
+        const response = await fetch("/api/reminders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId,
+            debtorId,
+            amountCents,
+          }),
+        });
         const payload = (await response.json()) as {
           data?: SendReminderOutput;
           error?: string;
@@ -241,7 +240,7 @@ export function DashboardPeerBalancesCard({
 
   const handlePendingSettlementAction = React.useCallback(
     async (
-      settlement: ExpenseSettlementRecord,
+      settlement: SettlementResource,
       action: "confirm" | "dismiss",
     ) => {
       if (
@@ -254,9 +253,11 @@ export function DashboardPeerBalancesCard({
       setPendingActionIds((prev) => ({ ...prev, [settlement.id]: true }));
       try {
         const response = await fetch(
-          `/api/groups/${encodeURIComponent(settlement.groupId)}/settlements/${encodeURIComponent(settlement.id)}`,
+          `/api/settlements/${encodeURIComponent(settlement.id)}?groupId=${encodeURIComponent(settlement.groupId)}`,
           {
             method: action === "confirm" ? "PATCH" : "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ groupId: settlement.groupId }),
           },
         );
         const payload = (await response.json()) as {
@@ -315,8 +316,8 @@ export function DashboardPeerBalancesCard({
   );
 
   const renderEdgeRow = (
-    edge: SimplifiedDebtEdge,
-    group: ExpenseGroupInfo,
+    edge: SimplifiedDebtResource,
+    group: LedgerGroupSummary,
   ) => {
     const isYouOwe = edge.payerId === currentUserId;
     const isOwedToYou = edge.recipientId === currentUserId;
@@ -487,7 +488,6 @@ export function DashboardPeerBalancesCard({
           </div>
         </div>
 
-        {/* Balances List */}
         <div
           data-testid="peer-balances-list"
           className="flex flex-col gap-2.5"
@@ -647,7 +647,6 @@ export function DashboardPeerBalancesCard({
         </div>
       </div>
 
-      {/* Net Bottom Summary */}
       <div
         data-testid="overall-net-settlement"
         className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-hairline bg-surface-pearl p-3"

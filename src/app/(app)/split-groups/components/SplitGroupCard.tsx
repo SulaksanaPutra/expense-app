@@ -21,10 +21,15 @@ import {
 } from "@/components/ui";
 import type { DropdownItem } from "@/components/ui";
 import { cn } from "@/utils/cn";
-import { resolveGroupCategory } from "@/utils/group-helpers";
 import type { GroupResource } from "@/dto/groups";
+import {
+  formatCompactMinorUnits,
+  formatMinorUnits,
+  getCurrencyMinorDigits,
+} from "@/utils/money";
+import { resolveGroupCategory } from "./group-ui-helpers";
+
 type SplitGroupDetail = GroupResource;
-import { formatCompactMinorUnits, formatMinorUnits, getCurrencyMinorDigits } from "@/utils/money";
 type GroupCategory = NonNullable<GroupResource["category"]>;
 
 export const GROUP_CATEGORY_LABELS: Record<GroupCategory, string> = {

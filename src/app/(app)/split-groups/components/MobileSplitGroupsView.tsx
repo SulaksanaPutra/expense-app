@@ -29,20 +29,22 @@ import type { DropdownItem, SegmentedOption } from "@/components/ui";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import { getSettlementDebtKey } from "@/components/shared";
 import { cn } from "@/utils/cn";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
+import type { ReminderCooldownResource } from "@/dto/reminders";
+import { formatMinorUnits } from "@/utils/money";
+import { formatArchivedDate } from "./ArchivedGroupCard";
 import {
   formatCooldownLabel,
   getReminderCooldownKey,
-} from "@/utils/group-helpers";
-import type { GroupMemberResource, GroupResource, ReminderCooldownResource } from "@/dto/groups";
-type SplitGroupDetail = GroupResource;
-type SplitGroupMemberDetail = GroupMemberResource;
-import { formatMinorUnits } from "@/utils/money";
-import { formatArchivedDate } from "./ArchivedGroupCard";
+} from "./group-ui-helpers";
 import type { SimplifiedTransfer } from "./SplitGroupMembersTab";
 import type { SpotlightTab } from "./SplitGroupSpotlightHeader";
 import { SplitRulesInviteTab } from "./SplitRulesInviteTab";
 import { buildInvitePath } from "./useSplitGroupActions";
 
+type SplitGroupDetail = GroupResource;
+type SplitGroupMemberDetail = GroupMemberResource;
 type GroupViewTab = "active" | "archived";
 
 function formatMobileSplitMode(group: SplitGroupDetail): string {

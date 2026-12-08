@@ -12,12 +12,12 @@ import { Badge, Button, Card } from "@/components/ui";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { cn } from "@/utils/cn";
 import type { ExpensesKpiSummaryResource } from "@/dto/expenses";
-import type { ExpenseGroupInfo } from "@/utils/expense-ledger";
 import { formatMinorUnits } from "@/utils/money";
+import type { LedgerGroupSummary } from "./useDashboardLedger";
 
 export interface DashboardKpiRowProps {
   kpi: ExpensesKpiSummaryResource;
-  activeLedgerGroup: ExpenseGroupInfo | null;
+  activeLedgerGroup: LedgerGroupSummary | null;
   scopedGroupsCount: number;
   shortCycleLabel: string;
   prevShortCycleLabel: string;
@@ -68,7 +68,6 @@ export function DashboardKpiRow({
       onTouchEnd={handleTouchEnd}
       className="motion-page-reveal grid grid-cols-1 gap-6 lg:grid-cols-3"
     >
-      {/* Card 1: Net Settlement Balance */}
       <Card
         variant="kpi"
         padding="md"
@@ -182,7 +181,6 @@ export function DashboardKpiRow({
         </div>
       </Card>
 
-      {/* Card 2: Total Spent (Cycle) */}
       <Card
         variant="kpi"
         padding="md"
@@ -265,7 +263,6 @@ export function DashboardKpiRow({
         </div>
       </Card>
 
-      {/* Card 3: You Owe */}
       <Card
         variant="kpi"
         padding="md"
@@ -330,7 +327,6 @@ export function DashboardKpiRow({
         </div>
       </Card>
 
-      {/* Shared mobile carousel footer kept mounted outside hidden/visible cards so focus never drops */}
       <div className="flex items-center justify-between rounded-card border border-hairline bg-surface-container-lowest px-4 py-2.5 lg:hidden">
         <div className="flex items-center gap-1.5">
           {[0, 1, 2].map((dotIdx) => (

@@ -2,42 +2,48 @@
 
 import * as React from "react";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell";
-import type { RealtimeLedgerChangeDetail } from "@/components/shell/types";
 import type {
-  BillingCycleResource,
+  RealtimeLedgerChangeDetail,
+  ShellGroupSummary,
+} from "@/components/shell/types";
+import type { BillingCycleResource } from "@/dto/billing-cycles";
+import type {
   CategoryBreakdownResource,
   ExpenseResource,
   ExpensesKpiSummaryResource,
   PeerBalanceResource,
-  SettlementResource,
   SimplifiedDebtResource,
 } from "@/dto/expenses";
+import type { SettlementResource } from "@/dto/settlements";
+import { parseCycleParam } from "@/utils/cycles";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import {
-  billingCycleResourceToRecord,
-  createEmptyKpiSummary,
-  expenseResourceToLedgerRecord,
-  getBillingCycleDateRange,
-  settlementResourceToRecord,
-  simplifiedDebtResourceToEdge,
-  toLedgerRecord,
-  type DashboardExpenseItem,
-  type ExpenseBillingCycleRecord,
-  type ExpenseLedgerRecord,
-  type ExpenseSettlementRecord,
-  type SimplifiedDebtEdge,
-} from "@/utils/expense-ledger";
 
-export {
-  billingCycleResourceToRecord,
-  createEmptyKpiSummary,
-  expenseResourceToLedgerRecord,
-  settlementResourceToRecord,
-  simplifiedDebtResourceToEdge,
-  toLedgerRecord,
-  type DashboardExpenseItem,
-};
 export { useDashboardFxRates } from "@/components/shared";
+export { useIsDesktop } from "@/components/shell";
+
+export interface LedgerGroupMemberSummary {
+  userId: string;
+  name: string;
+  status: "ACTIVE" | "FORMER_MEMBER";
+}
+
+export interface LedgerGroupSummary {
+  id: string;
+  name: string;
+  slug: string;
+  status: "ACTIVE" | "NEEDS_RATIO_UPDATE" | "ARCHIVED";
+  baseCurrency: string;
+  defaultSplitMode: NonNullable<ShellGroupSummary["defaultSplitMode"]>;
+  operationalBudgetCents: number | null;
+  billingCycleAnchorDay: number;
+  cycleResetDay?: number;
+  autoSettleOnReset?: boolean;
+  currentUserRole?: "ADMIN" | "MEMBER" | null;
+  currentUserStatus?: "ACTIVE" | "FORMER_MEMBER" | null;
+  members: LedgerGroupMemberSummary[];
+}
+
+export type DashboardExpenseItem = ExpenseResource;
 
 export interface DashboardSummaryData {
   summary: ExpensesKpiSummaryResource;
@@ -53,6 +59,140 @@ export interface DashboardSummaryMeta {
   groupId: string;
   cycleSlug: string;
   totalExpenseCount: number;
+}
+
+export function getBillingCycleWindow(
+  cycleSlug: string,
+  anchorDay = 1,
+): { startMs: number; endMs: number } {
+  const safeCycle = parseCycleParam(cycleSlug);
+  const [yearStr, monthStr] = safeCycle.split("-");
+  const year = Number.parseInt(yearStr, 10);
+  const monthIdx = Number.parseInt(monthStr, 10) - 1;
+  const clampedAnchor = Math.min(Math.max(Math.trunc(anchorDay), 1), 28);
+
+  const startMs = Date.UTC(year, monthIdx, clampedAnchor, 0, 0, 0, 0);
+  const endMs = Date.UTC(year, monthIdx + 1, clampedAnchor, 0, 0, 0, 0);
+  return { startMs, endMs };
+}
+
+export function getBillingCycleDateRange(
+  cycleSlug: string,
+  anchorDay = 1,
+): { periodStart: string; periodEnd: string } {
+  const safeCycle = parseCycleParam(cycleSlug);
+  const [yearStr, monthStr] = safeCycle.split("-");
+  const year = Number.parseInt(yearStr, 10);
+  const monthIdx = Number.parseInt(monthStr, 10) - 1;
+  const clampedAnchor = Math.min(Math.max(Math.trunc(anchorDay), 1), 28);
+
+  const startMs = Date.UTC(year, monthIdx, clampedAnchor, 0, 0, 0, 0);
+  const endInclusiveMs = Date.UTC(
+    year,
+    monthIdx + 1,
+    clampedAnchor - 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  return {
+    periodStart: new Date(startMs).toISOString().slice(0, 10),
+    periodEnd: new Date(endInclusiveMs).toISOString().slice(0, 10),
+  };
+}
+
+export function isBillingCycleClosedForWindow(
+  groupId: string,
+  cycleSlug: string,
+  anchorDay: number,
+  billingCycles: readonly BillingCycleResource[],
+): boolean {
+  const { startMs, endMs } = getBillingCycleWindow(cycleSlug, anchorDay);
+  const windowStartIso = new Date(startMs).toISOString().slice(0, 10);
+  const windowEndIso = new Date(endMs).toISOString().slice(0, 10);
+
+  return billingCycles.some((bc) => {
+    if (bc.groupId !== groupId || bc.status !== "CLOSED") return false;
+    const bcStart = bc.periodStart.slice(0, 10);
+    const bcEnd = bc.periodEnd.slice(0, 10);
+    return (
+      (bcStart <= windowStartIso && bcEnd >= windowStartIso) ||
+      (bcStart < windowEndIso && bcEnd >= windowEndIso) ||
+      (bcStart >= windowStartIso && bcStart < windowEndIso)
+    );
+  });
+}
+
+export function stepCycleSlugSafe(
+  cycleSlug: string,
+  deltaMonths: number,
+): string {
+  const safe = parseCycleParam(cycleSlug);
+  const [yStr, mStr] = safe.split("-");
+  const d = new Date(
+    Date.UTC(
+      Number.parseInt(yStr, 10),
+      Number.parseInt(mStr, 10) - 1 + deltaMonths,
+      1,
+    ),
+  );
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export function getUserShareCents(
+  expense: Pick<ExpenseResource, "splitBreakdown">,
+  userId: string,
+): number {
+  const entry = expense.splitBreakdown.find((item) => item.userId === userId);
+  return entry ? Math.trunc(entry.shareCents) : 0;
+}
+
+export function createEmptyKpiSummary(
+  displayCurrency = "USD",
+  cycleSlug?: string,
+): ExpensesKpiSummaryResource {
+  const safeCycle = parseCycleParam(cycleSlug);
+  const [yStr, mStr] = safeCycle.split("-");
+  const nextMonth = new Date(
+    Date.UTC(Number.parseInt(yStr, 10), Number.parseInt(mStr, 10), 1),
+  );
+  const nextSettlementDateIso = nextMonth.toISOString().slice(0, 10);
+  const nextSettlementDateLabel = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(nextMonth);
+
+  return {
+    totalGroupExpensesCents: 0,
+    previousCycleExpensesCents: 0,
+    momDeltaPercent: null,
+    transactionCount: 0,
+    activeMemberCount: 0,
+    personalShareCents: 0,
+    personalShareOfTotalPercent: 0,
+    personalShareCapCents: null,
+    personalCapPercent: null,
+    unsettledTotalCents: 0,
+    pendingItemsCount: 0,
+    pendingPeerCount: 0,
+    youOweCount: 0,
+    youOwePeerCount: 0,
+    youOweCents: 0,
+    owedToYouCount: 0,
+    owedToYouCents: 0,
+    netSettlementCents: 0,
+    operationalBudgetCents: null,
+    budgetUtilizationPercent: null,
+    displayCurrency,
+    hasMixedCurrencies: false,
+    isFxRolledUp: false,
+    nextSettlementDateIso,
+    nextSettlementDateLabel,
+    categoryTotals: [],
+  };
 }
 
 export function formatShortCycleLabel(cycleSlug: string): string {
@@ -91,9 +231,9 @@ export function formatCycleRangePill(cycleSlug: string, anchorDay = 1): string {
 }
 
 export function useDashboardLedgerState(params: {
-  initialExpenses: Array<DashboardExpenseItem | ExpenseLedgerRecord | ExpenseResource>;
-  initialSettlements?: ExpenseSettlementRecord[];
-  initialBillingCycles: ExpenseBillingCycleRecord[];
+  initialExpenses: ExpenseResource[];
+  initialSettlements?: SettlementResource[];
+  initialBillingCycles: BillingCycleResource[];
   initialSummary?: ExpensesKpiSummaryResource;
   initialSimplifiedDebts?: SimplifiedDebtResource[];
   activeGroupId: string;
@@ -111,11 +251,11 @@ export function useDashboardLedgerState(params: {
     effectiveDisplayCurrency,
   } = params;
 
-  const [addedExpenses, setAddedExpenses] = React.useState<ExpenseLedgerRecord[]>(
+  const [addedExpenses, setAddedExpenses] = React.useState<ExpenseResource[]>(
     [],
   );
   const [editedExpenses, setEditedExpenses] = React.useState<
-    Record<string, ExpenseLedgerRecord>
+    Record<string, ExpenseResource>
   >({});
   const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>([]);
   const [serverSummaryData, setServerSummaryData] =
@@ -139,8 +279,8 @@ export function useDashboardLedgerState(params: {
   React.useEffect(() => {
     const controller = new AbortController();
     const qs = new URLSearchParams({
-      group: activeGroupId || ALL_GROUPS_VALUE,
-      cycle,
+      groupId: activeGroupId || ALL_GROUPS_VALUE,
+      cycleSlug: cycle,
     });
 
     void (async () => {
@@ -169,13 +309,12 @@ export function useDashboardLedgerState(params: {
   }, [activeGroupId, cycle, refreshTick]);
 
   const baseExpenses = React.useMemo(() => {
-    const source = serverSummaryData?.recentExpenses ?? initialExpenses;
-    return source.map((item) => toLedgerRecord(item));
+    return serverSummaryData?.recentExpenses ?? initialExpenses;
   }, [initialExpenses, serverSummaryData?.recentExpenses]);
 
   const ledgerExpenses = React.useMemo(() => {
     const deletedSet = new Set(deletedExpenseIds);
-    const byId = new Map<string, ExpenseLedgerRecord>();
+    const byId = new Map<string, ExpenseResource>();
     for (const item of addedExpenses) {
       if (!deletedSet.has(item.id)) byId.set(item.id, item);
     }
@@ -196,18 +335,12 @@ export function useDashboardLedgerState(params: {
   }, [addedExpenses, baseExpenses, deletedExpenseIds, editedExpenses]);
 
   const serverSettlements = React.useMemo(
-    () =>
-      serverSummaryData?.settlements
-        ? serverSummaryData.settlements.map(settlementResourceToRecord)
-        : initialSettlements,
+    () => serverSummaryData?.settlements ?? initialSettlements,
     [initialSettlements, serverSummaryData],
   );
 
   const serverBillingCycles = React.useMemo(
-    () =>
-      serverSummaryData?.billingCycles
-        ? serverSummaryData.billingCycles.map(billingCycleResourceToRecord)
-        : initialBillingCycles,
+    () => serverSummaryData?.billingCycles ?? initialBillingCycles,
     [initialBillingCycles, serverSummaryData],
   );
 
@@ -221,10 +354,8 @@ export function useDashboardLedgerState(params: {
     return createEmptyKpiSummary(effectiveDisplayCurrency, cycle);
   }, [cycle, effectiveDisplayCurrency, initialSummary, serverSummaryData]);
 
-  const simplifiedDebts = React.useMemo<SimplifiedDebtEdge[]>(() => {
-    const source =
-      serverSummaryData?.simplifiedDebts ?? initialSimplifiedDebts ?? [];
-    return source.map(simplifiedDebtResourceToEdge);
+  const simplifiedDebts = React.useMemo<SimplifiedDebtResource[]>(() => {
+    return serverSummaryData?.simplifiedDebts ?? initialSimplifiedDebts ?? [];
   }, [initialSimplifiedDebts, serverSummaryData]);
 
   const totalCycleExpensesCount =
@@ -235,11 +366,8 @@ export function useDashboardLedgerState(params: {
       const custom = event as CustomEvent<ExpenseResource>;
       const created = custom.detail;
       if (!created || !created.id) return;
-      const newRecord = toLedgerRecord(created);
       setAddedExpenses((prev) =>
-        prev.some((item) => item.id === newRecord.id)
-          ? prev
-          : [newRecord, ...prev],
+        prev.some((item) => item.id === created.id) ? prev : [created, ...prev],
       );
       refreshSummary();
     };
@@ -314,5 +442,3 @@ export function useDashboardLedgerState(params: {
     setDeletedExpenseIds,
   };
 }
-
-export { useIsDesktop } from "@/components/shell";

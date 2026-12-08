@@ -32,7 +32,6 @@ import {
 import type { SegmentedOption, ToastItem } from "@/components/ui";
 import { AddEditExpenseModal } from "@/components/shared";
 import { getRouteTourScope, useOnboarding } from "@/components/onboarding";
-import { sanitizeRedirectPath } from "@/utils/redirects";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import { useActiveGroup } from "./ActiveGroupContext";
@@ -44,6 +43,7 @@ import {
   formatCycleLabel,
   getCyclePickerOptions,
   parseCycleParam,
+  sanitizeRedirectPath,
 } from "@/utils/url-state";
 
 interface GlobalSearchExpenseResult {
@@ -1192,7 +1192,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
           pushToast({
             tone: "success",
             title: "Expense logged",
-            description: `${expense.description} (${formatMinorUnits(expense.amount_cents, expense.currency)}) saved.`,
+            description: `${expense.description} (${formatMinorUnits(expense.amountCents, expense.currency)}) saved.`,
           });
           if (typeof window !== "undefined") {
             window.dispatchEvent(

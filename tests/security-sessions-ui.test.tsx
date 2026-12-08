@@ -357,7 +357,7 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
         expect.objectContaining({ method: "POST" }),
       );
       expect(fetchSpy).toHaveBeenCalledWith(
-        "/api/groups/join",
+        "/api/group-invites/join",
         expect.objectContaining({ method: "POST" }),
       );
       expect(pushMock).toHaveBeenCalledWith("/split-groups?group=grp-pct");

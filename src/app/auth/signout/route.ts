@@ -1,40 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { sanitizeRedirectPath } from "@/lib/auth/redirects";
-import { createClient } from "@/lib/supabase/server";
+import { signOutUserController } from "@/controllers/auth.controller";
 
-export async function POST(request: NextRequest) {
-  let signOutFailed = false;
-
-  if (hasSupabaseEnv()) {
-    try {
-      const supabase = await createClient();
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        signOutFailed = true;
-      }
-    } catch {
-      signOutFailed = true;
-    }
-  } else {
-    signOutFailed = true;
-  }
-
+export async function POST(request: NextRequest): Promise<NextResponse> {
   const requestUrl = new URL(request.url);
-  const rawNext =
+  const redirectTo =
     requestUrl.searchParams.get("next") ??
     requestUrl.searchParams.get("redirect");
-  const redirectTarget = sanitizeRedirectPath(rawNext, "/login");
 
-  const finalTarget =
-    redirectTarget === "/dashboard" && !rawNext ? "/login" : redirectTarget;
+  const result = await signOutUserController({
+    redirectTo,
+    origin: requestUrl.origin,
+  });
 
-  const response = NextResponse.redirect(
-    new URL(finalTarget, requestUrl.origin),
-    { status: 303 },
-  );
+  const redirectUrl = result.ok
+    ? result.data.redirectUrl
+    : new URL("/login", requestUrl.origin).toString();
 
-  if (signOutFailed) {
+  const response = NextResponse.redirect(new URL(redirectUrl), { status: 303 });
+
+  if (result.ok && result.data.clearSupabaseCookies) {
     for (const cookie of request.cookies.getAll()) {
       if (cookie.name.startsWith("sb-")) {
         response.cookies.set(cookie.name, "", {

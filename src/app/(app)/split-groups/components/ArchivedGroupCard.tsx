@@ -10,7 +10,7 @@ import {
   Dropdown,
 } from "@/components/ui";
 import type { DropdownItem } from "@/components/ui";
-import { resolveGroupCategory } from "@/utils/group-helpers";
+import { resolveGroupCategory } from "./group-ui-helpers";
 import type { GroupResource } from "@/dto/groups";
 type SplitGroupDetail = GroupResource;
 import { formatMinorUnits } from "@/utils/money";

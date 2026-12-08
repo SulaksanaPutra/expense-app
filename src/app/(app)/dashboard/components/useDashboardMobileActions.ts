@@ -2,14 +2,26 @@
 
 import * as React from "react";
 import type { ToastItem } from "@/components/ui";
-import type { ReminderCooldownResource, SendReminderOutput } from "@/dto/groups";
-import type { ExpenseSettlementRecord } from "@/utils/expense-ledger";
-import {
-  formatCooldownLabel,
-  getReminderCooldownKey,
-  REMINDER_COOLDOWN_MS,
-} from "@/utils/group-helpers";
+import type {
+  ReminderCooldownResource,
+  SendReminderResource as SendReminderOutput,
+} from "@/dto/reminders";
+import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
+
+export const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+export function getReminderCooldownKey(
+  groupId: string,
+  debtorId: string,
+): string {
+  return `${groupId}::${debtorId}`;
+}
+
+export function formatCooldownLabel(remainingHours: number): string {
+  const safeHours = Math.max(1, Math.trunc(remainingHours));
+  return `Reminded · ${safeHours}h left`;
+}
 
 export interface UseDashboardMobileActionsParams {
   isDesktop: boolean;
@@ -141,17 +153,15 @@ export function useDashboardMobileActions({
       sendingReminderRefs.current.add(key);
       setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
       try {
-        const response = await fetch(
-          `/api/groups/${encodeURIComponent(groupId)}/reminders`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              debtorId,
-              amountCents,
-            }),
-          },
-        );
+        const response = await fetch("/api/reminders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId,
+            debtorId,
+            amountCents,
+          }),
+        });
         const payload = (await response.json()) as {
           data?: SendReminderOutput;
           error?: string;
@@ -232,7 +242,7 @@ export function useDashboardMobileActions({
 
   const handlePendingSettlementAction = React.useCallback(
     async (
-      settlement: ExpenseSettlementRecord,
+      settlement: SettlementResource,
       action: "confirm" | "dismiss",
     ) => {
       if (
@@ -245,9 +255,11 @@ export function useDashboardMobileActions({
       setPendingActionIds((prev) => ({ ...prev, [settlement.id]: true }));
       try {
         const response = await fetch(
-          `/api/groups/${encodeURIComponent(settlement.groupId)}/settlements/${encodeURIComponent(settlement.id)}`,
+          `/api/settlements/${encodeURIComponent(settlement.id)}?groupId=${encodeURIComponent(settlement.groupId)}`,
           {
             method: action === "confirm" ? "PATCH" : "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ groupId: settlement.groupId }),
           },
         );
         const payload = (await response.json()) as {
@@ -259,9 +271,10 @@ export function useDashboardMobileActions({
             tone: "error",
             title:
               action === "confirm"
-                ? "Could not confirm settlement"
-                : "Could not dismiss settlement",
-            description: payload.error || "Please try again.",
+                ? "Could not confirm payment"
+                : "Could not dismiss payment",
+            description:
+              payload.error || "Unable to update settlement status.",
           });
           return;
         }
@@ -269,15 +282,15 @@ export function useDashboardMobileActions({
           onSettlementConfirmed?.(settlement.id);
           onPushToast({
             tone: "success",
-            title: "Settlement confirmed",
-            description: `Confirmed ${formatMinorUnits(settlement.amountCents, settlement.currency)} payment.`,
+            title: "Payment confirmed",
+            description: `Confirmed ${formatMinorUnits(settlement.amountCents, settlement.currency)} settlement.`,
           });
         } else {
           onSettlementDismissed?.(settlement.id);
           onPushToast({
             tone: "info",
-            title: "Pending settlement removed",
-            description: `Dismissed ${formatMinorUnits(settlement.amountCents, settlement.currency)} pending payment.`,
+            title: "Pending settlement cancelled",
+            description: "Removed unconfirmed settlement record.",
           });
         }
         onRefresh();

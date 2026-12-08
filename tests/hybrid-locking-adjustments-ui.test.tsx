@@ -6,8 +6,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AddEditExpenseModal } from "@/components/shared";
 import { ExpensesClient } from "@/app/(app)/expenses/components/ExpensesClient";
+import type { LedgerGroupSummary } from "@/app/(app)/expenses/components/useExpensesLedger";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
-import type { ExpenseGroupInfo, ExpenseLedgerRecord } from "@/services/expenses";
+import type { ExpenseResource } from "@/dto/expenses";
 
 const pushMock = vi.fn();
 const replaceMock = vi.fn();
@@ -31,7 +32,6 @@ const currentUser: ShellUserSummary = {
   id: aliceId,
   fullName: "Alice Admin",
   email: "alice@test.local",
-  receiptStorageUsedBytes: 0,
 };
 
 const shellGroups: ShellGroupSummary[] = [
@@ -65,7 +65,7 @@ vi.mock("@/components/shell/ActiveGroupContext", () => ({
   }),
 }));
 
-const lockedExpense: ExpenseLedgerRecord = {
+const lockedExpense: ExpenseResource = {
   id: "exp-locked-1",
   groupId: "grp-1",
   groupName: "Apt 4B",
@@ -79,19 +79,13 @@ const lockedExpense: ExpenseLedgerRecord = {
   expenseDate: "2026-11-10T12:00:00.000Z",
   amountCents: 9000,
   currency: "USD",
-  originalAmountCents: null,
-  originalCurrency: null,
-  exchangeRate: null,
-  exchangeRateSource: null,
   splitMethod: "EQUAL",
   splitBreakdown: [
-    { user_id: aliceId, share_cents: 3000, percentage: 33.34 },
-    { user_id: bobId, share_cents: 3000, percentage: 33.33 },
-    { user_id: charlieId, share_cents: 3000, percentage: 33.33 },
+    { userId: aliceId, shareCents: 3000, percentage: 33.34 },
+    { userId: bobId, shareCents: 3000, percentage: 33.33 },
+    { userId: charlieId, shareCents: 3000, percentage: 33.33 },
   ],
   receiptUrl: null,
-  isRecurringGenerated: false,
-  recurringRuleId: null,
   adjustmentForExpenseId: null,
   isLocked: true,
   isCycleClosed: false,
@@ -99,7 +93,7 @@ const lockedExpense: ExpenseLedgerRecord = {
   isSettledForUser: true,
 };
 
-const ledgerGroups: ExpenseGroupInfo[] = [
+const ledgerGroups: LedgerGroupSummary[] = [
   {
     id: "grp-1",
     name: "Apt 4B",
@@ -107,15 +101,14 @@ const ledgerGroups: ExpenseGroupInfo[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: false,
     operationalBudgetCents: 300000,
     billingCycleAnchorDay: 1,
     currentUserRole: "ADMIN",
     currentUserStatus: "ACTIVE",
     members: [
-      { userId: aliceId, name: "Alice Admin", status: "ACTIVE", instantSettlementTag: null },
-      { userId: bobId, name: "Bob Member", status: "ACTIVE", instantSettlementTag: null },
-      { userId: charlieId, name: "Charlie Member", status: "ACTIVE", instantSettlementTag: null },
+      { userId: aliceId, name: "Alice Admin", status: "ACTIVE" },
+      { userId: bobId, name: "Bob Member", status: "ACTIVE" },
+      { userId: charlieId, name: "Charlie Member", status: "ACTIVE" },
     ],
   },
 ];
@@ -130,7 +123,7 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders AddEditExpenseModal in adjustment mode and submits adjustment_for_expense_id", async () => {
+  it("renders AddEditExpenseModal in adjustment mode and submits adjustmentForExpenseId", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
@@ -149,10 +142,6 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
             expenseDate: "2026-11-27T12:00:00.000Z",
             amountCents: -3000,
             currency: "USD",
-            originalAmountCents: null,
-            originalCurrency: null,
-            exchangeRate: null,
-            exchangeRateSource: null,
             splitMethod: "EQUAL",
             splitBreakdown: [
               { userId: aliceId, shareCents: -1000, percentage: 33.34 },
@@ -160,8 +149,6 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
               { userId: charlieId, shareCents: -1000, percentage: 33.33 },
             ],
             receiptUrl: null,
-            isRecurringGenerated: false,
-            recurringRuleId: null,
             adjustmentForExpenseId: "exp-locked-1",
             isLocked: false,
             isCycleClosed: false,
@@ -203,13 +190,15 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
 
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     const [url, init] = fetchSpy.mock.calls[0];
-    expect(url).toBe("/api/groups/grp-1/expenses");
+    expect(url).toBe("/api/expenses");
     const parsedBody = JSON.parse(String(init?.body)) as {
-      amount_cents: number;
-      adjustment_for_expense_id: string;
+      groupId: string;
+      amountCents: number;
+      adjustmentForExpenseId: string;
     };
-    expect(parsedBody.amount_cents).toBe(-3000);
-    expect(parsedBody.adjustment_for_expense_id).toBe("exp-locked-1");
+    expect(parsedBody.groupId).toBe("grp-1");
+    expect(parsedBody.amountCents).toBe(-3000);
+    expect(parsedBody.adjustmentForExpenseId).toBe("exp-locked-1");
     expect(onCreated).toHaveBeenCalledTimes(1);
   });
 
@@ -281,7 +270,7 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
     const getCloseCalls = () =>
       fetchSpy.mock.calls.filter(([input]) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-        return url === "/api/groups/grp-1/billing-cycles/close";
+        return url === "/api/billing-cycles/close";
       });
     await waitFor(() => expect(getCloseCalls()).toHaveLength(1));
   });

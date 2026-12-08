@@ -16,14 +16,14 @@ import {
 } from "lucide-react";
 import { Button, Card, Select } from "@/components/ui";
 import type { SelectOption } from "@/components/ui";
+import type { ExpenseResource } from "@/dto/expenses";
 import { cn } from "@/utils/cn";
 import {
   matchesExpenseCategory,
-  type ExpenseLedgerRecord,
   type ExpenseOwnershipFilter,
   type ExpenseSortOption,
   type ExpenseStatusFilter,
-} from "@/utils/expense-ledger";
+} from "./useExpensesLedger";
 
 const MAX_VISIBLE_CATEGORY_PILLS = 4;
 
@@ -86,7 +86,7 @@ const SORT_OPTIONS: SelectOption[] = [
 export interface ExpensesFilterBarProps {
   transactionCount: number;
   filteredCount: number;
-  cycleScopedExpenses: ExpenseLedgerRecord[];
+  cycleScopedExpenses: ExpenseResource[];
   selectedCategory: string;
   ownershipFilter: ExpenseOwnershipFilter;
   statusFilter: ExpenseStatusFilter;

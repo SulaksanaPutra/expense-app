@@ -125,7 +125,6 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     activeSplitCount: 1,
     members: [{ id: "u-jordan", name: "Jordan Doe", sharePercentage: 100 }],
   },
@@ -272,8 +271,8 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     expect(sentBody).toEqual({
       provider: "CASH_APP",
       handle: "$jordandavis",
-      display_note: "Main Cash App",
-      is_default: true,
+      displayNote: "Main Cash App",
+      isDefault: true,
     });
 
     // Cash App row now carries the exclusive Default badge
@@ -315,7 +314,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
         "/api/settings/settlement-handles/sh-zelle",
         expect.objectContaining({
           method: "PATCH",
-          body: JSON.stringify({ is_default: true }),
+          body: JSON.stringify({ isDefault: true }),
         }),
       );
     });

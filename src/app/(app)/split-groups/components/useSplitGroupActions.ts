@@ -5,30 +5,30 @@ import { useRouter } from "next/navigation";
 import type { ToastItem } from "@/components/ui";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import { formatCycleLabel } from "@/utils/url-state";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
+import type { BillingCycleResource } from "@/dto/billing-cycles";
+import type { GroupInviteResource } from "@/dto/group-invites";
 import type {
-  BillingCycleResource,
-  SettlementResource,
-} from "@/dto/expenses";
-import type {
-  ArchiveGroupOutput,
-  GroupAuditLogResource,
-  GroupInviteResource,
   GroupMemberResource,
+  RemoveGroupMemberResource,
+} from "@/dto/group-members";
+import type {
+  ArchiveGroupResource,
   GroupResource,
-  LeaveGroupOutput,
-  ReminderCooldownResource,
-  RemoveGroupMemberOutput,
-  RestoreGroupOutput,
-  SendReminderOutput,
 } from "@/dto/groups";
+import type {
+  ReminderCooldownResource,
+  SendReminderResource,
+} from "@/dto/reminders";
+import type { SettlementResource } from "@/dto/settlements";
+import { formatMinorUnits } from "@/utils/money";
 import {
   buildInviteJoinUrl,
   formatCooldownLabel,
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
   toShellGroupSummary,
-} from "@/utils/group-helpers";
-import { formatMinorUnits } from "@/utils/money";
+} from "./group-ui-helpers";
 
 type GroupAuditLogEntry = GroupAuditLogResource;
 type ReminderCooldownInfo = ReminderCooldownResource;
@@ -248,10 +248,11 @@ export function useSplitGroupActions({
       setRegeneratingGroupId(group.id);
 
       try {
-        const response = await fetch(
-          `/api/groups/${encodeURIComponent(group.id)}/invite/regenerate`,
-          { method: "POST" },
-        );
+        const response = await fetch("/api/group-invites/regenerate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ groupId: group.id }),
+        });
         const payload = (await response.json()) as {
           data?: GroupInviteResource;
           error?: string;
@@ -504,13 +505,11 @@ export function useSplitGroupActions({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            reason: "Archived by group admin.",
-          }),
+          body: JSON.stringify({}),
         },
       );
       const payload = (await response.json().catch(() => ({}))) as {
-        data?: ArchiveGroupOutput;
+        data?: ArchiveGroupResource;
         error?: string;
       };
 
@@ -588,7 +587,7 @@ export function useSplitGroupActions({
           { method: "POST" },
         );
         const payload = (await response.json().catch(() => ({}))) as {
-          data?: RestoreGroupOutput;
+          data?: ArchiveGroupResource;
           error?: string;
         };
 
@@ -766,11 +765,11 @@ export function useSplitGroupActions({
 
     try {
       const response = await fetch(
-        `/api/groups/${encodeURIComponent(group.id)}/members/${encodeURIComponent(member.userId)}`,
+        `/api/group-members/${encodeURIComponent(member.userId)}?groupId=${encodeURIComponent(group.id)}`,
         { method: "DELETE" },
       );
       const payload = (await response.json()) as {
-        data?: RemoveGroupMemberOutput;
+        data?: RemoveGroupMemberResource;
         error?: string;
       };
 
@@ -865,14 +864,14 @@ export function useSplitGroupActions({
     actionLockRef.current = true;
     setActionLoading(true);
     try {
-      const response = await fetch(
-        `/api/groups/${encodeURIComponent(closeCycleTargetGroup.id)}/billing-cycles/close`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ cycle }),
-        },
-      );
+      const response = await fetch("/api/billing-cycles/close", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          groupId: closeCycleTargetGroup.id,
+          cycleSlug: cycle,
+        }),
+      });
       const payload = (await response.json().catch(() => ({}))) as {
         data?: {
           billingCycle?: BillingCycleResource;
@@ -934,19 +933,17 @@ export function useSplitGroupActions({
       inFlightReminderKeysRef.current.add(key);
       setSendingReminderKeys((prev) => ({ ...prev, [key]: true }));
       try {
-        const response = await fetch(
-          `/api/groups/${encodeURIComponent(group.id)}/reminders`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              debtorId: member.userId,
-              amountCents: Math.abs(member.netBalanceCents),
-            }),
-          },
-        );
+        const response = await fetch("/api/reminders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: group.id,
+            debtorId: member.userId,
+            amountCents: Math.abs(member.netBalanceCents),
+          }),
+        });
         const payload = (await response.json()) as {
-          data?: SendReminderOutput;
+          data?: SendReminderResource;
           error?: string;
           details?: {
             cooldown?: ReminderCooldownInfo;

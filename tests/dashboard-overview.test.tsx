@@ -34,23 +34,25 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
+import type { LedgerGroupSummary } from "@/app/(app)/dashboard/components/useDashboardLedger";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
+import type { BillingCycleResource } from "@/dto/billing-cycles";
+import type {
+  CategoryBreakdownResource,
+  ExpenseResource,
+  ExpensesKpiSummaryResource,
+  SimplifiedDebtResource,
+} from "@/dto/expenses";
+import type { SettlementResource } from "@/dto/settlements";
 import {
-  computeCategoryBreakdown,
   computeExpensesKpiSummary,
   computeMultiGroupDebtEdges,
   computePeerBalances,
   isExpenseInCycleWindow,
-  toBillingCycleResource,
-  toExpenseResource,
-  toExpensesKpiSummaryResource,
-  toSettlementResource,
-  toSimplifiedDebtResource,
-  type ExpenseBillingCycleRecord,
-  type ExpenseGroupInfo,
-  type ExpenseLedgerRecord,
-  type ExpenseSettlementRecord,
-} from "@/services/expenses";
+  type DebtGroupContext,
+  type LedgerGroupInfo,
+} from "@/services/engines/expense-ledger";
+import type { Expense, Settlement } from "@/types";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {
@@ -84,7 +86,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const INITIAL_GROUPS: ExpenseGroupInfo[] = [
+const INITIAL_GROUPS: LedgerGroupSummary[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -92,15 +94,14 @@ const INITIAL_GROUPS: ExpenseGroupInfo[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: 300000, // $3,000.00
     billingCycleAnchorDay: 1,
     currentUserRole: "ADMIN",
     currentUserStatus: "ACTIVE",
     members: [
-      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE", instantSettlementTag: "@alex" },
-      { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE", instantSettlementTag: "@elena" },
-      { userId: "u-marcus", name: "Marcus Vance", status: "ACTIVE", instantSettlementTag: "@marcus" },
+      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
+      { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE" },
+      { userId: "u-marcus", name: "Marcus Vance", status: "ACTIVE" },
     ],
   },
   {
@@ -110,46 +111,18 @@ const INITIAL_GROUPS: ExpenseGroupInfo[] = [
     status: "ACTIVE",
     baseCurrency: "USD",
     defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
     operationalBudgetCents: 100000, // $1,000.00
     billingCycleAnchorDay: 1,
     currentUserRole: "ADMIN",
     currentUserStatus: "ACTIVE",
     members: [
-      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE", instantSettlementTag: "@alex" },
-      { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE", instantSettlementTag: "@elena" },
+      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
+      { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE" },
     ],
   },
 ];
 
-// Multi-cycle ledger:
-// Cycle 2026-10 (historical CLOSED cycle):
-//   1. Apt 4B: Alex pays $120.00 Utilities split 3 ways (Elena -$40, Marcus -$40, Alex +$80)
-//   2. Tahoe: Elena pays $60.00 Transit & Travel split 2 ways (Alex -$30, Elena +$30)
-//   Cycle 2026-10 Total = $180.00, Alex share = $70.00
-//
-// Cycle 2026-11 (current OPEN cycle):
-//   3. Apt 4B: Marcus pays $90.00 Groceries & Food split 3 ways (Alex -$30, Elena -$30, Marcus +$60)
-//   4. Apt 4B: Alex pays $60.00 Dining Out split 3 ways (Elena -$20, Marcus -$20, Alex +$40)
-//   5. Tahoe: Elena pays $40.00 Entertainment split 2 ways (Alex -$20, Elena +$20)
-//   Cycle 2026-11 Total = $190.00, Alex share = $70.00
-//
-// Cumulative all-time net per group (zero settlements):
-//   Apt 4B:
-//     Alex   = +120 - 40 - 30 + 60 - 20 = +$90.00
-//     Marcus = -40 + 90 - 30 - 20       =   $0.00
-//     Elena  = -40 - 30 - 20            = -$90.00
-//     Simplified Apt 4B edge: Elena -> Alex +$90.00
-//   Tahoe:
-//     Alex   = -30 - 20 = -$50.00
-//     Elena  = +30 + 20 = +$50.00
-//     Simplified Tahoe edge: Alex -> Elena -$50.00
-//
-// All Groups cumulative (NEVER netted across groups):
-//   You Are Owed = +$90.00 (Apt 4B)
-//   You Owe      = -$50.00 (Tahoe)
-//   Overall Net Settlement = +$40.00 Net Owed to You
-const EXPENSES: ExpenseLedgerRecord[] = [
+const EXPENSES: ExpenseResource[] = [
   {
     id: "exp-oct-1",
     groupId: "grp-apt4b",
@@ -164,19 +137,13 @@ const EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-10-14T15:00:00.000Z",
     amountCents: 12000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 4000 },
-      { user_id: "u-elena", share_cents: 4000 },
-      { user_id: "u-marcus", share_cents: 4000 },
+      { userId: "u-alex", shareCents: 4000 },
+      { userId: "u-elena", shareCents: 4000 },
+      { userId: "u-marcus", shareCents: 4000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: true,
     isCycleClosed: true,
@@ -197,18 +164,12 @@ const EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-10-20T18:30:00.000Z",
     amountCents: 6000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 3000 },
-      { user_id: "u-elena", share_cents: 3000 },
+      { userId: "u-alex", shareCents: 3000 },
+      { userId: "u-elena", shareCents: 3000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: true,
     isCycleClosed: true,
@@ -229,19 +190,13 @@ const EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-05T14:00:00.000Z",
     amountCents: 9000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 3000 },
-      { user_id: "u-elena", share_cents: 3000 },
-      { user_id: "u-marcus", share_cents: 3000 },
+      { userId: "u-alex", shareCents: 3000 },
+      { userId: "u-elena", shareCents: 3000 },
+      { userId: "u-marcus", shareCents: 3000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -262,19 +217,13 @@ const EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-11T20:00:00.000Z",
     amountCents: 6000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 2000 },
-      { user_id: "u-elena", share_cents: 2000 },
-      { user_id: "u-marcus", share_cents: 2000 },
+      { userId: "u-alex", shareCents: 2000 },
+      { userId: "u-elena", shareCents: 2000 },
+      { userId: "u-marcus", shareCents: 2000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -295,18 +244,12 @@ const EXPENSES: ExpenseLedgerRecord[] = [
     expenseDate: "2026-11-16T10:00:00.000Z",
     amountCents: 4000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
     splitMethod: "EQUAL",
     splitBreakdown: [
-      { user_id: "u-alex", share_cents: 2000 },
-      { user_id: "u-elena", share_cents: 2000 },
+      { userId: "u-alex", shareCents: 2000 },
+      { userId: "u-elena", shareCents: 2000 },
     ],
     receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
     adjustmentForExpenseId: null,
     isLocked: false,
     isCycleClosed: false,
@@ -315,7 +258,7 @@ const EXPENSES: ExpenseLedgerRecord[] = [
   },
 ];
 
-const BILLING_CYCLES: ExpenseBillingCycleRecord[] = [
+const BILLING_CYCLES: BillingCycleResource[] = [
   {
     id: "bc-apt-oct",
     groupId: "grp-apt4b",
@@ -332,7 +275,7 @@ const BILLING_CYCLES: ExpenseBillingCycleRecord[] = [
   },
 ];
 
-const SETTLEMENTS: ExpenseSettlementRecord[] = [];
+const SETTLEMENTS: SettlementResource[] = [];
 
 afterEach(() => {
   cleanup();
@@ -346,12 +289,84 @@ beforeEach(() => {
   pushMock.mockReset();
 });
 
+function toEngineExpenses(expenses: ExpenseResource[]): Expense[] {
+  return expenses.map((e) => ({
+    id: e.id,
+    group_id: e.groupId,
+    created_by: e.createdBy,
+    paid_by: e.paidBy,
+    description: e.description,
+    category: e.category,
+    expense_date: e.expenseDate,
+    amount_cents: e.amountCents,
+    currency: e.currency,
+    split_method: e.splitMethod,
+    split_breakdown: e.splitBreakdown.map((s) => ({
+      user_id: s.userId,
+      share_cents: s.shareCents,
+      ...(s.percentage !== undefined ? { percentage: s.percentage } : {}),
+      ...(s.shares !== undefined ? { shares: s.shares } : {}),
+    })),
+    receipt_url: e.receiptUrl,
+    adjustment_for_expense_id: e.adjustmentForExpenseId,
+    is_locked: e.isLocked,
+    created_at: e.expenseDate,
+    updated_at: e.expenseDate,
+    deleted_at: null,
+  }));
+}
+
+function toEngineSettlements(settlements: SettlementResource[]): Settlement[] {
+  return settlements.map((s) => ({
+    id: s.id,
+    group_id: s.groupId,
+    payer_id: s.payerId,
+    recipient_id: s.recipientId,
+    amount_cents: s.amountCents,
+    currency: s.currency,
+    payment_rail: s.paymentRail ?? "VENMO",
+    settlement_handle_id: s.settlementHandleId ?? null,
+    status: s.status,
+    confirmed_by: s.confirmedBy ?? null,
+    confirmed_at: s.confirmedAt ?? null,
+    settled_at: s.settledAt,
+  }));
+}
+
+function toLedgerGroupInfo(groups: LedgerGroupSummary[]): LedgerGroupInfo[] {
+  return groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    base_currency: g.baseCurrency,
+    operational_budget_cents: g.operationalBudgetCents,
+    billing_cycle_anchor_day: g.billingCycleAnchorDay,
+    cycle_reset_day: g.cycleResetDay ?? 1,
+    auto_settle_on_reset: g.autoSettleOnReset ?? false,
+    members: g.members.map((m) => ({
+      user_id: m.userId,
+      status: m.status,
+      name: m.name,
+    })),
+  }));
+}
+
+function toDebtGroupContext(groups: LedgerGroupSummary[]): DebtGroupContext[] {
+  return groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    base_currency: g.baseCurrency,
+    members: g.members.map((m) => ({
+      userId: m.userId,
+      name: m.name,
+    })),
+  }));
+}
 
 function buildDashboardPayload(params: {
-  expenses: ExpenseLedgerRecord[];
-  groups: ExpenseGroupInfo[];
-  settlements?: ExpenseSettlementRecord[];
-  billingCycles?: ExpenseBillingCycleRecord[];
+  expenses: ExpenseResource[];
+  groups: LedgerGroupSummary[];
+  settlements?: SettlementResource[];
+  billingCycles?: BillingCycleResource[];
   activeGroupId: string;
   cycleSlug: string;
   userBaseCurrency?: string;
@@ -375,10 +390,14 @@ function buildDashboardPayload(params: {
       scopedGroupIds.has(e.groupId) &&
       isExpenseInCycleWindow(e.expenseDate, cycleSlug, e.groupBillingAnchorDay),
   );
+  const engineExpenses = toEngineExpenses(expenses);
+  const engineSettlements = toEngineSettlements(settlements);
+  const ledgerGroups = toLedgerGroupInfo(groups);
+
   const kpi = computeExpensesKpiSummary({
-    expenses,
-    groups,
-    settlements,
+    expenses: engineExpenses,
+    groups: ledgerGroups,
+    settlements: engineSettlements,
     activeGroupId,
     cycleSlug,
     currentUserId: "u-alex",
@@ -386,12 +405,33 @@ function buildDashboardPayload(params: {
     personalShareCapCents: null,
     fxRates: undefined,
   });
-  const summary = toExpensesKpiSummaryResource(kpi);
-  const simplifiedDebts = computeMultiGroupDebtEdges({
-    groups: scopedGroups,
-    expenses,
-    settlements,
-  }).map(toSimplifiedDebtResource);
+  const summary: ExpensesKpiSummaryResource = { ...kpi };
+  const categoryBreakdown: CategoryBreakdownResource[] = kpi.categoryTotals.map(
+    (c) => ({
+      category: c.category,
+      amountCents: c.amountCents,
+      count: c.count,
+      sharePercent:
+        kpi.totalGroupExpensesCents > 0
+          ? Math.round((c.amountCents / kpi.totalGroupExpensesCents) * 1000) /
+            10
+          : 0,
+    }),
+  );
+  const simplifiedDebts: SimplifiedDebtResource[] = computeMultiGroupDebtEdges({
+    groups: toDebtGroupContext(scopedGroups),
+    expenses: engineExpenses,
+    settlements: engineSettlements,
+  }).map((edge) => ({
+    groupId: edge.groupId,
+    groupName: edge.groupName,
+    currency: edge.currency,
+    payerId: edge.payerId,
+    payerName: edge.payerName,
+    recipientId: edge.recipientId,
+    recipientName: edge.recipientName,
+    amountCents: edge.amountCents,
+  }));
   return {
     initialCycleExpenses: cycleExpenses,
     initialSummary: summary,
@@ -399,18 +439,18 @@ function buildDashboardPayload(params: {
     apiResponse: {
       data: {
         summary,
-        categoryBreakdown: computeCategoryBreakdown(summary),
+        categoryBreakdown,
         peerBalances: computePeerBalances({
-          groups,
-          expenses,
-          settlements,
+          groups: ledgerGroups,
+          expenses: engineExpenses,
+          settlements: engineSettlements,
           activeGroupId,
           cycleSlug,
         }),
         simplifiedDebts,
-        recentExpenses: cycleExpenses.map(toExpenseResource),
-        settlements: settlements.map(toSettlementResource),
-        billingCycles: billingCycles.map(toBillingCycleResource),
+        recentExpenses: cycleExpenses,
+        settlements,
+        billingCycles,
       },
       meta: {
         groupId: activeGroupId,
@@ -422,10 +462,10 @@ function buildDashboardPayload(params: {
 }
 
 function mockDashboardFetch(params: {
-  expenses: ExpenseLedgerRecord[];
-  groups: ExpenseGroupInfo[];
-  settlements?: ExpenseSettlementRecord[];
-  billingCycles?: ExpenseBillingCycleRecord[];
+  expenses: ExpenseResource[];
+  groups: LedgerGroupSummary[];
+  settlements?: SettlementResource[];
+  billingCycles?: BillingCycleResource[];
   userBaseCurrency?: string;
 }) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -438,8 +478,8 @@ function mockDashboardFetch(params: {
     }
     if (url.startsWith("/api/dashboard")) {
       const qs = new URL(url, "http://localhost").searchParams;
-      const groupId = qs.get("group") || "all";
-      const cycleSlug = qs.get("cycle") || "2026-11";
+      const groupId = qs.get("groupId") || qs.get("group") || "all";
+      const cycleSlug = qs.get("cycleSlug") || qs.get("cycle") || "2026-11";
       const built = buildDashboardPayload({
         ...params,
         activeGroupId: groupId,
@@ -676,7 +716,7 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         baseCurrency: "EUR",
       },
     ];
-    const eurGroups: ExpenseGroupInfo[] = [
+    const eurGroups: LedgerGroupSummary[] = [
       INITIAL_GROUPS[0],
       {
         ...INITIAL_GROUPS[1],
@@ -687,7 +727,7 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         operationalBudgetCents: 100000, // €1,000.00
       },
     ];
-    const mixedExpenses: ExpenseLedgerRecord[] = [
+    const mixedExpenses: ExpenseResource[] = [
       EXPENSES[2], // Apt 4B: $90.00 Groceries & Food (Alex share $30)
       {
         ...EXPENSES[4],
@@ -699,8 +739,8 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         category: "Travel & Fuel",
         amountCents: 10000, // €100.00 -> $108.50 at fallback 1.085
         splitBreakdown: [
-          { user_id: "u-alex", share_cents: 5000 },
-          { user_id: "u-elena", share_cents: 5000 },
+          { userId: "u-alex", shareCents: 5000 },
+          { userId: "u-elena", shareCents: 5000 },
         ],
       },
     ];
@@ -787,14 +827,14 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
   });
 
   it("styles over-budget progress bar danger (>100%), formats <1% for tiny non-zero categories, and truncates long PAID BY names", () => {
-    const overBudgetGroups: ExpenseGroupInfo[] = [
+    const overBudgetGroups: LedgerGroupSummary[] = [
       {
         ...INITIAL_GROUPS[0],
         operationalBudgetCents: 10000, // $100.00 budget
       },
     ];
     const longPayerName = "Alexandria-Maximilian-Supercalifragilistic-LongName";
-    const overBudgetExpenses: ExpenseLedgerRecord[] = [
+    const overBudgetExpenses: ExpenseResource[] = [
       {
         ...EXPENSES[2],
         id: "exp-big",
@@ -802,8 +842,8 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         payerName: longPayerName,
         paidBy: "u-marcus",
         splitBreakdown: [
-          { user_id: "u-alex", share_cents: 11240 },
-          { user_id: "u-marcus", share_cents: 11240 },
+          { userId: "u-alex", shareCents: 11240 },
+          { userId: "u-marcus", shareCents: 11240 },
         ],
       },
       {
@@ -812,8 +852,8 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         category: "Supplies & Misc",
         amountCents: 50, // $0.50 -> ~0.22% -> rounds to 0% -> displays <1%
         splitBreakdown: [
-          { user_id: "u-alex", share_cents: 25 },
-          { user_id: "u-marcus", share_cents: 25 },
+          { userId: "u-alex", shareCents: 25 },
+          { userId: "u-marcus", shareCents: 25 },
         ],
       },
     ];

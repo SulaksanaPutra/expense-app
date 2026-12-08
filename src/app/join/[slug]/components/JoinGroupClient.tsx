@@ -14,12 +14,15 @@ import {
 } from "lucide-react";
 import { AlertBanner, Badge, Button, Card, Input } from "@/components/ui";
 import type { BadgeTone } from "@/components/ui";
-import { buildInviteJoinPath } from "@/utils/group-helpers";
 import type { GroupResource } from "@/dto/groups";
 
 type GroupType = GroupResource["groupType"];
 type GroupStatus = GroupResource["status"];
 type SplitMode = GroupResource["defaultSplitMode"];
+
+function buildInviteJoinPath(slug: string, token: string): string {
+  return `/join/${encodeURIComponent(slug)}?token=${encodeURIComponent(token)}`;
+}
 
 export interface GroupInvitePreview {
   groupId: string;
@@ -263,7 +266,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
     setIsJoining(true);
 
     try {
-      const response = await fetch("/api/groups/join", {
+      const response = await fetch("/api/group-invites/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -313,21 +316,22 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
       const response = await fetch("/api/auth/oauth/google", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ next: joinPath }),
+        body: JSON.stringify({ redirectTo: joinPath }),
       });
 
       const payload = (await response.json().catch(() => ({}))) as {
-        data?: { redirectUrl?: string };
+        data?: { url?: string; redirectUrl?: string };
         error?: string;
       };
 
-      if (!response.ok || !payload.data?.redirectUrl) {
+      const targetUrl = payload.data?.url ?? payload.data?.redirectUrl;
+      if (!response.ok || !targetUrl) {
         setJoinError(payload.error || "Unable to start Google sign-in.");
         setIsSendingGoogle(false);
         return;
       }
 
-      window.location.assign(payload.data.redirectUrl);
+      window.location.assign(targetUrl);
     } catch (error) {
       setJoinError(
         error instanceof Error
@@ -368,7 +372,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: trimmed,
-          next: joinPath,
+          redirectTo: joinPath,
         }),
       });
 
