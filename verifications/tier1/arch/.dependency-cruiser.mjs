@@ -113,7 +113,7 @@ const config = {
       name: "no-cross-service-imports",
       severity: "error",
       comment:
-        "src/services/<domain>.service.ts cannot import sibling domain services (only session.service.ts and src/services/engines/*).",
+        "src/services/<domain>.service.ts cannot import sibling domain services (only session.service.ts).",
       from: {
         path: "^src/services/[^/]+\\.service\\.ts$",
       },
