@@ -1,16 +1,15 @@
 import { z } from "zod";
-import type {
-  ClaimGroupGuestRequest,
-  ClaimGroupGuestResponse,
-  CreateGroupGuestRequest,
-  CreateGroupGuestResponse,
+import { AuditLogResource, type GroupAuditLogResource } from "@/dto/audit-logs";
+import {
   GroupMemberResource,
-  LeaveGroupRequest,
-  LeaveGroupResponse,
-  RemoveGroupMemberRequest,
-  RemoveGroupMemberResponse,
+  LeaveGroupResource,
+  RemoveGroupMemberResource,
+  type ClaimGroupGuestResponse,
+  type CreateGroupGuestResponse,
+  type LeaveGroupResponse,
+  type RemoveGroupMemberResponse,
 } from "@/dto/group-members";
-import { ValidationError } from "@/lib/errors";
+import { parseInput } from "@/lib/validation";
 import { appendGroupAuditLog } from "@/services/audit-logs.service";
 import {
   claimGroupGuest,
@@ -20,40 +19,6 @@ import {
 } from "@/services/group-members.service";
 import { getAuthenticatedUserId } from "@/services/session.service";
 import type { GroupAuditLog } from "@/types";
-import { mapAuditLogToResource } from "./audit-logs.controller";
-
-const createGroupGuestInputSchema: z.ZodType<CreateGroupGuestRequest> =
-  z.object({
-    groupId: z.string().uuid(),
-    name: z.string().min(1).max(100),
-  });
-
-const claimGroupGuestInputSchema: z.ZodType<ClaimGroupGuestRequest> = z.object({
-  groupId: z.string().uuid(),
-  guestUserId: z.string().uuid(),
-});
-
-const leaveGroupInputSchema: z.ZodType<LeaveGroupRequest> = z.object({
-  groupId: z.string().uuid(),
-});
-
-const removeGroupMemberInputSchema: z.ZodType<RemoveGroupMemberRequest> =
-  z.object({
-    groupId: z.string().uuid(),
-    targetUserId: z.string().uuid(),
-  });
-
-function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
-  const parsed = schema.safeParse(rawInput);
-  if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0];
-    throw new ValidationError(
-      firstIssue?.message || "Validation failed",
-      parsed.error.flatten(),
-    );
-  }
-  return parsed.data;
-}
 
 function buildFallbackAuditEntry(params: {
   groupId: string;
@@ -72,25 +37,52 @@ function buildFallbackAuditEntry(params: {
   };
 }
 
+function buildAuditEntryResource(entry: GroupAuditLog): GroupAuditLogResource {
+  const metadata =
+    entry.metadata &&
+    typeof entry.metadata === "object" &&
+    !Array.isArray(entry.metadata)
+      ? (entry.metadata as Record<string, unknown>)
+      : undefined;
+
+  const details = Array.isArray(metadata?.details)
+    ? metadata.details.map((item) => String(item))
+    : [];
+
+  return {
+    ...AuditLogResource.from({
+      ...entry,
+      category: "GOVERNANCE",
+      actorName: "Member",
+      details,
+    }),
+    ...(metadata ? { metadata } : {}),
+  };
+}
+
 export async function createGroupGuestController(
   rawInput: unknown,
 ): Promise<CreateGroupGuestResponse> {
-  const request = parseOrThrow(createGroupGuestInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+      name: z.string().min(1).max(100),
+    }),
+    rawInput,
+  );
   const output = await createGroupGuest(request);
 
   const { member, fullName, isGuest } = output;
   const resource: GroupMemberResource = {
-    userId: member.user_id,
-    name: fullName,
-    email: "",
-    role: member.role,
-    status: member.status,
-    sharePercentage: member.share_percentage,
-    shareUnits: member.share_units,
-    paidThisPeriodCents: 0,
+    ...GroupMemberResource.from({
+      ...member,
+      name: fullName,
+      email: "",
+      paidThisPeriodCents: 0,
+      netBalanceCents: 0,
+      isCurrentUser: false,
+    }),
     shareThisPeriodCents: 0,
-    netBalanceCents: 0,
-    isCurrentUser: false,
     isGuest,
   };
 
@@ -102,7 +94,13 @@ export async function createGroupGuestController(
 export async function claimGroupGuestController(
   rawInput: unknown,
 ): Promise<ClaimGroupGuestResponse> {
-  const request = parseOrThrow(claimGroupGuestInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+      guestUserId: z.string().uuid(),
+    }),
+    rawInput,
+  );
   const output = await claimGroupGuest(request);
 
   return {
@@ -116,7 +114,12 @@ export async function claimGroupGuestController(
 export async function leaveGroupController(
   rawInput: unknown,
 ): Promise<LeaveGroupResponse> {
-  const request = parseOrThrow(leaveGroupInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+    }),
+    rawInput,
+  );
   const output = await leaveGroup(request);
 
   const actorId = await getAuthenticatedUserId();
@@ -131,7 +134,7 @@ export async function leaveGroupController(
     },
   }).catch(() => null);
 
-  const auditEntry = mapAuditLogToResource(
+  const auditEntry = buildAuditEntryResource(
     auditLog ??
       buildFallbackAuditEntry({
         groupId: output.groupId,
@@ -142,20 +145,23 @@ export async function leaveGroupController(
   );
 
   return {
-    data: {
-      groupId: output.groupId,
-      groupName: output.groupName,
-      groupStatus: output.groupStatus,
-      remainingActiveCount: output.remainingActiveCount,
+    data: LeaveGroupResource.from({
+      ...output,
       auditEntry,
-    },
+    }),
   };
 }
 
 export async function removeGroupMemberController(
   rawInput: unknown,
 ): Promise<RemoveGroupMemberResponse> {
-  const request = parseOrThrow(removeGroupMemberInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+      targetUserId: z.string().uuid(),
+    }),
+    rawInput,
+  );
   const output = await removeGroupMember(request);
 
   const actorId = await getAuthenticatedUserId();
@@ -180,7 +186,7 @@ export async function removeGroupMemberController(
     },
   }).catch(() => null);
 
-  const auditEntry = mapAuditLogToResource(
+  const auditEntry = buildAuditEntryResource(
     auditLog ??
       buildFallbackAuditEntry({
         groupId: output.groupId,
@@ -191,14 +197,9 @@ export async function removeGroupMemberController(
   );
 
   return {
-    data: {
-      groupId: output.groupId,
-      targetUserId: output.targetUserId,
-      transition: output.transition,
-      netBalanceCents: output.netBalanceCents,
-      groupStatus: output.groupStatus,
-      memberShares: output.memberShares,
+    data: RemoveGroupMemberResource.from({
+      ...output,
       auditEntry,
-    },
+    }),
   };
 }

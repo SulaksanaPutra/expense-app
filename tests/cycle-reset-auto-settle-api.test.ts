@@ -534,9 +534,9 @@ describe("Issue #116 — Cycle Reset Auto-Settle Engine & 48h Pre-Close Reminder
   });
 
   describe("POST /api/cron/cycle-reset HTTP endpoint auth & routing", () => {
-    it("rejects invalid CRON_SECRET bearer token with 401 and invalid date with 400", async () => {
+    it("rejects invalid CRON_SECRET bearer token with 401 and invalid runDate with 400", async () => {
       const badAuthRes = await app.request(
-        "http://localhost:3000/api/cron/cycle-reset?date=2026-12-01",
+        "http://localhost:3000/api/cron/cycle-reset?runDate=2026-12-01",
         {
           method: "POST",
           headers: { authorization: "Bearer wrong-secret" },
@@ -545,7 +545,7 @@ describe("Issue #116 — Cycle Reset Auto-Settle Engine & 48h Pre-Close Reminder
       expect(badAuthRes.status).toBe(401);
 
       const badDateRes = await app.request(
-        "http://localhost:3000/api/cron/cycle-reset?date=2026-02-30",
+        "http://localhost:3000/api/cron/cycle-reset?runDate=2026-02-30",
         {
           method: "POST",
           headers: { authorization: "Bearer test-cron-secret-116" },
@@ -559,7 +559,7 @@ describe("Issue #116 — Cycle Reset Auto-Settle Engine & 48h Pre-Close Reminder
       mockCreateAdminClient.mockReturnValue(createMockSupabase(db));
 
       const cronRes = await app.request(
-        "http://localhost:3000/api/cron/cycle-reset?date=2026-11-29",
+        "http://localhost:3000/api/cron/cycle-reset?runDate=2026-11-29",
         {
           method: "POST",
           headers: { authorization: "Bearer test-cron-secret-116" },
@@ -575,7 +575,7 @@ describe("Issue #116 — Cycle Reset Auto-Settle Engine & 48h Pre-Close Reminder
         createMockSupabase(db, { id: "u-elena" }),
       );
       const memberRes = await app.request(
-        `http://localhost:3000/api/cron/cycle-reset?date=2026-12-01&groupId=${GRP_AUTO}`,
+        `http://localhost:3000/api/cron/cycle-reset?runDate=2026-12-01&groupId=${GRP_AUTO}`,
         { method: "POST" },
       );
       expect(memberRes.status).toBe(403);
@@ -584,7 +584,7 @@ describe("Issue #116 — Cycle Reset Auto-Settle Engine & 48h Pre-Close Reminder
         createMockSupabase(db, { id: "u-alex" }),
       );
       const adminRes = await app.request(
-        `http://localhost:3000/api/cron/cycle-reset?date=2026-12-01&groupId=${GRP_AUTO}`,
+        `http://localhost:3000/api/cron/cycle-reset?runDate=2026-12-01&groupId=${GRP_AUTO}`,
         { method: "POST" },
       );
       expect(adminRes.status).toBe(200);

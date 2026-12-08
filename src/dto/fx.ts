@@ -1,3 +1,4 @@
+import { createTransformer } from "@/lib/transform";
 import type { FxRateSource } from "@/types";
 import type { ApiResponse, CurrencyCode } from "./common";
 
@@ -21,5 +22,16 @@ export interface FxRateResource {
   source: FxRateSource;
   isFallback: boolean;
 }
+
+export const FxRateResource = createTransformer<
+  GetFxRateOutput,
+  FxRateResource
+>("FxRateResource", {
+  from: "from",
+  to: "to",
+  rate: "rate",
+  source: "source",
+  isFallback: "isFallback",
+});
 
 export type GetFxRateResponse = ApiResponse<FxRateResource>;

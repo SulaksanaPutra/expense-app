@@ -154,7 +154,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: trimmedEmail,
-          next: safeNext,
+          redirectTo: safeNext,
         }),
       });
 
@@ -196,7 +196,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       const response = await fetch("/api/auth/oauth/google", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ next: safeNext }),
+        body: JSON.stringify({ redirectTo: safeNext }),
       });
 
       const payload = (await response.json().catch(() => ({}))) as {
@@ -248,7 +248,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       const response = await fetch("/api/auth/passkey/sign-in", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ next: safeNext }),
+        body: JSON.stringify({ redirectTo: safeNext }),
       });
 
       const payload = (await response.json().catch(() => ({}))) as {

@@ -428,7 +428,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
         body: JSON.stringify(
           isAuthenticated
             ? { friendlyName: "Invite Onboarding Passkey" }
-            : { next: joinPath },
+            : { redirectTo: joinPath },
         ),
       });
 

@@ -1,4 +1,11 @@
-import type { CurrencyCode, IsoDateString, Uuid } from "@/dto/common";
+import type {
+  CloseBillingCycleAtomicOutput,
+  CloseBillingCycleAtomicRequest,
+  CreateGroupAtomicOutput,
+  CreateGroupAtomicRequest,
+  SetDefaultSettlementHandleAtomicOutput,
+  SetDefaultSettlementHandleAtomicRequest,
+} from "@/dto/transactions";
 import {
   BadRequestError,
   ConflictError,
@@ -11,47 +18,6 @@ import {
   getAuthenticatedUserId,
   getRequestSupabaseClient,
 } from "./session.service";
-
-export interface CloseBillingCycleAtomicRequest {
-  groupId: Uuid;
-  periodStart: IsoDateString;
-  periodEnd: IsoDateString;
-  autoSettlements?: Array<{
-    payerId: Uuid;
-    recipientId: Uuid;
-    amountCents: number;
-    currency: CurrencyCode;
-  }>;
-}
-
-export interface CloseBillingCycleAtomicOutput {
-  billingCycleId: Uuid;
-  autoSettlementsCreated: number;
-  lockedExpenseCount: number;
-}
-
-export interface CreateGroupAtomicRequest {
-  name: string;
-  slug: string;
-  groupType: string;
-  category: string;
-  baseCurrency: CurrencyCode;
-  defaultSplitMode: string;
-  billingCycleAnchorDay: number;
-}
-
-export interface CreateGroupAtomicOutput {
-  groupId: Uuid;
-  slug: string;
-}
-
-export interface SetDefaultSettlementHandleAtomicRequest {
-  handleId: Uuid;
-}
-
-export interface SetDefaultSettlementHandleAtomicOutput {
-  handleId: Uuid;
-}
 
 interface TransactionRpcClient {
   rpc: <TData>(

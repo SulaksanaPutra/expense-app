@@ -1,3 +1,4 @@
+import { createTransformer } from "@/lib/transform";
 import type {
   ExpenseSplitMethod,
   Group,
@@ -13,7 +14,7 @@ import type {
   User,
 } from "@/types";
 import type { ApiResponse, CurrencyCode, Uuid } from "./common";
-import type { NotificationResource } from "./notifications";
+import { NotificationResource } from "./notifications";
 
 export interface GetShellContextRequest {
   includeNotifications?: boolean;
@@ -35,6 +36,17 @@ export interface ShellGroupMemberResource {
   shareUnits?: number;
 }
 
+export const ShellGroupMemberResource = createTransformer<
+  ShellGroupMemberResource,
+  ShellGroupMemberResource
+>("ShellGroupMemberResource", {
+  id: "id",
+  name: "name",
+  initials: (src) => src.initials,
+  sharePercentage: (src) => src.sharePercentage,
+  shareUnits: (src) => src.shareUnits,
+});
+
 export interface ShellGroupResource {
   id: Uuid;
   name: string;
@@ -52,6 +64,26 @@ export interface ShellGroupResource {
   members: ShellGroupMemberResource[];
 }
 
+export const ShellGroupResource = createTransformer<
+  ShellGroupResource,
+  ShellGroupResource
+>("ShellGroupResource", {
+  id: "id",
+  name: "name",
+  slug: (src) => src.slug,
+  status: "status",
+  groupType: "groupType",
+  category: (src) => src.category,
+  baseCurrency: "baseCurrency",
+  defaultSplitMode: (src) => src.defaultSplitMode,
+  allowAnyMemberAddExpense: (src) => src.allowAnyMemberAddExpense,
+  requireReceiptOver100: (src) => src.requireReceiptOver100,
+  currentUserRole: (src) => src.currentUserRole ?? null,
+  currentUserStatus: (src) => src.currentUserStatus ?? null,
+  activeSplitCount: "activeSplitCount",
+  members: (src) => ShellGroupMemberResource.fromMany(src.members),
+});
+
 export interface ShellUserResource {
   id: Uuid;
   fullName: string;
@@ -65,10 +97,47 @@ export interface ShellUserResource {
   defaultPaymentRail?: PaymentRail;
 }
 
+export const ShellUserResource = createTransformer<
+  User & {
+    avatarUrl?: string | null;
+    defaultSplitMethod?: ExpenseSplitMethod;
+    defaultPaymentRail?: PaymentRail;
+  },
+  ShellUserResource
+>("ShellUserResource", {
+  id: "id",
+  fullName: "full_name",
+  email: "email",
+  avatarUrl: (src) => src.avatarUrl ?? null,
+  displayCurrency: "display_currency",
+  baseCurrency: "base_currency",
+  personalShareCapCents: "personal_share_cap_cents",
+  autoIncludeInExpenses: "auto_include_in_expenses",
+  defaultSplitMethod: (src) => src.defaultSplitMethod ?? "EQUAL",
+  defaultPaymentRail: (src) => src.defaultPaymentRail ?? "VENMO",
+});
+
 export interface ShellContextResource {
   user: ShellUserResource | null;
   groups: ShellGroupResource[];
   notifications: NotificationResource[];
 }
+
+export const ShellContextResource = createTransformer<
+  {
+    user: (User & {
+      avatarUrl?: string | null;
+      defaultSplitMethod?: ExpenseSplitMethod;
+      defaultPaymentRail?: PaymentRail;
+    }) | null;
+    groups: ShellGroupResource[];
+    notifications: Notification[];
+  },
+  ShellContextResource
+>("ShellContextResource", {
+  user: (src) => (src.user ? ShellUserResource.from(src.user) : null),
+  groups: (src) => ShellGroupResource.fromMany(src.groups),
+  notifications: (src) => NotificationResource.fromMany(src.notifications),
+});
 
 export type GetShellContextResponse = ApiResponse<ShellContextResource>;

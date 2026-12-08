@@ -1,3 +1,4 @@
+import { createTransformer } from "@/lib/transform";
 import type { GroupStatus, MemberRole, MemberStatus } from "@/types";
 import type { ApiResponse, CurrencyCode, Uuid } from "./common";
 import type { UserGroupBalanceResource } from "./group-members";
@@ -29,6 +30,16 @@ export interface AccountStatusResource {
   balances: UserGroupBalanceResource[];
   unsettledGroups: UserGroupBalanceResource[];
 }
+
+export const AccountStatusResource = createTransformer<
+  GetAccountStatusOutput,
+  AccountStatusResource
+>("AccountStatusResource", {
+  canDelete: "canDelete",
+  balances: "balances",
+  unsettledGroups: (src) =>
+    src.balances.filter((balance) => balance.netBalanceCents !== 0),
+});
 
 export type GetAccountStatusResponse = ApiResponse<AccountStatusResource>;
 

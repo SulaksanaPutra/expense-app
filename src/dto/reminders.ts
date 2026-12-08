@@ -1,3 +1,4 @@
+import { createTransformer } from "@/lib/transform";
 import type { ReminderChannel, ReminderLog } from "@/types";
 import type { ApiResponse, IsoDateString, Uuid } from "./common";
 
@@ -57,12 +58,42 @@ export interface ReminderCooldownResource {
   remainingHours: number;
 }
 
+export type ReminderCooldownSource = ReminderLog & {
+  nextAllowedAt: IsoDateString;
+  remainingMs: number;
+  remainingHours: number;
+};
+
+export const ReminderCooldownResource = createTransformer<
+  ReminderCooldownSource,
+  ReminderCooldownResource
+>("ReminderCooldownResource", {
+  groupId: "group_id",
+  debtorId: "debtor_id",
+  creditorId: "creditor_id",
+  channel: "channel",
+  sentAt: "sent_at",
+  nextAllowedAt: "nextAllowedAt",
+  remainingMs: "remainingMs",
+  remainingHours: "remainingHours",
+});
+
 export interface SendReminderResource {
   reminderId: Uuid;
   channel: ReminderChannel;
   deliveryMode: "sms" | "sandbox_sms" | "push";
   cooldown: ReminderCooldownResource;
 }
+
+export const SendReminderResource = createTransformer<
+  SendReminderOutput & { cooldown: ReminderCooldownResource },
+  SendReminderResource
+>("SendReminderResource", {
+  reminderId: "reminderId",
+  channel: "channel",
+  deliveryMode: "deliveryMode",
+  cooldown: "cooldown",
+});
 
 export interface SendBatchRemindersResource {
   sent: SendReminderResource[];
@@ -80,6 +111,15 @@ export interface SendBatchRemindersResource {
     message: string;
   }>;
 }
+
+export const SendBatchRemindersResource = createTransformer<
+  SendBatchRemindersResource,
+  SendBatchRemindersResource
+>("SendBatchRemindersResource", {
+  sent: "sent",
+  rateLimited: "rateLimited",
+  failed: "failed",
+});
 
 export type ListRemindersResponse = ApiResponse<ReminderCooldownResource[]>;
 

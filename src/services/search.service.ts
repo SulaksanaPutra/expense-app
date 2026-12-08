@@ -1,4 +1,9 @@
-import type { SearchRequest } from "@/dto/search";
+import type {
+  SearchExpenseMatchOutput,
+  SearchGroupMatchOutput,
+  SearchOutput,
+  SearchRequest,
+} from "@/dto/search";
 import {
   InternalServerError,
   RateLimitError,
@@ -6,36 +11,10 @@ import {
   UnauthorizedError,
 } from "@/lib/errors";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import type { GroupStatus } from "@/types";
 import {
   getAuthenticatedUserId,
   getRequestSupabaseClient,
 } from "./session.service";
-
-export interface SearchGroupMatchOutput {
-  id: string;
-  name: string;
-  slug: string;
-  baseCurrency: string;
-  status: GroupStatus;
-}
-
-export interface SearchExpenseMatchOutput {
-  id: string;
-  groupId: string;
-  groupName: string;
-  description: string;
-  category: string;
-  amountCents: number;
-  currency: string;
-  expenseDate: string;
-  cycleSlug: string;
-}
-
-export interface SearchOutput {
-  groups: SearchGroupMatchOutput[];
-  expenses: SearchExpenseMatchOutput[];
-}
 
 function sanitizeIlikePattern(raw: string): string {
   return raw.replace(/[%_\\,()"]/g, " ").trim();

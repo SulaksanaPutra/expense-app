@@ -16,3 +16,4 @@ export type * from "./search";
 export type * from "./settings";
 export type * from "./settlements";
 export type * from "./shell";
+export type * from "./transactions";

@@ -1,7 +1,10 @@
+import { assertPresentKey, createTransformer } from "@/lib/transform";
 import type {
   Expense,
   ExpenseSplitMethod,
+  SettlementHandle,
   SettlementHandleProvider,
+  SplitBreakdownItem,
 } from "@/types";
 import type {
   ApiResponse,
@@ -113,12 +116,30 @@ export interface ExpenseSplitItemResource {
   shares?: number;
 }
 
+export const ExpenseSplitItemResource = createTransformer<
+  SplitBreakdownItem,
+  ExpenseSplitItemResource
+>("ExpenseSplitItemResource", {
+  userId: "user_id",
+  shareCents: "share_cents",
+});
+
 export interface ExpenseLockStatusResource {
   isLocked: boolean;
   isCycleClosed: boolean;
   isSettledByWatermark: boolean;
   isSettledForUser: boolean;
 }
+
+export const ExpenseLockStatusResource = createTransformer<
+  ExpenseLockStatusResource,
+  ExpenseLockStatusResource
+>("ExpenseLockStatusResource", {
+  isLocked: "isLocked",
+  isCycleClosed: "isCycleClosed",
+  isSettledByWatermark: "isSettledByWatermark",
+  isSettledForUser: "isSettledForUser",
+});
 
 export interface ExpenseResource extends ExpenseLockStatusResource {
   id: Uuid;
@@ -141,12 +162,61 @@ export interface ExpenseResource extends ExpenseLockStatusResource {
   lockStatus?: ExpenseLockStatusResource;
 }
 
+export type ExpenseResourceSource = Expense & {
+  groupName: string;
+  groupBaseCurrency: CurrencyCode;
+  groupBillingAnchorDay: number;
+  payerName: string;
+  isCycleClosed: boolean;
+  isSettledByWatermark: boolean;
+  isSettledForUser: boolean;
+};
+
+export const ExpenseResource = createTransformer<
+  ExpenseResourceSource,
+  ExpenseResource
+>("ExpenseResource", {
+  id: "id",
+  groupId: "group_id",
+  groupName: "groupName",
+  groupBaseCurrency: "groupBaseCurrency",
+  groupBillingAnchorDay: "groupBillingAnchorDay",
+  createdBy: "created_by",
+  paidBy: "paid_by",
+  payerName: "payerName",
+  description: "description",
+  category: "category",
+  expenseDate: "expense_date",
+  amountCents: "amount_cents",
+  currency: "currency",
+  splitMethod: "split_method",
+  splitBreakdown: (source) =>
+    ExpenseSplitItemResource.fromMany(
+      assertPresentKey("ExpenseResource", source, "split_breakdown"),
+    ),
+  receiptUrl: "receipt_url",
+  adjustmentForExpenseId: "adjustment_for_expense_id",
+  isLocked: "is_locked",
+  isCycleClosed: "isCycleClosed",
+  isSettledByWatermark: "isSettledByWatermark",
+  isSettledForUser: "isSettledForUser",
+});
+
 export interface CategoryBreakdownResource {
   category: string;
   amountCents: number;
   count: number;
   sharePercent?: number;
 }
+
+export const CategoryBreakdownResource = createTransformer<
+  CategoryBreakdownResource,
+  CategoryBreakdownResource
+>("CategoryBreakdownResource", {
+  category: "category",
+  amountCents: "amountCents",
+  count: "count",
+});
 
 export interface PeerBalanceResource {
   userId: Uuid;
@@ -158,6 +228,17 @@ export interface PeerBalanceResource {
   shareThisPeriodCents?: number;
 }
 
+export const PeerBalanceResource = createTransformer<
+  PeerBalanceResource,
+  PeerBalanceResource
+>("PeerBalanceResource", {
+  userId: "userId",
+  name: "name",
+  groupId: "groupId",
+  currency: "currency",
+  netBalanceCents: "netBalanceCents",
+});
+
 export interface ExpenseMemberHandleResource {
   id: Uuid;
   provider: SettlementHandleProvider;
@@ -165,6 +246,17 @@ export interface ExpenseMemberHandleResource {
   displayNote: string | null;
   isDefault: boolean;
 }
+
+export const ExpenseMemberHandleResource = createTransformer<
+  SettlementHandle,
+  ExpenseMemberHandleResource
+>("ExpenseMemberHandleResource", {
+  id: "id",
+  provider: "provider",
+  handle: "handle",
+  displayNote: "display_note",
+  isDefault: "is_default",
+});
 
 export interface SimplifiedDebtResource {
   groupId: Uuid;
@@ -177,6 +269,20 @@ export interface SimplifiedDebtResource {
   recipientSettlementHandles?: ExpenseMemberHandleResource[];
   amountCents: number;
 }
+
+export const SimplifiedDebtResource = createTransformer<
+  SimplifiedDebtResource,
+  SimplifiedDebtResource
+>("SimplifiedDebtResource", {
+  groupId: "groupId",
+  groupName: "groupName",
+  currency: "currency",
+  payerId: "payerId",
+  payerName: "payerName",
+  recipientId: "recipientId",
+  recipientName: "recipientName",
+  amountCents: "amountCents",
+});
 
 export interface ExpensesKpiSummaryResource {
   totalGroupExpensesCents: number;
@@ -207,11 +313,52 @@ export interface ExpensesKpiSummaryResource {
   categoryTotals: CategoryBreakdownResource[];
 }
 
+export const ExpensesKpiSummaryResource = createTransformer<
+  ExpensesKpiSummaryResource,
+  ExpensesKpiSummaryResource
+>("ExpensesKpiSummaryResource", {
+  totalGroupExpensesCents: "totalGroupExpensesCents",
+  previousCycleExpensesCents: "previousCycleExpensesCents",
+  momDeltaPercent: "momDeltaPercent",
+  transactionCount: "transactionCount",
+  activeMemberCount: "activeMemberCount",
+  personalShareCents: "personalShareCents",
+  personalShareOfTotalPercent: "personalShareOfTotalPercent",
+  personalShareCapCents: "personalShareCapCents",
+  personalCapPercent: "personalCapPercent",
+  unsettledTotalCents: "unsettledTotalCents",
+  pendingItemsCount: "pendingItemsCount",
+  pendingPeerCount: "pendingPeerCount",
+  youOweCount: "youOweCount",
+  youOwePeerCount: "youOwePeerCount",
+  youOweCents: "youOweCents",
+  owedToYouCount: "owedToYouCount",
+  owedToYouCents: "owedToYouCents",
+  netSettlementCents: "netSettlementCents",
+  operationalBudgetCents: "operationalBudgetCents",
+  budgetUtilizationPercent: "budgetUtilizationPercent",
+  displayCurrency: "displayCurrency",
+  hasMixedCurrencies: "hasMixedCurrencies",
+  isFxRolledUp: "isFxRolledUp",
+  nextSettlementDateIso: "nextSettlementDateIso",
+  nextSettlementDateLabel: "nextSettlementDateLabel",
+  categoryTotals: "categoryTotals",
+});
+
 export interface ExpensesReportResource {
   scopeLabel: string;
   cycleSlug: string;
   expenses: ExpenseResource[];
 }
+
+export const ExpensesReportResource = createTransformer<
+  ExpensesReportResource,
+  ExpensesReportResource
+>("ExpensesReportResource", {
+  scopeLabel: "scopeLabel",
+  cycleSlug: "cycleSlug",
+  expenses: "expenses",
+});
 
 export interface ExpensesReportMeta {
   truncated: boolean;

@@ -1,7 +1,5 @@
-import {
-  getGroupInvitePreviewController,
-  type GroupInvitePreviewResult,
-} from "@/controllers/group-invites.controller";
+import { getGroupInvitePreviewController } from "@/controllers/group-invites.controller";
+import type { GroupInvitePreviewResult } from "@/dto/group-invites";
 import { isAppError } from "@/lib/errors";
 import { JoinGroupClient } from "./components/JoinGroupClient";
 

@@ -1,16 +1,22 @@
 import type { User as AuthUser } from "@supabase/supabase-js";
 import type {
+  ActiveDeviceSessionOutput,
   CreateSettlementHandleRequest,
+  DeletePasskeyOutput,
   DeletePasskeyRequest,
   DeleteSettlementHandleOutput,
   DeleteSettlementHandleRequest,
+  GetSecuritySessionsOutput,
   GetSettingsOutput,
   GetSettingsRequest,
+  ListPasskeysOutput,
   ListSettlementHandlesOutput,
   MutateSettlementHandleOutput,
+  RevokeSessionsOutput,
   RevokeSessionsRequest,
   SettingsReportOutput,
   SettingsReportRequest,
+  SsoProviderStatusOutput,
   UpdateSettingsOutput,
   UpdateSettingsRequest,
   UpdateSettlementHandleRequest,
@@ -59,60 +65,6 @@ export interface RequestDeviceMeta {
   userAgent?: string | null;
   ipAddress?: string | null;
   location?: string | null;
-}
-
-export interface SsoProviderStatusOutput {
-  googleConnected: boolean;
-  email: string;
-  providerLabel: string;
-  statusLabel: string;
-  twoFactorEnforced: boolean;
-}
-
-export interface EnrolledPasskeyOutput {
-  id: string;
-  credentialId: string;
-  name: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-  provider: "supabase";
-}
-
-export interface ActiveDeviceSessionOutput {
-  id: string;
-  deviceLabel: string;
-  browser: string;
-  os: string;
-  deviceType: "desktop" | "mobile";
-  location: string;
-  ipAddress: string;
-  createdAt: string;
-  lastActiveAt: string;
-  isCurrent: boolean;
-}
-
-export interface GetSecuritySessionsOutput {
-  sso: SsoProviderStatusOutput;
-  passkeys: EnrolledPasskeyOutput[];
-  sessions: ActiveDeviceSessionOutput[];
-}
-
-export interface RevokeSessionsOutput {
-  scope: "others" | "local";
-  signedOutLocal: boolean;
-  sessions: ActiveDeviceSessionOutput[];
-  message: string;
-}
-
-export interface ListPasskeysOutput {
-  passkeys: EnrolledPasskeyOutput[];
-  managedBy: "supabase_auth";
-}
-
-export interface DeletePasskeyOutput {
-  removedPasskeyId: string;
-  passkeys: EnrolledPasskeyOutput[];
-  managedBy: "supabase_auth";
 }
 
 export function normalizePhoneNumber(

@@ -81,7 +81,7 @@ describe("LoginForm", () => {
     expect(emailInput).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("submits Magic Link OTP via BFF endpoint with preserved next redirect and shows confirmation banner", async () => {
+  it("submits Magic Link OTP via BFF endpoint with preserved redirectTo and shows confirmation banner", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(JSON.stringify({ data: { sent: true } }), {
@@ -103,7 +103,7 @@ describe("LoginForm", () => {
           method: "POST",
           body: JSON.stringify({
             email: "alex@example.com",
-            next: "/split-groups?group=apt4b",
+            redirectTo: "/split-groups?group=apt4b",
           }),
         }),
       );
@@ -132,7 +132,7 @@ describe("LoginForm", () => {
     });
   });
 
-  it("triggers Google OAuth sign-in via BFF endpoint with safe next redirect", async () => {
+  it("triggers Google OAuth sign-in via BFF endpoint with safe redirectTo", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
@@ -155,7 +155,7 @@ describe("LoginForm", () => {
         "/api/auth/oauth/google",
         expect.objectContaining({
           method: "POST",
-          body: JSON.stringify({ next: "/expenses" }),
+          body: JSON.stringify({ redirectTo: "/expenses" }),
         }),
       );
       expect(assignMock).toHaveBeenCalledWith(

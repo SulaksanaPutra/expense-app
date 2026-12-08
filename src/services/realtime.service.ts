@@ -1,29 +1,16 @@
-import type { IsoDateString, Uuid } from "@/dto/common";
+import type {
+  PollRealtimeEventsOutput,
+  PollRealtimeEventsRequest,
+} from "@/dto/realtime";
 import {
   InternalServerError,
   ServiceUnavailableError,
   UnauthorizedError,
 } from "@/lib/errors";
-import type { Notification } from "@/types";
 import {
   getAuthenticatedUserId,
   getRequestSupabaseClient,
 } from "./session.service";
-
-export interface PollRealtimeEventsRequest {
-  groupId?: Uuid;
-  since?: IsoDateString | null;
-}
-
-export interface PollRealtimeEventsOutput {
-  cursor: IsoDateString;
-  notifications: Notification[];
-  unreadCount: number;
-  ledgerUpdatedAt: IsoDateString | null;
-  hasChanges: boolean;
-  serverTime: IsoDateString;
-  groupId?: Uuid;
-}
 
 function maxIsoTimestamp(
   timestamps: Array<string | null | undefined>,

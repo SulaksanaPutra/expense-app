@@ -1,15 +1,13 @@
 import { z } from "zod";
-import type {
-  ListRemindersRequest,
-  ListRemindersResponse,
+import {
   ReminderCooldownResource,
-  SendBatchRemindersRequest,
-  SendBatchRemindersResponse,
-  SendReminderRequest,
+  SendBatchRemindersResource,
   SendReminderResource,
-  SendReminderResponse,
+  type ListRemindersResponse,
+  type SendBatchRemindersResponse,
+  type SendReminderResponse,
 } from "@/dto/reminders";
-import { ValidationError } from "@/lib/errors";
+import { parseInput } from "@/lib/validation";
 import { insertNotifications } from "@/services/notifications.service";
 import {
   REMINDER_COOLDOWN_MS,
@@ -21,33 +19,6 @@ import {
 import { getAuthenticatedUserId } from "@/services/session.service";
 import type { ReminderChannel, ReminderLog } from "@/types";
 
-const listRemindersInputSchema: z.ZodType<ListRemindersRequest> = z.object({
-  groupId: z.string().uuid().optional(),
-});
-
-const singleTargetSchema: z.ZodType<SendReminderRequest> = z.object({
-  groupId: z.string().uuid(),
-  debtorId: z.string().uuid(),
-  amountCents: z.number().int().positive().nullable().optional(),
-});
-
-const sendBatchRemindersInputSchema: z.ZodType<SendBatchRemindersRequest> =
-  z.object({
-    targets: z.array(singleTargetSchema).min(1),
-  });
-
-function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
-  const parsed = schema.safeParse(rawInput);
-  if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0];
-    throw new ValidationError(
-      firstIssue?.message || "Validation failed",
-      parsed.error.flatten(),
-    );
-  }
-  return parsed.data;
-}
-
 function buildCooldownResource(params: {
   groupId: string;
   debtorId: string;
@@ -56,34 +27,24 @@ function buildCooldownResource(params: {
   sentAt: string;
 }): ReminderCooldownResource {
   const window = computeReminderCooldownWindow(params.sentAt);
-  if (window) {
-    return {
-      groupId: params.groupId,
-      debtorId: params.debtorId,
-      creditorId: params.creditorId,
-      channel: params.channel,
-      sentAt: window.sentAt,
-      nextAllowedAt: window.nextAllowedAt,
-      remainingMs: window.remainingMs,
-      remainingHours: window.remainingHours,
-    };
-  }
-
   const sentMs = Date.parse(params.sentAt);
-  const nextAllowedAt = Number.isFinite(sentMs)
-    ? new Date(sentMs + REMINDER_COOLDOWN_MS).toISOString()
-    : new Date(Date.now() + REMINDER_COOLDOWN_MS).toISOString();
+  const nextAllowedAt =
+    window?.nextAllowedAt ??
+    (Number.isFinite(sentMs)
+      ? new Date(sentMs + REMINDER_COOLDOWN_MS).toISOString()
+      : new Date(Date.now() + REMINDER_COOLDOWN_MS).toISOString());
 
-  return {
-    groupId: params.groupId,
-    debtorId: params.debtorId,
-    creditorId: params.creditorId,
+  return ReminderCooldownResource.from({
+    id: "",
+    group_id: params.groupId,
+    debtor_id: params.debtorId,
+    creditor_id: params.creditorId,
     channel: params.channel,
-    sentAt: params.sentAt,
+    sent_at: window?.sentAt ?? params.sentAt,
     nextAllowedAt,
-    remainingMs: REMINDER_COOLDOWN_MS,
-    remainingHours: 24,
-  };
+    remainingMs: window?.remainingMs ?? REMINDER_COOLDOWN_MS,
+    remainingHours: window?.remainingHours ?? 24,
+  });
 }
 
 function mapReminderLogToCooldown(log: ReminderLog): ReminderCooldownResource {
@@ -99,7 +60,12 @@ function mapReminderLogToCooldown(log: ReminderLog): ReminderCooldownResource {
 export async function listRemindersController(
   rawInput: unknown = {},
 ): Promise<ListRemindersResponse> {
-  const request = parseOrThrow(listRemindersInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid().optional(),
+    }),
+    rawInput,
+  );
   const output = await listReminders(request);
 
   return {
@@ -110,7 +76,14 @@ export async function listRemindersController(
 export async function sendReminderController(
   rawInput: unknown,
 ): Promise<SendReminderResponse> {
-  const request = parseOrThrow(singleTargetSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      groupId: z.string().uuid(),
+      debtorId: z.string().uuid(),
+      amountCents: z.number().int().positive().nullable().optional(),
+    }),
+    rawInput,
+  );
   const output = await sendReminder(request);
 
   const creditorId = (await getAuthenticatedUserId()) ?? "";
@@ -133,50 +106,55 @@ export async function sendReminderController(
     },
   ]).catch(() => {});
 
-  const resource: SendReminderResource = {
-    reminderId: output.reminderId,
-    channel: output.channel,
-    deliveryMode: output.deliveryMode,
-    cooldown: buildCooldownResource({
-      groupId: request.groupId,
-      debtorId: request.debtorId,
-      creditorId,
-      channel: output.channel,
-      sentAt: output.sentAt,
-    }),
-  };
-
   return {
-    data: resource,
+    data: SendReminderResource.from({
+      ...output,
+      cooldown: buildCooldownResource({
+        groupId: request.groupId,
+        debtorId: request.debtorId,
+        creditorId,
+        channel: output.channel,
+        sentAt: output.sentAt,
+      }),
+    }),
   };
 }
 
 export async function sendBatchRemindersController(
   rawInput: unknown,
 ): Promise<SendBatchRemindersResponse> {
-  const request = parseOrThrow(sendBatchRemindersInputSchema, rawInput);
+  const request = parseInput(
+    z.object({
+      targets: z
+        .array(
+          z.object({
+            groupId: z.string().uuid(),
+            debtorId: z.string().uuid(),
+            amountCents: z.number().int().positive().nullable().optional(),
+          }),
+        )
+        .min(1),
+    }),
+    rawInput,
+  );
   const output = await sendBatchReminders(request);
 
   const creditorId = (await getAuthenticatedUserId()) ?? "";
   const nowIso = new Date().toISOString();
 
-  const sentResources: SendReminderResource[] = output.sent.map(
-    (item, idx) => {
-      const target = request.targets[idx];
-      return {
-        reminderId: item.reminderId,
+  const sentResources = output.sent.map((item, idx) => {
+    const target = request.targets[idx];
+    return SendReminderResource.from({
+      ...item,
+      cooldown: buildCooldownResource({
+        groupId: target?.groupId ?? "",
+        debtorId: target?.debtorId ?? "",
+        creditorId,
         channel: item.channel,
-        deliveryMode: item.deliveryMode,
-        cooldown: buildCooldownResource({
-          groupId: target?.groupId ?? "",
-          debtorId: target?.debtorId ?? "",
-          creditorId,
-          channel: item.channel,
-          sentAt: item.sentAt,
-        }),
-      };
-    },
-  );
+        sentAt: item.sentAt,
+      }),
+    });
+  });
 
   if (output.sent.length > 0) {
     const notifs = request.targets
@@ -201,7 +179,7 @@ export async function sendBatchRemindersController(
   }
 
   return {
-    data: {
+    data: SendBatchRemindersResource.from({
       sent: sentResources,
       rateLimited: output.rateLimited.map((item) => ({
         groupId: item.groupId,
@@ -216,6 +194,6 @@ export async function sendBatchRemindersController(
         }),
       })),
       failed: output.failed,
-    },
+    }),
   };
 }
