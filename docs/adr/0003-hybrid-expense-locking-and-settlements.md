@@ -1,6 +1,6 @@
 # ADR-0003: Per-Group Debt Simplification and Hybrid Expense Locking
 
-- **Status:** Accepted
+- **Status:** Accepted (Amended by [ADR-0011](./0011-controller-and-service-structure.md) — Offsetting Adjustments stored in dedicated `expense_adjustments` table)
 - **Date:** 2026-11-26
 
 ## Context

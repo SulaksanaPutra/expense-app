@@ -34,7 +34,7 @@ export async function uploadReceiptController(
 ): Promise<UploadReceiptResponse> {
   const parsed = parseInput(
     z.object({
-      groupId: z.string().uuid().optional(),
+      groupId: z.uuid().optional(),
       fileName: z.string().min(1, "Invalid receipt upload payload."),
       mimeType: z.string().optional().default("application/octet-stream"),
       sizeBytes: z.coerce.number().int().min(0).optional().default(0),

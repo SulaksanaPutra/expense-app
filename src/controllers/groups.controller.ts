@@ -72,8 +72,8 @@ function resolveAuditCategory(
 function buildAuditEntryResource(entry: GroupAuditLog): GroupAuditLogResource {
   const metadata =
     entry.metadata &&
-    typeof entry.metadata === "object" &&
-    !Array.isArray(entry.metadata)
+      typeof entry.metadata === "object" &&
+      !Array.isArray(entry.metadata)
       ? (entry.metadata as Record<string, unknown>)
       : undefined;
 
@@ -312,7 +312,7 @@ export async function getGroupController(
 ): Promise<ApiResponse<GroupResource>> {
   const { groupId, cycleSlug } = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
       cycleSlug: z.string().optional(),
     }),
     rawInput,
@@ -369,7 +369,7 @@ export async function createGroupController(
       baseCurrency: output.group.base_currency,
       defaultSplitMode: output.group.default_split_mode,
     },
-  }).catch(() => {});
+  }).catch(() => { });
 
   const [currentUserId, memberships] = await Promise.all([
     getAuthenticatedUserId(),
@@ -387,24 +387,24 @@ export async function createGroupController(
       ? resource.members
       : currentUserId
         ? [
-            {
-              ...GroupMemberResource.from({
-                group_id: output.group.id,
-                user_id: currentUserId,
-                role: "ADMIN",
-                status: "ACTIVE",
-                share_percentage: 100,
-                share_units: 1,
-                joined_at: output.group.created_at,
-                name: "You",
-                email: "",
-                paidThisPeriodCents: 0,
-                netBalanceCents: 0,
-                isCurrentUser: true,
-              }),
-              shareThisPeriodCents: 0,
-            },
-          ]
+          {
+            ...GroupMemberResource.from({
+              group_id: output.group.id,
+              user_id: currentUserId,
+              role: "ADMIN",
+              status: "ACTIVE",
+              share_percentage: 100,
+              share_units: 1,
+              joined_at: output.group.created_at,
+              name: "You",
+              email: "",
+              paidThisPeriodCents: 0,
+              netBalanceCents: 0,
+              isCurrentUser: true,
+            }),
+            shareThisPeriodCents: 0,
+          },
+        ]
         : [];
 
   return {
@@ -421,7 +421,7 @@ export async function updateGroupController(
 ): Promise<UpdateGroupResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
       name: z.string().min(1).max(120).optional(),
       category: z
         .enum(["HOME", "TRIP", "DINING", "UTILITIES", "OTHER"])
@@ -438,14 +438,14 @@ export async function updateGroupController(
       allocations: z
         .array(
           z.object({
-            userId: z.string().uuid(),
+            userId: z.uuid(),
             sharePercentage: z.number().min(0).max(100).optional(),
             shareUnits: z.number().int().min(1).optional(),
           }),
         )
         .optional(),
       addMemberEmails: z.array(z.string().email()).optional(),
-      removeMemberIds: z.array(z.string().uuid()).optional(),
+      removeMemberIds: z.array(z.uuid()).optional(),
     }),
     rawInput,
   );
@@ -458,7 +458,7 @@ export async function updateGroupController(
         ? "SPLIT_MODE_CHANGED"
         : "ARCHIVE_RULES_UPDATED",
     summary: `Updated group settings for ${output.group.name}`,
-  }).catch(() => {});
+  }).catch(() => { });
 
   const [currentUserId, memberships] = await Promise.all([
     getAuthenticatedUserId(),
@@ -481,7 +481,7 @@ export async function updateGroupRatiosController(
 ): Promise<UpdateGroupRatiosResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
       defaultSplitMode: z.enum([
         "EQUAL",
         "PERCENTAGE",
@@ -491,7 +491,7 @@ export async function updateGroupRatiosController(
       ]),
       allocations: z.array(
         z.object({
-          userId: z.string().uuid(),
+          userId: z.uuid(),
           sharePercentage: z.number().min(0).max(100).optional(),
           shareUnits: z.number().int().min(1).optional(),
         }),
@@ -535,7 +535,7 @@ export async function archiveGroupController(
 ): Promise<ArchiveGroupResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
       tripAutoArchiveEnabled: z.boolean().optional(),
       tripAutoArchiveDays: z.number().int().min(1).max(365).optional(),
       residentialLeasePromptEnabled: z.boolean().optional(),
@@ -571,7 +571,7 @@ export async function restoreGroupController(
 ): Promise<RestoreGroupResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
     }),
     rawInput,
   );
@@ -596,7 +596,7 @@ export async function deleteGroupController(
 ): Promise<ApiResponse<{ groupId: string }>> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
     }),
     rawInput,
   );

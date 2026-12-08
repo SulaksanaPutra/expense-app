@@ -62,7 +62,7 @@ export async function listRemindersController(
 ): Promise<ListRemindersResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid().optional(),
+      groupId: z.uuid().optional(),
     }),
     rawInput,
   );
@@ -78,8 +78,8 @@ export async function sendReminderController(
 ): Promise<SendReminderResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
-      debtorId: z.string().uuid(),
+      groupId: z.uuid(),
+      debtorId: z.uuid(),
       amountCents: z.number().int().positive().nullable().optional(),
     }),
     rawInput,
@@ -104,7 +104,7 @@ export async function sendReminderController(
       is_read: false,
       created_at: output.sentAt,
     },
-  ]).catch(() => {});
+  ]).catch(() => { });
 
   return {
     data: SendReminderResource.from({
@@ -128,8 +128,8 @@ export async function sendBatchRemindersController(
       targets: z
         .array(
           z.object({
-            groupId: z.string().uuid(),
-            debtorId: z.string().uuid(),
+            groupId: z.uuid(),
+            debtorId: z.uuid(),
             amountCents: z.number().int().positive().nullable().optional(),
           }),
         )
@@ -175,7 +175,7 @@ export async function sendBatchRemindersController(
         is_read: false,
         created_at: nowIso,
       }));
-    await insertNotifications(notifs).catch(() => {});
+    await insertNotifications(notifs).catch(() => { });
   }
 
   return {

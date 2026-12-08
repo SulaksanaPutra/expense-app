@@ -44,7 +44,7 @@ export async function markNotificationsReadController(
   const request = parseInput(
     z
       .object({
-        ids: z.array(z.string().uuid()).optional(),
+        ids: z.array(z.uuid()).optional(),
       })
       .optional()
       .default({}),

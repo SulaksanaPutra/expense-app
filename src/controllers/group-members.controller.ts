@@ -40,8 +40,8 @@ function buildFallbackAuditEntry(params: {
 function buildAuditEntryResource(entry: GroupAuditLog): GroupAuditLogResource {
   const metadata =
     entry.metadata &&
-    typeof entry.metadata === "object" &&
-    !Array.isArray(entry.metadata)
+      typeof entry.metadata === "object" &&
+      !Array.isArray(entry.metadata)
       ? (entry.metadata as Record<string, unknown>)
       : undefined;
 
@@ -65,7 +65,7 @@ export async function createGroupGuestController(
 ): Promise<CreateGroupGuestResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
       name: z.string().min(1).max(100),
     }),
     rawInput,
@@ -96,8 +96,8 @@ export async function claimGroupGuestController(
 ): Promise<ClaimGroupGuestResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
-      guestUserId: z.string().uuid(),
+      groupId: z.uuid(),
+      guestUserId: z.uuid(),
     }),
     rawInput,
   );
@@ -116,7 +116,7 @@ export async function leaveGroupController(
 ): Promise<LeaveGroupResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
+      groupId: z.uuid(),
     }),
     rawInput,
   );
@@ -136,12 +136,12 @@ export async function leaveGroupController(
 
   const auditEntry = buildAuditEntryResource(
     auditLog ??
-      buildFallbackAuditEntry({
-        groupId: output.groupId,
-        actorId,
-        eventType: "MEMBER_LEFT",
-        summary,
-      }),
+    buildFallbackAuditEntry({
+      groupId: output.groupId,
+      actorId,
+      eventType: "MEMBER_LEFT",
+      summary,
+    }),
   );
 
   return {
@@ -157,8 +157,8 @@ export async function removeGroupMemberController(
 ): Promise<RemoveGroupMemberResponse> {
   const request = parseInput(
     z.object({
-      groupId: z.string().uuid(),
-      targetUserId: z.string().uuid(),
+      groupId: z.uuid(),
+      targetUserId: z.uuid(),
     }),
     rawInput,
   );
@@ -188,12 +188,12 @@ export async function removeGroupMemberController(
 
   const auditEntry = buildAuditEntryResource(
     auditLog ??
-      buildFallbackAuditEntry({
-        groupId: output.groupId,
-        actorId,
-        eventType,
-        summary,
-      }),
+    buildFallbackAuditEntry({
+      groupId: output.groupId,
+      actorId,
+      eventType,
+      summary,
+    }),
   );
 
   return {

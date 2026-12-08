@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { ValidationError } from "@/lib/errors";
 
 export function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
@@ -7,7 +7,7 @@ export function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
     const firstIssue = parsed.error.issues[0];
     throw new ValidationError(
       firstIssue?.message || "Validation failed",
-      parsed.error.flatten(),
+      z.flattenError(parsed.error),
     );
   }
   return parsed.data;
