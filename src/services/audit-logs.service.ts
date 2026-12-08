@@ -2,154 +2,113 @@ import type {
   ListGroupAuditLogsOutput,
   ListGroupAuditLogsRequest,
 } from "@/dto/audit-logs";
+import type { PaginationRequest } from "@/dto/common";
+import { getPaginationRange } from "@/lib/pagination";
+import { sessionService } from "@/services/session.service";
 import {
-  BadRequestError,
-  ForbiddenError,
-  InternalServerError,
-  ServiceUnavailableError,
-  UnauthorizedError,
-} from "@/lib/errors";
-import type {
-  GroupAuditEventType,
-  GroupAuditLog,
-  GroupAuditLogInsert,
+  GROUP_AUDIT_EVENT_TYPE,
+  type GroupAuditEventType,
+  type GroupAuditLog,
+  type GroupAuditLogInsert,
+  type Json,
 } from "@/types";
-import {
-  getAuthenticatedMemberships,
-  getAuthenticatedUserId,
-  getRequestSupabaseClient,
-} from "./session.service";
 
-const AUDIT_QUERY_LIMIT = 250;
+const RULE_EVENT_TYPES: GroupAuditEventType[] = [
+  GROUP_AUDIT_EVENT_TYPE.RATIOS_UPDATED,
+  GROUP_AUDIT_EVENT_TYPE.SPLIT_MODE_CHANGED,
+  GROUP_AUDIT_EVENT_TYPE.NEEDS_RATIO_UPDATE_FLAGGED,
+  GROUP_AUDIT_EVENT_TYPE.NEEDS_RATIO_UPDATE_CLEARED,
+  GROUP_AUDIT_EVENT_TYPE.ARCHIVE_RULES_UPDATED,
+];
 
-const EXPENSE_EVENT_TYPES = new Set<string>([
-  "EXPENSE_ADDED",
-  "EXPENSE_REVISION",
-]);
+const SETTLEMENT_EVENT_TYPES: GroupAuditEventType[] = [
+  GROUP_AUDIT_EVENT_TYPE.BILLING_CYCLE_CLOSED,
+];
 
-const SETTLEMENT_EVENT_TYPES = new Set<string>([
-  "SETTLEMENT_RECORDED",
-  "BILLING_CYCLE_CLOSED",
-]);
+const GOVERNANCE_EVENT_TYPES: GroupAuditEventType[] = [
+  GROUP_AUDIT_EVENT_TYPE.GROUP_CREATED,
+  GROUP_AUDIT_EVENT_TYPE.MEMBER_JOINED,
+  GROUP_AUDIT_EVENT_TYPE.MEMBER_REJOINED,
+  GROUP_AUDIT_EVENT_TYPE.MEMBER_LEFT,
+  GROUP_AUDIT_EVENT_TYPE.MEMBER_REMOVED,
+  GROUP_AUDIT_EVENT_TYPE.MEMBER_MARKED_FORMER,
+  GROUP_AUDIT_EVENT_TYPE.MEMBER_ROLE_CHANGED,
+  GROUP_AUDIT_EVENT_TYPE.INVITE_LINK_REGENERATED,
+  GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
+  GROUP_AUDIT_EVENT_TYPE.GROUP_UNARCHIVED,
+];
 
-function matchesFilter(
-  entry: GroupAuditLog,
-  filter: NonNullable<ListGroupAuditLogsRequest["filter"]>,
-): boolean {
-  if (filter === "ALL") return true;
-  if (filter === "EXPENSES") return EXPENSE_EVENT_TYPES.has(entry.event_type);
-  if (filter === "SETTLEMENTS") {
-    return SETTLEMENT_EVENT_TYPES.has(entry.event_type);
-  }
-  return (
-    !EXPENSE_EVENT_TYPES.has(entry.event_type) &&
-    !SETTLEMENT_EVENT_TYPES.has(entry.event_type)
-  );
-}
+async function list(
+  request: ListGroupAuditLogsRequest & PaginationRequest,
+): Promise<ListGroupAuditLogsOutput & { totalCount: number }> {
+  const supabase = await sessionService.getClient();
+  const { from, to } = getPaginationRange(request);
 
-function matchesSearchQuery(
-  entry: GroupAuditLog,
-  searchQuery: string,
-): boolean {
-  const normalized = searchQuery.trim().toLowerCase();
-  if (!normalized) return true;
-  const metadataText =
-    entry.metadata && typeof entry.metadata === "object"
-      ? JSON.stringify(entry.metadata)
-      : "";
-  const haystack =
-    `${entry.summary} ${entry.event_type} ${metadataText}`.toLowerCase();
-  return haystack.includes(normalized);
-}
-
-export async function listGroupAuditLogs(
-  request: ListGroupAuditLogsRequest,
-): Promise<ListGroupAuditLogsOutput> {
-  const groupId = request.groupId?.trim();
-  if (!groupId) {
-    throw new BadRequestError("Group ID is required.", "MISSING_GROUP_ID");
-  }
-
-  const supabase = await getRequestSupabaseClient();
-  if (!supabase) {
-    throw new ServiceUnavailableError(
-      "Supabase environment is not configured.",
-    );
-  }
-
-  const userId = await getAuthenticatedUserId();
-  if (!userId) {
-    throw new UnauthorizedError("Authentication required.");
-  }
-
-  const memberships = await getAuthenticatedMemberships();
-  const isMember = memberships.some((m) => m.group_id === groupId);
-  if (!isMember) {
-    throw new ForbiddenError(
-      "You must be a member of this group to view its audit log.",
-    );
-  }
-
-  const { data, error } = await supabase
+  let query = supabase
     .from("group_audit_logs")
-    .select("id, group_id, actor_id, event_type, summary, metadata, created_at")
-    .eq("group_id", groupId)
-    .order("created_at", { ascending: false })
-    .limit(AUDIT_QUERY_LIMIT);
+    .select("*", { count: "exact" })
+    .eq("group_id", request.groupId)
+    .order("created_at", { ascending: false });
 
-  if (error) {
-    throw new InternalServerError(
-      error.message || "Unable to load group audit logs.",
-      "AUDIT_LOG_FAILED",
-    );
+  if (request.filter === "SETTLEMENTS") {
+    query = query.in("event_type", SETTLEMENT_EVENT_TYPES);
+  } else if (request.filter === "RULES") {
+    query = query.in("event_type", RULE_EVENT_TYPES);
+  } else if (request.filter === "EXPENSES") {
+    query = query.in("event_type", GOVERNANCE_EVENT_TYPES);
   }
 
-  const filter = request.filter ?? "ALL";
-  const searchQuery = request.searchQuery ?? "";
+  const normalizedSearch = request.searchQuery?.trim();
+  if (normalizedSearch) {
+    query = query.ilike("summary", `%${normalizedSearch}%`);
+  }
 
-  const entries = (data ?? []).filter(
-    (entry) =>
-      matchesFilter(entry, filter) && matchesSearchQuery(entry, searchQuery),
-  );
-
+  const { data, count } = await query.range(from, to);
   return {
-    groupId,
-    entries,
+    groupId: request.groupId,
+    entries: data,
+    totalCount: count ?? data.length,
   };
 }
 
-export interface AppendGroupAuditLogParams {
+async function getById(
+  auditLogId: string,
+  groupId?: string,
+): Promise<GroupAuditLog> {
+  const supabase = await sessionService.getClient();
+  let query = supabase
+    .from("group_audit_logs")
+    .select("*")
+    .eq("id", auditLogId);
+
+  if (groupId) {
+    query = query.eq("group_id", groupId);
+  }
+
+  return query.single();
+}
+
+async function append(params: {
   groupId: string;
   actorId?: string | null;
   eventType: GroupAuditEventType;
   summary: string;
-  metadata?: GroupAuditLogInsert["metadata"];
+  metadata?: Json;
   createdAt?: string;
-}
-
-export async function appendGroupAuditLog(
-  params: AppendGroupAuditLogParams,
-): Promise<GroupAuditLog> {
-  const groupId = params.groupId?.trim();
-  if (!groupId) {
-    throw new BadRequestError("Group ID is required.", "MISSING_GROUP_ID");
-  }
-
-  const supabase = await getRequestSupabaseClient();
-  if (!supabase) {
-    throw new ServiceUnavailableError(
-      "Supabase environment is not configured.",
-    );
-  }
+  useAdminClient?: boolean;
+}): Promise<GroupAuditLog> {
+  const supabase = params.useAdminClient
+    ? await sessionService.getAdminClient()
+    : await sessionService.getClient();
 
   const resolvedActorId =
     params.actorId !== undefined
       ? params.actorId
-      : await getAuthenticatedUserId();
+      : await sessionService.getUserId();
 
-  const insertPayload: GroupAuditLogInsert = {
+  const payload: GroupAuditLogInsert = {
     id: crypto.randomUUID(),
-    group_id: groupId,
+    group_id: params.groupId,
     actor_id: resolvedActorId,
     event_type: params.eventType,
     summary: params.summary,
@@ -157,18 +116,15 @@ export async function appendGroupAuditLog(
     created_at: params.createdAt ?? new Date().toISOString(),
   };
 
-  const { data, error } = await supabase
+  return supabase
     .from("group_audit_logs")
-    .insert(insertPayload)
-    .select("id, group_id, actor_id, event_type, summary, metadata, created_at")
+    .insert(payload)
+    .select("*")
     .single();
-
-  if (error || !data) {
-    throw new InternalServerError(
-      error?.message || "Failed to append audit log entry.",
-      "AUDIT_LOG_APPEND_FAILED",
-    );
-  }
-
-  return data;
 }
+
+export const auditLogsService = {
+  list,
+  getById,
+  append,
+};
