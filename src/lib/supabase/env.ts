@@ -1,4 +1,4 @@
-import { ServiceUnavailableError } from "@/lib/errors";
+import { ServiceNotConfiguredError } from "@/lib/errors";
 
 export function hasSupabasePublicEnv(): boolean {
   return Boolean(
@@ -15,10 +15,7 @@ export function getSupabaseEnv(): {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    throw new ServiceUnavailableError(
-      "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY environment variables.",
-      "SUPABASE_UNCONFIGURED",
-    );
+    throw new ServiceNotConfiguredError();
   }
 
   return { supabaseUrl, supabaseAnonKey };

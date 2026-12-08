@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
 import { getSupabaseEnv } from "./env";
+import { wrapSupabaseClient, type WrappedSupabaseClient } from "./wrapper";
 
 export async function createClient() {
   const cookieStore = await cookies();
@@ -17,13 +19,21 @@ export async function createClient() {
           cookiesToSet.forEach(({ name, value, options }) =>
             cookieStore.set(name, value, options),
           );
-        } catch {
-          // Called from a Server Component where setting cookies is a no-op;
-          // middleware handles session cookie refreshes.
+        } catch (err) {
+          void err;
         }
       },
     },
   });
 }
 
+export async function createWrappedClient(): Promise<
+  WrappedSupabaseClient<SupabaseClient<Database>>
+> {
+  return wrapSupabaseClient(await createClient());
+}
+
 export type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+export type WrappedServerSupabaseClient = Awaited<
+  ReturnType<typeof createWrappedClient>
+>;

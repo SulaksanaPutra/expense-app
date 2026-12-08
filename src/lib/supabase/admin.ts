@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { ServiceUnavailableError } from "@/lib/errors";
+import { AdminServiceNotConfiguredError } from "@/lib/errors";
 import type { Database } from "@/types/database";
+import { wrapSupabaseClient, type WrappedSupabaseClient } from "./wrapper";
 
 export function hasSupabaseAdminEnv(): boolean {
   return Boolean(
@@ -14,10 +15,7 @@ export function createAdminClient(): SupabaseClient<Database> {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !serviceRoleKey) {
-    throw new ServiceUnavailableError(
-      "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables.",
-      "SUPABASE_ADMIN_UNCONFIGURED",
-    );
+    throw new AdminServiceNotConfiguredError();
   }
 
   return createClient<Database>(supabaseUrl, serviceRoleKey, {
@@ -27,3 +25,13 @@ export function createAdminClient(): SupabaseClient<Database> {
     },
   });
 }
+
+export function createWrappedAdminClient(): WrappedSupabaseClient<
+  SupabaseClient<Database>
+> {
+  return wrapSupabaseClient(createAdminClient());
+}
+
+export type AdminSupabaseClient = WrappedSupabaseClient<
+  SupabaseClient<Database>
+>;
