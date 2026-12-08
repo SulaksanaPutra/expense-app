@@ -1,30 +1,16 @@
 import type {
+  Expense,
+  SettlementHandle,
+  SettlementHandleProvider,
+  User,
+} from "@/types";
+import type {
   ApiResponse,
   CurrencyCode,
   IsoDateString,
   Uuid,
 } from "./common";
-import type {
-  Database,
-  SettlementHandleProvider,
-} from "@/types/database";
-
-export type { SettlementHandleProvider };
-
-/**
- * Settings 6-Tier Domain DTOs
- * Pure type-only module — zero runtime code.
- */
-
-export type SessionRevocationScope = "others" | "local";
-
-export type DeviceType = "desktop" | "mobile";
-
-export type SettingsExportFormat = "csv" | "json";
-
-// ---------------------------------------------------------------------------
-// Tier 1: API Request (Client -> BFF)
-// ---------------------------------------------------------------------------
+import type { ExpenseResource } from "./expenses";
 
 export interface GetSettingsRequest {
   includeHandles?: boolean;
@@ -48,15 +34,20 @@ export interface CreateSettlementHandleRequest {
   isDefault?: boolean;
 }
 
-export type UpdateSettlementHandleRequest =
-  Partial<CreateSettlementHandleRequest>;
+export interface UpdateSettlementHandleRequest {
+  handleId: Uuid;
+  provider?: SettlementHandleProvider;
+  handle?: string;
+  displayNote?: string | null;
+  isDefault?: boolean;
+}
 
 export interface DeleteSettlementHandleRequest {
   handleId: Uuid;
 }
 
 export interface RevokeSessionsRequest {
-  scope?: SessionRevocationScope;
+  scope?: "others" | "local";
   sessionId?: string;
 }
 
@@ -64,102 +55,39 @@ export interface DeletePasskeyRequest {
   passkeyId: string;
 }
 
-export interface ExportSettingsLedgerRequest {
-  format?: SettingsExportFormat;
+export interface SettingsReportRequest {
+  groupId?: Uuid;
 }
 
-export interface DeleteAccountRequest {
-  confirm?: boolean;
+export interface GetSettingsOutput {
+  user: User;
+  groupCount: number;
+  handles: SettlementHandle[];
 }
 
-// ---------------------------------------------------------------------------
-// Tier 2: Service Input (BFF -> Services)
-// ---------------------------------------------------------------------------
-
-export interface GetSettingsInput {
-  actorUserId: Uuid;
-  email?: string | null;
-  fullName?: string | null;
-  avatarUrl?: string | null;
+export interface UpdateSettingsOutput {
+  user: User;
 }
 
-export interface UpdateSettingsInput extends UpdateSettingsRequest {
-  actorUserId: Uuid;
-  email?: string | null;
-  fallbackFullName?: string | null;
-  fallbackAvatarUrl?: string | null;
+export interface ListSettlementHandlesOutput {
+  handles: SettlementHandle[];
 }
 
-export interface ListSettlementHandlesInput {
-  actorUserId: Uuid;
+export interface MutateSettlementHandleOutput {
+  handle: SettlementHandle;
+  handles: SettlementHandle[];
 }
 
-export interface CreateSettlementHandleInput
-  extends CreateSettlementHandleRequest {
-  actorUserId: Uuid;
+export interface DeleteSettlementHandleOutput {
+  deletedHandleId: Uuid;
+  handles: SettlementHandle[];
 }
 
-export interface UpdateSettlementHandleInput
-  extends UpdateSettlementHandleRequest {
-  actorUserId: Uuid;
-  handleId: Uuid;
+export interface SettingsReportOutput {
+  expenses: Expense[];
+  totalCount: number;
+  truncated: boolean;
 }
-
-export interface DeleteSettlementHandleInput {
-  actorUserId: Uuid;
-  handleId: Uuid;
-}
-
-export interface GetSecuritySessionsInput {
-  actorUserId: Uuid;
-  userAgent?: string | null;
-  ipAddress?: string | null;
-  location?: string | null;
-  currentSessionId?: string | null;
-}
-
-export interface RevokeSessionsInput {
-  actorUserId: Uuid;
-  scope: SessionRevocationScope;
-  currentSessionId?: string | null;
-}
-
-export interface ListPasskeysInput {
-  actorUserId: Uuid;
-}
-
-export interface DeletePasskeyInput {
-  actorUserId: Uuid;
-  passkeyId: string;
-}
-
-export interface ExportSettingsLedgerInput extends ExportSettingsLedgerRequest {
-  actorUserId: Uuid;
-}
-
-export interface DeleteAccountInput {
-  actorUserId: Uuid;
-}
-
-// ---------------------------------------------------------------------------
-// Tier 3: DB Entities (Services only — 1:1 Supabase rows)
-// ---------------------------------------------------------------------------
-
-export type UserProfileEntity = Database["public"]["Tables"]["users"]["Row"];
-export type UserProfile = UserProfileEntity;
-export type UserProfileUpdate = Database["public"]["Tables"]["users"]["Update"];
-
-export type SettlementHandleEntity =
-  Database["public"]["Tables"]["settlement_handles"]["Row"];
-export type SettlementHandle = SettlementHandleEntity;
-export type SettlementHandleInsert =
-  Database["public"]["Tables"]["settlement_handles"]["Insert"];
-export type SettlementHandleUpdate =
-  Database["public"]["Tables"]["settlement_handles"]["Update"];
-
-// ---------------------------------------------------------------------------
-// Tier 5: API Resources (BFF -> Client UI)
-// ---------------------------------------------------------------------------
 
 export interface SettingsNotificationPrefsResource {
   newExpenseAdded: boolean;
@@ -215,7 +143,7 @@ export interface ActiveDeviceSessionResource {
   deviceLabel: string;
   browser: string;
   os: string;
-  deviceType: DeviceType;
+  deviceType: "desktop" | "mobile";
   location: string;
   ipAddress: string;
   createdAt: IsoDateString;
@@ -235,63 +163,27 @@ export interface SettingsResource {
   settlementHandles: SettlementHandleResource[];
 }
 
-export interface SettingsExportResource {
-  csv: string;
-  json: string;
-}
-
-// ---------------------------------------------------------------------------
-// Tier 4: Service Output (Services -> SSR / BFF)
-// ---------------------------------------------------------------------------
-
-export type GetSettingsOutput = SettingsResource;
-
-export interface UpdateSettingsOutput {
-  profile: UserProfileResource;
-}
-
-export interface ListSettlementHandlesOutput {
-  handles: SettlementHandleResource[];
-}
-
-export interface MutateSettlementHandleOutput {
-  handle: SettlementHandleResource;
-  handles: SettlementHandleResource[];
-}
-
-export interface DeleteSettlementHandleOutput {
-  deletedHandleId: Uuid;
-  handles: SettlementHandleResource[];
-}
-
-export type GetSecuritySessionsOutput = SecuritySessionsResource;
-
-export interface RevokeSessionsOutput {
-  scope: SessionRevocationScope;
+export interface RevokeSessionsResource {
+  scope: "others" | "local";
   signedOutLocal: boolean;
   sessions: ActiveDeviceSessionResource[];
 }
 
-export interface ListPasskeysOutput {
-  passkeys: EnrolledPasskeyResource[];
-  managedBy: "supabase_auth";
-}
-
-export interface DeletePasskeyOutput {
+export interface DeletePasskeyResource {
   removedPasskeyId: string;
   passkeys: EnrolledPasskeyResource[];
   managedBy: "supabase_auth";
 }
 
-export type ExportSettingsLedgerOutput = SettingsExportResource;
-
-export interface DeleteAccountOutput {
-  deletedUserId: Uuid;
+export interface SettingsReportResource {
+  expenses: ExpenseResource[];
 }
 
-// ---------------------------------------------------------------------------
-// Tier 6: API Response (BFF -> Client UI)
-// ---------------------------------------------------------------------------
+export interface SettingsReportMeta {
+  truncated: boolean;
+  totalCount: number;
+  limit: number;
+}
 
 export type GetSettingsResponse = ApiResponse<SettingsResource>;
 
@@ -311,21 +203,24 @@ export type UpdateSettlementHandleResponse = ApiResponse<
   { handles: SettlementHandleResource[] }
 >;
 
-export type DeleteSettlementHandleResponse =
-  ApiResponse<DeleteSettlementHandleOutput>;
+export type DeleteSettlementHandleResponse = ApiResponse<{
+  deletedHandleId: Uuid;
+  handles: SettlementHandleResource[];
+}>;
 
 export type GetSecuritySessionsResponse =
   ApiResponse<SecuritySessionsResource>;
 
-export type RevokeSessionsResponse = ApiResponse<RevokeSessionsOutput>;
+export type RevokeSessionsResponse = ApiResponse<RevokeSessionsResource>;
 
 export type ListPasskeysResponse = ApiResponse<
   EnrolledPasskeyResource[],
   { managedBy: "supabase_auth" }
 >;
 
-export type DeletePasskeyResponse = ApiResponse<DeletePasskeyOutput>;
+export type DeletePasskeyResponse = ApiResponse<DeletePasskeyResource>;
 
-export type ExportSettingsLedgerResponse = ApiResponse<SettingsExportResource>;
-
-export type DeleteAccountResponse = ApiResponse<DeleteAccountOutput>;
+export type SettingsReportResponse = ApiResponse<
+  SettingsReportResource,
+  SettingsReportMeta
+>;

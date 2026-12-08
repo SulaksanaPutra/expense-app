@@ -13,9 +13,9 @@ vi.mock("@/lib/supabase/server", () => ({
   })),
 }));
 
-import { GET as healthGet } from "@/app/api/health/route";
-import { GET as readyGet } from "@/app/api/ready/route";
 import { DELETE as sessionsDelete } from "@/app/api/settings/sessions/route";
+import { app } from "@/routes";
+import { resetReadyProbeCacheForTests } from "@/routes/health.routes";
 
 describe("Observability & Hardening", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -25,6 +25,7 @@ describe("Observability & Hardening", () => {
   beforeEach(() => {
     getUserMock.mockReset();
     getSessionMock.mockReset();
+    resetReadyProbeCacheForTests();
   });
 
   afterEach(() => {
@@ -37,7 +38,7 @@ describe("Observability & Hardening", () => {
   });
 
   it("GET /api/health returns 200 with status ok and Cache-Control: no-store", async () => {
-    const res = await healthGet();
+    const res = await app.request("/api/health");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = (await res.json()) as {
@@ -56,7 +57,7 @@ describe("Observability & Hardening", () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-    const missingRes = await readyGet();
+    const missingRes = await app.request("/api/ready");
     expect(missingRes.status).toBe(503);
     expect(missingRes.headers.get("cache-control")).toBe("no-store");
     const missingBody = (await missingRes.json()) as {
@@ -76,7 +77,7 @@ describe("Observability & Hardening", () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
     globalThis.fetch = fetchMock as typeof fetch;
 
-    const readyRes = await readyGet();
+    const readyRes = await app.request("/api/ready");
     expect(readyRes.status).toBe(200);
     expect(readyRes.headers.get("cache-control")).toBe("no-store");
     const readyBody = (await readyRes.json()) as {

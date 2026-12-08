@@ -1,12 +1,8 @@
-/**
- * Canonical BFF response envelopes, pagination, and shared action primitives.
- * Pure type-only module — zero runtime code.
- */
-
 export type Uuid = string;
 export type IsoDateString = string;
 export type CurrencyCode = string;
 export type SortDirection = "asc" | "desc";
+export type ExportFormat = "csv" | "json";
 
 export interface ApiResponse<T, M = Record<string, unknown>> {
   data: T;
@@ -19,7 +15,7 @@ export interface ApiErrorResponse {
   details?: unknown;
 }
 
-export interface PaginationParams {
+export interface PaginationRequest {
   page?: number;
   pageSize?: number;
   cursor?: string;
