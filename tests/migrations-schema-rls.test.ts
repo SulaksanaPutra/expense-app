@@ -1114,3 +1114,236 @@ describe("Supabase Postgres Atomic Expense & Adjustment RPCs Migration (#204 / A
     expect(rpcsSql).not.toMatch(/(?:^|;)\s*TRUNCATE\b/im);
   });
 });
+
+const ATOMIC_REMAINING_RPCS_205_MIGRATION_FILE = path.join(
+  MIGRATIONS_DIR,
+  "20261208000004_atomic_settlement_cycle_group_outbox_account_rpcs.sql",
+);
+
+function loadAtomicRemainingRpcs205Migration(): string {
+  return fs.readFileSync(ATOMIC_REMAINING_RPCS_205_MIGRATION_FILE, "utf8");
+}
+
+describe("Supabase Postgres Atomic Settlement, Cycle, Group, Outbox & Account RPCs Migration (#205 / ADR-0011)", () => {
+  const rpcsSql = loadAtomicRemainingRpcs205Migration();
+
+  const USER_CALLABLE_RPCS = [
+    "create_settlement_atomic",
+    "confirm_settlement_atomic",
+    "delete_settlement_atomic",
+    "close_billing_cycle_atomic",
+    "create_group_with_admin",
+    "set_default_settlement_handle",
+    "delete_account_atomic",
+  ] as const;
+
+  const ALL_8_RPCS = [
+    ...USER_CALLABLE_RPCS,
+    "claim_report_outbox_batch",
+  ] as const;
+
+  it("defines all 8 SECURITY DEFINER RPCs with search_path hardening and least-privilege grants", () => {
+    for (const fnName of ALL_8_RPCS) {
+      const fnBlock = extractFunctionBlock(rpcsSql, fnName);
+      expect(fnBlock, `${fnName} must be SECURITY DEFINER`).toMatch(
+        /SECURITY DEFINER/i,
+      );
+      expect(fnBlock, `${fnName} must set search_path = public`).toMatch(
+        /SET search_path = public/i,
+      );
+    }
+
+    for (const fnName of USER_CALLABLE_RPCS) {
+      const fnBlock = extractFunctionBlock(rpcsSql, fnName);
+      expect(fnBlock, `${fnName} must prevent caller spoofing with 42501`).toMatch(
+        /v_auth_uid := auth\.uid\(\);[\s\S]*?<> v_auth_uid[\s\S]*?ERRCODE = '42501'/i,
+      );
+      expect(
+        fnBlock,
+        `${fnName} must reject authenticated JWTs missing sub claim with 42501`,
+      ).toMatch(
+        /request\.jwt\.claim\.role[\s\S]*?= 'authenticated' AND v_auth_uid IS NULL[\s\S]*?ERRCODE = '42501'/i,
+      );
+      expect(
+        rpcsSql,
+        `${fnName} must revoke privileges from PUBLIC and anon`,
+      ).toMatch(
+        new RegExp(
+          `REVOKE ALL ON FUNCTION public\\.${fnName}\\([\\s\\S]*?\\) FROM PUBLIC, anon;`,
+          "i",
+        ),
+      );
+      expect(
+        rpcsSql,
+        `${fnName} must grant EXECUTE to authenticated and service_role`,
+      ).toMatch(
+        new RegExp(
+          `GRANT EXECUTE ON FUNCTION public\\.${fnName}\\([\\s\\S]*?\\) TO authenticated, service_role;`,
+          "i",
+        ),
+      );
+    }
+
+    // claim_report_outbox_batch is strictly service_role only
+    expect(rpcsSql).toMatch(
+      /REVOKE ALL ON FUNCTION public\.claim_report_outbox_batch\(INTEGER, INTEGER\) FROM PUBLIC, anon, authenticated;/i,
+    );
+    expect(rpcsSql).toMatch(
+      /GRANT EXECUTE ON FUNCTION public\.claim_report_outbox_batch\(INTEGER, INTEGER\) TO service_role;/i,
+    );
+  });
+
+  it("enforces group FOR UPDATE lock, role rules, invariants, watermark locking, and read-model recompute in settlement RPCs", () => {
+    const createFn = extractFunctionBlock(rpcsSql, "create_settlement_atomic");
+    expect(createFn).toMatch(/FROM public\.groups g\s+WHERE g\.id = p_group_id\s+FOR UPDATE;/i);
+    expect(createFn).toMatch(/v_group_status = 'ARCHIVED'[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(createFn).toMatch(/p_payer_id = p_recipient_id[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(createFn).toMatch(/p_amount_cents IS NULL OR p_amount_cents <= 0[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(createFn).toMatch(/v_currency <> v_base_currency[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(createFn).toMatch(
+      /sh\.id = p_settlement_handle_id\s+AND sh\.user_id = p_recipient_id[\s\S]*?ERRCODE = 'P0002'/i,
+    );
+    expect(createFn).toMatch(
+      /FROM public\.billing_cycles bc[\s\S]*?bc\.status = 'CLOSED'[\s\S]*?v_settled_at[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(createFn).toMatch(
+      /v_status = 'CONFIRMED' AND NOT \(v_is_active_admin OR v_actor_id = p_recipient_id\)[\s\S]*?ERRCODE = '42501'/i,
+    );
+    expect(createFn).toMatch(/INSERT INTO public\.settlements/i);
+    expect(createFn).toMatch(/PERFORM public\.recompute_group_read_models\(p_group_id\);/i);
+
+    const confirmFn = extractFunctionBlock(rpcsSql, "confirm_settlement_atomic");
+    expect(confirmFn).toMatch(/FROM public\.groups g\s+WHERE g\.id = p_group_id\s+FOR UPDATE;/i);
+    expect(confirmFn).toMatch(
+      /FROM public\.settlements s\s+WHERE s\.id = p_settlement_id\s+AND s\.group_id = p_group_id\s+FOR UPDATE;/i,
+    );
+    expect(confirmFn).toMatch(/Settlement % not found in group %[\s\S]*?ERRCODE = 'P0002'/i);
+    expect(confirmFn).toMatch(
+      /v_existing\.status IS DISTINCT FROM 'PENDING_CONFIRMATION'[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(confirmFn).toMatch(
+      /FROM public\.billing_cycles bc[\s\S]*?bc\.status = 'CLOSED'[\s\S]*?v_existing\.settled_at[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(confirmFn).toMatch(/status = 'CONFIRMED'[\s\S]*?confirmed_at = NOW\(\)/i);
+    expect(confirmFn).toMatch(/PERFORM public\.recompute_group_read_models\(p_group_id\);/i);
+
+    const deleteFn = extractFunctionBlock(rpcsSql, "delete_settlement_atomic");
+    expect(deleteFn).toMatch(/FROM public\.groups g\s+WHERE g\.id = p_group_id\s+FOR UPDATE;/i);
+    expect(deleteFn).toMatch(
+      /FROM public\.settlements s\s+WHERE s\.id = p_settlement_id\s+AND s\.group_id = p_group_id\s+FOR UPDATE;/i,
+    );
+    expect(deleteFn).toMatch(/v_existing\.status = 'CONFIRMED'[\s\S]*?ERRCODE = 'P0001'/i);
+    expect(deleteFn).toMatch(
+      /FROM public\.billing_cycles bc[\s\S]*?bc\.status = 'CLOSED'[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(deleteFn).toMatch(/DELETE FROM public\.settlements/i);
+    expect(deleteFn).toMatch(/PERFORM public\.recompute_group_read_models\(p_group_id\);/i);
+  });
+
+  it("enforces cycle close locking, read-model recompute, and EXPENSES_LOCKED outbox enqueue in close_billing_cycle_atomic", () => {
+    const closeFn = extractFunctionBlock(rpcsSql, "close_billing_cycle_atomic");
+    expect(closeFn).toMatch(/FROM public\.groups g\s+WHERE g\.id = p_group_id\s+FOR UPDATE;/i);
+    expect(closeFn).toMatch(/v_is_service_role/i);
+    expect(closeFn).toMatch(
+      /SESSION_USER IN \('service_role', 'postgres', 'supabase_admin'\)/i,
+    );
+    expect(closeFn).not.toMatch(/\bCURRENT_USER\b/i);
+    expect(closeFn).toMatch(/gm\.role = 'ADMIN'[\s\S]*?ERRCODE = '42501'/i);
+    expect(closeFn).toMatch(/status = 'CLOSED'[\s\S]*?closed_at = NOW\(\)/i);
+    expect(closeFn).toMatch(
+      /jsonb_typeof\(p_auto_settlements\) <> 'array'[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(closeFn).toMatch(
+      /jsonb_typeof\(v_auto_elem->'amount_cents'\) IS DISTINCT FROM 'number'/i,
+    );
+    expect(closeFn).toMatch(/v_auto_amount_num NUMERIC;/i);
+    expect(closeFn).toMatch(
+      /v_auto_amount_num < 1 OR v_auto_amount_num > 9223372036854775807[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(closeFn).toMatch(
+      /gm\.group_id = p_group_id\s+AND gm\.user_id = v_auto_payer_id[\s\S]*?gm\.user_id = v_auto_recipient_id[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(closeFn).toMatch(/UPDATE public\.expenses[\s\S]*?is_locked = TRUE[\s\S]*?RETURNING id/i);
+    expect(closeFn).toMatch(/PERFORM public\.recompute_group_read_models\(p_group_id\);/i);
+    expect(closeFn).toMatch(
+      /IF v_locked_count > 0 THEN[\s\S]*?INSERT INTO public\.report_outbox[\s\S]*?'EXPENSES_LOCKED'[\s\S]*?'group_id'[\s\S]*?'cycle_slug'[\s\S]*?'expense_ids'[\s\S]*?'PENDING'/i,
+    );
+  });
+
+  it("uses split_mode (not default_split_mode) and atomically provisions group, group_settings, and ADMIN membership in create_group_with_admin", () => {
+    const createGroupFn = extractFunctionBlock(rpcsSql, "create_group_with_admin");
+    expect(createGroupFn).toMatch(/INSERT INTO public\.groups[\s\S]*?\bsplit_mode\b/i);
+    expect(createGroupFn).not.toMatch(/\bdefault_split_mode\b/i);
+    expect(createGroupFn).toMatch(/INSERT INTO public\.group_settings/i);
+    expect(createGroupFn).toMatch(
+      /INSERT INTO public\.group_members[\s\S]*?'ADMIN'[\s\S]*?'ACTIVE'/i,
+    );
+    expect(createGroupFn).toMatch(/ERRCODE = '23505'/i);
+    expect(createGroupFn).toMatch(/ERRCODE = '23503'/i);
+    expect(rpcsSql).toMatch(
+      /DROP FUNCTION IF EXISTS public\.create_group_with_admin\(\s*TEXT, TEXT, TEXT, TEXT, VARCHAR, TEXT, INTEGER, UUID\s*\);/i,
+    );
+  });
+
+  it("atomically switches default settlement handle with ownership check in set_default_settlement_handle", () => {
+    const fn = extractFunctionBlock(rpcsSql, "set_default_settlement_handle");
+    expect(fn).toMatch(/FROM public\.settlement_handles sh\s+WHERE sh\.user_id = v_actor_id\s+ORDER BY sh\.id ASC\s+FOR UPDATE;/i);
+    expect(fn).toMatch(/sh\.id = p_handle_id\s+AND sh\.user_id = v_actor_id[\s\S]*?ERRCODE = 'P0002'/i);
+    expect(fn).toMatch(/SET[\s\S]*?is_default = FALSE[\s\S]*?id <> p_handle_id/i);
+    expect(fn).toMatch(/SET[\s\S]*?is_default = TRUE[\s\S]*?WHERE id = p_handle_id/i);
+  });
+
+  it("claims report_outbox rows with batch clamping, lease recovery, and ORDER BY id ASC FOR UPDATE SKIP LOCKED in claim_report_outbox_batch", () => {
+    const fn = extractFunctionBlock(rpcsSql, "claim_report_outbox_batch");
+    expect(fn).toMatch(/LEAST\(GREATEST\(COALESCE\(p_batch_size, 500\), 1\), 500\)/i);
+    expect(fn).toMatch(/ro\.status = 'PENDING'/i);
+    expect(fn).toMatch(
+      /ro\.status = 'PROCESSING'[\s\S]*?ro\.claimed_at IS NULL\s+OR ro\.claimed_at < NOW\(\) - make_interval\(secs => v_lease_timeout_seconds\)/i,
+    );
+    expect(fn).toMatch(/ORDER BY ro\.id ASC\s+FOR UPDATE SKIP LOCKED\s+LIMIT v_batch_size/i);
+    expect(fn).toMatch(/status = 'PROCESSING'[\s\S]*?claimed_at = NOW\(\)/i);
+    expect(fn).toMatch(/ORDER BY c\.id ASC;/i);
+  });
+
+  it("enforces deterministic group lock ordering, zero-balance check, admin succession, and safe delete/anonymize in delete_account_atomic", () => {
+    const fn = extractFunctionBlock(rpcsSql, "delete_account_atomic");
+    expect(fn).toMatch(
+      /FROM public\.groups g[\s\S]*?ORDER BY g\.id ASC\s+FOR UPDATE;[\s\S]*?FROM public\.users u[\s\S]*?FOR UPDATE;/i,
+    );
+    expect(fn).toMatch(
+      /FROM public\.group_balances gb\s+WHERE gb\.user_id = v_target_user_id\s+AND gb\.balance_cents <> 0[\s\S]*?ERRCODE = 'P0001'/i,
+    );
+    expect(fn).toMatch(
+      /ORDER BY other_member\.joined_at ASC, other_member\.user_id ASC\s+LIMIT 1;/i,
+    );
+    expect(fn).toMatch(/SET role = 'ADMIN'/i);
+    expect(fn).toMatch(/DELETE FROM public\.user_settings WHERE user_id = v_target_user_id;/i);
+    expect(fn).toMatch(/DELETE FROM public\.settlement_handles WHERE user_id = v_target_user_id;/i);
+    expect(fn).toMatch(/DELETE FROM public\.notifications WHERE user_id = v_target_user_id;/i);
+    expect(fn).toMatch(/FROM public\.expense_reports\s+WHERE paid_by = v_target_user_id/i);
+    expect(fn).toMatch(
+      /FROM public\.group_members gm\s+JOIN public\.groups g ON g\.id = gm\.group_id\s+WHERE gm\.user_id = v_target_user_id\s+AND g\.status = 'ARCHIVED'/i,
+    );
+    expect(fn).toMatch(/full_name = 'Deleted User'/i);
+    expect(fn).not.toMatch(/\bauto_include_in_expenses\b/i);
+    expect(fn).not.toMatch(/\bnotification_prefs\b/i);
+  });
+
+  it("drops superseded legacy locking triggers and keeps zero views, suppression directives, or TRUNCATE statements", () => {
+    expect(rpcsSql).toMatch(
+      /DROP TRIGGER IF EXISTS trg_billing_cycles_lock_expenses ON public\.billing_cycles;/i,
+    );
+    expect(rpcsSql).toMatch(
+      /DROP FUNCTION IF EXISTS public\.lock_expenses_on_billing_cycle_close\(\);/i,
+    );
+    expect(rpcsSql).toMatch(
+      /DROP TRIGGER IF EXISTS trg_settlements_lock_watermark_expenses ON public\.settlements;/i,
+    );
+    expect(rpcsSql).toMatch(
+      /DROP FUNCTION IF EXISTS public\.lock_expenses_on_settlement_watermark\(\);/i,
+    );
+    expect(rpcsSql).not.toMatch(/\bCREATE\s+(?:OR\s+REPLACE\s+)?VIEW\b/i);
+    expect(rpcsSql).not.toMatch(/\b(squawk-ignore|atlas:nolint)\b/i);
+    expect(rpcsSql).not.toMatch(/(?:^|;)\s*TRUNCATE\b/im);
+  });
+});
