@@ -1,5 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ActionResult } from "@/dto/common";
 import type {
   ConfirmSettlementOutput,
   ConfirmSettlementRequest,
@@ -10,26 +8,41 @@ import type {
   ListSettlementsOutput,
   ListSettlementsRequest,
 } from "@/dto/settlements";
-import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  InternalServerError,
+  NotFoundError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+  ValidationError,
+} from "@/lib/errors";
 import { isExpenseInCycleWindow } from "@/services/engines/expense-ledger";
 import {
   getAuthenticatedMemberships,
   getAuthenticatedUserId,
   getRequestSupabaseClient,
 } from "@/services/session.service";
-import type { GroupMember, SettlementInsert, SplitBreakdownItem } from "@/types";
-import type { Database } from "@/types/database";
+import type {
+  GroupMember,
+  Settlement,
+  SettlementInsert,
+  SplitBreakdownItem,
+} from "@/types";
 import { parseCycleParam } from "@/utils/cycles";
 
+type RequestSupabaseClient = NonNullable<
+  Awaited<ReturnType<typeof getRequestSupabaseClient>>
+>;
+
 interface AuthContext {
-  supabase: SupabaseClient<Database>;
+  supabase: RequestSupabaseClient;
   userId: string;
   memberships: GroupMember[];
 }
 
-async function resolveAuthContext(): Promise<
-  { ok: true; ctx: AuthContext } | { ok: false; failure: ActionResult<never> }
-> {
+async function resolveAuthContext(): Promise<AuthContext> {
   const [supabase, userId, memberships] = await Promise.all([
     getRequestSupabaseClient(),
     getAuthenticatedUserId(),
@@ -37,47 +50,88 @@ async function resolveAuthContext(): Promise<
   ]);
 
   if (!supabase) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 503,
-        code: "SUPABASE_NOT_CONFIGURED",
-        error: "Supabase environment is not configured.",
-      },
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_NOT_CONFIGURED",
+    );
   }
 
   if (!userId) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 401,
-        code: "UNAUTHORIZED",
-        error: "Authentication required.",
-      },
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
-  return { ok: true, ctx: { supabase, userId, memberships } };
+  return { supabase, userId, memberships };
+}
+
+async function lockExpensesForSettlementWatermark(
+  supabase: RequestSupabaseClient,
+  settlement: Pick<
+    Settlement,
+    "group_id" | "payer_id" | "recipient_id" | "settled_at"
+  >,
+): Promise<void> {
+  try {
+    const { data: candidateExpenses } = await supabase
+      .from("expenses")
+      .select(
+        "id, paid_by, expense_date, split_breakdown, is_locked, deleted_at",
+      )
+      .eq("group_id", settlement.group_id)
+      .eq("is_locked", false)
+      .is("deleted_at", null);
+
+    const settledMs = Date.parse(settlement.settled_at);
+    const idsToLock: string[] = [];
+    for (const exp of candidateExpenses ?? []) {
+      const expMs = Date.parse(exp.expense_date);
+      if (
+        Number.isFinite(settledMs) &&
+        Number.isFinite(expMs) &&
+        expMs > settledMs
+      ) {
+        continue;
+      }
+      const participants = new Set<string>([exp.paid_by]);
+      const breakdown: readonly SplitBreakdownItem[] = Array.isArray(
+        exp.split_breakdown,
+      )
+        ? exp.split_breakdown
+        : [];
+      for (const item of breakdown) {
+        if (item && typeof item.user_id === "string" && item.share_cents !== 0) {
+          participants.add(item.user_id);
+        }
+      }
+      if (
+        participants.has(settlement.payer_id) &&
+        participants.has(settlement.recipient_id)
+      ) {
+        idsToLock.push(exp.id);
+      }
+    }
+
+    if (idsToLock.length > 0) {
+      await supabase
+        .from("expenses")
+        .update({ is_locked: true })
+        .in("id", idsToLock)
+        .eq("group_id", settlement.group_id)
+        .eq("is_locked", false);
+    }
+  } catch {
+    // Non-fatal in minimal unit-test mocks; DB trigger handles real Postgres writes.
+  }
 }
 
 export async function listSettlements(
   request: ListSettlementsRequest,
-): Promise<ActionResult<ListSettlementsOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<ListSettlementsOutput> {
+  const { supabase, memberships } = await resolveAuthContext();
   const isMember = memberships.some((m) => m.group_id === request.groupId);
   if (!isMember) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "You do not have access to this group's settlements.",
-    };
+    throw new ForbiddenError(
+      "You do not have access to this group's settlements.",
+    );
   }
 
   const { data: rows, error } = await supabase
@@ -87,12 +141,10 @@ export async function listSettlements(
     .order("settled_at", { ascending: false });
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Unable to load settlements.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to load settlements.",
+      "SERVER_ERROR",
+    );
   }
 
   const settlements = request.cycleSlug
@@ -102,69 +154,47 @@ export async function listSettlements(
     : (rows ?? []);
 
   return {
-    ok: true,
-    data: {
-      settlements,
-      totalCount: settlements.length,
-    },
+    settlements,
+    totalCount: settlements.length,
   };
 }
 
 export async function createSettlement(
   request: CreateSettlementRequest,
-): Promise<ActionResult<CreateSettlementOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<CreateSettlementOutput> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
-  if (!membership || membership.status !== "ACTIVE") {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group members can record settlements.",
-    };
+  if (
+    !membership ||
+    (membership.status !== "ACTIVE" && membership.status !== "FORMER_MEMBER")
+  ) {
+    throw new ForbiddenError(
+      "Only group members or former members settling balances can record settlements.",
+    );
   }
 
   if (!request.payerId || !request.recipientId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "VALIDATION_ERROR",
-      error: "Payer and recipient are required.",
-    };
+    throw new ValidationError("Payer and recipient are required.");
   }
 
   if (request.payerId === request.recipientId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "VALIDATION_ERROR",
-      error: "Payer and recipient must be different members.",
-    };
+    throw new ValidationError("Payer and recipient must be different members.");
   }
 
   if (!Number.isSafeInteger(request.amountCents) || request.amountCents <= 0) {
-    return {
-      ok: false,
-      status: 400,
-      code: "VALIDATION_ERROR",
-      error: "Settlement amount must be a positive integer in minor units.",
-    };
+    throw new ValidationError(
+      "Settlement amount must be a positive integer in minor units.",
+    );
   }
 
   const isAuthorizedActor =
-    membership.role === "ADMIN" ||
+    (membership.status === "ACTIVE" && membership.role === "ADMIN") ||
     userId === request.payerId ||
     userId === request.recipientId;
   if (!isAuthorizedActor) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "You can only record settlements you are a party to.",
-    };
+    throw new ForbiddenError(
+      "You can only record settlements you are a party to.",
+    );
   }
 
   const [{ data: group, error: groupErr }, { data: memberRows, error: memberErr }] =
@@ -182,48 +212,36 @@ export async function createSettlement(
     ]);
 
   if (groupErr || memberErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        groupErr?.message ||
+    throw new InternalServerError(
+      groupErr?.message ||
         memberErr?.message ||
         "Unable to verify group or members.",
-    };
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "This group is ARCHIVED and strictly read-only.",
-    };
+    throw new ConflictError(
+      "This group is ARCHIVED and strictly read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const memberIds = new Set((memberRows ?? []).map((m) => m.user_id));
   if (!memberIds.has(request.payerId) || !memberIds.has(request.recipientId)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_PARTICIPANT",
-      error: "Both payer and recipient must belong to the group.",
-    };
+    throw new BadRequestError(
+      "Both payer and recipient must belong to the group.",
+      "INVALID_PARTICIPANT",
+    );
   }
 
   const nowIso = new Date().toISOString();
   const autoConfirmed =
-    membership.role === "ADMIN" ||
+    (membership.status === "ACTIVE" && membership.role === "ADMIN") ||
     userId === request.recipientId ||
     request.paymentRail === "AUTO_SETTLED";
 
@@ -248,33 +266,30 @@ export async function createSettlement(
     .single();
 
   if (insertErr || !created) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: insertErr?.message || "Unable to create settlement.",
-    };
+    throw new InternalServerError(
+      insertErr?.message || "Unable to create settlement.",
+      "SERVER_ERROR",
+    );
   }
 
-  return { ok: true, data: { settlement: created } };
+  if (created.status === "CONFIRMED") {
+    await lockExpensesForSettlementWatermark(supabase, created);
+  }
+
+  return { settlement: created };
 }
 
 export async function confirmSettlement(
   request: ConfirmSettlementRequest,
-): Promise<ActionResult<ConfirmSettlementOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId } = auth.ctx;
+): Promise<ConfirmSettlementOutput> {
+  const { supabase, userId } = await resolveAuthContext();
   const gid = request.groupId?.trim() ?? "";
   const sid = request.settlementId?.trim() ?? "";
   if (!gid || !sid) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_PARAMS",
-      error: "Group ID and Settlement ID are required.",
-    };
+    throw new BadRequestError(
+      "Group ID and Settlement ID are required.",
+      "INVALID_PARAMS",
+    );
   }
 
   const { data: group, error: groupError } = await supabase
@@ -284,30 +299,21 @@ export async function confirmSettlement(
     .maybeSingle();
 
   if (groupError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupError.message || "Unable to verify group status.",
-    };
+    throw new InternalServerError(
+      groupError.message || "Unable to verify group status.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "This group is ARCHIVED and strictly read-only.",
-    };
+    throw new ConflictError(
+      "This group is ARCHIVED and strictly read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const { data: existing, error: fetchError } = await supabase
@@ -318,21 +324,14 @@ export async function confirmSettlement(
     .maybeSingle();
 
   if (fetchError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: fetchError.message || "Unable to load settlement.",
-    };
+    throw new InternalServerError(
+      fetchError.message || "Unable to load settlement.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!existing) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Settlement not found.",
-    };
+    throw new NotFoundError("Settlement not found.");
   }
 
   const { data: member, error: memberError } = await supabase
@@ -343,12 +342,10 @@ export async function confirmSettlement(
     .maybeSingle();
 
   if (memberError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: memberError.message || "Unable to verify group membership.",
-    };
+    throw new InternalServerError(
+      memberError.message || "Unable to verify group membership.",
+      "SERVER_ERROR",
+    );
   }
 
   const isActiveAdmin =
@@ -359,17 +356,14 @@ export async function confirmSettlement(
       (userId === existing.recipient_id && existing.payer_id !== userId));
 
   if (!isAuthorizedConfirmer) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error:
-        "Only the payment recipient or an active group admin can confirm this settlement.",
-    };
+    throw new ForbiddenError(
+      "Only the payment recipient or an active group admin can confirm this settlement.",
+    );
   }
 
   if (existing.status === "CONFIRMED") {
-    return { ok: true, data: { settlement: existing } };
+    await lockExpensesForSettlementWatermark(supabase, existing);
+    return { settlement: existing };
   }
 
   const { data: updated, error: updateError } = await supabase
@@ -386,97 +380,35 @@ export async function confirmSettlement(
     .maybeSingle();
 
   if (updateError) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error:
-        updateError.message ||
+    throw new ForbiddenError(
+      updateError.message ||
         "Only the payment recipient or a group admin can confirm this settlement.",
-    };
+    );
   }
 
   if (!updated) {
-    return {
-      ok: false,
-      status: 409,
-      code: "SETTLEMENT_ALREADY_CONFIRMED",
-      error: "Settlement is no longer pending confirmation.",
-    };
+    throw new ConflictError(
+      "Settlement is no longer pending confirmation.",
+      "SETTLEMENT_ALREADY_CONFIRMED",
+    );
   }
 
-  try {
-    const lockClient = hasSupabaseAdminEnv() ? createAdminClient() : supabase;
-    const { data: candidateExpenses } = await lockClient
-      .from("expenses")
-      .select(
-        "id, paid_by, expense_date, split_breakdown, is_locked, deleted_at",
-      )
-      .eq("group_id", gid)
-      .eq("is_locked", false)
-      .is("deleted_at", null);
+  await lockExpensesForSettlementWatermark(supabase, updated);
 
-    const settledMs = Date.parse(updated.settled_at);
-    const idsToLock: string[] = [];
-    for (const exp of candidateExpenses ?? []) {
-      const expMs = Date.parse(exp.expense_date);
-      if (
-        Number.isFinite(settledMs) &&
-        Number.isFinite(expMs) &&
-        expMs > settledMs
-      ) {
-        continue;
-      }
-      const participants = new Set<string>([exp.paid_by]);
-      const breakdown: readonly SplitBreakdownItem[] = Array.isArray(
-        exp.split_breakdown,
-      )
-        ? exp.split_breakdown
-        : [];
-      for (const item of breakdown) {
-        if (item && typeof item.user_id === "string" && item.share_cents !== 0) {
-          participants.add(item.user_id);
-        }
-      }
-      if (
-        participants.has(updated.payer_id) &&
-        participants.has(updated.recipient_id)
-      ) {
-        idsToLock.push(exp.id);
-      }
-    }
-
-    if (idsToLock.length > 0) {
-      await lockClient
-        .from("expenses")
-        .update({ is_locked: true })
-        .in("id", idsToLock)
-        .eq("group_id", gid)
-        .eq("is_locked", false);
-    }
-  } catch {
-    // Non-fatal in minimal unit-test mocks; DB trigger handles real Postgres writes.
-  }
-
-  return { ok: true, data: { settlement: updated } };
+  return { settlement: updated };
 }
 
 export async function deleteSettlement(
   request: DeleteSettlementRequest,
-): Promise<ActionResult<DeleteSettlementOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId } = auth.ctx;
+): Promise<DeleteSettlementOutput> {
+  const { supabase, userId } = await resolveAuthContext();
   const gid = request.groupId?.trim() ?? "";
   const sid = request.settlementId?.trim() ?? "";
   if (!gid || !sid) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_PARAMS",
-      error: "Group ID and Settlement ID are required.",
-    };
+    throw new BadRequestError(
+      "Group ID and Settlement ID are required.",
+      "INVALID_PARAMS",
+    );
   }
 
   const { data: group, error: groupError } = await supabase
@@ -486,30 +418,21 @@ export async function deleteSettlement(
     .maybeSingle();
 
   if (groupError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupError.message || "Unable to verify group status.",
-    };
+    throw new InternalServerError(
+      groupError.message || "Unable to verify group status.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "This group is ARCHIVED and strictly read-only.",
-    };
+    throw new ConflictError(
+      "This group is ARCHIVED and strictly read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const { data: existing, error: fetchError } = await supabase
@@ -520,21 +443,14 @@ export async function deleteSettlement(
     .maybeSingle();
 
   if (fetchError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: fetchError.message || "Unable to load settlement.",
-    };
+    throw new InternalServerError(
+      fetchError.message || "Unable to load settlement.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!existing) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Settlement not found.",
-    };
+    throw new NotFoundError("Settlement not found.");
   }
 
   const { data: member, error: memberError } = await supabase
@@ -545,12 +461,10 @@ export async function deleteSettlement(
     .maybeSingle();
 
   if (memberError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: memberError.message || "Unable to verify group membership.",
-    };
+    throw new InternalServerError(
+      memberError.message || "Unable to verify group membership.",
+      "SERVER_ERROR",
+    );
   }
 
   const isAuthorizedCanceller =
@@ -559,13 +473,9 @@ export async function deleteSettlement(
       (member?.status === "ACTIVE" && member?.role === "ADMIN"));
 
   if (!isAuthorizedCanceller) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error:
-        "Only the settlement payer or an active group admin can cancel this settlement.",
-    };
+    throw new ForbiddenError(
+      "Only the settlement payer or an active group admin can cancel this settlement.",
+    );
   }
 
   const { data: deleted, error: deleteError } = await supabase
@@ -578,28 +488,20 @@ export async function deleteSettlement(
     .maybeSingle();
 
   if (deleteError) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: deleteError.message || "Unable to cancel pending settlement.",
-    };
+    throw new ForbiddenError(
+      deleteError.message || "Unable to cancel pending settlement.",
+    );
   }
 
   if (!deleted) {
-    return {
-      ok: false,
-      status: 409,
-      code: "SETTLEMENT_ALREADY_CONFIRMED",
-      error: "Pending settlement not found or already confirmed.",
-    };
+    throw new ConflictError(
+      "Pending settlement not found or already confirmed.",
+      "SETTLEMENT_ALREADY_CONFIRMED",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      settlementId: sid,
-      deletedAt: new Date().toISOString(),
-    },
+    settlementId: sid,
+    deletedAt: new Date().toISOString(),
   };
 }

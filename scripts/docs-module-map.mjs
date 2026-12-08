@@ -35,7 +35,7 @@ function getFeatureModule(modulePath) {
     return top;
   }
 
-  if ((top === "components" || top === "lib") && second && !second.includes(".")) {
+  if ((top === "components" || top === "lib" || top === "services") && second && !second.includes(".")) {
     return `${top}/${second}`;
   }
 
@@ -46,7 +46,15 @@ function getLayerName(moduleName) {
   if (moduleName.startsWith("app/api")) return "API Routes";
   if (moduleName.startsWith("app/") || moduleName === "app") return "App Routes";
   if (moduleName.startsWith("components/") || moduleName === "components") return "UI Components";
-  if (moduleName.startsWith("lib/") || moduleName === "lib") return "Domain & Lib";
+  if (
+    moduleName === "controllers" ||
+    moduleName === "services" ||
+    moduleName.startsWith("services/") ||
+    moduleName.startsWith("lib/") ||
+    moduleName === "lib"
+  ) {
+    return "Domain & Lib";
+  }
   return "Shared & Entry";
 }
 

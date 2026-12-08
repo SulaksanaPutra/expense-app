@@ -1,52 +1,72 @@
-import type { ActionResult } from "@/dto/common";
+import { z } from "zod";
 import type {
-  GetReceiptSignedUrlRequest,
   GetReceiptSignedUrlResponse,
-  UploadReceiptRequest,
   UploadReceiptResponse,
 } from "@/dto/receipts";
+import { ValidationError } from "@/lib/errors";
 import {
   getReceiptSignedUrl,
   uploadReceipt,
 } from "@/services/receipts.service";
 
-export async function getReceiptSignedUrlController(
-  request: GetReceiptSignedUrlRequest,
-): Promise<ActionResult<GetReceiptSignedUrlResponse>> {
-  const result = await getReceiptSignedUrl(request);
-  if (!result.ok) {
-    return result;
+const getReceiptSchema = z.object({
+  path: z.string().min(1),
+  format: z.enum(["json", "redirect"]).optional(),
+});
+
+const uploadReceiptSchema = z.object({
+  groupId: z.string().uuid().optional(),
+  fileName: z.string().min(1, "Invalid receipt upload payload."),
+  mimeType: z.string().optional().default("application/octet-stream"),
+  sizeBytes: z.coerce.number().int().min(0).optional().default(0),
+  fileBytes: z.instanceof(Uint8Array).optional(),
+});
+
+function parseInput<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstMessage =
+      parsed.error.issues[0]?.message || "Request validation failed.";
+    throw new ValidationError(firstMessage, parsed.error.flatten());
   }
+  return parsed.data;
+}
+
+export async function getReceiptSignedUrlController(
+  rawInput: unknown,
+): Promise<GetReceiptSignedUrlResponse> {
+  const request = parseInput(getReceiptSchema, rawInput);
+  const result = await getReceiptSignedUrl(request);
 
   return {
-    ok: true,
     data: {
-      data: {
-        signedUrl: result.data.signedUrl,
-        storagePath: result.data.storagePath,
-        expiresInSeconds: result.data.expiresInSeconds,
-      },
+      signedUrl: result.signedUrl,
+      storagePath: result.storagePath,
+      expiresInSeconds: result.expiresInSeconds,
     },
   };
 }
 
 export async function uploadReceiptController(
-  request: UploadReceiptRequest,
+  rawInput: unknown,
   fileBytes?: Uint8Array,
-): Promise<ActionResult<UploadReceiptResponse>> {
-  const result = await uploadReceipt(request, fileBytes);
-  if (!result.ok) {
-    return result;
-  }
+): Promise<UploadReceiptResponse> {
+  const parsed = parseInput(uploadReceiptSchema, rawInput);
+  const result = await uploadReceipt(
+    {
+      groupId: parsed.groupId,
+      fileName: parsed.fileName,
+      mimeType: parsed.mimeType,
+      sizeBytes: parsed.sizeBytes,
+    },
+    fileBytes ?? parsed.fileBytes,
+  );
 
   return {
-    ok: true,
     data: {
-      data: {
-        receiptUrl: result.data.receiptUrl,
-        storagePath: result.data.storagePath,
-        sizeBytes: result.data.sizeBytes,
-      },
+      receiptUrl: result.receiptUrl,
+      storagePath: result.storagePath,
+      sizeBytes: result.sizeBytes,
     },
   };
 }

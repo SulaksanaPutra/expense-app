@@ -1,11 +1,17 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   CloseBillingCycleOutput,
   CloseBillingCycleRequest,
   ListBillingCyclesOutput,
   ListBillingCyclesRequest,
 } from "@/dto/billing-cycles";
-import type { ActionResult } from "@/dto/common";
+import {
+  ConflictError,
+  ForbiddenError,
+  InternalServerError,
+  NotFoundError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import { getBillingCycleDateRange } from "@/services/engines/expense-ledger";
 import {
   getAuthenticatedMemberships,
@@ -13,18 +19,19 @@ import {
   getRequestSupabaseClient,
 } from "@/services/session.service";
 import type { GroupMember } from "@/types";
-import type { Database } from "@/types/database";
 import { parseCycleParam } from "@/utils/cycles";
 
+type RequestSupabaseClient = NonNullable<
+  Awaited<ReturnType<typeof getRequestSupabaseClient>>
+>;
+
 interface AuthContext {
-  supabase: SupabaseClient<Database>;
+  supabase: RequestSupabaseClient;
   userId: string;
   memberships: GroupMember[];
 }
 
-async function resolveAuthContext(): Promise<
-  { ok: true; ctx: AuthContext } | { ok: false; failure: ActionResult<never> }
-> {
+async function resolveAuthContext(): Promise<AuthContext> {
   const [supabase, userId, memberships] = await Promise.all([
     getRequestSupabaseClient(),
     getAuthenticatedUserId(),
@@ -32,47 +39,28 @@ async function resolveAuthContext(): Promise<
   ]);
 
   if (!supabase) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 503,
-        code: "SUPABASE_NOT_CONFIGURED",
-        error: "Supabase environment is not configured.",
-      },
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_NOT_CONFIGURED",
+    );
   }
 
   if (!userId) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 401,
-        code: "UNAUTHORIZED",
-        error: "Authentication required.",
-      },
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
-  return { ok: true, ctx: { supabase, userId, memberships } };
+  return { supabase, userId, memberships };
 }
 
 export async function listBillingCycles(
   request: ListBillingCyclesRequest,
-): Promise<ActionResult<ListBillingCyclesOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<ListBillingCyclesOutput> {
+  const { supabase, memberships } = await resolveAuthContext();
   const isMember = memberships.some((m) => m.group_id === request.groupId);
   if (!isMember) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "You do not have access to this group's billing cycles.",
-    };
+    throw new ForbiddenError(
+      "You do not have access to this group's billing cycles.",
+    );
   }
 
   const { data: rows, error } = await supabase
@@ -82,41 +70,30 @@ export async function listBillingCycles(
     .order("period_start", { ascending: false });
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Unable to load billing cycles.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to load billing cycles.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      billingCycles: rows ?? [],
-    },
+    billingCycles: rows ?? [],
   };
 }
 
 export async function closeBillingCycle(
   request: CloseBillingCycleRequest,
-): Promise<ActionResult<CloseBillingCycleOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<CloseBillingCycleOutput> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (
     !membership ||
     membership.status !== "ACTIVE" ||
     membership.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group admins can close a billing cycle.",
-    };
+    throw new ForbiddenError(
+      "Only active group admins can close a billing cycle.",
+    );
   }
 
   const { data: group, error: groupErr } = await supabase
@@ -126,30 +103,21 @@ export async function closeBillingCycle(
     .maybeSingle();
 
   if (groupErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupErr.message || "Unable to verify group.",
-    };
+    throw new InternalServerError(
+      groupErr.message || "Unable to verify group.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "This group is ARCHIVED and strictly read-only.",
-    };
+    throw new ConflictError(
+      "This group is ARCHIVED and strictly read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const cycleSlug = parseCycleParam(request.cycleSlug);
@@ -167,21 +135,17 @@ export async function closeBillingCycle(
     .maybeSingle();
 
   if (fetchErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: fetchErr.message || "Unable to check existing billing cycle.",
-    };
+    throw new InternalServerError(
+      fetchErr.message || "Unable to check existing billing cycle.",
+      "SERVER_ERROR",
+    );
   }
 
   if (existing && existing.status === "CLOSED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "CYCLE_ALREADY_CLOSED",
-      error: "This billing cycle is already closed.",
-    };
+    throw new ConflictError(
+      "This billing cycle is already closed.",
+      "CYCLE_ALREADY_CLOSED",
+    );
   }
 
   const nowIso = new Date().toISOString();
@@ -210,29 +174,55 @@ export async function closeBillingCycle(
         .single();
 
   if (upsertErr || !closedCycle) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: upsertErr?.message || "Unable to close billing cycle.",
-    };
+    throw new InternalServerError(
+      upsertErr?.message || "Unable to close billing cycle.",
+      "SERVER_ERROR",
+    );
   }
 
-  const { data: lockedRows } = await supabase
+  const { data: candidateExpenses } = await supabase
     .from("expenses")
-    .update({ is_locked: true })
+    .select("id, expense_date")
     .eq("group_id", request.groupId)
     .eq("is_locked", false)
-    .is("deleted_at", null)
-    .gte("expense_date", periodStart)
-    .lte("expense_date", periodEnd)
-    .select("id");
+    .is("deleted_at", null);
+
+  const idsToLock = (candidateExpenses ?? [])
+    .filter((exp) => {
+      const day = exp.expense_date.slice(0, 10);
+      return day >= periodStart && day <= periodEnd;
+    })
+    .map((exp) => exp.id);
+
+  let lockedExpenseCount = idsToLock.length;
+  if (idsToLock.length > 0) {
+    const { data: updatedRows } = await supabase
+      .from("expenses")
+      .update({ is_locked: true })
+      .in("id", idsToLock)
+      .eq("group_id", request.groupId)
+      .eq("is_locked", false)
+      .select("id");
+    if (Array.isArray(updatedRows)) {
+      lockedExpenseCount = updatedRows.length;
+    }
+  } else {
+    const { data: updatedRows } = await supabase
+      .from("expenses")
+      .update({ is_locked: true })
+      .eq("group_id", request.groupId)
+      .eq("is_locked", false)
+      .is("deleted_at", null)
+      .gte("expense_date", periodStart)
+      .lte("expense_date", periodEnd)
+      .select("id");
+    if (Array.isArray(updatedRows)) {
+      lockedExpenseCount = updatedRows.length;
+    }
+  }
 
   return {
-    ok: true,
-    data: {
-      billingCycle: closedCycle,
-      lockedExpenseCount: (lockedRows ?? []).length,
-    },
+    billingCycle: closedCycle,
+    lockedExpenseCount,
   };
 }

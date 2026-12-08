@@ -1,4 +1,4 @@
-import type { ActionResult } from "@/dto/common";
+import { z } from "zod";
 import type {
   ClaimGroupGuestRequest,
   ClaimGroupGuestResponse,
@@ -10,6 +10,7 @@ import type {
   RemoveGroupMemberRequest,
   RemoveGroupMemberResponse,
 } from "@/dto/group-members";
+import { ValidationError } from "@/lib/errors";
 import { appendGroupAuditLog } from "@/services/audit-logs.service";
 import {
   claimGroupGuest,
@@ -20,6 +21,39 @@ import {
 import { getAuthenticatedUserId } from "@/services/session.service";
 import type { GroupAuditLog } from "@/types";
 import { mapAuditLogToResource } from "./audit-logs.controller";
+
+const createGroupGuestInputSchema: z.ZodType<CreateGroupGuestRequest> =
+  z.object({
+    groupId: z.string().uuid(),
+    name: z.string().min(1).max(100),
+  });
+
+const claimGroupGuestInputSchema: z.ZodType<ClaimGroupGuestRequest> = z.object({
+  groupId: z.string().uuid(),
+  guestUserId: z.string().uuid(),
+});
+
+const leaveGroupInputSchema: z.ZodType<LeaveGroupRequest> = z.object({
+  groupId: z.string().uuid(),
+});
+
+const removeGroupMemberInputSchema: z.ZodType<RemoveGroupMemberRequest> =
+  z.object({
+    groupId: z.string().uuid(),
+    targetUserId: z.string().uuid(),
+  });
+
+function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new ValidationError(
+      firstIssue?.message || "Validation failed",
+      parsed.error.flatten(),
+    );
+  }
+  return parsed.data;
+}
 
 function buildFallbackAuditEntry(params: {
   groupId: string;
@@ -39,14 +73,12 @@ function buildFallbackAuditEntry(params: {
 }
 
 export async function createGroupGuestController(
-  request: CreateGroupGuestRequest,
-): Promise<ActionResult<CreateGroupGuestResponse>> {
-  const result = await createGroupGuest(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<CreateGroupGuestResponse> {
+  const request = parseOrThrow(createGroupGuestInputSchema, rawInput);
+  const output = await createGroupGuest(request);
 
-  const { member, fullName, isGuest } = result.data;
+  const { member, fullName, isGuest } = output;
   const resource: GroupMemberResource = {
     userId: member.user_id,
     name: fullName,
@@ -63,130 +95,110 @@ export async function createGroupGuestController(
   };
 
   return {
-    ok: true,
-    data: {
-      data: resource,
-    },
+    data: resource,
   };
 }
 
 export async function claimGroupGuestController(
-  request: ClaimGroupGuestRequest,
-): Promise<ActionResult<ClaimGroupGuestResponse>> {
-  const result = await claimGroupGuest(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<ClaimGroupGuestResponse> {
+  const request = parseOrThrow(claimGroupGuestInputSchema, rawInput);
+  const output = await claimGroupGuest(request);
 
   return {
-    ok: true,
     data: {
-      data: {
-        groupId: result.data.groupId,
-        guestUserId: result.data.guestUserId,
-      },
+      groupId: output.groupId,
+      guestUserId: output.guestUserId,
     },
   };
 }
 
 export async function leaveGroupController(
-  request: LeaveGroupRequest,
-): Promise<ActionResult<LeaveGroupResponse>> {
-  const result = await leaveGroup(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<LeaveGroupResponse> {
+  const request = parseOrThrow(leaveGroupInputSchema, rawInput);
+  const output = await leaveGroup(request);
 
   const actorId = await getAuthenticatedUserId();
-  const summary = `Left ${result.data.groupName}`;
-  const auditRes = await appendGroupAuditLog({
-    groupId: result.data.groupId,
+  const summary = `Left ${output.groupName}`;
+  const auditLog = await appendGroupAuditLog({
+    groupId: output.groupId,
     actorId,
     eventType: "MEMBER_LEFT",
     summary,
     metadata: {
-      remainingActiveCount: result.data.remainingActiveCount,
+      remainingActiveCount: output.remainingActiveCount,
     },
   }).catch(() => null);
 
   const auditEntry = mapAuditLogToResource(
-    auditRes?.ok
-      ? auditRes.data
-      : buildFallbackAuditEntry({
-          groupId: result.data.groupId,
-          actorId,
-          eventType: "MEMBER_LEFT",
-          summary,
-        }),
+    auditLog ??
+      buildFallbackAuditEntry({
+        groupId: output.groupId,
+        actorId,
+        eventType: "MEMBER_LEFT",
+        summary,
+      }),
   );
 
   return {
-    ok: true,
     data: {
-      data: {
-        groupId: result.data.groupId,
-        groupName: result.data.groupName,
-        groupStatus: result.data.groupStatus,
-        remainingActiveCount: result.data.remainingActiveCount,
-        auditEntry,
-      },
+      groupId: output.groupId,
+      groupName: output.groupName,
+      groupStatus: output.groupStatus,
+      remainingActiveCount: output.remainingActiveCount,
+      auditEntry,
     },
   };
 }
 
 export async function removeGroupMemberController(
-  request: RemoveGroupMemberRequest,
-): Promise<ActionResult<RemoveGroupMemberResponse>> {
-  const result = await removeGroupMember(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<RemoveGroupMemberResponse> {
+  const request = parseOrThrow(removeGroupMemberInputSchema, rawInput);
+  const output = await removeGroupMember(request);
 
   const actorId = await getAuthenticatedUserId();
   const eventType =
-    result.data.transition === "FORMER_MEMBER"
+    output.transition === "FORMER_MEMBER"
       ? "MEMBER_MARKED_FORMER"
       : "MEMBER_REMOVED";
   const summary =
-    result.data.transition === "FORMER_MEMBER"
+    output.transition === "FORMER_MEMBER"
       ? "Marked member as FORMER_MEMBER due to unsettled balance"
       : "Removed member from group";
 
-  const auditRes = await appendGroupAuditLog({
-    groupId: result.data.groupId,
+  const auditLog = await appendGroupAuditLog({
+    groupId: output.groupId,
     actorId,
     eventType,
     summary,
     metadata: {
-      targetUserId: result.data.targetUserId,
-      transition: result.data.transition,
-      netBalanceCents: result.data.netBalanceCents,
+      targetUserId: output.targetUserId,
+      transition: output.transition,
+      netBalanceCents: output.netBalanceCents,
     },
   }).catch(() => null);
 
   const auditEntry = mapAuditLogToResource(
-    auditRes?.ok
-      ? auditRes.data
-      : buildFallbackAuditEntry({
-          groupId: result.data.groupId,
-          actorId,
-          eventType,
-          summary,
-        }),
+    auditLog ??
+      buildFallbackAuditEntry({
+        groupId: output.groupId,
+        actorId,
+        eventType,
+        summary,
+      }),
   );
 
   return {
-    ok: true,
     data: {
-      data: {
-        groupId: result.data.groupId,
-        targetUserId: result.data.targetUserId,
-        transition: result.data.transition,
-        netBalanceCents: result.data.netBalanceCents,
-        groupStatus: result.data.groupStatus,
-        memberShares: result.data.memberShares,
-        auditEntry,
-      },
+      groupId: output.groupId,
+      targetUserId: output.targetUserId,
+      transition: output.transition,
+      netBalanceCents: output.netBalanceCents,
+      groupStatus: output.groupStatus,
+      memberShares: output.memberShares,
+      auditEntry,
     },
   };
 }

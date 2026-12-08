@@ -35,14 +35,34 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell";
-import type { ShellUserSummary } from "@/components/shell";
+import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
 import { JoinGroupClient } from "@/app/join/[slug]/components/JoinGroupClient";
 import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
-import { toShellGroupSummary } from "@/services/groups/service";
-import type {
-  SplitGroupDetail,
-  SplitGroupsPageData,
-} from "@/services/groups/types";
+import type { SplitGroupsPageData } from "@/app/(app)/split-groups/components/SplitGroupsClient";
+import type { GroupResource as SplitGroupDetail } from "@/dto/groups";
+
+function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
+  return {
+    id: group.id,
+    name: group.name,
+    slug: group.slug,
+    groupType: group.groupType,
+    category: group.category,
+    status: group.status,
+    baseCurrency: group.baseCurrency,
+    defaultSplitMode: group.defaultSplitMode,
+    allowAnyMemberAddExpense: group.allowAnyMemberAddExpense,
+    requireReceiptOver100: group.requireReceiptOver100,
+    currentUserRole: group.currentUserRole,
+    activeSplitCount: group.cycleTransactionCount,
+    members: group.members.map((m) => ({
+      id: m.userId,
+      name: m.name,
+      sharePercentage: m.sharePercentage,
+      shareUnits: m.shareUnits,
+    })),
+  };
+}
 
 const CURRENT_USER: ShellUserSummary = {
   id: "usr-1",

@@ -1,8 +1,14 @@
-import type { ActionResult } from "@/dto/common";
 import type {
   GetDashboardOutput,
   GetDashboardRequest,
 } from "@/dto/dashboard";
+import {
+  BadRequestError,
+  InternalServerError,
+  RateLimitError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { isValidCycleSlug, parseCycleParam } from "@/utils/cycles";
 import {
@@ -15,25 +21,18 @@ const UUID_REGEX =
 
 export async function getDashboardSummary(
   request: GetDashboardRequest = {},
-): Promise<ActionResult<GetDashboardOutput>> {
+): Promise<GetDashboardOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SUPABASE_NOT_CONFIGURED",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_NOT_CONFIGURED",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
   const rl = await checkRateLimit({
@@ -42,13 +41,10 @@ export async function getDashboardSummary(
     windowSeconds: 60,
   });
   if (!rl.allowed) {
-    return {
-      ok: false,
-      status: 429,
-      code: "RATE_LIMITED",
-      error: "Too many requests. Please try again shortly.",
-      details: { retryAfterSeconds: rl.retryAfterSeconds },
-    };
+    throw new RateLimitError(
+      "Too many requests. Please try again shortly.",
+      rl.retryAfterSeconds,
+    );
   }
 
   const groupId = request.groupId?.trim() || "all";
@@ -57,22 +53,18 @@ export async function getDashboardSummary(
     process.env.NODE_ENV !== "test" &&
     !UUID_REGEX.test(groupId)
   ) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_GROUP_ID",
-      error: "Group parameter must be 'all' or a valid UUID.",
-    };
+    throw new BadRequestError(
+      "Group parameter must be 'all' or a valid UUID.",
+      "INVALID_GROUP_ID",
+    );
   }
 
   const rawCycle = request.cycleSlug?.trim() ?? "";
   if (rawCycle && !isValidCycleSlug(rawCycle)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_CYCLE",
-      error: "Billing cycle must be formatted as YYYY-MM.",
-    };
+    throw new BadRequestError(
+      "Billing cycle must be formatted as YYYY-MM.",
+      "INVALID_CYCLE",
+    );
   }
   const cycleSlug = parseCycleParam(rawCycle || undefined);
 
@@ -95,20 +87,15 @@ export async function getDashboardSummary(
 
   const { count, error } = await query;
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Unable to load dashboard summary.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to load dashboard summary.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      groupId,
-      cycleSlug,
-      totalExpenseCount: count ?? 0,
-    },
+    groupId,
+    cycleSlug,
+    totalExpenseCount: count ?? 0,
   };
 }

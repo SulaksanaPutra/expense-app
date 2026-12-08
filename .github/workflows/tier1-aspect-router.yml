@@ -41,15 +41,16 @@ jobs:
               - 'scripts/test-rls.mjs'
             backend_api:
               - 'src/app/api/**'
+              - 'src/controllers/**'
               - 'src/proxy.ts'
               - 'docs/architecture/openapi.json'
               - 'src/lib/supabase/**'
               - 'src/lib/auth/**'
             business_logic:
-              - 'src/lib/expenses/**'
-              - 'src/lib/groups/**'
-              - 'src/lib/settings/**'
-              - 'src/lib/*.ts'
+              - 'src/services/**'
+              - 'src/controllers/**'
+              - 'src/dto/**'
+              - 'src/utils/**'
               - 'src/types/**'
               - 'package.json'
               - 'package-lock.json'
@@ -57,6 +58,7 @@ jobs:
               - 'src/**'
               - 'src/proxy.ts'
               - 'tsconfig.json'
+              - 'eslint.config.mjs'
               - 'next.config.*'
               - 'package.json'
               - 'package-lock.json'
@@ -312,8 +314,8 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.architecture == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    # Hard-blocking Tier 1 architecture gate (ADR-0010 Wave 4)
+    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
         with:

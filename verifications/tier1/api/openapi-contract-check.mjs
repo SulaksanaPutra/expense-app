@@ -3,7 +3,7 @@
  * verifications/tier1/api/openapi-contract-check.mjs
  *
  * Zero-dependency deterministic OpenAPI contract auditor verifying
- * `docs/architecture/openapi.json` against `src/app/api/**\/route.ts`.
+ * `docs/architecture/openapi.json` against `src/app/api/[[...route]]/route.ts`.
  *
  * Exports:
  *   - auditOpenApiContract(rootDir, options)
@@ -19,99 +19,33 @@ import { fileURLToPath } from "node:url";
 const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-function asciiCompare(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
+function toOpenApiPath(rawPath, basePath) {
+  const withLeadingSlash = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+  const fullPath =
+    basePath && !withLeadingSlash.startsWith(`${basePath}/`) && withLeadingSlash !== basePath
+      ? `${basePath}${withLeadingSlash === "/" ? "" : withLeadingSlash}`
+      : withLeadingSlash;
+  return fullPath.replace(/:([A-Za-z0-9_]+)/g, "{$1}");
 }
 
-/**
- * Recursively collects all `route.ts` files under `src/app/api`.
- * @param {string} dir
- * @returns {string[]}
- */
-function collectRouteFiles(dir) {
-  const results = [];
-  if (!fs.existsSync(dir)) return results;
+function extractCatchAllRoutes(sourceText) {
+  const basePathMatch = sourceText.match(/\.basePath\(\s*["']([^"']+)["']\s*\)/);
+  const basePath = basePathMatch ? basePathMatch[1].replace(/\/+$/, "") : "/api";
 
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  entries.sort((a, b) => asciiCompare(a.name, b.name));
-
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...collectRouteFiles(fullPath));
-    } else if (entry.isFile() && entry.name === "route.ts") {
-      results.push(fullPath);
-    }
-  }
-  return results;
-}
-
-/**
- * Maps a Next.js App Router `route.ts` path to its OpenAPI path template.
- * @param {string} apiDir
- * @param {string} filePath
- * @returns {string}
- */
-function toOpenApiPath(apiDir, filePath) {
-  const relToApi = path.relative(apiDir, path.dirname(filePath));
-  const rawSegments = relToApi ? relToApi.split(path.sep) : [];
-  const urlSegments = [];
-
-  for (const seg of rawSegments) {
-    // Skip Next.js route groups like (internal)
-    if (/^\([^)]+\)$/.test(seg)) continue;
-
-    const optCatchAll = seg.match(/^\[\[\.\.\.(.+)\]\]$/);
-    if (optCatchAll) {
-      urlSegments.push(`{${optCatchAll[1]}}`);
-      continue;
-    }
-
-    const catchAll = seg.match(/^\[\.\.\.(.+)\]$/);
-    if (catchAll) {
-      urlSegments.push(`{${catchAll[1]}}`);
-      continue;
-    }
-
-    const dynamic = seg.match(/^\[(.+)\]$/);
-    if (dynamic) {
-      urlSegments.push(`{${dynamic[1]}}`);
-      continue;
-    }
-
-    urlSegments.push(seg);
-  }
-
-  return `/api${urlSegments.length ? "/" + urlSegments.join("/") : ""}`;
-}
-
-/**
- * Extracts exported HTTP handler names (GET/POST/PUT/PATCH/DELETE) using
- * deterministic regex matching (zero third-party parser dependencies).
- * @param {string} sourceText
- * @returns {string[]}
- */
-function extractExportedMethods(sourceText) {
-  const found = new Set();
-
-  // export async function GET(...) / export function POST(...)
-  const fnRe = /\bexport\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b/g;
+  const routes = [];
+  const routeRe =
+    /\bapp\.(get|post|put|patch|delete)\s*\(\s*["']([^"']+)["']/gi;
   let match;
-  while ((match = fnRe.exec(sourceText)) !== null) {
-    found.add(match[1]);
+  while ((match = routeRe.exec(sourceText)) !== null) {
+    const method = match[1].toUpperCase();
+    const openApiPath = toOpenApiPath(match[2], basePath);
+    routes.push({ method, openApiPath });
   }
-
-  // export const GET = ... / export let POST = ...
-  const varRe = /\bexport\s+(?:const|let|var)\s+(GET|POST|PUT|PATCH|DELETE)\b/g;
-  while ((match = varRe.exec(sourceText)) !== null) {
-    found.add(match[1]);
-  }
-
-  return HTTP_METHODS.filter((m) => found.has(m));
+  return routes;
 }
 
 /**
- * Audits `docs/architecture/openapi.json` against `src/app/api/**\/route.ts`.
+ * Audits `docs/architecture/openapi.json` against `src/app/api/[[...route]]/route.ts`.
  *
  * @param {string} [rootDir]
  * @param {{ strict?: boolean }} [options]
@@ -119,7 +53,14 @@ function extractExportedMethods(sourceText) {
 export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
   const root = path.resolve(rootDir);
   const specPath = path.join(root, "docs", "architecture", "openapi.json");
-  const apiDir = path.join(root, "src", "app", "api");
+  const catchAllPath = path.join(
+    root,
+    "src",
+    "app",
+    "api",
+    "[[...route]]",
+    "route.ts",
+  );
   const findings = [];
 
   if (!fs.existsSync(specPath)) {
@@ -128,6 +69,24 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       rule: "openapi-spec-exists",
       path: "docs/architecture/openapi.json",
       message: "OpenAPI specification file docs/architecture/openapi.json is missing.",
+    });
+    return {
+      ok: false,
+      specPath,
+      routeFilesChecked: 0,
+      documentedOperations: 0,
+      errors: 1,
+      warnings: 0,
+      findings,
+    };
+  }
+
+  if (!fs.existsSync(catchAllPath)) {
+    findings.push({
+      severity: "error",
+      rule: "catchall-route-exists",
+      path: "src/app/api/[[...route]]/route.ts",
+      message: "Missing Hono catch-all entrypoint src/app/api/[[...route]]/route.ts.",
     });
     return {
       ok: false,
@@ -186,16 +145,11 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     };
   }
 
-  // 1. Verify every src/app/api/**/route.ts handler is documented in openapi.json
-  const routeFiles = collectRouteFiles(apiDir);
-  for (const filePath of routeFiles) {
-    const openApiPath = toOpenApiPath(apiDir, filePath);
-    const sourceText = fs.readFileSync(filePath, "utf8");
-    const methods = extractExportedMethods(sourceText);
-    const relSource = path.relative(root, filePath).replace(/\\/g, "/");
+  const catchAllSource = fs.readFileSync(catchAllPath, "utf8");
+  const declaredRoutes = extractCatchAllRoutes(catchAllSource);
+  const relSource = "src/app/api/[[...route]]/route.ts";
 
-    if (methods.length === 0) continue;
-
+  for (const { method, openApiPath } of declaredRoutes) {
     const pathItem = spec.paths[openApiPath];
     if (!pathItem || typeof pathItem !== "object") {
       findings.push({
@@ -207,22 +161,18 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       });
       continue;
     }
-
-    for (const method of methods) {
-      if (!pathItem[method.toLowerCase()]) {
-        findings.push({
-          severity: "error",
-          rule: "method-documented-in-openapi",
-          path: openApiPath,
-          method,
-          source: relSource,
-          message: `Handler ${method} ${openApiPath} (${relSource}) is missing from docs/architecture/openapi.json. Run "npm run docs:api".`,
-        });
-      }
+    if (!pathItem[method.toLowerCase()]) {
+      findings.push({
+        severity: "error",
+        rule: "method-documented-in-openapi",
+        path: openApiPath,
+        method,
+        source: relSource,
+        message: `Handler ${method} ${openApiPath} (${relSource}) is missing from docs/architecture/openapi.json. Run "npm run docs:api".`,
+      });
     }
   }
 
-  // 2. Verify every documented operation has responses, and mutating routes document 4xx responses
   let documentedOperations = 0;
   for (const [routePath, pathItem] of Object.entries(spec.paths)) {
     if (!pathItem || typeof pathItem !== "object") continue;
@@ -271,7 +221,7 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
   return {
     ok: errors === 0,
     specPath,
-    routeFilesChecked: routeFiles.length,
+    routeFilesChecked: 1,
     documentedOperations,
     errors,
     warnings,

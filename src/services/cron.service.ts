@@ -1,7 +1,12 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ActionResult } from "@/dto/common";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import {
+  BadRequestError,
+  ForbiddenError,
+  InternalServerError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
 import type {
   GroupStatus,
@@ -9,10 +14,10 @@ import type {
   SettlementInsert,
   SplitBreakdownItem,
 } from "@/types";
-import type { Database } from "@/types/database";
 import {
   getAuthenticatedUserId,
   getRequestSupabaseClient,
+  type RequestSupabaseClient,
 } from "./session.service";
 
 export interface RunCycleResetCronRequest {
@@ -266,14 +271,14 @@ function computeBipartiteSimplifiedDebts(params: {
 }
 
 async function executeCycleReset(
-  supabase: SupabaseClient<Database>,
+  supabase: RequestSupabaseClient,
   options: {
     runDate: string;
     groupId?: string;
     groupIds?: string[];
     nowIso: string;
   },
-): Promise<ActionResult<CycleResetRunOutput>> {
+): Promise<CycleResetRunOutput> {
   const { runDate, groupId, groupIds, nowIso } = options;
 
   let groupQuery = supabase
@@ -288,22 +293,19 @@ async function executeCycleReset(
   } else if (groupIds) {
     if (groupIds.length === 0) {
       return {
-        ok: true,
-        data: {
-          runDate,
-          evaluatedGroups: 0,
-          remindersSent: 0,
-          reminderGroupsNotified: 0,
-          reminderGroupsSkippedAlreadySent: 0,
-          reminderGroupsSkippedDisabled: 0,
-          cyclesClosed: 0,
-          cyclesAlreadyClosed: 0,
-          manualGroupsLeftOpen: 0,
-          lockedExpenses: 0,
-          autoSettlementsCreated: 0,
-          autoSettledTotalCents: 0,
-          outcomes: [],
-        },
+        runDate,
+        evaluatedGroups: 0,
+        remindersSent: 0,
+        reminderGroupsNotified: 0,
+        reminderGroupsSkippedAlreadySent: 0,
+        reminderGroupsSkippedDisabled: 0,
+        cyclesClosed: 0,
+        cyclesAlreadyClosed: 0,
+        manualGroupsLeftOpen: 0,
+        lockedExpenses: 0,
+        autoSettlementsCreated: 0,
+        autoSettledTotalCents: 0,
+        outcomes: [],
       };
     }
     groupQuery = groupQuery.in("id", groupIds);
@@ -311,13 +313,10 @@ async function executeCycleReset(
 
   const { data: rawGroups, error: groupsError } = await groupQuery;
   if (groupsError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        groupsError.message || "Unable to load groups for cycle reset.",
-    };
+    throw new InternalServerError(
+      groupsError.message || "Unable to load groups for cycle reset.",
+      "SERVER_ERROR",
+    );
   }
 
   const groups = ((rawGroups ?? []) as CandidateGroupRow[]).filter(
@@ -361,7 +360,6 @@ async function executeCycleReset(
       autoSettledTotalCents: 0,
     };
 
-    // 1. 48-hour pre-close reminder
     const reminderTarget = getPreCloseReminderTarget(runDate, cycleResetDay);
     if (reminderTarget) {
       outcome.periodStart = reminderTarget.periodStart;
@@ -389,14 +387,11 @@ async function executeCycleReset(
             .eq("status", "ACTIVE");
 
           if (membersError) {
-            return {
-              ok: false,
-              status: 500,
-              code: "SERVER_ERROR",
-              error:
-                membersError.message ||
+            throw new InternalServerError(
+              membersError.message ||
                 "Unable to load group members for reminder.",
-            };
+              "SERVER_ERROR",
+            );
           }
 
           const activeUserIds = (activeMembers ?? []).map((m) => m.user_id);
@@ -462,14 +457,11 @@ async function executeCycleReset(
                 insertNotifError &&
                 !isUniqueViolationError(insertNotifError)
               ) {
-                return {
-                  ok: false,
-                  status: 500,
-                  code: "SERVER_ERROR",
-                  error:
-                    insertNotifError.message ||
+                throw new InternalServerError(
+                  insertNotifError.message ||
                     "Failed to persist cycle-close reminder notifications.",
-                };
+                  "SERVER_ERROR",
+                );
               }
 
               if (
@@ -492,7 +484,6 @@ async function executeCycleReset(
       }
     }
 
-    // 2. Cycle reset auto-close
     if (isCycleResetDay(runDate, cycleResetDay)) {
       const closingCycle = getCycleClosingOnResetDate(runDate, cycleResetDay);
       outcome.periodStart = closingCycle.periodStart;
@@ -512,14 +503,11 @@ async function executeCycleReset(
             .maybeSingle();
 
         if (existingCycleError) {
-          return {
-            ok: false,
-            status: 500,
-            code: "SERVER_ERROR",
-            error:
-              existingCycleError.message ||
+          throw new InternalServerError(
+            existingCycleError.message ||
               "Unable to verify billing cycle status.",
-          };
+            "SERVER_ERROR",
+          );
         }
 
         if (existingCycle?.status === "CLOSED") {
@@ -548,16 +536,13 @@ async function executeCycleReset(
           ]);
 
           if (membersRes.error || expensesRes.error || settlementsRes.error) {
-            return {
-              ok: false,
-              status: 500,
-              code: "SERVER_ERROR",
-              error:
-                membersRes.error?.message ||
+            throw new InternalServerError(
+              membersRes.error?.message ||
                 expensesRes.error?.message ||
                 settlementsRes.error?.message ||
                 "Unable to load group ledger for cycle reset.",
-            };
+              "SERVER_ERROR",
+            );
           }
 
           const memberIds = (membersRes.data ?? []).map((m) => m.user_id);
@@ -618,14 +603,11 @@ async function executeCycleReset(
               .insert(settlementPayloads);
 
             if (insertSetErr) {
-              return {
-                ok: false,
-                status: 500,
-                code: "SERVER_ERROR",
-                error:
-                  insertSetErr.message ||
+              throw new InternalServerError(
+                insertSetErr.message ||
                   "Failed to create AUTO_SETTLED settlement records.",
-              };
+                "SERVER_ERROR",
+              );
             }
 
             autoSettlementsCreated = settlementPayloads.length;
@@ -653,13 +635,10 @@ async function executeCycleReset(
               .maybeSingle();
 
             if (updateCycleErr) {
-              return {
-                ok: false,
-                status: 500,
-                code: "SERVER_ERROR",
-                error:
-                  updateCycleErr.message || "Failed to close billing cycle.",
-              };
+              throw new InternalServerError(
+                updateCycleErr.message || "Failed to close billing cycle.",
+                "SERVER_ERROR",
+              );
             }
             if (!updatedCycle) racedAlreadyClosed = true;
             else billingCycleId = updatedCycle.id;
@@ -682,13 +661,10 @@ async function executeCycleReset(
               if (isUniqueViolationError(insertCycleErr)) {
                 racedAlreadyClosed = true;
               } else {
-                return {
-                  ok: false,
-                  status: 500,
-                  code: "SERVER_ERROR",
-                  error:
-                    insertCycleErr.message || "Failed to close billing cycle.",
-                };
+                throw new InternalServerError(
+                  insertCycleErr.message || "Failed to close billing cycle.",
+                  "SERVER_ERROR",
+                );
               }
             } else {
               billingCycleId = insertedCycle?.id;
@@ -732,22 +708,17 @@ async function executeCycleReset(
     summary.outcomes.push(outcome);
   }
 
-  return {
-    ok: true,
-    data: summary,
-  };
+  return summary;
 }
 
 export async function runCycleResetCron(
   request: RunCycleResetCronRequest = {},
-): Promise<ActionResult<CycleResetRunOutput>> {
+): Promise<CycleResetRunOutput> {
   if (!hasSupabaseEnv()) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const nowIso = request.nowIso ?? new Date().toISOString();
@@ -755,32 +726,26 @@ export async function runCycleResetCron(
   const groupId = request.groupId?.trim() || undefined;
 
   if (!isValidIsoDateString(runDate)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_DATE",
-      error: "date must be a valid YYYY-MM-DD date.",
-    };
+    throw new BadRequestError(
+      "date must be a valid YYYY-MM-DD date.",
+      "INVALID_DATE",
+    );
   }
 
   if (request.bearerToken !== undefined && request.bearerToken !== null) {
     const cronSecret = process.env.CRON_SECRET?.trim();
     if (!cronSecret || !safeCompareSecret(request.bearerToken, cronSecret)) {
-      return {
-        ok: false,
-        status: 401,
-        code: "UNAUTHORIZED",
-        error: "Unauthorized cron invocation.",
-      };
+      throw new UnauthorizedError(
+        "Unauthorized cron invocation.",
+        "UNAUTHORIZED",
+      );
     }
 
     if (!hasSupabaseAdminEnv()) {
-      return {
-        ok: false,
-        status: 503,
-        code: "SERVICE_UNAVAILABLE",
-        error: "Supabase service role environment is not configured.",
-      };
+      throw new ServiceUnavailableError(
+        "Supabase service role environment is not configured.",
+        "SERVICE_UNAVAILABLE",
+      );
     }
 
     const admin = createAdminClient();
@@ -789,22 +754,18 @@ export async function runCycleResetCron(
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication or valid CRON_SECRET required.",
-    };
+    throw new UnauthorizedError(
+      "Authentication or valid CRON_SECRET required.",
+      "UNAUTHORIZED",
+    );
   }
 
   const { data: memberships, error: memError } = await supabase
@@ -815,23 +776,18 @@ export async function runCycleResetCron(
     .eq("role", "ADMIN");
 
   if (memError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: memError.message || "Unable to verify group memberships.",
-    };
+    throw new InternalServerError(
+      memError.message || "Unable to verify group memberships.",
+      "SERVER_ERROR",
+    );
   }
 
   const adminGroupIds = (memberships ?? []).map((m) => m.group_id);
   if (groupId && !adminGroupIds.includes(groupId)) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error:
-        "Only an active group admin can trigger cycle reset for this group.",
-    };
+    throw new ForbiddenError(
+      "Only an active group admin can trigger cycle reset for this group.",
+      "FORBIDDEN",
+    );
   }
 
   return executeCycleReset(supabase, {

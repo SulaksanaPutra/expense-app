@@ -5,11 +5,12 @@ import type { ShellContextResource } from "@/dto/shell";
 
 const getCachedShellContext = React.cache(
   async function getCachedShellContext(): Promise<ShellContextResource> {
-    const result = await getShellContextController();
-    if (!result.ok) {
+    try {
+      const result = await getShellContextController();
+      return result.data;
+    } catch {
       return { user: null, groups: [], notifications: [] };
     }
-    return result.data.data;
   },
 );
 

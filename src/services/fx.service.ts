@@ -1,6 +1,10 @@
-import type { ActionResult } from "@/dto/common";
 import type { GetFxRateOutput, GetFxRateRequest } from "@/dto/fx";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import {
+  BadRequestError,
+  RateLimitError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getFallbackFxRate, isValidCurrencyCode } from "@/utils/money";
 import { getAuthenticatedUserId } from "./session.service";
@@ -38,18 +42,13 @@ function setFxCache(key: string, entry: FxCacheEntry): void {
 
 export async function getFxRate(
   request: GetFxRateRequest,
-): Promise<ActionResult<GetFxRateOutput>> {
+): Promise<GetFxRateOutput> {
   let rateLimitKey = "local-demo";
 
   if (hasSupabaseEnv()) {
     const userId = await getAuthenticatedUserId();
     if (!userId) {
-      return {
-        ok: false,
-        status: 401,
-        code: "UNAUTHORIZED",
-        error: "Authentication required.",
-      };
+      throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
     }
     rateLimitKey = userId;
   }
@@ -60,37 +59,30 @@ export async function getFxRate(
     windowSeconds: 60,
   });
   if (!rl.allowed) {
-    return {
-      ok: false,
-      status: 429,
-      code: "RATE_LIMITED",
-      error: "Too many FX rate requests. Please try again shortly.",
-      details: { retryAfterSeconds: rl.retryAfterSeconds },
-    };
+    throw new RateLimitError(
+      "Too many FX rate requests. Please try again shortly.",
+      rl.retryAfterSeconds,
+      "RATE_LIMITED",
+    );
   }
 
   const from = (request.from ?? "USD").trim().toUpperCase();
   const to = (request.to ?? "USD").trim().toUpperCase();
 
   if (!isValidCurrencyCode(from) || !isValidCurrencyCode(to)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_CURRENCY",
-      error: "Valid 3-letter ISO-4217 currency codes are required.",
-    };
+    throw new BadRequestError(
+      "Valid 3-letter ISO-4217 currency codes are required.",
+      "INVALID_CURRENCY",
+    );
   }
 
   if (from === to) {
     return {
-      ok: true,
-      data: {
-        from,
-        to,
-        rate: 1,
-        source: "API",
-        isFallback: false,
-      },
+      from,
+      to,
+      rate: 1,
+      source: "API",
+      isFallback: false,
     };
   }
 
@@ -99,14 +91,11 @@ export async function getFxRate(
   const cached = fxCache.get(cacheKey);
   if (cached && cached.expiresAt > now) {
     return {
-      ok: true,
-      data: {
-        from,
-        to,
-        rate: cached.rate,
-        source: "API",
-        isFallback: cached.isFallback,
-      },
+      from,
+      to,
+      rate: cached.rate,
+      source: "API",
+      isFallback: cached.isFallback,
     };
   }
 
@@ -168,13 +157,10 @@ export async function getFxRate(
 
   const resolved = await pending;
   return {
-    ok: true,
-    data: {
-      from,
-      to,
-      rate: resolved.rate,
-      source: "API",
-      isFallback: resolved.isFallback,
-    },
+    from,
+    to,
+    rate: resolved.rate,
+    source: "API",
+    isFallback: resolved.isFallback,
   };
 }

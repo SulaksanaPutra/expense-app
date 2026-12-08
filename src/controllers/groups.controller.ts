@@ -1,4 +1,5 @@
-import type { ActionResult, ApiResponse } from "@/dto/common";
+import { z } from "zod";
+import type { ApiResponse } from "@/dto/common";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type {
   ArchiveGroupRequest,
@@ -17,6 +18,7 @@ import type {
   UpdateGroupResponse,
 } from "@/dto/groups";
 import type { ReminderCooldownResource } from "@/dto/reminders";
+import { NotFoundError, ValidationError } from "@/lib/errors";
 import {
   appendGroupAuditLog,
   listGroupAuditLogs,
@@ -51,12 +53,121 @@ import type { Group, GroupMember } from "@/types";
 import { parseCycleParam } from "@/utils/cycles";
 import { mapAuditLogToResource } from "./audit-logs.controller";
 
+const groupCategorySchema = z.enum([
+  "HOME",
+  "TRIP",
+  "DINING",
+  "UTILITIES",
+  "OTHER",
+]);
+
+const groupTypeSchema = z.enum(["RESIDENTIAL", "TRIP", "RECURRING"]);
+
+const splitModeSchema = z.enum([
+  "EQUAL",
+  "PERCENTAGE",
+  "SHARES",
+  "CUSTOM",
+  "CUSTOM_RATIOS",
+]);
+
+const ratioAllocationSchema = z.object({
+  userId: z.string().uuid(),
+  sharePercentage: z.number().min(0).max(100).optional(),
+  shareUnits: z.number().int().min(1).optional(),
+});
+
+const listGroupsInputSchema = z
+  .object({
+    cycleSlug: z.string().optional(),
+    includeArchived: z
+      .union([
+        z.boolean(),
+        z.enum(["true", "false"]).transform((v) => v === "true"),
+      ])
+      .optional(),
+  })
+  .transform(
+    (v): ListGroupsRequest => ({
+      cycleSlug: v.cycleSlug,
+      includeArchived: v.includeArchived,
+    }),
+  );
+
+const getGroupInputSchema = z.object({
+  groupId: z.string().uuid(),
+  cycleSlug: z.string().optional(),
+});
+
+const createGroupInputSchema: z.ZodType<CreateGroupRequest> = z.object({
+  name: z.string().min(1).max(120),
+  category: groupCategorySchema,
+  groupType: groupTypeSchema.optional(),
+  baseCurrency: z.string().min(3).max(3),
+  defaultSplitMode: splitModeSchema,
+  operationalBudgetCents: z.number().int().min(0).nullable(),
+  billingCycleAnchorDay: z.number().int().min(1).max(28),
+  memberEmails: z.array(z.string().email()).default([]),
+  guestNames: z.array(z.string().min(1)).optional(),
+});
+
+const updateGroupInputSchema: z.ZodType<UpdateGroupRequest> = z.object({
+  groupId: z.string().uuid(),
+  name: z.string().min(1).max(120).optional(),
+  category: groupCategorySchema.optional(),
+  baseCurrency: z.string().min(3).max(3).optional(),
+  defaultSplitMode: splitModeSchema.optional(),
+  cycleResetDay: z.number().int().min(1).max(28).optional(),
+  autoSettleOnReset: z.boolean().optional(),
+  allowAnyMemberAddExpense: z.boolean().optional(),
+  requireReceiptOver100: z.boolean().optional(),
+  sendCycleCloseReminders: z.boolean().optional(),
+  allocations: z.array(ratioAllocationSchema).optional(),
+  addMemberEmails: z.array(z.string().email()).optional(),
+  removeMemberIds: z.array(z.string().uuid()).optional(),
+});
+
+const updateGroupRatiosInputSchema: z.ZodType<UpdateGroupRatiosRequest> =
+  z.object({
+    groupId: z.string().uuid(),
+    defaultSplitMode: splitModeSchema,
+    allocations: z.array(ratioAllocationSchema),
+  });
+
+const archiveGroupInputSchema: z.ZodType<ArchiveGroupRequest> = z.object({
+  groupId: z.string().uuid(),
+  tripAutoArchiveEnabled: z.boolean().optional(),
+  tripAutoArchiveDays: z.number().int().min(1).max(365).optional(),
+  residentialLeasePromptEnabled: z.boolean().optional(),
+  snoozeLeasePromptDays: z.number().int().min(1).max(365).optional(),
+});
+
+const groupIdOnlyInputSchema: z.ZodType<
+  RestoreGroupRequest & DeleteGroupRequest
+> = z.object({
+  groupId: z.string().uuid(),
+});
+
+function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new ValidationError(
+      firstIssue?.message || "Validation failed",
+      parsed.error.flatten(),
+    );
+  }
+  return parsed.data;
+}
+
 function mapMemberRowToResource(
   member: GroupMember,
   currentUserId: string | null,
   netBalanceByUser: Map<string, number>,
 ): GroupMemberResource {
-  const isCurrentUser = Boolean(currentUserId && member.user_id === currentUserId);
+  const isCurrentUser = Boolean(
+    currentUserId && member.user_id === currentUserId,
+  );
   return {
     userId: member.user_id,
     name: isCurrentUser ? "You" : `Member ${member.user_id.slice(0, 6)}`,
@@ -121,7 +232,7 @@ async function enrichGroupResource(
   const selfMembership = memberships.find((m) => m.group_id === group.id);
   const base = mapBaseGroupToResource(group, selfMembership?.role ?? null);
 
-  const [membersRes, expensesRes, settlementsRes, cyclesRes, auditRes] =
+  const [membersOut, expensesOut, settlementsOut, cyclesOut, auditOut] =
     await Promise.all([
       listGroupMembers(group.id).catch(() => null),
       listExpenses({ groupId: group.id, cycleSlug, pageSize: 100 }).catch(
@@ -132,11 +243,11 @@ async function enrichGroupResource(
       listGroupAuditLogs({ groupId: group.id }).catch(() => null),
     ]);
 
-  const memberRows = membersRes?.ok ? membersRes.data.members : [];
-  const expenses = expensesRes?.ok ? expensesRes.data.expenses : [];
-  const settlements = settlementsRes?.ok ? settlementsRes.data.settlements : [];
-  const cycles = cyclesRes?.ok ? cyclesRes.data.billingCycles : [];
-  const auditEntries = auditRes?.ok ? auditRes.data.entries : [];
+  const memberRows = membersOut?.members ?? [];
+  const expenses = expensesOut?.expenses ?? [];
+  const settlements = settlementsOut?.settlements ?? [];
+  const cycles = cyclesOut?.billingCycles ?? [];
+  const auditEntries = auditOut?.entries ?? [];
 
   const anchorDay = group.billing_cycle_anchor_day ?? 1;
   const { periodStart, periodEnd } = getBillingCycleDateRange(
@@ -225,10 +336,11 @@ async function enrichGroupResource(
 }
 
 export async function listGroupsController(
-  request: ListGroupsRequest = {},
-): Promise<ActionResult<ListGroupsResponse>> {
+  rawInput: unknown = {},
+): Promise<ListGroupsResponse> {
+  const request = parseOrThrow(listGroupsInputSchema, rawInput);
   const cycleSlug = parseCycleParam(request.cycleSlug);
-  const [groupsRes, remindersRes, currentUserId, memberships] =
+  const [groupsOut, remindersOut, currentUserId, memberships] =
     await Promise.all([
       listGroups({ cycleSlug, includeArchived: true }),
       listReminders().catch(() => null),
@@ -236,12 +348,8 @@ export async function listGroupsController(
       getAuthenticatedMemberships(),
     ]);
 
-  if (!groupsRes.ok) {
-    return groupsRes;
-  }
-
   const enriched = await Promise.all(
-    groupsRes.data.groups.map((g) =>
+    groupsOut.groups.map((g) =>
       enrichGroupResource(g, cycleSlug, currentUserId, memberships),
     ),
   );
@@ -250,8 +358,8 @@ export async function listGroupsController(
   const archivedGroups = enriched.filter((g) => g.status === "ARCHIVED");
 
   const reminderCooldowns: ReminderCooldownResource[] = [];
-  if (remindersRes?.ok) {
-    for (const log of remindersRes.data.logs) {
+  if (remindersOut) {
+    for (const log of remindersOut.logs) {
       const window = computeReminderCooldownWindow(log.sent_at);
       if (window) {
         reminderCooldowns.push({
@@ -269,67 +377,51 @@ export async function listGroupsController(
   }
 
   return {
-    ok: true,
-    data: {
-      data: request.includeArchived ? activeGroups : activeGroups,
-      meta: {
-        archivedGroups,
-        cycleSlug,
-        reminderCooldowns,
-      },
+    data: activeGroups,
+    meta: {
+      archivedGroups,
+      cycleSlug,
+      reminderCooldowns,
     },
   };
 }
 
 export async function getGroupController(
-  groupId: string,
-  cycleSlug?: string,
-): Promise<ActionResult<ApiResponse<GroupResource>>> {
+  rawInput: unknown,
+): Promise<ApiResponse<GroupResource>> {
+  const { groupId, cycleSlug } = parseOrThrow(getGroupInputSchema, rawInput);
   const listRes = await listGroupsController({
     cycleSlug,
     includeArchived: true,
   });
-  if (!listRes.ok) {
-    return listRes;
-  }
 
   const allGroups = [
-    ...listRes.data.data,
-    ...(listRes.data.meta?.archivedGroups ?? []),
+    ...listRes.data,
+    ...(listRes.meta?.archivedGroups ?? []),
   ];
   const matched = allGroups.find((g) => g.id === groupId);
   if (!matched) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   return {
-    ok: true,
-    data: {
-      data: matched,
-    },
+    data: matched,
   };
 }
 
 export async function createGroupController(
-  request: CreateGroupRequest,
-): Promise<ActionResult<CreateGroupResponse>> {
-  const result = await createGroup(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<CreateGroupResponse> {
+  const request = parseOrThrow(createGroupInputSchema, rawInput);
+  const output = await createGroup(request);
 
   await appendGroupAuditLog({
-    groupId: result.data.group.id,
+    groupId: output.group.id,
     eventType: "GROUP_CREATED",
-    summary: `Created group ${result.data.group.name}`,
+    summary: `Created group ${output.group.name}`,
     metadata: {
-      baseCurrency: result.data.group.base_currency,
-      defaultSplitMode: result.data.group.default_split_mode,
+      baseCurrency: output.group.base_currency,
+      defaultSplitMode: output.group.default_split_mode,
     },
   }).catch(() => {});
 
@@ -338,35 +430,55 @@ export async function createGroupController(
     getAuthenticatedMemberships(),
   ]);
   const resource = await enrichGroupResource(
-    result.data.group,
+    output.group,
     parseCycleParam(undefined),
     currentUserId,
     memberships,
   );
 
+  const members: GroupMemberResource[] =
+    resource.members.length > 0
+      ? resource.members
+      : currentUserId
+        ? [
+            {
+              userId: currentUserId,
+              name: "You",
+              email: "",
+              role: "ADMIN",
+              status: "ACTIVE",
+              sharePercentage: 100,
+              shareUnits: 1,
+              paidThisPeriodCents: 0,
+              shareThisPeriodCents: 0,
+              netBalanceCents: 0,
+              isCurrentUser: true,
+            },
+          ]
+        : [];
+
   return {
-    ok: true,
     data: {
-      data: resource,
+      ...resource,
+      members,
+      currentUserRole: resource.currentUserRole ?? "ADMIN",
     },
   };
 }
 
 export async function updateGroupController(
-  request: UpdateGroupRequest,
-): Promise<ActionResult<UpdateGroupResponse>> {
-  const result = await updateGroup(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<UpdateGroupResponse> {
+  const request = parseOrThrow(updateGroupInputSchema, rawInput);
+  const output = await updateGroup(request);
 
   await appendGroupAuditLog({
-    groupId: result.data.group.id,
+    groupId: output.group.id,
     eventType:
       request.defaultSplitMode !== undefined
         ? "SPLIT_MODE_CHANGED"
         : "ARCHIVE_RULES_UPDATED",
-    summary: `Updated group settings for ${result.data.group.name}`,
+    summary: `Updated group settings for ${output.group.name}`,
   }).catch(() => {});
 
   const [currentUserId, memberships] = await Promise.all([
@@ -374,30 +486,25 @@ export async function updateGroupController(
     getAuthenticatedMemberships(),
   ]);
   const resource = await enrichGroupResource(
-    result.data.group,
+    output.group,
     parseCycleParam(undefined),
     currentUserId,
     memberships,
   );
 
   return {
-    ok: true,
-    data: {
-      data: resource,
-    },
+    data: resource,
   };
 }
 
 export async function updateGroupRatiosController(
-  request: UpdateGroupRatiosRequest,
-): Promise<ActionResult<UpdateGroupRatiosResponse>> {
-  const result = await updateGroupRatios(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<UpdateGroupRatiosResponse> {
+  const request = parseOrThrow(updateGroupRatiosInputSchema, rawInput);
+  const output = await updateGroupRatios(request);
 
-  const auditRes = await appendGroupAuditLog({
-    groupId: result.data.group.id,
+  const auditLog = await appendGroupAuditLog({
+    groupId: output.group.id,
     eventType: "RATIOS_UPDATED",
     summary: `Updated split mode to ${request.defaultSplitMode}`,
     metadata: {
@@ -411,102 +518,76 @@ export async function updateGroupRatiosController(
     getAuthenticatedMemberships(),
   ]);
   const resource = await enrichGroupResource(
-    result.data.group,
+    output.group,
     parseCycleParam(undefined),
     currentUserId,
     memberships,
   );
 
   return {
-    ok: true,
     data: {
-      data: {
-        group: resource,
-        ...(auditRes?.ok
-          ? { auditEntry: mapAuditLogToResource(auditRes.data) }
-          : {}),
-      },
+      group: resource,
+      ...(auditLog ? { auditEntry: mapAuditLogToResource(auditLog) } : {}),
     },
   };
 }
 
 export async function archiveGroupController(
-  request: ArchiveGroupRequest,
-): Promise<ActionResult<ArchiveGroupResponse>> {
-  const result = await archiveGroup(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<ArchiveGroupResponse> {
+  const request = parseOrThrow(archiveGroupInputSchema, rawInput);
+  const output = await archiveGroup(request);
 
   const eventType =
-    result.data.status === "ARCHIVED"
-      ? "GROUP_ARCHIVED"
-      : "ARCHIVE_RULES_UPDATED";
+    output.status === "ARCHIVED" ? "GROUP_ARCHIVED" : "ARCHIVE_RULES_UPDATED";
   const summary =
-    result.data.status === "ARCHIVED"
+    output.status === "ARCHIVED"
       ? "Archived split group"
       : "Updated archive lifecycle rules";
 
-  const auditRes = await appendGroupAuditLog({
-    groupId: result.data.groupId,
+  const auditLog = await appendGroupAuditLog({
+    groupId: output.groupId,
     eventType,
     summary,
   }).catch(() => null);
 
   return {
-    ok: true,
     data: {
-      data: {
-        ...result.data,
-        ...(auditRes?.ok
-          ? { auditEntry: mapAuditLogToResource(auditRes.data) }
-          : {}),
-      },
+      ...output,
+      ...(auditLog ? { auditEntry: mapAuditLogToResource(auditLog) } : {}),
     },
   };
 }
 
 export async function restoreGroupController(
-  request: RestoreGroupRequest,
-): Promise<ActionResult<RestoreGroupResponse>> {
-  const result = await restoreGroup(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<RestoreGroupResponse> {
+  const request = parseOrThrow(groupIdOnlyInputSchema, rawInput);
+  const output = await restoreGroup(request);
 
-  const auditRes = await appendGroupAuditLog({
-    groupId: result.data.groupId,
+  const auditLog = await appendGroupAuditLog({
+    groupId: output.groupId,
     eventType: "GROUP_UNARCHIVED",
     summary: "Restored archived split group",
   }).catch(() => null);
 
   return {
-    ok: true,
     data: {
-      data: {
-        ...result.data,
-        ...(auditRes?.ok
-          ? { auditEntry: mapAuditLogToResource(auditRes.data) }
-          : {}),
-      },
+      ...output,
+      ...(auditLog ? { auditEntry: mapAuditLogToResource(auditLog) } : {}),
     },
   };
 }
 
 export async function deleteGroupController(
-  request: DeleteGroupRequest,
-): Promise<ActionResult<ApiResponse<{ groupId: string }>>> {
-  const result = await deleteGroup(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<ApiResponse<{ groupId: string }>> {
+  const request = parseOrThrow(groupIdOnlyInputSchema, rawInput);
+  const output = await deleteGroup(request);
 
   return {
-    ok: true,
     data: {
-      data: {
-        groupId: result.data.groupId,
-      },
+      groupId: output.groupId,
     },
   };
 }

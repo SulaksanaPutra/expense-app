@@ -1,4 +1,8 @@
-import { getGroupInvitePreviewController } from "@/controllers/group-invites.controller";
+import {
+  getGroupInvitePreviewController,
+  type GroupInvitePreviewResult,
+} from "@/controllers/group-invites.controller";
+import { isAppError } from "@/lib/errors";
 import { JoinGroupClient } from "./components/JoinGroupClient";
 
 export const dynamic = "force-dynamic";
@@ -22,17 +26,23 @@ export default async function JoinGroupPage({
         ? rawToken[0]
         : "";
 
-  const previewRes = await getGroupInvitePreviewController(slug, token);
-  const preview = previewRes.ok
-    ? previewRes.data.data
-    : {
-        status: "invalid" as const,
-        code: previewRes.code ?? "INVALID_TOKEN",
-        message: previewRes.error,
-        slug,
-        isAuthenticated: false,
-        userEmail: null,
-      };
+  let preview: GroupInvitePreviewResult;
+  try {
+    const previewRes = await getGroupInvitePreviewController({ slug, token });
+    preview = previewRes.data;
+  } catch (err) {
+    preview = {
+      status: "invalid",
+      code: isAppError(err) ? err.code : "INVALID_TOKEN",
+      message:
+        err instanceof Error && err.message
+          ? err.message
+          : "This invite link is invalid.",
+      slug,
+      isAuthenticated: false,
+      userEmail: null,
+    };
+  }
 
   if (preview.status === "invalid" || !preview.invite) {
     return (

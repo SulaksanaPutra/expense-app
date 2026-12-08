@@ -1,4 +1,9 @@
-import type { ActionResult, IsoDateString, Uuid } from "@/dto/common";
+import type { IsoDateString, Uuid } from "@/dto/common";
+import {
+  InternalServerError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import type { Notification } from "@/types";
 import {
   getAuthenticatedUserId,
@@ -38,25 +43,18 @@ function maxIsoTimestamp(
 
 export async function pollRealtimeEvents(
   request: PollRealtimeEventsRequest = {},
-): Promise<ActionResult<PollRealtimeEventsOutput>> {
+): Promise<PollRealtimeEventsOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const rawGroupId = request.groupId?.trim() ?? "";
@@ -74,12 +72,10 @@ export async function pollRealtimeEvents(
     .limit(30);
 
   if (notifError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "INTERNAL_ERROR",
-      error: notifError.message || "Failed to load realtime events.",
-    };
+    throw new InternalServerError(
+      notifError.message || "Failed to load realtime events.",
+      "INTERNAL_ERROR",
+    );
   }
 
   const notifications = notifRows ?? [];
@@ -138,15 +134,12 @@ export async function pollRealtimeEvents(
   const unreadCount = notifications.filter((item) => !item.is_read).length;
 
   return {
-    ok: true,
-    data: {
-      cursor,
-      notifications,
-      unreadCount,
-      ledgerUpdatedAt,
-      hasChanges,
-      serverTime,
-      ...(groupId ? { groupId } : {}),
-    },
+    cursor,
+    notifications,
+    unreadCount,
+    ledgerUpdatedAt,
+    hasChanges,
+    serverTime,
+    ...(groupId ? { groupId } : {}),
   };
 }

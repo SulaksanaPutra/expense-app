@@ -1,13 +1,28 @@
-import { redirect } from "next/navigation";
-import { loadDashboardPageController } from "@/controllers/dashboard.controller";
+import { notFound, redirect } from "next/navigation";
+import {
+  loadDashboardPageController,
+  type DashboardPageViewData,
+} from "@/controllers/dashboard.controller";
+import { isAppError } from "@/lib/errors";
 import { DashboardClient } from "./components/DashboardClient";
 
 export default async function DashboardPage() {
-  const result = await loadDashboardPageController();
-  if (!result.ok) {
-    if (result.status === 401) {
+  let viewData: DashboardPageViewData | null = null;
+  let loadError: string | null = null;
+
+  try {
+    viewData = await loadDashboardPageController();
+  } catch (err) {
+    if (isAppError(err) && err.status === 401) {
       redirect("/login");
     }
+    if (isAppError(err) && err.status === 404) {
+      notFound();
+    }
+    loadError = isAppError(err) ? err.message : "Unable to load dashboard.";
+  }
+
+  if (!viewData) {
     return (
       <DashboardClient
         initialExpenses={[]}
@@ -17,12 +32,12 @@ export default async function DashboardPage() {
         initialSettlements={[]}
         initialBillingCycles={[]}
         initialReminderCooldowns={[]}
-        loadError={result.error}
+        loadError={loadError}
       />
     );
   }
 
-  const { response, currentUserId, userBaseCurrency, groups } = result.data;
+  const { response, currentUserId, userBaseCurrency, groups } = viewData;
   const payload = response.data;
 
   return (

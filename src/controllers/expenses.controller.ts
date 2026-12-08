@@ -1,5 +1,5 @@
+import { z } from "zod";
 import { paginateItems } from "@/controllers/pagination";
-import type { ActionResult } from "@/dto/common";
 import type {
   CategoryBreakdownResource,
   CreateExpenseRequest,
@@ -18,6 +18,7 @@ import type {
   UpdateExpenseRequest,
   UpdateExpenseResponse,
 } from "@/dto/expenses";
+import { ValidationError } from "@/lib/errors";
 import { listBillingCycles } from "@/services/billing-cycles.service";
 import {
   computeMultiGroupDebtEdges,
@@ -61,6 +62,124 @@ import { parseCycleParam } from "@/utils/cycles";
 
 const EXPENSE_REPORT_MAX_ROWS = 10_000;
 
+const splitMethodSchema = z.enum(["EQUAL", "PERCENTAGE", "EXACT", "SHARES"]);
+
+const splitBreakdownItemSchema = z.object({
+  userId: z.string().min(1),
+  shareCents: z.number().int(),
+  percentage: z.number().optional(),
+  shares: z.number().optional(),
+});
+
+const listExpensesInputSchema = z
+  .object({
+    groupId: z.string().optional(),
+    group: z.string().optional(),
+    cycleSlug: z.string().optional(),
+    cycle: z.string().optional(),
+    category: z.string().optional(),
+    cat: z.string().optional(),
+    ownership: z.enum(["all", "paid-by-me", "split-with-me"]).optional(),
+    status: z.enum(["all", "settled", "pending"]).optional(),
+    searchQuery: z.string().optional(),
+    q: z.string().optional(),
+    sortBy: z
+      .enum(["date-desc", "date-asc", "amount-desc", "amount-asc", "share-desc"])
+      .optional(),
+    sort: z
+      .enum(["date-desc", "date-asc", "amount-desc", "amount-asc", "share-desc"])
+      .optional(),
+    page: z.coerce.number().int().positive().optional(),
+    pageSize: z.coerce.number().int().positive().optional(),
+  })
+  .transform(
+    (v): ListExpensesRequest => ({
+      groupId: v.groupId ?? v.group,
+      cycleSlug: v.cycleSlug ?? v.cycle,
+      category: v.category ?? v.cat,
+      ownership: v.ownership,
+      status: v.status,
+      searchQuery: v.searchQuery ?? v.q,
+      sortBy: v.sortBy ?? v.sort,
+      page: v.page,
+      pageSize: v.pageSize,
+    }),
+  );
+
+const expensesReportInputSchema = z
+  .object({
+    groupId: z.string().optional(),
+    group: z.string().optional(),
+    cycleSlug: z.string().optional(),
+    cycle: z.string().optional(),
+    category: z.string().optional(),
+    cat: z.string().optional(),
+    ownership: z.enum(["all", "paid-by-me", "split-with-me"]).optional(),
+    status: z.enum(["all", "settled", "pending"]).optional(),
+    searchQuery: z.string().optional(),
+    q: z.string().optional(),
+    sortBy: z
+      .enum(["date-desc", "date-asc", "amount-desc", "amount-asc", "share-desc"])
+      .optional(),
+    sort: z
+      .enum(["date-desc", "date-asc", "amount-desc", "amount-asc", "share-desc"])
+      .optional(),
+  })
+  .transform(
+    (v): ExpensesReportRequest => ({
+      groupId: v.groupId ?? v.group,
+      cycleSlug: v.cycleSlug ?? v.cycle,
+      category: v.category ?? v.cat,
+      ownership: v.ownership,
+      status: v.status,
+      searchQuery: v.searchQuery ?? v.q,
+      sortBy: v.sortBy ?? v.sort,
+    }),
+  );
+
+const createExpenseInputSchema: z.ZodType<CreateExpenseRequest> = z.object({
+  groupId: z.string().min(1),
+  paidBy: z.string().min(1).optional(),
+  description: z.string().min(1),
+  category: z.string().min(1),
+  amountCents: z.number().int(),
+  expenseDate: z.string().optional(),
+  splitMethod: splitMethodSchema.optional(),
+  splitBreakdown: z.array(splitBreakdownItemSchema).optional(),
+  receiptUrl: z.string().nullable().optional(),
+  adjustmentForExpenseId: z.string().nullable().optional(),
+});
+
+const updateExpenseInputSchema: z.ZodType<UpdateExpenseRequest> = z.object({
+  groupId: z.string().min(1),
+  expenseId: z.string().min(1),
+  paidBy: z.string().min(1).optional(),
+  description: z.string().min(1).optional(),
+  category: z.string().min(1).optional(),
+  amountCents: z.number().int().optional(),
+  expenseDate: z.string().optional(),
+  splitMethod: splitMethodSchema.optional(),
+  splitBreakdown: z.array(splitBreakdownItemSchema).optional(),
+  receiptUrl: z.string().nullable().optional(),
+});
+
+const deleteExpenseInputSchema: z.ZodType<DeleteExpenseRequest> = z.object({
+  groupId: z.string().min(1),
+  expenseId: z.string().min(1),
+});
+
+function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new ValidationError(
+      firstIssue?.message || "Validation failed",
+      parsed.error.flatten(),
+    );
+  }
+  return parsed.data;
+}
+
 export interface SsrGroupSummary {
   id: string;
   name: string;
@@ -100,7 +219,7 @@ export async function buildLedgerEnrichmentContext(params: {
   groupId?: string;
   cycleSlug?: string;
 }): Promise<LedgerEnrichmentContext> {
-  const [userId, profile, memberships, groupsResult] = await Promise.all([
+  const [userId, profile, memberships, groupsOutput] = await Promise.all([
     getAuthenticatedUserId(),
     getAuthenticatedProfile(),
     getAuthenticatedMemberships(),
@@ -118,7 +237,7 @@ export async function buildLedgerEnrichmentContext(params: {
     memberships.map((m) => [m.group_id, m]),
   );
 
-  const allGroups = groupsResult.ok ? groupsResult.data.groups : [];
+  const allGroups = groupsOutput.groups;
   const requestedGroupId = params.groupId?.trim();
   const groups =
     requestedGroupId && requestedGroupId !== "all"
@@ -140,9 +259,9 @@ export async function buildLedgerEnrichmentContext(params: {
       ]);
       return {
         group,
-        members: membersRes.ok ? membersRes.data.members : [],
-        settlements: settlementsRes.ok ? settlementsRes.data.settlements : [],
-        billingCycles: cyclesRes.ok ? cyclesRes.data.billingCycles : [],
+        members: membersRes.members,
+        settlements: settlementsRes.settlements,
+        billingCycles: cyclesRes.billingCycles,
       };
     }),
   );
@@ -374,12 +493,10 @@ export function computeLedgerAnalytics(params: {
 }
 
 export async function listExpensesController(
-  request: ListExpensesRequest = {},
-): Promise<ActionResult<ListExpensesResponse>> {
-  const result = await listExpenses(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown = {},
+): Promise<ListExpensesResponse> {
+  const request = parseOrThrow(listExpensesInputSchema, rawInput);
+  const output = await listExpenses(request);
 
   const activeGroupId = request.groupId?.trim() || "all";
   const cycleSlug = parseCycleParam(request.cycleSlug);
@@ -389,126 +506,103 @@ export async function listExpensesController(
   });
 
   const analytics = computeLedgerAnalytics({
-    expenses: result.data.expenses,
+    expenses: output.expenses,
     context,
     activeGroupId,
     cycleSlug,
   });
 
-  const resources = result.data.expenses.map((expense) =>
+  const resources = output.expenses.map((expense) =>
     mapExpenseToResource({ expense, context }),
   );
   const paginated = paginateItems(resources, request);
 
   return {
-    ok: true,
-    data: {
-      data: paginated.items,
-      meta: {
-        summary: analytics.summary,
-        categoryBreakdown: analytics.categoryBreakdown,
-        peerBalances: analytics.peerBalances,
-        simplifiedDebts: analytics.simplifiedDebts,
-        pagination: paginated.pagination,
-      },
+    data: paginated.items,
+    meta: {
+      summary: analytics.summary,
+      categoryBreakdown: analytics.categoryBreakdown,
+      peerBalances: analytics.peerBalances,
+      simplifiedDebts: analytics.simplifiedDebts,
+      pagination: paginated.pagination,
     },
   };
 }
 
 export async function getExpensesReportController(
-  request: ExpensesReportRequest = {},
-): Promise<ActionResult<ExpensesReportResponse>> {
-  const result = await getExpensesReport(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown = {},
+): Promise<ExpensesReportResponse> {
+  const request = parseOrThrow(expensesReportInputSchema, rawInput);
+  const output = await getExpensesReport(request);
 
   const context = await buildLedgerEnrichmentContext({
     groupId: request.groupId,
-    cycleSlug: result.data.cycleSlug,
+    cycleSlug: output.cycleSlug,
   });
 
-  const expenses = result.data.expenses.map((expense) =>
+  const expenses = output.expenses.map((expense) =>
     mapExpenseToResource({ expense, context }),
   );
 
   return {
-    ok: true,
     data: {
-      data: {
-        scopeLabel: result.data.scopeLabel,
-        cycleSlug: result.data.cycleSlug,
-        expenses,
-      },
-      meta: {
-        truncated: result.data.truncated,
-        totalCount: result.data.totalCount,
-        limit: EXPENSE_REPORT_MAX_ROWS,
-      },
+      scopeLabel: output.scopeLabel,
+      cycleSlug: output.cycleSlug,
+      expenses,
+    },
+    meta: {
+      truncated: output.truncated,
+      totalCount: output.totalCount,
+      limit: EXPENSE_REPORT_MAX_ROWS,
     },
   };
 }
 
 export async function createExpenseController(
-  request: CreateExpenseRequest,
-): Promise<ActionResult<CreateExpenseResponse>> {
-  const result = await createExpense(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<CreateExpenseResponse> {
+  const request = parseOrThrow(createExpenseInputSchema, rawInput);
+  const output = await createExpense(request);
 
   const context = await buildLedgerEnrichmentContext({
     groupId: request.groupId,
   });
   const resource = mapExpenseToResource({
-    expense: result.data.expense,
+    expense: output.expense,
     context,
   });
 
   return {
-    ok: true,
-    data: {
-      data: resource,
-    },
+    data: resource,
   };
 }
 
 export async function updateExpenseController(
-  request: UpdateExpenseRequest,
-): Promise<ActionResult<UpdateExpenseResponse>> {
-  const result = await updateExpense(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<UpdateExpenseResponse> {
+  const request = parseOrThrow(updateExpenseInputSchema, rawInput);
+  const output = await updateExpense(request);
 
   const context = await buildLedgerEnrichmentContext({
     groupId: request.groupId,
   });
   const resource = mapExpenseToResource({
-    expense: result.data.expense,
+    expense: output.expense,
     context,
   });
 
   return {
-    ok: true,
-    data: {
-      data: resource,
-    },
+    data: resource,
   };
 }
 
 export async function deleteExpenseController(
-  request: DeleteExpenseRequest,
-): Promise<ActionResult<DeleteExpenseResponse>> {
-  const result = await deleteExpense(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<DeleteExpenseResponse> {
+  const request = parseOrThrow(deleteExpenseInputSchema, rawInput);
+  const output = await deleteExpense(request);
 
   return {
-    ok: true,
-    data: {
-      data: result.data,
-    },
+    data: output,
   };
 }

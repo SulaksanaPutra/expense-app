@@ -37,10 +37,10 @@ vi.mock("next/link", () => ({
 import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
 import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
-import type { ExpenseGroupInfo } from "@/services/expenses/ledger";
+import type { SplitGroupsPageData } from "@/app/(app)/split-groups/components/SplitGroupsClient";
+import type { LedgerGroupSummary } from "@/app/(app)/dashboard/components/useDashboardLedger";
 import type { ExpenseResource, SimplifiedDebtResource } from "@/dto/expenses";
-import type { ReminderCooldownInfo } from "@/services/groups/reminders";
-import type { SplitGroupsPageData } from "@/services/groups/types";
+import type { ReminderCooldownResource as ReminderCooldownInfo } from "@/dto/reminders";
 
 const originalFetch = globalThis.fetch;
 
@@ -110,7 +110,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const GROUPS: ExpenseGroupInfo[] = [
+const GROUPS: LedgerGroupSummary[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",

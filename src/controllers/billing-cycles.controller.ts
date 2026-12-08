@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type {
   BillingCycleResource,
   CloseBillingCycleRequest,
@@ -5,13 +6,36 @@ import type {
   ListBillingCyclesRequest,
   ListBillingCyclesResponse,
 } from "@/dto/billing-cycles";
-import type { ActionResult } from "@/dto/common";
+import { ValidationError } from "@/lib/errors";
 import { appendGroupAuditLog } from "@/services/audit-logs.service";
 import {
   closeBillingCycle,
   listBillingCycles,
 } from "@/services/billing-cycles.service";
 import type { BillingCycle } from "@/types";
+
+const listBillingCyclesInputSchema: z.ZodType<ListBillingCyclesRequest> =
+  z.object({
+    groupId: z.string().min(1),
+  });
+
+const closeBillingCycleInputSchema: z.ZodType<CloseBillingCycleRequest> =
+  z.object({
+    groupId: z.string().min(1),
+    cycleSlug: z.string().optional(),
+  });
+
+function parseOrThrow<T>(schema: z.ZodType<T>, rawInput: unknown): T {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new ValidationError(
+      firstIssue?.message || "Validation failed",
+      parsed.error.flatten(),
+    );
+  }
+  return parsed.data;
+}
 
 export function mapBillingCycleToResource(
   cycle: BillingCycle,
@@ -28,30 +52,23 @@ export function mapBillingCycleToResource(
 }
 
 export async function listBillingCyclesController(
-  request: ListBillingCyclesRequest,
-): Promise<ActionResult<ListBillingCyclesResponse>> {
-  const result = await listBillingCycles(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<ListBillingCyclesResponse> {
+  const request = parseOrThrow(listBillingCyclesInputSchema, rawInput);
+  const output = await listBillingCycles(request);
 
   return {
-    ok: true,
-    data: {
-      data: result.data.billingCycles.map(mapBillingCycleToResource),
-    },
+    data: output.billingCycles.map(mapBillingCycleToResource),
   };
 }
 
 export async function closeBillingCycleController(
-  request: CloseBillingCycleRequest,
-): Promise<ActionResult<CloseBillingCycleResponse>> {
-  const result = await closeBillingCycle(request);
-  if (!result.ok) {
-    return result;
-  }
+  rawInput: unknown,
+): Promise<CloseBillingCycleResponse> {
+  const request = parseOrThrow(closeBillingCycleInputSchema, rawInput);
+  const output = await closeBillingCycle(request);
 
-  const billingCycle = mapBillingCycleToResource(result.data.billingCycle);
+  const billingCycle = mapBillingCycleToResource(output.billingCycle);
   try {
     await appendGroupAuditLog({
       groupId: billingCycle.groupId,
@@ -59,7 +76,7 @@ export async function closeBillingCycleController(
       summary: `Closed billing cycle ${billingCycle.periodStart} to ${billingCycle.periodEnd}`,
       metadata: {
         billingCycleId: billingCycle.id,
-        lockedExpenseCount: result.data.lockedExpenseCount,
+        lockedExpenseCount: output.lockedExpenseCount,
       },
     });
   } catch {
@@ -67,12 +84,9 @@ export async function closeBillingCycleController(
   }
 
   return {
-    ok: true,
     data: {
-      data: {
-        billingCycle,
-        lockedExpenseCount: result.data.lockedExpenseCount,
-      },
+      billingCycle,
+      lockedExpenseCount: output.lockedExpenseCount,
     },
   };
 }

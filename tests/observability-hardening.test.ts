@@ -1,4 +1,3 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getUserMock = vi.fn();
@@ -13,9 +12,7 @@ vi.mock("@/lib/supabase/server", () => ({
   })),
 }));
 
-import { DELETE as sessionsDelete } from "@/app/api/settings/sessions/route";
-import { app } from "@/routes";
-import { resetReadyProbeCacheForTests } from "@/routes/health.routes";
+import { app } from "@/app/api/[[...route]]/route";
 
 describe("Observability & Hardening", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -25,7 +22,6 @@ describe("Observability & Hardening", () => {
   beforeEach(() => {
     getUserMock.mockReset();
     getSessionMock.mockReset();
-    resetReadyProbeCacheForTests();
   });
 
   afterEach(() => {
@@ -107,13 +103,11 @@ describe("Observability & Hardening", () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
     getSessionMock.mockResolvedValueOnce({ data: { session: null } });
 
-    const res = await sessionsDelete(
-      new NextRequest("http://localhost:3000/api/settings/sessions", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: "{bad",
-      }),
-    );
+    const res = await app.request("http://localhost:3000/api/settings/sessions", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: "{bad",
+    });
     expect(res.status).toBe(401);
   });
 });

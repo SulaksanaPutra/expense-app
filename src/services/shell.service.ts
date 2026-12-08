@@ -1,8 +1,8 @@
-import type { ActionResult } from "@/dto/common";
 import type {
   GetShellContextRequest,
   LoadShellContextOutput,
 } from "@/dto/shell";
+import { InternalServerError } from "@/lib/errors";
 import type { Group, Notification } from "@/types";
 import {
   getAuthenticatedMemberships,
@@ -12,17 +12,14 @@ import {
 
 export async function loadShellContext(
   request: GetShellContextRequest = {},
-): Promise<ActionResult<LoadShellContextOutput>> {
+): Promise<LoadShellContextOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
     return {
-      ok: true,
-      data: {
-        user: null,
-        groups: [],
-        memberships: [],
-        notifications: [],
-      },
+      user: null,
+      groups: [],
+      memberships: [],
+      notifications: [],
     };
   }
 
@@ -33,13 +30,10 @@ export async function loadShellContext(
 
   if (!user) {
     return {
-      ok: true,
-      data: {
-        user: null,
-        groups: [],
-        memberships: [],
-        notifications: [],
-      },
+      user: null,
+      groups: [],
+      memberships: [],
+      notifications: [],
     };
   }
 
@@ -64,35 +58,26 @@ export async function loadShellContext(
   ]);
 
   if (groupsRes.error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupsRes.error.message || "Unable to load shell groups.",
-    };
+    throw new InternalServerError(
+      groupsRes.error.message || "Unable to load shell groups.",
+      "SERVER_ERROR",
+    );
   }
 
   if (notificationsRes.error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error:
-        notificationsRes.error.message ||
-        "Unable to load shell notifications.",
-    };
+    throw new InternalServerError(
+      notificationsRes.error.message || "Unable to load shell notifications.",
+      "SERVER_ERROR",
+    );
   }
 
   const groups: Group[] = groupsRes.data ?? [];
   const notifications: Notification[] = notificationsRes.data ?? [];
 
   return {
-    ok: true,
-    data: {
-      user,
-      groups,
-      memberships,
-      notifications,
-    },
+    user,
+    groups,
+    memberships,
+    notifications,
   };
 }

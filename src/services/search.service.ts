@@ -1,5 +1,10 @@
-import type { ActionResult } from "@/dto/common";
 import type { SearchRequest } from "@/dto/search";
+import {
+  InternalServerError,
+  RateLimitError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import type { GroupStatus } from "@/types";
 import {
@@ -59,25 +64,18 @@ function computeCycleSlugForDate(
 
 export async function searchWorkspace(
   request: SearchRequest = {},
-): Promise<ActionResult<SearchOutput>> {
+): Promise<SearchOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const rl = await checkRateLimit({
@@ -86,13 +84,11 @@ export async function searchWorkspace(
     windowSeconds: 60,
   });
   if (!rl.allowed) {
-    return {
-      ok: false,
-      status: 429,
-      code: "RATE_LIMITED",
-      error: "Too many search requests. Please try again shortly.",
-      details: { retryAfterSeconds: rl.retryAfterSeconds },
-    };
+    throw new RateLimitError(
+      "Too many search requests. Please try again shortly.",
+      rl.retryAfterSeconds,
+      "RATE_LIMITED",
+    );
   }
 
   const rawQuery = (request.q ?? "").slice(0, 100);
@@ -105,12 +101,10 @@ export async function searchWorkspace(
     .order("created_at", { ascending: true });
 
   if (groupsError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupsError.message || "Failed to search groups.",
-    };
+    throw new InternalServerError(
+      groupsError.message || "Failed to search groups.",
+      "SERVER_ERROR",
+    );
   }
 
   const allGroups = groupRows ?? [];
@@ -138,11 +132,8 @@ export async function searchWorkspace(
     (rawQuery.trim().length > 0 && cleaned.length === 0)
   ) {
     return {
-      ok: true,
-      data: {
-        groups: matchingGroups,
-        expenses: [],
-      },
+      groups: matchingGroups,
+      expenses: [],
     };
   }
 
@@ -165,12 +156,10 @@ export async function searchWorkspace(
 
   const { data: expenseRows, error: expensesError } = await expenseQuery;
   if (expensesError) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: expensesError.message || "Failed to search expenses.",
-    };
+    throw new InternalServerError(
+      expensesError.message || "Failed to search expenses.",
+      "SERVER_ERROR",
+    );
   }
 
   const matchingExpenses: SearchExpenseMatchOutput[] = (expenseRows ?? []).map(
@@ -192,10 +181,7 @@ export async function searchWorkspace(
   );
 
   return {
-    ok: true,
-    data: {
-      groups: matchingGroups,
-      expenses: matchingExpenses,
-    },
+    groups: matchingGroups,
+    expenses: matchingExpenses,
   };
 }

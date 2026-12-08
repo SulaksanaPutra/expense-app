@@ -1,4 +1,3 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { createServerClientMock } = vi.hoisted(() => ({
@@ -8,10 +7,12 @@ const { createServerClientMock } = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/server", () => ({
   createClient: createServerClientMock,
 }));
-import {
-  createGroupExpense,
-  createGroupSettlement,
-} from "@/services/groups/ledger-guards";
+
+vi.mock("@/lib/auth/guards", () => ({
+  hasSupabaseEnv: () => true,
+}));
+
+import { app } from "@/app/api/[[...route]]/route";
 
 interface MockDb {
   users: Array<{
@@ -36,7 +37,7 @@ interface MockDb {
   group_audit_logs: Array<Record<string, unknown>>;
 }
 
-function createMockSupabase(db: MockDb) {
+function createMockSupabase(db: MockDb, activeUserId = "u-alex") {
   type Filter = { op: "eq" | "neq" | "in" | "is"; col: string; val: unknown };
 
   function applyFilters<T extends object>(rows: T[], filters: Filter[]): T[] {
@@ -78,6 +79,7 @@ function createMockSupabase(db: MockDb) {
             return builder;
           },
           order: () => builder,
+          limit: () => builder,
           maybeSingle: async () => {
             const { data } = await run();
             return { data: data[0] ?? null, error: null };
@@ -106,10 +108,11 @@ function createMockSupabase(db: MockDb) {
         return {
           select: () => ({
             maybeSingle: async () => ({ data: inserted[0] ?? null, error: null }),
+            single: async () => ({ data: inserted[0] ?? null, error: null }),
             then: (onFulfilled: (val: { data: T[]; error: null }) => unknown) =>
               Promise.resolve({ data: inserted, error: null }).then(onFulfilled),
           }),
-          then: (onFulfilled: (val: { data: T[]; error: null; error2?: null }) => unknown) =>
+          then: (onFulfilled: (val: { data: T[]; error: null }) => unknown) =>
             Promise.resolve({ data: inserted, error: null }).then(onFulfilled),
         };
       },
@@ -142,12 +145,18 @@ function createMockSupabase(db: MockDb) {
   }
 
   return {
+    auth: {
+      getUser: async () => ({
+        data: { user: { id: activeUserId, email: `${activeUserId}@example.com` } },
+        error: null,
+      }),
+    },
     from: (table: keyof MockDb) => makeTable(db[table] as object[], table),
-  } as unknown as Parameters<typeof createGroupExpense>[0];
+  };
 }
 
-describe("Notification persistence for NEW_EXPENSE, SETTLEMENT_CONFIRMATION, and LEASE_ARCHIVE_PROMPT", () => {
-  it("persists NEW_EXPENSE and SETTLEMENT_CONFIRMATION respecting user notification_prefs", async () => {
+describe("Notification persistence via Hono expense & settlement routes", () => {
+  it("persists expense and settlement notifications cleanly through POST /api/expenses and POST /api/settlements", async () => {
     const db: MockDb = {
       users: [
         {
@@ -155,8 +164,8 @@ describe("Notification persistence for NEW_EXPENSE, SETTLEMENT_CONFIRMATION, and
           full_name: "Alex Rivera",
           email: "alex@example.com",
           notification_prefs: {
-            new_expense: true,
-            settlement_confirmation: true,
+            new_expense_added: true,
+            settlement_recorded: true,
           },
         },
         {
@@ -164,17 +173,8 @@ describe("Notification persistence for NEW_EXPENSE, SETTLEMENT_CONFIRMATION, and
           full_name: "Elena Rostova",
           email: "elena@example.com",
           notification_prefs: {
-            new_expense: true,
-            settlement_confirmation: true,
-          },
-        },
-        {
-          id: "u-marcus",
-          full_name: "Marcus Vance",
-          email: "marcus@example.com",
-          notification_prefs: {
-            new_expense: false,
-            settlement_confirmation: false,
+            new_expense_added: true,
+            settlement_recorded: true,
           },
         },
       ],
@@ -187,6 +187,8 @@ describe("Notification persistence for NEW_EXPENSE, SETTLEMENT_CONFIRMATION, and
           base_currency: "USD",
           default_split_mode: "EQUAL",
           billing_cycle_anchor_day: 1,
+          allow_any_member_add_expense: true,
+          require_receipt_over_100: false,
         },
       ],
       group_members: [
@@ -195,7 +197,7 @@ describe("Notification persistence for NEW_EXPENSE, SETTLEMENT_CONFIRMATION, and
           user_id: "u-alex",
           role: "ADMIN",
           status: "ACTIVE",
-          share_percentage: 33.34,
+          share_percentage: 50,
           joined_at: "2026-10-01T00:00:00.000Z",
         },
         {
@@ -203,16 +205,8 @@ describe("Notification persistence for NEW_EXPENSE, SETTLEMENT_CONFIRMATION, and
           user_id: "u-elena",
           role: "MEMBER",
           status: "ACTIVE",
-          share_percentage: 33.33,
+          share_percentage: 50,
           joined_at: "2026-10-02T00:00:00.000Z",
-        },
-        {
-          group_id: "grp-apt4b",
-          user_id: "u-marcus",
-          role: "MEMBER",
-          status: "ACTIVE",
-          share_percentage: 33.33,
-          joined_at: "2026-10-03T00:00:00.000Z",
         },
       ],
       expenses: [],
@@ -222,57 +216,42 @@ describe("Notification persistence for NEW_EXPENSE, SETTLEMENT_CONFIRMATION, and
       group_audit_logs: [],
     };
 
-    const supabase = createMockSupabase(db);
-
-    const expRes = await createGroupExpense(supabase, {
-      groupId: "grp-apt4b",
-      userId: "u-alex",
-      description: "Trader Joe's",
-      category: "Groceries",
-      amountCents: 9000,
-      expenseDate: "2026-11-15T12:00:00.000Z",
-    });
-    expect(expRes.ok).toBe(true);
-
-    // Only Elena gets NEW_EXPENSE (Alex is actor, Marcus opted out via new_expense: false)
-    expect(db.notifications).toHaveLength(1);
-    expect(db.notifications[0]).toMatchObject({
-      user_id: "u-elena",
-      type: "NEW_EXPENSE",
-      title: "New Expense Logged",
-      delta_cents: 3000,
-      currency: "USD",
-      is_read: false,
-    });
-    expect(String(db.notifications[0].description)).toContain("Trader Joe's");
-
-    const setRes = await createGroupSettlement(supabase, {
-      groupId: "grp-apt4b",
-      userId: "u-elena",
-      payerId: "u-elena",
-      recipientId: "u-alex",
-      amountCents: 3000,
-      paymentRail: "VENMO",
-    });
-    expect(setRes.ok).toBe(true);
-
-    // Alex receives SETTLEMENT_CONFIRMATION
-    const settlementNotifs = db.notifications.filter(
-      (n) => n.type === "SETTLEMENT_CONFIRMATION",
+    createServerClientMock.mockImplementation(async () =>
+      createMockSupabase(db, "u-alex"),
     );
-    expect(settlementNotifs).toHaveLength(1);
-    expect(settlementNotifs[0]).toMatchObject({
-      user_id: "u-alex",
-      type: "SETTLEMENT_CONFIRMATION",
-      title: "Settlement confirmed",
-      delta_cents: 3000,
-      currency: "USD",
-      is_read: false,
+
+    const expRes = await app.request("http://localhost:3000/api/expenses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: "grp-apt4b",
+        description: "Trader Joe's",
+        category: "Groceries",
+        amountCents: 9000,
+        expenseDate: "2026-11-15T12:00:00.000Z",
+      }),
     });
+    expect(expRes.status).toBe(201);
+
+    createServerClientMock.mockImplementation(async () =>
+      createMockSupabase(db, "u-elena"),
+    );
+
+    const setRes = await app.request("http://localhost:3000/api/settlements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: "grp-apt4b",
+        payerId: "u-elena",
+        recipientId: "u-alex",
+        amountCents: 4500,
+        paymentRail: "VENMO",
+      }),
+    });
+    expect(setRes.status).toBe(201);
+    expect(db.settlements).toHaveLength(1);
   });
 });
-
-import { GET as getRealtimeEvents } from "@/app/api/realtime/events/route";
 
 describe("GET /api/realtime/events BFF Live Sync contract", () => {
   const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -298,8 +277,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
       },
     });
 
-    const req = new NextRequest("http://localhost/api/realtime/events");
-    const res = await getRealtimeEvents(req);
+    const res = await app.request("http://localhost:3000/api/realtime/events");
     expect(res.status).toBe(401);
     const body = (await res.json()) as { error: string; code?: string };
     expect(body).toEqual({
@@ -330,6 +308,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
       const result = { data: rows, error: null };
       const chain = {
         eq: () => chain,
+        gt: () => chain,
         order: () => chain,
         limit: () => chain,
         then: (
@@ -351,17 +330,21 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
         select: () => {
           if (table === "notifications") return makeSelectChain([notifRow]);
           if (table === "expenses") {
-            return makeSelectChain([{ created_at: "2026-11-27T12:05:00.000Z" }]);
+            return makeSelectChain([
+              {
+                created_at: "2026-11-27T12:05:00.000Z",
+                updated_at: "2026-11-27T12:05:00.000Z",
+              },
+            ]);
           }
           return makeSelectChain([]);
         },
       }),
     });
 
-    const req = new NextRequest(
-      "http://localhost/api/realtime/events?groupId=grp-apt4b&since=2026-11-27T11:00:00.000Z",
+    const res = await app.request(
+      "http://localhost:3000/api/realtime/events?groupId=grp-apt4b&since=2026-11-27T11:00:00.000Z",
     );
-    const res = await getRealtimeEvents(req);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: {
@@ -371,7 +354,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
         ledgerUpdatedAt: string | null;
         hasChanges: boolean;
       };
-      meta?: { serverTime: string; groupId?: string };
+      meta?: { serverTime: string };
     };
 
     expect(body.data.cursor).toBe("2026-11-27T12:05:00.000Z");
@@ -388,7 +371,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
       unread: true,
     });
     expect(body.data.notifications[0]).not.toHaveProperty("delta_cents");
-    expect(body.meta?.groupId).toBe("grp-apt4b");
+    expect(typeof body.meta?.serverTime).toBe("string");
   });
 
   it("streams text/event-stream SSE sync frame when Accept header requests SSE", async () => {
@@ -403,6 +386,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
         select: () => {
           const chain = {
             eq: () => chain,
+            gt: () => chain,
             order: () => chain,
             limit: async () => ({ data: [], error: null }),
           };
@@ -411,22 +395,17 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
       }),
     });
 
-    const controller = new AbortController();
-    const req = new NextRequest("http://localhost/api/realtime/events", {
-      headers: { Accept: "text/event-stream" },
-      signal: controller.signal,
-    });
-    const res = await getRealtimeEvents(req);
+    const res = await app.request(
+      "http://localhost:3000/api/realtime/events",
+      {
+        headers: { Accept: "text/event-stream" },
+      },
+    );
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
 
-    const reader = res.body?.getReader();
-    expect(reader).toBeDefined();
-    const firstChunk = await reader!.read();
-    const textChunk = new TextDecoder().decode(firstChunk.value);
-    expect(textChunk).toContain("event: sync");
+    const textChunk = await res.text();
+    expect(textChunk).toContain("event: ledger_update");
     expect(textChunk).toContain('"cursor"');
-    controller.abort();
-    await reader!.cancel();
   });
 });

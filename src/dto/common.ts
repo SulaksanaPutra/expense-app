@@ -29,15 +29,3 @@ export interface PaginationMeta {
   hasNextPage: boolean;
   hasPreviousPage: boolean;
 }
-
-export interface ActionFailure {
-  ok: false;
-  error: string;
-  code?: string;
-  details?: unknown;
-  status?: number;
-}
-
-export type ActionResult<T = void> =
-  | (T extends void ? { ok: true } : { ok: true; data: T })
-  | ActionFailure;

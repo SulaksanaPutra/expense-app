@@ -1,6 +1,4 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ActionResult } from "@/dto/common";
 import type {
   JoinGroupOutput,
   JoinGroupRequest,
@@ -10,13 +8,22 @@ import type {
   SendGroupInviteRequest,
 } from "@/dto/group-invites";
 import {
+  AppError,
+  ConflictError,
+  ForbiddenError,
+  InternalServerError,
+  NotFoundError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+  ValidationError,
+} from "@/lib/errors";
+import {
   getAuthenticatedMemberships,
   getAuthenticatedProfile,
   getAuthenticatedUserId,
   getRequestSupabaseClient,
 } from "@/services/session.service";
 import type { GroupMember, User } from "@/types";
-import type { Database } from "@/types/database";
 
 export const INVITE_TOKEN_TTL_DAYS = 14;
 export const INVITE_TOKEN_TTL_MS = INVITE_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
@@ -44,16 +51,18 @@ export type VerifySignedInviteResult =
 const DEV_FALLBACK_SECRET = "ledgersplit-dev-invite-signing-secret-v1";
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+type RequestSupabaseClient = NonNullable<
+  Awaited<ReturnType<typeof getRequestSupabaseClient>>
+>;
+
 interface AuthContext {
-  supabase: SupabaseClient<Database>;
+  supabase: RequestSupabaseClient;
   userId: string;
   memberships: GroupMember[];
   profile: User | null;
 }
 
-async function resolveAuthContext(): Promise<
-  { ok: true; ctx: AuthContext } | { ok: false; failure: ActionResult<never> }
-> {
+async function resolveAuthContext(): Promise<AuthContext> {
   const [supabase, userId, memberships, profile] = await Promise.all([
     getRequestSupabaseClient(),
     getAuthenticatedUserId(),
@@ -62,30 +71,17 @@ async function resolveAuthContext(): Promise<
   ]);
 
   if (!supabase) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 503,
-        code: "SUPABASE_NOT_CONFIGURED",
-        error: "Supabase environment is not configured.",
-      },
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SUPABASE_NOT_CONFIGURED",
+    );
   }
 
   if (!userId) {
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        status: 401,
-        code: "UNAUTHORIZED",
-        error: "Authentication required.",
-      },
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
-  return { ok: true, ctx: { supabase, userId, memberships, profile } };
+  return { supabase, userId, memberships, profile };
 }
 
 export function getInviteSigningSecret(explicitSecret?: string): string {
@@ -99,7 +95,10 @@ export function getInviteSigningSecret(explicitSecret?: string): string {
   }
 
   if (process.env.NODE_ENV === "production") {
-    throw new Error("INVITE_TOKEN_SECRET must be configured in production.");
+    throw new InternalServerError(
+      "INVITE_TOKEN_SECRET must be configured in production.",
+      "SERVER_MISCONFIGURED",
+    );
   }
 
   return DEV_FALLBACK_SECRET;
@@ -130,7 +129,7 @@ export function createSignedInviteToken(params: {
     !Number.isInteger(version) ||
     version < 1
   ) {
-    throw new Error("Invalid invite token parameters.");
+    throw new ValidationError("Invalid invite token parameters.");
   }
 
   const issuedAtMs = params.issuedAtMs ?? Date.now();
@@ -309,33 +308,22 @@ export function verifySignedInviteToken(params: {
 
 export async function sendGroupInvite(
   request: SendGroupInviteRequest,
-): Promise<ActionResult<SendGroupInviteOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, userId, memberships } = auth.ctx;
+): Promise<SendGroupInviteOutput> {
+  const { supabase, userId, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (
     !membership ||
     membership.status !== "ACTIVE" ||
     membership.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group admins can send group invites.",
-    };
+    throw new ForbiddenError(
+      "Only active group admins can send group invites.",
+    );
   }
 
   const email = request.email?.trim().toLowerCase() ?? "";
   if (!EMAIL_REGEX.test(email)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "VALIDATION_ERROR",
-      error: "Please provide a valid email address.",
-    };
+    throw new ValidationError("Please provide a valid email address.");
   }
 
   const { data: group, error: groupErr } = await supabase
@@ -345,30 +333,21 @@ export async function sendGroupInvite(
     .maybeSingle();
 
   if (groupErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupErr.message || "Unable to load group.",
-    };
+    throw new InternalServerError(
+      groupErr.message || "Unable to load group.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "Archived groups are read-only and cannot send invites.",
-    };
+    throw new ConflictError(
+      "Archived groups are read-only and cannot send invites.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const nowMs = Date.now();
@@ -396,42 +375,31 @@ export async function sendGroupInvite(
     .single();
 
   if (insertErr || !invite) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: insertErr?.message || "Unable to create group invite.",
-    };
+    throw new InternalServerError(
+      insertErr?.message || "Unable to create group invite.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      invite,
-      invitePath: buildInvitePath(group.slug, token),
-    },
+    invite,
+    invitePath: buildInvitePath(group.slug, token),
   };
 }
 
 export async function regenerateGroupInvite(
   request: RegenerateGroupInviteRequest,
-): Promise<ActionResult<RegenerateGroupInviteOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<RegenerateGroupInviteOutput> {
+  const { supabase, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === request.groupId);
   if (
     !membership ||
     membership.status !== "ACTIVE" ||
     membership.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group admins can regenerate invite links.",
-    };
+    throw new ForbiddenError(
+      "Only active group admins can regenerate invite links.",
+    );
   }
 
   const { data: group, error: groupErr } = await supabase
@@ -441,30 +409,21 @@ export async function regenerateGroupInvite(
     .maybeSingle();
 
   if (groupErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupErr.message || "Unable to load group.",
-    };
+    throw new InternalServerError(
+      groupErr.message || "Unable to load group.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "Archived groups are read-only.",
-    };
+    throw new ConflictError(
+      "Archived groups are read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const nextVersion = (group.invite_token_version ?? 1) + 1;
@@ -482,46 +441,33 @@ export async function regenerateGroupInvite(
     .eq("status", "PENDING");
 
   if (revokeErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: revokeErr.message || "Unable to revoke previous pending invites.",
-    };
+    throw new InternalServerError(
+      revokeErr.message || "Unable to revoke previous pending invites.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      groupId: group.id,
-      slug: group.slug,
-      inviteToken,
-      inviteTokenVersion: nextVersion,
-      invitePath: buildInvitePath(group.slug, inviteToken),
-    },
+    groupId: group.id,
+    slug: group.slug,
+    inviteToken,
+    inviteTokenVersion: nextVersion,
+    invitePath: buildInvitePath(group.slug, inviteToken),
   };
 }
 
 export async function revokeGroupInvite(
   groupId: string,
   inviteId: string,
-): Promise<ActionResult<{ inviteId: string; status: "REVOKED" }>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships } = auth.ctx;
+): Promise<{ inviteId: string; status: "REVOKED" }> {
+  const { supabase, memberships } = await resolveAuthContext();
   const membership = memberships.find((m) => m.group_id === groupId);
   if (
     !membership ||
     membership.status !== "ACTIVE" ||
     membership.role !== "ADMIN"
   ) {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group admins can revoke invites.",
-    };
+    throw new ForbiddenError("Only active group admins can revoke invites.");
   }
 
   const { data: revoked, error } = await supabase
@@ -534,39 +480,26 @@ export async function revokeGroupInvite(
     .maybeSingle();
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Unable to revoke group invite.",
-    };
+    throw new InternalServerError(
+      error.message || "Unable to revoke group invite.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!revoked) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Pending invite not found.",
-    };
+    throw new NotFoundError("Pending invite not found.");
   }
 
   return {
-    ok: true,
-    data: {
-      inviteId,
-      status: "REVOKED",
-    },
+    inviteId,
+    status: "REVOKED",
   };
 }
 
 export async function joinGroup(
   request: JoinGroupRequest,
-): Promise<ActionResult<JoinGroupOutput>> {
-  const auth = await resolveAuthContext();
-  if (!auth.ok) return auth.failure;
-
-  const { supabase, memberships, profile } = auth.ctx;
+): Promise<JoinGroupOutput> {
+  const { supabase, memberships, profile } = await resolveAuthContext();
 
   const { data: group, error: groupErr } = await supabase
     .from("groups")
@@ -575,30 +508,21 @@ export async function joinGroup(
     .maybeSingle();
 
   if (groupErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupErr.message || "Unable to load group.",
-    };
+    throw new InternalServerError(
+      groupErr.message || "Unable to load group.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!group) {
-    return {
-      ok: false,
-      status: 404,
-      code: "NOT_FOUND",
-      error: "Split group not found.",
-    };
+    throw new NotFoundError("Split group not found.");
   }
 
   if (group.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "This group is archived and cannot accept new members.",
-    };
+    throw new ConflictError(
+      "This group is archived and cannot accept new members.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const verification = verifySignedInviteToken({
@@ -613,24 +537,16 @@ export async function joinGroup(
       verification.code === "EXPIRED" || verification.code === "REVOKED"
         ? 410
         : 400;
-    return {
-      ok: false,
-      status,
-      code: verification.code,
-      error: verification.message,
-    };
+    throw new AppError(verification.message, status, verification.code);
   }
 
   const existingMember = memberships.find((m) => m.group_id === group.id);
   if (existingMember) {
     return {
-      ok: true,
-      data: {
-        groupId: group.id,
-        slug: group.slug,
-        status: group.status,
-        joinedSharePercentage: existingMember.share_percentage,
-      },
+      groupId: group.id,
+      slug: group.slug,
+      status: group.status,
+      joinedSharePercentage: existingMember.share_percentage,
     };
   }
 
@@ -644,12 +560,9 @@ export async function joinGroup(
   }
 
   return {
-    ok: true,
-    data: {
-      groupId: group.id,
-      slug: group.slug,
-      status: group.status,
-      joinedSharePercentage: 0,
-    },
+    groupId: group.id,
+    slug: group.slug,
+    status: group.status,
+    joinedSharePercentage: 0,
   };
 }

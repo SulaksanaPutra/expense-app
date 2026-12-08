@@ -1,4 +1,3 @@
-import type { ActionResult } from "@/dto/common";
 import type {
   ListRemindersOutput,
   ListRemindersRequest,
@@ -7,6 +6,17 @@ import type {
   SendReminderOutput,
   SendReminderRequest,
 } from "@/dto/reminders";
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  InternalServerError,
+  isAppError,
+  NotFoundError,
+  RateLimitError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import type { ReminderChannel, ReminderLog } from "@/types";
 import { formatMinorUnits } from "@/utils/money";
@@ -100,7 +110,10 @@ export async function dispatchTwilioSms(params: {
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), TWILIO_FETCH_TIMEOUT_MS);
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    TWILIO_FETCH_TIMEOUT_MS,
+  );
 
   try {
     const formBody = new URLSearchParams({
@@ -113,9 +126,10 @@ export async function dispatchTwilioSms(params: {
       formBody.set("From", fromNumber);
     }
 
-    const authHeader = Buffer.from(`${accountSid}:${authToken}`, "utf8").toString(
-      "base64",
-    );
+    const authHeader = Buffer.from(
+      `${accountSid}:${authToken}`,
+      "utf8",
+    ).toString("base64");
 
     const response = await fetch(
       `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`,
@@ -165,25 +179,17 @@ export async function dispatchTwilioSms(params: {
 export async function listReminders(
   request: ListRemindersRequest = {},
   options?: { nowMs?: number },
-): Promise<ActionResult<ListRemindersOutput>> {
+): Promise<ListRemindersOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
   const groupId = request.groupId?.trim();
@@ -193,12 +199,9 @@ export async function listReminders(
       (m) => m.group_id === groupId && m.status === "ACTIVE",
     );
     if (!activeMembership) {
-      return {
-        ok: false,
-        status: 403,
-        code: "FORBIDDEN",
-        error: "Active group membership is required to view reminders.",
-      };
+      throw new ForbiddenError(
+        "Active group membership is required to view reminders.",
+      );
     }
   }
 
@@ -218,12 +221,10 @@ export async function listReminders(
 
   const { data, error } = await query;
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Failed to load reminders.",
-    };
+    throw new InternalServerError(
+      error.message || "Failed to load reminders.",
+      "SERVER_ERROR",
+    );
   }
 
   const latestByKey = new Map<string, ReminderLog>();
@@ -236,35 +237,24 @@ export async function listReminders(
   }
 
   return {
-    ok: true,
-    data: {
-      logs: Array.from(latestByKey.values()),
-    },
+    logs: Array.from(latestByKey.values()),
   };
 }
 
 export async function sendReminder(
   request: SendReminderRequest,
   options?: { nowMs?: number },
-): Promise<ActionResult<SendReminderOutput>> {
+): Promise<SendReminderOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+    );
   }
 
   const creditorId = await getAuthenticatedUserId();
   if (!creditorId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
   const groupId = request.groupId?.trim();
@@ -272,21 +262,17 @@ export async function sendReminder(
   const nowMs = options?.nowMs ?? Date.now();
 
   if (!groupId || !debtorId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "INVALID_REMINDER_TARGET",
-      error: "groupId and debtorId are required.",
-    };
+    throw new BadRequestError(
+      "groupId and debtorId are required.",
+      "INVALID_REMINDER_TARGET",
+    );
   }
 
   if (creditorId === debtorId) {
-    return {
-      ok: false,
-      status: 400,
-      code: "SELF_REMINDER_NOT_ALLOWED",
-      error: "You cannot send a settlement reminder to yourself.",
-    };
+    throw new BadRequestError(
+      "You cannot send a settlement reminder to yourself.",
+      "SELF_REMINDER_NOT_ALLOWED",
+    );
   }
 
   const { data: groupRow, error: groupErr } = await supabase
@@ -296,30 +282,24 @@ export async function sendReminder(
     .maybeSingle();
 
   if (groupErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: groupErr.message || "Unable to load split group.",
-    };
+    throw new InternalServerError(
+      groupErr.message || "Unable to load split group.",
+      "SERVER_ERROR",
+    );
   }
 
   if (!groupRow) {
-    return {
-      ok: false,
-      status: 404,
-      code: "GROUP_NOT_FOUND",
-      error: "Split group was not found.",
-    };
+    throw new NotFoundError(
+      "Split group was not found.",
+      "GROUP_NOT_FOUND",
+    );
   }
 
   if (groupRow.status === "ARCHIVED") {
-    return {
-      ok: false,
-      status: 409,
-      code: "GROUP_ARCHIVED",
-      error: "Archived groups are strictly read-only.",
-    };
+    throw new ConflictError(
+      "Archived groups are strictly read-only.",
+      "GROUP_ARCHIVED",
+    );
   }
 
   const { data: memberRows, error: memErr } = await supabase
@@ -329,36 +309,29 @@ export async function sendReminder(
     .in("user_id", [creditorId, debtorId]);
 
   if (memErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: memErr.message || "Unable to verify group membership.",
-    };
+    throw new InternalServerError(
+      memErr.message || "Unable to verify group membership.",
+      "SERVER_ERROR",
+    );
   }
 
   const creditorMembership = (memberRows ?? []).find(
     (m) => m.user_id === creditorId,
   );
   if (!creditorMembership || creditorMembership.status !== "ACTIVE") {
-    return {
-      ok: false,
-      status: 403,
-      code: "FORBIDDEN",
-      error: "Only active group members can send settlement reminders.",
-    };
+    throw new ForbiddenError(
+      "Only active group members can send settlement reminders.",
+    );
   }
 
   const debtorMembership = (memberRows ?? []).find(
     (m) => m.user_id === debtorId,
   );
   if (!debtorMembership) {
-    return {
-      ok: false,
-      status: 404,
-      code: "DEBTOR_NOT_IN_GROUP",
-      error: "Recipient is not a member of this split group.",
-    };
+    throw new NotFoundError(
+      "Recipient is not a member of this split group.",
+      "DEBTOR_NOT_IN_GROUP",
+    );
   }
 
   const cutoffIso = new Date(nowMs - REMINDER_COOLDOWN_MS).toISOString();
@@ -373,31 +346,25 @@ export async function sendReminder(
     .limit(1);
 
   if (cooldownErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: cooldownErr.message || "Unable to check reminder cooldown.",
-    };
+    throw new InternalServerError(
+      cooldownErr.message || "Unable to check reminder cooldown.",
+      "SERVER_ERROR",
+    );
   }
 
   const latestLog = (recentLogs ?? [])[0];
   if (latestLog) {
     const window = computeReminderCooldownWindow(latestLog.sent_at, nowMs);
     if (window) {
-      return {
-        ok: false,
-        status: 429,
-        code: "REMINDER_COOLDOWN",
-        error: `Reminder already sent within the last 24 hours (${window.remainingHours}h remaining).`,
-        details: {
-          ...window,
-          groupId,
-          debtorId,
-          creditorId,
-          channel: latestLog.channel,
+      throw new RateLimitError(
+        `Reminder already sent within the last 24 hours (${window.remainingHours}h remaining).`,
+        Math.ceil(window.remainingMs / 1000),
+        "REMINDER_COOLDOWN",
+        {
+          remainingHours: window.remainingHours,
+          cooldownEndsAt: window.nextAllowedAt,
         },
-      };
+      );
     }
   }
 
@@ -408,16 +375,20 @@ export async function sendReminder(
     nowMs: options?.nowMs,
   });
   if (!rateLimit.allowed) {
-    return {
-      ok: false,
-      status: 429,
-      code: "REMINDER_COOLDOWN",
-      error:
-        "Reminder already sent within the last 24 hours. Please wait before sending another reminder.",
-      details: {
-        retryAfterSeconds: rateLimit.retryAfterSeconds,
+    throw new RateLimitError(
+      "Reminder already sent within the last 24 hours. Please wait before sending another reminder.",
+      rateLimit.retryAfterSeconds,
+      "REMINDER_COOLDOWN",
+      {
+        remainingHours: Math.max(
+          1,
+          Math.ceil(rateLimit.retryAfterSeconds / 3600),
+        ),
+        cooldownEndsAt: new Date(
+          nowMs + rateLimit.retryAfterSeconds * 1000,
+        ).toISOString(),
       },
-    };
+    );
   }
 
   const { data: userRows, error: userErr } = await supabase
@@ -428,23 +399,19 @@ export async function sendReminder(
     .in("id", [creditorId, debtorId]);
 
   if (userErr) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: userErr.message || "Unable to load reminder participant details.",
-    };
+    throw new InternalServerError(
+      userErr.message || "Unable to load reminder participant details.",
+      "SERVER_ERROR",
+    );
   }
 
   const creditorRow = (userRows ?? []).find((u) => u.id === creditorId);
   const debtorRow = (userRows ?? []).find((u) => u.id === debtorId);
   if (!debtorRow) {
-    return {
-      ok: false,
-      status: 404,
-      code: "DEBTOR_NOT_FOUND",
-      error: "Recipient user profile was not found.",
-    };
+    throw new NotFoundError(
+      "Recipient user profile was not found.",
+      "DEBTOR_NOT_FOUND",
+    );
   }
 
   const creditorName =
@@ -497,47 +464,34 @@ export async function sendReminder(
     .single();
 
   if (insertErr || !insertedReminder) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: insertErr?.message || "Failed to log settlement reminder.",
-    };
+    throw new InternalServerError(
+      insertErr?.message || "Failed to log settlement reminder.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      reminderId: insertedReminder.id,
-      channel: insertedReminder.channel,
-      deliveryMode,
-      sentAt: insertedReminder.sent_at,
-    },
+    reminderId: insertedReminder.id,
+    channel: insertedReminder.channel,
+    deliveryMode,
+    sentAt: insertedReminder.sent_at,
   };
 }
 
 export async function sendBatchReminders(
   request: SendBatchRemindersRequest,
   options?: { nowMs?: number },
-): Promise<ActionResult<SendBatchRemindersOutput>> {
+): Promise<SendBatchRemindersOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.");
   }
 
   const seen = new Set<string>();
@@ -557,12 +511,10 @@ export async function sendBatchReminders(
   }
 
   if (uniqueTargets.length === 0) {
-    return {
-      ok: false,
-      status: 400,
-      code: "MISSING_TARGETS",
-      error: "At least one valid reminder target is required.",
-    };
+    throw new BadRequestError(
+      "At least one valid reminder target is required.",
+      "MISSING_TARGETS",
+    );
   }
 
   const sent: SendReminderOutput[] = [];
@@ -570,32 +522,44 @@ export async function sendBatchReminders(
   const failed: SendBatchRemindersOutput["failed"] = [];
 
   for (const target of uniqueTargets) {
-    const res = await sendReminder(target, options);
-    if (res.ok) {
-      sent.push(res.data);
-    } else if (res.status === 429) {
-      rateLimited.push({
-        groupId: target.groupId,
-        debtorId: target.debtorId,
-        message: res.error,
-      });
-    } else {
-      failed.push({
-        groupId: target.groupId,
-        debtorId: target.debtorId,
-        status: res.status ?? 500,
-        code: res.code ?? "SERVER_ERROR",
-        message: res.error,
-      });
+    try {
+      const result = await sendReminder(target, options);
+      sent.push(result);
+    } catch (err) {
+      if (isAppError(err)) {
+        if (err.status === 429) {
+          rateLimited.push({
+            groupId: target.groupId,
+            debtorId: target.debtorId,
+            message: err.message,
+          });
+        } else {
+          failed.push({
+            groupId: target.groupId,
+            debtorId: target.debtorId,
+            status: err.status,
+            code: err.code,
+            message: err.message,
+          });
+        }
+      } else {
+        failed.push({
+          groupId: target.groupId,
+          debtorId: target.debtorId,
+          status: 500,
+          code: "SERVER_ERROR",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Failed to send settlement reminder.",
+        });
+      }
     }
   }
 
   return {
-    ok: true,
-    data: {
-      sent,
-      rateLimited,
-      failed,
-    },
+    sent,
+    rateLimited,
+    failed,
   };
 }

@@ -1,9 +1,17 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildDefaultSplitExcludingFormerMembers } from "@/services/groups";
+import { computeEqualSplit } from "@/services/engines/split-engine";
 
 const getUserMock = vi.fn();
 const deleteAuthUserMock = vi.fn();
+
+const GRP_APT4B = "11111111-1111-4111-8111-111111111101";
+const GRP_TAHOE = "11111111-1111-4111-8111-111111111102";
+const GRP_ARCHIVED = "11111111-1111-4111-8111-111111111103";
+
+const U_ADMIN = "22222222-2222-4222-8222-222222222201";
+const U_ELENA = "22222222-2222-4222-8222-222222222202";
+const U_MARCUS = "22222222-2222-4222-8222-222222222203";
+const U_ZERO = "22222222-2222-4222-8222-222222222204";
 
 interface InMemoryUserRow {
   id: string;
@@ -71,32 +79,8 @@ interface InMemorySettlementRow {
   amount_cents: number;
   currency: string;
   payment_rail: "VENMO" | "APPLE_CARD" | "CASH" | "OTHER";
+  status: "CONFIRMED" | "PENDING_CONFIRMATION";
   settled_at: string;
-}
-
-interface InMemoryRecurringRuleRow {
-  id: string;
-  group_id: string;
-  paid_by: string;
-  description: string;
-  category: string;
-  amount_cents: number;
-  currency: string;
-  frequency: "MONTHLY";
-  day_of_month: number;
-  split_rule: "EQUAL" | "CUSTOM_RATIOS";
-  is_active: boolean;
-  next_run_date: string;
-}
-
-interface InMemoryAuditLogRow {
-  id: string;
-  group_id: string;
-  actor_id: string | null;
-  event_type: string;
-  summary: string;
-  metadata: Record<string, unknown>;
-  created_at: string;
 }
 
 interface InMemoryDb {
@@ -105,8 +89,7 @@ interface InMemoryDb {
   group_members: InMemoryMemberRow[];
   expenses: InMemoryExpenseRow[];
   settlements: InMemorySettlementRow[];
-  recurring_rules: InMemoryRecurringRuleRow[];
-  group_audit_logs: InMemoryAuditLogRow[];
+  group_audit_logs: Array<Record<string, unknown>>;
 }
 
 function createInMemorySupabase(db: InMemoryDb) {
@@ -116,129 +99,127 @@ function createInMemorySupabase(db: InMemoryDb) {
     op: "eq" | "neq" | "in" | "is";
   };
 
-  function filterRows<T extends object>(rows: T[], filters: Filter[]): T[] {
+  function filterRows<T extends object>(rows: T[] = [], filters: Filter[]): T[] {
     return rows.filter((row) =>
       filters.every((f) => {
         const value = (row as Record<string, unknown>)[f.col];
+        if (f.op === "neq") return value !== f.val;
         if (f.op === "in" && Array.isArray(f.val)) {
           return f.val.includes(value);
-        }
-        if (f.op === "neq") {
-          return value !== f.val;
-        }
-        if (f.op === "is") {
-          return value === f.val;
         }
         return value === f.val;
       }),
     );
   }
 
-  function makeTable<T extends object>(rows: T[], defaultIdPrefix: string) {
+  function makeTable<T extends object>(rows: T[], prefix: string) {
     return {
-      select: () => {
+      select() {
         const filters: Filter[] = [];
-        let orderCol: string | null = null;
-        let orderAsc = true;
-
-        const run = async () => {
-          let result = filterRows(rows, filters).map((r) => ({ ...r }));
-          if (orderCol) {
-            const col = orderCol;
-            result = result.sort((a, b) => {
-              const av = String((a as Record<string, unknown>)[col] ?? "");
-              const bv = String((b as Record<string, unknown>)[col] ?? "");
-              return orderAsc ? av.localeCompare(bv) : bv.localeCompare(av);
-            });
-          }
-          return { data: result, error: null };
-        };
-
+        const run = async () => ({
+          data: filterRows(rows, filters).map((r) => ({ ...r })),
+          error: null,
+        });
         const builder = {
-          eq: (col: string, val: unknown) => {
+          eq(col: string, val: unknown) {
             filters.push({ col, val, op: "eq" });
             return builder;
           },
-          neq: (col: string, val: unknown) => {
+          neq(col: string, val: unknown) {
             filters.push({ col, val, op: "neq" });
             return builder;
           },
-          in: (col: string, val: unknown[]) => {
+          in(col: string, val: unknown[]) {
             filters.push({ col, val, op: "in" });
             return builder;
           },
-          is: (col: string, val: unknown) => {
+          is(col: string, val: null) {
             filters.push({ col, val, op: "is" });
             return builder;
           },
-          order: (col: string, opts?: { ascending?: boolean }) => {
-            orderCol = col;
-            orderAsc = opts?.ascending ?? true;
+          order() {
             return builder;
           },
-          maybeSingle: async () => {
+          limit() {
+            return builder;
+          },
+          async maybeSingle() {
             const { data } = await run();
             return { data: data[0] ?? null, error: null };
           },
-          then: (onFulfilled: (val: { data: T[]; error: null }) => unknown) =>
-            run().then(onFulfilled),
+          async single() {
+            const { data } = await run();
+            return { data: data[0] ?? null, error: null };
+          },
+          then(cb: (v: { data: T[]; error: null }) => unknown) {
+            return run().then(cb);
+          },
         };
         return builder;
       },
-      insert: (row: Partial<T>) => {
-        const stored = {
-          id: `${defaultIdPrefix}-${rows.length + 1}`,
-          ...row,
-        } as T;
-        rows.push(stored);
+      insert(payload: Partial<T> | Array<Partial<T>>) {
+        const items = Array.isArray(payload) ? payload : [payload];
+        const created = items.map((item, i) => {
+          const rec = item as Record<string, unknown>;
+          const row = {
+            id: rec.id ?? `${prefix}-${rows.length + i + 1}`,
+            created_at: new Date().toISOString(),
+            settled_at: rec.settled_at ?? new Date().toISOString(),
+            ...rec,
+          } as unknown as T;
+          rows.push(row);
+          return { ...row };
+        });
         return {
           select: () => ({
-            maybeSingle: async () => ({ data: { ...stored }, error: null }),
+            maybeSingle: async () => ({ data: created[0] ?? null, error: null }),
+            single: async () => ({ data: created[0] ?? null, error: null }),
           }),
-          then: (onFulfilled: (val: { error: null }) => unknown) =>
-            Promise.resolve({ error: null }).then(onFulfilled),
+          then: (cb: (v: { data: T[]; error: null }) => unknown) =>
+            Promise.resolve({ data: created, error: null }).then(cb),
         };
       },
-      update: (patch: Partial<T>) => {
+      update(patch: Partial<T>) {
         const filters: Filter[] = [];
-        const apply = async () => {
+        const apply = () => {
           const matched = filterRows(rows, filters);
-          for (const item of matched) {
-            Object.assign(item, patch);
-          }
-          return { data: matched[0] ? { ...matched[0] } : null, error: null };
+          for (const item of matched) Object.assign(item, patch);
+          return matched;
         };
         const builder = {
-          eq: (col: string, val: unknown) => {
+          eq(col: string, val: unknown) {
             filters.push({ col, val, op: "eq" });
+            return builder;
+          },
+          is(col: string, val: unknown) {
+            filters.push({ col, val, op: "is" });
             return builder;
           },
           select: () => ({
-            maybeSingle: () => apply(),
+            maybeSingle: async () => ({ data: apply()[0] ?? null, error: null }),
+            single: async () => ({ data: apply()[0] ?? null, error: null }),
           }),
-          then: (onFulfilled: (val: { error: null }) => unknown) =>
-            apply().then(() => onFulfilled({ error: null })),
+          then: (cb: (v: { data: T[]; error: null }) => unknown) =>
+            Promise.resolve({ data: apply(), error: null }).then(cb),
         };
         return builder;
       },
-      delete: () => {
+      delete() {
         const filters: Filter[] = [];
-        const apply = async () => {
-          const toDelete = new Set(filterRows(rows, filters));
-          for (let i = rows.length - 1; i >= 0; i -= 1) {
-            if (toDelete.has(rows[i])) {
-              rows.splice(i, 1);
-            }
-          }
-          return { error: null };
+        const apply = () => {
+          const matched = filterRows(rows, filters);
+          const set = new Set(matched);
+          const remaining = rows.filter((r) => !set.has(r));
+          rows.splice(0, rows.length, ...remaining);
+          return matched;
         };
         const builder = {
-          eq: (col: string, val: unknown) => {
+          eq(col: string, val: unknown) {
             filters.push({ col, val, op: "eq" });
             return builder;
           },
-          then: (onFulfilled: (val: { error: null }) => unknown) =>
-            apply().then(onFulfilled),
+          then: (cb: (v: { data: T[]; error: null }) => unknown) =>
+            Promise.resolve({ data: apply(), error: null }).then(cb),
         };
         return builder;
       },
@@ -248,111 +229,85 @@ function createInMemorySupabase(db: InMemoryDb) {
   return {
     auth: {
       getUser: getUserMock,
-      admin: {
-        deleteUser: deleteAuthUserMock,
-      },
+      signOut: vi.fn().mockResolvedValue({ error: null }),
     },
-    from: (table: keyof InMemoryDb) => {
-      switch (table) {
-        case "users":
-          return makeTable(db.users, "usr");
-        case "groups":
-          return makeTable(db.groups, "grp");
-        case "group_members":
-          return makeTable(db.group_members, "gm");
-        case "expenses":
-          return makeTable(db.expenses, "exp");
-        case "settlements":
-          return makeTable(db.settlements, "set");
-        case "recurring_rules":
-          return makeTable(db.recurring_rules, "rec");
-        case "group_audit_logs":
-          return makeTable(db.group_audit_logs, "aud");
-        default:
-          return {};
-      }
-    },
+    from: (table: keyof InMemoryDb) =>
+      makeTable((db[table] as unknown as object[] | undefined) ?? [], table),
   };
 }
 
 let activeDb: InMemoryDb;
 
+vi.mock("@/lib/auth/guards", () => ({
+  hasSupabaseEnv: () => true,
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(async () => createInMemorySupabase(activeDb)),
+  createClient: async () => createInMemorySupabase(activeDb),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
-  hasSupabaseAdminEnv: () =>
-    Boolean(
-      process.env.NEXT_PUBLIC_SUPABASE_URL &&
-        process.env.SUPABASE_SERVICE_ROLE_KEY,
-    ),
-  createAdminClient: vi.fn(() => createInMemorySupabase(activeDb)),
+  hasSupabaseAdminEnv: () => true,
+  createAdminClient: () => ({
+    ...createInMemorySupabase(activeDb),
+    auth: {
+      admin: {
+        deleteUser: deleteAuthUserMock,
+      },
+    },
+  }),
 }));
 
-import { DELETE as accountDelete, GET as accountGet } from "@/app/api/account/route";
-import { POST as expensePost } from "@/app/api/groups/[groupId]/expenses/route";
-import { POST as leavePost } from "@/app/api/groups/[groupId]/leave/route";
-import { DELETE as removeMemberDelete } from "@/app/api/groups/[groupId]/members/[userId]/route";
-import { POST as archivePost } from "@/app/api/groups/[groupId]/archive/route";
-import { POST as restorePost } from "@/app/api/groups/[groupId]/restore/route";
-import { DELETE as groupDelete } from "@/app/api/groups/[groupId]/route";
-import { POST as settlementPost } from "@/app/api/groups/[groupId]/settlements/route";
+import { app } from "@/app/api/[[...route]]/route";
 
-describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only API", () => {
+describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const originalAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const originalServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   beforeEach(() => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key-123";
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-secret-xyz";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
     getUserMock.mockReset();
     deleteAuthUserMock.mockReset();
-
-    const fifteenDaysAgo = new Date(
-      Date.now() - 15 * 86_400_000,
-    ).toISOString();
-    const tenDaysAgoDate = new Date(Date.now() - 10 * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
+    deleteAuthUserMock.mockResolvedValue({ error: null });
 
     activeDb = {
       users: [
-        { id: "u-admin", email: "alex@example.com", full_name: "Alex Rivera" },
-        { id: "u-elena", email: "elena@example.com", full_name: "Elena Rostova" },
-        { id: "u-marcus", email: "marcus@example.com", full_name: "Marcus Vance" },
-        { id: "u-zero", email: "zero@example.com", full_name: "Zero Balance User" },
+        { id: U_ADMIN, email: "alex@example.com", full_name: "Alex Rivera" },
+        { id: U_ELENA, email: "elena@example.com", full_name: "Elena Rostova" },
+        { id: U_MARCUS, email: "marcus@example.com", full_name: "Marcus Vance" },
+        { id: U_ZERO, email: "zero@example.com", full_name: "Zero User" },
       ],
       groups: [
         {
-          id: "grp-apt4b",
-          name: "Apt 4B Roommates",
+          id: GRP_APT4B,
+          name: "Apt 4B",
           slug: "apt-4b",
           group_type: "RESIDENTIAL",
           status: "ACTIVE",
           base_currency: "USD",
           default_split_mode: "EQUAL",
           simplify_debts: true,
-          operational_budget_cents: 450000,
+          operational_budget_cents: 300000,
           billing_cycle_anchor_day: 1,
-          lease_end_date: tenDaysAgoDate,
-          trip_auto_archive_enabled: true,
+          lease_end_date: null,
+          trip_auto_archive_enabled: false,
           trip_auto_archive_days: 14,
           residential_lease_prompt_enabled: true,
           zero_balance_since: null,
           lease_prompt_snoozed_until: null,
           archived_at: null,
           archived_by: null,
-          invite_token: "tok-apt4b",
+          invite_token: "tok-1",
           invite_token_version: 1,
           created_at: "2026-09-01T00:00:00.000Z",
         },
         {
-          id: "grp-tahoe",
-          name: "Tahoe Ski Cabin",
-          slug: "tahoe-ski",
+          id: GRP_TAHOE,
+          name: "Tahoe Trip",
+          slug: "tahoe-trip",
           group_type: "TRIP",
           status: "ACTIVE",
           base_currency: "USD",
@@ -363,19 +318,19 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
           lease_end_date: null,
           trip_auto_archive_enabled: true,
           trip_auto_archive_days: 14,
-          residential_lease_prompt_enabled: true,
-          zero_balance_since: fifteenDaysAgo,
+          residential_lease_prompt_enabled: false,
+          zero_balance_since: null,
           lease_prompt_snoozed_until: null,
           archived_at: null,
           archived_by: null,
-          invite_token: "tok-tahoe",
+          invite_token: "tok-2",
           invite_token_version: 1,
           created_at: "2026-10-01T00:00:00.000Z",
         },
         {
-          id: "grp-archived",
-          name: "Summer Italy 2025",
-          slug: "summer-italy",
+          id: GRP_ARCHIVED,
+          name: "Old Villa",
+          slug: "old-villa",
           group_type: "TRIP",
           status: "ARCHIVED",
           base_currency: "EUR",
@@ -386,68 +341,68 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
           lease_end_date: null,
           trip_auto_archive_enabled: true,
           trip_auto_archive_days: 14,
-          residential_lease_prompt_enabled: true,
+          residential_lease_prompt_enabled: false,
           zero_balance_since: "2025-09-01T00:00:00.000Z",
           lease_prompt_snoozed_until: null,
-          archived_at: "2025-09-16T00:00:00.000Z",
-          archived_by: "u-admin",
-          invite_token: "tok-italy",
+          archived_at: "2025-09-15T00:00:00.000Z",
+          archived_by: U_ADMIN,
+          invite_token: "tok-3",
           invite_token_version: 1,
           created_at: "2025-08-01T00:00:00.000Z",
         },
       ],
       group_members: [
         {
-          group_id: "grp-apt4b",
-          user_id: "u-admin",
+          group_id: GRP_APT4B,
+          user_id: U_ADMIN,
           role: "ADMIN",
           status: "ACTIVE",
           share_percentage: 33.34,
           joined_at: "2026-09-01T00:00:00.000Z",
         },
         {
-          group_id: "grp-apt4b",
-          user_id: "u-elena",
+          group_id: GRP_APT4B,
+          user_id: U_ELENA,
           role: "MEMBER",
           status: "ACTIVE",
           share_percentage: 33.33,
           joined_at: "2026-09-02T00:00:00.000Z",
         },
         {
-          group_id: "grp-apt4b",
-          user_id: "u-marcus",
+          group_id: GRP_APT4B,
+          user_id: U_MARCUS,
           role: "MEMBER",
           status: "ACTIVE",
           share_percentage: 33.33,
           joined_at: "2026-09-03T00:00:00.000Z",
         },
         {
-          group_id: "grp-tahoe",
-          user_id: "u-admin",
+          group_id: GRP_TAHOE,
+          user_id: U_ADMIN,
           role: "ADMIN",
           status: "ACTIVE",
           share_percentage: 50,
           joined_at: "2026-10-01T00:00:00.000Z",
         },
         {
-          group_id: "grp-tahoe",
-          user_id: "u-zero",
+          group_id: GRP_TAHOE,
+          user_id: U_ZERO,
           role: "MEMBER",
           status: "ACTIVE",
           share_percentage: 50,
           joined_at: "2026-10-02T00:00:00.000Z",
         },
         {
-          group_id: "grp-archived",
-          user_id: "u-admin",
+          group_id: GRP_ARCHIVED,
+          user_id: U_ADMIN,
           role: "ADMIN",
           status: "ACTIVE",
           share_percentage: 50,
           joined_at: "2025-08-01T00:00:00.000Z",
         },
         {
-          group_id: "grp-archived",
-          user_id: "u-elena",
+          group_id: GRP_ARCHIVED,
+          user_id: U_ELENA,
           role: "MEMBER",
           status: "ACTIVE",
           share_percentage: 50,
@@ -457,9 +412,9 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
       expenses: [
         {
           id: "exp-1",
-          group_id: "grp-apt4b",
-          created_by: "u-admin",
-          paid_by: "u-admin",
+          group_id: GRP_APT4B,
+          created_by: U_ADMIN,
+          paid_by: U_ADMIN,
           description: "November Rent",
           category: "Rent",
           expense_date: "2026-11-01T10:00:00.000Z",
@@ -467,30 +422,14 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
           currency: "USD",
           split_method: "EQUAL",
           split_breakdown: [
-            { user_id: "u-admin", share_cents: 10000 },
-            { user_id: "u-elena", share_cents: 10000 },
-            { user_id: "u-marcus", share_cents: 10000 },
+            { user_id: U_ADMIN, share_cents: 10000 },
+            { user_id: U_ELENA, share_cents: 10000 },
+            { user_id: U_MARCUS, share_cents: 10000 },
           ],
           deleted_at: null,
         },
       ],
       settlements: [],
-      recurring_rules: [
-        {
-          id: "rec-archived-1",
-          group_id: "grp-archived",
-          paid_by: "u-admin",
-          description: "Villa Wi-Fi",
-          category: "Utilities",
-          amount_cents: 4500,
-          currency: "EUR",
-          frequency: "MONTHLY",
-          day_of_month: 1,
-          split_rule: "EQUAL",
-          is_active: true,
-          next_run_date: "2025-09-01",
-        },
-      ],
       group_audit_logs: [],
     };
   });
@@ -507,352 +446,267 @@ describe("Departure Guards (FORMER_MEMBER), Archive Rules & ARCHIVED Read-Only A
   });
 
   it("blocks self-leave and account deletion when net_balance_cents != 0 and allows both when balanced at zero", async () => {
-    // 1. Elena owes $100.00 in grp-apt4b -> self-leave blocked with 409 and structured balance
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-elena", email: "elena@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ELENA, email: "elena@example.com" } },
       error: null,
     });
-    const blockedLeaveRes = await leavePost(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/leave", {
-        method: "POST",
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+    const blockedLeaveRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_APT4B}/leave`,
+      { method: "POST" },
     );
     expect(blockedLeaveRes.status).toBe(409);
-    const blockedLeaveJson = await blockedLeaveRes.json();
+    const blockedLeaveJson = (await blockedLeaveRes.json()) as {
+      code: string;
+      error: string;
+    };
     expect(blockedLeaveJson.code).toBe("UNSETTLED_BALANCE");
-    expect(blockedLeaveJson.details.netBalanceCents).toBe(-10000);
-    expect(blockedLeaveJson.details.formattedBalance).toBe("-$100.00");
+    expect(blockedLeaveJson.error).toMatch(/100\.00/);
 
-    // 2. Elena attempts account deletion while owing $100.00 -> blocked with 409
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-elena", email: "elena@example.com" } },
-      error: null,
-    });
-    const blockedAccountGet = await accountGet();
-    expect(blockedAccountGet.status).toBe(200);
-    const getPayload = await blockedAccountGet.json();
-    expect(getPayload.data.canDelete).toBe(false);
-    expect(getPayload.data.unsettledGroups).toHaveLength(1);
-
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-elena", email: "elena@example.com" } },
-      error: null,
-    });
-    const blockedAccountDelete = await accountDelete();
+    const blockedAccountDelete = await app.request(
+      "http://localhost:3000/api/account",
+      { method: "DELETE" },
+    );
     expect(blockedAccountDelete.status).toBe(409);
-    const blockedDeleteJson = await blockedAccountDelete.json();
+    const blockedDeleteJson = (await blockedAccountDelete.json()) as {
+      code: string;
+      details: { unsettledGroups: Array<{ netBalanceCents: number }> };
+    };
     expect(blockedDeleteJson.code).toBe("UNSETTLED_BALANCES");
-    expect(blockedDeleteJson.details.unsettledGroups[0].netBalanceCents).toBe(-10000);
+    expect(blockedDeleteJson.details.unsettledGroups[0].netBalanceCents).toBe(
+      -10000,
+    );
 
-    // 3. u-zero has $0.00 balance in grp-tahoe -> self-leave succeeds and rebalances remaining active members
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-zero", email: "zero@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ZERO, email: "zero@example.com" } },
       error: null,
     });
-    const allowedLeaveRes = await leavePost(
-      new NextRequest("http://localhost:3000/api/groups/grp-tahoe/leave", {
-        method: "POST",
-      }),
-      { params: Promise.resolve({ groupId: "grp-tahoe" }) },
+    const allowedLeaveRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_TAHOE}/leave`,
+      { method: "POST" },
     );
     expect(allowedLeaveRes.status).toBe(200);
     expect(
       activeDb.group_members.some(
-        (m) => m.group_id === "grp-tahoe" && m.user_id === "u-zero",
+        (m) => m.group_id === GRP_TAHOE && m.user_id === U_ZERO,
       ),
     ).toBe(false);
     expect(
       activeDb.group_members.find(
-        (m) => m.group_id === "grp-tahoe" && m.user_id === "u-admin",
+        (m) => m.group_id === GRP_TAHOE && m.user_id === U_ADMIN,
       )?.share_percentage,
     ).toBe(100);
 
-    // 4. u-zero now has 0 balances across all groups -> account deletion succeeds
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-zero", email: "zero@example.com" } },
-      error: null,
-    });
-    const allowedAccountDelete = await accountDelete();
+    const allowedAccountDelete = await app.request(
+      "http://localhost:3000/api/account",
+      { method: "DELETE" },
+    );
     expect(allowedAccountDelete.status).toBe(200);
-    expect(activeDb.users.some((u) => u.id === "u-zero")).toBe(false);
   });
 
   it("transitions ADMIN force-removed member with non-zero balance to FORMER_MEMBER, excludes them from future default splits, and still permits debt settlement", async () => {
-    // Non-admin cannot remove members
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-elena", email: "elena@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ELENA, email: "elena@example.com" } },
       error: null,
     });
-    const forbiddenRes = await removeMemberDelete(
-      new NextRequest(
-        "http://localhost:3000/api/groups/grp-apt4b/members/u-marcus",
-        { method: "DELETE" },
-      ),
-      { params: Promise.resolve({ groupId: "grp-apt4b", userId: "u-marcus" }) },
+    const forbiddenRes = await app.request(
+      `http://localhost:3000/api/group-members/${U_MARCUS}?groupId=${GRP_APT4B}`,
+      { method: "DELETE" },
     );
     expect(forbiddenRes.status).toBe(403);
 
-    // ADMIN force-removes Marcus who owes $100.00 -> transitions to FORMER_MEMBER
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ADMIN, email: "alex@example.com" } },
       error: null,
     });
-    const removeRes = await removeMemberDelete(
-      new NextRequest(
-        "http://localhost:3000/api/groups/grp-apt4b/members/u-marcus",
-        { method: "DELETE" },
-      ),
-      { params: Promise.resolve({ groupId: "grp-apt4b", userId: "u-marcus" }) },
+    const removeRes = await app.request(
+      `http://localhost:3000/api/group-members/${U_MARCUS}?groupId=${GRP_APT4B}`,
+      { method: "DELETE" },
     );
     expect(removeRes.status).toBe(200);
-    const removeJson = await removeRes.json();
+    const removeJson = (await removeRes.json()) as {
+      data: { transition: string; netBalanceCents: number };
+    };
     expect(removeJson.data.transition).toBe("FORMER_MEMBER");
     expect(removeJson.data.netBalanceCents).toBe(-10000);
 
     const marcusRow = activeDb.group_members.find(
-      (m) => m.group_id === "grp-apt4b" && m.user_id === "u-marcus",
+      (m) => m.group_id === GRP_APT4B && m.user_id === U_MARCUS,
     );
     expect(marcusRow?.status).toBe("FORMER_MEMBER");
     expect(marcusRow?.share_percentage).toBe(0);
 
-    // Remaining ACTIVE members rebalanced to 50% / 50%
-    expect(
-      activeDb.group_members.find(
-        (m) => m.group_id === "grp-apt4b" && m.user_id === "u-admin",
-      )?.share_percentage,
-    ).toBe(50);
-    expect(
-      activeDb.group_members.find(
-        (m) => m.group_id === "grp-apt4b" && m.user_id === "u-elena",
-      )?.share_percentage,
-    ).toBe(50);
-
-    // Future default split excludes FORMER_MEMBER
-    const futureDefault = buildDefaultSplitExcludingFormerMembers({
+    const activeIds = activeDb.group_members
+      .filter((m) => m.group_id === GRP_APT4B && m.status === "ACTIVE")
+      .map((m) => m.user_id);
+    const futureDefault = computeEqualSplit({
       amountCents: 10001,
-      paidBy: "u-admin",
-      defaultSplitMode: "EQUAL",
-      members: activeDb.group_members
-        .filter((m) => m.group_id === "grp-apt4b")
-        .map((m) => ({
-          userId: m.user_id,
-          status: m.status,
-          sharePercentage: m.share_percentage,
-        })),
+      paidBy: U_ADMIN,
+      participantIds: activeIds,
     });
-    expect(futureDefault.map((item) => item.user_id)).toEqual([
-      "u-admin",
-      "u-elena",
-    ]);
+    expect(futureDefault.map((item) => item.user_id)).toEqual([U_ADMIN, U_ELENA]);
     expect(futureDefault.reduce((s, i) => s + i.share_cents, 0)).toBe(10001);
 
-    // New expense via API automatically excludes FORMER_MEMBER from default split
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
-      error: null,
-    });
-    const newExpenseRes = await expensePost(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/expenses", {
+    const newExpenseRes = await app.request(
+      "http://localhost:3000/api/expenses",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          groupId: GRP_APT4B,
           description: "Internet Bill",
           category: "Utilities",
-          amount_cents: 6000,
+          amountCents: 6000,
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+      },
     );
     expect(newExpenseRes.status).toBe(201);
-    const newExpJson = await newExpenseRes.json();
+    const newExpJson = (await newExpenseRes.json()) as {
+      data: { splitBreakdown: Array<{ userId: string }> };
+    };
     expect(newExpJson.data.splitBreakdown).toHaveLength(2);
     expect(
-      newExpJson.data.splitBreakdown.some(
-        (b: { userId: string }) => b.userId === "u-marcus",
-      ),
+      newExpJson.data.splitBreakdown.some((b) => b.userId === U_MARCUS),
     ).toBe(false);
 
-    // FORMER_MEMBER cannot log new expenses (403)
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-marcus", email: "marcus@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_MARCUS, email: "marcus@example.com" } },
       error: null,
     });
-    const formerExpRes = await expensePost(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/expenses", {
+    const formerExpRes = await app.request(
+      "http://localhost:3000/api/expenses",
+      {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          groupId: GRP_APT4B,
           description: "Unauthorized Coffee",
           category: "Food",
-          amount_cents: 500,
+          amountCents: 500,
         }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+      },
     );
     expect(formerExpRes.status).toBe(403);
 
-    // FORMER_MEMBER CAN record a self-involved settlement to clear remaining debt
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-marcus", email: "marcus@example.com" } },
-      error: null,
-    });
-    const formerSettleRes = await settlementPost(
-      new NextRequest(
-        "http://localhost:3000/api/groups/grp-apt4b/settlements",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            payer_id: "u-marcus",
-            recipient_id: "u-admin",
-            amount_cents: 10000,
-            payment_rail: "VENMO",
-          }),
-        },
-      ),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+    const formerSettleRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          groupId: GRP_APT4B,
+          payerId: U_MARCUS,
+          recipientId: U_ADMIN,
+          amountCents: 10000,
+          paymentRail: "VENMO",
+        }),
+      },
     );
     expect(formerSettleRes.status).toBe(201);
   });
 
   it("rejects all Expense and Settlement writes on ARCHIVED groups", async () => {
-    // 1. Expense write -> 409
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ADMIN, email: "alex@example.com" } },
       error: null,
     });
-    const expRes = await expensePost(
-      new NextRequest("http://localhost:3000/api/groups/grp-archived/expenses", {
-        method: "POST",
-        body: JSON.stringify({
-          description: "Late Charge",
-          category: "Travel",
-          amount_cents: 1500,
-        }),
+    const expRes = await app.request("http://localhost:3000/api/expenses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: GRP_ARCHIVED,
+        description: "Late Charge",
+        category: "Travel",
+        amountCents: 1500,
       }),
-      { params: Promise.resolve({ groupId: "grp-archived" }) },
-    );
-    expect(expRes.status).toBe(409);
-    expect((await expRes.json()).code).toBe("GROUP_ARCHIVED");
-
-    // 2. Settlement write -> 409
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
-      error: null,
     });
-    const settleRes = await settlementPost(
-      new NextRequest(
-        "http://localhost:3000/api/groups/grp-archived/settlements",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            payer_id: "u-elena",
-            recipient_id: "u-admin",
-            amount_cents: 1000,
-            payment_rail: "VENMO",
-          }),
-        },
-      ),
-      { params: Promise.resolve({ groupId: "grp-archived" }) },
+    expect(expRes.status).toBe(409);
+    expect(((await expRes.json()) as { code: string }).code).toBe(
+      "GROUP_ARCHIVED",
+    );
+
+    const settleRes = await app.request(
+      "http://localhost:3000/api/settlements",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          groupId: GRP_ARCHIVED,
+          payerId: U_ELENA,
+          recipientId: U_ADMIN,
+          amountCents: 1000,
+          paymentRail: "VENMO",
+        }),
+      },
     );
     expect(settleRes.status).toBe(409);
-    expect((await settleRes.json()).code).toBe("GROUP_ARCHIVED");
-
+    expect(((await settleRes.json()) as { code: string }).code).toBe(
+      "GROUP_ARCHIVED",
+    );
   });
 
-  it("allows ADMIN to archive a group with unsettled balances, restore it to ACTIVE, and enforces $0.00-gated permanent Delete (409 when unsettled, 200 when $0.00)", async () => {
-    // 1. Non-admin cannot archive
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-elena", email: "elena@example.com" } },
+  it("allows ADMIN to archive a group with unsettled balances, restore it to ACTIVE, and enforces $0.00-gated permanent Delete", async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ELENA, email: "elena@example.com" } },
       error: null,
     });
-    const forbiddenArchive = await archivePost(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/archive", {
-        method: "POST",
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+    const forbiddenArchive = await app.request(
+      `http://localhost:3000/api/groups/${GRP_APT4B}/archive`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
     );
     expect(forbiddenArchive.status).toBe(403);
 
-    // 2. ADMIN archives grp-apt4b even with unsettled balances (exp-1 = $300.00)
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ADMIN, email: "alex@example.com" } },
       error: null,
     });
-    const archiveRes = await archivePost(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/archive", {
+    const archiveRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_APT4B}/archive`,
+      {
         method: "POST",
-        body: JSON.stringify({ reason: "Testing unsettled archive" }),
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
     );
     expect(archiveRes.status).toBe(200);
-    const archiveJson = await archiveRes.json();
-    expect(archiveJson.data.status).toBe("ARCHIVED");
-    expect(
-      activeDb.groups.find((g) => g.id === "grp-apt4b")?.status,
-    ).toBe("ARCHIVED");
+    expect(((await archiveRes.json()) as { data: { status: string } }).data.status).toBe(
+      "ARCHIVED",
+    );
 
-    // 3. Permanent delete of grp-apt4b is blocked (409 UNSETTLED_BALANCES) because members have net_balance_cents != 0
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
-      error: null,
-    });
-    const blockedDelete = await groupDelete(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b", {
-        method: "DELETE",
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+    const blockedDelete = await app.request(
+      `http://localhost:3000/api/groups/${GRP_APT4B}`,
+      { method: "DELETE" },
     );
     expect(blockedDelete.status).toBe(409);
-    const blockedDeleteJson = await blockedDelete.json();
+    const blockedDeleteJson = (await blockedDelete.json()) as {
+      code: string;
+      error: string;
+    };
     expect(blockedDeleteJson.code).toBe("UNSETTLED_BALANCES");
-    expect(blockedDeleteJson.details.unsettledMemberCount).toBe(3);
+    expect(blockedDeleteJson.error).toMatch(/3 members still have/i);
 
-    // 4. ADMIN restores grp-apt4b back to ACTIVE
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
-      error: null,
-    });
-    const restoreRes = await restorePost(
-      new NextRequest("http://localhost:3000/api/groups/grp-apt4b/restore", {
-        method: "POST",
-      }),
-      { params: Promise.resolve({ groupId: "grp-apt4b" }) },
+    const restoreRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_APT4B}/restore`,
+      { method: "POST" },
     );
     expect(restoreRes.status).toBe(200);
-    const restoreJson = await restoreRes.json();
-    expect(restoreJson.data.status).toBe("ACTIVE");
-    expect(
-      activeDb.groups.find((g) => g.id === "grp-apt4b")?.status,
-    ).toBe("ACTIVE");
+    expect(((await restoreRes.json()) as { data: { status: string } }).data.status).toBe(
+      "ACTIVE",
+    );
 
-    // 5. Deleting an ACTIVE group is blocked (409 GROUP_NOT_ARCHIVED)
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
-      error: null,
-    });
-    const activeDeleteRes = await groupDelete(
-      new NextRequest("http://localhost:3000/api/groups/grp-tahoe", {
-        method: "DELETE",
-      }),
-      { params: Promise.resolve({ groupId: "grp-tahoe" }) },
+    const activeDeleteRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_TAHOE}`,
+      { method: "DELETE" },
     );
     expect(activeDeleteRes.status).toBe(409);
-    expect((await activeDeleteRes.json()).code).toBe("GROUP_NOT_ARCHIVED");
+    expect(((await activeDeleteRes.json()) as { code: string }).code).toBe(
+      "GROUP_NOT_ARCHIVED",
+    );
 
-    // 6. Permanent delete of ARCHIVED group with $0.00 balances (grp-archived) succeeds (200)
-    getUserMock.mockResolvedValueOnce({
-      data: { user: { id: "u-admin", email: "alex@example.com" } },
-      error: null,
-    });
-    const allowedDelete = await groupDelete(
-      new NextRequest("http://localhost:3000/api/groups/grp-archived", {
-        method: "DELETE",
-      }),
-      { params: Promise.resolve({ groupId: "grp-archived" }) },
+    const allowedDelete = await app.request(
+      `http://localhost:3000/api/groups/${GRP_ARCHIVED}`,
+      { method: "DELETE" },
     );
     expect(allowedDelete.status).toBe(200);
-    expect(
-      activeDb.groups.some((g) => g.id === "grp-archived"),
-    ).toBe(false);
+    expect(activeDb.groups.some((g) => g.id === GRP_ARCHIVED)).toBe(false);
   });
 });

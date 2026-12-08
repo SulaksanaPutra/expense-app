@@ -6,12 +6,12 @@ import {
   computePairwiseGroupDebtEdges,
   computePerGroupDebtEdges,
   simplifyBipartiteGroupDebts,
-  type DebtSimplificationExpenseInput,
-  type DebtSimplificationGroupInput,
-  type DebtSimplificationSettlementInput,
+  type DebtExpenseInput,
+  type DebtGroupContext,
+  type DebtSettlementInput,
   type MemberSettlementHandle,
-} from "@/services/expenses";
-import { computeEqualSplit } from "@/services/expenses";
+} from "@/services/engines/debt-simplification";
+import { computeEqualSplit } from "@/services/engines/split-engine";
 
 function createDeterministicRng(seed: number) {
   let state = seed >>> 0;
@@ -28,30 +28,30 @@ function randomInt(rng: () => number, min: number, max: number): number {
 describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)", () => {
   it("eliminates multi-party cycles and consolidates chains while preserving exact net balances", () => {
     const members = [
-      { userId: "u-a", name: "Alice", instantSettlementTag: "@alice" },
-      { userId: "u-b", name: "Bob", instantSettlementTag: "@bob" },
-      { userId: "u-c", name: "Charlie", instantSettlementTag: "@charlie" },
+      { userId: "u-a", name: "Alice" },
+      { userId: "u-b", name: "Bob" },
+      { userId: "u-c", name: "Charlie" },
     ];
 
     // Cycle: A owes B $50, B owes C $50, C owes A $50
-    const cycleExpenses: DebtSimplificationExpenseInput[] = [
+    const cycleExpenses: DebtExpenseInput[] = [
       {
-        groupId: "grp-1",
-        paidBy: "u-b",
-        amountCents: 5000,
-        splitBreakdown: [{ user_id: "u-a", share_cents: 5000 }],
+        group_id: "grp-1",
+        paid_by: "u-b",
+        amount_cents: 5000,
+        split_breakdown: [{ user_id: "u-a", share_cents: 5000 }],
       },
       {
-        groupId: "grp-1",
-        paidBy: "u-c",
-        amountCents: 5000,
-        splitBreakdown: [{ user_id: "u-b", share_cents: 5000 }],
+        group_id: "grp-1",
+        paid_by: "u-c",
+        amount_cents: 5000,
+        split_breakdown: [{ user_id: "u-b", share_cents: 5000 }],
       },
       {
-        groupId: "grp-1",
-        paidBy: "u-a",
-        amountCents: 5000,
-        splitBreakdown: [{ user_id: "u-c", share_cents: 5000 }],
+        group_id: "grp-1",
+        paid_by: "u-a",
+        amount_cents: 5000,
+        split_breakdown: [{ user_id: "u-c", share_cents: 5000 }],
       },
     ];
 
@@ -59,12 +59,12 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
       group: {
         id: "grp-1",
         name: "Apt 4B",
-        baseCurrency: "USD",
-        simplifyDebts: false,
+        base_currency: "USD",
         members,
       },
       expenses: cycleExpenses,
       settlements: [],
+      simplify: false,
     });
     expect(pairwiseCycle).toHaveLength(3);
 
@@ -72,28 +72,28 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
       group: {
         id: "grp-1",
         name: "Apt 4B",
-        baseCurrency: "USD",
-        simplifyDebts: true,
+        base_currency: "USD",
         members,
       },
       expenses: cycleExpenses,
       settlements: [],
+      simplify: true,
     });
     expect(simplifiedCycle).toHaveLength(0);
 
     // Chain: A owes B $30, B owes C $20
-    const chainExpenses: DebtSimplificationExpenseInput[] = [
+    const chainExpenses: DebtExpenseInput[] = [
       {
-        groupId: "grp-1",
-        paidBy: "u-b",
-        amountCents: 3000,
-        splitBreakdown: [{ user_id: "u-a", share_cents: 3000 }],
+        group_id: "grp-1",
+        paid_by: "u-b",
+        amount_cents: 3000,
+        split_breakdown: [{ user_id: "u-a", share_cents: 3000 }],
       },
       {
-        groupId: "grp-1",
-        paidBy: "u-c",
-        amountCents: 2000,
-        splitBreakdown: [{ user_id: "u-b", share_cents: 2000 }],
+        group_id: "grp-1",
+        paid_by: "u-c",
+        amount_cents: 2000,
+        split_breakdown: [{ user_id: "u-b", share_cents: 2000 }],
       },
     ];
 
@@ -101,12 +101,12 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
       group: {
         id: "grp-1",
         name: "Apt 4B",
-        baseCurrency: "USD",
-        simplifyDebts: false,
+        base_currency: "USD",
         members,
       },
       expenses: chainExpenses,
       settlements: [],
+      simplify: false,
     });
     expect(directEdges).toEqual([
       expect.objectContaining({ payerId: "u-a", recipientId: "u-b", amountCents: 3000 }),
@@ -117,12 +117,12 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
       group: {
         id: "grp-1",
         name: "Apt 4B",
-        baseCurrency: "USD",
-        simplifyDebts: true,
+        base_currency: "USD",
         members,
       },
       expenses: chainExpenses,
       settlements: [],
+      simplify: true,
     });
     expect(simplifiedChain).toEqual([
       expect.objectContaining({ payerId: "u-a", recipientId: "u-c", amountCents: 2000 }),
@@ -144,7 +144,6 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
     const members = ["d1", "d2", "d3", "c1", "c2", "c3"].map((id) => ({
       userId: id,
       name: id.toUpperCase(),
-      instantSettlementTag: null,
     }));
     const netByUser = new Map<string, number>([
       ["d1", -5000],
@@ -159,8 +158,7 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
       group: {
         id: "grp-opt",
         name: "Exact Pair Test",
-        baseCurrency: "USD",
-        simplifyDebts: true,
+        base_currency: "USD",
         members,
       },
       netByUser,
@@ -183,19 +181,17 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
     for (let trial = 0; trial < 120; trial++) {
       const memberCount = randomInt(rng, 2, 9);
       const memberIds = Array.from({ length: memberCount }, (_, i) => `u-${i}`);
-      const group: DebtSimplificationGroupInput = {
+      const group: DebtGroupContext = {
         id: `grp-${trial}`,
         name: `Group ${trial}`,
-        baseCurrency: trial % 4 === 0 ? "JPY" : "USD",
-        simplifyDebts: true,
+        base_currency: trial % 4 === 0 ? "JPY" : "USD",
         members: memberIds.map((userId) => ({
           userId,
           name: userId,
-          instantSettlementTag: null,
         })),
       };
 
-      const expenses: DebtSimplificationExpenseInput[] = [];
+      const expenses: DebtExpenseInput[] = [];
       const expenseCount = randomInt(rng, 1, 18);
       for (let e = 0; e < expenseCount; e++) {
         const paidBy = memberIds[randomInt(rng, 0, memberCount - 1)];
@@ -210,14 +206,14 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
           participantIds: participants,
         });
         expenses.push({
-          groupId: group.id,
-          paidBy,
-          amountCents,
-          splitBreakdown,
+          group_id: group.id,
+          paid_by: paidBy,
+          amount_cents: amountCents,
+          split_breakdown: splitBreakdown,
         });
       }
 
-      const settlements: DebtSimplificationSettlementInput[] = [];
+      const settlements: DebtSettlementInput[] = [];
       const settlementCount = randomInt(rng, 0, 6);
       for (let s = 0; s < settlementCount; s++) {
         const payerIdx = randomInt(rng, 0, memberCount - 1);
@@ -226,29 +222,31 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
           recIdx = (payerIdx + 1) % memberCount;
         }
         settlements.push({
-          groupId: group.id,
-          payerId: memberIds[payerIdx],
-          recipientId: memberIds[recIdx],
-          amountCents: randomInt(rng, 1, 15_000),
+          group_id: group.id,
+          payer_id: memberIds[payerIdx],
+          recipient_id: memberIds[recIdx],
+          amount_cents: randomInt(rng, 1, 15_000),
+          status: "CONFIRMED",
         });
       }
 
       // Inject noise from another group_id to verify strict per-group filtering
       expenses.push({
-        groupId: "other-group-noise",
-        paidBy: memberIds[0],
-        amountCents: 999_999,
-        splitBreakdown: [{ user_id: memberIds[1], share_cents: 999_999 }],
+        group_id: "other-group-noise",
+        paid_by: memberIds[0],
+        amount_cents: 999_999,
+        split_breakdown: [{ user_id: memberIds[1], share_cents: 999_999 }],
       });
       settlements.push({
-        groupId: "other-group-noise",
-        payerId: memberIds[1],
-        recipientId: memberIds[0],
-        amountCents: 444_444,
+        group_id: "other-group-noise",
+        payer_id: memberIds[1],
+        recipient_id: memberIds[0],
+        amount_cents: 444_444,
+        status: "CONFIRMED",
       });
 
       const directEdges = computePairwiseGroupDebtEdges({
-        group: { ...group, simplifyDebts: false },
+        group,
         expenses,
         settlements,
       });
@@ -256,6 +254,7 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
         group,
         expenses,
         settlements,
+        simplify: true,
       });
 
       const directNet = computeMemberNetBalancesFromEdges(directEdges, memberIds);
@@ -302,42 +301,40 @@ describe("Per-Group Bipartite Debt Simplification Engine (Property & Unit Tests)
 
   it("enforces strict cross-group isolation and never nets debts across different group_ids", () => {
     const sharedMembers = [
-      { userId: "u-alex", name: "Alex Rivera", instantSettlementTag: "@alex" },
-      { userId: "u-elena", name: "Elena Rostova", instantSettlementTag: "@elena" },
-      { userId: "u-marcus", name: "Marcus Vance", instantSettlementTag: "@marcus" },
+      { userId: "u-alex", name: "Alex Rivera" },
+      { userId: "u-elena", name: "Elena Rostova" },
+      { userId: "u-marcus", name: "Marcus Vance" },
     ];
 
-    const groups: DebtSimplificationGroupInput[] = [
+    const groups: DebtGroupContext[] = [
       {
         id: "grp-apt4b",
         name: "Apt 4B Roommates",
-        baseCurrency: "USD",
-        simplifyDebts: true,
+        base_currency: "USD",
         members: sharedMembers,
       },
       {
         id: "grp-tahoe",
         name: "Tahoe Ski Trip",
-        baseCurrency: "USD",
-        simplifyDebts: true,
+        base_currency: "USD",
         members: sharedMembers,
       },
     ];
 
     // Group 1: Elena owes Alex $100.00
     // Group 2: Alex owes Elena $40.00
-    const expenses: DebtSimplificationExpenseInput[] = [
+    const expenses: DebtExpenseInput[] = [
       {
-        groupId: "grp-apt4b",
-        paidBy: "u-alex",
-        amountCents: 10000,
-        splitBreakdown: [{ user_id: "u-elena", share_cents: 10000 }],
+        group_id: "grp-apt4b",
+        paid_by: "u-alex",
+        amount_cents: 10000,
+        split_breakdown: [{ user_id: "u-elena", share_cents: 10000 }],
       },
       {
-        groupId: "grp-tahoe",
-        paidBy: "u-elena",
-        amountCents: 4000,
-        splitBreakdown: [{ user_id: "u-alex", share_cents: 4000 }],
+        group_id: "grp-tahoe",
+        paid_by: "u-elena",
+        amount_cents: 4000,
+        split_breakdown: [{ user_id: "u-alex", share_cents: 4000 }],
       },
     ];
 
@@ -390,25 +387,24 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
       ]),
     );
 
-    const soloGroup: DebtSimplificationGroupInput = {
+    const soloGroup: DebtGroupContext = {
       id: "grp-solo",
       name: "Solo Group",
-      baseCurrency: "USD",
-      simplifyDebts: true,
-      members: [{ userId: "u-solo", name: "Solo", instantSettlementTag: "@solo" }],
+      base_currency: "USD",
+      members: [{ userId: "u-solo", name: "Solo" }],
     };
-    const selfPaidExpenses: DebtSimplificationExpenseInput[] = [
+    const selfPaidExpenses: DebtExpenseInput[] = [
       {
-        groupId: "grp-solo",
-        paidBy: "u-solo",
-        amountCents: 2500,
-        splitBreakdown: [{ user_id: "u-solo", share_cents: 2500 }],
+        group_id: "grp-solo",
+        paid_by: "u-solo",
+        amount_cents: 2500,
+        split_breakdown: [{ user_id: "u-solo", share_cents: 2500 }],
       },
       {
-        groupId: "grp-solo",
-        paidBy: "u-solo",
-        amountCents: 0,
-        splitBreakdown: [{ user_id: "u-extra", share_cents: 0 }],
+        group_id: "grp-solo",
+        paid_by: "u-solo",
+        amount_cents: 0,
+        split_breakdown: [{ user_id: "u-extra", share_cents: 0 }],
       },
     ];
 
@@ -416,7 +412,15 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
       groupId: "grp-solo",
       memberIds: ["u-solo"],
       expenses: selfPaidExpenses,
-      settlements: [{ groupId: "grp-solo", payerId: "u-solo", recipientId: "u-extra", amountCents: 0 }],
+      settlements: [
+        {
+          group_id: "grp-solo",
+          payer_id: "u-solo",
+          recipient_id: "u-extra",
+          amount_cents: 0,
+          status: "CONFIRMED",
+        },
+      ],
     });
     expect(soloNet.get("u-solo")).toBe(0);
     expect(soloNet.get("u-extra")).toBe(0);
@@ -426,13 +430,15 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
         group: soloGroup,
         expenses: selfPaidExpenses,
         settlements: [],
+        simplify: true,
       }),
     ).toEqual([]);
     expect(
       computePerGroupDebtEdges({
-        group: { ...soloGroup, simplifyDebts: false },
+        group: soloGroup,
         expenses: selfPaidExpenses,
         settlements: [],
+        simplify: false,
       }),
     ).toEqual([]);
     expect(
@@ -444,47 +450,47 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
     ).toEqual([]);
   });
 
-  it("ignores PENDING_CONFIRMATION settlements while applying CONFIRMED and default-status settlements", () => {
-    const group: DebtSimplificationGroupInput = {
+  it("ignores PENDING_CONFIRMATION settlements while applying CONFIRMED settlements", () => {
+    const group: DebtGroupContext = {
       id: "grp-settle",
       name: "Settlement Status",
-      baseCurrency: "USD",
-      simplifyDebts: false,
+      base_currency: "USD",
       members: [
-        { userId: "u-a", name: "Alice", instantSettlementTag: "@alice" },
-        { userId: "u-b", name: "Bob", instantSettlementTag: "@bob" },
+        { userId: "u-a", name: "Alice" },
+        { userId: "u-b", name: "Bob" },
       ],
     };
 
-    const expenses: DebtSimplificationExpenseInput[] = [
+    const expenses: DebtExpenseInput[] = [
       {
-        groupId: "grp-settle",
-        paidBy: "u-b",
-        amountCents: 5000,
-        splitBreakdown: [{ user_id: "u-a", share_cents: 5000 }],
+        group_id: "grp-settle",
+        paid_by: "u-b",
+        amount_cents: 5000,
+        split_breakdown: [{ user_id: "u-a", share_cents: 5000 }],
       },
     ];
 
-    const settlements: DebtSimplificationSettlementInput[] = [
+    const settlements: DebtSettlementInput[] = [
       {
-        groupId: "grp-settle",
-        payerId: "u-a",
-        recipientId: "u-b",
-        amountCents: 4000,
+        group_id: "grp-settle",
+        payer_id: "u-a",
+        recipient_id: "u-b",
+        amount_cents: 4000,
         status: "PENDING_CONFIRMATION",
       },
       {
-        groupId: "grp-settle",
-        payerId: "u-a",
-        recipientId: "u-b",
-        amountCents: 1500,
+        group_id: "grp-settle",
+        payer_id: "u-a",
+        recipient_id: "u-b",
+        amount_cents: 1500,
         status: "CONFIRMED",
       },
       {
-        groupId: "grp-settle",
-        payerId: "u-a",
-        recipientId: "u-b",
-        amountCents: 500,
+        group_id: "grp-settle",
+        payer_id: "u-a",
+        recipient_id: "u-b",
+        amount_cents: 500,
+        status: "CONFIRMED",
       },
     ];
 
@@ -506,9 +512,10 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
     });
 
     const simplified = computePerGroupDebtEdges({
-      group: { ...group, simplifyDebts: true },
+      group,
       expenses,
       settlements,
+      simplify: true,
     });
     expect(simplified).toHaveLength(1);
     expect(simplified[0]).toMatchObject({
@@ -519,17 +526,24 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
   });
 
   it("excludes soft-deleted expenses and truncates fractional/negative minor units cleanly", () => {
-    const activeExpense: DebtSimplificationExpenseInput = {
-      groupId: "grp-soft",
-      paidBy: "u-a",
-      amountCents: 1000.9,
-      splitBreakdown: [{ user_id: "u-b", share_cents: 1000.9 }],
+    const activeExpense: DebtExpenseInput = {
+      group_id: "grp-soft",
+      paid_by: "u-a",
+      amount_cents: 1000.9,
+      split_breakdown: [{ user_id: "u-b", share_cents: 1000.9 }],
+    };
+    const deletedExpense: DebtExpenseInput = {
+      group_id: "grp-soft",
+      paid_by: "u-b",
+      amount_cents: 5000,
+      split_breakdown: [{ user_id: "u-a", share_cents: 5000 }],
+      deleted_at: "2026-12-01T00:00:00.000Z",
     };
 
     const net = computeGroupMemberNetBalances({
       groupId: "grp-soft",
       memberIds: ["u-a", "u-b"],
-      expenses: [activeExpense],
+      expenses: [activeExpense, deletedExpense],
       settlements: [],
     });
     expect(net.get("u-a")).toBe(1000);
@@ -540,11 +554,10 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
       group: {
         id: "grp-soft",
         name: "Soft Delete",
-        baseCurrency: "USD",
-        simplifyDebts: true,
+        base_currency: "USD",
         members: [
-          { userId: "u-a", name: "Alice", instantSettlementTag: null },
-          { userId: "u-b", name: "Bob", instantSettlementTag: null },
+          { userId: "u-a", name: "Alice" },
+          { userId: "u-b", name: "Bob" },
         ],
       },
       netByUser: new Map([
@@ -556,34 +569,32 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
     expect(edges[0].amountCents).toBe(1000);
   });
 
-  it("propagates recipientInstantTag and recipientSettlementHandles, and falls back to 'Member' for unknown users", () => {
+  it("propagates recipientSettlementHandles and falls back to 'Member' for unknown users", () => {
     const bobHandles: MemberSettlementHandle[] = [
       {
         id: "sh-1",
         provider: "VENMO",
         handle: "@bob-venmo",
-        displayNote: "Primary",
-        isDefault: true,
+        display_note: "Primary",
+        is_default: true,
       },
     ];
 
-    const group: DebtSimplificationGroupInput = {
+    const group: DebtGroupContext = {
       id: "grp-tags",
       name: "Tags Group",
-      baseCurrency: "EUR",
-      simplifyDebts: true,
+      base_currency: "EUR",
       members: [
-        { userId: "u-a", name: "Alice", instantSettlementTag: null },
+        { userId: "u-a", name: "Alice" },
         {
           userId: "u-b",
           name: "Bob",
-          instantSettlementTag: "@bob-instant",
           settlementHandles: bobHandles,
         },
       ],
     };
 
-    // Bob is recipient (has instant tag and handles)
+    // Bob is recipient (has handles)
     const edgesToBob = simplifyBipartiteGroupDebts({
       group,
       netByUser: new Map([
@@ -600,21 +611,20 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
         payerName: "Alice",
         recipientId: "u-b",
         recipientName: "Bob",
-        recipientInstantTag: "@bob-instant",
         recipientSettlementHandles: bobHandles,
         amountCents: 2500,
       },
     ]);
 
-    // Unknown user -> "Member" fallback, null instant tag, no settlementHandles property
+    // Unknown user -> "Member" fallback, no settlementHandles property
     const edgesUnknown = computePairwiseGroupDebtEdges({
-      group: { ...group, simplifyDebts: false },
+      group,
       expenses: [
         {
-          groupId: "grp-tags",
-          paidBy: "u-unknown-creditor",
-          amountCents: 1200,
-          splitBreakdown: [{ user_id: "u-unknown-debtor", share_cents: 1200 }],
+          group_id: "grp-tags",
+          paid_by: "u-unknown-creditor",
+          amount_cents: 1200,
+          split_breakdown: [{ user_id: "u-unknown-debtor", share_cents: 1200 }],
         },
       ],
       settlements: [],
@@ -628,7 +638,6 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
       payerName: "Member",
       recipientId: "u-unknown-creditor",
       recipientName: "Member",
-      recipientInstantTag: null,
       amountCents: 1200,
     });
     expect("recipientSettlementHandles" in edgesUnknown[0]).toBe(false);
@@ -638,7 +647,6 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
     const members = ["u-a", "u-b", "u-c", "u-d"].map((id) => ({
       userId: id,
       name: id,
-      instantSettlementTag: null,
     }));
 
     // Equal amounts across distinct pairs to verify payerId / recipientId tie-breaking
@@ -646,8 +654,7 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
       group: {
         id: "grp-sort",
         name: "Sort Group",
-        baseCurrency: "USD",
-        simplifyDebts: true,
+        base_currency: "USD",
         members,
       },
       netByUser: new Map([
@@ -667,39 +674,38 @@ describe("Debt Simplification Boundary & Edge-Case Coverage", () => {
       group: {
         id: "grp-sort",
         name: "Sort Group",
-        baseCurrency: "USD",
-        simplifyDebts: false,
+        base_currency: "USD",
         members,
       },
       expenses: [
         // u-a <-> u-b cancel out completely (3000 each way)
         {
-          groupId: "grp-sort",
-          paidBy: "u-a",
-          amountCents: 3000,
-          splitBreakdown: [{ user_id: "u-b", share_cents: 3000 }],
+          group_id: "grp-sort",
+          paid_by: "u-a",
+          amount_cents: 3000,
+          split_breakdown: [{ user_id: "u-b", share_cents: 3000 }],
         },
         {
-          groupId: "grp-sort",
-          paidBy: "u-b",
-          amountCents: 3000,
-          splitBreakdown: [{ user_id: "u-a", share_cents: 3000 }],
+          group_id: "grp-sort",
+          paid_by: "u-b",
+          amount_cents: 3000,
+          split_breakdown: [{ user_id: "u-a", share_cents: 3000 }],
         },
         // u-c owes u-a 1500, u-d owes u-b 1500, u-d owes u-a 2500
         {
-          groupId: "grp-sort",
-          paidBy: "u-a",
-          amountCents: 4000,
-          splitBreakdown: [
+          group_id: "grp-sort",
+          paid_by: "u-a",
+          amount_cents: 4000,
+          split_breakdown: [
             { user_id: "u-c", share_cents: 1500 },
             { user_id: "u-d", share_cents: 2500 },
           ],
         },
         {
-          groupId: "grp-sort",
-          paidBy: "u-b",
-          amountCents: 1500,
-          splitBreakdown: [{ user_id: "u-d", share_cents: 1500 }],
+          group_id: "grp-sort",
+          paid_by: "u-b",
+          amount_cents: 1500,
+          split_breakdown: [{ user_id: "u-d", share_cents: 1500 }],
         },
       ],
       settlements: [],

@@ -68,7 +68,7 @@ import {
   type ExpenseLockEvaluation,
   type LedgerGroupInfo,
 } from "@/services/engines/expense-ledger";
-import { validateAndNormalizeExpensePayload } from "@/services/groups/ledger-guards";
+import { validateSplitBreakdown } from "@/services/engines/split-engine";
 import type { Expense, Settlement } from "@/types";
 
 const originalFetch = globalThis.fetch;
@@ -1008,66 +1008,17 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     expect(refreshMock).toHaveBeenCalledTimes(1);
   });
 
-  it("validateAndNormalizeExpensePayload rejects explicit empty splitBreakdown with NO_PARTICIPANTS", async () => {
-    const mockSupabase = {
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            order: async () => ({
-              data: [
-                {
-                  user_id: "u-alex",
-                  status: "ACTIVE",
-                  share_percentage: 50,
-                  share_units: 1,
-                },
-                {
-                  user_id: "u-elena",
-                  status: "ACTIVE",
-                  share_percentage: 50,
-                  share_units: 1,
-                },
-              ],
-              error: null,
-            }),
-          }),
-        }),
-      }),
-    };
-
-    const result = await validateAndNormalizeExpensePayload(
-      mockSupabase as never,
-      {
-        ok: true,
-        group: {
-          id: "grp-apt4b",
-          name: "Apt 4B Roommates",
-          status: "ACTIVE",
-          base_currency: "USD",
-          default_split_mode: "EQUAL",
-          billing_cycle_anchor_day: 1,
-          allow_any_member_add_expense: true,
-          require_receipt_over_100: false,
-        },
-        member: {
-          role: "ADMIN",
-          status: "ACTIVE",
-        },
-      },
-      {
-        groupId: "grp-apt4b",
-        defaultPaidBy: "u-alex",
-        description: "Test Expense",
-        category: "Groceries",
-        amountCents: 2000,
-        splitMethod: "EQUAL",
-        splitBreakdown: [],
-      },
-    );
+  it("validateSplitBreakdown rejects explicit empty splitBreakdown with NO_PARTICIPANTS", () => {
+    const result = validateSplitBreakdown({
+      amountCents: 2000,
+      splitMethod: "EQUAL",
+      splitBreakdown: [],
+      activeMemberIds: ["u-alex", "u-elena"],
+      paidBy: "u-alex",
+    });
 
     expect(result).toEqual({
       ok: false,
-      status: 400,
       code: "NO_PARTICIPANTS",
       message: "Split breakdown must include at least one active group member.",
     });

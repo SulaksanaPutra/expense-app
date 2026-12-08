@@ -1,5 +1,6 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { listGroupsController } from "@/controllers/groups.controller";
+import { isAppError } from "@/lib/errors";
 import { parseCycleParam } from "@/utils/url-state";
 import {
   SplitGroupsClient,
@@ -19,35 +20,41 @@ export default async function SplitGroupsPage({
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const cycleSlug = parseCycleParam(resolvedSearchParams.cycle);
 
-  const result = await listGroupsController({
-    cycleSlug,
-    includeArchived: true,
-  });
-
-  if (!result.ok && result.status === 401) {
-    redirect("/login?next=%2Fsplit-groups");
+  let pageData: SplitGroupsPageData;
+  try {
+    const response = await listGroupsController({
+      cycleSlug,
+      includeArchived: true,
+    });
+    pageData = {
+      activeGroups: response.data,
+      archivedGroups: response.meta?.archivedGroups ?? [],
+      cycleSlug: response.meta?.cycleSlug ?? cycleSlug,
+      reminderCooldowns: response.meta?.reminderCooldowns ?? [],
+      defaultCurrency:
+        response.data[0]?.baseCurrency ??
+        response.meta?.archivedGroups?.[0]?.baseCurrency ??
+        "USD",
+      loadError: null,
+    };
+  } catch (err) {
+    if (isAppError(err) && err.status === 401) {
+      redirect("/login?next=%2Fsplit-groups");
+    }
+    if (isAppError(err) && err.status === 404) {
+      notFound();
+    }
+    pageData = {
+      activeGroups: [],
+      archivedGroups: [],
+      cycleSlug,
+      reminderCooldowns: [],
+      defaultCurrency: "USD",
+      loadError: isAppError(err)
+        ? err.message
+        : "Unable to load split groups.",
+    };
   }
-
-  const pageData: SplitGroupsPageData = result.ok
-    ? {
-        activeGroups: result.data.data,
-        archivedGroups: result.data.meta?.archivedGroups ?? [],
-        cycleSlug: result.data.meta?.cycleSlug ?? cycleSlug,
-        reminderCooldowns: result.data.meta?.reminderCooldowns ?? [],
-        defaultCurrency:
-          result.data.data[0]?.baseCurrency ??
-          result.data.meta?.archivedGroups?.[0]?.baseCurrency ??
-          "USD",
-        loadError: null,
-      }
-    : {
-        activeGroups: [],
-        archivedGroups: [],
-        cycleSlug,
-        reminderCooldowns: [],
-        defaultCurrency: "USD",
-        loadError: result.error,
-      };
 
   return (
     <SplitGroupsClient

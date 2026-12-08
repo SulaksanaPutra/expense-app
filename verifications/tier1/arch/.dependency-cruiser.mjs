@@ -1,5 +1,5 @@
 // verifications/tier1/arch/.dependency-cruiser.mjs
-// Protected Tier 1 architecture boundary rules for LedgerSplit (hardened from .dependency-cruiser.cjs).
+// Protected Tier 1 architecture boundary rules for LedgerSplit (ADR-0010 + Phase 1C).
 
 /** @type {import("dependency-cruiser").IConfiguration} */
 const config = {
@@ -29,102 +29,146 @@ const config = {
       },
     },
     {
-      name: "no-client-to-supabase",
+      name: "no-zod-openapi",
       severity: "error",
       comment:
-        "Client components must never import @/lib/supabase/* or @supabase/* SDKs.",
+        "@hono/zod-openapi is forbidden; use direct Hono catch-all dispatch and controller-owned Zod validation.",
       from: {
-        path: "^src/(components|app/.*/components)/",
+        path: "^src/",
       },
       to: {
-        path: ["^src/lib/supabase/", "(^|/)@supabase/"],
-      },
-    },
-    {
-      name: "no-client-to-services",
-      severity: "error",
-      comment:
-        "Client components must never import server-only domain services under src/services/.",
-      from: {
-        path: "^src/(components|app/.*/components)/",
-      },
-      to: {
-        path: "^src/services/",
-      },
-    },
-    {
-      name: "no-client-to-server-infra",
-      severity: "error",
-      comment:
-        "Client components must never import server-only auth/security/supabase infrastructure under src/lib/.",
-      from: {
-        path: "^src/(components|app/.*/components)/",
-      },
-      to: {
-        path: "^src/lib/(auth|security|supabase)/",
+        path: "(^|/)@hono/zod-openapi",
       },
     },
     {
       name: "database-types-boundary",
       severity: "error",
       comment:
-        "Only src/dto/, src/services/, and src/lib/ server infra may import src/types/database.ts; never src/components/**, src/utils/**, or src/app/**/page.tsx.",
+        "ONLY src/lib/supabase/ may import src/types/database.ts (ADR-0010 Section 11).",
       from: {
         path: "^src/",
-        pathNot: [
-          "^src/dto/",
-          "^src/services/",
-          "^src/lib/(supabase|auth|security)/",
-          "^src/types/database(\\.ts)?$",
-        ],
+        pathNot: ["^src/lib/supabase/", "^src/types/database(\\.ts)?$"],
       },
       to: {
         path: "^src/types/database(\\.ts)?$",
       },
     },
     {
+      name: "no-client-to-entities-or-controllers",
+      severity: "error",
+      comment:
+        "Client UI (src/components/**, src/app/**/components/**) cannot import src/types/**, src/controllers/**, src/services/**, src/lib/supabase/**, or @supabase/*.",
+      from: {
+        path: "^src/(components|app/.*/components)/",
+      },
+      to: {
+        path: [
+          "^src/types/",
+          "^src/controllers/",
+          "^src/services/",
+          "^src/lib/(supabase|auth|security)/",
+          "(^|/)@supabase/",
+        ],
+      },
+    },
+    {
+      name: "no-app-to-supabase",
+      severity: "error",
+      comment:
+        "src/app/** and src/controllers/** cannot import src/lib/supabase/** or @supabase/*.",
+      from: {
+        path: "^src/(app|controllers)/",
+      },
+      to: {
+        path: ["^src/lib/supabase/", "(^|/)@supabase/"],
+      },
+    },
+    {
+      name: "no-app-direct-services",
+      severity: "error",
+      comment:
+        "src/app/** calls src/controllers/**, never src/services/** directly (except src/app/api/[[...route]]/route.ts importing src/services/session.service.ts).",
+      from: {
+        path: "^src/app/",
+      },
+      to: {
+        path: "^src/services/",
+        pathNot: "^src/services/session\\.service\\.ts$",
+      },
+    },
+    {
+      name: "no-app-non-catchall-services",
+      severity: "error",
+      comment:
+        "Only src/app/api/[[...route]]/route.ts may import src/services/session.service.ts; SSR pages and layouts must call src/controllers/**.",
+      from: {
+        path: "^src/app/",
+        pathNot: "^src/app/api/\\[\\[\\.\\.\\.route\\]\\]/route\\.ts$",
+      },
+      to: {
+        path: "^src/services/",
+      },
+    },
+    {
+      name: "no-cross-service-imports",
+      severity: "error",
+      comment:
+        "src/services/<domain>.service.ts cannot import sibling domain services (only session.service.ts and src/services/engines/*).",
+      from: {
+        path: "^src/services/[^/]+\\.service\\.ts$",
+      },
+      to: {
+        path: "^src/services/[^/]+\\.service\\.ts$",
+        pathNot: "^src/services/session\\.service\\.ts$",
+      },
+    },
+    {
+      name: "no-utils-to-dto-or-types",
+      severity: "error",
+      comment:
+        "src/utils/** cannot import src/dto/**, src/types/**, src/services/**, src/controllers/**, src/lib/**, src/components/**, src/app/**, or @supabase/*.",
+      from: {
+        path: "^src/utils/",
+      },
+      to: {
+        path: [
+          "^src/(dto|types|services|controllers|lib|components|app)/",
+          "(^|/)@supabase/",
+        ],
+      },
+    },
+    {
+      name: "no-types-to-runtime",
+      severity: "error",
+      comment:
+        "src/types/<domain>.ts may only import sibling src/types/ files (never database.ts, src/dto/, src/controllers/, src/services/, src/app/, src/components/, or src/lib/).",
+      from: {
+        path: "^src/types/",
+        pathNot: ["^src/types/database\\.ts$", "^src/types/index\\.ts$"],
+      },
+      to: {
+        pathNot: "^src/types/(?!database(\\.ts)?$)",
+      },
+    },
+    {
       name: "no-dto-to-runtime",
       severity: "error",
       comment:
-        "DTOs in src/dto/ may only import src/types/database or sibling src/dto/ files; never runtime code.",
+        "DTOs in src/dto/ may only import canonical entities in src/types/ (excluding database.ts) or sibling src/dto/ files; never runtime code.",
       from: {
         path: "^src/dto/",
       },
       to: {
-        pathNot: ["^src/dto/", "^src/types/database(\\.ts)?$"],
-      },
-    },
-    {
-      name: "no-utils-to-domain",
-      severity: "error",
-      comment:
-        "Client-safe utilities under src/utils/ or src/lib/utils/ must never import src/lib/, src/services/, src/app/, src/components/, or @supabase/*.",
-      from: {
-        path: "^src/(lib/)?utils/",
-      },
-      to: {
-        path: ["^src/(lib|services|app|components)/", "(^|/)@supabase/"],
+        pathNot: ["^src/dto/", "^src/types/(?!database(\\.ts)?$)"],
       },
     },
     {
       name: "no-services-to-ui-or-app",
       severity: "error",
       comment:
-        "Domain services under src/services/ and src/lib/ must never import UI components under src/components/ or App Router modules under src/app/.",
+        "Server modules under src/services/, src/controllers/, and src/lib/ must never import UI components under src/components/ or App Router modules under src/app/.",
       from: {
-        path: "^src/(services|lib)/",
-      },
-      to: {
-        path: "^src/(components|app)/",
-      },
-    },
-    {
-      name: "no-lib-to-components",
-      severity: "error",
-      comment:
-        "Domain and service modules under src/lib/ must not import UI components under src/components/ or routes under src/app/.",
-      from: {
-        path: "^src/lib/",
+        path: "^src/(services|controllers|lib)/",
       },
       to: {
         path: "^src/(components|app)/",
@@ -146,25 +190,12 @@ const config = {
       name: "no-service-role-in-client",
       severity: "error",
       comment:
-        "Client UI components under src/components/ must never import the privileged Supabase admin client ('use client' files under src/app/ are enforced by Semgrep ledgersplit-service-role-client-leak).",
+        "Client UI components under src/components/ must never import the privileged Supabase admin client.",
       from: {
         path: "^src/components/",
       },
       to: {
         path: "^src/lib/supabase/admin",
-      },
-    },
-    {
-      name: "no-ssr-direct-supabase",
-      severity: "error",
-      comment:
-        "SSR pages and layouts under src/app/ must wire through domain services (src/services/) and auth guards (src/lib/auth/), never importing @/lib/supabase/* or @supabase/* directly.",
-      from: {
-        path: "^src/app/",
-        pathNot: "^src/app/(api|auth)/",
-      },
-      to: {
-        path: ["^src/lib/supabase/", "(^|/)@supabase/"],
       },
     },
     {

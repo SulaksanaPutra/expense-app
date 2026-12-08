@@ -1,8 +1,5 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { convertMinorUnitsToCurrency, getFallbackFxRate } from "@/utils/money";
 import {
-  buildExpensesCsv,
   computeExpensesKpiSummary,
   computePerGroupDebtEdges,
   evaluateExpenseLockAndSettlement,
@@ -10,11 +7,13 @@ import {
   getCycleSlugForDate,
   getNextGroupSettlementDate,
   matchesExpenseCategory,
-  type ExpenseBillingCycleRecord,
-  type ExpenseGroupInfo,
-  type ExpenseLedgerRecord,
-  type ExpenseSettlementRecord,
-} from "@/services/expenses";
+  type ExpenseLockEvaluation,
+  type LedgerBillingCycleInput,
+  type LedgerGroupInfo,
+} from "@/services/engines/expense-ledger";
+import type { Expense, Settlement } from "@/types";
+import { serializeExpensesReportCsv } from "@/utils/export";
+import { convertMinorUnitsToCurrency, getFallbackFxRate } from "@/utils/money";
 
 const getUserMock = vi.fn();
 
@@ -149,238 +148,171 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => createInMemorySupabase(activeDb)),
 }));
 
-import { GET as searchGet } from "@/app/api/search/route";
+import { app } from "@/app/api/[[...route]]/route";
 
-const GROUPS: ExpenseGroupInfo[] = [
+const GROUPS: LedgerGroupInfo[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
-    slug: "apt-4b",
-    status: "ACTIVE",
-    baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
-    simplifyDebts: true,
-    operationalBudgetCents: 450000,
-    billingCycleAnchorDay: 1,
-    currentUserRole: "ADMIN",
+    base_currency: "USD",
+    operational_budget_cents: 450000,
+    billing_cycle_anchor_day: 1,
+    cycle_reset_day: 1,
+    auto_settle_on_reset: true,
     members: [
-      {
-        userId: "u-alex",
-        name: "Alex Rivera",
-        status: "ACTIVE",
-        instantSettlementTag: "@alex-r",
-      },
-      {
-        userId: "u-elena",
-        name: "Elena Rostova",
-        status: "ACTIVE",
-        instantSettlementTag: "@elena-r",
-      },
-      {
-        userId: "u-marcus",
-        name: "Marcus Vance",
-        status: "ACTIVE",
-        instantSettlementTag: "@marcus-v",
-      },
+      { user_id: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
+      { user_id: "u-elena", name: "Elena Rostova", status: "ACTIVE" },
+      { user_id: "u-marcus", name: "Marcus Vance", status: "ACTIVE" },
     ],
   },
   {
     id: "grp-tahoe",
     name: "Tahoe Ski Trip",
-    slug: "tahoe-ski",
-    status: "ACTIVE",
-    baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
-    simplifyDebts: false,
-    operationalBudgetCents: null,
-    billingCycleAnchorDay: 15,
-    currentUserRole: "MEMBER",
+    base_currency: "USD",
+    operational_budget_cents: null,
+    billing_cycle_anchor_day: 15,
+    cycle_reset_day: 15,
+    auto_settle_on_reset: true,
     members: [
-      {
-        userId: "u-alex",
-        name: "Alex Rivera",
-        status: "ACTIVE",
-        instantSettlementTag: "@alex-r",
-      },
-      {
-        userId: "u-elena",
-        name: "Elena Rostova",
-        status: "ACTIVE",
-        instantSettlementTag: "@elena-r",
-      },
+      { user_id: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
+      { user_id: "u-elena", name: "Elena Rostova", status: "ACTIVE" },
     ],
   },
 ];
 
-const SAMPLE_EXPENSES: ExpenseLedgerRecord[] = [
+const ANCHOR_DAY_BY_GROUP = new Map<string, number>(
+  GROUPS.map((g) => [g.id, g.billing_cycle_anchor_day]),
+);
+
+const SAMPLE_EXPENSES: Expense[] = [
   {
     id: "exp-1",
-    groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 1,
-    createdBy: "u-alex",
-    paidBy: "u-alex",
-    payerName: "Alex Rivera",
+    group_id: "grp-apt4b",
+    created_by: "u-alex",
+    paid_by: "u-alex",
     description: "Trader Joe's Groceries",
     category: "Groceries & Food",
-    expenseDate: "2026-11-20T12:00:00.000Z",
-    amountCents: 18000,
+    expense_date: "2026-11-20T12:00:00.000Z",
+    amount_cents: 18000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
-    splitMethod: "EQUAL",
-    splitBreakdown: [
+    split_method: "EQUAL",
+    split_breakdown: [
       { user_id: "u-alex", share_cents: 6000 },
       { user_id: "u-elena", share_cents: 6000 },
       { user_id: "u-marcus", share_cents: 6000 },
     ],
-    receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
-    adjustmentForExpenseId: null,
-    isLocked: false,
-    isCycleClosed: false,
-    isSettledByWatermark: false,
-    isSettledForUser: false,
+    receipt_url: null,
+    adjustment_for_expense_id: null,
+    is_locked: false,
+    deleted_at: null,
+    created_at: "2026-11-20T12:00:00.000Z",
+    updated_at: "2026-11-20T12:00:00.000Z",
   },
   {
     id: "exp-2",
-    groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 1,
-    createdBy: "u-marcus",
-    paidBy: "u-marcus",
-    payerName: "Marcus Vance",
+    group_id: "grp-apt4b",
+    created_by: "u-marcus",
+    paid_by: "u-marcus",
     description: "ConEd Electric Bill",
     category: "Utilities",
-    expenseDate: "2026-11-18T12:00:00.000Z",
-    amountCents: 24000,
+    expense_date: "2026-11-18T12:00:00.000Z",
+    amount_cents: 24000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
-    splitMethod: "EQUAL",
-    splitBreakdown: [
+    split_method: "EQUAL",
+    split_breakdown: [
       { user_id: "u-alex", share_cents: 8000 },
       { user_id: "u-elena", share_cents: 8000 },
       { user_id: "u-marcus", share_cents: 8000 },
     ],
-    receiptUrl: null,
-    isRecurringGenerated: true,
-    recurringRuleId: "rec-1",
-    adjustmentForExpenseId: null,
-    isLocked: false,
-    isCycleClosed: false,
-    isSettledByWatermark: false,
-    isSettledForUser: false,
+    receipt_url: null,
+    adjustment_for_expense_id: null,
+    is_locked: false,
+    deleted_at: null,
+    created_at: "2026-11-18T12:00:00.000Z",
+    updated_at: "2026-11-18T12:00:00.000Z",
   },
   {
     id: "exp-3",
-    groupId: "grp-tahoe",
-    groupName: "Tahoe Ski Trip",
-    groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 15,
-    createdBy: "u-elena",
-    paidBy: "u-elena",
-    payerName: "Elena Rostova",
+    group_id: "grp-tahoe",
+    created_by: "u-elena",
+    paid_by: "u-elena",
     description: "Cabin Lift Tickets",
     category: "Entertainment",
-    expenseDate: "2026-11-16T12:00:00.000Z",
-    amountCents: 30000,
+    expense_date: "2026-11-16T12:00:00.000Z",
+    amount_cents: 30000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
-    splitMethod: "EQUAL",
-    splitBreakdown: [
+    split_method: "EQUAL",
+    split_breakdown: [
       { user_id: "u-alex", share_cents: 15000 },
       { user_id: "u-elena", share_cents: 15000 },
     ],
-    receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
-    adjustmentForExpenseId: null,
-    isLocked: false,
-    isCycleClosed: false,
-    isSettledByWatermark: false,
-    isSettledForUser: false,
+    receipt_url: null,
+    adjustment_for_expense_id: null,
+    is_locked: false,
+    deleted_at: null,
+    created_at: "2026-11-16T12:00:00.000Z",
+    updated_at: "2026-11-16T12:00:00.000Z",
   },
   {
     id: "exp-prev",
-    groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 1,
-    createdBy: "u-alex",
-    paidBy: "u-alex",
-    payerName: "Alex Rivera",
+    group_id: "grp-apt4b",
+    created_by: "u-alex",
+    paid_by: "u-alex",
     description: "October Groceries",
     category: "Groceries & Food",
-    expenseDate: "2026-10-10T12:00:00.000Z",
-    amountCents: 30000,
+    expense_date: "2026-10-10T12:00:00.000Z",
+    amount_cents: 30000,
     currency: "USD",
-    originalAmountCents: null,
-    originalCurrency: null,
-    exchangeRate: null,
-    exchangeRateSource: null,
-    splitMethod: "EQUAL",
-    splitBreakdown: [
+    split_method: "EQUAL",
+    split_breakdown: [
       { user_id: "u-alex", share_cents: 10000 },
       { user_id: "u-elena", share_cents: 10000 },
       { user_id: "u-marcus", share_cents: 10000 },
     ],
-    receiptUrl: null,
-    isRecurringGenerated: false,
-    recurringRuleId: null,
-    adjustmentForExpenseId: null,
-    isLocked: true,
-    isCycleClosed: true,
-    isSettledByWatermark: false,
-    isSettledForUser: true,
+    receipt_url: null,
+    adjustment_for_expense_id: null,
+    is_locked: true,
+    deleted_at: null,
+    created_at: "2026-10-10T12:00:00.000Z",
+    updated_at: "2026-10-10T12:00:00.000Z",
   },
 ];
 
 describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
-  it("filters accurately by group, cycle, tab, search query, category, and sort order", () => {
-    // 1. All groups in 2026-11
+  it("filters accurately by group, cycle, ownership, search query, category, and sort order", () => {
     const novAll = filterAndSortExpenses({
       expenses: SAMPLE_EXPENSES,
       activeGroupId: "all",
       cycleSlug: "2026-11",
       currentUserId: "u-alex",
-      tab: "all",
+      anchorDayByGroup: ANCHOR_DAY_BY_GROUP,
+      ownership: "all",
       searchQuery: "",
       category: "all",
       sortBy: "date-desc",
     });
     expect(novAll.map((e) => e.id)).toEqual(["exp-1", "exp-2", "exp-3"]);
 
-    // 2. Group filter
     const apt4bOnly = filterAndSortExpenses({
       expenses: SAMPLE_EXPENSES,
       activeGroupId: "grp-apt4b",
       cycleSlug: "2026-11",
       currentUserId: "u-alex",
-      tab: "all",
+      anchorDayByGroup: ANCHOR_DAY_BY_GROUP,
+      ownership: "all",
       searchQuery: "",
       category: "all",
       sortBy: "amount-desc",
     });
     expect(apt4bOnly.map((e) => e.id)).toEqual(["exp-2", "exp-1"]);
 
-    // 3. Tab filter: paid-by-me vs split-with-me
     const paidByMe = filterAndSortExpenses({
       expenses: SAMPLE_EXPENSES,
       activeGroupId: "all",
       cycleSlug: "2026-11",
       currentUserId: "u-alex",
-      tab: "paid-by-me",
+      anchorDayByGroup: ANCHOR_DAY_BY_GROUP,
+      ownership: "paid-by-me",
       searchQuery: "",
       category: "all",
       sortBy: "date-desc",
@@ -392,33 +324,34 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
       activeGroupId: "all",
       cycleSlug: "2026-11",
       currentUserId: "u-alex",
-      tab: "split-with-me",
+      anchorDayByGroup: ANCHOR_DAY_BY_GROUP,
+      ownership: "split-with-me",
       searchQuery: "",
       category: "all",
       sortBy: "share-desc",
     });
     expect(splitWithMe.map((e) => e.id)).toEqual(["exp-3", "exp-2"]);
 
-    // 4. Category + Search query
     const searchUtilities = filterAndSortExpenses({
       expenses: SAMPLE_EXPENSES,
       activeGroupId: "grp-apt4b",
       cycleSlug: "2026-11",
       currentUserId: "u-alex",
-      tab: "all",
+      anchorDayByGroup: ANCHOR_DAY_BY_GROUP,
+      ownership: "all",
       searchQuery: "coned",
       category: "Utilities",
       sortBy: "date-asc",
     });
     expect(searchUtilities.map((e) => e.id)).toEqual(["exp-2"]);
 
-    // 5. Previous cycle (2026-10)
     const octOnly = filterAndSortExpenses({
       expenses: SAMPLE_EXPENSES,
       activeGroupId: "grp-apt4b",
       cycleSlug: "2026-10",
       currentUserId: "u-alex",
-      tab: "all",
+      anchorDayByGroup: ANCHOR_DAY_BY_GROUP,
+      ownership: "all",
       searchQuery: "",
       category: "all",
       sortBy: "date-desc",
@@ -435,25 +368,22 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
       cycleSlug: "2026-11",
       currentUserId: "u-alex",
       userBaseCurrency: "USD",
-      personalShareCapCents: 100000, // $1,000.00
+      personalShareCapCents: 100000,
       referenceDate: new Date("2026-11-20T00:00:00.000Z"),
     });
 
-    // Nov Apt 4B: 18000 + 24000 = 42000; Oct Apt 4B: 30000 (+40.0%)
     expect(kpi.totalGroupExpensesCents).toBe(42000);
     expect(kpi.previousCycleExpensesCents).toBe(30000);
     expect(kpi.momDeltaPercent).toBe(40);
     expect(kpi.transactionCount).toBe(2);
     expect(kpi.activeMemberCount).toBe(3);
 
-    // Alex's share in Nov Apt 4B: 6000 + 8000 = 14000 ($140.00 / $1000.00 = 14.0%)
     expect(kpi.personalShareCents).toBe(14000);
     expect(kpi.personalShareCapCents).toBe(100000);
     expect(kpi.personalCapPercent).toBe(14);
     expect(kpi.nextSettlementDateIso).toBe("2026-12-01");
     expect(kpi.nextSettlementDateLabel).toBe("Dec 1, 2026");
 
-    // Category totals in cycle
     expect(kpi.categoryTotals).toEqual([
       { category: "Utilities", amountCents: 24000, count: 1 },
       { category: "Groceries & Food", amountCents: 18000, count: 1 },
@@ -472,28 +402,31 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
   });
 
   it("evaluates hybrid Cycle Close + Pairwise Settlement Watermark locking and per-group debt simplification", () => {
-    const billingCycles: ExpenseBillingCycleRecord[] = [
+    const billingCycles: LedgerBillingCycleInput[] = [
       {
-        id: "bc-1",
-        groupId: "grp-apt4b",
-        periodStart: "2026-10-01",
-        periodEnd: "2026-10-31",
+        group_id: "grp-apt4b",
+        period_start: "2026-10-01",
+        period_end: "2026-10-31",
         status: "CLOSED",
       },
     ];
-    const settlements: ExpenseSettlementRecord[] = [
+    const settlements: Settlement[] = [
       {
         id: "set-1",
-        groupId: "grp-apt4b",
-        payerId: "u-alex",
-        recipientId: "u-marcus",
-        amountCents: 2000,
+        group_id: "grp-apt4b",
+        payer_id: "u-alex",
+        recipient_id: "u-marcus",
+        amount_cents: 2000,
         currency: "USD",
-        settledAt: "2026-11-19T00:00:00.000Z",
+        payment_rail: "VENMO",
+        settlement_handle_id: null,
+        status: "CONFIRMED",
+        confirmed_by: "u-marcus",
+        confirmed_at: "2026-11-19T00:00:00.000Z",
+        settled_at: "2026-11-19T00:00:00.000Z",
       },
     ];
 
-    // exp-2 (Nov 18, Alex & Marcus involved) is locked by settlement watermark on Nov 19
     const exp2Lock = evaluateExpenseLockAndSettlement({
       expense: SAMPLE_EXPENSES[1],
       currentUserId: "u-alex",
@@ -503,7 +436,6 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
     expect(exp2Lock.isLocked).toBe(true);
     expect(exp2Lock.isSettledByWatermark).toBe(true);
 
-    // exp-1 (Nov 20, after Nov 19 settlement) remains unlocked
     const exp1Lock = evaluateExpenseLockAndSettlement({
       expense: SAMPLE_EXPENSES[0],
       currentUserId: "u-alex",
@@ -512,17 +444,17 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
     });
     expect(exp1Lock.isLocked).toBe(false);
 
-    // Per-group debt edges with simplifyDebts: true on Apt 4B
     const edges = computePerGroupDebtEdges({
-      group: GROUPS[0],
+      group: {
+        id: GROUPS[0].id,
+        name: GROUPS[0].name,
+        base_currency: GROUPS[0].base_currency,
+        members: GROUPS[0].members.map((m) => ({ userId: m.user_id, name: m.name })),
+      },
       expenses: SAMPLE_EXPENSES,
       settlements,
+      simplify: true,
     });
-    // Total net in Apt 4B:
-    // exp-1 (+18000 Alex, -6000 each), exp-2 (+24000 Marcus, -8000 each), exp-prev (+30000 Alex, -10000 each)
-    // Alex net: +18000+30000 -24000 +2000 (paid settlement) = +26000
-    // Marcus net: +24000 -24000 -2000 (received settlement) = -2000
-    // Elena net: -24000
     expect(edges).toEqual([
       expect.objectContaining({
         payerId: "u-elena",
@@ -538,10 +470,40 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
   });
 
   it("filters by ownership, status (settled/pending), and category quick-filter buckets", () => {
-    const withStatuses: ExpenseLedgerRecord[] = [
-      { ...SAMPLE_EXPENSES[0], isSettledForUser: true, isLocked: false },
-      { ...SAMPLE_EXPENSES[1], isSettledForUser: false, isLocked: false },
-      { ...SAMPLE_EXPENSES[2], category: "Travel & Fuel", isSettledForUser: false, isLocked: false },
+    const lockByExpenseId = new Map<string, ExpenseLockEvaluation>([
+      [
+        "exp-1",
+        {
+          isCycleClosed: false,
+          isSettledByWatermark: false,
+          isLocked: false,
+          isSettledForUser: true,
+        },
+      ],
+      [
+        "exp-2",
+        {
+          isCycleClosed: false,
+          isSettledByWatermark: false,
+          isLocked: false,
+          isSettledForUser: false,
+        },
+      ],
+      [
+        "exp-3",
+        {
+          isCycleClosed: false,
+          isSettledByWatermark: false,
+          isLocked: false,
+          isSettledForUser: false,
+        },
+      ],
+    ]);
+
+    const withTravelCategory: Expense[] = [
+      SAMPLE_EXPENSES[0],
+      SAMPLE_EXPENSES[1],
+      { ...SAMPLE_EXPENSES[2], category: "Travel & Fuel" },
     ];
 
     expect(matchesExpenseCategory("Groceries & Food", "Groceries")).toBe(true);
@@ -551,10 +513,12 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
     expect(matchesExpenseCategory("Entertainment", "Travel")).toBe(false);
 
     const settledOnly = filterAndSortExpenses({
-      expenses: withStatuses,
+      expenses: withTravelCategory,
       activeGroupId: "all",
       cycleSlug: "2026-11",
       currentUserId: "u-alex",
+      anchorDayByGroup: ANCHOR_DAY_BY_GROUP,
+      lockByExpenseId,
       ownership: "all",
       status: "settled",
       searchQuery: "",
@@ -564,10 +528,12 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
     expect(settledOnly.map((e) => e.id)).toEqual(["exp-1"]);
 
     const pendingTravel = filterAndSortExpenses({
-      expenses: withStatuses,
+      expenses: withTravelCategory,
       activeGroupId: "all",
       cycleSlug: "2026-11",
       currentUserId: "u-alex",
+      anchorDayByGroup: ANCHOR_DAY_BY_GROUP,
+      lockByExpenseId,
       ownership: "split-with-me",
       status: "pending",
       searchQuery: "",
@@ -577,7 +543,7 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
     expect(pendingTravel.map((e) => e.id)).toEqual(["exp-3"]);
 
     const kpi = computeExpensesKpiSummary({
-      expenses: withStatuses,
+      expenses: withTravelCategory,
       groups: GROUPS,
       settlements: [],
       activeGroupId: "grp-apt4b",
@@ -585,24 +551,30 @@ describe("Expenses Ledger Calculations, Filtering & Sorting", () => {
       currentUserId: "u-alex",
       userBaseCurrency: "USD",
       personalShareCapCents: 100000,
+      lockByExpenseId,
     });
     expect(kpi.personalShareOfTotalPercent).toBe(33.3);
     expect(kpi.pendingItemsCount).toBe(1);
     expect(kpi.pendingPeerCount).toBe(1);
   });
 
-  it("escapes CSV cells against formula injection and formats amounts in Group.base_currency", () => {
-    const csv = buildExpensesCsv(
-      [
-        {
-          ...SAMPLE_EXPENSES[0],
-          description: "=SUM(A1:A2), Trader Joe's",
-        },
-      ],
-      "u-alex",
-    );
+  it("escapes CSV cells against formula injection and formats amounts cleanly", () => {
+    const csv = serializeExpensesReportCsv([
+      {
+        id: "exp-1",
+        groupName: "Apt 4B Roommates",
+        expenseDate: "2026-11-20T12:00:00.000Z",
+        description: "=SUM(A1:A2), Trader Joe's",
+        category: "Groceries & Food",
+        payerName: "Alex Rivera",
+        amountCents: 18000,
+        currency: "USD",
+        splitMethod: "EQUAL",
+        isLocked: false,
+      },
+    ]);
     expect(csv).toContain("\"'=SUM(A1:A2), Trader Joe's\"");
-    expect(csv).toContain("$60.00,$180.00,USD");
+    expect(csv).toContain(",180.00,USD,");
   });
 });
 
@@ -671,9 +643,7 @@ describe("GET /api/search", () => {
 
   it("returns 401 when unauthenticated", async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const res = await searchGet(
-      new NextRequest("http://localhost:3000/api/search?q=tahoe"),
-    );
+    const res = await app.request("http://localhost:3000/api/search?q=tahoe");
     expect(res.status).toBe(401);
   });
 
@@ -683,11 +653,22 @@ describe("GET /api/search", () => {
       error: null,
     });
 
-    const res = await searchGet(
-      new NextRequest("http://localhost:3000/api/search?q=tahoe"),
-    );
+    const res = await app.request("http://localhost:3000/api/search?q=tahoe");
     expect(res.status).toBe(200);
-    const json = await res.json();
+    const json = (await res.json()) as {
+      data: {
+        groups: Array<{ id: string }>;
+        expenses: Array<{
+          id: string;
+          groupId: string;
+          groupName: string;
+          description: string;
+          amountCents: number;
+          currency: string;
+          cycleSlug: string;
+        }>;
+      };
+    };
 
     expect(json.data.groups).toHaveLength(1);
     expect(json.data.groups[0].id).toBe("grp-tahoe");
@@ -700,7 +681,7 @@ describe("GET /api/search", () => {
       description: "Tahoe Lift Passes",
       amountCents: 32000,
       currency: "USD",
-      cycleSlug: "2026-10", // Nov 10 < anchor day 15 -> 2026-10 cycle
+      cycleSlug: "2026-10",
     });
   });
 });
@@ -709,57 +690,49 @@ describe("Issue #117 — Display Currency FX rollup & Dashboard KPI arithmetic",
   it("converts minor units deterministically across 2-digit and 0-digit currencies without float drift", () => {
     expect(convertMinorUnitsToCurrency(10000, "USD", "USD")).toBe(10000);
     expect(convertMinorUnitsToCurrency(0, "EUR", "USD")).toBe(0);
-    // EUR -> USD at custom rate 1.10: €100.00 -> $110.00
     expect(convertMinorUnitsToCurrency(10000, "EUR", "USD", { EUR: 1.1 })).toBe(11000);
-    // Negative offsetting adjustment preserves sign
     expect(convertMinorUnitsToCurrency(-5000, "EUR", "USD", { EUR: 1.1 })).toBe(-5500);
-    // Zero-decimal JPY -> USD (15000 JPY * 0.006667 = $100.01)
     expect(convertMinorUnitsToCurrency(15000, "JPY", "USD", { JPY: 0.006667 })).toBe(10001);
-    // USD -> JPY ($100.00 * 150 = ¥15000)
     expect(convertMinorUnitsToCurrency(10000, "USD", "JPY", { USD: 150 })).toBe(15000);
     expect(getFallbackFxRate("USD", "USD")).toBe(1);
     expect(getFallbackFxRate("EUR", "USD")).toBeGreaterThan(0);
   });
 
   it("rolls up All Groups KPIs and Category Breakdown into User.display_currency without mutating group ledgers, and keeps single-group strictly in Group.base_currency", () => {
-    const multiCurrencyGroups: ExpenseGroupInfo[] = [
+    const multiCurrencyGroups: LedgerGroupInfo[] = [
       {
         ...GROUPS[0],
         id: "grp-usd",
         name: "Apartment 4B Shared",
-        baseCurrency: "USD",
-        operationalBudgetCents: 200000, // $2,000.00
-        cycleResetDay: 1,
-        autoSettleOnReset: true,
-        billingCycleAnchorDay: 1,
+        base_currency: "USD",
+        operational_budget_cents: 200000,
+        cycle_reset_day: 1,
+        auto_settle_on_reset: true,
+        billing_cycle_anchor_day: 1,
       },
       {
         ...GROUPS[1],
         id: "grp-eur",
         name: "Lisbon Retreat",
-        baseCurrency: "EUR",
-        simplifyDebts: true,
-        operationalBudgetCents: 100000, // €1,000.00 -> $1,100.00 at 1.10
-        cycleResetDay: 10,
-        autoSettleOnReset: true,
-        billingCycleAnchorDay: 1,
+        base_currency: "EUR",
+        operational_budget_cents: 100000,
+        cycle_reset_day: 10,
+        auto_settle_on_reset: true,
+        billing_cycle_anchor_day: 1,
       },
     ];
 
-    const multiCurrencyExpenses: ExpenseLedgerRecord[] = [
+    const multiCurrencyExpenses: Expense[] = [
       {
         ...SAMPLE_EXPENSES[0],
         id: "exp-usd-nov",
-        groupId: "grp-usd",
-        groupName: "Apartment 4B Shared",
-        groupBaseCurrency: "USD",
-        groupBillingAnchorDay: 1,
-        paidBy: "u-alex",
+        group_id: "grp-usd",
+        paid_by: "u-alex",
         category: "Groceries & Food",
-        expenseDate: "2026-11-12T12:00:00.000Z",
-        amountCents: 30000, // $300.00 (Alex paid, split 3 ways -> Elena + Marcus owe Alex $200.00)
+        expense_date: "2026-11-12T12:00:00.000Z",
+        amount_cents: 30000,
         currency: "USD",
-        splitBreakdown: [
+        split_breakdown: [
           { user_id: "u-alex", share_cents: 10000 },
           { user_id: "u-elena", share_cents: 10000 },
           { user_id: "u-marcus", share_cents: 10000 },
@@ -768,16 +741,13 @@ describe("Issue #117 — Display Currency FX rollup & Dashboard KPI arithmetic",
       {
         ...SAMPLE_EXPENSES[2],
         id: "exp-eur-nov",
-        groupId: "grp-eur",
-        groupName: "Lisbon Retreat",
-        groupBaseCurrency: "EUR",
-        groupBillingAnchorDay: 1,
-        paidBy: "u-elena",
+        group_id: "grp-eur",
+        paid_by: "u-elena",
         category: "Travel & Fuel",
-        expenseDate: "2026-11-15T12:00:00.000Z",
-        amountCents: 20000, // €200.00 -> $220.00 at 1.10 (Alex owes Elena €100.00 -> $110.00)
+        expense_date: "2026-11-15T12:00:00.000Z",
+        amount_cents: 20000,
         currency: "EUR",
-        splitBreakdown: [
+        split_breakdown: [
           { user_id: "u-alex", share_cents: 10000 },
           { user_id: "u-elena", share_cents: 10000 },
         ],
@@ -785,16 +755,13 @@ describe("Issue #117 — Display Currency FX rollup & Dashboard KPI arithmetic",
       {
         ...SAMPLE_EXPENSES[3],
         id: "exp-usd-oct",
-        groupId: "grp-usd",
-        groupName: "Apartment 4B Shared",
-        groupBaseCurrency: "USD",
-        groupBillingAnchorDay: 1,
-        paidBy: "u-alex",
+        group_id: "grp-usd",
+        paid_by: "u-alex",
         category: "Groceries & Food",
-        expenseDate: "2026-10-10T12:00:00.000Z",
-        amountCents: 40000, // $400.00 prev cycle
+        expense_date: "2026-10-10T12:00:00.000Z",
+        amount_cents: 40000,
         currency: "USD",
-        splitBreakdown: [
+        split_breakdown: [
           { user_id: "u-alex", share_cents: 20000 },
           { user_id: "u-elena", share_cents: 20000 },
         ],
@@ -803,7 +770,6 @@ describe("Issue #117 — Display Currency FX rollup & Dashboard KPI arithmetic",
 
     const frozenEurExpenseSnapshot = JSON.stringify(multiCurrencyExpenses[1]);
 
-    // 1. All Groups mode rolls up into User.display_currency = USD with fxRates { EUR: 1.1 }
     const allGroupsKpi = computeExpensesKpiSummary({
       expenses: multiCurrencyExpenses,
       groups: multiCurrencyGroups,
@@ -819,37 +785,24 @@ describe("Issue #117 — Display Currency FX rollup & Dashboard KPI arithmetic",
 
     expect(allGroupsKpi.displayCurrency).toBe("USD");
     expect(allGroupsKpi.isFxRolledUp).toBe(true);
-    // Nov total: $300.00 + (€200.00 * 1.10 = $220.00) = $520.00 (52000 cents)
     expect(allGroupsKpi.totalGroupExpensesCents).toBe(52000);
-    // Oct total: $400.00 -> MoM = (520 - 400) / 400 = +30.0%
     expect(allGroupsKpi.momDeltaPercent).toBe(30);
-    // Personal share: $100.00 + (€100.00 * 1.10 = $110.00) = $210.00 (21000 cents)
     expect(allGroupsKpi.personalShareCents).toBe(21000);
-    // Operational budget: $2,000.00 + (€1,000.00 * 1.10 = $1,100.00) = $3,100.00 (310000 cents)
     expect(allGroupsKpi.operationalBudgetCents).toBe(310000);
-    // Utilization: 52000 / 310000 = 16.8%
     expect(allGroupsKpi.budgetUtilizationPercent).toBe(16.8);
-    // Balances:
-    //   grp-usd: Alex owed $200 (Nov) + $200 (Oct) = $400.00
-    //   grp-eur: Alex owes €100 -> $110.00
-    //   Net settlement balance = +$400.00 - $110.00 = +$290.00
     expect(allGroupsKpi.owedToYouCents).toBe(40000);
     expect(allGroupsKpi.youOweCents).toBe(11000);
     expect(allGroupsKpi.youOweCount).toBe(1);
     expect(allGroupsKpi.youOwePeerCount).toBe(1);
     expect(allGroupsKpi.netSettlementCents).toBe(29000);
-    // Earliest upcoming reset day after Nov 20: Dec 1, 2026 (grp-usd cycleResetDay=1)
     expect(allGroupsKpi.nextSettlementDateLabel).toBe("Dec 1, 2026");
-    // Category totals rolled up into USD
     expect(allGroupsKpi.categoryTotals).toEqual([
       { category: "Groceries & Food", amountCents: 30000, count: 1 },
       { category: "Travel & Fuel", amountCents: 22000, count: 1 },
     ]);
 
-    // Group ledger record was NEVER mutated
     expect(JSON.stringify(multiCurrencyExpenses[1])).toBe(frozenEurExpenseSnapshot);
 
-    // 2. Single-group selection displays strictly in Group.base_currency (EUR) with zero FX conversion
     const eurGroupKpi = computeExpensesKpiSummary({
       expenses: multiCurrencyExpenses,
       groups: multiCurrencyGroups,
@@ -865,11 +818,11 @@ describe("Issue #117 — Display Currency FX rollup & Dashboard KPI arithmetic",
 
     expect(eurGroupKpi.displayCurrency).toBe("EUR");
     expect(eurGroupKpi.isFxRolledUp).toBe(false);
-    expect(eurGroupKpi.totalGroupExpensesCents).toBe(20000); // €200.00 exact
-    expect(eurGroupKpi.personalShareCents).toBe(10000); // €100.00 exact
-    expect(eurGroupKpi.youOweCents).toBe(10000); // €100.00 exact
+    expect(eurGroupKpi.totalGroupExpensesCents).toBe(20000);
+    expect(eurGroupKpi.personalShareCents).toBe(10000);
+    expect(eurGroupKpi.youOweCents).toBe(10000);
     expect(eurGroupKpi.netSettlementCents).toBe(-10000);
-    expect(eurGroupKpi.operationalBudgetCents).toBe(100000); // €1,000.00 exact
+    expect(eurGroupKpi.operationalBudgetCents).toBe(100000);
     expect(eurGroupKpi.budgetUtilizationPercent).toBe(20);
     expect(eurGroupKpi.nextSettlementDateLabel).toBe("Dec 10, 2026");
     expect(eurGroupKpi.categoryTotals).toEqual([

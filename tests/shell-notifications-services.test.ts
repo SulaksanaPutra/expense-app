@@ -1,16 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mapNotificationToResource } from "@/controllers/notifications.controller";
+import { getShellContextController } from "@/controllers/shell.controller";
 import {
-  formatNotificationTimestamp,
   listNotifications,
-  mapNotificationEntityToResource,
   markNotificationsRead,
-  type NotificationDbRow,
-  type NotificationsSupabaseClient,
-} from "@/services/notifications";
-import {
-  loadShellContextWithClient,
-  type ShellSupabaseClient,
-} from "@/services/shell";
+} from "@/services/notifications.service";
+import type { GroupMember, Notification, User } from "@/types";
+
+const getRequestSupabaseClientMock = vi.fn();
+const getAuthenticatedUserIdMock = vi.fn();
+const getAuthenticatedProfileMock = vi.fn();
+const getAuthenticatedMembershipsMock = vi.fn();
+
+vi.mock("@/services/session.service", () => ({
+  getRequestSupabaseClient: () => getRequestSupabaseClientMock(),
+  getAuthenticatedUserId: () => getAuthenticatedUserIdMock(),
+  getAuthenticatedProfile: () => getAuthenticatedProfileMock(),
+  getAuthenticatedMemberships: () => getAuthenticatedMembershipsMock(),
+}));
 
 interface MockQueryResult<T = unknown> {
   data: T | null;
@@ -24,7 +31,10 @@ interface QueryStep {
 }
 
 function createMockSupabase(
-  handler: (step: QueryStep, filters: Array<{ op: string; col: string; val: unknown }>) => MockQueryResult,
+  handler: (
+    step: QueryStep,
+    filters: Array<{ op: string; col: string; val: unknown }>,
+  ) => MockQueryResult,
 ) {
   function makeBuilder(
     table: string,
@@ -75,8 +85,16 @@ function createMockSupabase(
 }
 
 describe("Notifications mapper & domain service", () => {
-  it("maps NotificationEntity rows to NotificationResource DTOs", () => {
-    const row: NotificationDbRow = {
+  beforeEach(() => {
+    getRequestSupabaseClientMock.mockReset();
+    getAuthenticatedUserIdMock.mockReset();
+    getAuthenticatedProfileMock.mockReset();
+    getAuthenticatedMembershipsMock.mockReset();
+    getAuthenticatedUserIdMock.mockResolvedValue("user-1");
+  });
+
+  it("maps Notification rows to NotificationResource DTOs", () => {
+    const row: Notification = {
       id: "notif-1",
       user_id: "user-1",
       group_id: "grp-1",
@@ -93,7 +111,7 @@ describe("Notifications mapper & domain service", () => {
       created_at: "2026-11-15T14:30:00.000Z",
     };
 
-    const resource = mapNotificationEntityToResource(row);
+    const resource = mapNotificationToResource(row);
 
     expect(resource).toEqual({
       id: "notif-1",
@@ -105,7 +123,7 @@ describe("Notifications mapper & domain service", () => {
       href: "/expenses?group=grp-1",
       isRead: false,
       unread: true,
-      timestamp: formatNotificationTimestamp("2026-11-15T14:30:00.000Z"),
+      timestamp: "2026-11-15T14:30:00.000Z",
       createdAt: "2026-11-15T14:30:00.000Z",
       groupId: "grp-1",
       actorId: "user-2",
@@ -114,9 +132,14 @@ describe("Notifications mapper & domain service", () => {
     });
   });
 
-  it("handles nullable notification fields and invalid timestamps gracefully", () => {
-    const row: NotificationDbRow = {
+  it("handles nullable notification fields cleanly", () => {
+    const row: Notification = {
       id: "notif-2",
+      user_id: "user-1",
+      group_id: null,
+      actor_id: null,
+      expense_id: null,
+      revision_id: null,
       type: "REMINDER_NUDGE",
       title: "Reminder",
       description: "Please settle up.",
@@ -127,7 +150,7 @@ describe("Notifications mapper & domain service", () => {
       created_at: "not-a-date",
     };
 
-    const resource = mapNotificationEntityToResource(row);
+    const resource = mapNotificationToResource(row);
     expect(resource.isRead).toBe(true);
     expect(resource.unread).toBe(false);
     expect(resource.deltaCents).toBeNull();
@@ -143,6 +166,11 @@ describe("Notifications mapper & domain service", () => {
           data: [
             {
               id: "n-1",
+              user_id: "user-1",
+              group_id: null,
+              actor_id: null,
+              expense_id: null,
+              revision_id: null,
               type: "NEW_EXPENSE",
               title: "Expense A",
               description: "Desc A",
@@ -154,6 +182,11 @@ describe("Notifications mapper & domain service", () => {
             },
             {
               id: "n-2",
+              user_id: "user-1",
+              group_id: null,
+              actor_id: null,
+              expense_id: null,
+              revision_id: null,
               type: "SETTLEMENT_CONFIRMATION",
               title: "Settled",
               description: "Desc B",
@@ -168,20 +201,16 @@ describe("Notifications mapper & domain service", () => {
         };
       }
       return { data: [], error: null };
-    }) as unknown as NotificationsSupabaseClient;
-
-    const result = await listNotifications(mockClient, {
-      actorUserId: "user-1",
-      limit: 20,
     });
 
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.data.notifications).toHaveLength(2);
-      expect(result.data.unreadCount).toBe(1);
-      expect(result.data.notifications[0].unread).toBe(true);
-      expect(result.data.notifications[1].unread).toBe(false);
-    }
+    getRequestSupabaseClientMock.mockResolvedValue(mockClient);
+
+    const result = await listNotifications({ limit: 20 });
+
+    expect(result.notifications).toHaveLength(2);
+    expect(result.unreadCount).toBe(1);
+    expect(result.notifications[0].is_read).toBe(false);
+    expect(result.notifications[1].is_read).toBe(true);
   });
 
   it("marks notifications read and short-circuits empty ids array", async () => {
@@ -197,46 +226,69 @@ describe("Notifications mapper & domain service", () => {
         };
       }
       return { data: [], error: null };
-    }) as unknown as NotificationsSupabaseClient;
-
-    const emptyRes = await markNotificationsRead(mockClient, {
-      actorUserId: "user-1",
-      ids: [],
     });
-    expect(emptyRes).toEqual({ ok: true, data: { updatedCount: 0 } });
+
+    getRequestSupabaseClientMock.mockResolvedValue(mockClient);
+
+    const emptyRes = await markNotificationsRead({ ids: [] });
+    expect(emptyRes).toEqual({ updatedCount: 0 });
     expect(queryCount).toBe(0);
 
-    const specificRes = await markNotificationsRead(mockClient, {
-      actorUserId: "user-1",
-      ids: ["n-1"],
-    });
-    expect(specificRes).toEqual({ ok: true, data: { updatedCount: 1 } });
+    const specificRes = await markNotificationsRead({ ids: ["n-1"] });
+    expect(specificRes).toEqual({ updatedCount: 1 });
     expect(queryCount).toBe(1);
   });
 });
 
-describe("Shell context domain service", () => {
-  it("loads user summary, active groups with members/counts, and mapped notifications", async () => {
-    const mockClient = createMockSupabase((step) => {
-      if (step.table === "users" && step.columns?.includes("notification_prefs")) {
-        return {
-          data: {
-            id: "u-1",
-            full_name: "Elena Rostova",
-            email: "elena@example.com",
-            base_currency: "USD",
-            display_currency: "EUR",
-            personal_share_cap_cents: 150000,
-            auto_include_in_expenses: false,
-            notification_prefs: {
-              default_split_method: "PERCENTAGE",
-              payment_methods: [{ rail: "VENMO", is_default: true }],
-            },
-          },
-          error: null,
-        };
-      }
+describe("Shell context controller & service", () => {
+  beforeEach(() => {
+    getRequestSupabaseClientMock.mockReset();
+    getAuthenticatedUserIdMock.mockReset();
+    getAuthenticatedProfileMock.mockReset();
+    getAuthenticatedMembershipsMock.mockReset();
+  });
 
+  it("loads user summary, active groups with memberships, and mapped notifications", async () => {
+    const profile: User = {
+      id: "u-1",
+      full_name: "Elena Rostova",
+      email: "elena@example.com",
+      phone_number: null,
+      phone_verified: false,
+      timezone: "UTC",
+      base_currency: "USD",
+      display_currency: "EUR",
+      personal_share_cap_cents: 150000,
+      auto_include_in_expenses: false,
+      notification_prefs: {
+        default_split_method: "PERCENTAGE",
+        payment_methods: [
+          {
+            id: "pm-1",
+            rail: "VENMO",
+            label: "Venmo",
+            handle: "@elena",
+            is_default: true,
+          },
+        ],
+      },
+      created_at: "2026-10-01T00:00:00.000Z",
+      updated_at: "2026-11-01T00:00:00.000Z",
+    };
+
+    const memberships: GroupMember[] = [
+      {
+        group_id: "grp-1",
+        user_id: "u-1",
+        role: "ADMIN",
+        status: "ACTIVE",
+        share_percentage: 60,
+        share_units: 3,
+        joined_at: "2026-10-01T00:00:00.000Z",
+      },
+    ];
+
+    const mockClient = createMockSupabase((step) => {
       if (step.table === "groups") {
         return {
           data: [
@@ -262,6 +314,11 @@ describe("Shell context domain service", () => {
           data: [
             {
               id: "n-1",
+              user_id: "u-1",
+              group_id: "grp-1",
+              actor_id: "u-2",
+              expense_id: null,
+              revision_id: null,
               type: "NEW_EXPENSE",
               title: "New Expense",
               description: "Alex added Internet",
@@ -276,83 +333,30 @@ describe("Shell context domain service", () => {
         };
       }
 
-      if (step.table === "group_members") {
-        return {
-          data: [
-            {
-              group_id: "grp-1",
-              user_id: "u-1",
-              role: "ADMIN",
-              status: "ACTIVE",
-              share_percentage: 60,
-              share_units: 3,
-              joined_at: "2026-10-01T00:00:00.000Z",
-            },
-            {
-              group_id: "grp-1",
-              user_id: "u-2",
-              role: "MEMBER",
-              status: "ACTIVE",
-              share_percentage: 40,
-              share_units: 2,
-              joined_at: "2026-10-02T00:00:00.000Z",
-            },
-            {
-              group_id: "grp-1",
-              user_id: "u-3",
-              role: "MEMBER",
-              status: "FORMER_MEMBER",
-              share_percentage: 0,
-              share_units: 0,
-              joined_at: "2026-10-03T00:00:00.000Z",
-            },
-          ],
-          error: null,
-        };
-      }
-
-      if (step.table === "expenses") {
-        return {
-          data: [{ group_id: "grp-1" }, { group_id: "grp-1" }],
-          error: null,
-        };
-      }
-
-      if (step.table === "users") {
-        return {
-          data: [
-            { id: "u-1", full_name: "Elena Rostova" },
-            { id: "u-2", full_name: "Alex Rivera" },
-          ],
-          error: null,
-        };
-      }
-
       return { data: [], error: null };
-    }) as unknown as ShellSupabaseClient;
-
-    const result = await loadShellContextWithClient(mockClient, {
-      actorUserId: "u-1",
-      email: "elena@example.com",
-      avatarUrl: "https://example.com/avatar.png",
     });
 
-    expect(result.user).toEqual({
+    getRequestSupabaseClientMock.mockResolvedValue(mockClient);
+    getAuthenticatedProfileMock.mockResolvedValue(profile);
+    getAuthenticatedMembershipsMock.mockResolvedValue(memberships);
+
+    const result = await getShellContextController({ includeNotifications: true });
+
+    expect(result.data.user).toEqual({
       id: "u-1",
       fullName: "Elena Rostova",
       email: "elena@example.com",
-      avatarUrl: "https://example.com/avatar.png",
+      avatarUrl: null,
       displayCurrency: "EUR",
-      baseCurrency: "EUR",
-      instantSettlementTag: null,
+      baseCurrency: "USD",
       personalShareCapCents: 150000,
       autoIncludeInExpenses: false,
       defaultSplitMethod: "PERCENTAGE",
       defaultPaymentRail: "VENMO",
     });
 
-    expect(result.groups).toHaveLength(1);
-    expect(result.groups[0]).toMatchObject({
+    expect(result.data.groups).toHaveLength(1);
+    expect(result.data.groups[0]).toMatchObject({
       id: "grp-1",
       name: "Apt 4B",
       category: "HOME",
@@ -360,15 +364,19 @@ describe("Shell context domain service", () => {
       requireReceiptOver100: true,
       currentUserRole: "ADMIN",
       currentUserStatus: "ACTIVE",
-      activeSplitCount: 2,
     });
-    expect(result.groups[0].members).toEqual([
-      { id: "u-1", name: "Elena Rostova", sharePercentage: 60, shareUnits: 3 },
-      { id: "u-2", name: "Alex Rivera", sharePercentage: 40, shareUnits: 2 },
+    expect(result.data.groups[0].members).toEqual([
+      {
+        id: "u-1",
+        name: "Elena Rostova",
+        initials: "ER",
+        sharePercentage: 60,
+        shareUnits: 3,
+      },
     ]);
 
-    expect(result.notifications).toHaveLength(1);
-    expect(result.notifications[0]).toMatchObject({
+    expect(result.data.notifications).toHaveLength(1);
+    expect(result.data.notifications[0]).toMatchObject({
       id: "n-1",
       isRead: false,
       unread: true,
@@ -376,104 +384,18 @@ describe("Shell context domain service", () => {
     });
   });
 
-  it("falls back cleanly when legacy schema columns are missing (42703 / PGRST204)", async () => {
-    const mockClient = createMockSupabase((step) => {
-      if (step.table === "users" && step.columns?.includes("display_currency")) {
-        return {
-          data: null,
-          error: { code: "42703", message: "column display_currency does not exist" },
-        };
-      }
-      if (step.table === "users" && step.columns?.includes("notification_prefs")) {
-        return {
-          data: {
-            id: "u-1",
-            full_name: "Legacy User",
-            email: "legacy@example.com",
-            base_currency: "GBP",
-            personal_share_cap_cents: null,
-            notification_prefs: {},
-          },
-          error: null,
-        };
-      }
+  it("returns empty unauthenticated shell context when no user session exists", async () => {
+    getRequestSupabaseClientMock.mockResolvedValue(createMockSupabase(() => ({ data: [], error: null })));
+    getAuthenticatedProfileMock.mockResolvedValue(null);
+    getAuthenticatedMembershipsMock.mockResolvedValue([]);
 
-      if (step.table === "groups" && step.columns?.includes("require_receipt_over_100")) {
-        return {
-          data: null,
-          error: { code: "PGRST204", message: "Could not find column in schema cache" },
-        };
-      }
-      if (step.table === "groups") {
-        return {
-          data: [
-            {
-              id: "grp-trip",
-              name: "Tahoe Trip",
-              slug: "tahoe-trip",
-              group_type: "TRIP",
-              status: "ACTIVE",
-              base_currency: "USD",
-              default_split_mode: "EQUAL",
-            },
-          ],
-          error: null,
-        };
-      }
-
-      if (step.table === "group_members" && step.columns?.includes("share_units")) {
-        return {
-          data: null,
-          error: { code: "42703", message: "column share_units does not exist" },
-        };
-      }
-      if (step.table === "group_members") {
-        return {
-          data: [
-            {
-              group_id: "grp-trip",
-              user_id: "u-1",
-              role: "ADMIN",
-              status: "ACTIVE",
-              share_percentage: 100,
-              joined_at: "2026-10-01T00:00:00.000Z",
-            },
-          ],
-          error: null,
-        };
-      }
-
-      if (step.table === "users") {
-        return {
-          data: [{ id: "u-1", full_name: "Legacy User" }],
-          error: null,
-        };
-      }
-
-      return { data: [], error: null };
-    }) as unknown as ShellSupabaseClient;
-
-    const result = await loadShellContextWithClient(mockClient, {
-      actorUserId: "u-1",
-    });
-
-    expect(result.user).toMatchObject({
-      id: "u-1",
-      fullName: "Legacy User",
-      displayCurrency: "GBP",
-      baseCurrency: "GBP",
-      autoIncludeInExpenses: true,
-    });
-
-    expect(result.groups).toHaveLength(1);
-    expect(result.groups[0]).toMatchObject({
-      id: "grp-trip",
-      category: "TRIP",
-      allowAnyMemberAddExpense: true,
-      requireReceiptOver100: false,
-      members: [
-        { id: "u-1", name: "Legacy User", sharePercentage: 100, shareUnits: 1 },
-      ],
+    const result = await getShellContextController();
+    expect(result).toEqual({
+      data: {
+        user: null,
+        groups: [],
+        notifications: [],
+      },
     });
   });
 });

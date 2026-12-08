@@ -1,10 +1,14 @@
-import type { ActionResult } from "@/dto/common";
 import type {
   ListNotificationsOutput,
   ListNotificationsRequest,
   MarkNotificationsReadOutput,
   MarkNotificationsReadRequest,
 } from "@/dto/notifications";
+import {
+  InternalServerError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+} from "@/lib/errors";
 import type { NotificationInsert } from "@/types";
 import {
   getAuthenticatedUserId,
@@ -13,25 +17,18 @@ import {
 
 export async function listNotifications(
   request: ListNotificationsRequest = {},
-): Promise<ActionResult<ListNotificationsOutput>> {
+): Promise<ListNotificationsOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const rawLimit =
@@ -55,47 +52,35 @@ export async function listNotifications(
 
   const { data, error } = await query;
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Failed to load notifications.",
-    };
+    throw new InternalServerError(
+      error.message || "Failed to load notifications.",
+      "SERVER_ERROR",
+    );
   }
 
   const notifications = data ?? [];
   const unreadCount = notifications.filter((item) => !item.is_read).length;
 
   return {
-    ok: true,
-    data: {
-      notifications,
-      unreadCount,
-    },
+    notifications,
+    unreadCount,
   };
 }
 
-export async function getUnreadNotificationCount(): Promise<
-  ActionResult<{ unreadCount: number }>
-> {
+export async function getUnreadNotificationCount(): Promise<{
+  unreadCount: number;
+}> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   const { count, error } = await supabase
@@ -105,43 +90,31 @@ export async function getUnreadNotificationCount(): Promise<
     .eq("is_read", false);
 
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Failed to count unread notifications.",
-    };
+    throw new InternalServerError(
+      error.message || "Failed to count unread notifications.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      unreadCount: count ?? 0,
-    },
+    unreadCount: count ?? 0,
   };
 }
 
 export async function markNotificationsRead(
   request: MarkNotificationsReadRequest = {},
-): Promise<ActionResult<MarkNotificationsReadOutput>> {
+): Promise<MarkNotificationsReadOutput> {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const userId = await getAuthenticatedUserId();
   if (!userId) {
-    return {
-      ok: false,
-      status: 401,
-      code: "UNAUTHORIZED",
-      error: "Authentication required.",
-    };
+    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
   }
 
   let ids: string[] | null = null;
@@ -151,10 +124,7 @@ export async function markNotificationsRead(
       .map((id) => id.trim());
 
     if (ids.length === 0) {
-      return {
-        ok: true,
-        data: { updatedCount: 0 },
-      };
+      return { updatedCount: 0 };
     }
   }
 
@@ -170,54 +140,39 @@ export async function markNotificationsRead(
 
   const { error } = await query;
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Failed to update notifications.",
-    };
+    throw new InternalServerError(
+      error.message || "Failed to update notifications.",
+      "SERVER_ERROR",
+    );
   }
 
   return {
-    ok: true,
-    data: {
-      updatedCount: ids?.length ?? 0,
-    },
+    updatedCount: ids?.length ?? 0,
   };
 }
 
 export async function insertNotifications(
   rows: NotificationInsert[],
-): Promise<ActionResult<{ insertedCount: number }>> {
+): Promise<{ insertedCount: number }> {
   if (rows.length === 0) {
-    return {
-      ok: true,
-      data: { insertedCount: 0 },
-    };
+    return { insertedCount: 0 };
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return {
-      ok: false,
-      status: 503,
-      code: "SERVICE_UNAVAILABLE",
-      error: "Supabase environment is not configured.",
-    };
+    throw new ServiceUnavailableError(
+      "Supabase environment is not configured.",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 
   const { error } = await supabase.from("notifications").insert(rows);
   if (error) {
-    return {
-      ok: false,
-      status: 500,
-      code: "SERVER_ERROR",
-      error: error.message || "Failed to insert notifications.",
-    };
+    throw new InternalServerError(
+      error.message || "Failed to insert notifications.",
+      "SERVER_ERROR",
+    );
   }
 
-  return {
-    ok: true,
-    data: { insertedCount: rows.length },
-  };
+  return { insertedCount: rows.length };
 }

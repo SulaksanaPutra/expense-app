@@ -16,15 +16,15 @@ import {
   computePercentageSplit,
   computeSharesSplit,
   validateSplitBreakdown,
-} from "@/services/expenses/split-engine";
+} from "@/services/engines/split-engine";
 import {
   computeGroupMemberNetBalances,
   computeMemberNetBalancesFromEdges,
   simplifyBipartiteGroupDebts,
-  type DebtSimplificationExpenseInput,
-  type DebtSimplificationGroupInput,
-  type DebtSimplificationSettlementInput,
-} from "@/services/expenses/debt-simplification";
+  type DebtExpenseInput,
+  type DebtGroupContext,
+  type DebtSettlementInput,
+} from "@/services/engines/debt-simplification";
 import {
   extractTier2Clauses,
   normalizeVisualResponse,
@@ -389,20 +389,18 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
     for (let trial = 0; trial < 250; trial += 1) {
       const memberCount = rng.int(2, 12);
       const memberIds = Array.from({ length: memberCount }, (_, i) => `m-${i}`);
-      const group: DebtSimplificationGroupInput = {
+      const group: DebtGroupContext = {
         id: "group-primary",
         name: "Property Test Group",
-        baseCurrency: "USD",
-        simplifyDebts: true,
+        base_currency: "USD",
         members: memberIds.map((userId, idx) => ({
           userId,
           name: `Member ${idx}`,
-          instantSettlementTag: null,
         })),
       };
 
       const expenseCount = rng.int(1, 20);
-      const expenses: DebtSimplificationExpenseInput[] = [];
+      const expenses: DebtExpenseInput[] = [];
       for (let e = 0; e < expenseCount; e += 1) {
         const amountCents = rng.int(1, 100_000);
         const paidBy = rng.pick(memberIds);
@@ -414,19 +412,19 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
           participantIds: participants,
         });
         expenses.push({
-          groupId: "group-primary",
-          paidBy,
-          amountCents,
-          splitBreakdown,
+          group_id: "group-primary",
+          paid_by: paidBy,
+          amount_cents: amountCents,
+          split_breakdown: splitBreakdown,
         });
       }
 
       // Inject an unrelated group's expense to verify strict group isolation
       expenses.push({
-        groupId: "group-other",
-        paidBy: memberIds[0],
-        amountCents: 99_999,
-        splitBreakdown: computeEqualSplit({
+        group_id: "group-other",
+        paid_by: memberIds[0],
+        amount_cents: 99_999,
+        split_breakdown: computeEqualSplit({
           amountCents: 99_999,
           paidBy: memberIds[0],
           participantIds: memberIds,
@@ -434,16 +432,16 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
       });
 
       const settlementCount = rng.int(0, 8);
-      const settlements: DebtSimplificationSettlementInput[] = [];
+      const settlements: DebtSettlementInput[] = [];
       for (let s = 0; s < settlementCount; s += 1) {
         const payerId = rng.pick(memberIds);
         const otherMembers = memberIds.filter((id) => id !== payerId);
         const recipientId = rng.pick(otherMembers);
         settlements.push({
-          groupId: "group-primary",
-          payerId,
-          recipientId,
-          amountCents: rng.int(1, 25_000),
+          group_id: "group-primary",
+          payer_id: payerId,
+          recipient_id: recipientId,
+          amount_cents: rng.int(1, 25_000),
           status: s % 3 === 0 ? "PENDING_CONFIRMATION" : "CONFIRMED",
         });
       }
@@ -1003,7 +1001,7 @@ describe("Tier 1 Verification Utilities", () => {
     expect(dbAspects.has("database")).toBe(true);
 
     const uiAspects = extractRoutedAspectSet(
-      routeChangedFilesToAspects(["src/components/expenses/AddExpenseModal.tsx"]),
+      routeChangedFilesToAspects(["src/components/shared/AddExpenseModal.tsx"]),
     );
     expect(uiAspects.has("ui-ux")).toBe(true);
     expect(uiAspects.has("architecture")).toBe(true);
