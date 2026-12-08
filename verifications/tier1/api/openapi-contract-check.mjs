@@ -248,8 +248,10 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       }
 
       if (MUTATING_METHODS.has(method)) {
+        const isNotImplementedStub =
+          statusCodes.length === 1 && statusCodes[0] === "501";
         const has4xx = statusCodes.some((code) => /^4\d\d$/.test(code));
-        if (!has4xx) {
+        if (!has4xx && !isNotImplementedStub) {
           const isInternalCron = routePath.startsWith("/api/cron/");
           findings.push({
             severity: isInternalCron && !options.strict ? "warn" : "error",

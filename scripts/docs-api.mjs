@@ -154,6 +154,34 @@ function extractLeadingJsDoc(node, sourceText) {
   return { summary: "", description: undefined };
 }
 
+function extractNumericStatusFromExpr(expr) {
+  if (!expr) return [];
+  if (ts.isNumericLiteral(expr)) {
+    const code = Number(expr.text);
+    return code >= 100 && code <= 599 ? [code] : [];
+  }
+  if (ts.isParenthesizedExpression(expr)) {
+    return extractNumericStatusFromExpr(expr.expression);
+  }
+  if (
+    ts.isBinaryExpression(expr) &&
+    (expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+      expr.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+  ) {
+    return [
+      ...extractNumericStatusFromExpr(expr.left),
+      ...extractNumericStatusFromExpr(expr.right),
+    ];
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return [
+      ...extractNumericStatusFromExpr(expr.whenTrue),
+      ...extractNumericStatusFromExpr(expr.whenFalse),
+    ];
+  }
+  return [];
+}
+
 function extractResponseStatuses(node, defaultMethod, localFunctions = new Map()) {
   const statuses = new Set();
   const visitedFns = new Set();
@@ -181,14 +209,53 @@ function extractResponseStatuses(node, defaultMethod, localFunctions = new Map()
       } else if (methodName === "redirect" && child.arguments.length === 1) {
         statuses.add(307);
       }
-    } else if (
-      ts.isCallExpression(child) &&
-      ts.isIdentifier(child.expression) &&
-      localFunctions.has(child.expression.text) &&
-      !visitedFns.has(child.expression.text)
-    ) {
-      visitedFns.add(child.expression.text);
-      visit(localFunctions.get(child.expression.text));
+    } else if (ts.isCallExpression(child) && ts.isIdentifier(child.expression)) {
+      const fnName = child.expression.text;
+      if (fnName === "errorResponse") {
+        const statusArg = child.arguments[1];
+        if (!statusArg || (ts.isIdentifier(statusArg) && statusArg.text === "undefined")) {
+          statuses.add(400);
+        } else {
+          const extracted = extractNumericStatusFromExpr(statusArg);
+          if (extracted.length > 0) {
+            for (const code of extracted) statuses.add(code);
+          } else {
+            statuses.add(500);
+          }
+        }
+      } else if (fnName === "okResponse") {
+        const initArg = child.arguments[2];
+        if (!initArg || (ts.isIdentifier(initArg) && initArg.text === "undefined")) {
+          statuses.add(200);
+        } else {
+          const extracted = extractNumericStatusFromExpr(initArg);
+          if (extracted.length > 0) {
+            for (const code of extracted) statuses.add(code);
+          } else if (ts.isObjectLiteralExpression(initArg)) {
+            const statusProp = initArg.properties.find(
+              (p) =>
+                ts.isPropertyAssignment(p) &&
+                ((ts.isIdentifier(p.name) && p.name.text === "status") ||
+                  (ts.isStringLiteral(p.name) && p.name.text === "status")),
+            );
+            if (!statusProp) {
+              statuses.add(200);
+            } else {
+              const propCodes = extractNumericStatusFromExpr(statusProp.initializer);
+              if (propCodes.length > 0) {
+                for (const code of propCodes) statuses.add(code);
+              } else {
+                statuses.add(200);
+              }
+            }
+          } else {
+            statuses.add(200);
+          }
+        }
+      } else if (localFunctions.has(fnName) && !visitedFns.has(fnName)) {
+        visitedFns.add(fnName);
+        visit(localFunctions.get(fnName));
+      }
     }
     ts.forEachChild(child, visit);
   }
