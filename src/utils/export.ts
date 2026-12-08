@@ -64,7 +64,8 @@ export interface ExpensesReportExportRow {
   expenseDate: string;
   description: string;
   category: string;
-  payerName: string;
+  payer?: { fullName: string };
+  payerFullName?: string;
   amountCents: number;
   currency: string;
   splitMethod: string;
@@ -92,7 +93,7 @@ export function serializeExpensesReportCsv(
     expense.expenseDate.slice(0, 10),
     expense.description,
     expense.category,
-    expense.payerName,
+    expense.payer?.fullName ?? expense.payerFullName ?? "",
     formatMinorUnitsDecimal(expense.amountCents, expense.currency),
     expense.currency,
     expense.splitMethod,
