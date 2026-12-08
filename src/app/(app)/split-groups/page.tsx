@@ -1,17 +1,108 @@
-import { notFound, redirect } from "next/navigation";
-import { listGroupsController } from "@/controllers/groups.controller";
-import { isAppError } from "@/lib/errors";
+import { redirect } from "next/navigation";
+import { groupBalancesController } from "@/controllers/group-balances.controller";
+import { groupCycleSummariesController } from "@/controllers/group-cycle-summaries.controller";
+import { groupDebtsController } from "@/controllers/group-debts.controller";
+import { groupMembersController } from "@/controllers/group-members.controller";
+import { groupSettingsController } from "@/controllers/group-settings.controller";
+import { groupsController } from "@/controllers/groups.controller";
+import { remindersController } from "@/controllers/reminders.controller";
+import { shellController } from "@/controllers/shell.controller";
+import { RecordNotFoundError } from "@/lib/errors";
+import { handleSsrError } from "@/lib/errors/ssr";
+import { GROUP_STATUS } from "@/types";
 import { parseCycleParam } from "@/utils/url-state";
+import { SplitGroupsClient } from "./components/SplitGroupsClient";
 import {
-  SplitGroupsClient,
+  composeSplitGroupViewModel,
   type SplitGroupsPageData,
-} from "./components/SplitGroupsClient";
+} from "./components/types";
 
 interface SplitGroupsPageProps {
   searchParams?: Promise<{
     cycle?: string;
     group?: string;
   }>;
+}
+
+async function loadOptional<T>(
+  loader: () => Promise<T>,
+  fallback: T,
+): Promise<T> {
+  try {
+    return await loader();
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return fallback;
+    }
+    throw err;
+  }
+}
+
+async function loadSplitGroupsSsrData(
+  cycleSlug: string,
+): Promise<SplitGroupsPageData> {
+  const [shellRes, groupsRes, remindersRes] = await Promise.all([
+    shellController.getContext({ includeNotifications: false }),
+    groupsController.list({}),
+    remindersController.list({}),
+  ]);
+
+  const user = shellRes.data.user;
+  if (!user) {
+    redirect("/login?next=%2Fsplit-groups");
+  }
+
+  const hydratedGroups = await Promise.all(
+    groupsRes.data.map(async (group) => {
+      const [membersRes, balancesRes, debtsRes, summariesRes, settingsRes] =
+        await Promise.all([
+          groupMembersController.list({ groupId: group.id }),
+          groupBalancesController.list({ groupId: group.id }),
+          groupDebtsController.list({ groupId: group.id }),
+          groupCycleSummariesController.list({
+            groupId: group.id,
+            cycleSlug,
+          }),
+          loadOptional(
+            () => groupSettingsController.get({ groupId: group.id }),
+            null,
+          ),
+        ]);
+
+      return composeSplitGroupViewModel({
+        group,
+        members: membersRes.data,
+        balances: balancesRes.data,
+        debts: debtsRes.data,
+        cycleSummaries: summariesRes.data,
+        settings: settingsRes?.data ?? null,
+        currentUserId: user.id,
+      });
+    }),
+  );
+
+  const activeGroups = hydratedGroups.filter(
+    (g) => g.status !== GROUP_STATUS.ARCHIVED,
+  );
+  const archivedGroups = hydratedGroups.filter(
+    (g) => g.status === GROUP_STATUS.ARCHIVED,
+  );
+
+  const defaultCurrency =
+    activeGroups[0]?.baseCurrency ??
+    archivedGroups[0]?.baseCurrency ??
+    user.displayCurrency ??
+    user.baseCurrency ??
+    "USD";
+
+  return {
+    activeGroups,
+    archivedGroups,
+    cycleSlug,
+    reminderCooldowns: remindersRes.data,
+    defaultCurrency,
+    loadError: null,
+  };
 }
 
 export default async function SplitGroupsPage({
@@ -22,38 +113,9 @@ export default async function SplitGroupsPage({
 
   let pageData: SplitGroupsPageData;
   try {
-    const response = await listGroupsController({
-      cycleSlug,
-      includeArchived: true,
-    });
-    pageData = {
-      activeGroups: response.data,
-      archivedGroups: response.meta?.archivedGroups ?? [],
-      cycleSlug: response.meta?.cycleSlug ?? cycleSlug,
-      reminderCooldowns: response.meta?.reminderCooldowns ?? [],
-      defaultCurrency:
-        response.data[0]?.baseCurrency ??
-        response.meta?.archivedGroups?.[0]?.baseCurrency ??
-        "USD",
-      loadError: null,
-    };
+    pageData = await loadSplitGroupsSsrData(cycleSlug);
   } catch (err) {
-    if (isAppError(err) && err.status === 401) {
-      redirect("/login?next=%2Fsplit-groups");
-    }
-    if (isAppError(err) && err.status === 404) {
-      notFound();
-    }
-    pageData = {
-      activeGroups: [],
-      archivedGroups: [],
-      cycleSlug,
-      reminderCooldowns: [],
-      defaultCurrency: "USD",
-      loadError: isAppError(err)
-        ? err.message
-        : "Unable to load split groups.",
-    };
+    handleSsrError(err);
   }
 
   return (

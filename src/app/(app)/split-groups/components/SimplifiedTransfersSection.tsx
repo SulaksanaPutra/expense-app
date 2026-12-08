@@ -1,0 +1,169 @@
+"use client";
+
+import * as React from "react";
+import { ArrowRight } from "lucide-react";
+import { Avatar, Button, Card } from "@/components/ui";
+import { getSettlementDebtKey } from "@/components/shared";
+import type { ReminderCooldownResource } from "@/dto/reminders";
+import { formatMinorUnits } from "@/utils/money";
+import {
+  formatCooldownLabel,
+  getReminderCooldownKey,
+} from "./group-ui-helpers";
+import type { SplitGroupMemberView, SplitGroupViewModel } from "./types";
+
+export interface SimplifiedTransfer {
+  payer: SplitGroupMemberView;
+  recipient: SplitGroupMemberView;
+  amountCents: number;
+}
+
+export interface SimplifiedTransfersSectionProps {
+  group: SplitGroupViewModel;
+  currentMember: SplitGroupMemberView | undefined;
+  currentUserId?: string;
+  simplifiedTransfers: SimplifiedTransfer[];
+  sendingReminderKeys: Record<string, boolean>;
+  getActiveCooldown: (
+    groupId: string,
+    debtorId: string,
+  ) => ReminderCooldownResource | null;
+  onSendReminder: (
+    group: SplitGroupViewModel,
+    member: SplitGroupMemberView,
+  ) => void;
+  onOpenSettlementModal: (debtKey: string) => void;
+}
+
+export function SimplifiedTransfersSection({
+  group,
+  currentMember,
+  currentUserId,
+  simplifiedTransfers,
+  sendingReminderKeys,
+  getActiveCooldown,
+  onSendReminder,
+  onOpenSettlementModal,
+}: SimplifiedTransfersSectionProps) {
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="text-label-sm font-semibold uppercase tracking-wider text-outline">
+          WHO OWES WHOM
+        </span>
+        <span className="text-xs text-outline tabular-nums">
+          {simplifiedTransfers.length === 0
+            ? "All balances settled"
+            : `${simplifiedTransfers.length} ${simplifiedTransfers.length === 1 ? "transfer" : "transfers"} to zero balances`}
+        </span>
+      </div>
+
+      {simplifiedTransfers.length === 0 ? (
+        <Card
+          variant="sub-card"
+          padding="sm"
+          className="text-center text-body-sm text-outline"
+        >
+          Everyone in {group.name} is currently settled up.
+        </Card>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {simplifiedTransfers.map((transfer) => {
+            const reminderKey = getReminderCooldownKey(
+              group.id,
+              transfer.payer.userId,
+            );
+            const cooldown = getActiveCooldown(
+              group.id,
+              transfer.payer.userId,
+            );
+            const isSending = Boolean(sendingReminderKeys[reminderKey]);
+            return (
+              <div
+                key={`${transfer.payer.userId}-${transfer.recipient.userId}`}
+                className="flex flex-col justify-between gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-lowest px-4 py-3 sm:flex-row sm:items-center"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar
+                    name={transfer.payer.user.fullName}
+                    src={transfer.payer.user.avatarUrl}
+                    size="sm"
+                  />
+                  <span className="truncate text-body-sm font-medium text-on-surface">
+                    {transfer.payer.isCurrentUser
+                      ? "You"
+                      : transfer.payer.user.fullName}
+                  </span>
+                  <ArrowRight
+                    className="h-3.5 w-3.5 shrink-0 text-outline"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate text-body-sm font-medium text-on-surface">
+                    {transfer.recipient.isCurrentUser
+                      ? "You"
+                      : transfer.recipient.user.fullName}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
+                  <span className="text-sm font-semibold text-on-surface tabular-nums">
+                    {formatMinorUnits(transfer.amountCents, group.baseCurrency)}
+                  </span>
+                  {group.status !== "ARCHIVED" &&
+                    currentMember?.status === "ACTIVE" &&
+                    transfer.recipient.isCurrentUser &&
+                    !transfer.payer.isCurrentUser && (
+                      <Button
+                        id={`spotlight-remind-transfer-${transfer.payer.userId}-${transfer.recipient.userId}`}
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        loading={isSending}
+                        disabled={Boolean(cooldown) || isSending}
+                        onClick={() => onSendReminder(group, transfer.payer)}
+                        className="h-8 px-3 text-xs"
+                      >
+                        {cooldown
+                          ? formatCooldownLabel(cooldown.remainingHours)
+                          : "Remind"}
+                      </Button>
+                    )}
+                  {group.status !== "ARCHIVED" &&
+                    (transfer.recipient.isCurrentUser ||
+                      transfer.recipient.userId === currentUserId ||
+                      transfer.payer.isCurrentUser ||
+                      transfer.payer.userId === currentUserId ||
+                      (group.currentUserRole === "ADMIN" &&
+                        currentMember?.status === "ACTIVE")) && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        data-testid={`who-owes-settle-${transfer.payer.userId}-${transfer.recipient.userId}`}
+                        onClick={() =>
+                          onOpenSettlementModal(
+                            getSettlementDebtKey({
+                              groupId: group.id,
+                              payerId: transfer.payer.userId,
+                              recipientId: transfer.recipient.userId,
+                            }),
+                          )
+                        }
+                        className="h-8 px-3.5 text-xs"
+                      >
+                        {transfer.recipient.isCurrentUser ||
+                        transfer.recipient.userId === currentUserId ||
+                        (group.currentUserRole === "ADMIN" &&
+                          currentMember?.status === "ACTIVE")
+                          ? "Mark Settled"
+                          : "Pay"}
+                      </Button>
+                    )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

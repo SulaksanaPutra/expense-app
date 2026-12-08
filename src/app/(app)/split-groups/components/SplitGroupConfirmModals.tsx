@@ -2,41 +2,36 @@
 
 import * as React from "react";
 import { ConfirmDialog } from "@/components/ui";
-import type {
-  GroupMemberResource,
-  GroupResource,
-} from "@/dto/groups";
-type SplitGroupDetail = GroupResource;
-type SplitGroupMemberDetail = GroupMemberResource;
 import { formatMinorUnits } from "@/utils/money";
+import type { SplitGroupMemberView, SplitGroupViewModel } from "./types";
 
 export interface SplitGroupConfirmModalsProps {
   actionLoading: boolean;
   cycleLabel: string;
-  archiveTargetGroup: SplitGroupDetail | null;
-  retainedArchiveGroup: SplitGroupDetail | null;
+  archiveTargetGroup: SplitGroupViewModel | null;
+  retainedArchiveGroup: SplitGroupViewModel | null;
   onCloseArchive: () => void;
   onConfirmArchive: () => void;
-  deleteTargetGroup: SplitGroupDetail | null;
-  retainedDeleteGroup: SplitGroupDetail | null;
+  deleteTargetGroup: SplitGroupViewModel | null;
+  retainedDeleteGroup: SplitGroupViewModel | null;
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
-  leaveTargetGroup: SplitGroupDetail | null;
-  retainedLeaveGroup: SplitGroupDetail | null;
+  leaveTargetGroup: SplitGroupViewModel | null;
+  retainedLeaveGroup: SplitGroupViewModel | null;
   onCloseLeave: () => void;
   onConfirmLeave: () => void;
   removeTarget: {
-    group: SplitGroupDetail;
-    member: SplitGroupMemberDetail;
+    group: SplitGroupViewModel;
+    member: SplitGroupMemberView;
   } | null;
   retainedRemoveTarget: {
-    group: SplitGroupDetail;
-    member: SplitGroupMemberDetail;
+    group: SplitGroupViewModel;
+    member: SplitGroupMemberView;
   } | null;
   onCloseRemove: () => void;
   onConfirmRemove: () => void;
-  closeCycleTargetGroup: SplitGroupDetail | null;
-  retainedCloseCycleGroup: SplitGroupDetail | null;
+  closeCycleTargetGroup: SplitGroupViewModel | null;
+  retainedCloseCycleGroup: SplitGroupViewModel | null;
   onCloseCloseCycle: () => void;
   onConfirmCloseCycle: () => void;
 }
@@ -80,7 +75,7 @@ export function SplitGroupConfirmModals({
         >
           {(() => {
             const unsettledCount = retainedArchiveGroup.members.filter(
-              (m) => m.netBalanceCents !== 0,
+              (m) => m.balanceCents !== 0,
             ).length;
             return (
               <div className="flex items-center justify-between gap-3 rounded-panel border border-hairline bg-surface-container-low p-3.5 text-body-sm tabular-nums">
@@ -116,7 +111,7 @@ export function SplitGroupConfirmModals({
           confirmLabel="Delete Group"
           blockedReason={(() => {
             const unsettledCount = retainedDeleteGroup.members.filter(
-              (m) => m.netBalanceCents !== 0,
+              (m) => m.balanceCents !== 0,
             ).length;
             if (unsettledCount === 0 && retainedDeleteGroup.isFullySettled) {
               return undefined;
@@ -129,7 +124,7 @@ export function SplitGroupConfirmModals({
           })()}
           description={(() => {
             const unsettledCount = retainedDeleteGroup.members.filter(
-              (m) => m.netBalanceCents !== 0,
+              (m) => m.balanceCents !== 0,
             ).length;
             if (unsettledCount > 0 || !retainedDeleteGroup.isFullySettled) {
               return `All member balances must equal ${formatMinorUnits(0, retainedDeleteGroup.baseCurrency)} before ${retainedDeleteGroup.name} can be permanently deleted.`;
@@ -153,7 +148,7 @@ export function SplitGroupConfirmModals({
               (m) => m.isCurrentUser,
             );
             const balance =
-              selfMember?.netBalanceCents ??
+              selfMember?.balanceCents ??
               retainedLeaveGroup.userNetLedgerCents;
             if (balance === 0) return undefined;
             const formattedAbs = formatMinorUnits(
@@ -167,7 +162,7 @@ export function SplitGroupConfirmModals({
               (m) => m.isCurrentUser,
             );
             const balance =
-              selfMember?.netBalanceCents ??
+              selfMember?.balanceCents ??
               retainedLeaveGroup.userNetLedgerCents;
             if (balance !== 0) {
               return `Your current net balance in ${retainedLeaveGroup.name} is ${formatMinorUnits(balance, retainedLeaveGroup.baseCurrency, { showPlus: true })}.`;
@@ -182,18 +177,18 @@ export function SplitGroupConfirmModals({
           open={Boolean(removeTarget)}
           onClose={onCloseRemove}
           onConfirm={onConfirmRemove}
-          title={`Remove ${retainedRemoveTarget.member.name}?`}
+          title={`Remove ${retainedRemoveTarget.member.user.fullName}?`}
           variant="danger"
           loading={actionLoading}
           confirmLabel={
-            retainedRemoveTarget.member.netBalanceCents !== 0
+            retainedRemoveTarget.member.balanceCents !== 0
               ? "Mark as Former Member"
               : "Remove Member"
           }
           description={
-            retainedRemoveTarget.member.netBalanceCents !== 0
-              ? `${retainedRemoveTarget.member.name} has an unsettled balance of ${formatMinorUnits(retainedRemoveTarget.member.netBalanceCents, retainedRemoveTarget.group.baseCurrency, { showPlus: true })}. Removing them transitions their membership to FORMER_MEMBER: they are excluded from all future default splits while retaining settlement access until cleared.`
-              : `${retainedRemoveTarget.member.name} has a ${formatMinorUnits(0, retainedRemoveTarget.group.baseCurrency)} balance and will be removed from ${retainedRemoveTarget.group.name}.`
+            retainedRemoveTarget.member.balanceCents !== 0
+              ? `${retainedRemoveTarget.member.user.fullName} has an unsettled balance of ${formatMinorUnits(retainedRemoveTarget.member.balanceCents, retainedRemoveTarget.group.baseCurrency, { showPlus: true })}. Removing them transitions their membership to FORMER_MEMBER: they are excluded from all future default splits while retaining settlement access until cleared.`
+              : `${retainedRemoveTarget.member.user.fullName} has a ${formatMinorUnits(0, retainedRemoveTarget.group.baseCurrency)} balance and will be removed from ${retainedRemoveTarget.group.name}.`
           }
         />
       )}

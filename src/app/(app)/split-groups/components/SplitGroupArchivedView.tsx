@@ -15,19 +15,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
-import type { GroupResource } from "@/dto/groups";
-type SplitGroupDetail = GroupResource;
 import { formatMinorUnits } from "@/utils/money";
 import { ArchivedGroupCard, formatArchivedDate } from "./ArchivedGroupCard";
 import { formatSplitRuleLabel } from "./SplitGroupCard";
+import type { SplitGroupViewModel } from "./types";
 
 export interface SplitGroupArchivedViewProps {
-  archivedGroups: SplitGroupDetail[];
+  archivedGroups: SplitGroupViewModel[];
   restoringGroupId: string | null;
-  onViewFinalLedger: (group: SplitGroupDetail) => void;
-  onOpenAuditLog: (group: SplitGroupDetail) => void;
-  onRestoreGroup: (group: SplitGroupDetail) => void;
-  onDeleteGroup: (group: SplitGroupDetail) => void;
+  onViewFinalLedger: (group: SplitGroupViewModel) => void;
+  onOpenAuditLog: (group: SplitGroupViewModel) => void;
+  onRestoreGroup: (group: SplitGroupViewModel) => void;
+  onDeleteGroup: (group: SplitGroupViewModel) => void;
 }
 
 export function SplitGroupArchivedView({
@@ -77,7 +76,6 @@ export function SplitGroupArchivedView({
             ))}
           </div>
 
-          {/* Final Settlement History Table */}
           <Card
             variant="section"
             padding="lg"
@@ -118,7 +116,7 @@ export function SplitGroupArchivedView({
                   const isArchivedAdmin = archived.currentUserRole === "ADMIN";
                   const totalSettledCents = archived.totalSettledCents ?? 0;
                   const unsettledMembersCount = archived.members.filter(
-                    (m) => m.netBalanceCents !== 0,
+                    (m) => m.balanceCents !== 0,
                   ).length;
                   const isSettled =
                     archived.isFullySettled && unsettledMembersCount === 0;
@@ -154,7 +152,8 @@ export function SplitGroupArchivedView({
                         <AvatarStack
                           members={archived.members.map((m) => ({
                             id: m.userId,
-                            name: m.name,
+                            name: m.user.fullName,
+                            src: m.user.avatarUrl,
                           }))}
                           max={4}
                           size="sm"

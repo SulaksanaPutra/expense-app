@@ -10,11 +10,10 @@ import {
   Dropdown,
 } from "@/components/ui";
 import type { DropdownItem } from "@/components/ui";
-import { resolveGroupCategory } from "./group-ui-helpers";
-import type { GroupResource } from "@/dto/groups";
-type SplitGroupDetail = GroupResource;
 import { formatMinorUnits } from "@/utils/money";
+import { resolveGroupCategory } from "./group-ui-helpers";
 import { formatSplitRuleLabel, GROUP_CATEGORY_LABELS } from "./SplitGroupCard";
+import type { SplitGroupViewModel } from "./types";
 
 export function formatArchivedDate(
   iso: string | null | undefined,
@@ -31,13 +30,13 @@ export function formatArchivedDate(
 }
 
 export interface ArchivedGroupCardProps {
-  group: SplitGroupDetail;
+  group: SplitGroupViewModel;
   isRestoring: boolean;
   disableRestore: boolean;
-  onViewFinalLedger: (group: SplitGroupDetail) => void;
-  onOpenAuditLog: (group: SplitGroupDetail) => void;
-  onRestoreGroup: (group: SplitGroupDetail) => void;
-  onDeleteGroup: (group: SplitGroupDetail) => void;
+  onViewFinalLedger: (group: SplitGroupViewModel) => void;
+  onOpenAuditLog: (group: SplitGroupViewModel) => void;
+  onRestoreGroup: (group: SplitGroupViewModel) => void;
+  onDeleteGroup: (group: SplitGroupViewModel) => void;
 }
 
 export function ArchivedGroupCard({
@@ -54,7 +53,7 @@ export function ArchivedGroupCard({
   const isAdmin = group.currentUserRole === "ADMIN";
   const totalSettledCents = group.totalSettledCents ?? 0;
   const unsettledMembersCount = group.members.filter(
-    (m) => m.netBalanceCents !== 0,
+    (m) => m.balanceCents !== 0,
   ).length;
   const isSettled = group.isFullySettled && unsettledMembersCount === 0;
 
@@ -147,7 +146,8 @@ export function ArchivedGroupCard({
             <AvatarStack
               members={group.members.map((m) => ({
                 id: m.userId,
-                name: m.name,
+                name: m.user.fullName,
+                src: m.user.avatarUrl,
               }))}
               max={4}
               size="sm"
@@ -205,7 +205,7 @@ export function ArchivedGroupCard({
           type="button"
           variant="secondary"
           size="sm"
-          className="bg-surface-pearl border-hairline hover:bg-surface-canvas"
+          className="border-hairline bg-surface-pearl hover:bg-surface-canvas"
           onClick={() => onViewFinalLedger(group)}
         >
           View Ledger

@@ -4,6 +4,7 @@ import type {
   ListGroupAuditLogsRequest,
 } from "@/dto/audit-logs";
 import type { GroupResource } from "@/dto/groups";
+import type { SplitGroupMemberView, SplitGroupViewModel } from "./types";
 
 export const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -42,7 +43,7 @@ export function resolveGroupCategory(
 }
 
 export function toShellGroupSummary(
-  group: GroupResource,
+  group: SplitGroupViewModel,
 ): ShellGroupSummary {
   return {
     id: group.id,
@@ -52,7 +53,7 @@ export function toShellGroupSummary(
     groupType: group.groupType,
     category: group.category,
     baseCurrency: group.baseCurrency,
-    defaultSplitMode: group.defaultSplitMode,
+    splitMode: group.splitMode,
     allowAnyMemberAddExpense: group.allowAnyMemberAddExpense,
     requireReceiptOver100: group.requireReceiptOver100,
     currentUserRole: group.currentUserRole,
@@ -61,10 +62,58 @@ export function toShellGroupSummary(
     activeSplitCount: group.members.filter((m) => m.status === "ACTIVE").length,
     members: group.members.map((m) => ({
       id: m.userId,
-      name: m.name,
+      fullName: m.user.fullName,
+      email: m.user.email,
+      avatarUrl: m.user.avatarUrl,
       sharePercentage: m.sharePercentage,
       shareUnits: m.shareUnits,
     })),
+  };
+}
+
+export function buildOptimisticGroupViewModel(
+  group: GroupResource,
+  shellGroup?: ShellGroupSummary,
+  currentUserId?: string | null,
+): SplitGroupViewModel {
+  const members: SplitGroupMemberView[] = (shellGroup?.members ?? []).map(
+    (m, idx) => ({
+      groupId: group.id,
+      userId: m.id,
+      user: {
+        id: m.id,
+        fullName: m.fullName,
+        email: m.email ?? "",
+        avatarUrl: m.avatarUrl ?? null,
+      },
+      role:
+        idx === 0 || (currentUserId && m.id === currentUserId)
+          ? "ADMIN"
+          : "MEMBER",
+      status: "ACTIVE",
+      sharePercentage: m.sharePercentage ?? 100,
+      shareUnits: m.shareUnits ?? 1,
+      joinedAt: group.createdAt,
+      isCurrentUser: Boolean(currentUserId && m.id === currentUserId),
+      isGuest: false,
+      balanceCents: 0,
+      paidThisPeriodCents: 0,
+      shareThisPeriodCents: 0,
+    }),
+  );
+
+  return {
+    ...group,
+    autoSettleOnReset: true,
+    allowAnyMemberAddExpense: shellGroup?.allowAnyMemberAddExpense ?? true,
+    requireReceiptOver100: shellGroup?.requireReceiptOver100 ?? false,
+    sendCycleCloseReminders: true,
+    members,
+    debts: [],
+    cycleTurnoverCents: 0,
+    totalSettledCents: 0,
+    userNetLedgerCents: 0,
+    isFullySettled: true,
   };
 }
 
@@ -196,7 +245,10 @@ export function validateShareUnits(
     const uid = activeMemberIds[idx];
     const units = unitsByUser.get(uid) ?? 1;
     if (idx === activeMemberIds.length - 1) {
-      percentagesByUser.set(uid, Number(((10_000 - assignedBps) / 100).toFixed(2)));
+      percentagesByUser.set(
+        uid,
+        Number(((10_000 - assignedBps) / 100).toFixed(2)),
+      );
     } else {
       const bps = Math.round((units / totalUnits) * 10_000);
       assignedBps += bps;
@@ -233,7 +285,7 @@ export function filterAuditLogEntries(
 
     const haystack = [
       entry.summary,
-      entry.actorName,
+      entry.actor?.fullName ?? "",
       entry.eventType,
       ...entry.details,
     ]
