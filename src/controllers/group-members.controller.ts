@@ -1,205 +1,235 @@
 import { z } from "zod";
-import { AuditLogResource, type GroupAuditLogResource } from "@/dto/audit-logs";
+import type { ApiResponse } from "@/dto/common";
 import {
   GroupMemberResource,
-  LeaveGroupResource,
-  RemoveGroupMemberResource,
-  type ClaimGroupGuestResponse,
-  type CreateGroupGuestResponse,
-  type LeaveGroupResponse,
-  type RemoveGroupMemberResponse,
+  type ListGroupMembersResponse,
 } from "@/dto/group-members";
+import { UserResource } from "@/dto/users";
+import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
-import { appendGroupAuditLog } from "@/services/audit-logs.service";
+import { groupMembersService } from "@/services/group-members.service";
+import { sessionService } from "@/services/session.service";
+import { usersService } from "@/services/users.service";
 import {
-  claimGroupGuest,
-  createGroupGuest,
-  leaveGroup,
-  removeGroupMember,
-} from "@/services/group-members.service";
-import { getAuthenticatedUserId } from "@/services/session.service";
-import type { GroupAuditLog } from "@/types";
+  MEMBER_ROLE,
+  MEMBER_STATUS,
+  type GroupMember,
+  type User,
+} from "@/types";
 
-function buildFallbackAuditEntry(params: {
-  groupId: string;
-  actorId: string | null;
-  eventType: GroupAuditLog["event_type"];
-  summary: string;
-}): GroupAuditLog {
+function buildFallbackUserResource(userId: string): UserResource {
   return {
-    id: crypto.randomUUID(),
-    group_id: params.groupId,
-    actor_id: params.actorId,
-    event_type: params.eventType,
-    summary: params.summary,
-    metadata: {},
-    created_at: new Date().toISOString(),
+    id: userId,
+    fullName: "Unknown User",
+    email: "",
+    avatarUrl: null,
   };
 }
 
-function buildAuditEntryResource(entry: GroupAuditLog): GroupAuditLogResource {
-  const metadata =
-    entry.metadata &&
-      typeof entry.metadata === "object" &&
-      !Array.isArray(entry.metadata)
-      ? (entry.metadata as Record<string, unknown>)
-      : undefined;
+async function hydrateUsersMap(
+  userIds: string[],
+): Promise<Map<string, UserResource>> {
+  const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    return new Map<string, UserResource>();
+  }
 
-  const details = Array.isArray(metadata?.details)
-    ? metadata.details.map((item) => String(item))
-    : [];
+  let users: User[];
+  try {
+    users = await usersService.listByIds(uniqueIds);
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      users = [];
+    } else {
+      throw err;
+    }
+  }
 
-  return {
-    ...AuditLogResource.from({
-      ...entry,
-      category: "GOVERNANCE",
-      actorName: "Member",
-      details,
-    }),
-    ...(metadata ? { metadata } : {}),
-  };
+  return new Map<string, UserResource>(
+    users.map((user) => [user.id, UserResource.from(user)]),
+  );
 }
 
-export async function createGroupGuestController(
-  rawInput: unknown,
-): Promise<CreateGroupGuestResponse> {
+async function requireActiveAdmin(
+  groupId: string,
+  userId: string,
+): Promise<GroupMember> {
+  const membership = await groupMembersService.getByGroupAndUser(groupId, userId);
+  if (
+    membership.status !== MEMBER_STATUS.ACTIVE ||
+    membership.role !== MEMBER_ROLE.ADMIN
+  ) {
+    throw new AccessDeniedError({ code: "GROUP_ADMIN_REQUIRED" });
+  }
+  return membership;
+}
+
+async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
   const request = parseInput(
     z.object({
       groupId: z.uuid(),
-      name: z.string().min(1).max(100),
+      page: z.coerce.number().int().positive().optional(),
+      pageSize: z.coerce.number().int().positive().optional(),
     }),
     rawInput,
   );
-  const output = await createGroupGuest(request);
 
-  const { member, fullName, isGuest } = output;
-  const resource: GroupMemberResource = {
-    ...GroupMemberResource.from({
+  const currentUserId = await sessionService.getUserId();
+  let membership: GroupMember;
+  try {
+    membership = await groupMembersService.getByGroupAndUser(
+      request.groupId,
+      currentUserId,
+    );
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+    }
+    throw err;
+  }
+  if (membership.status !== MEMBER_STATUS.ACTIVE) {
+    throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+  }
+
+  let output: { members: GroupMember[]; totalCount: number };
+  try {
+    output = await groupMembersService.listByGroup(request.groupId, request);
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return {
+        data: [],
+        meta: {
+          groupId: request.groupId,
+          totalCount: 0,
+        },
+      };
+    }
+    throw err;
+  }
+
+  const userById = await hydrateUsersMap(output.members.map((m) => m.user_id));
+
+  return {
+    data: GroupMemberResource.fromMany(
+      output.members.map((member) => ({
+        ...member,
+        user:
+          userById.get(member.user_id) ??
+          buildFallbackUserResource(member.user_id),
+        isCurrentUser: member.user_id === currentUserId,
+        isGuest: false,
+      })),
+    ),
+    meta: {
+      groupId: request.groupId,
+      totalCount: output.totalCount,
+    },
+  };
+}
+
+async function add(rawInput: unknown): Promise<ApiResponse<GroupMemberResource>> {
+  const request = parseInput(
+    z.object({
+      groupId: z.uuid(),
+      userId: z.uuid(),
+      role: z.enum([MEMBER_ROLE.ADMIN, MEMBER_ROLE.MEMBER]).optional(),
+      sharePercentage: z.number().min(0).max(100).optional(),
+      shareUnits: z.number().int().min(1).optional(),
+    }),
+    rawInput,
+  );
+
+  const currentUserId = await sessionService.getUserId();
+  await requireActiveAdmin(request.groupId, currentUserId);
+
+  const member = await groupMembersService.add({
+    group_id: request.groupId,
+    user_id: request.userId,
+    role: request.role ?? MEMBER_ROLE.MEMBER,
+    status: MEMBER_STATUS.ACTIVE,
+    share_percentage: request.sharePercentage ?? 0,
+    share_units: request.shareUnits ?? 1,
+  });
+
+  const userById = await hydrateUsersMap([member.user_id]);
+  return {
+    data: GroupMemberResource.from({
       ...member,
-      name: fullName,
-      email: "",
-      paidThisPeriodCents: 0,
-      netBalanceCents: 0,
-      isCurrentUser: false,
+      user:
+        userById.get(member.user_id) ??
+        buildFallbackUserResource(member.user_id),
+      isCurrentUser: member.user_id === currentUserId,
+      isGuest: false,
     }),
-    shareThisPeriodCents: 0,
-    isGuest,
-  };
-
-  return {
-    data: resource,
   };
 }
 
-export async function claimGroupGuestController(
+async function updateRole(
   rawInput: unknown,
-): Promise<ClaimGroupGuestResponse> {
+): Promise<ApiResponse<GroupMemberResource>> {
   const request = parseInput(
     z.object({
       groupId: z.uuid(),
-      guestUserId: z.uuid(),
+      userId: z.uuid(),
+      role: z.enum([MEMBER_ROLE.ADMIN, MEMBER_ROLE.MEMBER]),
     }),
     rawInput,
   );
-  const output = await claimGroupGuest(request);
+
+  const currentUserId = await sessionService.getUserId();
+  await requireActiveAdmin(request.groupId, currentUserId);
+
+  const member = await groupMembersService.updateRole(
+    request.groupId,
+    request.userId,
+    request.role,
+  );
+
+  const userById = await hydrateUsersMap([member.user_id]);
+  return {
+    data: GroupMemberResource.from({
+      ...member,
+      user:
+        userById.get(member.user_id) ??
+        buildFallbackUserResource(member.user_id),
+      isCurrentUser: member.user_id === currentUserId,
+      isGuest: false,
+    }),
+  };
+}
+
+async function remove(
+  rawInput: unknown,
+): Promise<ApiResponse<{ groupId: string; userId: string }>> {
+  const request = parseInput(
+    z.object({
+      groupId: z.uuid(),
+      userId: z.uuid(),
+    }),
+    rawInput,
+  );
+
+  const currentUserId = await sessionService.getUserId();
+  if (request.userId !== currentUserId) {
+    await requireActiveAdmin(request.groupId, currentUserId);
+  }
+
+  const removed = await groupMembersService.remove(
+    request.groupId,
+    request.userId,
+  );
 
   return {
     data: {
-      groupId: output.groupId,
-      guestUserId: output.guestUserId,
+      groupId: removed.group_id,
+      userId: removed.user_id,
     },
   };
 }
 
-export async function leaveGroupController(
-  rawInput: unknown,
-): Promise<LeaveGroupResponse> {
-  const request = parseInput(
-    z.object({
-      groupId: z.uuid(),
-    }),
-    rawInput,
-  );
-  const output = await leaveGroup(request);
-
-  const actorId = await getAuthenticatedUserId();
-  const summary = `Left ${output.groupName}`;
-  const auditLog = await appendGroupAuditLog({
-    groupId: output.groupId,
-    actorId,
-    eventType: "MEMBER_LEFT",
-    summary,
-    metadata: {
-      remainingActiveCount: output.remainingActiveCount,
-    },
-  }).catch(() => null);
-
-  const auditEntry = buildAuditEntryResource(
-    auditLog ??
-    buildFallbackAuditEntry({
-      groupId: output.groupId,
-      actorId,
-      eventType: "MEMBER_LEFT",
-      summary,
-    }),
-  );
-
-  return {
-    data: LeaveGroupResource.from({
-      ...output,
-      auditEntry,
-    }),
-  };
-}
-
-export async function removeGroupMemberController(
-  rawInput: unknown,
-): Promise<RemoveGroupMemberResponse> {
-  const request = parseInput(
-    z.object({
-      groupId: z.uuid(),
-      targetUserId: z.uuid(),
-    }),
-    rawInput,
-  );
-  const output = await removeGroupMember(request);
-
-  const actorId = await getAuthenticatedUserId();
-  const eventType =
-    output.transition === "FORMER_MEMBER"
-      ? "MEMBER_MARKED_FORMER"
-      : "MEMBER_REMOVED";
-  const summary =
-    output.transition === "FORMER_MEMBER"
-      ? "Marked member as FORMER_MEMBER due to unsettled balance"
-      : "Removed member from group";
-
-  const auditLog = await appendGroupAuditLog({
-    groupId: output.groupId,
-    actorId,
-    eventType,
-    summary,
-    metadata: {
-      targetUserId: output.targetUserId,
-      transition: output.transition,
-      netBalanceCents: output.netBalanceCents,
-    },
-  }).catch(() => null);
-
-  const auditEntry = buildAuditEntryResource(
-    auditLog ??
-    buildFallbackAuditEntry({
-      groupId: output.groupId,
-      actorId,
-      eventType,
-      summary,
-    }),
-  );
-
-  return {
-    data: RemoveGroupMemberResource.from({
-      ...output,
-      auditEntry,
-    }),
-  };
-}
+export const groupMembersController = {
+  list,
+  add,
+  updateRole,
+  remove,
+};

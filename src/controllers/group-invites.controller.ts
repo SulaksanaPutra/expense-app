@@ -2,197 +2,254 @@ import { z } from "zod";
 import type { ApiResponse } from "@/dto/common";
 import {
   EmailInviteResource,
-  GroupInviteResource,
   JoinGroupResource,
-  type GroupInvitePreviewResult,
   type JoinGroupResponse,
-  type RegenerateGroupInviteResponse,
   type SendGroupInviteResponse,
 } from "@/dto/group-invites";
+import {
+  AccessDeniedError,
+  DomainConflictError,
+  RecordNotFoundError,
+  ValidationDomainError,
+} from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
-import { appendGroupAuditLog } from "@/services/audit-logs.service";
+import { groupInvitesService } from "@/services/group-invites.service";
+import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
+import { sessionService } from "@/services/session.service";
 import {
-  INVITE_TOKEN_TTL_MS,
-  joinGroup,
-  regenerateGroupInvite,
-  sendGroupInvite,
-  verifySignedInviteToken,
-} from "@/services/group-invites.service";
-import { listGroups } from "@/services/groups.service";
-import {
-  getAuthenticatedMemberships,
-  getAuthenticatedProfile,
-  getAuthenticatedUserId,
-} from "@/services/session.service";
-import type { GroupStatus, GroupType, SplitMode } from "@/types";
+  GROUP_AUDIT_EVENT_TYPE,
+  GROUP_INVITE_STATUS,
+  GROUP_STATUS,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
+  type GroupInvite,
+  type GroupMember,
+} from "@/types";
 
-export async function sendGroupInviteController(
+const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+async function requireActiveAdmin(
+  groupId: string,
+  userId: string,
+): Promise<GroupMember> {
+  const membership = await groupMembersService.getByGroupAndUser(groupId, userId);
+  if (
+    membership.status !== MEMBER_STATUS.ACTIVE ||
+    membership.role !== MEMBER_ROLE.ADMIN
+  ) {
+    throw new AccessDeniedError({ code: "GROUP_ADMIN_REQUIRED" });
+  }
+  return membership;
+}
+
+async function list(
   rawInput: unknown,
-): Promise<SendGroupInviteResponse> {
+): Promise<
+  ApiResponse<
+    EmailInviteResource[],
+    { groupId?: string; totalCount?: number }
+  >
+> {
   const request = parseInput(
     z.object({
       groupId: z.uuid(),
-      email: z.string().email(),
+      page: z.coerce.number().int().positive().optional(),
+      pageSize: z.coerce.number().int().positive().optional(),
     }),
     rawInput,
   );
-  const output = await sendGroupInvite(request);
+
+  const userId = await sessionService.getUserId();
+  const membership = await groupMembersService.getByGroupAndUser(
+    request.groupId,
+    userId,
+  );
+  if (membership.status !== MEMBER_STATUS.ACTIVE) {
+    throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+  }
+  const group = await groupsService.getById(request.groupId);
+
+  let output: { invites: GroupInvite[]; totalCount: number };
+  try {
+    output = await groupInvitesService.listByGroup(request.groupId, request);
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return {
+        data: [],
+        meta: {
+          groupId: request.groupId,
+          totalCount: 0,
+        },
+      };
+    }
+    throw err;
+  }
+
+  return {
+    data: EmailInviteResource.fromMany(
+      output.invites.map((invite) => ({
+        ...invite,
+        invitePath: groupInvitesService.buildInvitePath(group.slug, invite.token),
+      })),
+    ),
+    meta: {
+      groupId: request.groupId,
+      totalCount: output.totalCount,
+    },
+  };
+}
+
+async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
+  const request = parseInput(
+    z.object({
+      groupId: z.uuid(),
+      email: z.string().trim().email(),
+    }),
+    rawInput,
+  );
+
+  const userId = await sessionService.getUserId();
+  await requireActiveAdmin(request.groupId, userId);
+
+  const group = await groupsService.getById(request.groupId);
+  if (group.status === GROUP_STATUS.ARCHIVED) {
+    throw new DomainConflictError({ code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED });
+  }
+
+  const nowMs = Date.now();
+  const token = groupInvitesService.createSignedInviteToken({
+    groupId: group.id,
+    slug: group.slug,
+    version: group.invite_token_version,
+    issuedAtMs: nowMs,
+    expiresInMs: INVITE_TOKEN_TTL_MS,
+  });
+
+  const invite = await groupInvitesService.create({
+    group_id: group.id,
+    invited_email: request.email.toLowerCase(),
+    invited_by: userId,
+    token,
+    status: GROUP_INVITE_STATUS.PENDING,
+    expires_at: new Date(nowMs + INVITE_TOKEN_TTL_MS).toISOString(),
+  });
 
   return {
     data: EmailInviteResource.from({
-      ...output.invite,
-      created_at: output.invite.created_at ?? new Date().toISOString(),
-      invitePath: output.invitePath,
+      ...invite,
+      invitePath: groupInvitesService.buildInvitePath(group.slug, invite.token),
     }),
   };
 }
 
-export async function regenerateGroupInviteController(
+async function revoke(
   rawInput: unknown,
-): Promise<RegenerateGroupInviteResponse> {
+): Promise<ApiResponse<EmailInviteResource>> {
   const request = parseInput(
     z.object({
       groupId: z.uuid(),
+      inviteId: z.uuid(),
     }),
     rawInput,
   );
-  const output = await regenerateGroupInvite(request);
 
-  await appendGroupAuditLog({
-    groupId: request.groupId,
-    eventType: "INVITE_LINK_REGENERATED",
-    summary: `Regenerated invite link (v${output.inviteTokenVersion})`,
-    metadata: {
-      inviteTokenVersion: output.inviteTokenVersion,
-    },
-  }).catch(() => { });
+  const userId = await sessionService.getUserId();
+  await requireActiveAdmin(request.groupId, userId);
 
-  return {
-    data: GroupInviteResource.from({
-      groupId: output.groupId,
-      slug: output.slug,
-      inviteToken: output.inviteToken,
-      inviteTokenVersion: output.inviteTokenVersion,
-      invitePath: output.invitePath,
-    }),
-  };
-}
-
-export async function joinGroupController(
-  rawInput: unknown,
-): Promise<JoinGroupResponse> {
-  const request = parseInput(
-    z.object({
-      slug: z.string().min(1),
-      token: z.string().min(1),
-    }),
-    rawInput,
-  );
-  const output = await joinGroup(request);
-
-  await appendGroupAuditLog({
-    groupId: output.groupId,
-    eventType: "MEMBER_JOINED",
-    summary: `Joined group via invite link (${output.slug})`,
-    metadata: {
-      slug: output.slug,
-      joinedSharePercentage: output.joinedSharePercentage,
-    },
-  }).catch(() => { });
-
-  return {
-    data: JoinGroupResource.from({
-      groupId: output.groupId,
-      slug: output.slug,
-      status: output.status,
-      joinedSharePercentage: output.joinedSharePercentage,
-    }),
-  };
-}
-
-export async function getGroupInvitePreviewController(
-  rawInput: unknown,
-): Promise<ApiResponse<GroupInvitePreviewResult>> {
-  const { slug, token } = parseInput(
-    z.object({
-      slug: z.string().min(1),
-      token: z.string().min(1),
-    }),
-    rawInput,
-  );
-  const [userId, profile, memberships] = await Promise.all([
-    getAuthenticatedUserId(),
-    getAuthenticatedProfile(),
-    getAuthenticatedMemberships(),
+  const [group, revoked] = await Promise.all([
+    groupsService.getById(request.groupId),
+    groupInvitesService.revoke(request.groupId, request.inviteId),
   ]);
 
-  const isAuthenticated = Boolean(userId);
-  const userEmail = profile?.email ?? null;
+  return {
+    data: EmailInviteResource.from({
+      ...revoked,
+      invitePath: groupInvitesService.buildInvitePath(
+        group.slug,
+        revoked.token,
+      ),
+    }),
+  };
+}
 
-  const verification = verifySignedInviteToken({
-    token,
-    expectedSlug: slug,
+async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
+  const request = parseInput(
+    z.object({
+      slug: z.string().trim().min(1),
+      token: z.string().trim().min(1),
+    }),
+    rawInput,
+  );
+
+  const [userId, group] = await Promise.all([
+    sessionService.getUserId(),
+    groupsService.getBySlug(request.slug),
+  ]);
+
+  if (group.status === GROUP_STATUS.ARCHIVED) {
+    throw new DomainConflictError({ code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED });
+  }
+
+  const verification = groupInvitesService.verifySignedInviteToken({
+    token: request.token,
+    expectedSlug: group.slug,
+    currentVersion: group.invite_token_version,
     maxAgeMs: INVITE_TOKEN_TTL_MS,
   });
 
   if (!verification.ok) {
-    return {
-      data: {
-        status: "invalid",
-        code: verification.code,
-        message: verification.message,
-        slug,
-        isAuthenticated,
-        userEmail,
-      },
-    };
+    throw new ValidationDomainError({ code: verification.code });
   }
 
-  const groupId = verification.payload.g;
-  let groupName = slug;
-  let groupType: GroupType = "RESIDENTIAL";
-  let groupStatus: GroupStatus = "ACTIVE";
-  let baseCurrency = "USD";
-  let defaultSplitMode: SplitMode = "EQUAL";
-
-  if (isAuthenticated) {
-    const groupsOut = await listGroups({ includeArchived: true }).catch(
-      () => null,
-    );
-    if (groupsOut) {
-      const matched = groupsOut.groups.find(
-        (g) => g.id === groupId || g.slug === slug,
-      );
-      if (matched) {
-        groupName = matched.name;
-        groupType = matched.group_type;
-        groupStatus = matched.status;
-        baseCurrency = matched.base_currency;
-        defaultSplitMode = matched.default_split_mode;
-      }
+  let invite: GroupInvite | null;
+  try {
+    invite = await groupInvitesService.getByToken(request.token);
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      invite = null;
+    } else {
+      throw err;
     }
   }
 
-  const existingMembership = memberships.find((m) => m.group_id === groupId);
+  if (invite && invite.status !== GROUP_INVITE_STATUS.PENDING) {
+    throw new DomainConflictError({ code: "INVITE_NOT_PENDING" });
+  }
+
+  let member: GroupMember;
+  try {
+    member = await groupMembersService.getByGroupAndUser(group.id, userId);
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      member = await groupMembersService.add({
+        group_id: group.id,
+        user_id: userId,
+        role: MEMBER_ROLE.MEMBER,
+        status: MEMBER_STATUS.ACTIVE,
+      });
+    } else {
+      throw err;
+    }
+  }
+
+  if (invite) {
+    await groupInvitesService.accept(invite.id);
+  }
 
   return {
-    data: {
-      status: "valid",
-      slug,
-      isAuthenticated,
-      userEmail,
-      invite: {
-        groupId,
-        name: groupName,
-        slug,
-        groupType,
-        status: groupStatus,
-        baseCurrency,
-        defaultSplitMode,
-        activeMemberCount: 1,
-        alreadyMember: Boolean(existingMembership),
-        projectedSharePercentage: existingMembership?.share_percentage ?? 0,
-      },
-    },
+    data: JoinGroupResource.from({
+      groupId: group.id,
+      slug: group.slug,
+      status: group.status,
+      joinedSharePercentage: member.share_percentage,
+    }),
   };
 }
+
+export const groupInvitesController = {
+  list,
+  create,
+  revoke,
+  accept,
+};
