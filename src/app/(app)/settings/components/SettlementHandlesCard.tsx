@@ -18,22 +18,21 @@ import {
 import { Badge, Button, Card, Dropdown } from "@/components/ui";
 import type { DropdownItem } from "@/components/ui";
 import { InfoNote } from "@/components/ui/InfoNote";
+import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import { cn } from "@/utils/cn";
-import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settings";
 import { PROVIDER_LABELS } from "./constants";
-import type { SettlementHandleProvider } from "@/dto/settings";
 
 export interface SettlementHandlesCardProps {
-  handles: SettlementHandleItem[];
+  handles: SettlementHandleResource[];
   busyHandleId?: string | null;
   onAddHandle: () => void;
-  onEditHandle: (handle: SettlementHandleItem) => void;
-  onSetDefault: (handle: SettlementHandleItem) => void;
-  onDeleteHandle: (handle: SettlementHandleItem) => void;
+  onEditHandle: (handle: SettlementHandleResource) => void;
+  onSetDefault: (handle: SettlementHandleResource) => void;
+  onDeleteHandle: (handle: SettlementHandleResource) => void;
 }
 
 const PROVIDER_ICON_STYLE: Record<
-  SettlementHandleProvider,
+  SettlementHandleResource["provider"],
   { container: string; icon: React.ReactNode; handleClassName: string }
 > = {
   VENMO: {
@@ -115,7 +114,8 @@ export function SettlementHandlesCard({
       </p>
 
       <InfoNote tone="info" className="mb-3">
-        Your payment handles are visible only to members of your shared groups so they can settle up faster.
+        Your payment handles are visible only to members of your shared groups
+        so they can settle up faster.
       </InfoNote>
 
       {handles.length === 0 ? (
@@ -126,7 +126,8 @@ export function SettlementHandlesCard({
         >
           <p className="text-body-sm text-on-surface-variant">
             No settlement handles configured yet. Add a bank transfer, PayPal,
-            Wise, Venmo, or custom local payout method so peers can settle up easily.
+            Wise, Venmo, or custom local payout method so peers can settle up
+            easily.
           </p>
         </Card>
       ) : (

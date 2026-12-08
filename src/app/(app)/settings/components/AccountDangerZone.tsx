@@ -13,11 +13,15 @@ import {
   CardTitle,
   ConfirmDialog,
 } from "@/components/ui";
-import type { UserGroupBalanceSummary } from "@/dto/groups";
+import type {
+  AccountGroupBalanceResource,
+  DeleteAccountResponse,
+} from "@/dto/account";
 import { formatMinorUnits } from "@/utils/money";
+import { parseJsonResponse } from "./constants";
 
 export interface AccountDangerZoneProps {
-  balances: UserGroupBalanceSummary[];
+  balances: AccountGroupBalanceResource[];
   embedded?: boolean;
   groupCount?: number;
 }
@@ -33,7 +37,7 @@ export function AccountDangerZone({
   const [error, setError] = React.useState<string | null>(null);
 
   const unsettledGroups = React.useMemo(
-    () => balances.filter((b) => b.netBalanceCents !== 0),
+    () => balances.filter((b) => b.balanceCents !== 0),
     [balances],
   );
 
@@ -44,10 +48,10 @@ export function AccountDangerZone({
     const formattedList = unsettledGroups
       .map((g) => {
         const absFormatted = formatMinorUnits(
-          Math.abs(g.netBalanceCents),
+          Math.abs(g.balanceCents),
           g.baseCurrency,
         );
-        const direction = g.netBalanceCents > 0 ? "owed to you" : "you owe";
+        const direction = g.balanceCents > 0 ? "owed to you" : "you owe";
         return `${g.groupName}: ${absFormatted} (${direction})`;
       })
       .join("; ");
@@ -63,9 +67,9 @@ export function AccountDangerZone({
       const response = await fetch("/api/account", {
         method: "DELETE",
       });
-      const payload = (await response.json()) as {
-        error?: string;
-      };
+      const payload = await parseJsonResponse<
+        Partial<DeleteAccountResponse> & { error?: string }
+      >(response);
 
       if (!response.ok) {
         setError(
@@ -78,8 +82,12 @@ export function AccountDangerZone({
 
       setConfirmOpen(false);
       router.push("/login");
-    } catch {
-      setError("Network error while deleting account. Please try again.");
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Network error while deleting account. Please try again.",
+      );
       setIsDeleting(false);
     }
   };
@@ -122,7 +130,7 @@ export function AccountDangerZone({
                   {group.groupName}
                 </p>
                 <p className="text-label-sm text-ink-muted-48">
-                  {group.netBalanceCents > 0
+                  {group.balanceCents > 0
                     ? "Settlement surplus owed to you"
                     : "Outstanding balance owed"}
                 </p>
@@ -130,12 +138,12 @@ export function AccountDangerZone({
               <div className="flex shrink-0 items-center gap-2">
                 <span
                   className={
-                    group.netBalanceCents > 0
+                    group.balanceCents > 0
                       ? "font-semibold tabular-nums text-emerald-700"
                       : "font-semibold tabular-nums text-danger"
                   }
                 >
-                  {group.formattedBalance}
+                  {formatMinorUnits(group.balanceCents, group.baseCurrency)}
                 </span>
                 <Link
                   id={`danger-zone-unsettled-group-${group.groupId}-link`}

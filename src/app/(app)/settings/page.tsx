@@ -1,13 +1,27 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { getAccountStatusController } from "@/controllers/account.controller";
-import {
-  getSecuritySessionsController,
-  getSettingsController,
-} from "@/controllers/settings.controller";
-import { isAppError } from "@/lib/errors";
+import { accountController } from "@/controllers/account.controller";
+import { securitySessionsController } from "@/controllers/security-sessions.controller";
+import { settlementHandlesController } from "@/controllers/settlement-handles.controller";
+import { shellController } from "@/controllers/shell.controller";
+import { userSettingsController } from "@/controllers/user-settings.controller";
+import type { UserSettingResource } from "@/dto/user-settings";
+import { RecordNotFoundError } from "@/lib/errors";
+import { handleSsrError } from "@/lib/errors/ssr";
+import { SPLIT_METHOD } from "@/types";
 import { SettingsClient } from "./components/SettingsClient";
-import type { SettingsUserProfile } from "./components/types";
+import type { SettingsProfileSummary } from "./components/types";
+
+async function getOptionalUserSettings(): Promise<UserSettingResource | null> {
+  try {
+    const response = await userSettingsController.get();
+    return response.data;
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return null;
+    }
+    throw err;
+  }
+}
 
 export default async function SettingsPage() {
   const requestHeaders = await headers();
@@ -23,80 +37,64 @@ export default async function SettingsPage() {
       null,
   };
 
-  const [settingsSettled, accountSettled, securitySettled] =
-    await Promise.allSettled([
-      getSettingsController({ includeHandles: true }),
-      getAccountStatusController(),
-      getSecuritySessionsController(requestMeta),
-    ]);
+  let userSettings: UserSettingResource | null;
+  let handlesResponse: Awaited<ReturnType<typeof settlementHandlesController.list>>;
+  let securityResponse: Awaited<ReturnType<typeof securitySessionsController.list>>;
+  let accountResponse: Awaited<ReturnType<typeof accountController.getStatus>>;
+  let shellResponse: Awaited<ReturnType<typeof shellController.getContext>>;
 
-  if (
-    settingsSettled.status === "rejected" &&
-    isAppError(settingsSettled.reason) &&
-    settingsSettled.reason.status === 401
-  ) {
-    redirect("/login?next=%2Fsettings");
+  try {
+    [
+      userSettings,
+      handlesResponse,
+      securityResponse,
+      accountResponse,
+      shellResponse,
+    ] = await Promise.all([
+      getOptionalUserSettings(),
+      settlementHandlesController.list(),
+      securitySessionsController.list(requestMeta),
+      accountController.getStatus(),
+      shellController.getContext({ includeNotifications: false }),
+    ]);
+  } catch (err) {
+    handleSsrError(err);
   }
 
-  const settingsData =
-    settingsSettled.status === "fulfilled" ? settingsSettled.value.data : null;
-  const profileResource = settingsData?.profile ?? null;
+  const shellUser = shellResponse.data.user;
+  const profileSummary: SettingsProfileSummary = {
+    id: shellUser?.id ?? userSettings?.userId ?? "",
+    fullName: shellUser?.fullName ?? "LedgerSplit User",
+    email: shellUser?.email ?? securityResponse.data.sso.email ?? "",
+    avatarUrl: shellUser?.avatarUrl ?? null,
+    displayCurrency:
+      shellUser?.displayCurrency ?? shellUser?.baseCurrency ?? "USD",
+    personalShareCapCents: shellUser?.personalShareCapCents ?? null,
+  };
 
-  const initialProfile: SettingsUserProfile = profileResource
-    ? {
-        ...profileResource,
-        notificationPrefs: {
-          new_expense_added: profileResource.notificationPrefs.newExpenseAdded,
-          settlement_recorded:
-            profileResource.notificationPrefs.settlementRecorded,
-          cycle_close_reminder:
-            profileResource.notificationPrefs.cycleCloseReminder,
-          monthly_summary_digest:
-            profileResource.notificationPrefs.monthlySummaryDigest,
-        },
-      }
-    : {
-        id: "",
-        fullName: "LedgerSplit User",
-        email: "",
-        avatarUrl: null,
-        phoneNumber: null,
-        timezone: "America/Los_Angeles",
-        displayCurrency: "USD",
-        personalShareCapCents: null,
-        autoIncludeInExpenses: true,
-        notificationPrefs: {
-          new_expense_added: true,
-          settlement_recorded: true,
-          cycle_close_reminder: true,
-          monthly_summary_digest: true,
-        },
-        createdAt: new Date().toISOString(),
-      };
-
-  const loadError =
-    settingsSettled.status === "rejected"
-      ? settingsSettled.reason instanceof Error
-        ? settingsSettled.reason.message
-        : "Failed to load settings."
-      : null;
+  const initialUserSettings: UserSettingResource = userSettings ?? {
+    userId: profileSummary.id,
+    autoIncludeInExpenses: true,
+    notificationPrefs: {
+      newExpenseAdded: true,
+      settlementRecorded: true,
+      cycleCloseReminder: true,
+      monthlySummaryDigest: false,
+      smsNudgesOptIn: false,
+      autoSettlementReminders: true,
+      defaultSplitMethod: SPLIT_METHOD.EQUAL,
+    },
+    updatedAt: new Date().toISOString(),
+  };
 
   return (
     <SettingsClient
-      initialProfile={initialProfile}
-      initialSettlementHandles={settingsData?.settlementHandles ?? []}
-      groupCount={settingsData?.groupCount ?? 0}
-      balances={
-        accountSettled.status === "fulfilled"
-          ? accountSettled.value.data.balances
-          : []
-      }
-      initialSecurity={
-        securitySettled.status === "fulfilled"
-          ? securitySettled.value.data
-          : undefined
-      }
-      loadError={loadError}
+      profileSummary={profileSummary}
+      initialUserSettings={initialUserSettings}
+      initialSettlementHandles={handlesResponse.data}
+      accountStatus={accountResponse.data}
+      initialSecurity={securityResponse.data}
+      groupCount={accountResponse.data.balances.length}
     />
   );
 }

@@ -12,57 +12,30 @@ import {
   Switch,
   useModalInstanceKey,
 } from "@/components/ui";
-import type { SelectOption } from "@/components/ui";
-import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settings";
+import type {
+  CreateSettlementHandleResponse,
+  DeleteSettlementHandleResponse,
+  SettlementHandleResource,
+  UpdateSettlementHandleResponse,
+} from "@/dto/settlement-handles";
+import {
+  HANDLE_PLACEHOLDERS,
+  NOTE_PLACEHOLDERS,
+  PROVIDER_OPTIONS,
+  parseJsonResponse,
+} from "./constants";
 
-type SettlementHandleProvider = SettlementHandleItem["provider"];
+type SettlementHandleProvider = SettlementHandleResource["provider"];
 
 export interface SettlementHandleModalProps {
   open: boolean;
   mode: "add" | "edit";
-  initialHandle?: SettlementHandleItem | null;
+  initialHandle?: SettlementHandleResource | null;
   defaultIsDefault?: boolean;
   onClose: () => void;
-  onSaved: (
-    handles: SettlementHandleItem[],
-    saved: SettlementHandleItem,
-    mode: "add" | "edit",
-  ) => void;
-  onDeleted: (handles: SettlementHandleItem[], deletedId: string) => void;
+  onSaved: (saved: SettlementHandleResource, mode: "add" | "edit") => void;
+  onDeleted: (deletedId: string) => void;
 }
-
-const PROVIDER_OPTIONS: SelectOption[] = [
-  { value: "VENMO", label: "Venmo" },
-  { value: "ZELLE", label: "Zelle" },
-  { value: "CASH_APP", label: "Cash App" },
-  { value: "PAYPAL", label: "PayPal" },
-  { value: "WISE", label: "Wise" },
-  { value: "REVOLUT", label: "Revolut" },
-  { value: "BANK_TRANSFER", label: "Bank Transfer" },
-  { value: "CUSTOM", label: "Custom (QRIS / Local / Other)" },
-];
-
-const HANDLE_PLACEHOLDERS: Record<SettlementHandleProvider, string> = {
-  VENMO: "@jordan-davis",
-  ZELLE: "+1 (415) 890-3412",
-  CASH_APP: "$jordandavis",
-  PAYPAL: "paypal.me/jordandavis or email",
-  WISE: "wise.com/pay/me/jordandavis",
-  REVOLUT: "@jordandavis",
-  BANK_TRANSFER: "BCA 1234567890 or IBAN / BSB",
-  CUSTOM: "e.g., GoPay +62 812... or QRIS ID",
-};
-
-const NOTE_PLACEHOLDERS: Record<SettlementHandleProvider, string> = {
-  VENMO: "e.g., Personal Venmo",
-  ZELLE: "e.g., Chase Zelle",
-  CASH_APP: "e.g., Main Cash App",
-  PAYPAL: "e.g., USD / EUR PayPal",
-  WISE: "e.g., Multi-currency Wise",
-  REVOLUT: "e.g., Revolut EUR",
-  BANK_TRANSFER: "e.g., BCA · Jordan Doe",
-  CUSTOM: "e.g., QRIS / GoPay / PromptPay",
-};
 
 function SettlementHandleModalContent({
   open,
@@ -142,23 +115,13 @@ function SettlementHandleModalContent({
     try {
       const endpoint =
         mode === "edit" && initialHandle
-          ? `/api/settings/settlement-handles/${encodeURIComponent(initialHandle.id)}`
-          : "/api/settings/settlement-handles";
+          ? `/api/settings/handles/${encodeURIComponent(initialHandle.id)}`
+          : "/api/settings/handles";
       const method = mode === "edit" ? "PATCH" : "POST";
-      const idempotencyKey =
-        method === "POST"
-          ? typeof crypto !== "undefined" &&
-            typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-          : undefined;
 
       const response = await fetch(endpoint, {
         method,
-        headers: {
-          "Content-Type": "application/json",
-          ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider,
           handle: trimmedHandle,
@@ -167,34 +130,29 @@ function SettlementHandleModalContent({
         }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-        data?: SettlementHandleItem;
-        meta?: { handles?: SettlementHandleItem[] };
-        handle?: SettlementHandleItem;
-        handles?: SettlementHandleItem[];
-      };
+      const payload = await parseJsonResponse<
+        Partial<
+          CreateSettlementHandleResponse | UpdateSettlementHandleResponse
+        > & { error?: string }
+      >(response);
 
-      const savedHandle = payload.data ?? payload.handle;
-      const updatedHandles = payload.meta?.handles ?? payload.handles;
-      if (!response.ok || !savedHandle || !Array.isArray(updatedHandles)) {
+      if (!response.ok || !payload.data) {
         setErrorMessage(
           payload.error || "Unable to save settlement handle. Please try again.",
         );
-        setIsSubmitting(false);
         return;
       }
 
-      setIsSubmitting(false);
-      onSaved(updatedHandles, savedHandle, mode);
-    } catch {
+      onSaved(payload.data, mode);
+    } catch (err) {
       setErrorMessage(
-        "Network error while saving settlement handle. Please try again.",
+        err instanceof Error && err.message
+          ? err.message
+          : "Network error while saving settlement handle. Please try again.",
       );
-      setIsSubmitting(false);
     } finally {
       isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -214,39 +172,32 @@ function SettlementHandleModalContent({
 
     try {
       const response = await fetch(
-        `/api/settings/settlement-handles/${encodeURIComponent(initialHandle.id)}`,
+        `/api/settings/handles/${encodeURIComponent(initialHandle.id)}`,
         { method: "DELETE" },
       );
 
-      const payload = (await response.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-        data?: { deletedHandleId?: string; handles?: SettlementHandleItem[] };
-        deletedId?: string;
-        handles?: SettlementHandleItem[];
-      };
+      const payload = await parseJsonResponse<
+        Partial<DeleteSettlementHandleResponse> & { error?: string }
+      >(response);
 
-      const updatedHandles = payload.data?.handles ?? payload.handles;
-      const deletedId =
-        payload.data?.deletedHandleId ?? payload.deletedId ?? initialHandle.id;
-      if (!response.ok || !Array.isArray(updatedHandles)) {
+      if (!response.ok || !payload.data?.deletedHandleId) {
         setErrorMessage(
           payload.error ||
             "Unable to delete settlement handle. Please try again.",
         );
-        setIsDeleting(false);
         return;
       }
 
-      setIsDeleting(false);
-      onDeleted(updatedHandles, deletedId);
-    } catch {
+      onDeleted(payload.data.deletedHandleId);
+    } catch (err) {
       setErrorMessage(
-        "Network error while deleting settlement handle. Please try again.",
+        err instanceof Error && err.message
+          ? err.message
+          : "Network error while deleting settlement handle. Please try again.",
       );
-      setIsDeleting(false);
     } finally {
       isDeletingRef.current = false;
+      setIsDeleting(false);
     }
   };
 
@@ -349,7 +300,11 @@ function SettlementHandleModalContent({
         <Input
           ref={noteInputRef}
           id="settlement-handle-note-input"
-          label={provider === "CUSTOM" || provider === "BANK_TRANSFER" ? "Method / Bank Name (Optional)" : "Display Note (Optional)"}
+          label={
+            provider === "CUSTOM" || provider === "BANK_TRANSFER"
+              ? "Method / Bank Name (Optional)"
+              : "Display Note (Optional)"
+          }
           shape="pill"
           value={displayNote}
           onChange={(e) => setDisplayNote(e.target.value)}

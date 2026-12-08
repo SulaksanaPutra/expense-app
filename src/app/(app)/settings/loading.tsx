@@ -10,7 +10,6 @@ export default function SettingsLoading() {
       aria-label="Loading settings"
       className="flex flex-col gap-6 pb-12"
     >
-      {/* Mobile skeleton (< lg) */}
       <div className="flex flex-col gap-4 lg:hidden">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1.5">
@@ -54,7 +53,6 @@ export default function SettingsLoading() {
         ))}
       </div>
 
-      {/* Desktop skeleton (>= lg) */}
       <div className="hidden lg:flex lg:flex-col lg:gap-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="flex flex-col gap-2">

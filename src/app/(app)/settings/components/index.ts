@@ -1,5 +1,9 @@
 export { AccountDangerZone } from "./AccountDangerZone";
 export type { AccountDangerZoneProps } from "./AccountDangerZone";
+export { DesktopSettingsView } from "./DesktopSettingsView";
+export type { DesktopSettingsViewProps } from "./DesktopSettingsView";
+export { MobileSettingsView } from "./MobileSettingsView";
+export type { MobileSettingsViewProps } from "./MobileSettingsView";
 export { SecuritySessionsCard } from "./SecuritySessionsCard";
 export type { SecuritySessionsCardProps } from "./SecuritySessionsCard";
 export { SettlementHandleModal } from "./SettlementHandleModal";
@@ -8,4 +12,4 @@ export { SettlementHandlesCard } from "./SettlementHandlesCard";
 export type { SettlementHandlesCardProps } from "./SettlementHandlesCard";
 export { SettingsClient } from "./SettingsClient";
 export type { SettingsClientProps } from "./SettingsClient";
-export type { SettingsNotificationPrefs, SettingsUserProfile } from "./types";
+export type { SettingsProfileSummary } from "./types";
