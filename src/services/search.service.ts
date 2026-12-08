@@ -1,23 +1,13 @@
 import type {
   SearchExpenseMatchOutput,
   SearchGroupMatchOutput,
-  SearchOutput,
-  SearchRequest,
 } from "@/dto/search";
-import {
-  InternalServerError,
-  RateLimitError,
-  ServiceUnavailableError,
-  UnauthorizedError,
-} from "@/lib/errors";
-import { checkRateLimit } from "@/lib/security/rate-limit";
-import {
-  getAuthenticatedUserId,
-  getRequestSupabaseClient,
-} from "./session.service";
+import type { Expense, Group } from "@/types";
 
-function sanitizeIlikePattern(raw: string): string {
-  return raw.replace(/[%_\\,()"]/g, " ").trim();
+function sanitizeQuery(raw?: string): { rawQuery: string; cleaned: string } {
+  const rawQuery = (raw ?? "").slice(0, 100);
+  const cleaned = rawQuery.replace(/[%_\\,()"]/g, " ").trim();
+  return { rawQuery, cleaned };
 }
 
 function computeCycleSlugForDate(
@@ -41,56 +31,12 @@ function computeCycleSlugForDate(
   return `${y}-${m}`;
 }
 
-export async function searchWorkspace(
-  request: SearchRequest = {},
-): Promise<SearchOutput> {
-  const supabase = await getRequestSupabaseClient();
-  if (!supabase) {
-    throw new ServiceUnavailableError(
-      "Supabase environment is not configured.",
-      "SERVICE_UNAVAILABLE",
-    );
-  }
-
-  const userId = await getAuthenticatedUserId();
-  if (!userId) {
-    throw new UnauthorizedError("Authentication required.", "UNAUTHORIZED");
-  }
-
-  const rl = await checkRateLimit({
-    key: `search:${userId}`,
-    limit: 60,
-    windowSeconds: 60,
-  });
-  if (!rl.allowed) {
-    throw new RateLimitError(
-      "Too many search requests. Please try again shortly.",
-      rl.retryAfterSeconds,
-      "RATE_LIMITED",
-    );
-  }
-
-  const rawQuery = (request.q ?? "").slice(0, 100);
-  const cleaned = sanitizeIlikePattern(rawQuery);
-
-  const { data: groupRows, error: groupsError } = await supabase
-    .from("groups")
-    .select("id, name, slug, base_currency, status, billing_cycle_anchor_day")
-    .neq("status", "ARCHIVED")
-    .order("created_at", { ascending: true });
-
-  if (groupsError) {
-    throw new InternalServerError(
-      groupsError.message || "Failed to search groups.",
-      "SERVER_ERROR",
-    );
-  }
-
-  const allGroups = groupRows ?? [];
-  const groupMap = new Map(allGroups.map((g) => [g.id, g]));
+function filterGroups(
+  groups: Group[],
+  rawQuery: string,
+): SearchGroupMatchOutput[] {
   const lowerQ = rawQuery.trim().toLowerCase();
-
-  const matchingGroups: SearchGroupMatchOutput[] = allGroups
+  return groups
     .filter(
       (g) =>
         !lowerQ ||
@@ -105,62 +51,31 @@ export async function searchWorkspace(
       baseCurrency: g.base_currency,
       status: g.status,
     }));
-
-  if (
-    allGroups.length === 0 ||
-    (rawQuery.trim().length > 0 && cleaned.length === 0)
-  ) {
-    return {
-      groups: matchingGroups,
-      expenses: [],
-    };
-  }
-
-  const groupIds = allGroups.map((g) => g.id);
-  let expenseQuery = supabase
-    .from("expenses")
-    .select(
-      "id, group_id, description, category, amount_cents, currency, expense_date",
-    )
-    .in("group_id", groupIds)
-    .is("deleted_at", null)
-    .order("expense_date", { ascending: false })
-    .limit(8);
-
-  if (cleaned) {
-    expenseQuery = expenseQuery.or(
-      `description.ilike.%${cleaned}%,category.ilike.%${cleaned}%`,
-    );
-  }
-
-  const { data: expenseRows, error: expensesError } = await expenseQuery;
-  if (expensesError) {
-    throw new InternalServerError(
-      expensesError.message || "Failed to search expenses.",
-      "SERVER_ERROR",
-    );
-  }
-
-  const matchingExpenses: SearchExpenseMatchOutput[] = (expenseRows ?? []).map(
-    (e) => {
-      const group = groupMap.get(e.group_id);
-      const anchorDay = group?.billing_cycle_anchor_day ?? 1;
-      return {
-        id: e.id,
-        groupId: e.group_id,
-        groupName: group?.name ?? "Split Group",
-        description: e.description,
-        category: e.category,
-        amountCents: Number(e.amount_cents),
-        currency: e.currency,
-        expenseDate: e.expense_date,
-        cycleSlug: computeCycleSlugForDate(e.expense_date, anchorDay),
-      };
-    },
-  );
-
-  return {
-    groups: matchingGroups,
-    expenses: matchingExpenses,
-  };
 }
+
+function buildExpenseMatches(
+  expenses: Expense[],
+  groupMap: Map<string, Group>,
+): SearchExpenseMatchOutput[] {
+  return expenses.map((e) => {
+    const group = groupMap.get(e.group_id);
+    const anchorDay = group?.billing_cycle_anchor_day ?? 1;
+    return {
+      id: e.id,
+      groupId: e.group_id,
+      groupName: group?.name ?? "Split Group",
+      description: e.description,
+      category: e.category,
+      amountCents: Number(e.amount_cents),
+      currency: e.currency,
+      expenseDate: e.expense_date,
+      cycleSlug: computeCycleSlugForDate(e.expense_date, anchorDay),
+    };
+  });
+}
+
+export const searchService = {
+  sanitizeQuery,
+  filterGroups,
+  buildExpenseMatches,
+};

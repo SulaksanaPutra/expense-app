@@ -1,11 +1,9 @@
 import { z } from "zod";
 import { FxRateResource, type GetFxRateResponse } from "@/dto/fx";
 import { parseInput } from "@/lib/validation";
-import { getFxRate } from "@/services/fx.service";
+import { fxService } from "@/services/fx.service";
 
-export async function getFxRateController(
-  rawInput: unknown,
-): Promise<GetFxRateResponse> {
+async function getRate(rawInput: unknown): Promise<GetFxRateResponse> {
   const request = parseInput(
     z.object({
       from: z.string().min(3).max(3).default("USD"),
@@ -13,9 +11,13 @@ export async function getFxRateController(
     }),
     rawInput,
   );
-  const result = await getFxRate(request);
+  const result = await fxService.getRate(request);
 
   return {
     data: FxRateResource.from(result),
   };
 }
+
+export const fxController = {
+  getRate,
+};
