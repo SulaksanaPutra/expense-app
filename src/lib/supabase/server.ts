@@ -5,7 +5,7 @@ import type { Database } from "@/types/database";
 import { getSupabaseEnv } from "./env";
 import { wrapSupabaseClient, type WrappedSupabaseClient } from "./wrapper";
 
-export async function createClient() {
+export async function createClient(): Promise<ReturnType<typeof createServerClient<Database>>> {
   const cookieStore = await cookies();
   const { supabaseUrl, supabaseAnonKey } = getSupabaseEnv();
 

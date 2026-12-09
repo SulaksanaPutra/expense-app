@@ -205,7 +205,7 @@ function wrapQueryBuilder<T extends object>(
   state: QueryExecutionState,
 ): T {
   return new Proxy(builder, {
-    get(target, prop) {
+    get(target, prop): unknown {
       if (prop === "then") {
         return (
           onFulfilled?: (value: unknown) => unknown,
@@ -290,7 +290,7 @@ export function wrapSupabaseClient<TClient extends SupabaseClientLike>(
   client: TClient,
 ): WrappedSupabaseClient<TClient> {
   return new Proxy(client, {
-    get(target, prop) {
+    get(target, prop): unknown {
       if (prop === "from") {
         return (...args: unknown[]) => {
           const builder = Reflect.apply(target.from, target, args);
