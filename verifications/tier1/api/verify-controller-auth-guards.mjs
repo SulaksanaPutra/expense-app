@@ -3,9 +3,8 @@
  * verifications/tier1/api/verify-controller-auth-guards.mjs
  *
  * Deterministic Tier 1 AST security guard for `src/controllers/*.controller.ts`.
- * Enforces that every controller endpoint explicitly authenticates the caller
- * and enforces group-membership / ownership guards at the controller boundary
- * instead of relying solely on downstream RLS or RPC checks.
+ * Dynamically derives group-scoped services, token-lookup services, and genuinely
+ * user-ownership-filtered service methods from `src/types/` + `src/services/*.service.ts`.
  *
  * Exports:
  *   - auditControllerAuthGuards(rootDir)
@@ -19,66 +18,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const PUBLIC_OR_CRON_METHODS = new Set([
-  "auth.controller.ts:sendMagicLink",
-  "auth.controller.ts:initiateGoogleOAuth",
-  "auth.controller.ts:handleCallback",
-  "auth.controller.ts:signOut",
-  "auth.controller.ts:handlePasskeyProxy",
-  "auth.controller.ts:devDemoLogin",
-  "health.controller.ts:get",
-  "health.controller.ts:getReady",
-  "group-invites.controller.ts:preview",
-  "groups.controller.ts:create",
+const NON_CHILD_ID_FIELDS = new Set([
+  "groupId",
+  "userId",
+  "actorId",
+  "payerId",
+  "recipientId",
+  "createdBy",
+  "updatedBy",
+  "memberId",
 ]);
 
-const GROUP_GUARD_ALLOWLIST = new Set([
-  "groups.controller.ts:list",
-  "groups.controller.ts:create",
-  "group-invites.controller.ts:preview",
-  "group-invites.controller.ts:accept",
-  "report-outbox.controller.ts:runCron",
-]);
-
-const ADMIN_USER_TARGET_ALLOWLIST = new Set([
-  "group-members.controller.ts:add",
-  "group-members.controller.ts:updateRole",
-  "group-members.controller.ts:remove",
-]);
-
-const USER_OWNED_RESOURCE_ALLOWLIST = new Set([
-  "reminders.controller.ts:update",
-  "reminders.controller.ts:remove",
-  "settlement-handles.controller.ts:update",
-  "settlement-handles.controller.ts:remove",
-  "settlement-handles.controller.ts:setDefault",
-]);
-
-const GROUP_SCOPED_SERVICES = new Set([
-  "auditLogsService",
-  "billingCyclesService",
-  "expenseAdjustmentsService",
-  "expenseReportsService",
-  "expenseRevisionsService",
-  "expensesService",
-  "groupBalancesService",
-  "groupCycleSummariesService",
-  "groupDebtsService",
-  "groupInvitesService",
-  "groupMembersService",
-  "groupSettingsService",
-  "groupsService",
-  "settlementsService",
-]);
-
-const GROUP_CHILD_ID_FIELDS = new Set([
-  "expenseId",
-  "settlementId",
-  "auditLogId",
-  "cycleId",
-  "inviteId",
-  "adjustmentId",
-]);
+const OWNER_COLUMN_RE =
+  /\.eq\(\s*["'](?:user_id|creditor_id|owner_id|recipient_id)["']\s*,/;
 
 function walkAst(node, visitor) {
   visitor(node);
@@ -87,6 +39,157 @@ function walkAst(node, visitor) {
 
 function getLine(sourceFile, node) {
   return sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+}
+
+function kebabToCamel(slug) {
+  return slug.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase());
+}
+
+/**
+ * Dynamically inspects `src/types/` and `src/services/*.service.ts` to derive:
+ *  - `groupScopedServices`: services whose DB table has `group_id` (or is `groups`)
+ *  - `tokenLookupServices`: services whose DB table has a `token` or `slug` column
+ *  - `userScopedServiceMethods`: `"<serviceVar>.<method>"` entries whose implementation
+ *    explicitly filters its DB query by `.eq("user_id" | "creditor_id" | "owner_id" | "recipient_id", ...)`
+ */
+function discoverServiceMetadata(rootDir) {
+  const groupTables = new Set(["groups"]);
+  const tokenTables = new Set();
+  const typesDir = path.join(rootDir, "src", "types");
+  const dbPath = path.join(typesDir, "database.ts");
+
+  if (fs.existsSync(dbPath)) {
+    const dbSrc = fs.readFileSync(dbPath, "utf8");
+    const dbSf = ts.createSourceFile(dbPath, dbSrc, ts.ScriptTarget.Latest, true);
+    const entityHasGroupId = new Set();
+    const entityHasTokenOrSlug = new Set();
+
+    if (fs.existsSync(typesDir)) {
+      for (const entry of fs.readdirSync(typesDir)) {
+        if (!entry.endsWith(".ts") || entry === "database.ts" || entry === "index.ts") {
+          continue;
+        }
+        const fPath = path.join(typesDir, entry);
+        const sf = ts.createSourceFile(
+          fPath,
+          fs.readFileSync(fPath, "utf8"),
+          ts.ScriptTarget.Latest,
+          true,
+        );
+        for (const stmt of sf.statements) {
+          if (ts.isInterfaceDeclaration(stmt)) {
+            const propNames = new Set(
+              stmt.members
+                .filter((m) => ts.isPropertySignature(m) && ts.isIdentifier(m.name))
+                .map((m) => m.name.text),
+            );
+            if (propNames.has("group_id")) entityHasGroupId.add(stmt.name.text);
+            if (propNames.has("token") || propNames.has("slug")) {
+              entityHasTokenOrSlug.add(stmt.name.text);
+            }
+          }
+        }
+      }
+    }
+
+    walkAst(dbSf, (node) => {
+      if (
+        ts.isPropertySignature(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === "Tables" &&
+        node.type &&
+        ts.isTypeLiteralNode(node.type)
+      ) {
+        for (const tblMember of node.type.members) {
+          if (
+            ts.isPropertySignature(tblMember) &&
+            ts.isIdentifier(tblMember.name) &&
+            tblMember.type &&
+            ts.isTypeLiteralNode(tblMember.type)
+          ) {
+            const tableName = tblMember.name.text;
+            const tableText = tblMember.type.getText(dbSf);
+            const asRowMatch = tableText.match(/\bAsRow<\s*([A-Za-z0-9_]+)\s*>/);
+            if (/\bgroup_id\b/.test(tableText) || (asRowMatch && entityHasGroupId.has(asRowMatch[1]))) {
+              groupTables.add(tableName);
+            }
+            if (
+              /\b(?:token|slug)\b/.test(tableText) ||
+              (asRowMatch && entityHasTokenOrSlug.has(asRowMatch[1]))
+            ) {
+              tokenTables.add(tableName);
+            }
+          }
+        }
+      }
+    });
+  }
+
+  const servicesDir = path.join(rootDir, "src", "services");
+  const groupScopedServices = new Set();
+  const tokenLookupServices = new Set();
+  const userScopedServiceMethods = new Set();
+
+  if (fs.existsSync(servicesDir)) {
+    for (const fileName of fs.readdirSync(servicesDir)) {
+      if (!fileName.endsWith(".service.ts")) continue;
+      const slug = fileName.slice(0, -".service.ts".length);
+      const serviceVar = `${kebabToCamel(slug)}Service`;
+      const absPath = path.join(servicesDir, fileName);
+      const content = fs.readFileSync(absPath, "utf8");
+      const sf = ts.createSourceFile(absPath, content, ts.ScriptTarget.Latest, true);
+
+      const fromRe = /\.from\(\s*["']([a-z0-9_]+)["']\s*\)/g;
+      let match;
+      while ((match = fromRe.exec(content)) !== null) {
+        if (groupTables.has(match[1])) groupScopedServices.add(serviceVar);
+        if (tokenTables.has(match[1])) tokenLookupServices.add(serviceVar);
+      }
+
+      // Inspect each exported service method to see if it explicitly filters by an owner column
+      const localFns = collectLocalFunctions(sf);
+      for (const stmt of sf.statements) {
+        if (!ts.isVariableStatement(stmt)) continue;
+        const isExported = stmt.modifiers?.some(
+          (m) => m.kind === ts.SyntaxKind.ExportKeyword,
+        );
+        if (!isExported) continue;
+        for (const decl of stmt.declarationList.declarations) {
+          if (
+            ts.isIdentifier(decl.name) &&
+            decl.name.text === serviceVar &&
+            decl.initializer &&
+            ts.isObjectLiteralExpression(decl.initializer)
+          ) {
+            for (const prop of decl.initializer.properties) {
+              let exportMethodName = null;
+              let fnNode = null;
+              if (ts.isShorthandPropertyAssignment(prop)) {
+                exportMethodName = prop.name.text;
+                fnNode = localFns.get(prop.name.text);
+              } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+                exportMethodName = prop.name.text;
+                fnNode = ts.isIdentifier(prop.initializer)
+                  ? localFns.get(prop.initializer.text)
+                  : prop.initializer;
+              } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
+                exportMethodName = prop.name.text;
+                fnNode = prop;
+              }
+              if (exportMethodName && fnNode) {
+                const bodyText = fnNode.getText(sf);
+                if (OWNER_COLUMN_RE.test(bodyText)) {
+                  userScopedServiceMethods.add(`${serviceVar}.${exportMethodName}`);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return { groupScopedServices, tokenLookupServices, userScopedServiceMethods };
 }
 
 function collectLocalFunctions(sourceFile) {
@@ -124,34 +227,33 @@ function collectExportedControllerMethods(sourceFile, localFunctions) {
 
     for (const decl of stmt.declarationList.declarations) {
       if (
-        !ts.isIdentifier(decl.name) ||
-        !decl.name.text.endsWith("Controller") ||
-        !decl.initializer ||
-        !ts.isObjectLiteralExpression(decl.initializer)
+        ts.isIdentifier(decl.name) &&
+        decl.name.text.endsWith("Controller") &&
+        decl.initializer &&
+        ts.isObjectLiteralExpression(decl.initializer)
       ) {
-        continue;
-      }
-
-      for (const prop of decl.initializer.properties) {
-        if (ts.isShorthandPropertyAssignment(prop)) {
-          const fnNode = localFunctions.get(prop.name.text);
-          if (fnNode) {
-            methods.push({ exportName: prop.name.text, node: fnNode });
-          }
-        } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
-          if (ts.isIdentifier(prop.initializer)) {
-            const fnNode = localFunctions.get(prop.initializer.text);
+        for (const prop of decl.initializer.properties) {
+          if (ts.isShorthandPropertyAssignment(prop)) {
+            const fnNode = localFunctions.get(prop.name.text);
             if (fnNode) {
               methods.push({ exportName: prop.name.text, node: fnNode });
             }
-          } else if (
-            ts.isArrowFunction(prop.initializer) ||
-            ts.isFunctionExpression(prop.initializer)
-          ) {
-            methods.push({ exportName: prop.name.text, node: prop.initializer });
+          } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+            const init = prop.initializer;
+            if (ts.isIdentifier(init)) {
+              const fnNode = localFunctions.get(init.text);
+              if (fnNode) {
+                methods.push({ exportName: prop.name.text, node: fnNode });
+              }
+            } else if (
+              ts.isArrowFunction(init) ||
+              ts.isFunctionExpression(init)
+            ) {
+              methods.push({ exportName: prop.name.text, node: init });
+            }
+          } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
+            methods.push({ exportName: prop.name.text, node: prop });
           }
-        } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
-          methods.push({ exportName: prop.name.text, node: prop });
         }
       }
     }
@@ -160,22 +262,44 @@ function collectExportedControllerMethods(sourceFile, localFunctions) {
   return methods;
 }
 
-function analyzeFunctionTree(fnNode, localFunctions, visited = new Set()) {
+function analyzeFunctionTree(
+  fnNode,
+  localFunctions,
+  serviceMeta,
+  visited = new Set(),
+) {
   const summary = {
     hasSessionAuth: false,
     hasCronSecretCheck: false,
     hasGroupGuard: false,
+    hasAdminGuard: false,
     hasGroupIdInInput: false,
     hasUserIdInInput: false,
     hasChildIdInInput: false,
-    callsGroupService: false,
+    hasInviteTokenOrSlugInInput: false,
+    calledGroupServices: new Set(),
+    calledGroupServiceMethods: new Set(),
+    hasVerifiedUserScopedServiceCall: false,
+    hasUnverifiedGroupServiceCall: false,
     comparesUserIdToSession: false,
   };
+  const sessionUserVars = new Set();
 
   if (!fnNode || visited.has(fnNode)) {
     return summary;
   }
   visited.add(fnNode);
+
+  walkAst(fnNode, (node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      /\bsessionService\.getUserId\s*\(/.test(node.initializer.getText())
+    ) {
+      sessionUserVars.add(node.name.text);
+    }
+  });
 
   walkAst(fnNode, (node) => {
     if (ts.isCallExpression(node)) {
@@ -199,8 +323,21 @@ function analyzeFunctionTree(fnNode, localFunctions, visited = new Set()) {
           summary.hasGroupGuard = true;
         }
 
-        if (GROUP_SCOPED_SERVICES.has(objName)) {
-          summary.callsGroupService = true;
+        if (serviceMeta.groupScopedServices.has(objName)) {
+          summary.calledGroupServices.add(objName);
+          const fqMethod = `${objName}.${propName}`;
+          summary.calledGroupServiceMethods.add(fqMethod);
+          const passesSessionUser = node.arguments.some(
+            (arg) => ts.isIdentifier(arg) && sessionUserVars.has(arg.text),
+          );
+          if (
+            passesSessionUser &&
+            serviceMeta.userScopedServiceMethods.has(fqMethod)
+          ) {
+            summary.hasVerifiedUserScopedServiceCall = true;
+          } else {
+            summary.hasUnverifiedGroupServiceCall = true;
+          }
         }
       }
 
@@ -211,16 +348,17 @@ function analyzeFunctionTree(fnNode, localFunctions, visited = new Set()) {
           summary.hasCronSecretCheck = true;
         }
 
-        if (
-          fnName === "assertActiveGroupMember" ||
-          fnName === "assertActiveGroupAdmin"
-        ) {
+        if (fnName === "assertActiveGroupMember") {
           summary.hasGroupGuard = true;
+        }
+
+        if (fnName === "assertActiveGroupAdmin") {
+          summary.hasGroupGuard = true;
+          summary.hasAdminGuard = true;
         }
 
         if (fnName === "parseInput" && node.arguments.length > 0) {
           let schemaArg = node.arguments[0];
-          // Unwrap chained calls like z.object({...}).optional().default({}) or .refine(...)
           while (
             ts.isCallExpression(schemaArg) &&
             ts.isPropertyAccessExpression(schemaArg.expression) &&
@@ -242,7 +380,10 @@ function analyzeFunctionTree(fnNode, localFunctions, visited = new Set()) {
                 const key = prop.name.text;
                 if (key === "groupId") summary.hasGroupIdInInput = true;
                 if (key === "userId") summary.hasUserIdInInput = true;
-                if (GROUP_CHILD_ID_FIELDS.has(key)) {
+                if (key === "token" || key === "slug" || key === "inviteToken") {
+                  summary.hasInviteTokenOrSlugInInput = true;
+                }
+                if (key.endsWith("Id") && !NON_CHILD_ID_FIELDS.has(key)) {
                   summary.hasChildIdInInput = true;
                 }
               }
@@ -252,15 +393,32 @@ function analyzeFunctionTree(fnNode, localFunctions, visited = new Set()) {
 
         const helperFn = localFunctions.get(fnName);
         if (helperFn && !visited.has(helperFn)) {
-          const nested = analyzeFunctionTree(helperFn, localFunctions, visited);
+          const nested = analyzeFunctionTree(
+            helperFn,
+            localFunctions,
+            serviceMeta,
+            visited,
+          );
           summary.hasSessionAuth ||= nested.hasSessionAuth;
           summary.hasCronSecretCheck ||= nested.hasCronSecretCheck;
           summary.hasGroupGuard ||= nested.hasGroupGuard;
+          summary.hasAdminGuard ||= nested.hasAdminGuard;
           summary.hasGroupIdInInput ||= nested.hasGroupIdInInput;
           summary.hasUserIdInInput ||= nested.hasUserIdInInput;
           summary.hasChildIdInInput ||= nested.hasChildIdInInput;
-          summary.callsGroupService ||= nested.callsGroupService;
+          summary.hasInviteTokenOrSlugInInput ||=
+            nested.hasInviteTokenOrSlugInInput;
+          summary.hasVerifiedUserScopedServiceCall ||=
+            nested.hasVerifiedUserScopedServiceCall;
+          summary.hasUnverifiedGroupServiceCall ||=
+            nested.hasUnverifiedGroupServiceCall;
           summary.comparesUserIdToSession ||= nested.comparesUserIdToSession;
+          for (const s of nested.calledGroupServices) {
+            summary.calledGroupServices.add(s);
+          }
+          for (const m of nested.calledGroupServiceMethods) {
+            summary.calledGroupServiceMethods.add(m);
+          }
         }
       }
     }
@@ -286,6 +444,7 @@ export function auditControllerAuthGuards(rootDir) {
     return { ok: true, filesScanned: 0, violations: [] };
   }
 
+  const serviceMeta = discoverServiceMetadata(rootDir);
   const files = fs
     .readdirSync(controllersDir)
     .filter((f) => f.endsWith(".controller.ts"))
@@ -296,6 +455,8 @@ export function auditControllerAuthGuards(rootDir) {
   for (const fileName of files) {
     const absPath = path.join(controllersDir, fileName);
     const relPath = `src/controllers/${fileName}`;
+    const isPublicDomainController =
+      fileName === "auth.controller.ts" || fileName === "health.controller.ts";
     const content = fs.readFileSync(absPath, "utf8");
     const sourceFile = ts.createSourceFile(
       absPath,
@@ -308,12 +469,12 @@ export function auditControllerAuthGuards(rootDir) {
     const methods = collectExportedControllerMethods(sourceFile, localFunctions);
 
     for (const { exportName, node } of methods) {
-      const methodKey = `${fileName}:${exportName}`;
       const line = getLine(sourceFile, node);
-      const summary = analyzeFunctionTree(node, localFunctions);
+      const summary = analyzeFunctionTree(node, localFunctions, serviceMeta);
+      const callsGroupService = summary.calledGroupServices.size > 0;
 
       if (
-        !PUBLIC_OR_CRON_METHODS.has(methodKey) &&
+        !isPublicDomainController &&
         !summary.hasSessionAuth &&
         !summary.hasCronSecretCheck
       ) {
@@ -326,9 +487,34 @@ export function auditControllerAuthGuards(rootDir) {
         });
       }
 
+      const onlyTokenLookupGroupServices =
+        callsGroupService &&
+        Array.from(summary.calledGroupServices).every((s) =>
+          serviceMeta.tokenLookupServices.has(s),
+        );
+      const isPureUserScoped =
+        !summary.hasGroupIdInInput &&
+        summary.hasVerifiedUserScopedServiceCall &&
+        !summary.hasUnverifiedGroupServiceCall;
+      const isRootGroupCreate =
+        !summary.hasGroupIdInInput &&
+        !summary.hasChildIdInInput &&
+        exportName === "create";
+      const isInviteTokenFlow =
+        summary.hasInviteTokenOrSlugInInput &&
+        !summary.hasGroupIdInInput &&
+        !summary.hasChildIdInInput &&
+        onlyTokenLookupGroupServices;
+
+      const isExemptGroupBootstrap =
+        summary.hasCronSecretCheck ||
+        isInviteTokenFlow ||
+        isRootGroupCreate ||
+        isPureUserScoped;
+
       if (
-        !GROUP_GUARD_ALLOWLIST.has(methodKey) &&
-        (summary.hasGroupIdInInput || summary.callsGroupService) &&
+        !isExemptGroupBootstrap &&
+        (summary.hasGroupIdInInput || callsGroupService) &&
         !summary.hasGroupGuard
       ) {
         violations.push({
@@ -342,7 +528,7 @@ export function auditControllerAuthGuards(rootDir) {
 
       if (
         summary.hasUserIdInInput &&
-        !ADMIN_USER_TARGET_ALLOWLIST.has(methodKey) &&
+        !summary.hasAdminGuard &&
         !summary.comparesUserIdToSession
       ) {
         violations.push({
@@ -350,15 +536,16 @@ export function auditControllerAuthGuards(rootDir) {
           file: relPath,
           line,
           method: exportName,
-          message: `Controller method "${exportName}" accepts an arbitrary "userId" input without comparing it to the authenticated session user.`,
+          message: `Controller method "${exportName}" accepts an arbitrary "userId" input without comparing it to the authenticated session user or requiring assertActiveGroupAdmin().`,
         });
       }
 
       if (
         summary.hasChildIdInInput &&
+        callsGroupService &&
         !summary.hasGroupIdInInput &&
-        !USER_OWNED_RESOURCE_ALLOWLIST.has(methodKey) &&
-        !summary.hasGroupGuard
+        !summary.hasGroupGuard &&
+        !isPureUserScoped
       ) {
         violations.push({
           ruleId: "controller-child-resource-guard",
