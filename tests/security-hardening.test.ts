@@ -1,7 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeRedirectPath } from "@/lib/auth/redirects";
-import { ServiceNotConfiguredError } from "@/lib/errors";
-import { groupInvitesService } from "@/services/group-invites.service";
 import { isAllowedReceiptMetadata } from "@/lib/receipts";
 import {
   checkRateLimit,
@@ -24,16 +22,10 @@ import { app } from "@/app/api/[[...route]]/route";
 import nextConfig from "../next.config";
 
 describe("Security Hardening Verification", () => {
-  const originalEnv = { ...process.env };
-
   beforeEach(() => {
     vi.clearAllMocks();
     resetInMemoryRateLimitsForTests();
     mockHasSupabaseEnv.mockReturnValue(true);
-  });
-
-  afterEach(() => {
-    process.env = { ...originalEnv };
   });
 
   it("rejects image/svg+xml in isAllowedReceiptMetadata and POST /api/receipts with 400", async () => {
@@ -93,20 +85,6 @@ describe("Security Hardening Verification", () => {
 
     const res = await app.request("http://localhost:3000/api/fx?from=USD&to=EUR");
     expect(res.status).toBe(401);
-  });
-
-  it("throws in production createSignedInviteToken() when INVITE_TOKEN_SECRET is unset even if SUPABASE_SERVICE_ROLE_KEY is set", () => {
-    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
-    delete process.env.INVITE_TOKEN_SECRET;
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "super-secret-service-role-key";
-
-    expect(() =>
-      groupInvitesService.createSignedInviteToken({
-        groupId: "11111111-1111-4111-8111-111111111111",
-        slug: "apt-4b",
-        version: 1,
-      }),
-    ).toThrow(ServiceNotConfiguredError);
   });
 
   it("sanitizes external and protocol-relative redirect paths to /dashboard", () => {

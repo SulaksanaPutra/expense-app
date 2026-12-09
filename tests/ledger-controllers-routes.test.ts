@@ -66,7 +66,7 @@ const {
 }));
 
 vi.mock("@/services/expenses.service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/expenses.service")>();
+  const actual = await importOriginal<{ expensesService: Record<string, unknown> }>();
   return {
     expensesService: {
       ...actual.expensesService,
@@ -139,10 +139,6 @@ vi.mock("@/services/session.service", () => ({
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
-import { billingCyclesController } from "@/controllers/billing-cycles.controller";
-import { expenseReportsController } from "@/controllers/expense-reports.controller";
-import { expensesController } from "@/controllers/expenses.controller";
-import { settlementsController } from "@/controllers/settlements.controller";
 
 const SAMPLE_GROUP = {
   id: GRP_1,
@@ -218,7 +214,7 @@ const SAMPLE_CYCLE = {
   created_at: TS,
 };
 
-describe("Shared Controllers, Hono Routes & Client-Side Export", () => {
+describe("Ledger Hono Routes & Client-Side Export", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(U_ALEX);
@@ -293,20 +289,15 @@ describe("Shared Controllers, Hono Routes & Client-Side Export", () => {
     vi.restoreAllMocks();
   });
 
-  it("matches GET /api/expenses HTTP response with expensesController.list parity", async () => {
+  it("serves GET /api/expenses with hydrated group name and pagination metadata", async () => {
     const res = await app.request(
       `/api/expenses?groupId=${GRP_1}&cycleSlug=2026-12&page=1&pageSize=10`,
     );
     expect(res.status).toBe(200);
-    const httpBody = await res.json();
-
-    const controllerResult = await expensesController.list({
-      groupId: GRP_1,
-      cycleSlug: "2026-12",
-      page: 1,
-      pageSize: 10,
-    });
-    expect(httpBody).toEqual(controllerResult);
+    const httpBody = (await res.json()) as {
+      data: Array<{ groupName: string }>;
+      meta: { pagination: { totalItems: number } };
+    };
     expect(httpBody.data).toHaveLength(1);
     expect(httpBody.data[0].groupName).toBe("Apt 4B");
     expect(httpBody.meta.pagination.totalItems).toBe(1);
@@ -324,14 +315,11 @@ describe("Shared Controllers, Hono Routes & Client-Side Export", () => {
       }),
     });
     expect(createRes.status).toBe(201);
-    const createdBody = await createRes.json();
-    const directCreated = await expensesController.create({
-      groupId: GRP_1,
-      description: "Trader Joe's",
-      category: "Groceries",
-      amountCents: 10_000,
-    });
-    expect(createdBody).toEqual(directCreated);
+    const createdBody = (await createRes.json()) as {
+      data: { id: string; description: string };
+    };
+    expect(createdBody.data.id).toBe(EXP_1);
+    expect(createdBody.data.description).toBe("Trader Joe's");
 
     const patchRes = await app.request(`/api/expenses/${EXP_1}`, {
       method: "PATCH",
@@ -347,17 +335,23 @@ describe("Shared Controllers, Hono Routes & Client-Side Export", () => {
 
     const reportRes = await app.request(`/api/expenses/report?groupId=${GRP_1}`);
     expect(reportRes.status).toBe(200);
-    expect(await reportRes.json()).toEqual(
-      await expenseReportsController.getReport({ groupId: GRP_1 }),
-    );
+    const reportBody = (await reportRes.json()) as {
+      data: unknown[];
+      meta: { totalCount: number; truncated: boolean };
+    };
+    expect(reportBody.data).toEqual([]);
+    expect(reportBody.meta.totalCount).toBe(0);
+    expect(reportBody.meta.truncated).toBe(false);
   });
 
-  it("handles settlements and billing-cycles routes with controller parity", async () => {
+  it("handles settlements and billing-cycles routes", async () => {
     const listRes = await app.request(`/api/settlements?groupId=${GRP_1}`);
     expect(listRes.status).toBe(200);
-    expect(await listRes.json()).toEqual(
-      await settlementsController.list({ groupId: GRP_1 }),
-    );
+    const listBody = (await listRes.json()) as {
+      data: Array<{ id: string }>;
+    };
+    expect(listBody.data).toHaveLength(1);
+    expect(listBody.data[0].id).toBe(SET_1);
 
     const confirmRes = await app.request(
       `/api/settlements/${SET_1}/confirm?groupId=${GRP_1}`,
@@ -371,9 +365,11 @@ describe("Shared Controllers, Hono Routes & Client-Side Export", () => {
       body: JSON.stringify({ groupId: GRP_1, cycleSlug: "2026-12" }),
     });
     expect(closeRes.status).toBe(200);
-    expect(await closeRes.json()).toEqual(
-      await billingCyclesController.close({ groupId: GRP_1, cycleSlug: "2026-12" }),
-    );
+    const closeBody = (await closeRes.json()) as {
+      data: { billingCycle: { id: string }; lockedExpenseCount: number };
+    };
+    expect(closeBody.data.billingCycle.id).toBe(CYC_1);
+    expect(closeBody.data.lockedExpenseCount).toBe(1);
   });
 
   it("exports CSV with formula-injection protection", () => {

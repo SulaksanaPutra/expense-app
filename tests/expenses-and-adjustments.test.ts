@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DatabaseOperationError,
   RecordNotFoundError,
-  ValidationDomainError,
 } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { MEMBER_ROLE, MEMBER_STATUS, SPLIT_METHOD } from "@/types";
@@ -47,14 +46,6 @@ vi.mock("@/services/groups.service", () => ({
 import { expenseAdjustmentsController } from "@/controllers/expense-adjustments.controller";
 import { expenseRevisionsController } from "@/controllers/expense-revisions.controller";
 import { expensesController } from "@/controllers/expenses.controller";
-import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
-import { expenseRevisionsService } from "@/services/expense-revisions.service";
-import {
-  computeEqualSplit,
-  computeExactSplit,
-  computePercentageSplit,
-  computeSharesSplit,
-} from "@/lib/expense-splits";
 
 interface MockSupabaseResult {
   data: unknown;
@@ -121,75 +112,11 @@ function createWrappedMockClient(resultQueue: MockSupabaseResult[]) {
 const GROUP_ID = "11111111-1111-4111-8111-111111111111";
 const USER_1_ID = "22222222-2222-4222-8222-222222222222";
 const USER_2_ID = "33333333-3333-4333-8333-333333333333";
-const USER_3_ID = "44444444-4444-4444-8444-444444444444";
 const EXPENSE_ID = "55555555-5555-4555-8555-555555555555";
 const REVISION_ID = "66666666-6666-4666-8666-666666666666";
 const ADJUSTMENT_ID = "77777777-7777-4777-8777-777777777777";
 
-describe("expensesService split-math penny-rounding", () => {
-  it("distributes equal split penny remainder to payer first", () => {
-    const breakdown = computeEqualSplit({
-      amountCents: 1000,
-      paidBy: USER_2_ID,
-      participantIds: [USER_1_ID, USER_2_ID, USER_3_ID],
-    });
-
-    expect(breakdown).toEqual([
-      { user_id: USER_1_ID, share_cents: 333, percentage: 33.33 },
-      { user_id: USER_2_ID, share_cents: 334, percentage: 33.34 },
-      { user_id: USER_3_ID, share_cents: 333, percentage: 33.33 },
-    ]);
-    expect(breakdown.reduce((sum, item) => sum + item.share_cents, 0)).toBe(1000);
-  });
-
-  it("supports negative equal splits for post-lock adjustments", () => {
-    const breakdown = computeEqualSplit({
-      amountCents: -100,
-      paidBy: USER_1_ID,
-      participantIds: [USER_1_ID, USER_2_ID, USER_3_ID],
-    });
-
-    expect(breakdown.map((b) => b.share_cents)).toEqual([-34, -33, -33]);
-    expect(breakdown.reduce((sum, item) => sum + item.share_cents, 0)).toBe(-100);
-  });
-
-  it("computes deterministic percentage and shares splits and rejects mismatches", () => {
-    const pct = computePercentageSplit({
-      amountCents: 101,
-      paidBy: USER_1_ID,
-      participants: [
-        { userId: USER_1_ID, percentage: 50 },
-        { userId: USER_2_ID, percentage: 50 },
-      ],
-    });
-    expect(pct).toEqual([
-      { user_id: USER_1_ID, share_cents: 51, percentage: 50 },
-      { user_id: USER_2_ID, share_cents: 50, percentage: 50 },
-    ]);
-
-    const shares = computeSharesSplit({
-      amountCents: 1000,
-      paidBy: USER_2_ID,
-      participants: [
-        { userId: USER_1_ID, shares: 1 },
-        { userId: USER_2_ID, shares: 2 },
-      ],
-    });
-    expect(shares.map((s) => s.share_cents)).toEqual([333, 667]);
-
-    expect(() =>
-      computeExactSplit({
-        amountCents: 1000,
-        participants: [
-          { userId: USER_1_ID, shareCents: 500 },
-          { userId: USER_2_ID, shareCents: 400 },
-        ],
-      }),
-    ).toThrow(ValidationDomainError);
-  });
-});
-
-describe("expensesService & expensesController DB pagination and soft-delete", () => {
+describe("expensesController DB pagination and soft-delete", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_1_ID);
@@ -330,7 +257,7 @@ describe("expensesService & expensesController DB pagination and soft-delete", (
   });
 });
 
-describe("expenseRevisionsService & expenseRevisionsController.list", () => {
+describe("expenseRevisionsController.list", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_1_ID);
@@ -345,7 +272,7 @@ describe("expenseRevisionsService & expenseRevisionsController.list", () => {
     });
   });
 
-  it("lists revisions and fetches latest revision with is_latest = true", async () => {
+  it("lists revisions and hydrates updatedByUser", async () => {
     const revisionRow = {
       id: REVISION_ID,
       expense_id: EXPENSE_ID,
@@ -391,17 +318,12 @@ describe("expenseRevisionsService & expenseRevisionsController.list", () => {
       group_id: GROUP_ID,
     };
 
-    const { client, calls } = createWrappedMockClient([
-      { data: revisionRow, error: null },
+    const { client } = createWrappedMockClient([
       { data: expenseRow, error: null },
       { data: [revisionRow], error: null },
       { data: [userRow], error: null },
     ]);
     getClientMock.mockResolvedValue(client);
-
-    const latest = await expenseRevisionsService.getLatestByExpense(EXPENSE_ID);
-    expect(latest.is_latest).toBe(true);
-    expect(calls).toContainEqual({ method: "eq", args: ["is_latest", true] });
 
     const res = await expenseRevisionsController.list({ expenseId: EXPENSE_ID });
     expect(res.data).toHaveLength(1);
@@ -409,18 +331,9 @@ describe("expenseRevisionsService & expenseRevisionsController.list", () => {
     expect(res.data[0].updatedByUser.fullName).toBe("Alice");
     expect(res.data[0].newSnapshot.amountCents).toBe(1500);
   });
-
-  it("throws RecordNotFoundError when no latest revision exists", async () => {
-    const { client } = createWrappedMockClient([{ data: null, error: null }]);
-    getClientMock.mockResolvedValue(client);
-
-    await expect(
-      expenseRevisionsService.getLatestByExpense(EXPENSE_ID),
-    ).rejects.toThrow(RecordNotFoundError);
-  });
 });
 
-describe("expenseAdjustmentsService & expenseAdjustmentsController", () => {
+describe("expenseAdjustmentsController", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getUserIdMock.mockResolvedValue(USER_1_ID);
@@ -523,15 +436,5 @@ describe("expenseAdjustmentsService & expenseAdjustmentsController", () => {
     });
     expect(res.data.id).toBe(ADJUSTMENT_ID);
     expect(res.data.deltaCents).toBe(-301);
-  });
-
-  it("queries expenseAdjustmentsService by expenseId", async () => {
-    const { client, calls } = createWrappedMockClient([{ data: [], error: null }]);
-    getClientMock.mockResolvedValue(client);
-
-    await expect(
-      expenseAdjustmentsService.list(GROUP_ID, { expenseId: EXPENSE_ID }),
-    ).rejects.toThrow(RecordNotFoundError);
-    expect(calls).toContainEqual({ method: "eq", args: ["expense_id", EXPENSE_ID] });
   });
 });

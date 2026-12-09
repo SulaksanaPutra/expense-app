@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { computePercentageSplit } from "@/lib/expense-splits";
-import { groupInvitesService } from "@/services/group-invites.service";
 
 const getUserMock = vi.fn();
 
@@ -349,11 +348,7 @@ describe("Ratios Update, Invite Regeneration & Audit Log APIs", () => {
           lease_prompt_snoozed_until: null,
           archived_at: null,
           archived_by: null,
-          invite_token: groupInvitesService.createSignedInviteToken({
-            groupId: GRP_APT4B,
-            slug: "apt-4b",
-            version: 1,
-          }),
+          invite_token: "test-invite-token",
           invite_token_version: 1,
           created_by: U_ADMIN,
           created_at: "2026-10-01T00:00:00Z",

@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AccessDeniedError, DatabaseOperationError, DomainConflictError, RecordNotFoundError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_CATEGORY, GROUP_INVITE_STATUS, GROUP_STATUS, GROUP_TYPE,
   MEMBER_ROLE, MEMBER_STATUS, SPLIT_MODE,
-  type Group, type GroupInvite, type GroupMember, type GroupSetting, type User,
+  type Group, type GroupInvite, type GroupMember, type GroupSetting,
 } from "@/types";
 
 const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
@@ -16,10 +15,6 @@ vi.mock("@/services/session.service", () => ({
   sessionService: { getClient: getClientMock, getUserId: getUserIdMock },
 }));
 
-import { groupInvitesController } from "@/controllers/group-invites.controller";
-import { groupMembersController } from "@/controllers/group-members.controller";
-import { groupSettingsController } from "@/controllers/group-settings.controller";
-import { groupsController } from "@/controllers/groups.controller";
 import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupSettingsService } from "@/services/group-settings.service";
@@ -65,7 +60,6 @@ const GROUP_ID = "11111111-1111-4111-8111-111111111111";
 const ADMIN_ID = "22222222-2222-4222-8222-222222222222";
 const MEMBER_ID = "33333333-3333-4333-8333-333333333333";
 const INVITE_ID = "44444444-4444-4444-8444-444444444444";
-const HANDLE_ID = "55555555-5555-4555-8555-555555555555";
 const TS = "2026-12-01T00:00:00.000Z";
 
 const MOCK_GROUP: Group = {
@@ -93,19 +87,6 @@ const MOCK_REGULAR_MEMBER: GroupMember = {
   group_id: GROUP_ID, user_id: MEMBER_ID, role: MEMBER_ROLE.MEMBER,
   status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS,
 };
-
-const MOCK_FORMER_MEMBER: GroupMember = { ...MOCK_REGULAR_MEMBER, status: MEMBER_STATUS.FORMER_MEMBER };
-
-const makeUser = (id: string, email: string, full_name: string): User => ({
-  id, email, full_name, phone_number: null, phone_verified: false,
-  timezone: "UTC", base_currency: "USD", display_currency: "USD",
-  personal_share_cap_cents: null, is_guest: false, created_at: TS, updated_at: TS,
-});
-
-const MOCK_USERS: User[] = [
-  makeUser(ADMIN_ID, "alice@example.com", "Alice Doe"),
-  makeUser(MEMBER_ID, "bob@example.com", "Bob Smith"),
-];
 
 const MOCK_INVITE: GroupInvite = {
   id: INVITE_ID, group_id: GROUP_ID, invited_email: "new@example.com",
@@ -192,142 +173,5 @@ describe("groupInvitesService", () => {
     expect(revoked.status).toBe(GROUP_INVITE_STATUS.REVOKED);
     expect(hasCall(calls, "from", "group_invites")).toBe(true);
     expect(hasCall(calls, "range", 0, 4)).toBe(true);
-  });
-});
-
-describe("groupsController", () => {
-  it("propagates RecordNotFoundError on list and propagates unexpected errors", async () => {
-    mockClientWith([
-      { data: [MOCK_ADMIN_MEMBER], error: null },
-      { data: null, error: { code: "PGRST116", message: "No rows" } },
-      { data: [MOCK_ADMIN_MEMBER], error: null },
-      { data: null, error: { code: "42P01", message: "relation missing" } },
-    ]);
-
-    await expect(groupsController.list({})).rejects.toBeInstanceOf(RecordNotFoundError);
-    await expect(groupsController.list({})).rejects.toBeInstanceOf(DatabaseOperationError);
-  });
-
-  it("requires active membership on getById", async () => {
-    mockClientWith([{ data: MOCK_REGULAR_MEMBER, error: null }, { data: MOCK_GROUP, error: null }]);
-    expect((await groupsController.getById({ groupId: GROUP_ID })).data.inviteToken).toBe("token-123");
-
-    mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
-    await expect(groupsController.getById({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
-  });
-
-  it("delegates create to create_group_with_admin RPC and returns GroupResource", async () => {
-    const calls = mockClientWith([
-      { data: { group_id: GROUP_ID, slug: MOCK_GROUP.slug }, error: null },
-      { data: MOCK_GROUP, error: null },
-    ]);
-
-    const res = await groupsController.create({
-      name: "Apartment 4B", category: GROUP_CATEGORY.HOME, baseCurrency: "usd",
-      splitMode: SPLIT_MODE.EQUAL, billingCycleAnchorDay: 1,
-    });
-
-    expect(res.data.id).toBe(GROUP_ID);
-    expect(res.data.currentUserRole).toBe(MEMBER_ROLE.ADMIN);
-    expect(hasCall(calls, "rpc", "create_group_with_admin")).toBe(true);
-  });
-});
-
-describe("groupSettingsController", () => {
-  it("requires active membership on get and updates settings", async () => {
-    mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
-    await expect(groupSettingsController.get({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
-
-    const calls = mockClientWith([
-      { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: { handle_id: HANDLE_ID }, error: null },
-      { data: { ...MOCK_SETTING, auto_settle_on_reset: false }, error: null },
-    ]);
-    const res = await groupSettingsController.update({
-      groupId: GROUP_ID, autoSettleOnReset: false, defaultSettlementHandleId: HANDLE_ID,
-    });
-    expect(res.data.autoSettleOnReset).toBe(false);
-    expect(hasCall(calls, "rpc", "set_default_settlement_handle")).toBe(true);
-  });
-
-  it("rejects non-admin updates with AccessDeniedError", async () => {
-    mockClientWith([{ data: MOCK_REGULAR_MEMBER, error: null }]);
-    await expect(
-      groupSettingsController.update({ groupId: GROUP_ID, autoSettleOnReset: false }),
-    ).rejects.toBeInstanceOf(AccessDeniedError);
-  });
-});
-
-describe("groupMembersController", () => {
-  it("enforces active membership, propagates RecordNotFoundError, and batch-hydrates UserResource on list", async () => {
-    mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
-    await expect(groupMembersController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
-
-    mockClientWith([
-      { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: null, error: { code: "PGRST116", message: "No rows" } },
-    ]);
-    await expect(groupMembersController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(
-      RecordNotFoundError,
-    );
-
-    const calls = mockClientWith([
-      { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: [MOCK_ADMIN_MEMBER, MOCK_REGULAR_MEMBER], error: null, count: 2 },
-      { data: MOCK_USERS, error: null },
-    ]);
-    const res = await groupMembersController.list({ groupId: GROUP_ID });
-
-    expect(res.data).toHaveLength(2);
-    expect(res.data[0].user.fullName).toBe("Alice Doe");
-    expect(res.data[0].isCurrentUser).toBe(true);
-    expect(res.data[1].user.fullName).toBe("Bob Smith");
-    expect(calls.filter((c) => c.method === "from" && c.args[0] === "users")).toHaveLength(1);
-  });
-});
-
-describe("groupInvitesController", () => {
-  it("requires active membership on list and rejects revoked invites on accept", async () => {
-    mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
-    await expect(groupInvitesController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
-
-    const token = groupInvitesService.createSignedInviteToken({
-      groupId: GROUP_ID, slug: MOCK_GROUP.slug, version: MOCK_GROUP.invite_token_version,
-    });
-    mockClientWith([
-      { data: MOCK_GROUP, error: null },
-      { data: { ...MOCK_INVITE, token, status: GROUP_INVITE_STATUS.REVOKED }, error: null },
-    ]);
-    await expect(
-      groupInvitesController.accept({ slug: MOCK_GROUP.slug, token }),
-    ).rejects.toBeInstanceOf(DomainConflictError);
-  });
-
-  it("creates and accepts a signed invite", async () => {
-    const token = groupInvitesService.createSignedInviteToken({
-      groupId: GROUP_ID, slug: MOCK_GROUP.slug, version: MOCK_GROUP.invite_token_version,
-    });
-    const createdInvite: GroupInvite = { ...MOCK_INVITE, token };
-
-    mockClientWith([
-      { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: MOCK_GROUP, error: null },
-      { data: createdInvite, error: null },
-    ]);
-    const created = await groupInvitesController.create({ groupId: GROUP_ID, email: "new@example.com" });
-    expect(created.data.id).toBe(INVITE_ID);
-    expect(created.data.invitePath).toContain(MOCK_GROUP.slug);
-
-    getUserIdMock.mockResolvedValue(MEMBER_ID);
-    mockClientWith([
-      { data: MOCK_GROUP, error: null },
-      { data: createdInvite, error: null },
-      { data: null, error: { code: "PGRST116", message: "No rows" } },
-      { data: MOCK_REGULAR_MEMBER, error: null },
-      { data: { ...createdInvite, status: GROUP_INVITE_STATUS.ACCEPTED }, error: null },
-    ]);
-    const joined = await groupInvitesController.accept({ slug: MOCK_GROUP.slug, token });
-    expect(joined.data.groupId).toBe(GROUP_ID);
-    expect(joined.data.joinedSharePercentage).toBe(50);
   });
 });

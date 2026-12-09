@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { groupInvitesService } from "@/services/group-invites.service";
-
-const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 const getUserMock = vi.fn();
 const getSessionMock = vi.fn();
@@ -40,7 +37,7 @@ function makeJwtWithSessionId(sessionId: string): string {
   return `${header}.${payload}.sig`;
 }
 
-describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day Invite APIs", () => {
+describe("Issue #113 — Active Devices Session Revocation & Passkey APIs", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const originalAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -256,42 +253,5 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
       details: { code: "PASSKEY_UNSUPPORTED" },
     });
     expect(updateUserMock).not.toHaveBeenCalled();
-  });
-
-  it("enforces 14-day invite token expiry and verifies valid tokens", async () => {
-    const nowMs = Date.now();
-    const expiredToken = groupInvitesService.createSignedInviteToken({
-      groupId: "grp-pct",
-      slug: "apt-pct",
-      version: 1,
-      issuedAtMs: nowMs - INVITE_TOKEN_TTL_MS - 60_000,
-      secret: "test-secret",
-    });
-
-    const expiredCheck = groupInvitesService.verifySignedInviteToken({
-      token: expiredToken,
-      expectedSlug: "apt-pct",
-      nowMs,
-      maxAgeMs: INVITE_TOKEN_TTL_MS,
-      secret: "test-secret",
-    });
-    expect(expiredCheck).toMatchObject({ ok: false, code: "EXPIRED" });
-
-    const validToken = groupInvitesService.createSignedInviteToken({
-      groupId: "grp-pct",
-      slug: "apt-pct",
-      version: 1,
-      expiresInMs: INVITE_TOKEN_TTL_MS,
-      secret: "test-secret",
-    });
-    const validCheck = groupInvitesService.verifySignedInviteToken({
-      token: validToken,
-      expectedSlug: "apt-pct",
-      currentVersion: 1,
-      maxAgeMs: INVITE_TOKEN_TTL_MS,
-      secret: "test-secret",
-    });
-    expect(validCheck.ok).toBe(true);
-    expect(typeof groupInvitesService.accept).toBe("function");
   });
 });

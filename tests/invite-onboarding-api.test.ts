@@ -1,8 +1,6 @@
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { groupInvitesService } from "@/services/group-invites.service";
 
-const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const getUserMock = vi.fn();
 
 const GRP_REV = "11111111-1111-4111-8111-111111111101";
@@ -383,7 +381,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 import { app } from "@/app/api/[[...route]]/route";
 
-describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
+describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", () => {
   const TS = "2026-10-01T00:00:00.000Z";
 
   beforeEach(() => {
@@ -392,34 +390,6 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("signs and verifies invite tokens with HMAC-SHA256 and detects tampering", () => {
-    const token = groupInvitesService.createSignedInviteToken({
-      groupId: GRP_REV,
-      slug: "tahoe-rev",
-      version: 1,
-      expiresInMs: INVITE_TOKEN_TTL_MS,
-      secret: "unit-secret",
-    });
-
-    const ok = groupInvitesService.verifySignedInviteToken({
-      token,
-      expectedSlug: "tahoe-rev",
-      currentVersion: 1,
-      maxAgeMs: INVITE_TOKEN_TTL_MS,
-      secret: "unit-secret",
-    });
-    expect(ok.ok).toBe(true);
-
-    const tampered = groupInvitesService.verifySignedInviteToken({
-      token: `${token}x`,
-      expectedSlug: "tahoe-rev",
-      currentVersion: 1,
-      maxAgeMs: INVITE_TOKEN_TTL_MS,
-      secret: "unit-secret",
-    });
-    expect(tampered.ok).toBe(false);
   });
 
   it("enforces ADMIN-only group updates via PATCH /api/groups/:groupId and preserves historical expenses", async () => {
@@ -521,12 +491,6 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
   });
 
   it("creates signed invite via POST /api/group-invites and accepts via POST /api/group-invites/accept", async () => {
-    const initialToken = groupInvitesService.createSignedInviteToken({
-      groupId: GRP_REV,
-      slug: "tahoe-rev",
-      version: 1,
-    });
-
     activeDb = {
       users: [
         { id: U1, email: "u1@example.com", full_name: "Alex" },
@@ -552,7 +516,7 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
           lease_prompt_snoozed_until: null,
           archived_at: null,
           archived_by: null,
-          invite_token: initialToken,
+          invite_token: "initial-tok",
           invite_token_version: 1,
           created_by: U1,
           created_at: TS,

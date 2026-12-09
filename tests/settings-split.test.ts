@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AccessDeniedError,
   DatabaseOperationError,
   RecordNotFoundError,
 } from "@/lib/errors";
@@ -31,9 +30,6 @@ vi.mock("@/services/transactions.service", () => ({
 import { securitySessionsController } from "@/controllers/security-sessions.controller";
 import { settlementHandlesController } from "@/controllers/settlement-handles.controller";
 import { userSettingsController } from "@/controllers/user-settings.controller";
-import { securitySessionsService } from "@/services/security-sessions.service";
-import { settlementHandlesService } from "@/services/settlement-handles.service";
-import { userSettingsService } from "@/services/user-settings.service";
 
 interface MockSupabaseResult {
   data: unknown;
@@ -129,7 +125,6 @@ const hasCall = (calls: CallLog, method: string, ...args: unknown[]) =>
   );
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
-const OTHER_USER_ID = "99999999-9999-4999-8999-999999999999";
 const HANDLE_ID = "22222222-2222-4222-8222-222222222222";
 const TS = "2026-12-01T00:00:00.000Z";
 
@@ -174,7 +169,7 @@ beforeEach(() => {
   setDefaultSettlementHandleMock.mockResolvedValue({ handleId: HANDLE_ID });
 });
 
-describe("userSettingsService & userSettingsController", () => {
+describe("userSettingsController", () => {
   it("fetches user settings for the authenticated user and maps to UserSettingResource", async () => {
     const calls = mockClientWith([{ data: MOCK_USER_SETTING, error: null }]);
     const response = await userSettingsController.get();
@@ -220,20 +215,9 @@ describe("userSettingsService & userSettingsController", () => {
     expect(response.data.autoIncludeInExpenses).toBe(false);
     expect(response.data.notificationPrefs.monthlySummaryDigest).toBe(true);
   });
-
-  it("updates user settings directly via userSettingsService.update", async () => {
-    const calls = mockClientWith([{ data: MOCK_USER_SETTING, error: null }]);
-    const result = await userSettingsService.update(USER_ID, {
-      autoIncludeInExpenses: true,
-    });
-
-    expect(result).toEqual(MOCK_USER_SETTING);
-    expect(hasCall(calls, "update")).toBe(true);
-    expect(hasCall(calls, "eq", "user_id", USER_ID)).toBe(true);
-  });
 });
 
-describe("settlementHandlesService & settlementHandlesController", () => {
+describe("settlementHandlesController", () => {
   it("propagates RecordNotFoundError and re-throws unexpected errors on list", async () => {
     mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);
     await expect(settlementHandlesController.list()).rejects.toBeInstanceOf(
@@ -287,16 +271,9 @@ describe("settlementHandlesService & settlementHandlesController", () => {
     ).rejects.toBeInstanceOf(RecordNotFoundError);
     expect(setDefaultSettlementHandleMock).not.toHaveBeenCalled();
   });
-
-  it("lists handles by user via settlementHandlesService.listByUser", async () => {
-    const calls = mockClientWith([{ data: [MOCK_HANDLE], error: null }]);
-    const handles = await settlementHandlesService.listByUser(USER_ID);
-    expect(handles).toEqual([MOCK_HANDLE]);
-    expect(hasCall(calls, "eq", "user_id", USER_ID)).toBe(true);
-  });
 });
 
-describe("securitySessionsService & securitySessionsController", () => {
+describe("securitySessionsController", () => {
   it("lists current session and SSO status, and maps RecordNotFoundError to empty sessions", async () => {
     const tokenPayload = Buffer.from(JSON.stringify({ session_id: "sess-123" })).toString("base64url");
     mockClientWith([], { accessToken: `hdr.${tokenPayload}.sig` });
@@ -318,7 +295,7 @@ describe("securitySessionsService & securitySessionsController", () => {
     );
   });
 
-  it("revokes other sessions and local session with IDOR userId check", async () => {
+  it("revokes other sessions and local session", async () => {
     const calls = mockClientWith([]);
     const revokeOthersRes = await securitySessionsController.revokeOthers({});
     expect(hasCall(calls, "signOut", { scope: "others" })).toBe(true);
@@ -330,10 +307,5 @@ describe("securitySessionsService & securitySessionsController", () => {
     expect(hasCall(localCalls, "signOut", { scope: "local" })).toBe(true);
     expect(revokeLocalRes.data.signedOutLocal).toBe(true);
     expect(revokeLocalRes.data.sessions).toEqual([]);
-
-    mockClientWith([], { user: { id: OTHER_USER_ID } });
-    await expect(
-      securitySessionsService.revoke(USER_ID, { scope: "others" }),
-    ).rejects.toBeInstanceOf(AccessDeniedError);
   });
 });

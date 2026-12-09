@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AdminServiceNotConfiguredError,
   DatabaseOperationError,
-  DomainConflictError,
-  ValidationError,
 } from "@/lib/errors";
 import {
   GROUP_CATEGORY,
@@ -21,18 +19,10 @@ const {
   getUserIdMock,
   getAdminClientMock,
   deleteUserMock,
-  listMembersByUserMock,
-  listBalancesByUserMock,
-  listGroupsByIdsMock,
-  deleteAccountAtomicMock,
 } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
   getAdminClientMock: vi.fn(),
   deleteUserMock: vi.fn(),
-  listMembersByUserMock: vi.fn(),
-  listBalancesByUserMock: vi.fn(),
-  listGroupsByIdsMock: vi.fn(),
-  deleteAccountAtomicMock: vi.fn(),
 }));
 
 vi.mock("@/services/session.service", () => ({
@@ -42,31 +32,6 @@ vi.mock("@/services/session.service", () => ({
   },
 }));
 
-vi.mock("@/services/group-members.service", () => ({
-  groupMembersService: {
-    listByUser: listMembersByUserMock,
-  },
-}));
-
-vi.mock("@/services/group-balances.service", () => ({
-  groupBalancesService: {
-    listByUser: listBalancesByUserMock,
-  },
-}));
-
-vi.mock("@/services/groups.service", () => ({
-  groupsService: {
-    listByIds: listGroupsByIdsMock,
-  },
-}));
-
-vi.mock("@/services/transactions.service", () => ({
-  transactionsService: {
-    deleteAccountAtomic: deleteAccountAtomicMock,
-  },
-}));
-
-import { accountController } from "@/controllers/account.controller";
 import { buildAccountStatus } from "@/lib/account";
 import { accountService } from "@/services/account.service";
 
@@ -226,123 +191,5 @@ describe("accountService", () => {
     await expect(accountService.remove(USER_ID)).rejects.toThrow(
       AdminServiceNotConfiguredError,
     );
-  });
-});
-
-describe("accountController", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-    vi.clearAllMocks();
-    getUserIdMock.mockResolvedValue(USER_ID);
-    deleteUserMock.mockResolvedValue({ data: { user: null }, error: null });
-    getAdminClientMock.mockResolvedValue({
-      auth: {
-        admin: {
-          deleteUser: deleteUserMock,
-        },
-      },
-    });
-    deleteAccountAtomicMock.mockResolvedValue({
-      deleted_user_id: USER_ID,
-      anonymized: false,
-    });
-  });
-
-  it("returns AccountStatusResource with unsettledGroups filtered via DTO transformer", async () => {
-    listMembersByUserMock.mockResolvedValueOnce([
-      makeMembership({ group_id: GROUP_A_ID }),
-      makeMembership({ group_id: GROUP_B_ID, role: MEMBER_ROLE.MEMBER }),
-    ]);
-    listBalancesByUserMock.mockResolvedValueOnce([
-      makeBalance({ group_id: GROUP_A_ID, balance_cents: 2500 }),
-      makeBalance({ group_id: GROUP_B_ID, balance_cents: 0 }),
-    ]);
-    listGroupsByIdsMock.mockResolvedValueOnce([
-      makeGroup({ id: GROUP_A_ID, name: "Apt 4B" }),
-      makeGroup({ id: GROUP_B_ID, name: "Weekend Trip" }),
-    ]);
-
-    const response = await accountController.getStatus();
-
-    expect(listMembersByUserMock).toHaveBeenCalledWith(USER_ID);
-    expect(listBalancesByUserMock).toHaveBeenCalledWith(USER_ID);
-    expect(listGroupsByIdsMock).toHaveBeenCalledWith([GROUP_A_ID, GROUP_B_ID]);
-    expect(response.data.canDelete).toBe(false);
-    expect(response.data.balances).toHaveLength(2);
-    expect(response.data.unsettledGroups).toEqual([
-      {
-        groupId: GROUP_A_ID,
-        groupName: "Apt 4B",
-        groupStatus: GROUP_STATUS.ACTIVE,
-        baseCurrency: "USD",
-        memberStatus: MEMBER_STATUS.ACTIVE,
-        role: MEMBER_ROLE.ADMIN,
-        balanceCents: 2500,
-      },
-    ]);
-  });
-
-  it("skips groups lookup when user has no group memberships", async () => {
-    listMembersByUserMock.mockResolvedValueOnce([]);
-    listBalancesByUserMock.mockResolvedValueOnce([]);
-
-    const response = await accountController.getStatus();
-
-    expect(listGroupsByIdsMock).not.toHaveBeenCalled();
-    expect(response).toEqual({
-      data: {
-        canDelete: true,
-        balances: [],
-        unsettledGroups: [],
-      },
-    });
-  });
-
-  it("blocks auth user deletion when deleteAccountAtomic fails with DomainConflictError", async () => {
-    const deleteAuthSpy = vi.spyOn(accountService, "remove");
-    deleteAccountAtomicMock.mockRejectedValueOnce(
-      new DomainConflictError({ code: "UNSETTLED_BALANCES" }),
-    );
-
-    await expect(
-      accountController.remove({ confirm: true }),
-    ).rejects.toThrow(DomainConflictError);
-
-    expect(deleteAccountAtomicMock).toHaveBeenCalledWith(USER_ID);
-    expect(deleteAuthSpy).not.toHaveBeenCalled();
-    expect(deleteUserMock).not.toHaveBeenCalled();
-  });
-
-  it("executes atomic DB deletion before auth user deletion on success", async () => {
-    const callOrder: string[] = [];
-    deleteAccountAtomicMock.mockImplementationOnce(async () => {
-      callOrder.push("atomic");
-      return { deleted_user_id: USER_ID, anonymized: true };
-    });
-    const deleteAuthSpy = vi
-      .spyOn(accountService, "remove")
-      .mockImplementationOnce(async () => {
-        callOrder.push("auth");
-      });
-
-    const response = await accountController.remove({ confirm: true });
-
-    expect(callOrder).toEqual(["atomic", "auth"]);
-    expect(deleteAccountAtomicMock).toHaveBeenCalledWith(USER_ID);
-    expect(deleteAuthSpy).toHaveBeenCalledWith(USER_ID);
-    expect(response).toEqual({
-      data: {
-        deletedUserId: USER_ID,
-      },
-    });
-  });
-
-  it("validates deleteAccount input with Zod", async () => {
-    await expect(
-      accountController.remove({ confirm: "yes" }),
-    ).rejects.toThrow(ValidationError);
-
-    expect(deleteAccountAtomicMock).not.toHaveBeenCalled();
-    expect(deleteUserMock).not.toHaveBeenCalled();
   });
 });

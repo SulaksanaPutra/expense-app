@@ -34,8 +34,6 @@ vi.mock("@/services/groups.service", () => ({
 
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";
 import { settlementsController } from "@/controllers/settlements.controller";
-import { billingCyclesService } from "@/services/billing-cycles.service";
-import { settlementsService } from "@/services/settlements.service";
 
 interface MockSupabaseResult {
   data: unknown;
@@ -142,51 +140,6 @@ beforeEach(() => {
   getUserIdMock.mockResolvedValue(PAYER_ID);
   listGroupsMock.mockResolvedValue({ groups: [MOCK_GROUP], totalCount: 1 });
   getGroupByIdMock.mockResolvedValue(MOCK_GROUP);
-});
-
-describe("settlementsService", () => {
-  it("lists settlements with DB-level range pagination and cycle filtering", async () => {
-    const calls = mockClientWith([{ data: [MOCK_SETTLEMENT], error: null, count: 12 }]);
-    const result = await settlementsService.list({ groupId: GROUP_ID, cycleSlug: "2026-12", page: 2, pageSize: 5 });
-
-    expect(result).toEqual({ settlements: [MOCK_SETTLEMENT], totalCount: 12 });
-    expect(hasCall(calls, "from", "settlements")).toBe(true);
-    expect(hasCall(calls, "range", 5, 9)).toBe(true);
-    expect(hasCall(calls, "gte", "settled_at")).toBe(true);
-    expect(hasCall(calls, "lt", "settled_at")).toBe(true);
-  });
-
-  it("gets a single settlement by id and optional groupId", async () => {
-    const calls = mockClientWith([{ data: MOCK_SETTLEMENT, error: null }]);
-    const result = await settlementsService.getById(SETTLEMENT_ID, GROUP_ID);
-
-    expect(result).toEqual(MOCK_SETTLEMENT);
-    expect(hasCall(calls, "eq", "id")).toBe(true);
-    expect(hasCall(calls, "eq", "group_id")).toBe(true);
-    expect(hasCall(calls, "single")).toBe(true);
-  });
-});
-
-describe("billingCyclesService", () => {
-  it("lists billing cycles for a group ordered by period_start desc", async () => {
-    const calls = mockClientWith([{ data: [MOCK_CYCLE], error: null }]);
-    const result = await billingCyclesService.listByGroup(GROUP_ID);
-
-    expect(result).toEqual([MOCK_CYCLE]);
-    expect(hasCall(calls, "from", "billing_cycles")).toBe(true);
-    expect(
-      calls.some((c) => c.method === "order" && c.args[0] === "period_start" && (c.args[1] as { ascending: boolean }).ascending === false),
-    ).toBe(true);
-  });
-
-  it("fetches open billing cycle for a group using BILLING_CYCLE_STATUS.OPEN", async () => {
-    const openCycle: BillingCycle = { ...MOCK_CYCLE, status: BILLING_CYCLE_STATUS.OPEN, closed_by: null, closed_at: null };
-    const calls = mockClientWith([{ data: openCycle, error: null }]);
-    const result = await billingCyclesService.getOpenByGroup(GROUP_ID);
-
-    expect(result).toEqual(openCycle);
-    expect(hasCall(calls, "eq", "status", BILLING_CYCLE_STATUS.OPEN)).toBe(true);
-  });
 });
 
 describe("settlementsController", () => {

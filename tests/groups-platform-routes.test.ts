@@ -356,24 +356,18 @@ vi.mock("@/services/fx.service", () => ({
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
-import { groupsController } from "@/controllers/groups.controller";
-import { shellController } from "@/controllers/shell.controller";
 
-describe("Groups & Platform Hono Routes and Controller Parity", () => {
+describe("Groups & Platform Hono Routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("serves /api/groups and matches groupsController.list SSR parity", async () => {
+  it("serves /api/groups with cycleSlug query metadata", async () => {
     const res = await app.request("/api/groups?cycleSlug=2026-12");
     expect(res.status).toBe(200);
     const body = (await res.json()) as { data: unknown[]; meta: { cycleSlug: string } };
     expect(body.data).toHaveLength(1);
     expect(body.meta.cycleSlug).toBe("2026-12");
-
-    const ssrRes = await groupsController.list({ cycleSlug: "2026-12" });
-    expect(ssrRes.data).toHaveLength(1);
-    expect(ssrRes.meta?.cycleSlug).toBe("2026-12");
   });
 
   it("handles group lifecycle routes (POST, PATCH, archive, restore, DELETE)", async () => {
@@ -502,8 +496,5 @@ describe("Groups & Platform Hono Routes and Controller Parity", () => {
       body: JSON.stringify({ email: "jordan@example.com" }),
     });
     expect(magicRes.status).toBe(200);
-
-    const shellRes = await shellController.getContext();
-    expect(shellRes.data.groups).toHaveLength(1);
   });
 });
