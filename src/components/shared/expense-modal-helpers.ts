@@ -1,4 +1,5 @@
-import type { SegmentedOption, SelectOption } from "@/components/ui";
+import type { SegmentedOption } from "@/components/ui/SegmentedControl";
+import type { SelectOption } from "@/components/ui/Select";
 import type {
   ShellGroupMember,
   ShellGroupSummary,

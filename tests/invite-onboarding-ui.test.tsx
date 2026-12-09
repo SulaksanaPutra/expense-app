@@ -34,12 +34,14 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { JoinGroupClient } from "@/app/join/[slug]/components/JoinGroupClient";
-import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
-import type { SplitGroupsPageData } from "@/app/(app)/split-groups/components/SplitGroupsClient";
-import type { SplitGroupViewModel } from "@/app/(app)/split-groups/components/types";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
+import { JoinGroupClient } from "@/app/join/[slug]/components/join-group-client";
+import {
+  SplitGroupsClient,
+  type SplitGroupsPageData,
+} from "@/app/(app)/split-groups/components/split-groups-client";
+import type { SplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { UserResource } from "@/dto/users";
 
 const USERS: Record<string, UserResource> = {

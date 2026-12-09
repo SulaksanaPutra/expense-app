@@ -1,19 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { SPLIT_METHOD, type GroupDebt, type User } from "@/types";
+import { MEMBER_ROLE, MEMBER_STATUS, SPLIT_METHOD, type GroupDebt, type User } from "@/types";
 
-const { getClientMock } = vi.hoisted(() => ({
+const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
   getClientMock: vi.fn(),
+  getUserIdMock: vi.fn(),
 }));
 
 vi.mock("@/services/session.service", () => ({
   sessionService: {
     getClient: getClientMock,
+    getUserId: getUserIdMock,
   },
 }));
 
 import { groupDebtsController } from "@/controllers/group-debts.controller";
-import { expensesService } from "@/services/expenses.service";
+import {
+  computeEqualSplit,
+  computePercentageSplit,
+  computeSharesSplit,
+  resolveSplitBreakdown,
+} from "@/lib/expense-splits";
 import { groupDebtsService } from "@/services/group-debts.service";
 
 const GRP_APT4B = "11111111-1111-4111-8111-111111111101";
@@ -25,7 +32,7 @@ const TS = "2026-12-01T00:00:00.000Z";
 
 function createMockClient(results: Array<{ data: unknown; error: { code?: string; message?: string } | null }>) {
   const builder: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "in", "order"]) {
+  for (const method of ["select", "eq", "in", "order", "single"]) {
     builder[method] = vi.fn(() => builder);
   }
   builder.then = (onFulfilled?: (v: unknown) => unknown, onRejected?: (r: unknown) => unknown) => {
@@ -41,10 +48,11 @@ function createMockClient(results: Array<{ data: unknown; error: { code?: string
 describe("expensesService Split Helpers & groupDebtsService / groupDebtsController", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getUserIdMock.mockResolvedValue(U_ALEX);
   });
 
   it("computes deterministic equal splits with payer-first penny remainder", () => {
-    const splits = expensesService.computeEqualSplit({
+    const splits = computeEqualSplit({
       amountCents: 10000,
       paidBy: U_ALEX,
       participantIds: [U_ELENA, U_ALEX, U_MARCUS],
@@ -59,7 +67,7 @@ describe("expensesService Split Helpers & groupDebtsService / groupDebtsControll
   });
 
   it("computes percentage, shares, and exact splits while preserving total minor units", () => {
-    const pctSplits = expensesService.computePercentageSplit({
+    const pctSplits = computePercentageSplit({
       amountCents: 10000,
       paidBy: U_ALEX,
       participants: [
@@ -70,7 +78,7 @@ describe("expensesService Split Helpers & groupDebtsService / groupDebtsControll
     });
     expect(pctSplits.map((s) => s.share_cents)).toEqual([5000, 3000, 2000]);
 
-    const sharesSplits = expensesService.computeSharesSplit({
+    const sharesSplits = computeSharesSplit({
       amountCents: 10000,
       paidBy: U_ALEX,
       participants: [
@@ -82,7 +90,7 @@ describe("expensesService Split Helpers & groupDebtsService / groupDebtsControll
     expect(sharesSplits.reduce((s, item) => s + item.share_cents, 0)).toBe(10000);
     expect(sharesSplits[0].share_cents).toBe(1667);
 
-    const exactSplits = expensesService.resolveSplitBreakdown({
+    const exactSplits = resolveSplitBreakdown({
       amountCents: 9000,
       paidBy: U_ALEX,
       splitMethod: SPLIT_METHOD.EXACT,
@@ -170,6 +178,18 @@ describe("expensesService Split Helpers & groupDebtsService / groupDebtsControll
 
     getClientMock.mockResolvedValue(
       createMockClient([
+        {
+          data: {
+            group_id: GRP_APT4B,
+            user_id: U_ALEX,
+            role: MEMBER_ROLE.ADMIN,
+            status: MEMBER_STATUS.ACTIVE,
+            share_percentage: 50,
+            share_units: 1,
+            joined_at: TS,
+          },
+          error: null,
+        },
         { data: debts, error: null },
         { data: users, error: null },
       ]),

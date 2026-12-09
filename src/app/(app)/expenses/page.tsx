@@ -9,10 +9,24 @@ import { groupMembersController } from "@/controllers/group-members.controller";
 import { groupsController } from "@/controllers/groups.controller";
 import { settlementsController } from "@/controllers/settlements.controller";
 import { shellController } from "@/controllers/shell.controller";
+import { RecordNotFoundError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { getCurrentCycleSlug, stepCycleSlug } from "@/utils/cycles";
-import { ExpensesClient } from "./components/ExpensesClient";
-import type { LedgerGroupSummary } from "./components/expenses-rollup";
+import { ExpensesClient } from "./components/expenses-client";
+import type { LedgerGroupSummary } from "./utils/expenses-rollup";
+
+async function loadOrEmptyList<T, M = undefined>(
+  loader: () => Promise<{ data: T[]; meta?: M }>,
+): Promise<{ data: T[]; meta?: M }> {
+  try {
+    return await loader();
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return { data: [] };
+    }
+    throw err;
+  }
+}
 
 async function loadExpensesSsrData() {
   const currentCycleSlug = getCurrentCycleSlug();
@@ -20,12 +34,14 @@ async function loadExpensesSsrData() {
 
   const [shellRes, groupsRes, expensesRes] = await Promise.all([
     shellController.getContext({ includeNotifications: false }),
-    groupsController.list({}),
-    expensesController.list({
-      cycleSlug: currentCycleSlug,
-      page: 1,
-      pageSize: 8,
-    }),
+    loadOrEmptyList(() => groupsController.list({})),
+    loadOrEmptyList(() =>
+      expensesController.list({
+        cycleSlug: currentCycleSlug,
+        page: 1,
+        pageSize: 8,
+      }),
+    ),
   ]);
 
   const user = shellRes.data.user;
@@ -63,23 +79,37 @@ async function loadExpensesSsrData() {
           billingCyclesRes,
           membersRes,
         ] = await Promise.all([
-          groupBalancesController.list({ groupId: group.id }),
-          groupDebtsController.list({ groupId: group.id }),
-          groupCycleSummariesController.list({
-            groupId: group.id,
-            cycleSlug: currentCycleSlug,
-          }),
-          groupCycleSummariesController.list({
-            groupId: group.id,
-            cycleSlug: prevCycleSlug,
-          }),
-          settlementsController.list({
-            groupId: group.id,
-            page: 1,
-            pageSize: 50,
-          }),
-          billingCyclesController.list({ groupId: group.id }),
-          groupMembersController.list({ groupId: group.id }),
+          loadOrEmptyList(() =>
+            groupBalancesController.list({ groupId: group.id }),
+          ),
+          loadOrEmptyList(() =>
+            groupDebtsController.list({ groupId: group.id }),
+          ),
+          loadOrEmptyList(() =>
+            groupCycleSummariesController.list({
+              groupId: group.id,
+              cycleSlug: currentCycleSlug,
+            }),
+          ),
+          loadOrEmptyList(() =>
+            groupCycleSummariesController.list({
+              groupId: group.id,
+              cycleSlug: prevCycleSlug,
+            }),
+          ),
+          loadOrEmptyList(() =>
+            settlementsController.list({
+              groupId: group.id,
+              page: 1,
+              pageSize: 50,
+            }),
+          ),
+          loadOrEmptyList(() =>
+            billingCyclesController.list({ groupId: group.id }),
+          ),
+          loadOrEmptyList(() =>
+            groupMembersController.list({ groupId: group.id }),
+          ),
         ]);
 
         const currentMember = membersRes.data.find((m) => m.isCurrentUser);

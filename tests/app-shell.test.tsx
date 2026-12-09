@@ -32,21 +32,21 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+import { AppShell } from "@/components/shell/AppShell";
+import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/components/shell/ActiveGroupContext";
 import {
-  AppShell,
-  SIDEBAR_COLLAPSED_STORAGE_KEY,
   buildShellHref,
   formatCycleLabel,
   mergeShellSearchParams,
   parseCycleParam,
   parseGroupParam,
   stepCycleSlug,
-} from "@/components/shell";
+} from "@/utils/url-state";
 import type {
   ShellGroupSummary,
   ShellNotificationItem,
   ShellUserSummary,
-} from "@/components/shell";
+} from "@/components/shell/types";
 
 const TEST_GROUPS: ShellGroupSummary[] = [
   {

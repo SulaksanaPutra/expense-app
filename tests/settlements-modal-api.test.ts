@@ -203,9 +203,13 @@ function createInMemorySupabase(db: InMemoryDb) {
 
 let activeDb: InMemoryDb;
 
-vi.mock("@/lib/auth/guards", () => ({
-  hasSupabaseEnv: () => true,
-}));
+vi.mock("@/lib/auth/guards", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/guards")>();
+  return {
+    ...actual,
+    hasSupabaseEnv: () => true,
+  };
+});
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => createInMemorySupabase(activeDb)),
@@ -299,6 +303,21 @@ describe("Issue #82 — Settlement API, currency hydration & status", () => {
     getUserMock.mockResolvedValue({
       data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
+    });
+
+    activeDb.settlements.push({
+      id: "set-seed-1",
+      group_id: GRP_USD,
+      payer_id: "u-elena",
+      recipient_id: "u-alex",
+      amount_cents: 2500,
+      currency: "USD",
+      payment_rail: "VENMO",
+      settlement_handle_id: null,
+      status: "CONFIRMED",
+      confirmed_by: "u-alex",
+      confirmed_at: "2026-11-10T12:00:00.000Z",
+      settled_at: "2026-11-10T12:00:00.000Z",
     });
 
     const listRes = await app.request(

@@ -121,6 +121,7 @@ const NEXT_APP_RESERVED_FILES = new Set([
   "default.tsx",
   "route.ts",
 ]);
+const ALLOWED_DTO_SUFFIX_RE = /(?:Input|Output|Request|Resource|Response)$/;
 const KEBAB_FILENAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:ts|tsx)$/;
 const SHARED_CROSS_CUTTING_SERVICES = new Set([
   "session",
@@ -347,16 +348,20 @@ function getCrudVerbViolation(
   const bannedMatch = BANNED_VERB_PREFIX_RE.exec(name);
   if (bannedMatch) {
     const banned = bannedMatch[1].toLowerCase();
-    return `${label} "${name}" uses banned verb "${banned}" (ADR-0011 #11); use standard CRUD verbs (get, list, create, update, delete).`;
+    return `${label} "${name}" uses banned verb "${banned}" (ADR-0011 #11); use standard CRUD verbs (get, list, create, update, remove).`;
   }
 
   if (domainSlug && domainSlug !== "transactions") {
+    if (name === "delete") {
+      return `${label} "delete" on "${expectedExportName}" uses the JS reserved keyword "delete" (ADR-0011 #11); rename to "remove" so function and export names match.`;
+    }
     const crudMatch = REDUNDANT_CRUD_VERB_RE.exec(name);
     if (crudMatch) {
       const [, verb, noun] = crudMatch;
+      const normalizedVerb = verb === "delete" ? "remove" : verb;
       const domainNouns = getDomainNounVariants(domainSlug);
       if (domainNouns.has(noun)) {
-        return `${label} "${name}" repeats the domain noun on "${expectedExportName}" (ADR-0011 #11); rename to "${verb}".`;
+        return `${label} "${name}" repeats the domain noun on "${expectedExportName}" (ADR-0011 #11); rename to "${normalizedVerb}".`;
       }
       if (options.isController && options.serviceDomainSlugs) {
         const subService = findMatchingSubResourceService(
@@ -365,12 +370,12 @@ function getCrudVerbViolation(
           options.serviceDomainSlugs,
         );
         if (subService) {
-          return `${label} "${name}" handles sub-resource "${subService}" inside "${domainSlug}.controller.ts" (ADR-0011 modularity); move it to "${subService}.controller.ts" as "${verb}".`;
+          return `${label} "${name}" handles sub-resource "${subService}" inside "${domainSlug}.controller.ts" (ADR-0011 modularity); move it to "${subService}.controller.ts" as "${normalizedVerb}".`;
         }
       }
     }
     if (NON_SCOPED_DELETE_RE.test(name)) {
-      return `${label} "${name}" on "${expectedExportName}" uses a non-standard delete name (ADR-0011 #11); rename to "delete" (or "deleteBy...") or move to its owning domain.`;
+      return `${label} "${name}" on "${expectedExportName}" uses a non-standard delete name (ADR-0011 #11); rename to "remove" (or "deleteBy...") or move to its owning domain.`;
     }
   }
 
@@ -808,6 +813,37 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
     if (domainBase === "common" || domainBase === "index") continue;
 
     for (const stmt of sf.statements) {
+      if (
+        (ts.isInterfaceDeclaration(stmt) || ts.isTypeAliasDeclaration(stmt)) &&
+        stmt.name
+      ) {
+        const dtoName = stmt.name.text;
+        if (!ALLOWED_DTO_SUFFIX_RE.test(dtoName)) {
+          add(
+            "dto-naming-and-purity",
+            rel,
+            getLine(sf, stmt),
+            `DTO "${dtoName}" must end with Input, Output, Request, Resource, or Response (inline sub-objects/arrays directly on the parent interface instead of separate Item/Params/Data types).`,
+          );
+        }
+        if (ts.isInterfaceDeclaration(stmt)) {
+          for (const member of stmt.members) {
+            if (
+              ts.isPropertySignature(member) &&
+              member.type &&
+              ts.isFunctionTypeNode(member.type)
+            ) {
+              add(
+                "dto-naming-and-purity",
+                rel,
+                getLine(sf, member),
+                `DTO property "${dtoName}.${member.name.getText(sf)}" uses a function/callback type; DTOs must be pure data contracts.`,
+              );
+            }
+          }
+        }
+      }
+
       // Rule 8 & 9 & 12b: Inspect *Resource interfaces
       if (
         ts.isInterfaceDeclaration(stmt) &&
@@ -921,6 +957,32 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
   const internalHelpers = [];
   const blockCandidates = [];
   const importedRelTargets = new Set();
+  if (fs.existsSync(rootDir)) {
+    for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+      if (
+        entry.isFile() &&
+        /\.(?:ts|tsx|js|mjs|cjs)$/.test(entry.name)
+      ) {
+        const cfgPath = path.join(rootDir, entry.name);
+        const cfgSf = parseSourceFile(cfgPath);
+        for (const stmt of cfgSf.statements) {
+          if (
+            (ts.isImportDeclaration(stmt) || ts.isExportDeclaration(stmt)) &&
+            stmt.moduleSpecifier &&
+            ts.isStringLiteral(stmt.moduleSpecifier)
+          ) {
+            const resolved = resolveLocalImportRel(
+              rootDir,
+              srcDir,
+              cfgPath,
+              stmt.moduleSpecifier.text,
+            );
+            if (resolved) importedRelTargets.add(resolved);
+          }
+        }
+      }
+    }
+  }
   for (const fullPath of allSrcFiles) {
     const rel = toPosixRel(rootDir, fullPath);
     const sf = parseSourceFile(fullPath);
@@ -1248,6 +1310,21 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         );
       }
       if (
+        isController &&
+        ts.isCatchClause(node) &&
+        hasRecordNotFoundRethrow(node.block) &&
+        /(?:return\s*\[\s*\]|:\s*\[\s*\]|=\s*\[\s*\])/.test(
+          node.block.getText(sf),
+        )
+      ) {
+        add(
+          "no-empty-fallback-return",
+          rel,
+          getLine(sf, node),
+          "Catching RecordNotFoundError to return an empty-array fallback in controller is forbidden; let RecordNotFoundError (404) propagate to the frontend.",
+        );
+      }
+      if (
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
         node.expression.name.text === "catch" &&
@@ -1479,7 +1556,7 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         }
       }
 
-      // Rule 14b: Controller thinness (no .slice() pagination or for/while loops in controllers)
+      // Rule 14b: Controller thinness (no .slice() pagination, for/while loops, or in-memory .find/.filter by ID in controllers)
       if (isController) {
         if (
           ts.isForStatement(node) ||
@@ -1492,6 +1569,35 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
             rel,
             getLine(sf, node),
             "Imperative loop inside controller (ADR-0011 #17); keep controllers thin and move data processing/calculations into services.",
+          );
+        }
+        if (
+          ts.isConditionalExpression(node) &&
+          containsDbOrServiceCall(node.whenTrue) &&
+          containsDbOrServiceCall(node.whenFalse)
+        ) {
+          add(
+            "no-controller-query-branching",
+            rel,
+            getLine(sf, node),
+            "Controller branches between multiple service queries; pass optional filters into a single service query method instead.",
+          );
+        }
+        if (
+          ts.isCallExpression(node) &&
+          ts.isPropertyAccessExpression(node.expression) &&
+          (node.expression.name.text === "find" ||
+            node.expression.name.text === "filter") &&
+          node.arguments.length >= 1 &&
+          (ts.isArrowFunction(node.arguments[0]) ||
+            ts.isFunctionExpression(node.arguments[0])) &&
+          /\.\s*id\s*===?/.test(node.arguments[0].getText(sf))
+        ) {
+          add(
+            "no-controller-in-memory-lookup",
+            rel,
+            getLine(sf, node),
+            `In-memory .${node.expression.name.text}() by ID inside controller is forbidden; query via the service's getById()/getBy*() method instead.`,
           );
         }
       }

@@ -68,7 +68,7 @@ export interface GroupInvitePreviewResource {
   projectedSharePercentage: number;
 }
 
-export interface GroupInvitePreviewResult {
+export interface GroupInvitePreviewStatusResource {
   status: "valid" | "invalid";
   code?: string;
   message?: string;

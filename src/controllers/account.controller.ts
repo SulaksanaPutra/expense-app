@@ -4,6 +4,7 @@ import {
   type DeleteAccountResponse,
   type GetAccountStatusResponse,
 } from "@/dto/account";
+import { buildAccountStatus } from "@/lib/account";
 import { parseInput } from "@/lib/validation";
 import { accountService } from "@/services/account.service";
 import { groupBalancesService } from "@/services/group-balances.service";
@@ -23,7 +24,7 @@ async function getStatus(): Promise<GetAccountStatusResponse> {
   const groups =
     groupIds.length > 0 ? await groupsService.listByIds(groupIds) : [];
 
-  const status = accountService.buildStatus({
+  const status = buildAccountStatus({
     memberships,
     groups,
     groupBalances,
@@ -34,7 +35,7 @@ async function getStatus(): Promise<GetAccountStatusResponse> {
   };
 }
 
-async function deleteAccount(
+async function remove(
   rawInput: unknown = {},
 ): Promise<DeleteAccountResponse> {
   const request = parseInput(
@@ -50,7 +51,7 @@ async function deleteAccount(
 
   const userId = await sessionService.getUserId();
   await transactionsService.deleteAccountAtomic(userId);
-  await accountService.deleteAuthUser(userId);
+  await accountService.remove(userId);
 
   return {
     data: {
@@ -61,5 +62,5 @@ async function deleteAccount(
 
 export const accountController = {
   getStatus,
-  deleteAccount,
+  remove,
 };

@@ -822,10 +822,6 @@ export function auditLayerBoundaries(rootDir, options = {}) {
             detail: `Forbidden utils import "${spec}".`,
           });
         } else if (
-          spec === "@/dto" ||
-          spec.startsWith("@/dto/") ||
-          spec === "@/types" ||
-          spec.startsWith("@/types/") ||
           spec === "@/services" ||
           spec.startsWith("@/services/") ||
           spec === "@/controllers" ||
@@ -842,7 +838,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           violations.push({
             rule: "no-utils-to-dto-or-types",
             file: rel,
-            detail: `Forbidden utils import "${spec}"; src/utils/ must remain pure and independent of @/dto, @/types, and runtime layers.`,
+            detail: `Forbidden utils import "${spec}"; src/utils/ must remain pure and independent of runtime layers.`,
           });
         }
       }

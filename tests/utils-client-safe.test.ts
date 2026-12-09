@@ -13,17 +13,6 @@ import {
   stepCycleSlug,
 } from "@/utils/cycles";
 import {
-  formatDateTime,
-  formatInitials,
-  formatMemberCount,
-  formatMonthDay,
-  formatMonthYear,
-  formatPercentage,
-  formatShareCount,
-  formatShortDate,
-  truncateDisplayLabel,
-} from "@/utils/formatters";
-import {
   formatCompactMinorUnits,
   formatMinorUnits,
   formatMinorUnitsDecimal,
@@ -144,33 +133,6 @@ describe("url-state helpers", () => {
   });
 });
 
-describe("shared display formatters", () => {
-  it("formats dates, percentages, counts, initials, and truncated labels", () => {
-    expect(formatShortDate("2026-12-07T14:30:00Z")).toBe("Dec 7, 2026");
-    expect(formatShortDate("not-a-date")).toBe("—");
-    expect(formatMonthDay("2026-12-07T14:30:00Z")).toBe("Dec 7");
-    expect(formatMonthYear("2026-12-07T14:30:00Z")).toBe("December 2026");
-    expect(formatDateTime("2026-12-07T14:30:00Z")).toContain("Dec 7, 2026");
-
-    expect(formatPercentage(33.333, 1)).toBe("33.3%");
-    expect(formatPercentage(50, 2)).toBe("50%");
-    expect(formatPercentage(Number.NaN)).toBe("0%");
-
-    expect(formatMemberCount(1)).toBe("1 member");
-    expect(formatMemberCount(4)).toBe("4 members");
-    expect(formatShareCount(1)).toBe("1 share");
-    expect(formatShareCount(2.5)).toBe("2.5 shares");
-
-    expect(formatInitials("Bayu Aksana")).toBe("BA");
-    expect(formatInitials("Alex")).toBe("AL");
-    expect(formatInitials("")).toBe("?");
-
-    expect(truncateDisplayLabel("Apartment 4B Shared Ledger", 12)).toBe(
-      "Apartment 4…",
-    );
-  });
-});
-
 describe("non-authoritative split preview helpers", () => {
   it("computes EQUAL split preview with deterministic payer-first penny rounding", () => {
     const result = previewEqualSplit(10000, ["u1", "u2", "u3"], "u2");
@@ -249,21 +211,7 @@ describe("non-authoritative split preview helpers", () => {
   });
 });
 
-describe("edge cases for formatters and split preview helpers", () => {
-  it("handles null and undefined date inputs safely in formatters", () => {
-    expect(formatShortDate(null)).toBe("—");
-    expect(formatShortDate(undefined)).toBe("—");
-    expect(formatMonthDay(null)).toBe("—");
-    expect(formatMonthDay(undefined)).toBe("—");
-    expect(formatMonthYear(null)).toBe("—");
-    expect(formatMonthYear(undefined)).toBe("—");
-    expect(formatDateTime(null)).toBe("—");
-    expect(formatDateTime(undefined)).toBe("—");
-    expect(formatPercentage(Number.POSITIVE_INFINITY)).toBe("0%");
-    expect(formatMemberCount(-3)).toBe("0 members");
-    expect(formatShareCount(Number.NaN)).toBe("0 shares");
-  });
-
+describe("edge cases for split preview helpers", () => {
   it("handles zero amounts, empty participants, and non-finite inputs across all split preview modes", () => {
     for (const method of ["EQUAL", "PERCENTAGE", "SHARES", "EXACT"] as const) {
       const empty = computeSplitPreview({

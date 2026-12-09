@@ -1,32 +1,17 @@
 import { z } from "zod";
 import { SearchResource, type SearchResponse } from "@/dto/search";
 import { RecordNotFoundError } from "@/lib/errors";
+import {
+  buildSearchExpenseMatches,
+  filterSearchGroups,
+  sanitizeSearchQuery,
+} from "@/lib/search";
 import { parseInput } from "@/lib/validation";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { searchService } from "@/services/search.service";
 import { sessionService } from "@/services/session.service";
-import {
-  GROUP_STATUS,
-  MEMBER_STATUS,
-  type Expense,
-  type Group,
-} from "@/types";
-
-async function listActiveMemberships(userId: string): Promise<string[]> {
-  try {
-    const memberships = await groupMembersService.listByUser(userId);
-    return memberships
-      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-      .map((m) => m.group_id);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return [];
-    }
-    throw err;
-  }
-}
+import { GROUP_STATUS, MEMBER_STATUS } from "@/types";
 
 async function search(rawInput: unknown = {}): Promise<SearchResponse> {
   const request = parseInput(
@@ -41,8 +26,18 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
 
   const userId = await sessionService.getUserId();
 
-  const { rawQuery, cleaned } = searchService.sanitizeQuery(request.q);
-  const activeGroupIds = await listActiveMemberships(userId);
+  const { rawQuery, cleaned } = sanitizeSearchQuery(request.q);
+  let activeGroupIds: string[] = [];
+  try {
+    const memberships = await groupMembersService.listByUser(userId);
+    activeGroupIds = memberships
+      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+      .map((m) => m.group_id);
+  } catch (err) {
+    if (!(err instanceof RecordNotFoundError)) {
+      throw err;
+    }
+  }
 
   if (activeGroupIds.length === 0) {
     return {
@@ -50,16 +45,7 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
     };
   }
 
-  let groups: Group[] = [];
-  try {
-    groups = await groupsService.listByIds(activeGroupIds);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      groups = [];
-    } else {
-      throw err;
-    }
-  }
+  const groups = await groupsService.listByIds(activeGroupIds);
 
   const activeGroups = groups.filter(
     (g) => g.status !== GROUP_STATUS.ARCHIVED,
@@ -71,7 +57,7 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
   }
 
   const groupMap = new Map(activeGroups.map((g) => [g.id, g]));
-  const matchingGroups = searchService.filterGroups(activeGroups, rawQuery);
+  const matchingGroups = filterSearchGroups(activeGroups, rawQuery);
 
   if (rawQuery.trim().length > 0 && cleaned.length === 0) {
     return {
@@ -82,20 +68,11 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
     };
   }
 
-  let expenses: Expense[] = [];
-  try {
-    const listResult = await expensesService.list({
-      searchQuery: cleaned || undefined,
-      pageSize: 50,
-    });
-    expenses = listResult.expenses;
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      expenses = [];
-    } else {
-      throw err;
-    }
-  }
+  const listResult = await expensesService.list({
+    searchQuery: cleaned || undefined,
+    pageSize: 50,
+  });
+  const expenses = listResult.expenses;
 
   const scopedExpenses = expenses
     .filter((e) => groupMap.has(e.group_id))
@@ -104,7 +81,7 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
   return {
     data: SearchResource.from({
       groups: matchingGroups,
-      expenses: searchService.buildExpenseMatches(scopedExpenses, groupMap),
+      expenses: buildSearchExpenseMatches(scopedExpenses, groupMap),
     }),
   };
 }

@@ -5,22 +5,10 @@ import {
   RateLimitExceededError,
   isAppError,
   type DomainErrorCode,
-  type DomainErrorDetails,
 } from "@/lib/errors";
+import type { HttpErrorEntry, HttpErrorMapping } from "@/types/lib";
 
-export interface HttpErrorMapping {
-  status: number;
-  code: string;
-  message: string;
-  headers?: Record<string, string>;
-  details?: DomainErrorDetails;
-}
-
-interface HttpErrorEntry {
-  status: number;
-  code: string;
-  message: string;
-}
+export type { HttpErrorMapping } from "@/types/lib";
 
 export const DOMAIN_ERROR_HTTP_MAP: Record<DomainErrorCode, HttpErrorEntry> = {
   [DOMAIN_ERROR_CODES.SERVICE_NOT_CONFIGURED]: {

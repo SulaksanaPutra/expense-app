@@ -20,13 +20,11 @@ export interface GroupDebtResource {
   updatedAt: IsoDateString;
 }
 
-type GroupDebtSource = GroupDebt & {
-  payer: UserResource;
-  recipient: UserResource;
-};
-
 export const GroupDebtResource = createTransformer<
-  GroupDebtSource,
+  GroupDebt & {
+    payer: UserResource;
+    recipient: UserResource;
+  },
   GroupDebtResource
 >("GroupDebtResource", {
   id: "id",

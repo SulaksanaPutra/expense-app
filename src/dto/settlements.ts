@@ -46,13 +46,11 @@ export interface SettlementResource {
   settledAt: IsoDateString;
 }
 
-type SettlementResourceSource = Settlement & {
-  payer: UserResource;
-  recipient: UserResource;
-};
-
 export const SettlementResource = createTransformer<
-  SettlementResourceSource,
+  Settlement & {
+    payer: UserResource;
+    recipient: UserResource;
+  },
   SettlementResource
 >("SettlementResource", {
   id: "id",

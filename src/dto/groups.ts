@@ -81,12 +81,8 @@ export interface GroupResource {
   updatedAt: IsoDateString;
 }
 
-type GroupResourceSource = Group & {
-  currentUserRole: MemberRole | null;
-};
-
 export const GroupResource = createTransformer<
-  GroupResourceSource,
+  Group & { currentUserRole: MemberRole | null },
   GroupResource
 >("GroupResource", {
   id: "id",

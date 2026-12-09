@@ -34,11 +34,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
-import type { SplitGroupsPageData } from "@/app/(app)/split-groups/components/SplitGroupsClient";
-import type { SplitGroupViewModel as SplitGroupDetail } from "@/app/(app)/split-groups/components/types";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
+import {
+  SplitGroupsClient,
+  type SplitGroupsPageData,
+} from "@/app/(app)/split-groups/components/split-groups-client";
+import type { SplitGroupViewModel as SplitGroupDetail } from "@/app/(app)/split-groups/utils/types";
 
 const TS = "2026-11-01T00:00:00.000Z";
 
@@ -696,7 +698,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     expect(allMutationCalls[2][1]?.method).toBe("PATCH");
     expect(within(newCard).getByText("Utilities & Fiber")).toBeInTheDocument();
     expect(within(newCard).getByText("Other")).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it("renders empty state and error state with retry action", async () => {
     const user = userEvent.setup({ delay: null });

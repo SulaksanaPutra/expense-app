@@ -170,9 +170,13 @@ function createInMemorySupabase(db: InMemoryDb) {
 
 let activeDb: InMemoryDb;
 
-vi.mock("@/lib/auth/guards", () => ({
-  hasSupabaseEnv: () => true,
-}));
+vi.mock("@/lib/auth/guards", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/guards")>();
+  return {
+    ...actual,
+    hasSupabaseEnv: () => true,
+  };
+});
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),

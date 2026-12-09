@@ -4,65 +4,15 @@ import {
   type ListGroupAuditLogsResponse,
 } from "@/dto/audit-logs";
 import { UserResource } from "@/dto/users";
-import { RecordNotFoundError } from "@/lib/errors";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
+import { hydrateMapById } from "@/lib/hydration";
 import { buildPaginationMeta } from "@/lib/pagination";
 import { parseInput } from "@/lib/validation";
 import { auditLogsService } from "@/services/audit-logs.service";
+import { groupMembersService } from "@/services/group-members.service";
+import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
-import {
-  GROUP_AUDIT_EVENT_TYPE,
-  type GroupAuditEventType,
-  type User,
-} from "@/types";
-
-async function hydrateUsersMap(
-  userIds: string[],
-): Promise<Map<string, UserResource>> {
-  const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
-  if (uniqueIds.length === 0) {
-    return new Map<string, UserResource>();
-  }
-
-  let users: User[];
-  try {
-    users = await usersService.listByIds(uniqueIds);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      users = [];
-    } else {
-      throw err;
-    }
-  }
-
-  return new Map<string, UserResource>(
-    users.map((user) => [user.id, UserResource.from(user)]),
-  );
-}
-
-function resolveAuditCategory(
-  eventType: GroupAuditEventType,
-): GroupAuditLogResource["category"] {
-  if (eventType === GROUP_AUDIT_EVENT_TYPE.BILLING_CYCLE_CLOSED) {
-    return "LEDGER";
-  }
-  if (
-    eventType === GROUP_AUDIT_EVENT_TYPE.RATIOS_UPDATED ||
-    eventType === GROUP_AUDIT_EVENT_TYPE.SPLIT_MODE_CHANGED ||
-    eventType === GROUP_AUDIT_EVENT_TYPE.NEEDS_RATIO_UPDATE_FLAGGED ||
-    eventType === GROUP_AUDIT_EVENT_TYPE.NEEDS_RATIO_UPDATE_CLEARED
-  ) {
-    return "RATIOS";
-  }
-  return "GOVERNANCE";
-}
-
-function extractMetadataDetails(metadata: unknown): string[] {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
-    return [];
-  }
-  const details = (metadata as Record<string, unknown>).details;
-  return Array.isArray(details) ? details.map((item) => String(item)) : [];
-}
+import { GROUP_AUDIT_EVENT_TYPE } from "@/types";
 
 async function list(rawInput: unknown): Promise<ListGroupAuditLogsResponse> {
   const request = parseInput(
@@ -76,35 +26,54 @@ async function list(rawInput: unknown): Promise<ListGroupAuditLogsResponse> {
     rawInput,
   );
 
-  let output: Awaited<ReturnType<typeof auditLogsService.list>>;
-  try {
-    output = await auditLogsService.list(request);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-        meta: {
-          pagination: buildPaginationMeta(0, request.page, request.pageSize),
-          groupId: request.groupId,
-          totalCount: 0,
-        },
-      };
-    }
-    throw err;
-  }
+  await assertActiveGroupMember(
+    () => sessionService.getUserId(),
+    (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
+  );
+
+  const output = await auditLogsService.list(request);
 
   const actorIds = output.entries
     .map((entry) => entry.actor_id)
     .filter((id): id is string => Boolean(id));
-  const userById = await hydrateUsersMap(actorIds);
+  const userById = await hydrateMapById(
+    actorIds,
+    (ids) => usersService.listByIds(ids),
+    (rows) => UserResource.fromMany(rows),
+  );
 
   return {
-    data: output.entries.map((entry) =>
-      GroupAuditLogResource.from({
-        ...entry,
-        category: resolveAuditCategory(entry.event_type),
-        actor: entry.actor_id ? (userById.get(entry.actor_id) ?? null) : null,
-        details: extractMetadataDetails(entry.metadata),
+    data: GroupAuditLogResource.fromMany(
+      output.entries.map((entry) => {
+        const category: GroupAuditLogResource["category"] =
+          entry.event_type === GROUP_AUDIT_EVENT_TYPE.BILLING_CYCLE_CLOSED
+            ? "LEDGER"
+            : entry.event_type === GROUP_AUDIT_EVENT_TYPE.RATIOS_UPDATED ||
+                entry.event_type ===
+                  GROUP_AUDIT_EVENT_TYPE.SPLIT_MODE_CHANGED ||
+                entry.event_type ===
+                  GROUP_AUDIT_EVENT_TYPE.NEEDS_RATIO_UPDATE_FLAGGED ||
+                entry.event_type ===
+                  GROUP_AUDIT_EVENT_TYPE.NEEDS_RATIO_UPDATE_CLEARED
+              ? "RATIOS"
+              : "GOVERNANCE";
+
+        const rawDetails =
+          entry.metadata &&
+          typeof entry.metadata === "object" &&
+          !Array.isArray(entry.metadata)
+            ? (entry.metadata as Record<string, unknown>).details
+            : undefined;
+        const details = Array.isArray(rawDetails)
+          ? rawDetails.map((item) => String(item))
+          : [];
+
+        return {
+          ...entry,
+          category,
+          actor: entry.actor_id ? (userById.get(entry.actor_id) ?? null) : null,
+          details,
+        };
       }),
     ),
     meta: {

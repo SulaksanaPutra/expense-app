@@ -6,28 +6,15 @@ import {
   type ListSettlementHandlesResponse,
   type UpdateSettlementHandleResponse,
 } from "@/dto/settlement-handles";
-import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { sessionService } from "@/services/session.service";
 import { settlementHandlesService } from "@/services/settlement-handles.service";
 import { transactionsService } from "@/services/transactions.service";
-import { SETTLEMENT_HANDLE_PROVIDER, type SettlementHandle } from "@/types";
+import { SETTLEMENT_HANDLE_PROVIDER } from "@/types";
 
 async function list(): Promise<ListSettlementHandlesResponse> {
   const userId = await sessionService.getUserId();
-
-  let handles: SettlementHandle[];
-  try {
-    handles = await settlementHandlesService.listByUser(userId);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-        meta: { totalCount: 0 },
-      };
-    }
-    throw err;
-  }
+  const handles = await settlementHandlesService.listByUser(userId);
 
   return {
     data: SettlementHandleResource.fromMany(handles),
@@ -35,7 +22,9 @@ async function list(): Promise<ListSettlementHandlesResponse> {
   };
 }
 
-async function create(rawInput: unknown): Promise<CreateSettlementHandleResponse> {
+async function create(
+  rawInput: unknown,
+): Promise<CreateSettlementHandleResponse> {
   const request = parseInput(
     z.object({
       provider: z.enum([
@@ -62,7 +51,9 @@ async function create(rawInput: unknown): Promise<CreateSettlementHandleResponse
   });
 
   if (request.isDefault) {
-    await transactionsService.setDefaultSettlementHandle({ handleId: created.id });
+    await transactionsService.setDefaultSettlementHandle({
+      handleId: created.id,
+    });
     const updated = await settlementHandlesService.getById(created.id, userId);
     return {
       data: SettlementHandleResource.from(updated),
@@ -74,7 +65,9 @@ async function create(rawInput: unknown): Promise<CreateSettlementHandleResponse
   };
 }
 
-async function update(rawInput: unknown): Promise<UpdateSettlementHandleResponse> {
+async function update(
+  rawInput: unknown,
+): Promise<UpdateSettlementHandleResponse> {
   const request = parseInput(
     z.object({
       handleId: z.uuid(),
@@ -98,16 +91,25 @@ async function update(rawInput: unknown): Promise<UpdateSettlementHandleResponse
   );
 
   const userId = await sessionService.getUserId();
-  const updated = await settlementHandlesService.update(request.handleId, userId, {
-    provider: request.provider,
-    handle: request.handle,
-    displayNote: request.displayNote,
-    isDefault: request.isDefault === false ? false : undefined,
-  });
+  const updated = await settlementHandlesService.update(
+    request.handleId,
+    userId,
+    {
+      provider: request.provider,
+      handle: request.handle,
+      displayNote: request.displayNote,
+      isDefault: request.isDefault === false ? false : undefined,
+    },
+  );
 
   if (request.isDefault === true) {
-    await transactionsService.setDefaultSettlementHandle({ handleId: request.handleId });
-    const refreshed = await settlementHandlesService.getById(request.handleId, userId);
+    await transactionsService.setDefaultSettlementHandle({
+      handleId: request.handleId,
+    });
+    const refreshed = await settlementHandlesService.getById(
+      request.handleId,
+      userId,
+    );
     return {
       data: SettlementHandleResource.from(refreshed),
     };
@@ -118,7 +120,9 @@ async function update(rawInput: unknown): Promise<UpdateSettlementHandleResponse
   };
 }
 
-async function deleteHandle(rawInput: unknown): Promise<DeleteSettlementHandleResponse> {
+async function remove(
+  rawInput: unknown,
+): Promise<DeleteSettlementHandleResponse> {
   const request = parseInput(
     z.object({
       handleId: z.uuid(),
@@ -127,7 +131,10 @@ async function deleteHandle(rawInput: unknown): Promise<DeleteSettlementHandleRe
   );
 
   const userId = await sessionService.getUserId();
-  const deleted = await settlementHandlesService.delete(request.handleId, userId);
+  const deleted = await settlementHandlesService.remove(
+    request.handleId,
+    userId,
+  );
 
   return {
     data: {
@@ -136,7 +143,9 @@ async function deleteHandle(rawInput: unknown): Promise<DeleteSettlementHandleRe
   };
 }
 
-async function setDefault(rawInput: unknown): Promise<UpdateSettlementHandleResponse> {
+async function setDefault(
+  rawInput: unknown,
+): Promise<UpdateSettlementHandleResponse> {
   const request = parseInput(
     z.object({
       handleId: z.uuid(),
@@ -146,8 +155,13 @@ async function setDefault(rawInput: unknown): Promise<UpdateSettlementHandleResp
 
   const userId = await sessionService.getUserId();
   await settlementHandlesService.getById(request.handleId, userId);
-  await transactionsService.setDefaultSettlementHandle({ handleId: request.handleId });
-  const updated = await settlementHandlesService.getById(request.handleId, userId);
+  await transactionsService.setDefaultSettlementHandle({
+    handleId: request.handleId,
+  });
+  const updated = await settlementHandlesService.getById(
+    request.handleId,
+    userId,
+  );
 
   return {
     data: SettlementHandleResource.from(updated),
@@ -158,6 +172,6 @@ export const settlementHandlesController = {
   list,
   create,
   update,
-  delete: deleteHandle,
+  remove,
   setDefault,
 };

@@ -8,102 +8,22 @@ import {
   RecordNotFoundError,
   ReferenceConflictError,
 } from "@/lib/errors";
+import type {
+  PostgresErrorLike,
+  QueryExecutionState,
+  SupabaseClientLike,
+  SupabaseResponseLike,
+  WrappedSupabaseClient,
+} from "@/types/lib";
 
-export interface PostgresErrorLike {
-  code?: string | null;
-  message?: string | null;
-  details?: string | null;
-  hint?: string | null;
-}
-
-export interface SupabaseResponseLike<T = unknown> {
-  data: T;
-  error: PostgresErrorLike | null;
-  count?: number | null;
-}
-
-export interface SupabaseClientLike {
-  from: (...args: never[]) => unknown;
-  rpc: (...args: never[]) => unknown;
-}
-
-interface QueryExecutionState {
-  expectsData: boolean;
-  hasCountOption: boolean;
-  isRpc: boolean;
-}
-
-type ExtractSuccessData<R> = [Extract<R, { error: null }>] extends [never]
-  ? R extends { data: infer D }
-    ? D
-    : R
-  : Extract<R, { error: null }> extends { data: infer D }
-    ? D
-    : R;
-
-export type UnwrapSupabaseData<R, HasCount extends boolean = false> = [
-  ExtractSuccessData<R>,
-] extends [null]
-  ? HasCount extends true
-    ? { data: null; count: number | null }
-    : null
-  : HasCount extends true
-    ? { data: NonNullable<ExtractSuccessData<R>>; count: number | null }
-    : NonNullable<ExtractSuccessData<R>>;
-
-export type WrappedQueryBuilder<
-  TBuilder,
-  HasCount extends boolean = false,
-> = {
-  [K in keyof TBuilder]: K extends "then"
-    ? TBuilder extends PromiseLike<infer R>
-      ? PromiseLike<UnwrapSupabaseData<R, HasCount>>["then"]
-      : TBuilder[K]
-    : K extends "select"
-      ? TBuilder[K] extends (...args: infer A) => infer Ret
-        ? <
-            Opts extends
-              | {
-                  count?: "exact" | "planned" | "estimated";
-                  head?: boolean;
-                }
-              | undefined = undefined,
-          >(
-            columns?: A[0],
-            options?: Opts,
-          ) => WrappedQueryBuilder<
-            Ret,
-            Opts extends { count: "exact" | "planned" | "estimated" }
-              ? true
-              : HasCount
-          >
-        : TBuilder[K]
-      : TBuilder[K] extends (...args: infer A) => infer Ret
-        ? Ret extends PromiseLike<unknown>
-          ? (...args: A) => WrappedQueryBuilder<Ret, HasCount>
-          : TBuilder[K]
-        : TBuilder[K];
-};
-
-export type WrappedSupabaseClient<TClient extends SupabaseClientLike> = Omit<
-  TClient,
-  "from" | "rpc"
-> & {
-  from: <A extends unknown[]>(
-    ...args: A
-  ) => TClient["from"] extends (...params: A) => infer R
-    ? WrappedQueryBuilder<R>
-    : ReturnType<TClient["from"]> extends infer R
-      ? WrappedQueryBuilder<R>
-      : never;
-  rpc: <A extends unknown[]>(
-    ...args: A
-  ) => TClient["rpc"] extends (...params: A) => infer R
-    ? WrappedQueryBuilder<R>
-    : ReturnType<TClient["rpc"]> extends infer R
-      ? WrappedQueryBuilder<R>
-      : never;
-};
+export type {
+  PostgresErrorLike,
+  SupabaseClientLike,
+  SupabaseResponseLike,
+  UnwrapSupabaseData,
+  WrappedQueryBuilder,
+  WrappedSupabaseClient,
+} from "@/types/lib";
 
 function buildErrorDetails(error: PostgresErrorLike): DomainErrorDetails {
   const details: DomainErrorDetails = {};

@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LoginForm } from "@/app/login/components/LoginForm";
+import { LoginForm } from "@/app/login/components/login-form";
 
 afterEach(() => {
   cleanup();

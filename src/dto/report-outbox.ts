@@ -1,5 +1,15 @@
 import { createTransformer } from "@/lib/transform";
+import type { ExpenseReportInsert } from "@/types";
 import type { ApiResponse, IsoDateString } from "./common";
+
+export interface ReportOutboxBatchOutput {
+  upsertRows: ExpenseReportInsert[];
+  deleteIds: string[];
+  lockIds: string[];
+  succeededIds: number[];
+  failedIds: number[];
+  failedMessages: string[];
+}
 
 interface RunReportOutboxCronOutput {
   claimedCount: number;

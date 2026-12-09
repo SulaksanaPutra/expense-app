@@ -1,11 +1,12 @@
 import { z } from "zod";
 import type { HealthResponse, ReadyResponse } from "@/dto/health";
+import { getHealthLiveness } from "@/lib/health";
 import { parseInput } from "@/lib/validation";
 import { healthService } from "@/services/health.service";
 
 async function getHealth(rawInput: unknown = {}): Promise<HealthResponse> {
   parseInput(z.object({}).optional().default({}), rawInput);
-  const liveness = await healthService.getLiveness();
+  const liveness = await getHealthLiveness();
 
   return {
     ok: liveness.alive,
@@ -30,6 +31,6 @@ async function getReady(rawInput: unknown = {}): Promise<ReadyResponse> {
 }
 
 export const healthController = {
-  getHealth,
+  get: getHealth,
   getReady,
 };

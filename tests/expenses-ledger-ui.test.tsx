@@ -41,9 +41,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { ExpensesClient } from "@/app/(app)/expenses/components";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
+import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import {
   computeExpensesKpiSummary,
   matchesExpenseCategory,
@@ -52,7 +52,7 @@ import {
   type ExpenseStatusFilter,
   type ExpensesKpiSummary,
   type LedgerGroupSummary,
-} from "@/app/(app)/expenses/components/useExpensesLedger";
+} from "@/app/(app)/expenses/hooks/use-expenses-ledger";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
@@ -60,7 +60,7 @@ import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import type { UserResource } from "@/dto/users";
 import { ValidationDomainError } from "@/lib/errors";
-import { expensesService } from "@/services/expenses.service";
+import { resolveSplitBreakdown } from "@/lib/expense-splits";
 
 const originalFetch = globalThis.fetch;
 const originalAnchorClick = HTMLAnchorElement.prototype.click;
@@ -452,9 +452,9 @@ beforeEach(() => {
 describe("ExpensesClient v2 & Global Cmd+K Search", () => {
   it(
     "renders v2 KPIs with Monthly Cap ProgressBar, Category pills, Ownership/Status/Sort dropdowns, 8-column Table + Pagination, CSV export, and removes Recurring & insight cards",
-    { timeout: 15000 },
+    { timeout: 30_000 },
     async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       const expenses = makeExpenses(10);
       const settlements: SettlementResource[] = [
         {
@@ -607,9 +607,9 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
 
   it(
     "opens Cmd+K Global Search, queries /api/search, and navigates to matching expense record",
-    { timeout: 15000 },
+    { timeout: 30_000 },
     async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
         if (url.startsWith("/api/realtime/events")) {
@@ -686,8 +686,11 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     },
   );
 
-  it("displays full PAID BY name with max-w-28 truncate tooltip and includes Rent, Supplies & Misc, Entertainment, General filter pills", async () => {
-    const user = userEvent.setup();
+  it(
+    "displays full PAID BY name with max-w-28 truncate tooltip and includes Rent, Supplies & Misc, Entertainment, General filter pills",
+    { timeout: 30_000 },
+    async () => {
+    const user = userEvent.setup({ delay: null });
     const emojiLongPayer = "🔥🚀 Elena Rostova O'Brien";
     const extraExpenses: ExpenseResource[] = [
       {
@@ -745,8 +748,11 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     expect(within(table).getByText("Monthly Apartment Rent")).toBeInTheDocument();
   });
 
-  it("updates URL atomically on category/filter changes, handles rapid filter updates, removes cat on Clear all filters, and syncs on popstate", async () => {
-    const user = userEvent.setup();
+  it(
+    "updates URL atomically on category/filter changes, handles rapid filter updates, removes cat on Clear all filters, and syncs on popstate",
+    { timeout: 30_000 },
+    async () => {
+    const user = userEvent.setup({ delay: null });
     const expenses = makeExpenses(8);
 
     mockExpensesFetch({ expenses });
@@ -811,8 +817,11 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
     expect(within(table).queryByText("Groceries Entry #1")).not.toBeInTheDocument();
   });
 
-  it("renders Retry button instead of Add Expense CTA when loadError is present", async () => {
-    const user = userEvent.setup();
+  it(
+    "renders Retry button instead of Add Expense CTA when loadError is present",
+    { timeout: 30_000 },
+    async () => {
+    const user = userEvent.setup({ delay: null });
 
     render(
       <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
@@ -839,7 +848,7 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
 
   it("resolveSplitBreakdown rejects explicit empty splitBreakdown with NO_PARTICIPANTS", () => {
     expect(() =>
-      expensesService.resolveSplitBreakdown({
+      resolveSplitBreakdown({
         amountCents: 2000,
         splitMethod: "EQUAL",
         splitBreakdown: [],

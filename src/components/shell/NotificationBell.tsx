@@ -3,8 +3,11 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Bell, Calendar } from "lucide-react";
-import { Avatar, Badge, Button, SegmentedControl } from "@/components/ui";
-import type { SegmentedOption } from "@/components/ui";
+import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import type { SegmentedOption } from "@/components/ui/SegmentedControl";
 import { cn } from "@/utils/cn";
 import { sanitizeRedirectPath } from "@/utils/url-state";
 import { useActiveGroup } from "./ActiveGroupContext";

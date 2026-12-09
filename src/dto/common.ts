@@ -19,6 +19,11 @@ export interface PaginationMeta {
   hasPreviousPage: boolean;
 }
 
+export interface PaginatedResult<T> {
+  items: T[];
+  pagination: PaginationMeta;
+}
+
 export interface ApiMeta {
   pagination?: PaginationMeta;
   truncated?: boolean;

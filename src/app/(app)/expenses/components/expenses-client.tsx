@@ -1,0 +1,346 @@
+"use client";
+
+import * as React from "react";
+import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { useIsDesktop } from "@/components/shell/useIsDesktop";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Button } from "@/components/ui/Button";
+import type { BillingCycleResource } from "@/dto/billing-cycles";
+import type { PaginationMeta } from "@/dto/common";
+import type { ExpenseResource } from "@/dto/expenses";
+import type { GroupBalanceResource } from "@/dto/group-balances";
+import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
+import type { GroupDebtResource } from "@/dto/group-debts";
+import type { SettlementResource } from "@/dto/settlements";
+import { useExpensesClientController } from "@/app/(app)/expenses/hooks/use-expenses-client-controller";
+import { formatCycleLabel } from "@/utils/url-state";
+import { ExpensesClientModals } from "./expenses-client-modals";
+import { ExpensesDesktopView } from "./expenses-desktop-view";
+import { ExpensesMobileList } from "./expenses-mobile-list";
+import {
+  isGroupSettledForUser,
+  parseOwnershipParam,
+  parseSortParam,
+  parseStatusParam,
+  stepCycleSlugSafe,
+  useExpensesFilters,
+  useExpensesLedgerState,
+  type ExpensesKpiSummary,
+  type LedgerGroupSummary,
+} from "../hooks/use-expenses-ledger";
+
+const PAGE_SIZE = 8;
+
+export interface ExpensesClientProps {
+  currentUserId: string;
+  userBaseCurrency: string;
+  personalShareCapCents: number | null;
+  initialGroups: LedgerGroupSummary[];
+  initialExpenses: ExpenseResource[];
+  initialBalances?: GroupBalanceResource[];
+  initialDebts?: GroupDebtResource[];
+  initialCycleSummaries?: GroupCycleSummaryResource[];
+  initialPrevCycleSummaries?: GroupCycleSummaryResource[];
+  initialSettlements: SettlementResource[];
+  initialBillingCycles: BillingCycleResource[];
+  initialFxRates?: Readonly<Record<string, number>>;
+  initialSummary?: ExpensesKpiSummary;
+  initialPagination?: PaginationMeta;
+  loadError?: string | null;
+}
+
+export function ExpensesClient({
+  currentUserId,
+  userBaseCurrency,
+  personalShareCapCents,
+  initialGroups,
+  initialExpenses,
+  initialBalances = [],
+  initialDebts = [],
+  initialCycleSummaries = [],
+  initialPrevCycleSummaries = [],
+  initialSettlements,
+  initialBillingCycles,
+  initialFxRates,
+  initialSummary,
+  initialPagination,
+  loadError = null,
+}: ExpensesClientProps) {
+  const isDesktop = useIsDesktop();
+  const {
+    groups: shellGroups,
+    activeGroupId,
+    activeGroup,
+    cycle,
+    user: shellUser,
+    updateReceiptStorageUsedBytes,
+    openAddExpense,
+  } = useActiveGroup();
+
+  const {
+    searchQuery,
+    ownershipFilter,
+    statusFilter,
+    selectedCategory,
+    sortBy,
+    currentPage,
+    syncQueryParams,
+  } = useExpensesFilters();
+
+  const effectiveUserBaseCurrency =
+    shellUser?.displayCurrency ?? shellUser?.baseCurrency ?? userBaseCurrency;
+
+  const ledger = useExpensesLedgerState({
+    currentUserId,
+    initialGroups,
+    shellGroups,
+    initialExpenses,
+    initialBalances,
+    initialDebts,
+    initialCycleSummaries,
+    initialPrevCycleSummaries,
+    initialSettlements,
+    initialBillingCycles,
+    initialFxRates,
+    initialSummary,
+    initialPagination,
+    personalShareCapCents,
+    activeGroupId,
+    cycle,
+    searchQuery,
+    ownershipFilter,
+    statusFilter,
+    selectedCategory,
+    sortBy,
+    currentPage,
+    pageSize: PAGE_SIZE,
+    effectiveUserBaseCurrency,
+  });
+
+  const ctrl = useExpensesClientController({
+    currentUserId,
+    activeGroupId,
+    activeGroup,
+    cycle,
+    initialGroups,
+    shellGroups,
+    debts: ledger.debts,
+    billingCycles: ledger.billingCycles,
+    selectedCategory,
+    ownershipFilter,
+    searchQuery,
+    refreshLedger: ledger.refreshLedger,
+    triggerExpenseHighlight: ledger.triggerExpenseHighlight,
+    setEditedExpenses: ledger.setEditedExpenses,
+    setDeletedExpenseIds: ledger.setDeletedExpenseIds,
+    setAddedSettlements: ledger.setAddedSettlements,
+    setAddedBillingCycles: ledger.setAddedBillingCycles,
+    shellUser,
+  });
+
+  const totalFilteredItems =
+    ledger.pagination?.totalItems ?? ledger.expenses.length;
+  const totalPages =
+    ledger.pagination?.totalPages ??
+    Math.max(1, Math.ceil(totalFilteredItems / PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const paginatedExpenses = React.useMemo(() => {
+    if (ledger.pagination) return ledger.expenses;
+    const start = (safePage - 1) * PAGE_SIZE;
+    return ledger.expenses.slice(start, start + PAGE_SIZE);
+  }, [ledger.expenses, ledger.pagination, safePage]);
+
+  const cycleLabel = formatCycleLabel(cycle);
+  const cycleShortLabel = formatCycleLabel(cycle, "short");
+  const prevCycleShort = formatCycleLabel(
+    stepCycleSlugSafe(cycle, -1),
+    "short",
+  ).split(" ")[0];
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    selectedCategory !== "all" ||
+    ownershipFilter !== "all" ||
+    statusFilter !== "all";
+  const activeGroupName = activeGroup ? activeGroup.name : "All active groups";
+  const effectiveError = loadError ?? ledger.syncError;
+  const handleRetry = () => {
+    ledger.refreshLedger();
+    ctrl.router.refresh();
+  };
+
+  const sharedViewProps = {
+    kpi: ledger.kpi,
+    cycleShortLabel,
+    cycleLabel,
+    activeGroupName,
+    loadError: effectiveError,
+    paginatedExpenses,
+    initialGroups,
+    balances: ledger.balances,
+    currentUserId,
+    selectedCategory,
+    ownershipFilter,
+    statusFilter,
+    sortBy,
+    searchQuery,
+    hasActiveFilters,
+    highlightedExpenseId: ledger.highlightedExpenseId,
+    currentPage: safePage,
+    totalPages,
+    totalFilteredItems,
+    pageSize: PAGE_SIZE,
+    settleableDebts: ctrl.settleableDebts,
+    onCategoryChange: (cat: string) => syncQueryParams({ cat, page: 1 }),
+    onOwnershipChange: (next: string) =>
+      syncQueryParams({ ownership: parseOwnershipParam(next), page: 1 }),
+    onStatusChange: (next: string) =>
+      syncQueryParams({ status: parseStatusParam(next), page: 1 }),
+    onSortChange: (next: string) =>
+      syncQueryParams({ sort: parseSortParam(next), page: 1 }),
+    onClearSearch: () => syncQueryParams({ q: "", page: 1 }),
+    onResetFilters: () =>
+      syncQueryParams({
+        q: "",
+        cat: "all",
+        ownership: "all",
+        status: "all",
+        sort: "date-desc",
+        page: 1,
+      }),
+    onRetry: handleRetry,
+    onPageChange: (page: number) => syncQueryParams({ page }),
+    onExportCsv: () => {
+      void ctrl.handleExportCsv();
+    },
+    onOpenAddExpense: openAddExpense,
+    onInspectExpense: ctrl.setInspectExpense,
+    onEditExpense: ctrl.setEditingExpense,
+    onAdjustExpense: ctrl.setAdjustingExpense,
+    onSettleDebtKey: (debtKey: string) => {
+      ctrl.setSettleInitialDebtKey(debtKey);
+      ctrl.setSettleModalOpen(true);
+    },
+    onRequestDeleteExpense: (exp: ExpenseResource) => {
+      ctrl.setDeleteExpenseError(null);
+      ctrl.setDeletingExpense(exp);
+    },
+  };
+
+  return (
+    <div className="flex flex-col gap-6 pb-10">
+      {effectiveError && (
+        <AlertBanner
+          id="expenses-load-error-banner"
+          tone="error"
+          title="Unable to load complete ledger"
+          description={effectiveError}
+          action={
+            <Button
+              id="expenses-load-error-retry-btn"
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleRetry}
+            >
+              Retry
+            </Button>
+          }
+        />
+      )}
+
+      {ctrl.isFormerMemberInActiveGroup && ctrl.activeLedgerGroup && (
+        <AlertBanner
+          tone="warning"
+          title="Former Member Access"
+          description={`You are a former member of ${ctrl.activeLedgerGroup.name}. You are excluded from logging or splitting new expenses, but you can still record settlements for remaining balances.`}
+        />
+      )}
+
+      {!isDesktop ? (
+        <ExpensesMobileList
+          {...sharedViewProps}
+          cycleScopedExpenses={ledger.expenses}
+        />
+      ) : (
+        <ExpensesDesktopView
+          {...sharedViewProps}
+          prevCycleShort={prevCycleShort}
+          activeLedgerGroup={ctrl.activeLedgerGroup}
+          cycleClosed={ctrl.cycleClosed}
+          expenses={ledger.expenses}
+          onRequestCloseCycle={() => {
+            ctrl.setCloseCycleError(null);
+            ctrl.setCloseCycleConfirmOpen(true);
+          }}
+          onSettleNow={() => {
+            ctrl.setSettleInitialDebtKey(null);
+            ctrl.setSettleModalOpen(true);
+          }}
+        />
+      )}
+
+      <ExpensesClientModals
+        currentUserId={currentUserId}
+        activeGroupId={activeGroupId}
+        cycle={cycle}
+        cycleLabel={cycleLabel}
+        shellUser={shellUser}
+        modalGroups={ctrl.modalGroups}
+        initialGroups={initialGroups}
+        activeLedgerGroup={ctrl.activeLedgerGroup}
+        adminGroupIds={ctrl.adminGroupIds}
+        settleableDebts={ctrl.settleableDebts}
+        inspectExpense={ctrl.inspectExpense}
+        inspectIsSettled={
+          ctrl.inspectExpense
+            ? isGroupSettledForUser(
+                ctrl.inspectExpense.groupId,
+                currentUserId,
+                ledger.balances,
+                ctrl.settleableDebts,
+              )
+            : false
+        }
+        onCloseInspect={() => ctrl.setInspectExpense(null)}
+        editingExpense={ctrl.editingExpense}
+        onCloseEdit={() => ctrl.setEditingExpense(null)}
+        onEditExpense={ctrl.setEditingExpense}
+        adjustingExpense={ctrl.adjustingExpense}
+        onCloseAdjust={() => ctrl.setAdjustingExpense(null)}
+        onAdjustExpense={ctrl.setAdjustingExpense}
+        settleModalOpen={ctrl.settleModalOpen}
+        settleInitialDebtKey={ctrl.settleInitialDebtKey}
+        onCloseSettle={() => {
+          ctrl.setSettleModalOpen(false);
+          ctrl.setSettleInitialDebtKey(null);
+        }}
+        onSettled={ctrl.handleSettled}
+        closeCycleConfirmOpen={ctrl.closeCycleConfirmOpen}
+        closingCycle={ctrl.closingCycle}
+        closeCycleError={ctrl.closeCycleError}
+        onCloseCycleConfirm={() => {
+          ctrl.setCloseCycleError(null);
+          ctrl.setCloseCycleConfirmOpen(false);
+        }}
+        onConfirmCloseCycle={ctrl.handleConfirmCloseCycle}
+        deletingExpense={ctrl.deletingExpense}
+        isDeletingExpense={ctrl.isDeletingExpense}
+        deleteExpenseError={ctrl.deleteExpenseError}
+        onRequestDeleteExpense={(exp) => {
+          ctrl.setDeleteExpenseError(null);
+          ctrl.setDeletingExpense(exp);
+        }}
+        onCloseDelete={() => {
+          ctrl.setDeleteExpenseError(null);
+          ctrl.setDeletingExpense(null);
+        }}
+        onConfirmDelete={ctrl.handleConfirmSoftDelete}
+        onReceiptStorageUsedBytesChange={updateReceiptStorageUsedBytes}
+        onExpenseUpdated={ctrl.handleExpenseUpdated}
+        onAdjustmentCreated={ctrl.handleAdjustmentCreated}
+        toasts={ctrl.toasts}
+        onDismissToast={ctrl.dismissToast}
+      />
+    </div>
+  );
+}

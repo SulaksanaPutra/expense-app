@@ -1,4 +1,4 @@
-import type { SelectOption } from "@/components/ui";
+import type { SelectOption } from "@/components/ui/Select";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { SettlementResource } from "@/dto/settlements";

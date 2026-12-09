@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { expensesService } from "@/services/expenses.service";
+import { computePercentageSplit } from "@/lib/expense-splits";
 import { groupInvitesService } from "@/services/group-invites.service";
 
 const getUserMock = vi.fn();
@@ -304,9 +304,13 @@ function createInMemorySupabase(db: InMemoryDb) {
 
 let activeDb: InMemoryDb;
 
-vi.mock("@/lib/auth/guards", () => ({
-  hasSupabaseEnv: () => true,
-}));
+vi.mock("@/lib/auth/guards", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/guards")>();
+  return {
+    ...actual,
+    hasSupabaseEnv: () => true,
+  };
+});
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
@@ -370,7 +374,7 @@ describe("Ratios Update, Invite Regeneration & Audit Log APIs", () => {
   });
 
   it("computes deterministic percentage splits via expensesService", () => {
-    const futureSplit = expensesService.computePercentageSplit({
+    const futureSplit = computePercentageSplit({
       amountCents: 10001,
       paidBy: U_ADMIN,
       participants: [

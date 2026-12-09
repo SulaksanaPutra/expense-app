@@ -37,6 +37,7 @@ const {
   closeBillingCycleAtomicMock,
   listGroupsMock,
   listGroupsByIdsMock,
+  getGroupByIdMock,
   listGroupMembersMock,
   getMemberMock,
   listUsersByIdsMock,
@@ -57,6 +58,7 @@ const {
   closeBillingCycleAtomicMock: vi.fn(),
   listGroupsMock: vi.fn(),
   listGroupsByIdsMock: vi.fn(),
+  getGroupByIdMock: vi.fn(),
   listGroupMembersMock: vi.fn(),
   getMemberMock: vi.fn(),
   listUsersByIdsMock: vi.fn(),
@@ -111,6 +113,7 @@ vi.mock("@/services/groups.service", () => ({
   groupsService: {
     list: listGroupsMock,
     listByIds: listGroupsByIdsMock,
+    getById: getGroupByIdMock,
   },
 }));
 
@@ -249,6 +252,7 @@ describe("Shared Controllers, Hono Routes & Client-Side Export", () => {
     ]);
     listGroupsMock.mockResolvedValue({ groups: [SAMPLE_GROUP], totalCount: 1 });
     listGroupsByIdsMock.mockResolvedValue([SAMPLE_GROUP]);
+    getGroupByIdMock.mockResolvedValue(SAMPLE_GROUP);
     getMemberMock.mockResolvedValue({
       group_id: GRP_1,
       user_id: U_ALEX,

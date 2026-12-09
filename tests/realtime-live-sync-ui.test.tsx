@@ -39,13 +39,14 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell, REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell";
+import { AppShell } from "@/components/shell/AppShell";
+import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/notifications";
 import type {
   RealtimeLedgerChangeDetail,
   ShellGroupSummary,
   ShellNotificationItem,
   ShellUserSummary,
-} from "@/components/shell";
+} from "@/components/shell/types";
 
 const GROUPS: ShellGroupSummary[] = [
   {

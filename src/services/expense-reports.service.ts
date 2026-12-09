@@ -2,32 +2,23 @@ import type {
   ListExpenseReportsOutput,
   ListExpenseReportsRequest,
 } from "@/dto/expense-reports";
-import { sessionService } from "@/services/session.service";
+import {
+  sessionService,
+  type RequestAdminSupabaseClient,
+} from "@/services/session.service";
 import type { ExpenseReport, ExpenseReportInsert } from "@/types";
 
 const DEFAULT_REPORT_LIMIT = 1000;
 const MAX_REPORT_LIMIT = 5000;
 
-function clampLimit(limit?: number): number {
-  if (typeof limit !== "number" || !Number.isFinite(limit)) {
-    return DEFAULT_REPORT_LIMIT;
-  }
-  return Math.min(Math.max(Math.trunc(limit), 1), MAX_REPORT_LIMIT);
-}
-
-function resolveLastSyncedAt(reports: ExpenseReport[]): string | null {
-  return reports.reduce<string | null>(
-    (latest, row) =>
-      latest === null || row.synced_at > latest ? row.synced_at : latest,
-    null,
-  );
-}
-
 async function list(
   request: ListExpenseReportsRequest = {},
 ): Promise<ListExpenseReportsOutput> {
   const supabase = await sessionService.getClient();
-  const limit = clampLimit(request.limit);
+  const limit =
+    typeof request.limit === "number" && Number.isFinite(request.limit)
+      ? Math.min(Math.max(Math.trunc(request.limit), 1), MAX_REPORT_LIMIT)
+      : DEFAULT_REPORT_LIMIT;
 
   let query = supabase
     .from("expense_reports")
@@ -51,13 +42,19 @@ async function list(
   }
 
   const { data, count } = await query.range(0, limit - 1);
-  const totalCount = count ?? data.length;
+  const rows: ExpenseReport[] = data;
+  const totalCount = count ?? rows.length;
+  const lastSyncedAt = rows.reduce<string | null>(
+    (latest: string | null, row: ExpenseReport): string | null =>
+      latest === null || row.synced_at > latest ? row.synced_at : latest,
+    null,
+  );
   return {
-    reports: data,
+    reports: rows,
     totalCount,
-    truncated: totalCount > data.length,
+    truncated: totalCount > rows.length,
     limit,
-    lastSyncedAt: resolveLastSyncedAt(data),
+    lastSyncedAt,
   };
 }
 
@@ -70,42 +67,64 @@ async function getByExpenseId(expenseId: string): Promise<ExpenseReport> {
     .single();
 }
 
-async function upsertProjection(
-  rows: ExpenseReportInsert[],
-): Promise<ExpenseReport[]> {
+async function upsertProjection(rows: ExpenseReportInsert[]): Promise<void> {
+  const deduplicatedByExpenseId = new Map<string, ExpenseReportInsert>();
+  for (const row of rows) {
+    deduplicatedByExpenseId.set(row.expense_id, row);
+  }
+  const deduplicatedRows = Array.from(deduplicatedByExpenseId.values());
   const admin = await sessionService.getAdminClient();
-  return admin
+  await admin
     .from("expense_reports")
-    .upsert(rows, { onConflict: "expense_id" })
-    .select("*");
+    .upsert(deduplicatedRows, { onConflict: "expense_id" });
 }
 
-async function deleteByExpenseIds(
+async function runByUniqueExpenseIds(
   expenseIds: string[],
-): Promise<ExpenseReport[]> {
+  execute: (
+    admin: RequestAdminSupabaseClient,
+    uniqueIds: string[],
+  ) => Promise<void>,
+): Promise<void> {
   const uniqueIds = Array.from(new Set(expenseIds.filter(Boolean)));
   const admin = await sessionService.getAdminClient();
-  return admin
-    .from("expense_reports")
-    .delete()
-    .in("expense_id", uniqueIds)
-    .select("*");
+  await execute(admin, uniqueIds);
+}
+
+async function deleteByExpenseIds(expenseIds: string[]): Promise<void> {
+  await runByUniqueExpenseIds(
+    expenseIds,
+    async (
+      admin: RequestAdminSupabaseClient,
+      uniqueIds: string[],
+    ): Promise<void> => {
+      await admin
+        .from("expense_reports")
+        .delete()
+        .in("expense_id", uniqueIds);
+    },
+  );
 }
 
 async function lockByExpenseIds(
   expenseIds: string[],
   syncedAt: string = new Date().toISOString(),
-): Promise<ExpenseReport[]> {
-  const uniqueIds = Array.from(new Set(expenseIds.filter(Boolean)));
-  const admin = await sessionService.getAdminClient();
-  return admin
-    .from("expense_reports")
-    .update({
-      is_locked: true,
-      synced_at: syncedAt,
-    })
-    .in("expense_id", uniqueIds)
-    .select("*");
+): Promise<void> {
+  await runByUniqueExpenseIds(
+    expenseIds,
+    async (
+      admin: RequestAdminSupabaseClient,
+      uniqueIds: string[],
+    ): Promise<void> => {
+      await admin
+        .from("expense_reports")
+        .update({
+          is_locked: true,
+          synced_at: syncedAt,
+        })
+        .in("expense_id", uniqueIds);
+    },
+  );
 }
 
 export const expenseReportsService = {

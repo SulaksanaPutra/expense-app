@@ -206,9 +206,7 @@ describe("Platform FX, Search, Shell & Health (ADR-0011)", () => {
       groupMembersListByUserMock.mockResolvedValueOnce([MOCK_MEMBERSHIP]);
       groupsListByIdsMock.mockResolvedValueOnce([MOCK_GROUP]);
       expensesListMock.mockRejectedValueOnce(new RecordNotFoundError());
-      const noExpensesRes = await searchController.search({ q: "House" });
-      expect(noExpensesRes.data.groups).toHaveLength(1);
-      expect(noExpensesRes.data.expenses).toEqual([]);
+      await expect(searchController.search({ q: "House" })).rejects.toThrow(RecordNotFoundError);
 
       groupMembersListByUserMock.mockRejectedValueOnce(new DatabaseOperationError({ code: "DB_DOWN" }));
       await expect(searchController.search({ q: "House" })).rejects.toThrow(DatabaseOperationError);
@@ -257,7 +255,7 @@ describe("Platform FX, Search, Shell & Health (ADR-0011)", () => {
 
   describe("healthController & healthService", () => {
     it("returns liveness and readiness probe statuses with caching", async () => {
-      const health = await healthController.getHealth();
+      const health = await healthController.get();
       expect(health).toMatchObject({ ok: true, status: "ok" });
 
       hasSupabaseEnvMock.mockReturnValueOnce(false);

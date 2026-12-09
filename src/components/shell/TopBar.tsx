@@ -10,10 +10,13 @@ import {
   Plus,
   Search,
 } from "lucide-react";
-import { Button, Select, ToastContainer } from "@/components/ui";
-import type { ToastItem } from "@/components/ui";
-import { AddEditExpenseModal } from "@/components/shared";
-import { getRouteTourScope, useOnboarding } from "@/components/onboarding";
+import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
+import { ToastContainer } from "@/components/ui/Toast";
+import type { ToastItem } from "@/components/ui/Toast";
+import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
+import { getRouteTourScope } from "@/components/onboarding/tour-steps";
+import { useOnboarding } from "@/components/onboarding/OnboardingContext";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import {

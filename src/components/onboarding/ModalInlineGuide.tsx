@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { ArrowLeft, ArrowRight, Check, HelpCircle, X } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
 import { useOnboarding } from "./OnboardingContext";
 import { MODAL_GUIDES, type ModalGuideScope } from "./tour-steps";

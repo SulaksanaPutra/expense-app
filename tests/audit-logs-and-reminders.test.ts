@@ -3,12 +3,16 @@ import {
   DatabaseOperationError,
   DomainConflictError,
   RateLimitExceededError,
+  RecordNotFoundError,
 } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_AUDIT_EVENT_TYPE,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
   REMINDER_CHANNEL,
   type GroupAuditLog,
+  type GroupMember,
   type ReminderLog,
   type User,
 } from "@/types";
@@ -106,6 +110,16 @@ const MOCK_REMINDER: ReminderLog = {
   group_id: GROUP_ID, channel: REMINDER_CHANNEL.PUSH, sent_at: TS,
 };
 
+const MOCK_ACTIVE_MEMBER: GroupMember = {
+  group_id: GROUP_ID,
+  user_id: ACTOR_ID,
+  role: MEMBER_ROLE.ADMIN,
+  status: MEMBER_STATUS.ACTIVE,
+  share_percentage: 50,
+  share_units: 1,
+  joined_at: TS,
+};
+
 const mockClientWith = (results: MockSupabaseResult[]) => {
   const wrapped = createWrappedMockClient(results);
   getClientMock.mockResolvedValue(wrapped.client);
@@ -142,7 +156,7 @@ describe("auditLogsService", () => {
     expect(hasCall(clientCalls, "single")).toBe(true);
 
     const adminCalls = mockAdminClientWith([{ data: MOCK_AUDIT_LOG, error: null }]);
-    const appended = await auditLogsService.append({
+    const appended = await auditLogsService.create({
       groupId: GROUP_ID, actorId: ACTOR_ID, eventType: GROUP_AUDIT_EVENT_TYPE.RATIOS_UPDATED,
       summary: "Updated split ratios", useAdminClient: true,
     });
@@ -181,25 +195,25 @@ describe("remindersService", () => {
     expect(
       await remindersService.update(REMINDER_ID, ACTOR_ID, { channel: REMINDER_CHANNEL.EMAIL }),
     ).toEqual({ ...MOCK_REMINDER, channel: REMINDER_CHANNEL.EMAIL });
-    expect(await remindersService.dismiss(REMINDER_ID, ACTOR_ID)).toEqual(MOCK_REMINDER);
+    expect(await remindersService.remove(REMINDER_ID, ACTOR_ID)).toEqual(MOCK_REMINDER);
     expect(calls.filter((c) => c.method === "eq" && c.args[0] === "creditor_id" && c.args[1] === ACTOR_ID)).toHaveLength(2);
   });
 });
 
 describe("auditLogsController", () => {
-  it("maps RecordNotFoundError to [] with pagination meta and re-throws unexpected errors", async () => {
-    mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);
-    const emptyRes = await auditLogsController.list({ groupId: GROUP_ID, page: 1, pageSize: 10 });
-    expect(emptyRes).toEqual({
-      data: [],
-      meta: {
-        pagination: { page: 1, pageSize: 10, totalItems: 0, totalPages: 1, hasNextPage: false, hasPreviousPage: false },
-        groupId: GROUP_ID,
-        totalCount: 0,
-      },
-    });
+  it("propagates RecordNotFoundError and re-throws unexpected errors", async () => {
+    mockClientWith([
+      { data: MOCK_ACTIVE_MEMBER, error: null },
+      { data: null, error: { code: "PGRST116", message: "No rows" } },
+    ]);
+    await expect(
+      auditLogsController.list({ groupId: GROUP_ID, page: 1, pageSize: 10 }),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
 
-    mockClientWith([{ data: null, error: { code: "42P01", message: "relation missing" } }]);
+    mockClientWith([
+      { data: MOCK_ACTIVE_MEMBER, error: null },
+      { data: null, error: { code: "42P01", message: "relation missing" } },
+    ]);
     await expect(auditLogsController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(DatabaseOperationError);
   });
 
@@ -209,6 +223,7 @@ describe("auditLogsController", () => {
       actor_id: null, event_type: GROUP_AUDIT_EVENT_TYPE.BILLING_CYCLE_CLOSED,
     };
     const calls = mockClientWith([
+      { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: [MOCK_AUDIT_LOG, systemEntry], error: null, count: 2 },
       { data: [MOCK_USER], error: null },
     ]);
@@ -227,19 +242,28 @@ describe("auditLogsController", () => {
 });
 
 describe("remindersController", () => {
-  it("maps RecordNotFoundError to [] on list and re-throws unexpected errors", async () => {
-    mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);
-    const emptyRes = await remindersController.list({ groupId: GROUP_ID, page: 1, pageSize: 10 });
-    expect(emptyRes.data).toEqual([]);
-    expect(emptyRes.meta?.totalCount).toBe(0);
+  it("propagates RecordNotFoundError on list and re-throws unexpected errors", async () => {
+    mockClientWith([
+      { data: MOCK_ACTIVE_MEMBER, error: null },
+      { data: null, error: { code: "PGRST116", message: "No rows" } },
+    ]);
+    await expect(
+      remindersController.list({ groupId: GROUP_ID, page: 1, pageSize: 10 }),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
 
-    mockClientWith([{ data: null, error: { code: "42P01", message: "relation missing" } }]);
+    mockClientWith([
+      { data: MOCK_ACTIVE_MEMBER, error: null },
+      { data: null, error: { code: "42P01", message: "relation missing" } },
+    ]);
     await expect(remindersController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(DatabaseOperationError);
   });
 
   it("lists, creates, updates, and dismisses reminders with creditorId scoping", async () => {
     const calls = mockClientWith([
+      { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: [MOCK_REMINDER], error: null, count: 1 },
+      { data: MOCK_ACTIVE_MEMBER, error: null },
+      { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: MOCK_REMINDER, error: null },
       { data: { ...MOCK_REMINDER, channel: REMINDER_CHANNEL.SMS }, error: null },
       { data: MOCK_REMINDER, error: null },
@@ -263,30 +287,44 @@ describe("remindersController", () => {
     });
     expect(updated.data.channel).toBe(REMINDER_CHANNEL.SMS);
 
-    const dismissed = await remindersController.dismiss({ reminderId: REMINDER_ID });
+    const dismissed = await remindersController.remove({ reminderId: REMINDER_ID });
     expect(dismissed.data.reminderId).toBe(REMINDER_ID);
     expect(calls.filter((c) => c.method === "eq" && c.args[0] === "creditor_id" && c.args[1] === ACTOR_ID)).toHaveLength(3);
   });
 
   it("sends batch reminders and partitions sent, rateLimited, and failed outcomes", async () => {
-    const createSpy = vi
-      .spyOn(remindersService, "create")
-      .mockResolvedValueOnce(MOCK_REMINDER)
+    const calls = mockClientWith([
+      { data: [MOCK_ACTIVE_MEMBER], error: null },
+      { data: [MOCK_ACTIVE_MEMBER], error: null },
+    ]);
+    const createBatchSpy = vi
+      .spyOn(remindersService, "createBatch")
+      .mockResolvedValueOnce([MOCK_REMINDER])
       .mockRejectedValueOnce(new RateLimitExceededError({ retryAfterSeconds: 60 }));
 
     const res = await remindersController.sendBatch({
       targets: [
         { groupId: GROUP_ID, debtorId: DEBTOR_ID, channel: REMINDER_CHANNEL.PUSH },
-        { groupId: GROUP_ID, debtorId: DEBTOR_ID },
         { groupId: GROUP_ID, debtorId: ACTOR_ID },
       ],
     });
 
-    createSpy.mockRestore();
     expect(res.data.sent).toHaveLength(1);
     expect(res.data.sent[0].reminderId).toBe(REMINDER_ID);
-    expect(res.data.rateLimited).toHaveLength(1);
+    expect(res.data.rateLimited).toHaveLength(0);
     expect(res.data.failed).toHaveLength(1);
     expect(res.data.failed[0].code).toBe("DOMAIN_CONFLICT");
+    expect(calls.some((c) => c.method === "in" && c.args[0] === "group_id")).toBe(true);
+
+    const rateLimitedRes = await remindersController.sendBatch({
+      targets: [
+        { groupId: GROUP_ID, debtorId: DEBTOR_ID },
+      ],
+    });
+
+    createBatchSpy.mockRestore();
+    expect(rateLimitedRes.data.sent).toHaveLength(0);
+    expect(rateLimitedRes.data.rateLimited).toHaveLength(1);
+    expect(rateLimitedRes.data.failed).toHaveLength(0);
   });
 });

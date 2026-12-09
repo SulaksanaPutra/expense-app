@@ -10,9 +10,12 @@ import {
   Sparkles,
   User,
 } from "lucide-react";
-import { Avatar, Button, Card } from "@/components/ui";
-import type { ToastItem } from "@/components/ui";
-import { getRouteTourScope, useOnboarding } from "@/components/onboarding";
+import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import type { ToastItem } from "@/components/ui/Toast";
+import { getRouteTourScope } from "@/components/onboarding/tour-steps";
+import { useOnboarding } from "@/components/onboarding/OnboardingContext";
 import {
   exportMonthlyLedger,
   formatCurrencyBadge,

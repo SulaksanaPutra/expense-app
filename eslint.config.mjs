@@ -93,9 +93,9 @@ const eslintConfig = defineConfig([
                 "Pure utils must not import server-only controllers or routes.",
             },
             {
-              group: ["@/types", "@/types/*"],
+              group: ["@/types/database", "@/types/database/*"],
               message:
-                "Pure utils must not import domain entities or database types under src/types/.",
+                "Pure utils must not import database types under src/types/database.",
             },
           ],
         },

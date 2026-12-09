@@ -29,9 +29,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { LoginForm } from "@/app/login/components/LoginForm";
-import { SecuritySessionsCard } from "@/app/(app)/settings/components";
-import { JoinGroupClient } from "@/app/join/[slug]/components/JoinGroupClient";
+import { LoginForm } from "@/app/login/components/login-form";
+import { SecuritySessionsCard } from "@/app/(app)/settings/components/security-sessions-card";
+import { JoinGroupClient } from "@/app/join/[slug]/components/join-group-client";
 import type { SecuritySessionsResource as SecuritySessionsData } from "@/dto/security-sessions";
 
 const SECURITY_FIXTURE: SecuritySessionsData = {

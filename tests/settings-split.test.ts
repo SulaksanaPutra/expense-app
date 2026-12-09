@@ -234,10 +234,11 @@ describe("userSettingsService & userSettingsController", () => {
 });
 
 describe("settlementHandlesService & settlementHandlesController", () => {
-  it("returns empty array on RecordNotFoundError and re-throws unexpected errors on list", async () => {
+  it("propagates RecordNotFoundError and re-throws unexpected errors on list", async () => {
     mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);
-    const empty = await settlementHandlesController.list();
-    expect(empty).toEqual({ data: [], meta: { totalCount: 0 } });
+    await expect(settlementHandlesController.list()).rejects.toBeInstanceOf(
+      RecordNotFoundError,
+    );
 
     mockClientWith([{ data: null, error: { code: "42P01", message: "relation missing" } }]);
     await expect(settlementHandlesController.list()).rejects.toBeInstanceOf(
@@ -277,7 +278,7 @@ describe("settlementHandlesService & settlementHandlesController", () => {
 
     mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);
     await expect(
-      settlementHandlesController.delete({ handleId: HANDLE_ID }),
+      settlementHandlesController.remove({ handleId: HANDLE_ID }),
     ).rejects.toBeInstanceOf(RecordNotFoundError);
 
     mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);

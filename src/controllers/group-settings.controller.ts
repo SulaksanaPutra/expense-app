@@ -4,6 +4,7 @@ import {
   type GetGroupSettingsResponse,
   type UpdateGroupSettingsResponse,
 } from "@/dto/group-settings";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { AccessDeniedError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
@@ -20,14 +21,10 @@ async function get(rawInput: unknown): Promise<GetGroupSettingsResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
-  const membership = await groupMembersService.getByGroupAndUser(
-    request.groupId,
-    userId,
+  await assertActiveGroupMember(
+    () => sessionService.getUserId(),
+    (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
-  if (membership.status !== MEMBER_STATUS.ACTIVE) {
-    throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
-  }
   const setting = await groupSettingsService.getByGroup(request.groupId);
 
   return {

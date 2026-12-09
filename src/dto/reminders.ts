@@ -40,14 +40,12 @@ export interface ReminderCooldownResource {
   remainingHours: number;
 }
 
-type ReminderCooldownSource = ReminderLog & {
-  nextAllowedAt: IsoDateString;
-  remainingMs: number;
-  remainingHours: number;
-};
-
 export const ReminderCooldownResource = createTransformer<
-  ReminderCooldownSource,
+  ReminderLog & {
+    nextAllowedAt: IsoDateString;
+    remainingMs: number;
+    remainingHours: number;
+  },
   ReminderCooldownResource
 >("ReminderCooldownResource", {
   groupId: "group_id",

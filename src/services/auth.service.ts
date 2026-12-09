@@ -9,6 +9,7 @@ import type {
   SignOutRequest,
 } from "@/dto/auth";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import { resolveSafeOAuthError } from "@/lib/auth/oauth-errors";
 import {
   DEFAULT_AUTH_REDIRECT,
   sanitizeRedirectPath,
@@ -22,22 +23,21 @@ import { sessionService } from "@/services/session.service";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const SAFE_OAUTH_ERROR_MESSAGES: Record<string, string> = {
-  access_denied: "Sign-in was cancelled or denied. Please try again.",
-  otp_expired:
-    "Your sign-in link is invalid or has expired. Please request a new one.",
-  server_error:
-    "Authentication service is temporarily unavailable. Please try again.",
-  temporarily_unavailable:
-    "Authentication service is temporarily unavailable. Please try again.",
-};
-
-const GENERIC_AUTH_ERROR_MESSAGE =
-  "Authentication failed. Please try signing in again.";
-
-function resolveSafeOAuthError(oauthError: string | null | undefined): string {
-  const code = (oauthError ?? "").trim().toLowerCase();
-  return SAFE_OAUTH_ERROR_MESSAGES[code] ?? GENERIC_AUTH_ERROR_MESSAGE;
+async function prepareAuthRedirect(
+  redirectTo: string | undefined,
+  origin: string,
+): Promise<{
+  supabase: Awaited<ReturnType<typeof sessionService.getClient>>;
+  callbackUrl: string;
+}> {
+  const supabase = await sessionService.getClient();
+  const safeNext = sanitizeRedirectPath(redirectTo, DEFAULT_AUTH_REDIRECT);
+  const callbackUrl = new URL("/auth/callback", origin);
+  callbackUrl.searchParams.set("next", safeNext);
+  return {
+    supabase,
+    callbackUrl: callbackUrl.toString(),
+  };
 }
 
 async function sendMagicLink(
@@ -53,18 +53,15 @@ async function sendMagicLink(
     throw new ValidationDomainError({ code: "INVALID_EMAIL" });
   }
 
-  const supabase = await sessionService.getClient();
-  const safeNext = sanitizeRedirectPath(
+  const { supabase, callbackUrl } = await prepareAuthRedirect(
     request.redirectTo,
-    DEFAULT_AUTH_REDIRECT,
+    origin,
   );
-  const callbackUrl = new URL("/auth/callback", origin);
-  callbackUrl.searchParams.set("next", safeNext);
 
   const otpResult = await supabase.auth.signInWithOtp({
     email,
     options: {
-      emailRedirectTo: callbackUrl.toString(),
+      emailRedirectTo: callbackUrl,
     },
   });
 
@@ -83,18 +80,15 @@ async function initiateGoogleOAuth(
     throw new ServiceNotConfiguredError({ code: "SUPABASE_UNCONFIGURED" });
   }
 
-  const supabase = await sessionService.getClient();
-  const safeNext = sanitizeRedirectPath(
+  const { supabase, callbackUrl } = await prepareAuthRedirect(
     request.redirectTo,
-    DEFAULT_AUTH_REDIRECT,
+    origin,
   );
-  const callbackUrl = new URL("/auth/callback", origin);
-  callbackUrl.searchParams.set("next", safeNext);
 
   const oauthResult = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: callbackUrl.toString(),
+      redirectTo: callbackUrl,
     },
   });
 
@@ -194,14 +188,9 @@ async function signOut(request: SignOutRequest): Promise<SignOutOutput> {
   };
 }
 
-async function handlePasskeyProxy(): Promise<never> {
-  throw new DomainConflictError({ code: "PASSKEY_UNSUPPORTED" });
-}
-
 export const authService = {
   sendMagicLink,
   initiateGoogleOAuth,
   handleCallback,
   signOut,
-  handlePasskeyProxy,
 };

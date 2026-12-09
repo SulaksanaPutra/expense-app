@@ -33,9 +33,10 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
-import type { LedgerGroupSummary } from "@/app/(app)/dashboard/components/useDashboardLedger";
-import { AppShell, type ShellGroupSummary } from "@/components/shell";
+import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
+import type { LedgerGroupSummary } from "@/app/(app)/dashboard/hooks/use-dashboard-ledger";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary } from "@/components/shell/types";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";

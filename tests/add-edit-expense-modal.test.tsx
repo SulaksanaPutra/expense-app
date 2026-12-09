@@ -34,9 +34,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
+import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
 
 const originalFetch = globalThis.fetch;
 

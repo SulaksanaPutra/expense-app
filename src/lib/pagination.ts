@@ -1,24 +1,15 @@
-import type { PaginationMeta, PaginationRequest } from "@/dto/common";
+import type {
+  PaginatedResult,
+  PaginationMeta,
+  PaginationRequest,
+} from "@/dto/common";
+import type { PaginationOptions, PaginationRange } from "@/types/lib";
+
+export type { PaginatedResult } from "@/dto/common";
+export type { PaginationOptions, PaginationRange } from "@/types/lib";
 
 export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
-
-export interface PaginationOptions {
-  defaultPageSize?: number;
-  maxPageSize?: number;
-}
-
-export interface PaginationRange {
-  page: number;
-  pageSize: number;
-  from: number;
-  to: number;
-}
-
-export interface PaginatedResult<T> {
-  items: T[];
-  pagination: PaginationMeta;
-}
 
 function normalizePositiveInt(
   value: number | undefined,

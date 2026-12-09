@@ -2,7 +2,11 @@
 
 import * as React from "react";
 import { AlertTriangle, Calculator, CheckCircle2 } from "lucide-react";
-import { Avatar, Badge, Button, Card, TabPanel } from "@/components/ui";
+import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { TabPanel } from "@/components/ui/SegmentedControl";
 import type { ShellGroupMember, ShellGroupSummary } from "@/components/shell/types";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";

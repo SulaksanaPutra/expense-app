@@ -5,12 +5,16 @@ import {
 } from "@/dto/shell";
 import { UserResource } from "@/dto/users";
 import { RecordNotFoundError } from "@/lib/errors";
+import {
+  buildShellGroups,
+  resolveDefaultPaymentRail,
+  resolveDefaultSplitMethod,
+} from "@/lib/shell";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { notificationsService } from "@/services/notifications.service";
 import { sessionService } from "@/services/session.service";
-import { shellService } from "@/services/shell.service";
 import { userSettingsService } from "@/services/user-settings.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -111,20 +115,14 @@ async function getContext(
   const enrichedUser = {
     ...user,
     avatarUrl: baseUser.avatarUrl,
-    defaultSplitMethod: shellService.resolveDefaultSplitMethod(
-      user,
-      userSettings,
-    ),
-    defaultPaymentRail: shellService.resolveDefaultPaymentRail(
-      user,
-      userSettings,
-    ),
+    defaultSplitMethod: resolveDefaultSplitMethod(user, userSettings),
+    defaultPaymentRail: resolveDefaultPaymentRail(user, userSettings),
   };
 
   return {
     data: ShellContextResource.from({
       user: enrichedUser,
-      groups: shellService.buildShellGroups(activeGroups, memberships),
+      groups: buildShellGroups(activeGroups, memberships),
       notifications: notificationsResult.notifications,
     }),
   };

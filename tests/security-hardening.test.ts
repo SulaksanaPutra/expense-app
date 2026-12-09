@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeRedirectPath } from "@/lib/auth/redirects";
 import { ServiceNotConfiguredError } from "@/lib/errors";
 import { groupInvitesService } from "@/services/group-invites.service";
-import { receiptsService } from "@/services/receipts.service";
+import { isAllowedReceiptMetadata } from "@/lib/receipts";
 import {
   checkRateLimit,
   resetInMemoryRateLimitsForTests,
@@ -46,8 +46,8 @@ describe("Security Hardening Verification", () => {
       type: "image/png",
     });
 
-    expect(receiptsService.isAllowedReceiptMetadata(svgFile.name, svgFile.type)).toBe(false);
-    expect(receiptsService.isAllowedReceiptMetadata(pngFile.name, pngFile.type)).toBe(true);
+    expect(isAllowedReceiptMetadata(svgFile.name, svgFile.type)).toBe(false);
+    expect(isAllowedReceiptMetadata(pngFile.name, pngFile.type)).toBe(true);
 
     mockCreateClient.mockResolvedValue({
       auth: {

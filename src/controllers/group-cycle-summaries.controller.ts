@@ -3,10 +3,11 @@ import {
   GroupCycleSummaryResource,
   type ListGroupCycleSummariesResponse,
 } from "@/dto/group-cycle-summaries";
-import { RecordNotFoundError } from "@/lib/errors";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { parseInput } from "@/lib/validation";
 import { groupCycleSummariesService } from "@/services/group-cycle-summaries.service";
-import type { GroupCycleSummary } from "@/types";
+import { groupMembersService } from "@/services/group-members.service";
+import { sessionService } from "@/services/session.service";
 
 async function list(
   rawInput: unknown,
@@ -19,29 +20,14 @@ async function list(
     rawInput,
   );
 
-  let summaries: GroupCycleSummary[];
-  try {
-    summaries = request.cycleSlug
-      ? [
-          await groupCycleSummariesService.getByGroupAndCycle(
-            request.groupId,
-            request.cycleSlug,
-          ),
-        ]
-      : await groupCycleSummariesService.listByGroup(request.groupId);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-        meta: {
-          groupId: request.groupId,
-          ...(request.cycleSlug ? { cycleSlug: request.cycleSlug } : {}),
-          totalCount: 0,
-        },
-      };
-    }
-    throw err;
-  }
+  await assertActiveGroupMember(
+    () => sessionService.getUserId(),
+    (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
+  );
+
+  const summaries = await groupCycleSummariesService.list(request.groupId, {
+    cycleSlug: request.cycleSlug,
+  });
 
   const data = GroupCycleSummaryResource.fromMany(summaries);
 

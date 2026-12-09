@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { OnboardingProvider, TourSpotlightOverlay } from "@/components/onboarding";
-import { CurrentUserAvatarProvider } from "@/components/ui";
+import { OnboardingProvider } from "@/components/onboarding/OnboardingContext";
+import { TourSpotlightOverlay } from "@/components/onboarding/TourSpotlightOverlay";
+import { CurrentUserAvatarProvider } from "@/components/ui/Avatar";
 import { ActiveGroupProvider } from "./ActiveGroupContext";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { useIsDesktop } from "./useIsDesktop";

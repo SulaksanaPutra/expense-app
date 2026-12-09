@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ValidationDomainError } from "@/lib/errors";
-import { expensesService } from "@/services/expenses.service";
+import {
+  computeEqualSplit,
+  computeExactSplit,
+  computePercentageSplit,
+  computeSharesSplit,
+  resolveSplitBreakdown,
+} from "@/lib/expense-splits";
 import { EXPENSE_CATEGORY, type ExpenseSplitMethod, type SplitBreakdownItem } from "@/types";
 
 function expectValidationCode(fn: () => unknown, code: string) {
@@ -31,7 +37,7 @@ describe("EXPENSE_CATEGORY", () => {
 
 describe("expensesService.computeEqualSplit", () => {
   it("assigns 100% and full amount to a single participant", () => {
-    const result = expensesService.computeEqualSplit({
+    const result = computeEqualSplit({
       amountCents: 2599,
       paidBy: "u1",
       participantIds: ["u1"],
@@ -43,7 +49,7 @@ describe("expensesService.computeEqualSplit", () => {
   });
 
   it("splits evenly across 2 participants and assigns odd cent to payer", () => {
-    const even = expensesService.computeEqualSplit({
+    const even = computeEqualSplit({
       amountCents: 1000,
       paidBy: "u1",
       participantIds: ["u1", "u2"],
@@ -53,7 +59,7 @@ describe("expensesService.computeEqualSplit", () => {
       { user_id: "u2", share_cents: 500, percentage: 50 },
     ]);
 
-    const oddPayerSecond = expensesService.computeEqualSplit({
+    const oddPayerSecond = computeEqualSplit({
       amountCents: 101,
       paidBy: "u2",
       participantIds: ["u1", "u2"],
@@ -65,7 +71,7 @@ describe("expensesService.computeEqualSplit", () => {
   });
 
   it("splits 3 ways with payer-first penny and bps remainder distribution", () => {
-    const payerFirst = expensesService.computeEqualSplit({
+    const payerFirst = computeEqualSplit({
       amountCents: 10000,
       paidBy: "u1",
       participantIds: ["u1", "u2", "u3"],
@@ -76,7 +82,7 @@ describe("expensesService.computeEqualSplit", () => {
       { user_id: "u3", share_cents: 3333, percentage: 33.33 },
     ]);
 
-    const payerMiddle = expensesService.computeEqualSplit({
+    const payerMiddle = computeEqualSplit({
       amountCents: 10000,
       paidBy: "u2",
       participantIds: ["u1", "u2", "u3"],
@@ -89,7 +95,7 @@ describe("expensesService.computeEqualSplit", () => {
   });
 
   it("distributes remainders sequentially from index 0 when payer is not a participant", () => {
-    const result = expensesService.computeEqualSplit({
+    const result = computeEqualSplit({
       amountCents: 10000,
       paidBy: "u-outside",
       participantIds: ["u1", "u2", "u3"],
@@ -103,7 +109,7 @@ describe("expensesService.computeEqualSplit", () => {
   });
 
   it("distributes multi-cent remainders across 4+ participants starting with payer then ascending indices", () => {
-    const result = expensesService.computeEqualSplit({
+    const result = computeEqualSplit({
       amountCents: 103,
       paidBy: "u3",
       participantIds: ["u1", "u2", "u3", "u4"],
@@ -117,7 +123,7 @@ describe("expensesService.computeEqualSplit", () => {
     ]);
     expect(result.reduce((sum, item) => sum + item.share_cents, 0)).toBe(103);
 
-    const sixWay = expensesService.computeEqualSplit({
+    const sixWay = computeEqualSplit({
       amountCents: 100,
       paidBy: "u3",
       participantIds: ["u1", "u2", "u3", "u4", "u5", "u6"],
@@ -133,7 +139,7 @@ describe("expensesService.computeEqualSplit", () => {
   });
 
   it("supports zero and negative amounts with exact cent conservation", () => {
-    const zeroResult = expensesService.computeEqualSplit({
+    const zeroResult = computeEqualSplit({
       amountCents: 0,
       paidBy: "u2",
       participantIds: ["u1", "u2", "u3"],
@@ -144,7 +150,7 @@ describe("expensesService.computeEqualSplit", () => {
       { user_id: "u3", share_cents: 0, percentage: 33.33 },
     ]);
 
-    const negativeResult = expensesService.computeEqualSplit({
+    const negativeResult = computeEqualSplit({
       amountCents: -100,
       paidBy: "u2",
       participantIds: ["u1", "u2", "u3"],
@@ -158,7 +164,7 @@ describe("expensesService.computeEqualSplit", () => {
   });
 
   it("deduplicates participant IDs, filters empty strings, and truncates fractional amounts", () => {
-    const result = expensesService.computeEqualSplit({
+    const result = computeEqualSplit({
       amountCents: 100.9,
       paidBy: "u2",
       participantIds: ["", "u1", "u2", "u1", ""],
@@ -172,35 +178,35 @@ describe("expensesService.computeEqualSplit", () => {
 
   it("returns an empty array for non-safe-integer amounts or zero valid participants", () => {
     expect(
-      expensesService.computeEqualSplit({
+      computeEqualSplit({
         amountCents: Number.NaN,
         paidBy: "u1",
         participantIds: ["u1"],
       }),
     ).toEqual([]);
     expect(
-      expensesService.computeEqualSplit({
+      computeEqualSplit({
         amountCents: Number.POSITIVE_INFINITY,
         paidBy: "u1",
         participantIds: ["u1"],
       }),
     ).toEqual([]);
     expect(
-      expensesService.computeEqualSplit({
+      computeEqualSplit({
         amountCents: Number.MAX_SAFE_INTEGER + 1,
         paidBy: "u1",
         participantIds: ["u1"],
       }),
     ).toEqual([]);
     expect(
-      expensesService.computeEqualSplit({
+      computeEqualSplit({
         amountCents: 100,
         paidBy: "u1",
         participantIds: [],
       }),
     ).toEqual([]);
     expect(
-      expensesService.computeEqualSplit({
+      computeEqualSplit({
         amountCents: 100,
         paidBy: "u1",
         participantIds: ["", ""],
@@ -211,7 +217,7 @@ describe("expensesService.computeEqualSplit", () => {
 
 describe("expensesService.computePercentageSplit", () => {
   it("computes exact percentage allocations with payer-first rounding", () => {
-    const result = expensesService.computePercentageSplit({
+    const result = computePercentageSplit({
       amountCents: 101,
       paidBy: "u2",
       participants: [
@@ -227,7 +233,7 @@ describe("expensesService.computePercentageSplit", () => {
   });
 
   it("supports 2-decimal percentages including floating-point edge values like 19.99% + 80.01%", () => {
-    const result = expensesService.computePercentageSplit({
+    const result = computePercentageSplit({
       amountCents: 10000,
       paidBy: "u1",
       participants: [
@@ -243,7 +249,7 @@ describe("expensesService.computePercentageSplit", () => {
   });
 
   it("excludes 0% participants (even the payer) from receiving residual cents", () => {
-    const result = expensesService.computePercentageSplit({
+    const result = computePercentageSplit({
       amountCents: 101,
       paidBy: "u1",
       participants: [
@@ -261,14 +267,14 @@ describe("expensesService.computePercentageSplit", () => {
   });
 
   it("supports 100% on a single participant and negative amounts when allowNegative is true", () => {
-    const single = expensesService.computePercentageSplit({
+    const single = computePercentageSplit({
       amountCents: 1,
       paidBy: "u1",
       participants: [{ userId: "u1", percentage: 100 }],
     });
     expect(single).toEqual([{ user_id: "u1", share_cents: 1, percentage: 100 }]);
 
-    const negative = expensesService.computePercentageSplit({
+    const negative = computePercentageSplit({
       amountCents: -101,
       paidBy: "u2",
       allowNegative: true,
@@ -286,7 +292,7 @@ describe("expensesService.computePercentageSplit", () => {
   it("rejects zero, negative (without allowNegative), and non-safe-integer amounts", () => {
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 0,
           paidBy: "u1",
           participants: [{ userId: "u1", percentage: 100 }],
@@ -296,7 +302,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 0,
           paidBy: "u1",
           allowNegative: true,
@@ -307,7 +313,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: -500,
           paidBy: "u1",
           participants: [{ userId: "u1", percentage: 100 }],
@@ -317,7 +323,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: Number.NaN,
           paidBy: "u1",
           participants: [{ userId: "u1", percentage: 100 }],
@@ -329,7 +335,7 @@ describe("expensesService.computePercentageSplit", () => {
   it("rejects empty, invalid, and duplicate participants", () => {
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [],
@@ -339,7 +345,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [{ userId: "", percentage: 100 }],
@@ -349,7 +355,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [
@@ -364,7 +370,7 @@ describe("expensesService.computePercentageSplit", () => {
   it("rejects negative, >100, non-finite, >2-decimal, and non-100%-sum percentages", () => {
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [
@@ -377,7 +383,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [{ userId: "u1", percentage: 100.01 }],
@@ -387,7 +393,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [{ userId: "u1", percentage: Number.POSITIVE_INFINITY }],
@@ -397,7 +403,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [
@@ -410,7 +416,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [
@@ -423,7 +429,7 @@ describe("expensesService.computePercentageSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computePercentageSplit({
+        computePercentageSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [
@@ -438,7 +444,7 @@ describe("expensesService.computePercentageSplit", () => {
 
 describe("expensesService.computeSharesSplit", () => {
   it("computes equal weights (1:1:1) with payer-first penny and bps rounding", () => {
-    const result = expensesService.computeSharesSplit({
+    const result = computeSharesSplit({
       amountCents: 1000,
       paidBy: "u2",
       participants: [
@@ -456,7 +462,7 @@ describe("expensesService.computeSharesSplit", () => {
   });
 
   it("computes unequal weights (1:2:3 and 2:3:5) with exact cent and percentage conservation", () => {
-    const oneTwoThree = expensesService.computeSharesSplit({
+    const oneTwoThree = computeSharesSplit({
       amountCents: 1000,
       paidBy: "u1",
       participants: [
@@ -472,7 +478,7 @@ describe("expensesService.computeSharesSplit", () => {
       { user_id: "u3", share_cents: 500, shares: 3, percentage: 50 },
     ]);
 
-    const twoThreeFive = expensesService.computeSharesSplit({
+    const twoThreeFive = computeSharesSplit({
       amountCents: 1000,
       paidBy: "u3",
       participants: [
@@ -490,7 +496,7 @@ describe("expensesService.computeSharesSplit", () => {
   });
 
   it("supports up to 4 decimal share weights and excludes 0-share payer from remainders", () => {
-    const zeroSharePayer = expensesService.computeSharesSplit({
+    const zeroSharePayer = computeSharesSplit({
       amountCents: 101,
       paidBy: "u1",
       participants: [
@@ -506,7 +512,7 @@ describe("expensesService.computeSharesSplit", () => {
       { user_id: "u3", share_cents: 50, shares: 1.25, percentage: 50 },
     ]);
 
-    const fourDecimals = expensesService.computeSharesSplit({
+    const fourDecimals = computeSharesSplit({
       amountCents: 1000,
       paidBy: "u1",
       participants: [
@@ -522,7 +528,7 @@ describe("expensesService.computeSharesSplit", () => {
   });
 
   it("supports negative adjustments when allowNegative is true", () => {
-    const result = expensesService.computeSharesSplit({
+    const result = computeSharesSplit({
       amountCents: -100,
       paidBy: "u2",
       allowNegative: true,
@@ -541,7 +547,7 @@ describe("expensesService.computeSharesSplit", () => {
   it("rejects invalid amounts, empty/invalid/duplicate participants, and invalid share weights", () => {
     expectValidationCode(
       () =>
-        expensesService.computeSharesSplit({
+        computeSharesSplit({
           amountCents: 0,
           paidBy: "u1",
           participants: [{ userId: "u1", shares: 1 }],
@@ -551,7 +557,7 @@ describe("expensesService.computeSharesSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeSharesSplit({
+        computeSharesSplit({
           amountCents: -100,
           paidBy: "u1",
           participants: [{ userId: "u1", shares: 1 }],
@@ -561,7 +567,7 @@ describe("expensesService.computeSharesSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeSharesSplit({
+        computeSharesSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [],
@@ -571,7 +577,7 @@ describe("expensesService.computeSharesSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeSharesSplit({
+        computeSharesSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [{ userId: "", shares: 1 }],
@@ -581,7 +587,7 @@ describe("expensesService.computeSharesSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeSharesSplit({
+        computeSharesSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [
@@ -594,7 +600,7 @@ describe("expensesService.computeSharesSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeSharesSplit({
+        computeSharesSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [
@@ -607,7 +613,7 @@ describe("expensesService.computeSharesSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeSharesSplit({
+        computeSharesSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [{ userId: "u1", shares: 1.12345 }],
@@ -617,7 +623,7 @@ describe("expensesService.computeSharesSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeSharesSplit({
+        computeSharesSplit({
           amountCents: 100,
           paidBy: "u1",
           participants: [
@@ -632,7 +638,7 @@ describe("expensesService.computeSharesSplit", () => {
 
 describe("expensesService.computeExactSplit", () => {
   it("accepts exact splits summing to amountCents including 0-cent participants", () => {
-    const result = expensesService.computeExactSplit({
+    const result = computeExactSplit({
       amountCents: 1000,
       participants: [
         { userId: "u1", shareCents: 750 },
@@ -649,7 +655,7 @@ describe("expensesService.computeExactSplit", () => {
   });
 
   it("supports negative adjustments with zero or negative shares when allowNegative is true", () => {
-    const result = expensesService.computeExactSplit({
+    const result = computeExactSplit({
       amountCents: -500,
       allowNegative: true,
       participants: [
@@ -667,7 +673,7 @@ describe("expensesService.computeExactSplit", () => {
   it("rejects invalid amounts, empty/invalid/duplicate participants, invalid shares, and sum mismatches", () => {
     expectValidationCode(
       () =>
-        expensesService.computeExactSplit({
+        computeExactSplit({
           amountCents: 0,
           participants: [{ userId: "u1", shareCents: 0 }],
         }),
@@ -676,7 +682,7 @@ describe("expensesService.computeExactSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeExactSplit({
+        computeExactSplit({
           amountCents: 100,
           participants: [],
         }),
@@ -685,7 +691,7 @@ describe("expensesService.computeExactSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeExactSplit({
+        computeExactSplit({
           amountCents: 100,
           participants: [{ userId: "", shareCents: 100 }],
         }),
@@ -694,7 +700,7 @@ describe("expensesService.computeExactSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeExactSplit({
+        computeExactSplit({
           amountCents: 100,
           participants: [
             { userId: "u1", shareCents: 50 },
@@ -706,7 +712,7 @@ describe("expensesService.computeExactSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeExactSplit({
+        computeExactSplit({
           amountCents: 100,
           participants: [
             { userId: "u1", shareCents: 50.5 },
@@ -718,7 +724,7 @@ describe("expensesService.computeExactSplit", () => {
 
     expectValidationCode(
       () =>
-        expensesService.computeExactSplit({
+        computeExactSplit({
           amountCents: 100,
           participants: [
             { userId: "u1", shareCents: 60 },
@@ -734,7 +740,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
   const activeMembers = ["u1", "u2", "u3"];
 
   it("validates EQUAL and EXACT splits and normalizes optional percentage/shares precision", () => {
-    const equalResult = expensesService.resolveSplitBreakdown({
+    const equalResult = resolveSplitBreakdown({
       amountCents: 100,
       splitMethod: "EQUAL",
       activeMemberIds: activeMembers,
@@ -748,7 +754,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
       { user_id: "u2", share_cents: 50, percentage: 50 },
     ]);
 
-    const exactResult = expensesService.resolveSplitBreakdown({
+    const exactResult = resolveSplitBreakdown({
       amountCents: 500,
       splitMethod: "EXACT",
       activeMemberIds: activeMembers,
@@ -766,7 +772,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
   it("rejects invalid amount, split method, empty breakdown, and non-members", () => {
     expectValidationCode(
       () =>
-        expensesService.resolveSplitBreakdown({
+        resolveSplitBreakdown({
           amountCents: 0,
           splitMethod: "EQUAL",
           activeMemberIds: activeMembers,
@@ -777,7 +783,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
 
     expectValidationCode(
       () =>
-        expensesService.resolveSplitBreakdown({
+        resolveSplitBreakdown({
           amountCents: 100,
           splitMethod: "CUSTOM" as ExpenseSplitMethod,
           activeMemberIds: activeMembers,
@@ -788,7 +794,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
 
     expectValidationCode(
       () =>
-        expensesService.resolveSplitBreakdown({
+        resolveSplitBreakdown({
           amountCents: 100,
           splitMethod: "EQUAL",
           activeMemberIds: activeMembers,
@@ -799,7 +805,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
 
     expectValidationCode(
       () =>
-        expensesService.resolveSplitBreakdown({
+        resolveSplitBreakdown({
           amountCents: 100,
           splitMethod: "EXACT",
           activeMemberIds: activeMembers,
@@ -810,7 +816,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
   });
 
   it("recomputes deterministic PERCENTAGE and SHARES allocations when metadata is present", () => {
-    const pctRes = expensesService.resolveSplitBreakdown({
+    const pctRes = resolveSplitBreakdown({
       amountCents: 101,
       splitMethod: "PERCENTAGE",
       paidBy: "u2",
@@ -825,7 +831,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
       { user_id: "u2", share_cents: 51, percentage: 50 },
     ]);
 
-    const sharesRes = expensesService.resolveSplitBreakdown({
+    const sharesRes = resolveSplitBreakdown({
       amountCents: 101,
       splitMethod: "SHARES",
       paidBy: "u2",
@@ -840,7 +846,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
       { user_id: "u2", share_cents: 51, shares: 1, percentage: 50 },
     ]);
 
-    const fallbackShares = expensesService.resolveSplitBreakdown({
+    const fallbackShares = resolveSplitBreakdown({
       amountCents: 100,
       splitMethod: "SHARES",
       activeMemberIds: activeMembers,

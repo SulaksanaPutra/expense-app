@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { auditLogsController } from "@/controllers/audit-logs.controller";
+import { RecordNotFoundError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { GROUP_AUDIT_EVENT_TYPE, type GroupAuditLog } from "@/types";
+import { GROUP_AUDIT_EVENT_TYPE, MEMBER_ROLE, MEMBER_STATUS, type GroupAuditLog } from "@/types";
 import { serializeJson } from "@/utils/export";
 
 const GRP_1 = "11111111-1111-4111-8111-111111111101";
@@ -60,6 +61,26 @@ const SAMPLE_ROWS: GroupAuditLog[] = [
 function createMockAuditSupabase(rows: GroupAuditLog[]) {
   return wrapSupabaseClient({
     from: (table: string) => {
+      if (table === "group_members") {
+        const builder = {
+          select: () => builder,
+          eq: () => builder,
+          single: () =>
+            Promise.resolve({
+              data: {
+                group_id: GRP_1,
+                user_id: "u1",
+                role: MEMBER_ROLE.ADMIN,
+                status: MEMBER_STATUS.ACTIVE,
+                share_percentage: 50,
+                share_units: 1,
+                joined_at: "2026-10-01T00:00:00.000Z",
+              },
+              error: null,
+            }),
+        };
+        return builder;
+      }
       if (table === "users") {
         return {
           select: () => {
@@ -225,12 +246,13 @@ describe("Issue #109 — Audit Log filtering & export", () => {
     });
     expect(splitModeRes.data.map((e) => e.id)).toEqual(["rule-2"]);
 
-    const none = await auditLogsController.list({
-      groupId: GRP_1,
-      filter: "EXPENSES",
-      searchQuery: "2026-11",
-    });
-    expect(none.data).toHaveLength(0);
+    await expect(
+      auditLogsController.list({
+        groupId: GRP_1,
+        filter: "EXPENSES",
+        searchQuery: "2026-11",
+      }),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
   });
 
   it("builds valid JSON export payload for filtered audit log entries", async () => {

@@ -35,6 +35,11 @@ vi.mock("@/services/session.service", () => ({
 }));
 
 import { billingCyclesService } from "@/services/billing-cycles.service";
+import {
+  computeEqualSplit,
+  computePercentageSplit,
+  computeSharesSplit,
+} from "@/lib/expense-splits";
 import { expensesService } from "@/services/expenses.service";
 import { groupBalancesService } from "@/services/group-balances.service";
 import { groupDebtsService } from "@/services/group-debts.service";
@@ -130,14 +135,14 @@ describe("Ledger & Groups Services", () => {
   });
 
   it("computes equal, percentage, shares, and exact splits via expensesService", () => {
-    const equal = expensesService.computeEqualSplit({
+    const equal = computeEqualSplit({
       amountCents: 1000,
       paidBy: USER_1,
       participantIds: [USER_1, USER_2, USER_3],
     });
     expect(equal.map((s) => s.share_cents)).toEqual([334, 333, 333]);
 
-    const pct = expensesService.computePercentageSplit({
+    const pct = computePercentageSplit({
       amountCents: 10000,
       paidBy: USER_1,
       participants: [
@@ -147,7 +152,7 @@ describe("Ledger & Groups Services", () => {
     });
     expect(pct.map((s) => s.share_cents)).toEqual([6000, 4000]);
 
-    const shares = expensesService.computeSharesSplit({
+    const shares = computeSharesSplit({
       amountCents: 9000,
       paidBy: USER_1,
       participants: [

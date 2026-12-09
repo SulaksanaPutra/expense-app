@@ -1,10 +1,10 @@
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { matchesExpenseCategory } from "@/app/(app)/expenses/components/expenses-helpers";
+import { matchesExpenseCategory } from "@/app/(app)/expenses/utils/expenses-helpers";
 import {
   computeExpensesKpiSummary,
   type LedgerGroupSummary,
-} from "@/app/(app)/expenses/components/expenses-rollup";
+} from "@/app/(app)/expenses/utils/expenses-rollup";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";

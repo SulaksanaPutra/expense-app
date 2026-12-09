@@ -4,28 +4,20 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Avatar, AvatarStack } from "@/components/ui/Avatar";
+import { Badge, StatusPill } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card, CardTitle } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Dialog } from "@/components/ui/Dialog";
+import { Dropdown, Select } from "@/components/ui/Select";
+import { Input, SearchInput } from "@/components/ui/Input";
+import { Pagination } from "@/components/ui/Pagination";
+import { ProgressBar, ProgressRing } from "@/components/ui/Progress";
+import { SegmentedControl, TabPanel } from "@/components/ui/SegmentedControl";
+import { Switch } from "@/components/ui/Switch";
 import {
-  AlertBanner,
-  Avatar,
-  AvatarStack,
-  Badge,
-  Button,
-  Card,
-  CardTitle,
-  ConfirmDialog,
-  Dialog,
-  Dropdown,
-  Input,
-  MaterialIcon,
-  Pagination,
-  ProgressBar,
-  ProgressRing,
-  SearchInput,
-  SegmentedControl,
-  Select,
-  StatusPill,
-  Switch,
-  TabPanel,
   Table,
   TableBody,
   TableCell,
@@ -33,10 +25,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  ToastContainer,
-  ToastProvider,
-  useToast,
-} from "@/components/ui";
+} from "@/components/ui/Table";
+import { ToastContainer, ToastProvider, useToast } from "@/components/ui/Toast";
 
 afterEach(() => {
   cleanup();
@@ -477,7 +467,7 @@ describe("SegmentedControl / Tabs", () => {
   });
 });
 
-describe("Card, Badge, Avatar, and MaterialIcon", () => {
+describe("Card, Badge, and Avatar", () => {
   it("applies 18px radius, hairline border, and Stitch sub-card surface token on Card", () => {
     render(
       <div>
@@ -638,22 +628,6 @@ describe("Card, Badge, Avatar, and MaterialIcon", () => {
     }
   });
 
-  it("renders MaterialIcon with material-symbols-outlined class and optional accessible label", () => {
-    render(
-      <div>
-        <MaterialIcon name="grid_view" size={20} data-testid="decorative-icon" />
-        <MaterialIcon name="notifications" size={20} label="Notifications" />
-      </div>,
-    );
-
-    const decorative = screen.getByTestId("decorative-icon");
-    expect(decorative).toHaveClass("material-symbols-outlined");
-    expect(decorative).toHaveAttribute("aria-hidden", "true");
-    expect(decorative).toHaveTextContent("grid_view");
-
-    const labeled = screen.getByRole("img", { name: "Notifications" });
-    expect(labeled).toHaveClass("material-symbols-outlined");
-  });
 });
 
 describe("Table and Pagination", () => {

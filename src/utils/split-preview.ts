@@ -1,28 +1,9 @@
-export type SplitPreviewMethod = "EQUAL" | "PERCENTAGE" | "SHARES" | "EXACT";
-
-export interface SplitPreviewParticipantInput {
-  userId: string;
-  percentage?: number;
-  shares?: number;
-  exactCents?: number;
-}
-
-export interface SplitPreviewLine {
-  userId: string;
-  shareCents: number;
-  percentage: number;
-}
-
-export interface SplitPreviewResult {
-  method: SplitPreviewMethod;
-  totalCents: number;
-  allocatedCents: number;
-  remainingCents: number;
-  totalPercentage: number;
-  totalShares: number;
-  isBalanced: boolean;
-  lines: SplitPreviewLine[];
-}
+import type {
+  SplitPreviewLine,
+  SplitPreviewMethod,
+  SplitPreviewParticipantInput,
+  SplitPreviewResult,
+} from "@/types/utils";
 
 function toSafeMinorUnits(amountCents: number): number {
   if (!Number.isFinite(amountCents)) return 0;

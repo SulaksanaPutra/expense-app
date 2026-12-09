@@ -5,16 +5,12 @@ import {
   createWrappedAdminClient,
   type AdminSupabaseClient,
 } from "@/lib/supabase/admin";
-import {
-  createWrappedClient,
-  type WrappedServerSupabaseClient,
-} from "@/lib/supabase/server";
+import { createWrappedClient } from "@/lib/supabase/server";
 
-export type RequestSupabaseClient = WrappedServerSupabaseClient;
 export type RequestAdminSupabaseClient = AdminSupabaseClient;
 
 interface RequestSessionStore {
-  supabaseClientPromise?: Promise<RequestSupabaseClient>;
+  supabaseClientPromise?: ReturnType<typeof createWrappedClient>;
   adminClientPromise?: Promise<RequestAdminSupabaseClient>;
   userIdPromise?: Promise<string | null>;
 }
@@ -25,11 +21,11 @@ function runWithRequestSessionCache<T>(fn: () => Promise<T>): Promise<T> {
   return requestSessionStorage.run({}, fn);
 }
 
-async function resolveClientUncached(): Promise<RequestSupabaseClient> {
+async function resolveClientUncached(): ReturnType<typeof createWrappedClient> {
   return createWrappedClient();
 }
 
-const getClient = cache(async (): Promise<RequestSupabaseClient> => {
+const getClient = cache(async (): ReturnType<typeof createWrappedClient> => {
   const store = requestSessionStorage.getStore();
   if (store) {
     if (!store.supabaseClientPromise) {

@@ -51,12 +51,8 @@ export interface ExpenseAdjustmentResource {
   adjustedAt: IsoDateString;
 }
 
-type ExpenseAdjustmentSource = ExpenseAdjustment & {
-  payer: UserResource;
-};
-
 export const ExpenseAdjustmentResource = createTransformer<
-  ExpenseAdjustmentSource,
+  ExpenseAdjustment & { payer: UserResource },
   ExpenseAdjustmentResource
 >("ExpenseAdjustmentResource", {
   id: "id",

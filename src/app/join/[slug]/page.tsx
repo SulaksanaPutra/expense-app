@@ -1,7 +1,7 @@
 import { groupInvitesController } from "@/controllers/group-invites.controller";
-import type { GroupInvitePreviewResult } from "@/dto/group-invites";
+import type { GroupInvitePreviewStatusResource } from "@/dto/group-invites";
 import { isAppError } from "@/lib/errors";
-import { JoinGroupClient } from "./components/JoinGroupClient";
+import { JoinGroupClient } from "./components/join-group-client";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ export default async function JoinGroupPage({
         ? rawToken[0]
         : "";
 
-  let preview: GroupInvitePreviewResult;
+  let preview: GroupInvitePreviewStatusResource;
   try {
     const previewRes = await groupInvitesController.preview({ slug, token });
     preview = previewRes.data;
