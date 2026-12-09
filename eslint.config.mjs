@@ -97,11 +97,6 @@ const eslintConfig = defineConfig([
               message:
                 "Pure utils must not import domain entities or database types under src/types/.",
             },
-            {
-              group: ["@/dto", "@/dto/*"],
-              message:
-                "Pure utils must not import transfer objects under src/dto/.",
-            },
           ],
         },
       ],
@@ -111,6 +106,8 @@ const eslintConfig = defineConfig([
     files: [
       "src/services/**/*.ts",
       "src/controllers/**/*.ts",
+      "src/utils/**/*.ts",
+      "src/lib/**/*.ts",
       "src/app/api/[[...route]]/route.ts",
     ],
     rules: {
