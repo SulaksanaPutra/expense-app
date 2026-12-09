@@ -24,7 +24,9 @@ const { getClientMock, getUserIdMock, listGroupsMock } = vi.hoisted(() => ({
 vi.mock("@/services/session.service", () => ({
   sessionService: { getClient: getClientMock, getUserId: getUserIdMock },
 }));
-vi.mock("@/services/groups.service", () => ({ listGroups: listGroupsMock }));
+vi.mock("@/services/groups.service", () => ({
+  groupsService: { list: listGroupsMock },
+}));
 
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";
 import { settlementsController } from "@/controllers/settlements.controller";
@@ -91,15 +93,15 @@ const MOCK_GROUP: Group = {
   created_at: TS, updated_at: TS,
 };
 
-const makeUser = (id: string, email: string, full_name: string, avatar_url: string | null = null): User => ({
-  id, email, full_name, avatar_url, phone_number: null, phone_verified: false,
+const makeUser = (id: string, email: string, full_name: string): User => ({
+  id, email, full_name, phone_number: null, phone_verified: false,
   timezone: "UTC", base_currency: "USD", display_currency: "USD",
   personal_share_cap_cents: null, is_guest: false, created_at: TS, updated_at: TS,
 });
 
 const MOCK_USERS: User[] = [
   makeUser(PAYER_ID, "alice@example.com", "Alice Doe"),
-  makeUser(RECIPIENT_ID, "bob@example.com", "Bob Smith", "https://example.com/bob.png"),
+  makeUser(RECIPIENT_ID, "bob@example.com", "Bob Smith"),
 ];
 
 const MOCK_SETTLEMENT: Settlement = {

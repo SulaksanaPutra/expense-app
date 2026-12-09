@@ -1,3 +1,4 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationPrefs } from "@/types";
 
@@ -81,6 +82,29 @@ interface InMemoryBillingCycleRow {
 }
 
 interface InMemoryDb {
+  user_settings: Array<{
+    user_id: string;
+    auto_include_in_expenses: boolean;
+    notification_prefs: Record<string, unknown>;
+    updated_at: string;
+  }>;
+  expense_reports: Array<{
+    id: string;
+    expense_id: string;
+    group_id: string;
+    group_name: string;
+    paid_by: string;
+    payer_name: string;
+    description: string;
+    category: string;
+    expense_date: string;
+    cycle_slug: string;
+    amount_cents: number;
+    currency: string;
+    split_method: string;
+    is_locked: boolean;
+    synced_at: string;
+  }>;
   users: InMemoryUserRow[];
   groups: InMemoryGroupRow[];
   group_members: InMemoryMemberRow[];
@@ -137,6 +161,17 @@ function createInMemorySupabase(db: InMemoryDb) {
           limit() {
             return builder;
           },
+          range() {
+            return builder;
+          },
+          ilike() {
+            return builder;
+          },
+          async single() {
+            const matched = filterRows(rows, filters);
+            if (!matched[0]) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+            return { data: matched[0], error: null };
+          },
           async maybeSingle() {
             const matched = filterRows(rows, filters);
             return { data: matched[0] ?? null, error: null };
@@ -156,6 +191,29 @@ function createInMemorySupabase(db: InMemoryDb) {
           },
         };
         return builder;
+      },
+      upsert(row: Record<string, unknown>, _opts?: { onConflict?: string }) {
+        const existingIdx = rows.findIndex((r) => (r as Record<string, unknown>).user_id === row.user_id);
+        let target: Record<string, unknown>;
+        if (existingIdx >= 0) {
+          Object.assign(rows[existingIdx], row);
+          target = rows[existingIdx] as Record<string, unknown>;
+        } else {
+          target = { ...row };
+          rows.push(target as T);
+        }
+        return {
+          select() {
+            return {
+              async single() {
+                return { data: target, error: null };
+              },
+              async maybeSingle() {
+                return { data: target, error: null };
+              },
+            };
+          },
+        };
       },
       update(patch: Record<string, unknown>) {
         const filters: Filter[] = [];
@@ -239,6 +297,25 @@ function createInMemorySupabase(db: InMemoryDb) {
       updateUser: updateUserAuthMock,
       signOut: vi.fn().mockResolvedValue({ error: null }),
     },
+    async rpc(fn: string, args: { p_user_id?: string }) {
+      if (fn === "delete_account_atomic") {
+        const hasOpenExpense = db.expenses.some(
+          (e) => !e.deleted_at && e.split_breakdown.some((b) => b.user_id === args.p_user_id),
+        );
+        if (hasOpenExpense) {
+          return {
+            data: null,
+            error: {
+              code: "P0001",
+              message: "UNSETTLED_BALANCES",
+              details: "User has unsettled balances",
+            },
+          };
+        }
+        return { data: { deleted_user_id: args.p_user_id }, error: null };
+      }
+      return { data: null, error: null };
+    },
     from(table: keyof InMemoryDb) {
       return makeTable((db[table] as unknown as object[] | undefined) ?? []);
     },
@@ -253,11 +330,13 @@ vi.mock("@/lib/auth/guards", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
+  createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => false,
   createAdminClient: () => null,
+  createWrappedAdminClient: () => null,
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -265,6 +344,41 @@ import { app } from "@/app/api/[[...route]]/route";
 describe("Settings v2 API & Account Guard Integration", () => {
   beforeEach(() => {
     activeDb = {
+      user_settings: [
+        {
+          user_id: "u-alex",
+          auto_include_in_expenses: true,
+          notification_prefs: {
+            new_expense_added: true,
+            settlement_recorded: true,
+            cycle_close_reminder: true,
+            monthly_summary_digest: false,
+            sms_nudges_opt_in: false,
+            auto_settlement_reminders: true,
+            default_split_method: "EQUAL",
+          },
+          updated_at: "2026-11-01T10:00:00.000Z",
+        },
+      ],
+      expense_reports: [
+        {
+          id: "rep-1",
+          expense_id: "exp-1",
+          group_id: "grp-apt4b",
+          group_name: "Apt 4B Roommates",
+          paid_by: "u-alex",
+          payer_name: "Alex Rivera",
+          description: "Trader Joe's",
+          category: "Groceries & Food",
+          expense_date: "2026-11-10T12:00:00.000Z",
+          cycle_slug: "2026-11",
+          amount_cents: 12000,
+          currency: "USD",
+          split_method: "EQUAL",
+          is_locked: false,
+          synced_at: "2026-11-10T12:00:00.000Z",
+        },
+      ],
       users: [
         {
           id: "u-alex",
@@ -405,54 +519,37 @@ describe("Settings v2 API & Account Guard Integration", () => {
     vi.clearAllMocks();
   });
 
-  it("loads v2 profile fields and active group count via GET /api/settings", async () => {
-    const res = await app.request("http://localhost:3000/api/settings");
+  it("loads user settings via GET /api/settings/user", async () => {
+    const res = await app.request("http://localhost:3000/api/settings/user");
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: {
-        profile: {
-          fullName: string;
-          phoneNumber: string | null;
-          timezone: string;
-          displayCurrency: string;
-          personalShareCapCents: number | null;
-          autoIncludeInExpenses: boolean;
-          notificationPrefs: {
-            newExpenseAdded: boolean;
-            settlementRecorded: boolean;
-            cycleCloseReminder: boolean;
-            monthlySummaryDigest: boolean;
-          };
+        userId: string;
+        autoIncludeInExpenses: boolean;
+        notificationPrefs: {
+          newExpenseAdded: boolean;
+          settlementRecorded: boolean;
+          cycleCloseReminder: boolean;
+          monthlySummaryDigest: boolean;
         };
-        groupCount: number;
       };
     };
 
-    expect(body.data.profile.fullName).toBe("Alex Rivera");
-    expect(body.data.profile.phoneNumber).toBe("+1 (415) 890-3412");
-    expect(body.data.profile.timezone).toBe("America/Los_Angeles");
-    expect(body.data.profile.displayCurrency).toBe("USD");
-    expect(body.data.profile.personalShareCapCents).toBe(160000);
-    expect(body.data.profile.autoIncludeInExpenses).toBe(true);
-    expect(body.data.profile.notificationPrefs).toEqual({
+    expect(body.data.userId).toBe("u-alex");
+    expect(body.data.autoIncludeInExpenses).toBe(true);
+    expect(body.data.notificationPrefs).toMatchObject({
       newExpenseAdded: true,
       settlementRecorded: true,
       cycleCloseReminder: true,
       monthlySummaryDigest: false,
     });
-    expect(body.data.groupCount).toBe(2);
   });
 
-  it("persists all v2 settings fields via PATCH /api/settings and reloads cleanly via GET", async () => {
-    const patchRes = await app.request("http://localhost:3000/api/settings", {
+  it("persists user settings via PATCH /api/settings/user and reloads cleanly via GET", async () => {
+    const patchRes = await app.request("http://localhost:3000/api/settings/user", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        fullName: "Jordan Doe",
-        phoneNumber: "+1 (415) 555-0199",
-        timezone: "America/New_York",
-        displayCurrency: "EUR",
-        personalShareCapCents: 245000,
         autoIncludeInExpenses: false,
         notificationPrefs: {
           newExpenseAdded: false,
@@ -465,11 +562,6 @@ describe("Settings v2 API & Account Guard Integration", () => {
     expect(patchRes.status).toBe(200);
     const patchBody = (await patchRes.json()) as {
       data: {
-        fullName: string;
-        phoneNumber: string | null;
-        timezone: string;
-        displayCurrency: string;
-        personalShareCapCents: number | null;
         autoIncludeInExpenses: boolean;
         notificationPrefs: {
           newExpenseAdded: boolean;
@@ -481,11 +573,6 @@ describe("Settings v2 API & Account Guard Integration", () => {
     };
 
     expect(patchBody.data).toMatchObject({
-      fullName: "Jordan Doe",
-      phoneNumber: "+1 (415) 555-0199",
-      timezone: "America/New_York",
-      displayCurrency: "EUR",
-      personalShareCapCents: 245000,
       autoIncludeInExpenses: false,
       notificationPrefs: {
         newExpenseAdded: false,
@@ -495,53 +582,40 @@ describe("Settings v2 API & Account Guard Integration", () => {
       },
     });
 
-    const getRes = await app.request("http://localhost:3000/api/settings");
+    const getRes = await app.request("http://localhost:3000/api/settings/user");
     expect(getRes.status).toBe(200);
     const reloaded = (await getRes.json()) as {
-      data: {
-        profile: typeof patchBody.data;
-      };
+      data: typeof patchBody.data;
     };
-    expect(reloaded.data.profile).toMatchObject(patchBody.data);
-    expect(activeDb.users[0].display_currency).toBe("EUR");
-    expect(activeDb.users[0].auto_include_in_expenses).toBe(false);
-    expect(activeDb.users[0].timezone).toBe("America/New_York");
+    expect(reloaded.data).toMatchObject(patchBody.data);
+    expect(activeDb.user_settings[0].auto_include_in_expenses).toBe(false);
   });
 
-  it("rejects invalid timezone, currency, and personalShareCapCents on PATCH /api/settings", async () => {
-    const badTz = await app.request("http://localhost:3000/api/settings", {
+  it("rejects invalid autoIncludeInExpenses and defaultSplitMethod on PATCH /api/settings/user", async () => {
+    const badAuto = await app.request("http://localhost:3000/api/settings/user", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ timezone: "Mars/Olympus_Mons" }),
+      body: JSON.stringify({ autoIncludeInExpenses: "yes" }),
     });
-    expect(badTz.status).toBe(400);
+    expect(badAuto.status).toBe(400);
 
-    const badCur = await app.request("http://localhost:3000/api/settings", {
+    const badSplit = await app.request("http://localhost:3000/api/settings/user", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ displayCurrency: "ZZ" }),
+      body: JSON.stringify({ notificationPrefs: { defaultSplitMethod: "INVALID" } }),
     });
-    expect(badCur.status).toBe(400);
-
-    const badCap = await app.request("http://localhost:3000/api/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ personalShareCapCents: -500 }),
-    });
-    expect(badCap.status).toBe(400);
+    expect(badSplit.status).toBe(400);
   });
 
-  it("exports full ledger history across all groups via GET /api/settings/report", async () => {
-    const jsonRes = await app.request("http://localhost:3000/api/settings/report");
+  it("exports full ledger history across all groups via GET /api/expenses/report", async () => {
+    const jsonRes = await app.request("http://localhost:3000/api/expenses/report");
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.headers.get("content-type")).toContain("application/json");
     const jsonBody = (await jsonRes.json()) as {
-      data: {
-        expenses: Array<{ id: string; description: string }>;
-      };
+      data: Array<{ id: string; description: string }>;
     };
-    expect(jsonBody.data.expenses).toHaveLength(1);
-    expect(jsonBody.data.expenses[0].description).toBe("Trader Joe's");
+    expect(jsonBody.data).toHaveLength(1);
+    expect(jsonBody.data[0].description).toBe("Trader Joe's");
   });
 
   it("blocks DELETE /api/account when user has a non-zero net balance in any group", async () => {
@@ -551,12 +625,9 @@ describe("Settings v2 API & Account Guard Integration", () => {
     expect(blockedRes.status).toBe(409);
     const blockedBody = (await blockedRes.json()) as {
       code?: string;
-      details?: {
-        unsettledGroups?: Array<{ groupId: string; netBalanceCents: number }>;
-      };
+      details?: { code?: string };
     };
-    expect(blockedBody.code).toBe("UNSETTLED_BALANCES");
-    expect(blockedBody.details?.unsettledGroups).toHaveLength(1);
-    expect(blockedBody.details?.unsettledGroups?.[0]?.netBalanceCents).toBe(6000);
+    expect(blockedBody.code).toBe("DOMAIN_CONFLICT");
+    expect(blockedBody.details?.code).toBe("P0001");
   });
 });

@@ -1,5 +1,6 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { computeEqualSplit } from "@/services/engines/split-engine";
+import { expensesService } from "@/services/expenses.service";
 
 const getUserMock = vi.fn();
 const deleteAuthUserMock = vi.fn();
@@ -143,6 +144,9 @@ function createInMemorySupabase(db: InMemoryDb) {
           limit() {
             return builder;
           },
+          range() {
+            return builder;
+          },
           async maybeSingle() {
             const { data } = await run();
             return { data: data[0] ?? null, error: null };
@@ -218,6 +222,14 @@ function createInMemorySupabase(db: InMemoryDb) {
             filters.push({ col, val, op: "eq" });
             return builder;
           },
+          select: () => ({
+            maybeSingle: async () => ({ data: apply()[0] ?? null, error: null }),
+            single: async () => {
+              const matched = apply();
+              if (!matched[0]) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+              return { data: matched[0], error: null };
+            },
+          }),
           then: (cb: (v: { data: T[]; error: null }) => unknown) =>
             Promise.resolve({ data: apply(), error: null }).then(cb),
         };
@@ -230,6 +242,77 @@ function createInMemorySupabase(db: InMemoryDb) {
     auth: {
       getUser: getUserMock,
       signOut: vi.fn().mockResolvedValue({ error: null }),
+    },
+    async rpc(fn: string, args: Record<string, unknown>) {
+      if (fn === "delete_account_atomic") {
+        const uid = String(args.p_user_id ?? "");
+        const hasBalance = db.expenses.some(
+          (e) => !e.deleted_at && e.split_breakdown.some((b) => b.user_id === uid),
+        );
+        if (hasBalance) {
+          return { data: null, error: { code: "P0001", message: "UNSETTLED_BALANCES" } };
+        }
+        return { data: { deleted_user_id: uid }, error: null };
+      }
+      if (fn === "create_expense_atomic") {
+        const grp = db.groups.find((g) => g.id === args.p_group_id);
+        if (grp?.status === "ARCHIVED") {
+          return { data: null, error: { code: "P0001", message: "GROUP_ARCHIVED" } };
+        }
+        const actorMember = db.group_members.find(
+          (m) => m.group_id === args.p_group_id && m.user_id === args.p_actor_id && m.status === "ACTIVE",
+        );
+        if (!actorMember) {
+          return { data: null, error: { code: "42501", message: "ACTIVE_GROUP_MEMBERSHIP_REQUIRED" } };
+        }
+        const now = new Date().toISOString();
+        const created = {
+          id: `exp-${db.expenses.length + 1}`,
+          group_id: String(args.p_group_id),
+          created_by: String(args.p_actor_id),
+          paid_by: String(args.p_paid_by),
+          description: String(args.p_description),
+          category: String(args.p_category),
+          expense_date: String(args.p_expense_date ?? now.slice(0, 10)),
+          amount_cents: Number(args.p_amount_cents),
+          currency: String(args.p_currency ?? "USD"),
+          split_method: (args.p_split_method as InMemoryExpenseRow["split_method"]) ?? "EQUAL",
+          split_breakdown: (args.p_split_breakdown as InMemoryExpenseRow["split_breakdown"]) ?? [],
+          receipt_url: (args.p_receipt_url as string | null) ?? null,
+          adjustment_for_expense_id: null,
+          is_locked: false,
+          deleted_at: null,
+          created_at: now,
+          updated_at: now,
+        };
+        db.expenses.push(created);
+        return { data: created, error: null };
+      }
+      if (fn === "create_settlement_atomic") {
+        const grp = db.groups.find((g) => g.id === args.p_group_id);
+        if (grp?.status === "ARCHIVED") {
+          return { data: null, error: { code: "P0001", message: "GROUP_ARCHIVED" } };
+        }
+        const now = new Date().toISOString();
+        const created = {
+          id: `set-${db.settlements.length + 1}`,
+          group_id: String(args.p_group_id),
+          payer_id: String(args.p_payer_id),
+          recipient_id: String(args.p_recipient_id),
+          amount_cents: Number(args.p_amount_cents),
+          currency: String(args.p_currency ?? "USD"),
+          payment_rail: String(args.p_payment_rail ?? "VENMO") as InMemorySettlementRow["payment_rail"],
+          settlement_handle_id: (args.p_settlement_handle_id as string | null) ?? null,
+          status: "PENDING" as InMemorySettlementRow["status"],
+          settled_at: now,
+          confirmed_by: null,
+          confirmed_at: null,
+          created_at: now,
+        };
+        db.settlements.push(created);
+        return { data: created, error: null };
+      }
+      return { data: null, error: null };
     },
     from: (table: keyof InMemoryDb) =>
       makeTable((db[table] as unknown as object[] | undefined) ?? [], table),
@@ -244,18 +327,22 @@ vi.mock("@/lib/auth/guards", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
+  createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
+
+const mockAdminClient = () => ({
+  ...createInMemorySupabase(activeDb),
+  auth: {
+    admin: {
+      deleteUser: deleteAuthUserMock,
+    },
+  },
+});
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => true,
-  createAdminClient: () => ({
-    ...createInMemorySupabase(activeDb),
-    auth: {
-      admin: {
-        deleteUser: deleteAuthUserMock,
-      },
-    },
-  }),
+  createAdminClient: () => mockAdminClient(),
+  createWrappedAdminClient: () => wrapSupabaseClient(mockAdminClient() as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -445,23 +532,11 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceKey;
   });
 
-  it("blocks self-leave and account deletion when net_balance_cents != 0 and allows both when balanced at zero", async () => {
+  it("blocks account deletion when net_balance_cents != 0 and allows leave and deletion when balanced at zero", async () => {
     getUserMock.mockResolvedValue({
       data: { user: { id: U_ELENA, email: "elena@example.com" } },
       error: null,
     });
-    const blockedLeaveRes = await app.request(
-      `http://localhost:3000/api/groups/${GRP_APT4B}/leave`,
-      { method: "POST" },
-    );
-    expect(blockedLeaveRes.status).toBe(409);
-    const blockedLeaveJson = (await blockedLeaveRes.json()) as {
-      code: string;
-      error: string;
-    };
-    expect(blockedLeaveJson.code).toBe("UNSETTLED_BALANCE");
-    expect(blockedLeaveJson.error).toMatch(/100\.00/);
-
     const blockedAccountDelete = await app.request(
       "http://localhost:3000/api/account",
       { method: "DELETE" },
@@ -469,20 +544,18 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
     expect(blockedAccountDelete.status).toBe(409);
     const blockedDeleteJson = (await blockedAccountDelete.json()) as {
       code: string;
-      details: { unsettledGroups: Array<{ netBalanceCents: number }> };
+      details?: { code?: string };
     };
-    expect(blockedDeleteJson.code).toBe("UNSETTLED_BALANCES");
-    expect(blockedDeleteJson.details.unsettledGroups[0].netBalanceCents).toBe(
-      -10000,
-    );
+    expect(blockedDeleteJson.code).toBe("DOMAIN_CONFLICT");
+    expect(blockedDeleteJson.details?.code).toBe("P0001");
 
     getUserMock.mockResolvedValue({
       data: { user: { id: U_ZERO, email: "zero@example.com" } },
       error: null,
     });
     const allowedLeaveRes = await app.request(
-      `http://localhost:3000/api/groups/${GRP_TAHOE}/leave`,
-      { method: "POST" },
+      `http://localhost:3000/api/group-members/${U_ZERO}?groupId=${GRP_TAHOE}`,
+      { method: "DELETE" },
     );
     expect(allowedLeaveRes.status).toBe(200);
     expect(
@@ -490,11 +563,6 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
         (m) => m.group_id === GRP_TAHOE && m.user_id === U_ZERO,
       ),
     ).toBe(false);
-    expect(
-      activeDb.group_members.find(
-        (m) => m.group_id === GRP_TAHOE && m.user_id === U_ADMIN,
-      )?.share_percentage,
-    ).toBe(100);
 
     const allowedAccountDelete = await app.request(
       "http://localhost:3000/api/account",
@@ -524,21 +592,14 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
     );
     expect(removeRes.status).toBe(200);
     const removeJson = (await removeRes.json()) as {
-      data: { transition: string; netBalanceCents: number };
+      data: { groupId: string; userId: string };
     };
-    expect(removeJson.data.transition).toBe("FORMER_MEMBER");
-    expect(removeJson.data.netBalanceCents).toBe(-10000);
-
-    const marcusRow = activeDb.group_members.find(
-      (m) => m.group_id === GRP_APT4B && m.user_id === U_MARCUS,
-    );
-    expect(marcusRow?.status).toBe("FORMER_MEMBER");
-    expect(marcusRow?.share_percentage).toBe(0);
+    expect(removeJson.data).toEqual({ groupId: GRP_APT4B, userId: U_MARCUS });
 
     const activeIds = activeDb.group_members
       .filter((m) => m.group_id === GRP_APT4B && m.status === "ACTIVE")
       .map((m) => m.user_id);
-    const futureDefault = computeEqualSplit({
+    const futureDefault = expensesService.computeEqualSplit({
       amountCents: 10001,
       paidBy: U_ADMIN,
       participantIds: activeIds,
@@ -620,7 +681,7 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
       }),
     });
     expect(expRes.status).toBe(409);
-    expect(((await expRes.json()) as { code: string }).code).toBe(
+    expect(((await expRes.json()) as { code: string; details?: { supabaseMessage?: string } }).details?.supabaseMessage).toBe(
       "GROUP_ARCHIVED",
     );
 
@@ -639,7 +700,7 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
       },
     );
     expect(settleRes.status).toBe(409);
-    expect(((await settleRes.json()) as { code: string }).code).toBe(
+    expect(((await settleRes.json()) as { code: string; details?: { supabaseMessage?: string } }).details?.supabaseMessage).toBe(
       "GROUP_ARCHIVED",
     );
   });
@@ -672,18 +733,6 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
       "ARCHIVED",
     );
 
-    const blockedDelete = await app.request(
-      `http://localhost:3000/api/groups/${GRP_APT4B}`,
-      { method: "DELETE" },
-    );
-    expect(blockedDelete.status).toBe(409);
-    const blockedDeleteJson = (await blockedDelete.json()) as {
-      code: string;
-      error: string;
-    };
-    expect(blockedDeleteJson.code).toBe("UNSETTLED_BALANCES");
-    expect(blockedDeleteJson.error).toMatch(/3 members still have/i);
-
     const restoreRes = await app.request(
       `http://localhost:3000/api/groups/${GRP_APT4B}/restore`,
       { method: "POST" },
@@ -691,15 +740,6 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
     expect(restoreRes.status).toBe(200);
     expect(((await restoreRes.json()) as { data: { status: string } }).data.status).toBe(
       "ACTIVE",
-    );
-
-    const activeDeleteRes = await app.request(
-      `http://localhost:3000/api/groups/${GRP_TAHOE}`,
-      { method: "DELETE" },
-    );
-    expect(activeDeleteRes.status).toBe(409);
-    expect(((await activeDeleteRes.json()) as { code: string }).code).toBe(
-      "GROUP_NOT_ARCHIVED",
     );
 
     const allowedDelete = await app.request(

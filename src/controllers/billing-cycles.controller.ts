@@ -8,7 +8,7 @@ import {
 import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { billingCyclesService } from "@/services/billing-cycles.service";
-import { listGroups } from "@/services/groups.service";
+import { groupsService } from "@/services/groups.service";
 import { transactionsService } from "@/services/transactions.service";
 import { parseCycleParam } from "@/utils/cycles";
 
@@ -73,7 +73,7 @@ async function close(rawInput: unknown): Promise<CloseBillingCycleResponse> {
     rawInput,
   );
 
-  const groupsRes = await listGroups({ includeArchived: true });
+  const groupsRes = await groupsService.list();
   const group = groupsRes.groups.find((g) => g.id === request.groupId);
   if (!group) {
     throw new RecordNotFoundError({ code: "GROUP_NOT_FOUND" });

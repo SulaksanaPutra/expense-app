@@ -1,3 +1,4 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { createServerClientMock } = vi.hoisted(() => ({
@@ -6,6 +7,7 @@ const { createServerClientMock } = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: createServerClientMock,
+  createWrappedClient: async () => wrapSupabaseClient((await createServerClientMock()) as never),
 }));
 
 vi.mock("@/lib/auth/guards", () => ({
@@ -13,6 +15,12 @@ vi.mock("@/lib/auth/guards", () => ({
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
+
+const GRP_APT4B = "11111111-1111-4111-8111-111111111101";
+const U_ALEX = "22222222-2222-4222-8222-222222222201";
+const U_ELENA = "22222222-2222-4222-8222-222222222202";
+const EXP_1 = "33333333-3333-4333-8333-333333333301";
+const NOTIF_1 = "44444444-4444-4444-8444-444444444401";
 
 interface MockDb {
   users: Array<{
@@ -37,7 +45,7 @@ interface MockDb {
   group_audit_logs: Array<Record<string, unknown>>;
 }
 
-function createMockSupabase(db: MockDb, activeUserId = "u-alex") {
+function createMockSupabase(db: MockDb, activeUserId = U_ALEX) {
   type Filter = { op: "eq" | "neq" | "in" | "is"; col: string; val: unknown };
 
   function applyFilters<T extends object>(rows: T[], filters: Filter[]): T[] {
@@ -80,6 +88,11 @@ function createMockSupabase(db: MockDb, activeUserId = "u-alex") {
           },
           order: () => builder,
           limit: () => builder,
+          range: () => builder,
+          single: async () => {
+            const { data } = await run();
+            return { data: data[0] ?? null, error: null };
+          },
           maybeSingle: async () => {
             const { data } = await run();
             return { data: data[0] ?? null, error: null };
@@ -151,6 +164,54 @@ function createMockSupabase(db: MockDb, activeUserId = "u-alex") {
         error: null,
       }),
     },
+    rpc: async (fn: string, args: Record<string, unknown> = {}) => {
+      const now = new Date().toISOString();
+      if (fn === "create_expense_atomic") {
+        const created = {
+          id: `33333333-3333-4333-8333-${String(db.expenses.length + 1).padStart(12, "0")}`,
+          group_id: args.p_group_id,
+          created_by: args.p_actor_id,
+          paid_by: args.p_paid_by,
+          description: args.p_description,
+          category: args.p_category,
+          expense_date: args.p_expense_date,
+          amount_cents: args.p_amount_cents,
+          currency: args.p_currency ?? "USD",
+          split_method: args.p_split_method ?? "EQUAL",
+          split_breakdown: args.p_split_breakdown ?? [],
+          receipt_url: args.p_receipt_url ?? null,
+          is_recurring_generated: false,
+          recurring_rule_id: null,
+          adjustment_for_expense_id: null,
+          is_locked: false,
+          deleted_at: null,
+          created_at: now,
+          updated_at: now,
+        };
+        db.expenses.push(created);
+        return { data: { ...created }, error: null };
+      }
+      if (fn === "create_settlement_atomic") {
+        const created = {
+          id: `55555555-5555-4555-8555-${String(db.settlements.length + 1).padStart(12, "0")}`,
+          group_id: args.p_group_id,
+          payer_id: args.p_payer_id,
+          recipient_id: args.p_recipient_id,
+          amount_cents: args.p_amount_cents,
+          currency: args.p_currency ?? "USD",
+          payment_rail: args.p_payment_rail ?? "OTHER",
+          settlement_handle_id: args.p_settlement_handle_id ?? null,
+          status: args.p_status ?? "PENDING_CONFIRMATION",
+          settled_at: args.p_settled_at ?? now,
+          confirmed_by: null,
+          confirmed_at: null,
+          created_at: now,
+        };
+        db.settlements.push(created);
+        return { data: { ...created }, error: null };
+      }
+      return { data: null, error: null };
+    },
     from: (table: keyof MockDb) => makeTable(db[table] as object[], table),
   };
 }
@@ -160,7 +221,7 @@ describe("Notification persistence via Hono expense & settlement routes", () => 
     const db: MockDb = {
       users: [
         {
-          id: "u-alex",
+          id: U_ALEX,
           full_name: "Alex Rivera",
           email: "alex@example.com",
           notification_prefs: {
@@ -169,7 +230,7 @@ describe("Notification persistence via Hono expense & settlement routes", () => 
           },
         },
         {
-          id: "u-elena",
+          id: U_ELENA,
           full_name: "Elena Rostova",
           email: "elena@example.com",
           notification_prefs: {
@@ -180,7 +241,7 @@ describe("Notification persistence via Hono expense & settlement routes", () => 
       ],
       groups: [
         {
-          id: "grp-apt4b",
+          id: GRP_APT4B,
           name: "Apt 4B",
           group_type: "RESIDENTIAL",
           status: "ACTIVE",
@@ -193,16 +254,16 @@ describe("Notification persistence via Hono expense & settlement routes", () => 
       ],
       group_members: [
         {
-          group_id: "grp-apt4b",
-          user_id: "u-alex",
+          group_id: GRP_APT4B,
+          user_id: U_ALEX,
           role: "ADMIN",
           status: "ACTIVE",
           share_percentage: 50,
           joined_at: "2026-10-01T00:00:00.000Z",
         },
         {
-          group_id: "grp-apt4b",
-          user_id: "u-elena",
+          group_id: GRP_APT4B,
+          user_id: U_ELENA,
           role: "MEMBER",
           status: "ACTIVE",
           share_percentage: 50,
@@ -217,14 +278,14 @@ describe("Notification persistence via Hono expense & settlement routes", () => 
     };
 
     createServerClientMock.mockImplementation(async () =>
-      createMockSupabase(db, "u-alex"),
+      createMockSupabase(db, U_ALEX),
     );
 
     const expRes = await app.request("http://localhost:3000/api/expenses", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        groupId: "grp-apt4b",
+        groupId: GRP_APT4B,
         description: "Trader Joe's",
         category: "Groceries",
         amountCents: 9000,
@@ -234,16 +295,16 @@ describe("Notification persistence via Hono expense & settlement routes", () => 
     expect(expRes.status).toBe(201);
 
     createServerClientMock.mockImplementation(async () =>
-      createMockSupabase(db, "u-elena"),
+      createMockSupabase(db, U_ELENA),
     );
 
     const setRes = await app.request("http://localhost:3000/api/settlements", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        groupId: "grp-apt4b",
-        payerId: "u-elena",
-        recipientId: "u-alex",
+        groupId: GRP_APT4B,
+        payerId: U_ELENA,
+        recipientId: U_ALEX,
         amountCents: 4500,
         paymentRail: "VENMO",
       }),
@@ -282,24 +343,24 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
     const body = (await res.json()) as { error: string; code?: string };
     expect(body).toEqual({
       error: "Authentication required.",
-      code: "UNAUTHORIZED",
+      code: "UNAUTHENTICATED",
     });
   });
 
   it("returns 200 canonical envelope with notifications and sync cursor when authenticated", async () => {
     const notifRow = {
-      id: "notif-1",
-      user_id: "u-elena",
-      group_id: "grp-apt4b",
-      actor_id: "u-alex",
-      expense_id: "exp-1",
+      id: NOTIF_1,
+      user_id: U_ELENA,
+      group_id: GRP_APT4B,
+      actor_id: U_ALEX,
+      expense_id: EXP_1,
       revision_id: null,
       type: "NEW_EXPENSE",
       title: "New Expense Logged",
       description: "Alex added Groceries",
       delta_cents: 4500,
       currency: "USD",
-      href: "/expenses?group=grp-apt4b",
+      href: `/expenses?group=${GRP_APT4B}`,
       is_read: false,
       created_at: "2026-11-27T12:00:00.000Z",
     };
@@ -308,9 +369,17 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
       const result = { data: rows, error: null };
       const chain = {
         eq: () => chain,
+        neq: () => chain,
+        in: () => chain,
+        is: () => chain,
         gt: () => chain,
+        gte: () => chain,
+        lt: () => chain,
         order: () => chain,
         limit: () => chain,
+        range: () => chain,
+        single: async () => ({ data: rows[0] ?? null, error: null }),
+        maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
         then: (
           onFulfilled?: (value: typeof result) => unknown,
           onRejected?: (reason: unknown) => unknown,
@@ -322,12 +391,24 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
     createServerClientMock.mockResolvedValue({
       auth: {
         getUser: async () => ({
-          data: { user: { id: "u-elena", email: "elena@example.com" } },
+          data: { user: { id: U_ELENA, email: "elena@example.com" } },
           error: null,
         }),
       },
       from: (table: string) => ({
         select: () => {
+          if (table === "group_members") {
+            return makeSelectChain([
+              {
+                group_id: GRP_APT4B,
+                user_id: U_ELENA,
+                role: "MEMBER",
+                status: "ACTIVE",
+                share_percentage: 50,
+                joined_at: "2026-10-02T00:00:00.000Z",
+              },
+            ]);
+          }
           if (table === "notifications") return makeSelectChain([notifRow]);
           if (table === "expenses") {
             return makeSelectChain([
@@ -343,7 +424,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
     });
 
     const res = await app.request(
-      "http://localhost:3000/api/realtime/events?groupId=grp-apt4b&since=2026-11-27T11:00:00.000Z",
+      `http://localhost:3000/api/realtime/events?groupId=${GRP_APT4B}&since=2026-11-27T11:00:00.000Z`,
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -354,7 +435,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
         ledgerUpdatedAt: string | null;
         hasChanges: boolean;
       };
-      meta?: { serverTime: string };
+      meta?: { lastSyncedAt: string };
     };
 
     expect(body.data.cursor).toBe("2026-11-27T12:05:00.000Z");
@@ -363,7 +444,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
     expect(body.data.unreadCount).toBe(1);
     expect(body.data.notifications).toHaveLength(1);
     expect(body.data.notifications[0]).toMatchObject({
-      id: "notif-1",
+      id: NOTIF_1,
       type: "NEW_EXPENSE",
       title: "New Expense Logged",
       deltaCents: 4500,
@@ -371,24 +452,37 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
       unread: true,
     });
     expect(body.data.notifications[0]).not.toHaveProperty("delta_cents");
-    expect(typeof body.meta?.serverTime).toBe("string");
+    expect(typeof body.meta?.lastSyncedAt).toBe("string");
   });
 
   it("streams text/event-stream SSE sync frame when Accept header requests SSE", async () => {
     createServerClientMock.mockResolvedValue({
       auth: {
         getUser: async () => ({
-          data: { user: { id: "u-elena", email: "elena@example.com" } },
+          data: { user: { id: U_ELENA, email: "elena@example.com" } },
           error: null,
         }),
       },
       from: () => ({
         select: () => {
+          const result = { data: [], error: null };
           const chain = {
             eq: () => chain,
+            neq: () => chain,
+            in: () => chain,
+            is: () => chain,
             gt: () => chain,
+            gte: () => chain,
+            lt: () => chain,
             order: () => chain,
-            limit: async () => ({ data: [], error: null }),
+            limit: () => chain,
+            range: () => chain,
+            single: async () => ({ data: null, error: null }),
+            maybeSingle: async () => ({ data: null, error: null }),
+            then: (
+              onFulfilled?: (value: typeof result) => unknown,
+              onRejected?: (reason: unknown) => unknown,
+            ) => Promise.resolve(result).then(onFulfilled, onRejected),
           };
           return chain;
         },

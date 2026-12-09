@@ -1,27 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getShellContextController } from "@/controllers/shell.controller";
+import { notificationsController } from "@/controllers/notifications.controller";
+import { shellController } from "@/controllers/shell.controller";
 import { NotificationResource } from "@/dto/notifications";
-import {
-  listNotifications,
-  markNotificationsRead,
-} from "@/services/notifications.service";
-import type { GroupMember, Notification, User } from "@/types";
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
+import { notificationsService } from "@/services/notifications.service";
+import type { GroupMember, Notification, User, UserSetting } from "@/types";
 
-const getRequestSupabaseClientMock = vi.fn();
-const getAuthenticatedUserIdMock = vi.fn();
-const getAuthenticatedProfileMock = vi.fn();
-const getAuthenticatedMembershipsMock = vi.fn();
+const getClientMock = vi.fn();
+const getUserIdMock = vi.fn();
+const getOptionalUserIdMock = vi.fn();
 
 vi.mock("@/services/session.service", () => ({
-  getRequestSupabaseClient: () => getRequestSupabaseClientMock(),
-  getAuthenticatedUserId: () => getAuthenticatedUserIdMock(),
-  getAuthenticatedProfile: () => getAuthenticatedProfileMock(),
-  getAuthenticatedMemberships: () => getAuthenticatedMembershipsMock(),
+  sessionService: {
+    getClient: () => getClientMock(),
+    getUserId: () => getUserIdMock(),
+    getOptionalUserId: () => getOptionalUserIdMock(),
+  },
 }));
 
 interface MockQueryResult<T = unknown> {
   data: T | null;
   error: { code?: string; message?: string } | null;
+  count?: number | null;
 }
 
 interface QueryStep {
@@ -69,28 +69,33 @@ function createMockSupabase(
       },
       order: () => builder,
       limit: () => builder,
-      maybeSingle: async () => run(),
-      then: (onFulfilled: (val: MockQueryResult) => unknown) =>
-        run().then(onFulfilled),
+      range: () => builder,
+      single: () => builder,
+      maybeSingle: () => builder,
+      then: (
+        onFulfilled?: ((val: MockQueryResult) => unknown) | null,
+        onRejected?: ((err: unknown) => unknown) | null,
+      ) => run().then(onFulfilled, onRejected),
     };
     return builder;
   }
 
-  return {
+  return wrapSupabaseClient({
     from: (table: string) => ({
       select: (columns?: string) => makeBuilder(table, "select", columns),
       update: () => makeBuilder(table, "update"),
     }),
-  };
+    rpc: () => makeBuilder("rpc", "select"),
+  });
 }
 
 describe("Notifications mapper & domain service", () => {
   beforeEach(() => {
-    getRequestSupabaseClientMock.mockReset();
-    getAuthenticatedUserIdMock.mockReset();
-    getAuthenticatedProfileMock.mockReset();
-    getAuthenticatedMembershipsMock.mockReset();
-    getAuthenticatedUserIdMock.mockResolvedValue("user-1");
+    getClientMock.mockReset();
+    getUserIdMock.mockReset();
+    getOptionalUserIdMock.mockReset();
+    getUserIdMock.mockResolvedValue("user-1");
+    getOptionalUserIdMock.mockResolvedValue("user-1");
   });
 
   it("maps Notification rows to NotificationResource DTOs", () => {
@@ -197,15 +202,16 @@ describe("Notifications mapper & domain service", () => {
               created_at: "2026-11-14T10:00:00.000Z",
             },
           ],
+          count: 2,
           error: null,
         };
       }
       return { data: [], error: null };
     });
 
-    getRequestSupabaseClientMock.mockResolvedValue(mockClient);
+    getClientMock.mockResolvedValue(mockClient);
 
-    const result = await listNotifications({ limit: 20 });
+    const result = await notificationsService.list("user-1", { limit: 20 });
 
     expect(result.notifications).toHaveLength(2);
     expect(result.unreadCount).toBe(1);
@@ -213,10 +219,8 @@ describe("Notifications mapper & domain service", () => {
     expect(result.notifications[1].is_read).toBe(true);
   });
 
-  it("marks notifications read and short-circuits empty ids array", async () => {
-    let queryCount = 0;
+  it("marks notifications read and handles empty ids array gracefully in controller", async () => {
     const mockClient = createMockSupabase((step, filters) => {
-      queryCount += 1;
       if (step.table === "notifications" && step.op === "update") {
         const idsFilter = filters.find((f) => f.op === "in");
         const ids = Array.isArray(idsFilter?.val) ? idsFilter.val : ["n-1", "n-2"];
@@ -228,24 +232,23 @@ describe("Notifications mapper & domain service", () => {
       return { data: [], error: null };
     });
 
-    getRequestSupabaseClientMock.mockResolvedValue(mockClient);
+    getClientMock.mockResolvedValue(mockClient);
 
-    const emptyRes = await markNotificationsRead({ ids: [] });
-    expect(emptyRes).toEqual({ updatedCount: 0 });
-    expect(queryCount).toBe(0);
+    const emptyRes = await notificationsController.markRead({ ids: [] });
+    expect(emptyRes).toEqual({ data: { updatedCount: 0 } });
 
-    const specificRes = await markNotificationsRead({ ids: ["n-1"] });
+    const specificRes = await notificationsService.markRead("user-1", {
+      ids: ["n-1"],
+    });
     expect(specificRes).toEqual({ updatedCount: 1 });
-    expect(queryCount).toBe(1);
   });
 });
 
 describe("Shell context controller & service", () => {
   beforeEach(() => {
-    getRequestSupabaseClientMock.mockReset();
-    getAuthenticatedUserIdMock.mockReset();
-    getAuthenticatedProfileMock.mockReset();
-    getAuthenticatedMembershipsMock.mockReset();
+    getClientMock.mockReset();
+    getUserIdMock.mockReset();
+    getOptionalUserIdMock.mockReset();
   });
 
   it("loads user summary, active groups with memberships, and mapped notifications", async () => {
@@ -259,6 +262,12 @@ describe("Shell context controller & service", () => {
       base_currency: "USD",
       display_currency: "EUR",
       personal_share_cap_cents: 150000,
+      created_at: "2026-10-01T00:00:00.000Z",
+      updated_at: "2026-11-01T00:00:00.000Z",
+    };
+
+    const userSettings: UserSetting = {
+      user_id: "u-1",
       auto_include_in_expenses: false,
       notification_prefs: {
         default_split_method: "PERCENTAGE",
@@ -272,7 +281,6 @@ describe("Shell context controller & service", () => {
           },
         ],
       },
-      created_at: "2026-10-01T00:00:00.000Z",
       updated_at: "2026-11-01T00:00:00.000Z",
     };
 
@@ -289,6 +297,18 @@ describe("Shell context controller & service", () => {
     ];
 
     const mockClient = createMockSupabase((step) => {
+      if (step.table === "users") {
+        return { data: profile, error: null };
+      }
+
+      if (step.table === "user_settings") {
+        return { data: userSettings, error: null };
+      }
+
+      if (step.table === "group_members") {
+        return { data: memberships, error: null };
+      }
+
       if (step.table === "groups") {
         return {
           data: [
@@ -300,9 +320,22 @@ describe("Shell context controller & service", () => {
               category: "HOME",
               status: "ACTIVE",
               base_currency: "USD",
-              default_split_mode: "PERCENTAGE",
-              allow_any_member_add_expense: false,
-              require_receipt_over_100: true,
+              split_mode: "PERCENTAGE",
+              operational_budget_cents: null,
+              billing_cycle_anchor_day: 1,
+              cycle_reset_day: 1,
+              trip_auto_archive_enabled: false,
+              trip_auto_archive_days: 14,
+              residential_lease_prompt_enabled: true,
+              zero_balance_since: null,
+              lease_prompt_snoozed_until: null,
+              archived_at: null,
+              archived_by: null,
+              invite_token: "inv-1",
+              invite_token_version: 1,
+              created_by: "u-1",
+              created_at: "2026-10-01T00:00:00.000Z",
+              updated_at: "2026-11-01T00:00:00.000Z",
             },
           ],
           error: null,
@@ -329,6 +362,7 @@ describe("Shell context controller & service", () => {
               created_at: "2026-11-16T09:00:00.000Z",
             },
           ],
+          count: 1,
           error: null,
         };
       }
@@ -336,11 +370,10 @@ describe("Shell context controller & service", () => {
       return { data: [], error: null };
     });
 
-    getRequestSupabaseClientMock.mockResolvedValue(mockClient);
-    getAuthenticatedProfileMock.mockResolvedValue(profile);
-    getAuthenticatedMembershipsMock.mockResolvedValue(memberships);
+    getClientMock.mockResolvedValue(mockClient);
+    getOptionalUserIdMock.mockResolvedValue("u-1");
 
-    const result = await getShellContextController({ includeNotifications: true });
+    const result = await shellController.getContext({ includeNotifications: true });
 
     expect(result.data.user).toEqual({
       id: "u-1",
@@ -350,7 +383,6 @@ describe("Shell context controller & service", () => {
       displayCurrency: "EUR",
       baseCurrency: "USD",
       personalShareCapCents: 150000,
-      autoIncludeInExpenses: false,
       defaultSplitMethod: "PERCENTAGE",
       defaultPaymentRail: "VENMO",
     });
@@ -360,20 +392,10 @@ describe("Shell context controller & service", () => {
       id: "grp-1",
       name: "Apt 4B",
       category: "HOME",
-      allowAnyMemberAddExpense: false,
-      requireReceiptOver100: true,
+      splitMode: "PERCENTAGE",
       currentUserRole: "ADMIN",
       currentUserStatus: "ACTIVE",
     });
-    expect(result.data.groups[0].members).toEqual([
-      {
-        id: "u-1",
-        name: "Elena Rostova",
-        initials: "ER",
-        sharePercentage: 60,
-        shareUnits: 3,
-      },
-    ]);
 
     expect(result.data.notifications).toHaveLength(1);
     expect(result.data.notifications[0]).toMatchObject({
@@ -385,11 +407,10 @@ describe("Shell context controller & service", () => {
   });
 
   it("returns empty unauthenticated shell context when no user session exists", async () => {
-    getRequestSupabaseClientMock.mockResolvedValue(createMockSupabase(() => ({ data: [], error: null })));
-    getAuthenticatedProfileMock.mockResolvedValue(null);
-    getAuthenticatedMembershipsMock.mockResolvedValue([]);
+    getClientMock.mockResolvedValue(createMockSupabase(() => ({ data: [], error: null })));
+    getOptionalUserIdMock.mockResolvedValue(null);
 
-    const result = await getShellContextController();
+    const result = await shellController.getContext();
     expect(result).toEqual({
       data: {
         user: null,

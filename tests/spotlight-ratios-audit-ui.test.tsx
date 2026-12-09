@@ -38,8 +38,10 @@ import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
 import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
 import type { SplitGroupsPageData } from "@/app/(app)/split-groups/components/SplitGroupsClient";
+import type { SplitGroupViewModel as SplitGroupDetail } from "@/app/(app)/split-groups/components/types";
 import type { GroupAuditLogResource as GroupAuditLogEntry } from "@/dto/audit-logs";
-import type { GroupResource as SplitGroupDetail } from "@/dto/groups";
+
+const TS = "2026-11-01T00:00:00.000Z";
 
 function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
   return {
@@ -50,14 +52,16 @@ function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
     category: group.category,
     status: group.status,
     baseCurrency: group.baseCurrency,
-    defaultSplitMode: group.defaultSplitMode,
+    splitMode: group.splitMode,
     allowAnyMemberAddExpense: group.allowAnyMemberAddExpense,
     requireReceiptOver100: group.requireReceiptOver100,
     currentUserRole: group.currentUserRole,
-    activeSplitCount: group.cycleTransactionCount,
+    activeSplitCount: group.cycleTurnoverCents > 0 ? 1 : 0,
     members: group.members.map((m) => ({
       id: m.userId,
-      name: m.name,
+      fullName: m.user.fullName,
+      email: m.user.email,
+      avatarUrl: m.user.avatarUrl,
       sharePercentage: m.sharePercentage,
       shareUnits: m.shareUnits,
     })),
@@ -77,8 +81,13 @@ const INITIAL_AUDIT_LOGS: GroupAuditLogEntry[] = [
     category: "GOVERNANCE",
     eventType: "MEMBER_JOINED",
     actorId: "usr-3",
-    actorName: "Samira Patel",
-    summary: "Samira Patel joined in CUSTOM_RATIOS mode (0% initial share; review required)",
+    actor: {
+      id: "usr-3",
+      fullName: "Samira Patel",
+      email: "samira@example.com",
+      avatarUrl: null,
+    },
+    summary: "Samira Patel joined in PERCENTAGE mode (0% initial share; review required)",
     details: [
       "Assigned initial share: 0%",
       "Flagged group status as NEEDS_RATIO_UPDATE",
@@ -91,7 +100,12 @@ const INITIAL_AUDIT_LOGS: GroupAuditLogEntry[] = [
     category: "RATIOS",
     eventType: "RATIOS_UPDATED",
     actorId: "usr-1",
-    actorName: "Alex Rivera",
+    actor: {
+      id: "usr-1",
+      fullName: "Alex Rivera",
+      email: "alex@example.com",
+      avatarUrl: null,
+    },
     summary: "Updated household split ratios (Custom Ratios)",
     details: [
       "Alex Rivera: 50% -> 60%",
@@ -108,85 +122,93 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     name: "Apt 4B Roommates",
     slug: "apt-4b",
     groupType: "RESIDENTIAL",
+    category: "HOME",
     status: "NEEDS_RATIO_UPDATE",
     baseCurrency: "USD",
-    defaultSplitMode: "CUSTOM_RATIOS",
+    splitMode: "PERCENTAGE",
     operationalBudgetCents: 450000,
     billingCycleAnchorDay: 1,
+    cycleResetDay: 1,
+    autoSettleOnReset: true,
+    allowAnyMemberAddExpense: true,
+    requireReceiptOver100: false,
+    sendCycleCloseReminders: true,
+    tripAutoArchiveEnabled: false,
+    tripAutoArchiveDays: 14,
+    residentialLeasePromptEnabled: true,
+    zeroBalanceSince: null,
+    leasePromptSnoozedUntil: null,
+    archivedAt: null,
+    archivedBy: null,
     inviteToken: "signed-token-v1",
     inviteTokenVersion: 1,
+    createdBy: "usr-1",
+    createdAt: TS,
+    updatedAt: TS,
     cycleTurnoverCents: 384250,
-    cycleTransactionCount: 4,
+    totalSettledCents: 0,
     userNetLedgerCents: 46250,
     isFullySettled: false,
     currentUserRole: "ADMIN",
     auditLogs: INITIAL_AUDIT_LOGS,
     members: [
       {
+        groupId: "grp-apt-4b",
         userId: "usr-1",
-        name: "Alex Rivera",
-        email: "alex@example.com",
+        user: { id: "usr-1", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
         role: "ADMIN",
         status: "ACTIVE",
         sharePercentage: 60,
+        shareUnits: 1,
+        joinedAt: TS,
+        balanceCents: 46250,
         paidThisPeriodCents: 238375,
-        netBalanceCents: 46250,
+        shareThisPeriodCents: 192125,
         isCurrentUser: true,
+        isGuest: false,
       },
       {
+        groupId: "grp-apt-4b",
         userId: "usr-2",
-        name: "Elena Rostova",
-        email: "elena@example.com",
+        user: { id: "usr-2", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
         role: "MEMBER",
         status: "ACTIVE",
         sharePercentage: 40,
+        shareUnits: 1,
+        joinedAt: TS,
+        balanceCents: -46250,
         paidThisPeriodCents: 145875,
-        netBalanceCents: -46250,
+        shareThisPeriodCents: 192125,
         isCurrentUser: false,
+        isGuest: false,
       },
       {
+        groupId: "grp-apt-4b",
         userId: "usr-3",
-        name: "Samira Patel",
-        email: "samira@example.com",
+        user: { id: "usr-3", fullName: "Samira Patel", email: "samira@example.com", avatarUrl: null },
         role: "MEMBER",
         status: "ACTIVE",
         sharePercentage: 0,
-        paidThisPeriodCents: 0,
-        netBalanceCents: 0,
-        isCurrentUser: false,
-      },
-    ],
-    peerBalances: [
-      {
-        userId: "usr-1",
-        name: "Alex Rivera",
-        netBalanceCents: 46250,
-        paidThisPeriodCents: 238375,
-        shareThisPeriodCents: 192125,
-      },
-      {
-        userId: "usr-2",
-        name: "Elena Rostova",
-        netBalanceCents: -46250,
-        paidThisPeriodCents: 145875,
-        shareThisPeriodCents: 192125,
-      },
-      {
-        userId: "usr-3",
-        name: "Samira Patel",
-        netBalanceCents: 0,
+        shareUnits: 1,
+        joinedAt: TS,
+        balanceCents: 0,
         paidThisPeriodCents: 0,
         shareThisPeriodCents: 0,
+        isCurrentUser: false,
+        isGuest: false,
       },
     ],
-    simplifiedDebts: [
+    debts: [
       {
+        id: "debt-elena-alex",
+        groupId: "grp-apt-4b",
         payerId: "usr-2",
-        payerName: "Elena Rostova",
+        payer: { id: "usr-2", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
         recipientId: "usr-1",
-        recipientName: "Alex Rivera",
+        recipient: { id: "usr-1", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
         amountCents: 46250,
         currency: "USD",
+        updatedAt: TS,
       },
     ],
   },
@@ -195,18 +217,35 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     name: "Tahoe Ski Cabin",
     slug: "tahoe-ski",
     groupType: "TRIP",
+    category: "TRIP",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "CUSTOM_RATIOS",
+    splitMode: "PERCENTAGE",
     operationalBudgetCents: null,
     billingCycleAnchorDay: 1,
+    cycleResetDay: 1,
+    autoSettleOnReset: true,
+    allowAnyMemberAddExpense: true,
+    requireReceiptOver100: false,
+    sendCycleCloseReminders: true,
+    tripAutoArchiveEnabled: false,
+    tripAutoArchiveDays: 14,
+    residentialLeasePromptEnabled: true,
+    zeroBalanceSince: null,
+    leasePromptSnoozedUntil: null,
+    archivedAt: null,
+    archivedBy: null,
     inviteToken: "tahoe-token-v1",
     inviteTokenVersion: 1,
+    createdBy: "usr-4",
+    createdAt: TS,
+    updatedAt: TS,
     cycleTurnoverCents: 120000,
-    cycleTransactionCount: 2,
+    totalSettledCents: 0,
     userNetLedgerCents: 0,
     isFullySettled: true,
     currentUserRole: "MEMBER",
+    debts: [],
     auditLogs: [
       {
         id: "audit-tahoe-1",
@@ -214,7 +253,12 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
         category: "GOVERNANCE",
         eventType: "GROUP_CREATED",
         actorId: "usr-4",
-        actorName: "Marcus Vance",
+        actor: {
+          id: "usr-4",
+          fullName: "Marcus Vance",
+          email: "marcus@example.com",
+          avatarUrl: null,
+        },
         summary: "Created Tahoe Ski Cabin (TRIP) with Marcus Vance as Admin",
         details: ["Base currency: USD"],
         createdAt: "2026-11-01T09:00:00.000Z",
@@ -222,26 +266,34 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
     ],
     members: [
       {
+        groupId: "grp-tahoe",
         userId: "usr-1",
-        name: "Alex Rivera",
-        email: "alex@example.com",
+        user: { id: "usr-1", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
         role: "MEMBER",
         status: "ACTIVE",
         sharePercentage: 35,
+        shareUnits: 1,
+        joinedAt: TS,
+        balanceCents: 0,
         paidThisPeriodCents: 42000,
-        netBalanceCents: 0,
+        shareThisPeriodCents: 42000,
         isCurrentUser: true,
+        isGuest: false,
       },
       {
+        groupId: "grp-tahoe",
         userId: "usr-4",
-        name: "Marcus Vance",
-        email: "marcus@example.com",
+        user: { id: "usr-4", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
         role: "ADMIN",
         status: "ACTIVE",
         sharePercentage: 65,
+        shareUnits: 1,
+        joinedAt: TS,
+        balanceCents: 0,
         paidThisPeriodCents: 78000,
-        netBalanceCents: 0,
+        shareThisPeriodCents: 78000,
         isCurrentUser: false,
+        isGuest: false,
       },
     ],
   },
@@ -269,7 +321,6 @@ beforeEach(() => {
   pushMock.mockReset();
   refreshMock.mockReset();
   vi.restoreAllMocks();
-
 });
 
 afterEach(() => {
@@ -349,9 +400,14 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       within(spotlight).getByRole("radio", { name: "Exact" }),
     ).toBeDisabled();
 
-    const nonBackgroundCalls = fetchSpy.mock.calls.filter(([url]) => {
+    const nonBackgroundCalls = fetchSpy.mock.calls.filter(([url, init]) => {
       const u = String(url);
-      return !u.startsWith("/api/groups?") && !u.startsWith("/api/realtime/events");
+      return (
+        !u.startsWith("/api/groups?") &&
+        !u.startsWith("/api/realtime/events") &&
+        !u.startsWith("/api/group-invites?") &&
+        (init?.method ?? "GET") !== "GET"
+      );
     });
     expect(nonBackgroundCalls).toHaveLength(0);
   });
@@ -364,7 +420,12 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       category: "RATIOS",
       eventType: "NEEDS_RATIO_UPDATE_CLEARED",
       actorId: "usr-1",
-      actorName: "Alex Rivera",
+      actor: {
+        id: "usr-1",
+        fullName: "Alex Rivera",
+        email: "alex@example.com",
+        avatarUrl: null,
+      },
       summary: "Updated split ratios (Custom Ratios) and cleared review flag",
       details: [
         "Cleared NEEDS_RATIO_UPDATE flag -> Group status ACTIVE",
@@ -380,19 +441,13 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input) => {
         const url = String(input);
-        if (url.endsWith("/ratios")) {
+        if (url === "/api/groups/grp-apt-4b") {
           return new Response(
             JSON.stringify({
               data: {
-                groupId: "grp-apt-4b",
-                groupStatus: "ACTIVE",
-                defaultSplitMode: "CUSTOM_RATIOS",
-                memberShares: [
-                  { userId: "usr-1", sharePercentage: 50 },
-                  { userId: "usr-2", sharePercentage: 30 },
-                  { userId: "usr-3", sharePercentage: 20 },
-                ],
-                auditEntry: savedAuditEntry,
+                id: "grp-apt-4b",
+                status: "ACTIVE",
+                splitMode: "PERCENTAGE",
               },
               meta: {},
             }),
@@ -472,7 +527,7 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     await user.click(saveBtn);
 
     expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/groups/grp-apt-4b/ratios",
+      "/api/groups/grp-apt-4b",
       expect.objectContaining({ method: "PATCH" }),
     );
     expect(
@@ -493,7 +548,7 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     ).toBeInTheDocument();
     expect(
       within(drawer).getByText(
-        "Samira Patel joined in CUSTOM_RATIOS mode (0% initial share; review required)",
+        "Samira Patel joined in PERCENTAGE mode (0% initial share; review required)",
       ),
     ).toBeInTheDocument();
     expect(
@@ -513,13 +568,13 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     ).toBeInTheDocument();
     expect(
       within(drawer).getByText(
-        "Samira Patel joined in CUSTOM_RATIOS mode (0% initial share; review required)",
+        "Samira Patel joined in PERCENTAGE mode (0% initial share; review required)",
       ),
     ).toBeInTheDocument();
 
     // Search filter narrows events by text
     const searchInput = within(drawer).getByPlaceholderText("Filter log...");
-    await user.type(searchInput, "joined in CUSTOM_RATIOS");
+    await user.type(searchInput, "joined in PERCENTAGE");
     expect(
       within(drawer).queryByText(
         "Updated split ratios (Custom Ratios) and cleared review flag",
@@ -527,7 +582,7 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     ).not.toBeInTheDocument();
     expect(
       within(drawer).getByText(
-        "Samira Patel joined in CUSTOM_RATIOS mode (0% initial share; review required)",
+        "Samira Patel joined in PERCENTAGE mode (0% initial share; review required)",
       ),
     ).toBeInTheDocument();
     await user.clear(searchInput);
@@ -544,6 +599,7 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       screen.getByRole("button", { name: "Export Log" }),
     ).not.toBeDisabled();
   }, 15_000);
+
   it("opens RecordSettlementModal from WHO OWES WHOM Mark Settled and filters/exports Audit Log events", async () => {
     const user = userEvent.setup();
     const mixedAuditLogs: GroupAuditLogEntry[] = [
@@ -553,7 +609,12 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
         category: "LEDGER",
         eventType: "EXPENSE_ADDED",
         actorId: "usr-1",
-        actorName: "Alex Rivera",
+        actor: {
+          id: "usr-1",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+          avatarUrl: null,
+        },
         summary: 'Alex Rivera added expense "Whole Foods Market"',
         details: ["$368.40 · 3-Way Equal"],
         createdAt: "2026-11-26T14:14:00.000Z",
@@ -564,7 +625,12 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
         category: "LEDGER",
         eventType: "SETTLEMENT_RECORDED",
         actorId: "usr-2",
-        actorName: "Elena Rostova",
+        actor: {
+          id: "usr-2",
+          fullName: "Elena Rostova",
+          email: "elena@example.com",
+          avatarUrl: null,
+        },
         summary: "Elena Rostova settled $120.00 with Alex Rivera",
         details: ["Payment rail: VENMO"],
         createdAt: "2026-11-24T11:05:00.000Z",

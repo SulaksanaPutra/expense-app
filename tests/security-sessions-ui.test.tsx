@@ -32,7 +32,7 @@ vi.mock("next/link", () => ({
 import { LoginForm } from "@/app/login/components/LoginForm";
 import { SecuritySessionsCard } from "@/app/(app)/settings/components";
 import { JoinGroupClient } from "@/app/join/[slug]/components/JoinGroupClient";
-import type { SecuritySessionsResource as SecuritySessionsData } from "@/dto/settings";
+import type { SecuritySessionsResource as SecuritySessionsData } from "@/dto/security-sessions";
 
 const SECURITY_FIXTURE: SecuritySessionsData = {
   sso: {
@@ -103,30 +103,10 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            ok: true,
-            managedBy: "supabase_auth",
-            passkeys: [
-              {
-                id: "pk-sb-1",
-                credentialId: "pk-sb-1",
-                name: "Mac Touch ID Passkey",
-                createdAt: "2026-11-28T09:30:00.000Z",
-                lastUsedAt: null,
-                provider: "supabase",
-              },
-            ],
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            ok: true,
-            scope: "others",
-            revokedCurrentSession: false,
-            message: "Signed out all other devices.",
-            sessions: [SECURITY_FIXTURE.sessions[0]],
+            data: {
+              signedOutLocal: false,
+              sessions: [SECURITY_FIXTURE.sessions[0]],
+            },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
@@ -158,9 +138,6 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
         "/api/auth/passkey/register",
         expect.objectContaining({ method: "POST" }),
       );
-      expect(fetchSpy).toHaveBeenCalledWith("/api/settings/passkeys", {
-        method: "GET",
-      });
     });
     expect(await screen.findByText("Mac Touch ID Passkey")).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalledWith(
@@ -184,10 +161,9 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
-        "/api/settings/sessions",
+        "/api/settings/sessions/revoke-others",
         expect.objectContaining({
-          method: "DELETE",
-          body: JSON.stringify({ scope: "others" }),
+          method: "POST",
         }),
       );
     });
@@ -195,7 +171,7 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
     expect(toastSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Other devices signed out",
-        description: "Signed out all other devices.",
+        description: "Signed out all other active devices.",
       }),
     );
   });
@@ -303,7 +279,7 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
               ok: true,
               groupId: "grp-pct",
               groupStatus: "NEEDS_RATIO_UPDATE",
-              defaultSplitMode: "PERCENTAGE",
+              splitMode: "PERCENTAGE",
               sharePercentage: 0,
             },
           }),
@@ -325,7 +301,7 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
             groupType: "RESIDENTIAL",
             status: "ACTIVE",
             baseCurrency: "USD",
-            defaultSplitMode: "PERCENTAGE",
+            splitMode: "PERCENTAGE",
             activeMemberCount: 3,
             alreadyMember: false,
             projectedSharePercentage: 0,
@@ -357,7 +333,7 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
         expect.objectContaining({ method: "POST" }),
       );
       expect(fetchSpy).toHaveBeenCalledWith(
-        "/api/group-invites/join",
+        "/api/group-invites/accept",
         expect.objectContaining({ method: "POST" }),
       );
       expect(pushMock).toHaveBeenCalledWith("/split-groups?group=grp-pct");

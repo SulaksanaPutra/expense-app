@@ -2,10 +2,6 @@ import { createTransformer } from "@/lib/transform";
 import type { GroupStatus, MemberRole, MemberStatus } from "@/types";
 import type { ApiResponse, CurrencyCode, Uuid } from "./common";
 
-export interface DeleteAccountRequest {
-  confirm?: boolean;
-}
-
 export interface AccountGroupBalanceItem {
   groupId: Uuid;
   groupName: string;
@@ -21,10 +17,6 @@ export interface GetAccountStatusOutput {
   balances: AccountGroupBalanceItem[];
 }
 
-export interface DeleteAccountOutput {
-  deletedUserId: Uuid;
-}
-
 export interface AccountGroupBalanceResource {
   groupId: Uuid;
   groupName: string;
@@ -35,7 +27,7 @@ export interface AccountGroupBalanceResource {
   balanceCents: number;
 }
 
-export const AccountGroupBalanceResource = createTransformer<
+const AccountGroupBalanceResource = createTransformer<
   AccountGroupBalanceItem,
   AccountGroupBalanceResource
 >("AccountGroupBalanceResource", {

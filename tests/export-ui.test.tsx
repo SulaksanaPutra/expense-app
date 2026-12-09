@@ -37,7 +37,12 @@ vi.mock("next/link", () => ({
 import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
 import type { LedgerGroupSummary } from "@/app/(app)/dashboard/components/useDashboardLedger";
 import { ExpensesClient } from "@/app/(app)/expenses/components";
-import { SettingsClient, type SettingsUserProfile } from "@/app/(app)/settings/components";
+import type { LedgerGroupSummary as ExpensesLedgerGroupSummary } from "@/app/(app)/expenses/components/useExpensesLedger";
+import {
+  SettingsClient,
+  type SettingsClientProps,
+  type SettingsProfileSummary,
+} from "@/app/(app)/settings/components";
 import { AppShell, type ShellGroupSummary } from "@/components/shell";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
@@ -48,20 +53,43 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
     groupType: "RESIDENTIAL",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     activeSplitCount: 1,
-    members: [{ id: "u-alex", name: "Alex Rivera" }],
+    members: [{ id: "u-alex", fullName: "Alex Rivera" }],
   },
 ];
 
-const EXPENSE_GROUPS: LedgerGroupSummary[] = [
+const DASHBOARD_GROUPS: LedgerGroupSummary[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
     slug: "apt-4b",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
+    operationalBudgetCents: 300_000,
+    billingCycleAnchorDay: 1,
+    cycleResetDay: 1,
+    currentUserRole: "ADMIN",
+    currentUserStatus: "ACTIVE",
+    members: [
+      {
+        userId: "u-alex",
+        fullName: "Alex Rivera",
+        status: "ACTIVE",
+      },
+    ],
+  },
+];
+
+const EXPENSE_GROUPS: ExpensesLedgerGroupSummary[] = [
+  {
+    id: "grp-apt4b",
+    name: "Apt 4B Roommates",
+    slug: "apt-4b",
+    status: "ACTIVE",
+    baseCurrency: "USD",
+    splitMode: "EQUAL",
     operationalBudgetCents: 300_000,
     billingCycleAnchorDay: 1,
     currentUserRole: "ADMIN",
@@ -69,30 +97,56 @@ const EXPENSE_GROUPS: LedgerGroupSummary[] = [
     members: [
       {
         userId: "u-alex",
-        name: "Alex Rivera",
+        fullName: "Alex Rivera",
         status: "ACTIVE",
       },
     ],
   },
 ];
 
-const SETTINGS_PROFILE: SettingsUserProfile = {
+const SETTINGS_PROFILE: SettingsProfileSummary = {
   id: "u-alex",
   fullName: "Alex Rivera",
   email: "alex@example.com",
   avatarUrl: null,
-  phoneNumber: null,
-  timezone: "America/Los_Angeles",
   displayCurrency: "USD",
   personalShareCapCents: null,
-  autoIncludeInExpenses: true,
-  notificationPrefs: {
-    new_expense_added: true,
-    settlement_recorded: true,
-    cycle_close_reminder: true,
-    monthly_summary_digest: false,
+};
+
+const SETTINGS_PROPS: SettingsClientProps = {
+  profileSummary: SETTINGS_PROFILE,
+  initialUserSettings: {
+    userId: "u-alex",
+    autoIncludeInExpenses: true,
+    notificationPrefs: {
+      newExpenseAdded: true,
+      settlementRecorded: true,
+      cycleCloseReminder: true,
+      monthlySummaryDigest: false,
+      smsNudgesOptIn: false,
+      autoSettlementReminders: true,
+      defaultSplitMethod: "EQUAL",
+    },
+    updatedAt: "2024-01-15T10:00:00.000Z",
   },
-  createdAt: "2024-01-15T10:00:00.000Z",
+  initialSettlementHandles: [],
+  accountStatus: {
+    canDelete: true,
+    balances: [],
+    unsettledGroups: [],
+  },
+  initialSecurity: {
+    sso: {
+      googleConnected: false,
+      email: "alex@example.com",
+      providerLabel: "Google",
+      statusLabel: "Not connected",
+      twoFactorEnforced: false,
+    },
+    sessions: [],
+    passkeys: [],
+  },
+  groupCount: 1,
 };
 
 describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Settings", () => {
@@ -129,13 +183,13 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       if (url.startsWith("/api/expenses/report")) {
         return new Response(
           JSON.stringify({
-            data: { scopeLabel: "group:grp-apt4b", cycleSlug: "2026-10", expenses: [] },
-            meta: { truncated: false, totalCount: 0, limit: 10000 },
+            data: [],
+            meta: { truncated: false, totalCount: 0, limit: 1000, lastSyncedAt: null },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
-      return new Response(JSON.stringify({ data: null }), {
+      return new Response(JSON.stringify({ data: [] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -153,7 +207,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
           initialExpenses={[]}
           currentUserId="u-alex"
           userBaseCurrency="USD"
-          initialGroups={EXPENSE_GROUPS}
+          initialGroups={DASHBOARD_GROUPS}
         />
       </AppShell>,
     );
@@ -171,7 +225,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       String(u).startsWith("/api/expenses/report"),
     );
     expect(reportCalls[0]?.[0]).toBe(
-      "/api/expenses/report?groupId=grp-apt4b&cycleSlug=2026-10",
+      "/api/expenses/report?cycleSlug=2026-10&groupId=grp-apt4b",
     );
   });
 
@@ -185,8 +239,8 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       if (url.startsWith("/api/expenses/report")) {
         return new Response(
           JSON.stringify({
-            data: { scopeLabel: "all-groups", cycleSlug: "2026-11", expenses: [] },
-            meta: { truncated: false, totalCount: 0, limit: 10000 },
+            data: [],
+            meta: { truncated: false, totalCount: 0, limit: 1000, lastSyncedAt: null },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -230,11 +284,11 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       String(u).startsWith("/api/expenses/report"),
     );
     expect(reportCalls[0]?.[0]).toBe(
-      "/api/expenses/report?groupId=all&cycleSlug=2026-11",
+      "/api/expenses/report?cycleSlug=2026-11",
     );
   });
 
-  it("triggers full-history CSV and JSON downloads from Settings via /api/settings/report", async () => {
+  it("triggers full-history CSV and JSON downloads from Settings via /api/expenses/report", async () => {
     const user = userEvent.setup();
     mockPathname = "/settings";
 
@@ -254,14 +308,11 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
-      if (url === "/api/settings/report") {
+      if (url === "/api/expenses/report") {
         return new Response(
           JSON.stringify({
-            data: {
-              exportedAt: "2026-12-08T00:00:00.000Z",
-              expenses: [],
-            },
-            meta: { truncated: false, totalCount: 0, limit: 10000 },
+            data: [],
+            meta: { truncated: false, totalCount: 0, limit: 1000, lastSyncedAt: null },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -283,11 +334,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
         groups={SHELL_GROUPS}
         user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
       >
-        <SettingsClient
-          initialProfile={SETTINGS_PROFILE}
-          groupCount={1}
-          balances={[]}
-        />
+        <SettingsClient {...SETTINGS_PROPS} />
       </AppShell>,
     );
 
@@ -310,8 +357,8 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     const exportCalls = fetchMock.mock.calls.filter(
       ([u]) => !String(u).startsWith("/api/realtime/events"),
     );
-    expect(exportCalls[0]?.[0]).toBe("/api/settings/report");
-    expect(exportCalls[1]?.[0]).toBe("/api/settings/report");
+    expect(exportCalls[0]?.[0]).toBe("/api/expenses/report");
+    expect(exportCalls[1]?.[0]).toBe("/api/expenses/report");
     expect(revokeObjectURLMock).toHaveBeenCalledWith(
       "blob:https://ledgersplit.local/csv-1",
     );
@@ -320,17 +367,15 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     );
   });
 
-  it("shows an error toast when /api/settings/report returns 500", async () => {
+  it("shows an error toast when /api/expenses/report returns 500", async () => {
     const user = userEvent.setup();
     mockPathname = "/settings";
 
     const fetchMock = vi.fn<typeof fetch>(async () => {
-      return {
-        ok: false,
-        status: 500,
-        headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({ error: "Export service unavailable" }),
-      } as Response;
+      return new Response(
+        JSON.stringify({ error: "Export service unavailable" }),
+        { status: 500, headers: { "content-type": "application/json" } },
+      );
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
@@ -339,11 +384,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
         groups={SHELL_GROUPS}
         user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
       >
-        <SettingsClient
-          initialProfile={SETTINGS_PROFILE}
-          groupCount={1}
-          balances={[]}
-        />
+        <SettingsClient {...SETTINGS_PROPS} />
       </AppShell>,
     );
 

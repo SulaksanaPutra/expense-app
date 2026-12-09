@@ -58,9 +58,9 @@ const TEST_GROUPS: ShellGroupSummary[] = [
     baseCurrency: "USD",
     activeSplitCount: 4,
     members: [
-      { id: "usr-1", name: "Jordan Davis" },
-      { id: "usr-2", name: "Alex Lin" },
-      { id: "usr-3", name: "Samira Patel" },
+      { id: "usr-1", fullName: "Jordan Davis" },
+      { id: "usr-2", fullName: "Alex Lin" },
+      { id: "usr-3", fullName: "Samira Patel" },
     ],
   },
   {
@@ -72,8 +72,8 @@ const TEST_GROUPS: ShellGroupSummary[] = [
     baseCurrency: "USD",
     activeSplitCount: 2,
     members: [
-      { id: "usr-1", name: "Jordan Davis" },
-      { id: "usr-4", name: "Elena Rostova" },
+      { id: "usr-1", fullName: "Jordan Davis" },
+      { id: "usr-4", fullName: "Elena Rostova" },
     ],
   },
   {
@@ -84,7 +84,7 @@ const TEST_GROUPS: ShellGroupSummary[] = [
     status: "ARCHIVED",
     baseCurrency: "USD",
     activeSplitCount: 0,
-    members: [{ id: "usr-1", name: "Jordan Davis" }],
+    members: [{ id: "usr-1", fullName: "Jordan Davis" }],
   },
 ];
 
@@ -461,15 +461,12 @@ describe("AppShell v2", () => {
       initialCycle: "2026-11",
     });
 
-    const signOutForm = document.querySelector(
-      'form[action="/auth/signout"][method="POST"]',
-    ) as HTMLFormElement | null;
-    expect(signOutForm).not.toBeNull();
-
-    const submitSpy = vi.fn();
-    if (signOutForm) {
-      signOutForm.requestSubmit = submitSpy;
-    }
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, redirectUrl: "/login" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
 
     const profileTrigger = screen.getByRole("button", {
       name: "User profile menu",
@@ -520,7 +517,11 @@ describe("AppShell v2", () => {
     await user.click(profileTrigger);
     const menu5 = screen.getByRole("menu", { name: "User account menu" });
     await user.click(within(menu5).getByRole("menuitem", { name: "Sign Out" }));
-    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/auth/sign-out",
+      expect.objectContaining({ method: "POST" }),
+    );
+    fetchSpy.mockRestore();
   });
 
   it("supports Global Search Cmd+K trigger and Add Expense CTA", async () => {

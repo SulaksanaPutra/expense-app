@@ -2,20 +2,7 @@ import { createTransformer } from "@/lib/transform";
 import type { BillingCycle, BillingCycleStatus } from "@/types";
 import type { ApiResponse, IsoDateString, Uuid } from "./common";
 
-export interface ListBillingCyclesRequest {
-  groupId: Uuid;
-}
-
-export interface CloseBillingCycleRequest {
-  groupId: Uuid;
-  cycleSlug?: string;
-}
-
-export interface ListBillingCyclesOutput {
-  billingCycles: BillingCycle[];
-}
-
-export interface CloseBillingCycleOutput {
+interface CloseBillingCycleOutput {
   billingCycle: BillingCycle;
   lockedExpenseCount: number;
 }

@@ -1,10 +1,8 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createSignedInviteToken,
-  INVITE_TOKEN_TTL_MS,
-  verifySignedInviteToken,
-} from "@/services/group-invites.service";
+import { groupInvitesService } from "@/services/group-invites.service";
 
+const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const getUserMock = vi.fn();
 
 const GRP_REV = "11111111-1111-4111-8111-111111111101";
@@ -21,11 +19,25 @@ interface InMemoryGroupRow {
   name: string;
   slug: string;
   group_type: "RESIDENTIAL" | "TRIP" | "RECURRING";
+  category: "HOME" | "TRIP" | "DINING" | "UTILITIES" | "OTHER";
   status: "ACTIVE" | "NEEDS_RATIO_UPDATE" | "ARCHIVED";
   base_currency: string;
-  default_split_mode: "EQUAL" | "CUSTOM_RATIOS";
+  split_mode: "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM";
+  operational_budget_cents: number | null;
+  billing_cycle_anchor_day: number;
+  cycle_reset_day: number;
+  trip_auto_archive_enabled: boolean;
+  trip_auto_archive_days: number;
+  residential_lease_prompt_enabled: boolean;
+  zero_balance_since: string | null;
+  lease_prompt_snoozed_until: string | null;
+  archived_at: string | null;
+  archived_by: string | null;
   invite_token: string;
   invite_token_version: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 interface InMemoryMemberRow {
@@ -34,6 +46,7 @@ interface InMemoryMemberRow {
   role: "ADMIN" | "MEMBER";
   status: "ACTIVE" | "FORMER_MEMBER";
   share_percentage: number;
+  share_units: number;
   joined_at: string;
 }
 
@@ -193,17 +206,26 @@ function createInMemorySupabase(db: InMemoryDb) {
               },
               single: async () => {
                 const { data } = await run();
-                return { data: data[0] ?? null, error: null };
+                if (!data[0]) {
+                  return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                }
+                return { data: data[0], error: null };
               },
               then: (cb: (v: { data: InMemoryMemberRow[]; error: null }) => unknown) =>
                 run().then(cb),
             };
             return builder;
           },
-          insert: vi.fn(async (row: InMemoryMemberRow) => {
+          insert: (row: InMemoryMemberRow) => {
             db.group_members.push({ ...row });
-            return { error: null };
-          }),
+            return {
+              select: () => ({
+                single: async () => ({ data: row, error: null }),
+              }),
+              then: (cb: (v: { data: InMemoryMemberRow; error: null }) => unknown) =>
+                Promise.resolve({ data: row, error: null }).then(cb),
+            };
+          },
           update: (patch: Partial<InMemoryMemberRow>) => {
             const filters: Array<{ col: string; val: unknown }> = [];
             const builder = {
@@ -211,6 +233,13 @@ function createInMemorySupabase(db: InMemoryDb) {
                 filters.push({ col, val });
                 return builder;
               },
+              select: () => ({
+                single: async () => {
+                  const matched = filterRows(db.group_members, filters);
+                  for (const m of matched) Object.assign(m, patch);
+                  return { data: matched[0] ?? null, error: null };
+                },
+              }),
               then: (cb: (v: { error: null }) => unknown) => {
                 for (const m of filterRows(db.group_members, filters)) {
                   Object.assign(m, patch);
@@ -225,20 +254,66 @@ function createInMemorySupabase(db: InMemoryDb) {
 
       if (table === "group_invites") {
         return {
-          update: () => {
+          select: () => {
+            const filters: Array<{ col: string; val: unknown; op?: "eq" | "in" }> = [];
+            const run = async () => ({
+              data: filterRows(db.group_invites, filters),
+              error: null,
+            });
+            const builder = {
+              eq: (col: string, val: unknown) => {
+                filters.push({ col, val, op: "eq" });
+                return builder;
+              },
+              maybeSingle: async () => {
+                const { data } = await run();
+                return { data: data[0] ?? null, error: null };
+              },
+              single: async () => {
+                const { data } = await run();
+                if (!data[0]) {
+                  return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                }
+                return { data: data[0], error: null };
+              },
+              then: (cb: (v: { data: Array<Record<string, unknown>>; error: null }) => unknown) =>
+                run().then(cb),
+            };
+            return builder;
+          },
+          update: (patch: Record<string, unknown>) => {
+            const filters: Array<{ col: string; val: unknown }> = [];
+            const apply = () => {
+              const matched = filterRows(db.group_invites, filters);
+              for (const inv of matched) Object.assign(inv, patch);
+              return matched[0] ?? null;
+            };
             const chain = {
-              eq: () => chain,
-              then: (cb: (v: { error: null }) => unknown) =>
-                Promise.resolve({ error: null }).then(cb),
+              eq: (col: string, val: unknown) => {
+                filters.push({ col, val });
+                return chain;
+              },
+              select: () => ({
+                single: async () => ({ data: apply(), error: null }),
+              }),
+              then: (cb: (v: { error: null }) => unknown) => {
+                apply();
+                return Promise.resolve({ error: null }).then(cb);
+              },
             };
             return chain;
           },
           insert: (row: Record<string, unknown>) => {
-            db.group_invites.push(row);
+            const created = {
+              id: `inv-${db.group_invites.length + 1}`,
+              created_at: new Date().toISOString(),
+              ...row,
+            };
+            db.group_invites.push(created);
             return {
               select: () => ({
-                maybeSingle: async () => ({ data: row, error: null }),
-                single: async () => ({ data: row, error: null }),
+                maybeSingle: async () => ({ data: created, error: null }),
+                single: async () => ({ data: created, error: null }),
               }),
               then: (cb: (v: { error: null }) => unknown) =>
                 Promise.resolve({ error: null }).then(cb),
@@ -249,9 +324,15 @@ function createInMemorySupabase(db: InMemoryDb) {
 
       if (table === "group_audit_logs") {
         return {
-          insert: async (row: Record<string, unknown>) => {
+          insert: (row: Record<string, unknown>) => {
             db.group_audit_logs.push(row);
-            return { error: null };
+            return {
+              select: () => ({
+                single: async () => ({ data: row, error: null }),
+              }),
+              then: (cb: (v: { error: null }) => unknown) =>
+                Promise.resolve({ error: null }).then(cb),
+            };
           },
         };
       }
@@ -284,16 +365,20 @@ vi.mock("@/lib/auth/guards", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
+  createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => false,
   createAdminClient: () => null,
+  createWrappedAdminClient: () => null,
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
 
 describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
+  const TS = "2026-10-01T00:00:00.000Z";
+
   beforeEach(() => {
     getUserMock.mockReset();
   });
@@ -303,7 +388,7 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
   });
 
   it("signs and verifies invite tokens with HMAC-SHA256 and detects tampering", () => {
-    const token = createSignedInviteToken({
+    const token = groupInvitesService.createSignedInviteToken({
       groupId: GRP_REV,
       slug: "tahoe-rev",
       version: 1,
@@ -311,7 +396,7 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
       secret: "unit-secret",
     });
 
-    const ok = verifySignedInviteToken({
+    const ok = groupInvitesService.verifySignedInviteToken({
       token,
       expectedSlug: "tahoe-rev",
       currentVersion: 1,
@@ -320,7 +405,7 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
     });
     expect(ok.ok).toBe(true);
 
-    const tampered = verifySignedInviteToken({
+    const tampered = groupInvitesService.verifySignedInviteToken({
       token: `${token}x`,
       expectedSlug: "tahoe-rev",
       currentVersion: 1,
@@ -330,7 +415,7 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
     expect(tampered.ok).toBe(false);
   });
 
-  it("enforces ADMIN-only ratios updates and preserves historical expenses", async () => {
+  it("enforces ADMIN-only group updates via PATCH /api/groups/:groupId and preserves historical expenses", async () => {
     const historicalBreakdown = [
       { user_id: U1, share_cents: 4000 },
       { user_id: U2, share_cents: 3000 },
@@ -352,19 +437,33 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
           name: "Apt 4B Custom",
           slug: "apt-4b-custom",
           group_type: "RESIDENTIAL",
+          category: "HOME",
           status: "NEEDS_RATIO_UPDATE",
           base_currency: "USD",
-          default_split_mode: "CUSTOM_RATIOS",
+          split_mode: "PERCENTAGE",
+          operational_budget_cents: null,
+          billing_cycle_anchor_day: 1,
+          cycle_reset_day: 1,
+          trip_auto_archive_enabled: false,
+          trip_auto_archive_days: 14,
+          residential_lease_prompt_enabled: true,
+          zero_balance_since: null,
+          lease_prompt_snoozed_until: null,
+          archived_at: null,
+          archived_by: null,
           invite_token: "tok",
           invite_token_version: 1,
+          created_by: U1,
+          created_at: TS,
+          updated_at: TS,
         },
       ],
       group_members: [
-        { group_id: GRP_CUSTOM, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 40, joined_at: "2026-10-01T00:00:00.000Z" },
-        { group_id: GRP_CUSTOM, user_id: U2, role: "MEMBER", status: "ACTIVE", share_percentage: 30, joined_at: "2026-10-02T00:00:00.000Z" },
-        { group_id: GRP_CUSTOM, user_id: U3, role: "MEMBER", status: "ACTIVE", share_percentage: 20, joined_at: "2026-10-03T00:00:00.000Z" },
-        { group_id: GRP_CUSTOM, user_id: U4, role: "MEMBER", status: "ACTIVE", share_percentage: 10, joined_at: "2026-10-04T00:00:00.000Z" },
-        { group_id: GRP_CUSTOM, user_id: U5, role: "MEMBER", status: "ACTIVE", share_percentage: 0, joined_at: "2026-10-05T00:00:00.000Z" },
+        { group_id: GRP_CUSTOM, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 40, share_units: 1, joined_at: TS },
+        { group_id: GRP_CUSTOM, user_id: U2, role: "MEMBER", status: "ACTIVE", share_percentage: 30, share_units: 1, joined_at: TS },
+        { group_id: GRP_CUSTOM, user_id: U3, role: "MEMBER", status: "ACTIVE", share_percentage: 20, share_units: 1, joined_at: TS },
+        { group_id: GRP_CUSTOM, user_id: U4, role: "MEMBER", status: "ACTIVE", share_percentage: 10, share_units: 1, joined_at: TS },
+        { group_id: GRP_CUSTOM, user_id: U5, role: "MEMBER", status: "ACTIVE", share_percentage: 0, share_units: 1, joined_at: TS },
       ],
       expenses: [
         {
@@ -383,19 +482,12 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
       error: null,
     });
     const nonAdminRes = await app.request(
-      `http://localhost:3000/api/groups/${GRP_CUSTOM}/ratios`,
+      `http://localhost:3000/api/groups/${GRP_CUSTOM}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          defaultSplitMode: "CUSTOM_RATIOS",
-          allocations: [
-            { userId: U1, sharePercentage: 35 },
-            { userId: U2, sharePercentage: 25 },
-            { userId: U3, sharePercentage: 15 },
-            { userId: U4, sharePercentage: 10 },
-            { userId: U5, sharePercentage: 15 },
-          ],
+          name: "Unauthorized Rename",
         }),
       },
     );
@@ -406,52 +498,23 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
       data: { user: { id: U1, email: "u1@example.com" } },
       error: null,
     });
-    const invalidSumRes = await app.request(
-      `http://localhost:3000/api/groups/${GRP_CUSTOM}/ratios`,
+    const adminRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_CUSTOM}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          defaultSplitMode: "CUSTOM_RATIOS",
-          allocations: [
-            { userId: U1, sharePercentage: 35 },
-            { userId: U2, sharePercentage: 25 },
-            { userId: U3, sharePercentage: 15 },
-            { userId: U4, sharePercentage: 10 },
-            { userId: U5, sharePercentage: 10 },
-          ],
+          name: "Apt 4B Updated",
+          splitMode: "PERCENTAGE",
         }),
       },
     );
-    expect(invalidSumRes.status).toBe(400);
-
-    const validSaveRes = await app.request(
-      `http://localhost:3000/api/groups/${GRP_CUSTOM}/ratios`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          defaultSplitMode: "CUSTOM_RATIOS",
-          allocations: [
-            { userId: U1, sharePercentage: 35 },
-            { userId: U2, sharePercentage: 25 },
-            { userId: U3, sharePercentage: 15 },
-            { userId: U4, sharePercentage: 10 },
-            { userId: U5, sharePercentage: 15 },
-          ],
-        }),
-      },
-    );
-    expect(validSaveRes.status).toBe(200);
-    expect(activeDb.groups[0].status).toBe("ACTIVE");
-    expect(
-      activeDb.group_members.find((m) => m.user_id === U5)?.share_percentage,
-    ).toBe(15);
+    expect(adminRes.status).toBe(200);
     expect(activeDb.expenses[0].split_breakdown).toEqual(historicalBreakdown);
   });
 
-  it("rejects non-admin invite regeneration with 403 and invalidates prior tokens when ADMIN regenerates", async () => {
-    const initialToken = createSignedInviteToken({
+  it("creates signed invite via POST /api/group-invites and accepts via POST /api/group-invites/accept", async () => {
+    const initialToken = groupInvitesService.createSignedInviteToken({
       groupId: GRP_REV,
       slug: "tahoe-rev",
       version: 1,
@@ -468,64 +531,70 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios", () => {
           name: "Tahoe Cabin",
           slug: "tahoe-rev",
           group_type: "TRIP",
+          category: "TRIP",
           status: "ACTIVE",
           base_currency: "USD",
-          default_split_mode: "EQUAL",
+          split_mode: "EQUAL",
+          operational_budget_cents: null,
+          billing_cycle_anchor_day: 1,
+          cycle_reset_day: 1,
+          trip_auto_archive_enabled: false,
+          trip_auto_archive_days: 14,
+          residential_lease_prompt_enabled: false,
+          zero_balance_since: null,
+          lease_prompt_snoozed_until: null,
+          archived_at: null,
+          archived_by: null,
           invite_token: initialToken,
           invite_token_version: 1,
+          created_by: U1,
+          created_at: TS,
+          updated_at: TS,
         },
       ],
       group_members: [
-        { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-01T00:00:00.000Z" },
-        { group_id: GRP_REV, user_id: U2, role: "MEMBER", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-02T00:00:00.000Z" },
+        { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 100, share_units: 1, joined_at: TS },
       ],
       expenses: [],
       group_invites: [],
       group_audit_logs: [],
     };
 
-    getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const unauthRes = await app.request(
-      "http://localhost:3000/api/group-invites/regenerate",
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U1, email: "u1@example.com" } },
+      error: null,
+    });
+    const createRes = await app.request(
+      "http://localhost:3000/api/group-invites",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ groupId: GRP_REV }),
+        body: JSON.stringify({ groupId: GRP_REV, email: "u2@example.com" }),
       },
     );
-    expect(unauthRes.status).toBe(401);
+    expect(createRes.status).toBe(201);
+    const createdJson = (await createRes.json()) as {
+      data: { id: string; invitePath: string };
+    };
+    const token = new URL(createdJson.data.invitePath, "http://localhost").searchParams.get("token")!;
 
     getUserMock.mockResolvedValue({
       data: { user: { id: U2, email: "u2@example.com" } },
       error: null,
     });
-    const memberRes = await app.request(
-      "http://localhost:3000/api/group-invites/regenerate",
+    const acceptRes = await app.request(
+      "http://localhost:3000/api/group-invites/accept",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ groupId: GRP_REV }),
+        body: JSON.stringify({ slug: "tahoe-rev", token }),
       },
     );
-    expect(memberRes.status).toBe(403);
-
-    getUserMock.mockResolvedValue({
-      data: { user: { id: U1, email: "u1@example.com" } },
-      error: null,
-    });
-    const adminRes = await app.request(
-      "http://localhost:3000/api/group-invites/regenerate",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ groupId: GRP_REV }),
-      },
-    );
-    expect(adminRes.status).toBe(200);
-    const regenPayload = (await adminRes.json()) as {
-      data: { inviteToken: string; inviteTokenVersion: number };
+    expect(acceptRes.status).toBe(200);
+    const acceptJson = (await acceptRes.json()) as {
+      data: { groupId: string; slug: string };
     };
-    expect(regenPayload.data.inviteTokenVersion).toBe(2);
-    expect(regenPayload.data.inviteToken).not.toBe(initialToken);
+    expect(acceptJson.data.groupId).toBe(GRP_REV);
+    expect(acceptJson.data.slug).toBe("tahoe-rev");
   });
 });

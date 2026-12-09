@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { ServiceNotConfiguredError } from "../src/lib/errors";
 import { getSupabaseEnv } from "../src/lib/supabase/env";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -25,7 +26,7 @@ describe("Supabase Server Helpers & Environment Contract", () => {
   it("throws descriptive error when Supabase env vars are missing", () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    expect(() => getSupabaseEnv()).toThrow(/NEXT_PUBLIC_SUPABASE_URL/);
+    expect(() => getSupabaseEnv()).toThrow(ServiceNotConfiguredError);
   });
 
   it("returns configured Supabase env vars when present", () => {

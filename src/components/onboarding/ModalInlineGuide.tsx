@@ -93,7 +93,6 @@ function computePopoverPosition(
     );
 
   const candidates: Array<{ fits: boolean; pos: PopoverPosition }> = [
-    // Bottom
     {
       fits: rect.top + rect.height + gap + POPOVER_EST_HEIGHT + VIEWPORT_MARGIN <= vh,
       pos: {
@@ -101,7 +100,6 @@ function computePopoverPosition(
         left: clampX(rect.left + rect.width / 2 - cardWidth / 2),
       },
     },
-    // Top
     {
       fits: rect.top - gap - POPOVER_EST_HEIGHT - VIEWPORT_MARGIN >= 0,
       pos: {
@@ -109,7 +107,6 @@ function computePopoverPosition(
         left: clampX(rect.left + rect.width / 2 - cardWidth / 2),
       },
     },
-    // Right
     {
       fits: rect.left + rect.width + gap + cardWidth + VIEWPORT_MARGIN <= vw,
       pos: {
@@ -117,7 +114,6 @@ function computePopoverPosition(
         left: rect.left + rect.width + gap,
       },
     },
-    // Left
     {
       fits: rect.left - gap - cardWidth - VIEWPORT_MARGIN >= 0,
       pos: {
@@ -192,7 +188,6 @@ export function ModalInlineGuide({
   const cardRef = React.useRef<HTMLDivElement>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
-  // Auto-open on first open when scope has not been seen yet and at least one visible target exists
   React.useEffect(() => {
     if (prevScopeRef.current !== scope) {
       prevScopeRef.current = scope;
@@ -242,7 +237,6 @@ export function ModalInlineGuide({
     };
   }, [open, hydrated, scope, hasSeenScope, steps]);
 
-  // Notify parent modal of active section while open
   React.useEffect(() => {
     if (open && isGuideOpen) {
       const current = steps[stepIndex] ?? steps[0];
@@ -293,7 +287,6 @@ export function ModalInlineGuide({
     );
   }, [open, isGuideOpen, currentStep]);
 
-  // Scroll target into view inside .dialog-body-scroll & track geometry
   React.useLayoutEffect(() => {
     if (!open || !isGuideOpen || !currentStep) return;
 
@@ -331,8 +324,6 @@ export function ModalInlineGuide({
       });
     };
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronous DOM layout measurement before paint
-    measureCurrentTarget();
     const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
     const settleTimer = window.setTimeout(measureCurrentTarget, 220);
 
@@ -401,7 +392,6 @@ export function ModalInlineGuide({
     };
   }, [isOverlayOpen]);
 
-  // Capture Escape & Tab in capture phase so dismissing/navigating the guide never leaks to the underlying modal
   React.useEffect(() => {
     if (!open || !isGuideOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -472,7 +462,6 @@ export function ModalInlineGuide({
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Dimmed backdrop outside spotlight/popover */}
       <div
         data-testid={`modal-guide-backdrop-${scope}`}
         aria-hidden="true"
@@ -486,7 +475,6 @@ export function ModalInlineGuide({
         )}
       />
 
-      {/* Crisp Design-Sheet spotlight cutout around target */}
       {spotlightRect && (
         <div
           data-testid={`modal-guide-spotlight-${scope}`}
@@ -502,7 +490,6 @@ export function ModalInlineGuide({
         />
       )}
 
-      {/* Floating Design-Sheet popover card (role="region" so modal getByRole("dialog") stays unambiguous) */}
       <div
         ref={cardRef}
         tabIndex={-1}

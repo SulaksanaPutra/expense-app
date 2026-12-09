@@ -8,58 +8,12 @@ import type {
 } from "@/types";
 import type { ApiResponse, IsoDateString, Uuid } from "./common";
 
-export interface SendGroupInviteRequest {
-  groupId: Uuid;
-  email: string;
-}
-
-export interface RegenerateGroupInviteRequest {
-  groupId: Uuid;
-}
-
-export interface JoinGroupRequest {
-  slug: string;
-  token: string;
-}
-
-export interface SendGroupInviteOutput {
-  invite: GroupInvite;
-  invitePath: string;
-}
-
-export interface RegenerateGroupInviteOutput {
-  groupId: Uuid;
-  slug: string;
-  inviteToken: string;
-  inviteTokenVersion: number;
-  invitePath: string;
-}
-
-export interface JoinGroupOutput {
+interface JoinGroupOutput {
   groupId: Uuid;
   slug: string;
   status: GroupStatus;
   joinedSharePercentage: number;
 }
-
-export interface GroupInviteResource {
-  groupId: Uuid;
-  slug: string;
-  inviteToken: string;
-  inviteTokenVersion: number;
-  invitePath: string;
-}
-
-export const GroupInviteResource = createTransformer<
-  RegenerateGroupInviteOutput,
-  GroupInviteResource
->("GroupInviteResource", {
-  groupId: "groupId",
-  slug: "slug",
-  inviteToken: "inviteToken",
-  inviteTokenVersion: "inviteTokenVersion",
-  invitePath: "invitePath",
-});
 
 export interface EmailInviteResource {
   id: Uuid;
@@ -125,7 +79,5 @@ export interface GroupInvitePreviewResult {
 }
 
 export type SendGroupInviteResponse = ApiResponse<EmailInviteResource>;
-
-export type RegenerateGroupInviteResponse = ApiResponse<GroupInviteResource>;
 
 export type JoinGroupResponse = ApiResponse<JoinGroupResource>;

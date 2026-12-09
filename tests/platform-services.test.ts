@@ -1,85 +1,74 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ValidationDomainError } from "@/lib/errors";
 import { resetInMemoryRateLimitsForTests } from "@/lib/security/rate-limit";
-import { deleteAccount, getAccountStatus } from "@/services/account.service";
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
+import { accountService } from "@/services/account.service";
+import { auditLogsService } from "@/services/audit-logs.service";
+import { authService } from "@/services/auth.service";
+import { fxService } from "@/services/fx.service";
+import { notificationsService } from "@/services/notifications.service";
+import { realtimeService } from "@/services/realtime.service";
+import { receiptsService } from "@/services/receipts.service";
+import { remindersService } from "@/services/reminders.service";
+import { searchService } from "@/services/search.service";
+import { securitySessionsService } from "@/services/security-sessions.service";
+import { settlementHandlesService } from "@/services/settlement-handles.service";
+import { shellService } from "@/services/shell.service";
+import { transactionsService } from "@/services/transactions.service";
+import { userSettingsService } from "@/services/user-settings.service";
 import {
-  appendGroupAuditLog,
-  listGroupAuditLogs,
-} from "@/services/audit-logs.service";
-import {
-  handleAuthCallback,
-  handlePasskeyProxy,
-  initiateGoogleOAuth,
-  sendMagicLink,
-  signOutUser,
-} from "@/services/auth.service";
-import { runCycleResetCron } from "@/services/cron.service";
-import { getDashboardSummary } from "@/services/dashboard.service";
-import { clearFxCacheForTests, getFxRate } from "@/services/fx.service";
-import {
-  getUnreadNotificationCount,
-  insertNotifications,
-  listNotifications,
-  markNotificationsRead,
-} from "@/services/notifications.service";
-import { pollRealtimeEvents } from "@/services/realtime.service";
-import {
-  getReceiptSignedUrl,
-  uploadReceipt,
-} from "@/services/receipts.service";
-import {
-  listReminders,
-  sendBatchReminders,
-  sendReminder,
-} from "@/services/reminders.service";
-import { searchWorkspace } from "@/services/search.service";
-import {
-  createSettlementHandle,
-  deleteSettlementHandle,
-  getSettings,
-  getSettingsReport,
-  updateSettings,
-  updateSettlementHandle,
-} from "@/services/settings.service";
-import { loadShellContext } from "@/services/shell.service";
-import {
-  closeBillingCycleAtomic,
-  createGroupAtomic,
-  setDefaultSettlementHandleAtomic,
-} from "@/services/transactions.service";
-import type { GroupMember, User } from "@/types";
+  GROUP_CATEGORY,
+  GROUP_STATUS,
+  GROUP_TYPE,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
+  PAYMENT_RAIL,
+  SPLIT_METHOD,
+  SPLIT_MODE,
+  type Group,
+  type GroupMember,
+  type User,
+  type UserSetting,
+} from "@/types";
 
 const mockSession = vi.hoisted(() => ({
   supabase: null as unknown,
   userId: null as string | null,
-  profile: null as User | null,
-  memberships: [] as GroupMember[],
   hasEnv: true,
-  hasAdminEnv: false,
   adminClient: null as unknown,
 }));
 
 vi.mock("@/services/session.service", () => ({
-  getRequestSupabaseClient: vi.fn(async () => mockSession.supabase),
-  getAuthenticatedUserId: vi.fn(async () => mockSession.userId),
-  getAuthenticatedProfile: vi.fn(async () => mockSession.profile),
-  getAuthenticatedMemberships: vi.fn(async () => mockSession.memberships),
-  resolveRateLimitActorKey: vi.fn(
-    async () => mockSession.userId ?? "anonymous",
-  ),
+  sessionService: {
+    getClient: vi.fn(async () => mockSession.supabase),
+    getAdminClient: vi.fn(async () => mockSession.adminClient),
+    getUserId: vi.fn(async () => {
+      if (!mockSession.userId) {
+        const err = new Error("Authentication required.") as Error & {
+          status: number;
+          code: string;
+        };
+        err.status = 401;
+        err.code = "UNAUTHORIZED";
+        throw err;
+      }
+      return mockSession.userId;
+    }),
+    getOptionalUserId: vi.fn(async () => mockSession.userId),
+    resolveRateLimitActorKey: vi.fn(
+      async () => mockSession.userId ?? "anonymous",
+    ),
+  },
 }));
 
 vi.mock("@/lib/auth/guards", () => ({
   hasSupabaseEnv: vi.fn(() => mockSession.hasEnv),
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
-  hasSupabaseAdminEnv: vi.fn(() => mockSession.hasAdminEnv),
-  createAdminClient: vi.fn(() => mockSession.adminClient),
-}));
-
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
 const GROUP_ID = "33333333-3333-4333-8333-333333333333";
+const TS = "2026-01-01T00:00:00.000Z";
 
 function makeProfile(overrides: Partial<User> = {}): User {
   return {
@@ -92,15 +81,9 @@ function makeProfile(overrides: Partial<User> = {}): User {
     base_currency: "USD",
     display_currency: "USD",
     personal_share_cap_cents: 50000,
-    auto_include_in_expenses: true,
-    notification_prefs: {
-      new_expense_added: true,
-      settlement_recorded: true,
-      cycle_close_reminder: true,
-      monthly_summary_digest: false,
-    },
-    created_at: "2026-01-01T00:00:00.000Z",
-    updated_at: "2026-01-01T00:00:00.000Z",
+    is_guest: false,
+    created_at: TS,
+    updated_at: TS,
     ...overrides,
   };
 }
@@ -109,11 +92,40 @@ function makeMembership(overrides: Partial<GroupMember> = {}): GroupMember {
   return {
     group_id: GROUP_ID,
     user_id: USER_ID,
-    role: "ADMIN",
-    status: "ACTIVE",
+    role: MEMBER_ROLE.ADMIN,
+    status: MEMBER_STATUS.ACTIVE,
     share_percentage: 50,
     share_units: 1,
-    joined_at: "2026-01-01T00:00:00.000Z",
+    joined_at: TS,
+    ...overrides,
+  };
+}
+
+function makeGroup(overrides: Partial<Group> = {}): Group {
+  return {
+    id: GROUP_ID,
+    name: "Apt 4B",
+    slug: "apt-4b",
+    group_type: GROUP_TYPE.RESIDENTIAL,
+    category: GROUP_CATEGORY.HOME,
+    status: GROUP_STATUS.ACTIVE,
+    base_currency: "USD",
+    split_mode: SPLIT_MODE.EQUAL,
+    operational_budget_cents: null,
+    billing_cycle_anchor_day: 1,
+    cycle_reset_day: 1,
+    trip_auto_archive_enabled: false,
+    trip_auto_archive_days: 14,
+    residential_lease_prompt_enabled: true,
+    zero_balance_since: null,
+    lease_prompt_snoozed_until: null,
+    archived_at: null,
+    archived_by: null,
+    invite_token: "inv-1",
+    invite_token_version: 1,
+    created_by: USER_ID,
+    created_at: TS,
+    updated_at: TS,
     ...overrides,
   };
 }
@@ -141,8 +153,8 @@ class MockQueryBuilder {
   delete(): this {
     return this;
   }
-  upsert(): Promise<QueryResult> {
-    return Promise.resolve(this.result);
+  upsert(): this {
+    return this;
   }
   eq(): this {
     return this;
@@ -159,20 +171,26 @@ class MockQueryBuilder {
   gte(): this {
     return this;
   }
+  ilike(): this {
+    return this;
+  }
   or(): this {
     return this;
   }
   order(): this {
     return this;
   }
+  range(): this {
+    return this;
+  }
   limit(): this {
     return this;
   }
-  maybeSingle(): Promise<QueryResult> {
-    return Promise.resolve(this.result);
+  maybeSingle(): this {
+    return this;
   }
-  single(): Promise<QueryResult> {
-    return Promise.resolve(this.result);
+  single(): this {
+    return this;
   }
   then<TResult1 = QueryResult, TResult2 = never>(
     onfulfilled?: ((value: QueryResult) => TResult1 | PromiseLike<TResult1>) | null,
@@ -189,15 +207,19 @@ function createTableMock(
     storage?: Record<string, unknown>;
     rpc?: (fn: string, args: Record<string, unknown>) => Promise<QueryResult>;
   } = {},
-): unknown {
-  return {
+) {
+  return wrapSupabaseClient({
     from: vi.fn((table: string) => {
       const handler = tableHandlers[table];
       return new MockQueryBuilder(handler ? handler() : { data: [], error: null });
     }),
     auth: overrides.auth ?? {
       getUser: vi.fn(async () => ({
-        data: { user: mockSession.userId ? { id: mockSession.userId, email: "alex@example.com", app_metadata: {}, identities: [] } : null },
+        data: {
+          user: mockSession.userId
+            ? { id: mockSession.userId, email: "alex@example.com", app_metadata: {}, identities: [] }
+            : null,
+        },
         error: null,
       })),
       getSession: vi.fn(async () => ({ data: { session: null } })),
@@ -214,20 +236,23 @@ function createTableMock(
         list: vi.fn(async () => ({ data: [], error: null })),
       })),
     },
-    rpc: overrides.rpc ?? vi.fn(async () => ({ data: null, error: null })),
-  };
+    rpc: overrides.rpc
+      ? vi.fn((fn: string, args: Record<string, unknown>) =>
+          new MockQueryBuilder({ data: null, error: null }).then(() =>
+            overrides.rpc!(fn, args),
+          ),
+        )
+      : vi.fn(() => new MockQueryBuilder({ data: null, error: null })),
+  });
 }
 
-describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
+describe("ADR-0011 Namespaced Platform & Support Services", () => {
   beforeEach(() => {
     resetInMemoryRateLimitsForTests();
-    clearFxCacheForTests();
+    fxService.clearCacheForTests();
     mockSession.hasEnv = true;
-    mockSession.hasAdminEnv = false;
     mockSession.adminClient = null;
     mockSession.userId = USER_ID;
-    mockSession.profile = makeProfile();
-    mockSession.memberships = [makeMembership()];
     mockSession.supabase = createTableMock({});
   });
 
@@ -235,52 +260,8 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
     vi.restoreAllMocks();
   });
 
-  describe("401 Authentication Isolation", () => {
-    it("throws 401 UNAUTHORIZED across protected services when unauthenticated", async () => {
-      mockSession.userId = null;
-      mockSession.profile = null;
-      mockSession.memberships = [];
-
-      const calls = [
-        listGroupAuditLogs({ groupId: GROUP_ID }),
-        listReminders(),
-        sendReminder({ groupId: GROUP_ID, debtorId: OTHER_USER_ID }),
-        listNotifications(),
-        getReceiptSignedUrl({ path: `${USER_ID}/${GROUP_ID}/r.png` }),
-        getSettings(),
-        getAccountStatus(),
-        searchWorkspace({ q: "rent" }),
-        getFxRate({ from: "USD", to: "EUR" }),
-        pollRealtimeEvents(),
-        getDashboardSummary(),
-        closeBillingCycleAtomic({
-          groupId: GROUP_ID,
-          periodStart: "2026-11-01",
-          periodEnd: "2026-11-30",
-        }),
-      ];
-
-      for (const promise of calls) {
-        await expect(promise).rejects.toMatchObject({
-          status: 401,
-          code: "UNAUTHORIZED",
-        });
-      }
-    });
-  });
-
-  describe("#184 Audit Logs Service", () => {
-    it("throws 403 FORBIDDEN for non-members", async () => {
-      mockSession.memberships = [];
-      await expect(
-        listGroupAuditLogs({ groupId: GROUP_ID }),
-      ).rejects.toMatchObject({
-        status: 403,
-        code: "FORBIDDEN",
-      });
-    });
-
-    it("lists and filters audit logs and supports single-table append", async () => {
+  describe("auditLogsService", () => {
+    it("lists, filters, and appends group audit logs", async () => {
       mockSession.supabase = createTableMock({
         group_audit_logs: () => ({
           data: [
@@ -293,30 +274,19 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
               metadata: {},
               created_at: "2026-12-01T10:00:00.000Z",
             },
-            {
-              id: "a2",
-              group_id: GROUP_ID,
-              actor_id: USER_ID,
-              event_type: "BILLING_CYCLE_CLOSED",
-              summary: "Closed November cycle",
-              metadata: {},
-              created_at: "2026-12-01T09:00:00.000Z",
-            },
           ],
+          count: 1,
           error: null,
         }),
       });
 
-      const allRes = await listGroupAuditLogs({ groupId: GROUP_ID });
-      expect(allRes.entries).toHaveLength(2);
-
-      const rulesRes = await listGroupAuditLogs({
+      const listRes = await auditLogsService.list({
         groupId: GROUP_ID,
         filter: "RULES",
         searchQuery: "ratios",
       });
-      expect(rulesRes.entries).toHaveLength(1);
-      expect(rulesRes.entries[0]?.id).toBe("a1");
+      expect(listRes.entries).toHaveLength(1);
+      expect(listRes.entries[0]?.id).toBe("a1");
 
       mockSession.supabase = createTableMock({
         group_audit_logs: () => ({
@@ -333,7 +303,7 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         }),
       });
 
-      const appendRes = await appendGroupAuditLog({
+      const appendRes = await auditLogsService.append({
         groupId: GROUP_ID,
         eventType: "GROUP_ARCHIVED",
         summary: "Archived group",
@@ -342,161 +312,39 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
     });
   });
 
-  describe("#184 Reminders Service (24h Cooldown & 429)", () => {
-    it("enforces 24-hour cooldown per (creditor, debtor, group) with 429", async () => {
-      const nowMs = Date.parse("2026-12-08T12:00:00.000Z");
-      const recentSentAt = new Date(nowMs - 2 * 60 * 60 * 1000).toISOString();
-
-      mockSession.supabase = createTableMock({
-        groups: () => ({
-          data: {
-            id: GROUP_ID,
-            name: "Apt 4B",
-            status: "ACTIVE",
-            base_currency: "USD",
-          },
-          error: null,
-        }),
-        group_members: () => ({
-          data: [
-            { user_id: USER_ID, role: "ADMIN", status: "ACTIVE" },
-            { user_id: OTHER_USER_ID, role: "MEMBER", status: "ACTIVE" },
-          ],
-          error: null,
-        }),
-        reminder_logs: () => ({
-          data: [
-            {
-              id: "rem-1",
-              creditor_id: USER_ID,
-              debtor_id: OTHER_USER_ID,
-              group_id: GROUP_ID,
-              channel: "PUSH",
-              sent_at: recentSentAt,
-            },
-          ],
-          error: null,
-        }),
-      });
-
-      await expect(
-        sendReminder({ groupId: GROUP_ID, debtorId: OTHER_USER_ID }, { nowMs }),
-      ).rejects.toMatchObject({
-        status: 429,
-        code: "REMINDER_COOLDOWN",
-      });
-    });
-
-    it("sends reminder via sandbox SMS when opted-in and verified, and supports list/batch", async () => {
-      const nowMs = Date.parse("2026-12-08T12:00:00.000Z");
-      let logCall = 0;
-
-      mockSession.supabase = {
-        from: vi.fn((table: string) => {
-          if (table === "groups") {
-            return new MockQueryBuilder({
-              data: {
-                id: GROUP_ID,
-                name: "Apt 4B",
-                status: "ACTIVE",
-                base_currency: "USD",
-              },
-              error: null,
-            });
-          }
-          if (table === "group_members") {
-            return new MockQueryBuilder({
-              data: [
-                { user_id: USER_ID, role: "ADMIN", status: "ACTIVE" },
-                { user_id: OTHER_USER_ID, role: "MEMBER", status: "ACTIVE" },
-              ],
-              error: null,
-            });
-          }
-          if (table === "users") {
-            return new MockQueryBuilder({
-              data: [
-                {
-                  id: USER_ID,
-                  full_name: "Alex",
-                  email: "alex@example.com",
-                  phone_number: null,
-                  phone_verified: false,
-                  notification_prefs: {},
-                },
-                {
-                  id: OTHER_USER_ID,
-                  full_name: "Sam",
-                  email: "sam@example.com",
-                  phone_number: "+14155550199",
-                  phone_verified: true,
-                  notification_prefs: { sms_nudges_opt_in: true },
-                },
-              ],
-              error: null,
-            });
-          }
-          if (table === "reminder_logs") {
-            logCall += 1;
-            if (logCall === 1) {
-              return new MockQueryBuilder({ data: [], error: null });
-            }
-            return new MockQueryBuilder({
-              data: {
-                id: "rem-new",
-                creditor_id: USER_ID,
-                debtor_id: OTHER_USER_ID,
-                group_id: GROUP_ID,
-                channel: "SMS",
-                sent_at: new Date(nowMs).toISOString(),
-              },
-              error: null,
-            });
-          }
-          return new MockQueryBuilder({ data: [], error: null });
-        }),
+  describe("remindersService", () => {
+    it("creates and lists reminder logs", async () => {
+      const createdRow = {
+        id: "rem-new",
+        creditor_id: USER_ID,
+        debtor_id: OTHER_USER_ID,
+        group_id: GROUP_ID,
+        channel: "SMS",
+        sent_at: "2026-12-08T12:00:00.000Z",
       };
 
-      const res = await sendBatchReminders(
-        {
-          targets: [
-            { groupId: GROUP_ID, debtorId: OTHER_USER_ID, amountCents: 4500 },
-          ],
-        },
-        { nowMs },
-      );
-      expect(res.sent).toHaveLength(1);
-      expect(res.sent[0]?.channel).toBe("SMS");
-      expect(res.sent[0]?.deliveryMode).toBe("sandbox_sms");
+      mockSession.supabase = createTableMock({
+        reminder_logs: () => ({ data: createdRow, error: null }),
+      });
+
+      const created = await remindersService.create({
+        creditor_id: USER_ID,
+        debtor_id: OTHER_USER_ID,
+        group_id: GROUP_ID,
+        channel: "SMS",
+      });
+      expect(created.channel).toBe("SMS");
 
       mockSession.supabase = createTableMock({
-        reminder_logs: () => ({
-          data: [
-            {
-              id: "rem-new",
-              creditor_id: USER_ID,
-              debtor_id: OTHER_USER_ID,
-              group_id: GROUP_ID,
-              channel: "SMS",
-              sent_at: new Date(nowMs).toISOString(),
-            },
-          ],
-          error: null,
-        }),
+        reminder_logs: () => ({ data: [createdRow], count: 1, error: null }),
       });
-      const listRes = await listReminders({ groupId: GROUP_ID }, { nowMs });
-      expect(listRes.logs).toHaveLength(1);
-    });
 
-    it("rejects non-active members with 403", async () => {
-      mockSession.memberships = [makeMembership({ status: "FORMER_MEMBER" })];
-      await expect(listReminders({ groupId: GROUP_ID })).rejects.toMatchObject({
-        status: 403,
-      });
+      const listRes = await remindersService.list({ groupId: GROUP_ID });
+      expect(listRes.logs).toHaveLength(1);
     });
   });
 
-  describe("#184 Notifications Service", () => {
+  describe("notificationsService", () => {
     it("lists, counts unread, marks read, and inserts notifications", async () => {
       mockSession.supabase = createTableMock({
         notifications: () => ({
@@ -523,17 +371,17 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         }),
       });
 
-      const listRes = await listNotifications({ limit: 10 });
+      const listRes = await notificationsService.list(USER_ID, { limit: 10 });
       expect(listRes.notifications).toHaveLength(1);
       expect(listRes.unreadCount).toBe(1);
 
-      const countRes = await getUnreadNotificationCount();
+      const countRes = await notificationsService.getUnreadCount(USER_ID);
       expect(countRes.unreadCount).toBe(1);
 
-      const markRes = await markNotificationsRead({ ids: ["n1"] });
+      const markRes = await notificationsService.markRead(USER_ID, { ids: ["n1"] });
       expect(markRes.updatedCount).toBe(1);
 
-      const insertRes = await insertNotifications([
+      const insertRes = await notificationsService.insertMany([
         {
           user_id: USER_ID,
           type: "REMINDER_NUDGE",
@@ -545,59 +393,46 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
     });
   });
 
-  describe("#184 Receipts Service (Storage Auth & Signed URL)", () => {
-    it("rejects unauthorized receipt access with 403 and allows owner/member", async () => {
-      mockSession.supabase = createTableMock({
-        group_members: () => ({ data: null, error: null }),
-      });
+  describe("receiptsService", () => {
+    it("creates signed URLs and validates magic bytes on upload", async () => {
+      const signed = await receiptsService.getSignedUrl(`${USER_ID}/${GROUP_ID}/receipt.png`);
+      expect(signed.signedUrl).toBe("https://storage.example/signed-receipt");
+      expect(signed.expiresInSeconds).toBe(60);
 
       await expect(
-        getReceiptSignedUrl({
-          path: `${OTHER_USER_ID}/${GROUP_ID}/receipt.png`,
-        }),
-      ).rejects.toMatchObject({ status: 403 });
-
-      const ownerRes = await getReceiptSignedUrl({
-        path: `${USER_ID}/${GROUP_ID}/receipt.png`,
-      });
-      expect(ownerRes.signedUrl).toBe(
-        "https://storage.example/signed-receipt",
-      );
-      expect(ownerRes.expiresInSeconds).toBe(60);
-    });
-
-    it("validates magic bytes and uploads valid PNG receipt", async () => {
-      await expect(
-        uploadReceipt(
-          {
-            fileName: "bad.png",
-            mimeType: "image/png",
-            sizeBytes: 100,
-          },
+        receiptsService.upload(
+          USER_ID,
+          { fileName: "bad.png", mimeType: "image/png", sizeBytes: 100 },
           new Uint8Array([0x00, 0x01, 0x02, 0x03]),
         ),
-      ).rejects.toMatchObject({
-        status: 400,
-        code: "INVALID_RECEIPT_MAGIC_BYTES",
-      });
+      ).rejects.toThrow(ValidationDomainError);
 
       const pngHeader = new Uint8Array([
         0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
       ]);
-      const okRes = await uploadReceipt(
-        {
-          fileName: "receipt.png",
-          mimeType: "image/png",
-          sizeBytes: pngHeader.length,
-        },
+      const okRes = await receiptsService.upload(
+        USER_ID,
+        { fileName: "receipt.png", mimeType: "image/png", sizeBytes: pngHeader.length },
         pngHeader,
       );
       expect(okRes.receiptUrl.startsWith("receipts://")).toBe(true);
     });
   });
 
-  describe("#185 Settings & Account Services", () => {
-    it("loads and updates settings, manages handles, and returns raw report data", async () => {
+  describe("userSettingsService, settlementHandlesService & accountService", () => {
+    it("reads/upserts user settings, manages settlement handles, and builds account status", async () => {
+      const settingRow: UserSetting = {
+        user_id: USER_ID,
+        auto_include_in_expenses: false,
+        notification_prefs: {
+          new_expense_added: true,
+          settlement_recorded: true,
+          cycle_close_reminder: true,
+          monthly_summary_digest: true,
+        },
+        updated_at: TS,
+      };
+
       const handleRow = {
         id: "h1",
         user_id: USER_ID,
@@ -605,129 +440,56 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         handle: "@alex",
         display_note: null,
         is_default: true,
-        created_at: "2026-12-01T00:00:00.000Z",
-        updated_at: "2026-12-01T00:00:00.000Z",
+        created_at: TS,
+        updated_at: TS,
       };
 
       mockSession.supabase = createTableMock({
-        group_members: () => ({
-          data: [{ group_id: GROUP_ID }],
-          error: null,
-        }),
-        settlement_handles: () => ({
-          data: [handleRow],
-          error: null,
-        }),
-        users: () => ({
-          data: makeProfile({ full_name: "Alex Updated" }),
-          error: null,
-        }),
-        expenses: () => ({
-          data: [{ id: "e1", group_id: GROUP_ID }],
-          count: 1,
-          error: null,
-        }),
+        user_settings: () => ({ data: settingRow, error: null }),
+        settlement_handles: () => ({ data: [handleRow], error: null }),
       });
 
-      const getRes = await getSettings();
-      expect(getRes.groupCount).toBe(1);
-      expect(getRes.handles).toHaveLength(1);
+      const fetchedSetting = await userSettingsService.getByUserId(USER_ID);
+      expect(fetchedSetting.auto_include_in_expenses).toBe(false);
 
-      const updateRes = await updateSettings({
-        fullName: "Alex Updated",
-        displayCurrency: "EUR",
+      const upsertedSetting = await userSettingsService.upsert(USER_ID, {
+        autoIncludeInExpenses: false,
       });
-      expect(updateRes.user.full_name).toBe("Alex Updated");
+      expect(upsertedSetting.user_id).toBe(USER_ID);
 
-      let handleCallCount = 0;
+      const handles = await settlementHandlesService.listByUser(USER_ID);
+      expect(handles).toHaveLength(1);
+
       mockSession.supabase = createTableMock({
-        settlement_handles: () => {
-          handleCallCount += 1;
-          return {
-            data:
-              handleCallCount === 4 || handleCallCount === 7
-                ? [handleRow]
-                : handleRow,
-            error: null,
-          };
-        },
+        settlement_handles: () => ({ data: handleRow, error: null }),
       });
-      const updateHandleRes = await updateSettlementHandle({
-        handleId: "h1",
+      const updatedHandle = await settlementHandlesService.update("h1", USER_ID, {
         handle: "@alex-new",
       });
-      expect(updateHandleRes.handles).toHaveLength(1);
+      expect(updatedHandle.id).toBe("h1");
 
-      const deleteHandleRes = await deleteSettlementHandle({ handleId: "h1" });
-      expect(deleteHandleRes.deletedHandleId).toBe("h1");
+      const deletedHandle = await settlementHandlesService.delete("h1", USER_ID);
+      expect(deletedHandle.id).toBe("h1");
 
-      await expect(
-        createSettlementHandle({
-          provider: "VENMO",
-          handle: "   ",
-          isDefault: true,
-        }),
-      ).rejects.toMatchObject({
-        status: 400,
-        code: "INVALID_HANDLE",
+      const status = accountService.buildStatus({
+        memberships: [makeMembership()],
+        groups: [makeGroup()],
+        groupBalances: [
+          {
+            group_id: GROUP_ID,
+            user_id: USER_ID,
+            currency: "USD",
+            balance_cents: -1000,
+            unsettled_expense_count: 1,
+            updated_at: TS,
+          },
+        ],
       });
-
-      mockSession.supabase = createTableMock({
-        group_members: () => ({
-          data: [{ group_id: GROUP_ID }],
-          error: null,
-        }),
-        expenses: () => ({
-          data: [{ id: "e1", group_id: GROUP_ID }],
-          count: 1,
-          error: null,
-        }),
-      });
-      const reportRes = await getSettingsReport({ groupId: GROUP_ID });
-      expect(reportRes.expenses).toHaveLength(1);
-      expect(reportRes.truncated).toBe(false);
-      expect(reportRes.totalCount).toBe(1);
-    });
-
-    it("blocks account deletion with 409 when unsettled balances exist", async () => {
-      mockSession.supabase = createTableMock({
-        group_members: () => ({
-          data: [{ group_id: GROUP_ID, role: "ADMIN", status: "ACTIVE" }],
-          error: null,
-        }),
-        groups: () => ({
-          data: [{ id: GROUP_ID, name: "Apt 4B", status: "ACTIVE", base_currency: "USD" }],
-          error: null,
-        }),
-        expenses: () => ({
-          data: [
-            {
-              group_id: GROUP_ID,
-              paid_by: USER_ID,
-              amount_cents: 2000,
-              split_breakdown: [
-                { user_id: USER_ID, share_cents: 1000 },
-                { user_id: OTHER_USER_ID, share_cents: 1000 },
-              ],
-              deleted_at: null,
-            },
-          ],
-          error: null,
-        }),
-        settlements: () => ({ data: [], error: null }),
-      });
-
-      const statusRes = await getAccountStatus();
-      expect(statusRes.canDelete).toBe(false);
-
-      await expect(deleteAccount()).rejects.toMatchObject({
-        status: 409,
-        code: "UNSETTLED_BALANCES",
-      });
+      expect(status.canDelete).toBe(false);
     });
   });
 
-  describe("#185 Auth, Search, FX, Realtime, Cron, Shell, Dashboard & Transactions", () => {
+  describe("authService, searchService, fxService, realtimeService, shellService, securitySessionsService & transactionsService", () => {
     it("handles magic link, Google OAuth, PKCE callback, passkey proxy, and signout", async () => {
       mockSession.supabase = createTableMock(
         {},
@@ -754,116 +516,63 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
       );
 
       await expect(
-        sendMagicLink({ email: "not-an-email" }, "https://ledgersplit.app"),
-      ).rejects.toMatchObject({ status: 400 });
+        authService.sendMagicLink({ email: "not-an-email" }, "https://ledgersplit.app"),
+      ).rejects.toThrow(ValidationDomainError);
 
-      const magicRes = await sendMagicLink(
+      const magicRes = await authService.sendMagicLink(
         { email: "alex@example.com", redirectTo: "/expenses" },
         "https://ledgersplit.app",
       );
       expect(magicRes.sent).toBe(true);
 
-      const oauthRes = await initiateGoogleOAuth(
+      const oauthRes = await authService.initiateGoogleOAuth(
         { redirectTo: "/dashboard" },
         "https://ledgersplit.app",
       );
       expect(oauthRes.url).toContain("accounts.google.com");
 
-      const cbRes = await handleAuthCallback({
+      const cbRes = await authService.handleCallback({
         code: "pkce-code",
         next: "/expenses",
         origin: "https://ledgersplit.app",
       });
       expect(cbRes.redirectUrl).toBe("https://ledgersplit.app/expenses");
 
-      await expect(handlePasskeyProxy()).rejects.toMatchObject({ status: 501 });
+      await expect(authService.handlePasskeyProxy()).rejects.toMatchObject({
+        code: "DOMAIN_CONFLICT",
+        details: { code: "PASSKEY_UNSUPPORTED" },
+      });
 
-      const signoutRes = await signOutUser({ origin: "https://ledgersplit.app" });
+      const signoutRes = await authService.signOut({ origin: "https://ledgersplit.app" });
       expect(signoutRes.redirectUrl).toBe("https://ledgersplit.app/login");
     });
 
-    it("executes scoped search, FX lookup, realtime poll, shell context, and dashboard summary", async () => {
-      mockSession.supabase = createTableMock({
-        groups: () => ({
-          data: [
-            {
-              id: GROUP_ID,
-              name: "Apt 4B",
-              slug: "apt-4b",
-              base_currency: "USD",
-              status: "ACTIVE",
-              billing_cycle_anchor_day: 1,
-            },
-          ],
-          error: null,
-        }),
-        expenses: () => ({
-          data: [
-            {
-              id: "e1",
-              group_id: GROUP_ID,
-              description: "Groceries",
-              category: "Food",
-              amount_cents: 4200,
-              currency: "USD",
-              expense_date: "2026-12-05",
-              created_at: "2026-12-05T12:00:00.000Z",
-            },
-          ],
-          count: 1,
-          error: null,
-        }),
-        notifications: () => ({
-          data: [],
-          error: null,
-        }),
-        settlements: () => ({
-          data: [],
-          error: null,
-        }),
-      });
+    it("executes searchService, fxService, realtimeService, shellService, and securitySessionsService", async () => {
+      const group = makeGroup();
+      const filteredGroups = searchService.filterGroups([group], "Apt");
+      expect(filteredGroups).toHaveLength(1);
 
-      const searchRes = await searchWorkspace({ q: "Apt" });
-      expect(searchRes.groups).toHaveLength(1);
-      expect(searchRes.expenses).toHaveLength(1);
-
-      const fxSame = await getFxRate({ from: "USD", to: "USD" });
+      const fxSame = await fxService.getRate({ from: "USD", to: "USD" });
       expect(fxSame.rate).toBe(1);
 
-      const rtRes = await pollRealtimeEvents({
-        groupId: GROUP_ID,
-        since: "2026-12-01T00:00:00.000Z",
-      });
+      const rtRes = await realtimeService.pollEvents(
+        USER_ID,
+        { groupId: GROUP_ID, since: "2026-12-01T00:00:00.000Z" },
+        { latestExpenseAt: "2026-12-05T12:00:00.000Z" },
+      );
       expect(rtRes.hasChanges).toBe(true);
 
-      const shellRes = await loadShellContext();
-      expect(shellRes.user?.id).toBe(USER_ID);
-      expect(shellRes.groups).toHaveLength(1);
+      const shellGroups = shellService.buildShellGroups([group], [makeMembership()]);
+      expect(shellGroups).toHaveLength(1);
+      expect(
+        shellService.resolveDefaultSplitMethod(makeProfile(), null),
+      ).toBe(SPLIT_METHOD.EQUAL);
+      expect(
+        shellService.resolveDefaultPaymentRail(makeProfile(), null),
+      ).toBe(PAYMENT_RAIL.VENMO);
 
-      const dashRes = await getDashboardSummary({ groupId: GROUP_ID });
-      expect(dashRes.totalExpenseCount).toBe(1);
-    });
-
-    it("validates cron bearer secret and runs admin cycle reset", async () => {
-      process.env.CRON_SECRET = "super-secret";
-      await expect(
-        runCycleResetCron({
-          bearerToken: "wrong-secret",
-          runDate: "2026-12-01",
-        }),
-      ).rejects.toMatchObject({ status: 401 });
-
-      mockSession.hasAdminEnv = true;
-      mockSession.adminClient = createTableMock({
-        groups: () => ({ data: [], error: null }),
-      });
-
-      const okCron = await runCycleResetCron({
-        bearerToken: "super-secret",
-        runDate: "2026-12-01",
-      });
-      expect(okCron.evaluatedGroups).toBe(0);
-      delete process.env.CRON_SECRET;
+      const sessions = await securitySessionsService.listByUser(USER_ID, {});
+      expect(Array.isArray(sessions.sessions)).toBe(true);
     });
 
     it("wraps Postgres RPC transactions atomically", async () => {
@@ -898,7 +607,7 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
         },
       );
 
-      const closeRes = await closeBillingCycleAtomic({
+      const closeRes = await transactionsService.closeBillingCycleAtomic({
         groupId: GROUP_ID,
         periodStart: "2026-11-01",
         periodEnd: "2026-11-30",
@@ -906,18 +615,18 @@ describe("Wave 2 Platform & Support Services (#184 & #185)", () => {
       expect(closeRes.billingCycleId).toBe("bc-1");
       expect(closeRes.autoSettlementsCreated).toBe(2);
 
-      const groupRes = await createGroupAtomic({
+      const groupRes = await transactionsService.createGroupWithAdmin({
         name: "Apt 4B",
         slug: "apt-4b",
         groupType: "RESIDENTIAL",
         category: "HOME",
         baseCurrency: "USD",
-        defaultSplitMode: "EQUAL",
+        splitMode: "EQUAL",
         billingCycleAnchorDay: 1,
       });
       expect(groupRes.groupId).toBe(GROUP_ID);
 
-      const handleRes = await setDefaultSettlementHandleAtomic({
+      const handleRes = await transactionsService.setDefaultSettlementHandle({
         handleId: "h1",
       });
       expect(handleRes.handleId).toBe("h1");

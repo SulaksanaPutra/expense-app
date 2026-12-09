@@ -39,9 +39,16 @@ import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
 import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
 import type { SplitGroupsPageData } from "@/app/(app)/split-groups/components/SplitGroupsClient";
-import type { GroupResource as SplitGroupDetail } from "@/dto/groups";
+import type { SplitGroupViewModel } from "@/app/(app)/split-groups/components/types";
+import type { UserResource } from "@/dto/users";
 
-function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
+const USERS: Record<string, UserResource> = {
+  "usr-1": { id: "usr-1", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
+  "usr-2": { id: "usr-2", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
+  "usr-3": { id: "usr-3", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
+};
+
+function toShellGroupSummary(group: SplitGroupViewModel): ShellGroupSummary {
   return {
     id: group.id,
     name: group.name,
@@ -50,14 +57,16 @@ function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
     category: group.category,
     status: group.status,
     baseCurrency: group.baseCurrency,
-    defaultSplitMode: group.defaultSplitMode,
+    splitMode: group.splitMode,
     allowAnyMemberAddExpense: group.allowAnyMemberAddExpense,
     requireReceiptOver100: group.requireReceiptOver100,
     currentUserRole: group.currentUserRole,
-    activeSplitCount: group.cycleTransactionCount,
+    activeSplitCount: group.members.length,
     members: group.members.map((m) => ({
       id: m.userId,
-      name: m.name,
+      fullName: m.user.fullName,
+      email: m.user.email,
+      avatarUrl: m.user.avatarUrl,
       sharePercentage: m.sharePercentage,
       shareUnits: m.shareUnits,
     })),
@@ -70,52 +79,85 @@ const CURRENT_USER: ShellUserSummary = {
   email: "alex@example.com",
 };
 
-const ACTIVE_GROUPS_FIXTURE: SplitGroupDetail[] = [
+const TS = "2026-10-01T00:00:00.000Z";
+
+const ACTIVE_GROUPS_FIXTURE: SplitGroupViewModel[] = [
   {
     id: "grp-apt-4b",
     name: "Apt 4B Roommates",
     slug: "apt-4b",
     groupType: "RESIDENTIAL",
+    category: "HOME",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     operationalBudgetCents: 450000,
     billingCycleAnchorDay: 1,
+    cycleResetDay: 1,
+    autoSettleOnReset: true,
+    allowAnyMemberAddExpense: true,
+    requireReceiptOver100: false,
+    sendCycleCloseReminders: true,
     tripAutoArchiveEnabled: true,
     tripAutoArchiveDays: 14,
     residentialLeasePromptEnabled: true,
     zeroBalanceSince: null,
     leasePromptSnoozedUntil: null,
-    shouldPromptLeaseArchive: true,
     archivedAt: null,
+    archivedBy: null,
     inviteToken: "token-apt4b",
+    inviteTokenVersion: 1,
+    createdBy: "usr-1",
+    createdAt: TS,
+    updatedAt: TS,
     cycleTurnoverCents: 20000,
-    cycleTransactionCount: 2,
+    totalSettledCents: 0,
     userNetLedgerCents: 10000,
     isFullySettled: false,
     currentUserRole: "ADMIN",
+    debts: [
+      {
+        id: "debt-1",
+        groupId: "grp-apt-4b",
+        payerId: "usr-2",
+        payer: USERS["usr-2"],
+        recipientId: "usr-1",
+        recipient: USERS["usr-1"],
+        amountCents: 10000,
+        currency: "USD",
+        updatedAt: TS,
+      },
+    ],
     members: [
       {
+        groupId: "grp-apt-4b",
         userId: "usr-1",
-        name: "Alex Rivera",
-        email: "alex@example.com",
+        user: USERS["usr-1"],
         role: "ADMIN",
         status: "ACTIVE",
         sharePercentage: 50,
+        shareUnits: 1,
+        joinedAt: TS,
         paidThisPeriodCents: 20000,
-        netBalanceCents: 10000,
+        shareThisPeriodCents: 10000,
+        balanceCents: 10000,
         isCurrentUser: true,
+        isGuest: false,
       },
       {
+        groupId: "grp-apt-4b",
         userId: "usr-2",
-        name: "Elena Rostova",
-        email: "elena@example.com",
+        user: USERS["usr-2"],
         role: "MEMBER",
         status: "ACTIVE",
         sharePercentage: 50,
+        shareUnits: 1,
+        joinedAt: TS,
         paidThisPeriodCents: 0,
-        netBalanceCents: -10000,
+        shareThisPeriodCents: 10000,
+        balanceCents: -10000,
         isCurrentUser: false,
+        isGuest: false,
       },
     ],
   },
@@ -124,85 +166,119 @@ const ACTIVE_GROUPS_FIXTURE: SplitGroupDetail[] = [
     name: "Coffee Club",
     slug: "coffee-club",
     groupType: "RECURRING",
+    category: "DINING",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     operationalBudgetCents: null,
     billingCycleAnchorDay: 1,
+    cycleResetDay: 1,
+    autoSettleOnReset: true,
+    allowAnyMemberAddExpense: true,
+    requireReceiptOver100: false,
+    sendCycleCloseReminders: true,
     tripAutoArchiveEnabled: true,
     tripAutoArchiveDays: 14,
     residentialLeasePromptEnabled: false,
     zeroBalanceSince: null,
     leasePromptSnoozedUntil: null,
-    shouldPromptLeaseArchive: false,
     archivedAt: null,
+    archivedBy: null,
     inviteToken: "token-coffee",
+    inviteTokenVersion: 1,
+    createdBy: "usr-3",
+    createdAt: TS,
+    updatedAt: TS,
     cycleTurnoverCents: 0,
-    cycleTransactionCount: 0,
+    totalSettledCents: 0,
     userNetLedgerCents: 0,
     isFullySettled: true,
     currentUserRole: "MEMBER",
+    debts: [],
     members: [
       {
+        groupId: "grp-settled",
         userId: "usr-1",
-        name: "Alex Rivera",
-        email: "alex@example.com",
+        user: USERS["usr-1"],
         role: "MEMBER",
         status: "ACTIVE",
         sharePercentage: 50,
+        shareUnits: 1,
+        joinedAt: TS,
         paidThisPeriodCents: 0,
-        netBalanceCents: 0,
+        shareThisPeriodCents: 0,
+        balanceCents: 0,
         isCurrentUser: true,
+        isGuest: false,
       },
       {
+        groupId: "grp-settled",
         userId: "usr-3",
-        name: "Marcus Vance",
-        email: "marcus@example.com",
+        user: USERS["usr-3"],
         role: "ADMIN",
         status: "ACTIVE",
         sharePercentage: 50,
+        shareUnits: 1,
+        joinedAt: TS,
         paidThisPeriodCents: 0,
-        netBalanceCents: 0,
+        shareThisPeriodCents: 0,
+        balanceCents: 0,
         isCurrentUser: false,
+        isGuest: false,
       },
     ],
   },
 ];
 
-const ARCHIVED_GROUP_FIXTURE: SplitGroupDetail = {
+const ARCHIVED_GROUP_FIXTURE: SplitGroupViewModel = {
   id: "grp-italy",
   name: "Summer Italy 2025",
   slug: "summer-italy",
   groupType: "TRIP",
+  category: "TRIP",
   status: "ARCHIVED",
   baseCurrency: "EUR",
-  defaultSplitMode: "EQUAL",
+  splitMode: "EQUAL",
   operationalBudgetCents: null,
   billingCycleAnchorDay: 1,
+  cycleResetDay: 1,
+  autoSettleOnReset: true,
+  allowAnyMemberAddExpense: true,
+  requireReceiptOver100: false,
+  sendCycleCloseReminders: true,
   tripAutoArchiveEnabled: true,
   tripAutoArchiveDays: 14,
   residentialLeasePromptEnabled: false,
   zeroBalanceSince: "2025-09-01T00:00:00.000Z",
   leasePromptSnoozedUntil: null,
-  shouldPromptLeaseArchive: false,
   archivedAt: "2025-09-16T00:00:00.000Z",
+  archivedBy: "usr-1",
   inviteToken: "token-italy",
+  inviteTokenVersion: 1,
+  createdBy: "usr-1",
+  createdAt: TS,
+  updatedAt: TS,
   cycleTurnoverCents: 0,
-  cycleTransactionCount: 0,
+  totalSettledCents: 0,
   userNetLedgerCents: 0,
   isFullySettled: true,
   currentUserRole: "ADMIN",
+  debts: [],
   members: [
     {
+      groupId: "grp-italy",
       userId: "usr-1",
-      name: "Alex Rivera",
-      email: "alex@example.com",
+      user: USERS["usr-1"],
       role: "ADMIN",
       status: "ACTIVE",
       sharePercentage: 100,
+      shareUnits: 1,
+      joinedAt: TS,
       paidThisPeriodCents: 0,
-      netBalanceCents: 0,
+      shareThisPeriodCents: 0,
+      balanceCents: 0,
       isCurrentUser: true,
+      isGuest: false,
     },
   ],
 };
@@ -244,7 +320,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
     const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
-      if (url === "/api/groups/grp-settled/leave") {
+      if (url === "/api/group-members/usr-1?groupId=grp-settled") {
         return new Response(
           JSON.stringify({
             data: {
@@ -265,7 +341,6 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
 
     renderSplitGroups();
 
-    // 1. In Apt 4B Roommates (userNetLedgerCents = +10000), Leave Group via Split Rules & Invite tab opens blocking ConfirmDialog
     await user.click(screen.getByRole("tab", { name: "Split Rules & Invite" }));
     await user.click(screen.getByRole("button", { name: "Leave Group" }));
 
@@ -282,11 +357,14 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
 
     await user.click(within(blockedDialog).getByRole("button", { name: "Cancel" }));
     const mutationCalls = fetchSpy.mock.calls.filter(
-      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/groups?"),
+      ([u, init]) =>
+        !String(u).startsWith("/api/realtime/events") &&
+        !String(u).startsWith("/api/groups?") &&
+        !String(u).startsWith("/api/group-invites?") &&
+        (init?.method ?? "GET") !== "GET",
     );
     expect(mutationCalls).toHaveLength(0);
 
-    // 2. Switch to Coffee Club ($0.00 balance) -> Leave Group confirm button is enabled
     await user.click(screen.getByTestId("group-card-grp-settled"));
     await user.click(screen.getByRole("button", { name: "Leave Group" }));
 
@@ -300,8 +378,8 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
     await user.click(confirmLeaveBtn);
 
     expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/groups/grp-settled/leave",
-      expect.objectContaining({ method: "POST" }),
+      "/api/group-members/usr-1?groupId=grp-settled",
+      expect.objectContaining({ method: "DELETE" }),
     );
     expect(
       screen.queryByTestId("group-card-grp-settled"),
@@ -321,8 +399,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
             baseCurrency: "USD",
             memberStatus: "ACTIVE",
             role: "ADMIN",
-            netBalanceCents: -8500,
-            formattedBalance: "-$85.00",
+            balanceCents: -8500,
           },
         ]}
       />,
@@ -343,7 +420,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
     cleanup();
 
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify({ ok: true, deletedUserId: "usr-1" }), {
+      new Response(JSON.stringify({ data: { deletedUserId: "usr-1" } }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       }),
@@ -359,8 +436,7 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
             baseCurrency: "USD",
             memberStatus: "ACTIVE",
             role: "MEMBER",
-            netBalanceCents: 0,
-            formattedBalance: "$0.00",
+            balanceCents: 0,
           },
         ]}
       />,
@@ -473,9 +549,10 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
         if (url === "/api/groups/grp-italy" && method === "DELETE") {
           return new Response(
             JSON.stringify({
-              ok: true,
-              groupId: "grp-italy",
-              groupName: "Summer Italy 2025",
+              data: {
+                groupId: "grp-italy",
+                groupName: "Summer Italy 2025",
+              },
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
@@ -485,7 +562,6 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
 
     renderSplitGroups();
 
-    // 1. Archive Group confirmation opens from card menu showing Current Net Ledger & unsettled balance count
     await user.click(
       screen.getByRole("button", { name: "Actions for Apt 4B Roommates" }),
     );
@@ -500,7 +576,6 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
       within(archiveConfirm).getByText(/\+\$100\.00 \(2 unsettled balances\)/i),
     ).toBeInTheDocument();
 
-    // Confirm archiving even with unsettled balances
     await user.click(
       within(archiveConfirm).getByRole("button", { name: "Archive Group" }),
     );
@@ -512,7 +587,6 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
       screen.getByRole("tab", { name: "Archived (2)" }),
     ).toBeInTheDocument();
 
-    // 2. Switch to Archived tab: verify AlertBanner, cards, Final Settlement History, and read-only View Final Ledger
     await user.click(screen.getByRole("tab", { name: "Archived (2)" }));
     expect(
       screen.getByText(/Archived groups are read-only\. Restore any group/i),
@@ -541,7 +615,6 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
       within(spotlight).queryByRole("button", { name: "Leave Group" }),
     ).not.toBeInTheDocument();
 
-    // 3. Delete on unsettled archived group (Apt 4B Roommates) is blocked in ConfirmDialog
     const aptCard = screen.getByTestId("archived-group-card-grp-apt-4b");
     await user.click(within(aptCard).getByRole("button", { name: "Delete" }));
     const blockedDeleteDialog = screen.getByRole("dialog", {
@@ -557,7 +630,6 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
       within(blockedDeleteDialog).getByRole("button", { name: "Cancel" }),
     );
 
-    // 4. Delete on settled archived group (Summer Italy 2025, $0.00) succeeds
     await user.click(within(italyCard).getByRole("button", { name: "Delete" }));
     const allowedDeleteDialog = screen.getByRole("dialog", {
       name: "Delete Summer Italy 2025?",
@@ -575,7 +647,6 @@ describe("Departure Guards, Archive Rules & Read-Only Archived Ledgers UI", () =
       screen.queryByTestId("archived-group-card-grp-italy"),
     ).not.toBeInTheDocument();
 
-    // 5. Restore Group on Apt 4B Roommates returns it to Active
     await user.click(
       within(aptCard).getByRole("button", { name: "Restore" }),
     );

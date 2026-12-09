@@ -1,9 +1,7 @@
 import { createTransformer } from "@/lib/transform";
 import type {
   ExpenseSplitMethod,
-  Group,
   GroupCategory,
-  GroupMember,
   GroupStatus,
   GroupType,
   MemberRole,
@@ -15,17 +13,6 @@ import type {
 } from "@/types";
 import type { ApiResponse, CurrencyCode, Uuid } from "./common";
 import { NotificationResource } from "./notifications";
-
-export interface GetShellContextRequest {
-  includeNotifications?: boolean;
-}
-
-export interface LoadShellContextOutput {
-  user: User | null;
-  groups: Group[];
-  memberships: GroupMember[];
-  notifications: Notification[];
-}
 
 export interface ShellGroupResource {
   id: Uuid;
@@ -41,7 +28,7 @@ export interface ShellGroupResource {
   activeSplitCount: number;
 }
 
-export const ShellGroupResource = createTransformer<
+const ShellGroupResource = createTransformer<
   ShellGroupResource,
   ShellGroupResource
 >("ShellGroupResource", {
@@ -70,7 +57,7 @@ export interface ShellUserResource {
   defaultPaymentRail?: PaymentRail;
 }
 
-export const ShellUserResource = createTransformer<
+const ShellUserResource = createTransformer<
   User & {
     avatarUrl?: string | null;
     defaultSplitMethod?: ExpenseSplitMethod;
@@ -89,7 +76,7 @@ export const ShellUserResource = createTransformer<
   defaultPaymentRail: (src) => src.defaultPaymentRail ?? "VENMO",
 });
 
-export type ShellNotificationResource = NotificationResource;
+type ShellNotificationResource = NotificationResource;
 
 export interface ShellContextResource {
   user: ShellUserResource | null;

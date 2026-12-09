@@ -7,7 +7,7 @@ import type {
 } from "@/dto/notifications";
 import { getPaginationRange } from "@/lib/pagination";
 import { sessionService } from "@/services/session.service";
-import type { NotificationInsert } from "@/types";
+import type { Notification, NotificationInsert } from "@/types";
 
 async function list(
   userId: string,
@@ -36,12 +36,13 @@ async function list(
   }
 
   const { data, count } = await query.range(from, to);
-  const unreadCount = data.filter((item) => !item.is_read).length;
+  const notifications = data as Notification[];
+  const unreadCount = notifications.filter((item) => !item.is_read).length;
 
   return {
-    notifications: data,
+    notifications,
     unreadCount,
-    totalCount: count ?? data.length,
+    totalCount: count ?? notifications.length,
   };
 }
 

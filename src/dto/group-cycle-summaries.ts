@@ -11,22 +11,13 @@ import type {
   Uuid,
 } from "./common";
 
-export interface ListGroupCycleSummariesRequest {
-  groupId?: Uuid;
-  cycleSlug?: string;
-}
-
-export interface ListGroupCycleSummariesOutput {
-  summaries: GroupCycleSummary[];
-}
-
-export interface GroupCycleCategoryTotalItem {
+interface GroupCycleCategoryTotalItem {
   category: string;
   amountCents: number;
   transactionCount: number;
 }
 
-export const GroupCycleCategoryTotalItem = createTransformer<
+const GroupCycleCategoryTotalItem = createTransformer<
   GroupCycleCategoryTotal,
   GroupCycleCategoryTotalItem
 >("GroupCycleCategoryTotalItem", {
@@ -35,13 +26,13 @@ export const GroupCycleCategoryTotalItem = createTransformer<
   transactionCount: "transaction_count",
 });
 
-export interface GroupCycleMemberTotalItem {
+interface GroupCycleMemberTotalItem {
   userId: Uuid;
   paidCents: number;
   shareCents: number;
 }
 
-export const GroupCycleMemberTotalItem = createTransformer<
+const GroupCycleMemberTotalItem = createTransformer<
   GroupCycleMemberTotal,
   GroupCycleMemberTotalItem
 >("GroupCycleMemberTotalItem", {

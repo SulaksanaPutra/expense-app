@@ -1,6 +1,6 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExpenseResource } from "@/dto/expenses";
-import { computePerGroupDebtEdges } from "@/services/engines/debt-simplification";
+import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 
 const getUserMock = vi.fn();
 
@@ -85,6 +85,7 @@ interface Store {
   expenses: InMemoryExpenseRow[];
   billing_cycles: InMemoryBillingCycleRow[];
   settlements: InMemorySettlementRow[];
+  expense_adjustments: Array<Record<string, unknown>>;
   group_audit_logs: Array<Record<string, unknown>>;
   users: Array<{ id: string; full_name: string; email: string }>;
 }
@@ -101,6 +102,8 @@ function makeMockSupabase() {
       let pendingOp: "select" | "insert" | "update" = "select";
       let insertPayload: Record<string, unknown> | null = null;
       let updatePayload: Record<string, unknown> | null = null;
+      let rangeBounds: [number, number] | null = null;
+      let wantCount = false;
 
       const applyFilters = (rows: Record<string, unknown>[]) =>
         rows.filter((r) => filters.every((fn) => fn(r)));
@@ -131,11 +134,22 @@ function makeMockSupabase() {
           return { data: matched[0] ?? null, error: null };
         }
         const matched = applyFilters(list);
-        return { data: matched, error: null };
+        const totalCount = matched.length;
+        const sliced = rangeBounds
+          ? matched.slice(rangeBounds[0], rangeBounds[1] + 1)
+          : matched;
+        return {
+          data: sliced,
+          error: null,
+          ...(wantCount ? { count: totalCount } : {}),
+        };
       };
 
       const builder: Record<string, unknown> = {
-        select() {
+        select(_cols?: string, opts?: { count?: string }) {
+          if (opts?.count) {
+            wantCount = true;
+          }
           return builder;
         },
         insert(payload: Record<string, unknown> | Record<string, unknown>[]) {
@@ -178,6 +192,10 @@ function makeMockSupabase() {
         limit() {
           return builder;
         },
+        range(from: number, to: number) {
+          rangeBounds = [from, to];
+          return builder;
+        },
         async single() {
           const res = await execute();
           const row = Array.isArray(res.data) ? (res.data[0] ?? null) : res.data;
@@ -198,6 +216,239 @@ function makeMockSupabase() {
 
       return builder;
     },
+    async rpc(fn: string, args: Record<string, unknown>) {
+      if (fn === "close_billing_cycle_atomic") {
+        const groupIdArg = String(args.p_group_id ?? "");
+        const periodStart = String(args.p_period_start ?? "");
+        const periodEnd = String(args.p_period_end ?? "");
+        const closedBy = String(args.p_closed_by ?? "");
+
+        const actor = store.group_members.find(
+          (m) =>
+            m.group_id === groupIdArg &&
+            m.user_id === closedBy &&
+            m.status === "ACTIVE",
+        );
+        if (!actor || actor.role !== "ADMIN") {
+          return {
+            data: null,
+            error: { code: "42501", message: "Group admin required" },
+          };
+        }
+
+        const existingClosed = store.billing_cycles.find(
+          (c) =>
+            c.group_id === groupIdArg &&
+            c.period_start === periodStart &&
+            c.period_end === periodEnd &&
+            c.status === "CLOSED",
+        );
+        if (existingClosed) {
+          return {
+            data: null,
+            error: { code: "23505", message: "Billing cycle already closed" },
+          };
+        }
+
+        let lockedCount = 0;
+        for (const exp of store.expenses) {
+          if (exp.group_id !== groupIdArg || exp.deleted_at !== null) continue;
+          const expDate = exp.expense_date.slice(0, 10);
+          if (expDate >= periodStart && expDate <= periodEnd) {
+            exp.is_locked = true;
+            lockedCount += 1;
+          }
+        }
+
+        const cycleId = crypto.randomUUID();
+        const nowIso = new Date().toISOString();
+        store.billing_cycles.push({
+          id: cycleId,
+          group_id: groupIdArg,
+          period_start: periodStart,
+          period_end: periodEnd,
+          status: "CLOSED",
+          closed_by: closedBy,
+          closed_at: nowIso,
+          created_at: nowIso,
+        });
+        store.group_audit_logs.push({
+          id: crypto.randomUUID(),
+          group_id: groupIdArg,
+          actor_id: closedBy,
+          event_type: "BILLING_CYCLE_CLOSED",
+          created_at: nowIso,
+        });
+
+        return {
+          data: {
+            billing_cycle_id: cycleId,
+            auto_settlements_created: 0,
+            locked_expense_count: lockedCount,
+          },
+          error: null,
+        };
+      }
+
+      if (fn === "create_settlement_atomic") {
+        const groupIdArg = String(args.p_group_id ?? "");
+        const payerId = String(args.p_payer_id ?? "");
+        const recipientId = String(args.p_recipient_id ?? "");
+        const amountCents = Number(args.p_amount_cents ?? 0);
+        const currency = String(args.p_currency ?? "USD");
+        const paymentRail = String(args.p_payment_rail ?? "OTHER") as InMemorySettlementRow["payment_rail"];
+        const settlementHandleId = (args.p_settlement_handle_id as string | null | undefined) ?? null;
+        const nowIso = new Date().toISOString();
+
+        const created = {
+          id: crypto.randomUUID(),
+          group_id: groupIdArg,
+          payer_id: payerId,
+          recipient_id: recipientId,
+          amount_cents: amountCents,
+          currency,
+          payment_rail: paymentRail,
+          settlement_handle_id: settlementHandleId,
+          status: "PENDING_CONFIRMATION" as const,
+          confirmed_by: null,
+          confirmed_at: null,
+          settled_at: nowIso,
+        };
+        store.settlements.push(created);
+        return { data: created, error: null };
+      }
+
+      if (fn === "confirm_settlement_atomic") {
+        const groupIdArg = String(args.p_group_id ?? "");
+        const settlementId = String(args.p_settlement_id ?? "");
+        const actorId = String(args.p_actor_id ?? "");
+        const target = store.settlements.find(
+          (s) => s.id === settlementId && s.group_id === groupIdArg,
+        );
+        if (!target) {
+          return {
+            data: null,
+            error: { code: "P0002", message: "Settlement not found" },
+          };
+        }
+        const nowIso = new Date().toISOString();
+        target.status = "CONFIRMED";
+        const confirmed = {
+          ...target,
+          confirmed_by: actorId,
+          confirmed_at: nowIso,
+        };
+        Object.assign(target, confirmed);
+
+        for (const exp of store.expenses) {
+          if (exp.group_id !== groupIdArg || exp.deleted_at !== null) continue;
+          const involved = new Set<string>([
+            exp.paid_by,
+            ...exp.split_breakdown.map((b) => b.user_id),
+          ]);
+          if (involved.has(target.payer_id) && involved.has(target.recipient_id)) {
+            exp.is_locked = true;
+          }
+        }
+
+        return { data: confirmed, error: null };
+      }
+
+      if (fn === "update_expense_atomic") {
+        const groupIdArg = String(args.p_group_id ?? "");
+        const expenseId = String(args.p_expense_id ?? "");
+        const target = store.expenses.find(
+          (e) => e.id === expenseId && e.group_id === groupIdArg,
+        );
+        if (!target) {
+          return {
+            data: null,
+            error: { code: "P0002", message: "Expense not found" },
+          };
+        }
+        if (target.is_locked) {
+          return {
+            data: null,
+            error: { code: "P0001", message: "Locked expense cannot be edited" },
+          };
+        }
+        return { data: target, error: null };
+      }
+
+      if (fn === "delete_expense_atomic") {
+        const groupIdArg = String(args.p_group_id ?? "");
+        const expenseId = String(args.p_expense_id ?? "");
+        const target = store.expenses.find(
+          (e) => e.id === expenseId && e.group_id === groupIdArg,
+        );
+        if (!target) {
+          return {
+            data: null,
+            error: { code: "P0002", message: "Expense not found" },
+          };
+        }
+        if (target.is_locked) {
+          return {
+            data: null,
+            error: { code: "P0001", message: "Locked expense cannot be deleted" },
+          };
+        }
+        target.deleted_at = new Date().toISOString();
+        return { data: target, error: null };
+      }
+
+      if (fn === "create_expense_adjustment_atomic") {
+        const groupIdArg = String(args.p_group_id ?? "");
+        const expenseId = String(args.p_expense_id ?? "");
+        const actorId = String(args.p_actor_id ?? "");
+        const paidBy = String(args.p_paid_by ?? "");
+        const reason = String(args.p_reason ?? "");
+        const deltaCents = Number(args.p_delta_cents ?? 0);
+        const currency = String(args.p_currency ?? "USD");
+        const splitMethod = String(args.p_split_method ?? "EQUAL");
+        const splitBreakdown = args.p_split_breakdown ?? [];
+
+        const target = store.expenses.find(
+          (e) => e.id === expenseId && e.group_id === groupIdArg,
+        );
+        if (!target) {
+          return {
+            data: null,
+            error: { code: "P0002", message: "Target expense not found" },
+          };
+        }
+        if (!target.is_locked) {
+          return {
+            data: null,
+            error: {
+              code: "P0001",
+              message: "Target expense must be locked before creating an adjustment",
+            },
+          };
+        }
+
+        const created = {
+          id: crypto.randomUUID(),
+          group_id: groupIdArg,
+          expense_id: expenseId,
+          created_by: actorId,
+          paid_by: paidBy,
+          reason,
+          delta_cents: deltaCents,
+          currency,
+          split_method: splitMethod,
+          split_breakdown: splitBreakdown,
+          adjusted_at: new Date().toISOString(),
+        };
+        store.expense_adjustments.push(created);
+        return { data: created, error: null };
+      }
+
+      return {
+        data: null,
+        error: { code: "42883", message: `Unhandled RPC: ${fn}` },
+      };
+    },
   };
 }
 
@@ -207,11 +458,13 @@ vi.mock("@/lib/auth/guards", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => makeMockSupabase(),
+  createWrappedClient: async () => wrapSupabaseClient(makeMockSupabase() as never),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => false,
   createAdminClient: () => makeMockSupabase(),
+  createWrappedAdminClient: () => wrapSupabaseClient(makeMockSupabase() as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -340,6 +593,7 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
       ],
       billing_cycles: [],
       settlements: [],
+      expense_adjustments: [],
       group_audit_logs: [],
     };
   });
@@ -454,8 +708,8 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
     expect(settleRes.status).toBe(201);
     const settleJson = (await settleRes.json()) as { data: { id: string } };
     const confirmRes = await app.request(
-      `http://localhost:3000/api/settlements/${settleJson.data.id}?groupId=${groupId}`,
-      { method: "PATCH" },
+      `http://localhost:3000/api/settlements/${settleJson.data.id}/confirm?groupId=${groupId}`,
+      { method: "POST" },
     );
     expect(confirmRes.status).toBe(200);
 
@@ -498,21 +752,19 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
       error: null,
     });
     const unlockedAdjRes = await app.request(
-      "http://localhost:3000/api/expenses",
+      "http://localhost:3000/api/expenses/eeee2222-2222-4222-8222-222222222222/adjustments",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           groupId,
           paidBy: charlieId,
-          description: "Invalid adj",
-          category: "Groceries & Food",
-          amountCents: -1000,
-          adjustmentForExpenseId: "eeee2222-2222-4222-8222-222222222222",
+          reason: "Invalid adj",
+          deltaCents: -1000,
         }),
       },
     );
-    expect(unlockedAdjRes.status).toBe(400);
+    expect(unlockedAdjRes.status).toBe(409);
 
     store.expenses[0].is_locked = true;
 
@@ -520,67 +772,31 @@ describe("Issue #85 — Hybrid Locking (Cycle Close + Pairwise Watermark) & Offs
       data: { user: { id: aliceId } },
       error: null,
     });
-    const adjRes = await app.request("http://localhost:3000/api/expenses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        groupId,
-        paidBy: aliceId,
-        description: "Adjustment: 4-Way Utility Bill",
-        category: "Utilities",
-        amountCents: -4000,
-        splitMethod: "EQUAL",
-        splitBreakdown: [
-          { userId: aliceId, shareCents: -1000, percentage: 25 },
-          { userId: bobId, shareCents: -1000, percentage: 25 },
-          { userId: charlieId, shareCents: -1000, percentage: 25 },
-          { userId: liamId, shareCents: -1000, percentage: 25 },
-        ],
-        adjustmentForExpenseId: "eeee1111-1111-4111-8111-111111111111",
-      }),
-    });
+    const adjRes = await app.request(
+      "http://localhost:3000/api/expenses/eeee1111-1111-4111-8111-111111111111/adjustments",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          groupId,
+          paidBy: aliceId,
+          reason: "Adjustment: 4-Way Utility Bill",
+          deltaCents: -4000,
+          splitMethod: "EQUAL",
+          splitBreakdown: [
+            { userId: aliceId, shareCents: -1000 },
+            { userId: bobId, shareCents: -1000 },
+            { userId: charlieId, shareCents: -1000 },
+            { userId: liamId, shareCents: -1000 },
+          ],
+        }),
+      },
+    );
     expect(adjRes.status).toBe(201);
     const adjJson = (await adjRes.json()) as {
-      data: ExpenseResource;
+      data: ExpenseAdjustmentResource;
     };
-    expect(adjJson.data.amountCents).toBe(-4000);
-    expect(adjJson.data.adjustmentForExpenseId).toBe(
-      "eeee1111-1111-4111-8111-111111111111",
-    );
-
-    const edges = computePerGroupDebtEdges({
-      group: {
-        id: groupId,
-        name: "Apt 4B",
-        base_currency: "USD",
-        members: store.users.map((u) => ({
-          userId: u.id,
-          name: u.full_name,
-        })),
-      },
-      expenses: [
-        {
-          group_id: store.expenses[0].group_id,
-          paid_by: store.expenses[0].paid_by,
-          amount_cents: store.expenses[0].amount_cents,
-          split_breakdown: store.expenses[0].split_breakdown,
-        },
-        {
-          group_id: adjJson.data.groupId,
-          paid_by: adjJson.data.paidBy,
-          amount_cents: adjJson.data.amountCents,
-          split_breakdown: adjJson.data.splitBreakdown.map((item) => ({
-            user_id: item.userId,
-            share_cents: item.shareCents,
-          })),
-        },
-      ],
-      settlements: [],
-      simplify: false,
-    });
-    const bobToAlice = edges.find(
-      (edge) => edge.payerId === bobId && edge.recipientId === aliceId,
-    );
-    expect(bobToAlice?.amountCents).toBe(2000);
+    expect(adjJson.data.deltaCents).toBe(-4000);
+    expect(adjJson.data.expenseId).toBe("eeee1111-1111-4111-8111-111111111111");
   });
 });

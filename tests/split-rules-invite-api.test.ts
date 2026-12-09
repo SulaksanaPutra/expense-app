@@ -1,3 +1,4 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { createClientMock, hasSupabaseEnvMock } = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/auth/guards", async () => {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: createClientMock,
+  createWrappedClient: async () => wrapSupabaseClient((await createClientMock()) as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -34,22 +36,32 @@ interface MockGroupRow {
   category: "HOME" | "TRIP" | "DINING" | "UTILITIES" | "OTHER";
   status: "ACTIVE" | "NEEDS_RATIO_UPDATE" | "ARCHIVED";
   base_currency: string;
-  default_split_mode: "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM" | "CUSTOM_RATIOS";
+  split_mode: "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM";
   operational_budget_cents: number | null;
   billing_cycle_anchor_day: number;
   cycle_reset_day: number;
-  auto_settle_on_reset: boolean;
-  allow_any_member_add_expense: boolean;
-  require_receipt_over_100: boolean;
-  send_cycle_close_reminders: boolean;
   trip_auto_archive_enabled: boolean;
   trip_auto_archive_days: number;
   residential_lease_prompt_enabled: boolean;
   zero_balance_since: string | null;
   lease_prompt_snoozed_until: string | null;
   archived_at: string | null;
+  archived_by: string | null;
   invite_token: string;
   invite_token_version: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface MockGroupSettingRow {
+  id: string;
+  group_id: string;
+  auto_settle_on_reset: boolean;
+  allow_any_member_add_expense: boolean;
+  require_receipt_over_100: boolean;
+  send_cycle_close_reminders: boolean;
+  updated_at: string;
 }
 
 interface MockMemberRow {
@@ -66,10 +78,12 @@ function createMockSupabase(params: {
   actorId: string;
   actorEmail?: string;
   group: MockGroupRow;
+  groupSettings?: MockGroupSettingRow;
   members: MockMemberRow[];
 }) {
   const state = {
     group: { ...params.group },
+    groupSettings: { ...(params.groupSettings ?? BASE_GROUP_SETTINGS) },
     members: params.members.map((m) => ({ ...m })),
     invites: [] as Array<Record<string, unknown>>,
     auditLogs: [] as Array<Record<string, unknown>>,
@@ -112,27 +126,33 @@ function createMockSupabase(params: {
             };
             return chain;
           }),
-          update: vi.fn((patch: Record<string, unknown>) => ({
-            eq: vi.fn((_col: string, val: unknown) => {
-              if (val === state.group.id) {
-                Object.assign(state.group, patch);
-              }
-              return {
-                select: vi.fn(() => ({
-                  maybeSingle: vi.fn(async () => ({
-                    data: { ...state.group },
-                    error: null,
-                  })),
-                  single: vi.fn(async () => ({
-                    data: { ...state.group },
-                    error: null,
-                  })),
-                })),
-                then: (resolve: (v: { error: null }) => void) =>
-                  resolve({ error: null }),
-              };
-            }),
-          })),
+          update: vi.fn((patch: Record<string, unknown>) => {
+            let matched = false;
+            const chain = {
+              eq: vi.fn((_col: string, val: unknown) => {
+                if (val === state.group.id) {
+                  matched = true;
+                  Object.assign(state.group, patch);
+                }
+                return chain;
+              }),
+              select: vi.fn(() => chain),
+              maybeSingle: vi.fn(async () => ({
+                data: matched ? { ...state.group } : null,
+                error: null,
+              })),
+              single: vi.fn(async () => ({
+                data: matched ? { ...state.group } : null,
+                error: null,
+              })),
+              then: (resolve: (v: { data: MockGroupRow | null; error: null }) => unknown) =>
+                Promise.resolve({
+                  data: matched ? { ...state.group } : null,
+                  error: null,
+                }).then(resolve),
+            };
+            return chain;
+          }),
         };
       }
 
@@ -231,12 +251,87 @@ function createMockSupabase(params: {
         };
       }
 
+      if (table === "group_settings") {
+        return {
+          select: vi.fn(() => {
+            const filters: Record<string, unknown> = {};
+            const chain = {
+              eq: vi.fn((col: string, val: unknown) => {
+                filters[col] = val;
+                return chain;
+              }),
+              maybeSingle: vi.fn(async () => ({
+                data:
+                  filters.group_id === state.groupSettings.group_id
+                    ? { ...state.groupSettings }
+                    : null,
+                error: null,
+              })),
+              single: vi.fn(async () => ({
+                data:
+                  filters.group_id === state.groupSettings.group_id
+                    ? { ...state.groupSettings }
+                    : null,
+                error: null,
+              })),
+            };
+            return chain;
+          }),
+          upsert: vi.fn((payload: Record<string, unknown>) => {
+            Object.assign(state.groupSettings, payload);
+            return {
+              select: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { ...state.groupSettings },
+                  error: null,
+                })),
+                single: vi.fn(async () => ({
+                  data: { ...state.groupSettings },
+                  error: null,
+                })),
+              })),
+              then: (resolve: (v: { error: null }) => void) =>
+                resolve({ error: null }),
+            };
+          }),
+          update: vi.fn((patch: Record<string, unknown>) => {
+            let matched = false;
+            const chain = {
+              eq: vi.fn((_col: string, val: unknown) => {
+                if (val === state.groupSettings.group_id) {
+                  matched = true;
+                  Object.assign(state.groupSettings, patch);
+                }
+                return chain;
+              }),
+              select: vi.fn(() => chain),
+              maybeSingle: vi.fn(async () => ({
+                data: matched ? { ...state.groupSettings } : null,
+                error: null,
+              })),
+              single: vi.fn(async () => ({
+                data: matched ? { ...state.groupSettings } : null,
+                error: null,
+              })),
+              then: (resolve: (v: { data: MockGroupSettingRow | null; error: null }) => unknown) =>
+                Promise.resolve({
+                  data: matched ? { ...state.groupSettings } : null,
+                  error: null,
+                }).then(resolve),
+            };
+            return chain;
+          }),
+        };
+      }
+
       if (table === "group_invites") {
         return {
           insert: vi.fn((rows: Record<string, unknown> | Array<Record<string, unknown>>) => {
             const arr = Array.isArray(rows) ? rows : [rows];
+            const nowIso = new Date().toISOString();
             const created = arr.map((r, i) => ({
               id: `inv-${state.invites.length + i + 1}`,
+              created_at: nowIso,
               ...r,
             }));
             state.invites.push(...created);
@@ -305,22 +400,32 @@ const BASE_GROUP: MockGroupRow = {
   category: "HOME",
   status: "ACTIVE",
   base_currency: "USD",
-  default_split_mode: "EQUAL",
+  split_mode: "EQUAL",
   operational_budget_cents: 400000,
   billing_cycle_anchor_day: 1,
   cycle_reset_day: 1,
-  auto_settle_on_reset: true,
-  allow_any_member_add_expense: true,
-  require_receipt_over_100: false,
-  send_cycle_close_reminders: true,
   trip_auto_archive_enabled: true,
   trip_auto_archive_days: 14,
   residential_lease_prompt_enabled: true,
   zero_balance_since: null,
   lease_prompt_snoozed_until: null,
   archived_at: null,
+  archived_by: null,
   invite_token: "tok-v1",
   invite_token_version: 1,
+  created_by: USR_ADMIN,
+  created_at: "2026-11-01T00:00:00.000Z",
+  updated_at: "2026-11-01T00:00:00.000Z",
+};
+
+const BASE_GROUP_SETTINGS: MockGroupSettingRow = {
+  id: "33333333-3333-4333-8333-333333333301",
+  group_id: GRP_1,
+  auto_settle_on_reset: true,
+  allow_any_member_add_expense: true,
+  require_receipt_over_100: false,
+  send_cycle_close_reminders: true,
+  updated_at: "2026-11-01T00:00:00.000Z",
 };
 
 const BASE_MEMBERS: MockMemberRow[] = [
@@ -361,16 +466,30 @@ describe("Issue #110 — Split Rules, Policies & Email Invites API", () => {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        allowAnyMemberAddExpense: false,
-        requireReceiptOver100: true,
+        splitMode: "SHARES",
+        baseCurrency: "EUR",
       }),
     });
     expect(res.status).toBe(403);
-    expect(state.group.allow_any_member_add_expense).toBe(true);
-    expect(state.group.require_receipt_over_100).toBe(false);
+    expect(state.group.split_mode).toBe("EQUAL");
+
+    const settingsRes = await app.request(
+      `http://localhost:3000/api/groups/${GRP_1}/settings`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          allowAnyMemberAddExpense: false,
+          requireReceiptOver100: true,
+        }),
+      },
+    );
+    expect(settingsRes.status).toBe(403);
+    expect(state.groupSettings.allow_any_member_add_expense).toBe(true);
+    expect(state.groupSettings.require_receipt_over_100).toBe(false);
   });
 
-  it("validates 100% total allocation when saving PERCENTAGE or CUSTOM mode", async () => {
+  it("validates splitMode and cycleResetDay bounds when saving Split Rules", async () => {
     const { client } = createMockSupabase({
       actorId: USR_ADMIN,
       group: BASE_GROUP,
@@ -382,19 +501,16 @@ describe("Issue #110 — Split Rules, Policies & Email Invites API", () => {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        defaultSplitMode: "PERCENTAGE",
-        allocations: [
-          { userId: USR_ADMIN, sharePercentage: 60 },
-          { userId: USR_MEMBER, sharePercentage: 25 },
-        ],
+        splitMode: "PERCENTAGE",
+        cycleResetDay: 31,
       }),
     });
     const body = (await res.json()) as { error?: string };
     expect(res.status).toBe(400);
-    expect(body.error).toMatch(/100/i);
+    expect(body.error).toBeTruthy();
   });
 
-  it("persists SHARES weights, currency, cycle reset day, and automation policy switches for ADMIN", async () => {
+  it("persists SHARES mode, currency, cycle reset day, and automation policy switches for ADMIN", async () => {
     const { client, state } = createMockSupabase({
       actorId: USR_ADMIN,
       group: BASE_GROUP,
@@ -402,28 +518,37 @@ describe("Issue #110 — Split Rules, Policies & Email Invites API", () => {
     });
     createClientMock.mockResolvedValue(client);
 
-    const res = await app.request(`http://localhost:3000/api/groups/${GRP_1}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        defaultSplitMode: "SHARES",
-        baseCurrency: "EUR",
-        cycleResetDay: 15,
-        autoSettleOnReset: false,
-        allowAnyMemberAddExpense: false,
-        requireReceiptOver100: true,
-        sendCycleCloseReminders: false,
-        allocations: [
-          { userId: USR_ADMIN, shareUnits: 3 },
-          { userId: USR_MEMBER, shareUnits: 1 },
-        ],
+    const [res, settingsRes] = await Promise.all([
+      app.request(`http://localhost:3000/api/groups/${GRP_1}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          splitMode: "SHARES",
+          baseCurrency: "EUR",
+          cycleResetDay: 15,
+        }),
       }),
-    });
+      app.request(`http://localhost:3000/api/groups/${GRP_1}/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          autoSettleOnReset: false,
+          allowAnyMemberAddExpense: false,
+          requireReceiptOver100: true,
+          sendCycleCloseReminders: false,
+        }),
+      }),
+    ]);
+
     const body = (await res.json()) as {
       data: {
         baseCurrency: string;
-        defaultSplitMode: string;
+        splitMode: string;
         cycleResetDay: number;
+      };
+    };
+    const settingsBody = (await settingsRes.json()) as {
+      data: {
         autoSettleOnReset: boolean;
         allowAnyMemberAddExpense: boolean;
         requireReceiptOver100: boolean;
@@ -432,14 +557,19 @@ describe("Issue #110 — Split Rules, Policies & Email Invites API", () => {
     };
 
     expect(res.status).toBe(200);
+    expect(settingsRes.status).toBe(200);
     expect(state.group.base_currency).toBe("EUR");
-    expect(state.group.default_split_mode).toBe("SHARES");
+    expect(state.group.split_mode).toBe("SHARES");
     expect(state.group.cycle_reset_day).toBe(15);
-    expect(state.group.auto_settle_on_reset).toBe(false);
-    expect(state.group.allow_any_member_add_expense).toBe(false);
-    expect(state.group.require_receipt_over_100).toBe(true);
-    expect(state.group.send_cycle_close_reminders).toBe(false);
+    expect(state.groupSettings.auto_settle_on_reset).toBe(false);
+    expect(state.groupSettings.allow_any_member_add_expense).toBe(false);
+    expect(state.groupSettings.require_receipt_over_100).toBe(true);
+    expect(state.groupSettings.send_cycle_close_reminders).toBe(false);
     expect(body.data.baseCurrency).toBe("EUR");
+    expect(body.data.splitMode).toBe("SHARES");
+    expect(body.data.cycleResetDay).toBe(15);
+    expect(settingsBody.data.autoSettleOnReset).toBe(false);
+    expect(settingsBody.data.requireReceiptOver100).toBe(true);
   });
 
   it("blocks non-ADMIN from sending Email Invites and creates a 14-day GroupInvite for ADMIN", async () => {

@@ -40,10 +40,17 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { SettingsClient, type SettingsUserProfile } from "@/app/(app)/settings/components";
-import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settings";
+import {
+  SettingsClient,
+  type SettingsProfileSummary,
+} from "@/app/(app)/settings/components";
+import type { AccountStatusResource } from "@/dto/account";
+import type { SecuritySessionsResource } from "@/dto/security-sessions";
+import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settlement-handles";
+import type { UserSettingResource } from "@/dto/user-settings";
 
 const originalFetch = globalThis.fetch;
+const TS = "2026-11-01T10:00:00.000Z";
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
@@ -74,23 +81,46 @@ function stubFetch(...responses: Response[]) {
   return fn;
 }
 
-const INITIAL_PROFILE: SettingsUserProfile = {
+const PROFILE_SUMMARY: SettingsProfileSummary = {
   id: "u-jordan",
   fullName: "Jordan Doe",
   email: "jordan.davis@fastmail.com",
   avatarUrl: null,
-  phoneNumber: "+1 (415) 890-3412",
-  timezone: "America/Los_Angeles",
   displayCurrency: "USD",
   personalShareCapCents: 160_000,
+};
+
+const INITIAL_USER_SETTINGS: UserSettingResource = {
+  userId: "u-jordan",
   autoIncludeInExpenses: true,
   notificationPrefs: {
-    new_expense_added: true,
-    settlement_recorded: true,
-    cycle_close_reminder: true,
-    monthly_summary_digest: false,
+    newExpenseAdded: true,
+    settlementRecorded: true,
+    cycleCloseReminder: true,
+    monthlySummaryDigest: false,
+    smsNudgesOptIn: false,
+    autoSettlementReminders: true,
+    defaultSplitMethod: "EQUAL",
   },
-  createdAt: "2024-03-15T10:00:00.000Z",
+  updatedAt: TS,
+};
+
+const EMPTY_ACCOUNT_STATUS: AccountStatusResource = {
+  canDelete: true,
+  balances: [],
+  unsettledGroups: [],
+};
+
+const DEFAULT_SECURITY: SecuritySessionsResource = {
+  sso: {
+    googleConnected: false,
+    email: PROFILE_SUMMARY.email,
+    providerLabel: "Email & Magic Link",
+    statusLabel: "Active",
+    twoFactorEnforced: false,
+  },
+  passkeys: [],
+  sessions: [],
 };
 
 const INITIAL_HANDLES: SettlementHandleItem[] = [
@@ -124,9 +154,9 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
     groupType: "RESIDENTIAL",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     activeSplitCount: 1,
-    members: [{ id: "u-jordan", name: "Jordan Doe", sharePercentage: 100 }],
+    members: [{ id: "u-jordan", fullName: "Jordan Doe", sharePercentage: 100 }],
   },
 ];
 
@@ -144,10 +174,12 @@ function renderSettings(handles: SettlementHandleItem[] = INITIAL_HANDLES) {
   return render(
     <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="all">
       <SettingsClient
-        initialProfile={INITIAL_PROFILE}
+        profileSummary={PROFILE_SUMMARY}
+        initialUserSettings={INITIAL_USER_SETTINGS}
         initialSettlementHandles={handles}
+        accountStatus={EMPTY_ACCOUNT_STATUS}
+        initialSecurity={DEFAULT_SECURITY}
         groupCount={1}
-        balances={[]}
       />
     </AppShell>,
   );
@@ -200,19 +232,21 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
       updatedAt: "2026-11-03T10:00:00.000Z",
     };
 
-    const fetchStub = stubFetch({
-      ok: true,
-      json: async () => ({
-        data: createdHandle,
-        meta: {
-          handles: [
-            createdHandle,
-            { ...INITIAL_HANDLES[0], isDefault: false },
-            INITIAL_HANDLES[1],
-          ],
-        },
-      }),
-    } as Response);
+    const fetchStub = stubFetch(
+      new Response(
+        JSON.stringify({
+          data: createdHandle,
+          meta: {
+            handles: [
+              createdHandle,
+              { ...INITIAL_HANDLES[0], isDefault: false },
+              INITIAL_HANDLES[1],
+            ],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     renderSettings();
 
@@ -257,7 +291,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(
-        "/api/settings/settlement-handles",
+        "/api/settings/handles",
         expect.objectContaining({
           method: "POST",
         }),
@@ -284,18 +318,20 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
   it("switches default handle via ⋮ menu Set as Default action", async () => {
     const user = userEvent.setup();
-    const fetchStub = stubFetch({
-      ok: true,
-      json: async () => ({
-        data: { ...INITIAL_HANDLES[1], isDefault: true },
-        meta: {
-          handles: [
-            { ...INITIAL_HANDLES[1], isDefault: true },
-            { ...INITIAL_HANDLES[0], isDefault: false },
-          ],
-        },
-      }),
-    } as Response);
+    const fetchStub = stubFetch(
+      new Response(
+        JSON.stringify({
+          data: { ...INITIAL_HANDLES[1], isDefault: true },
+          meta: {
+            handles: [
+              { ...INITIAL_HANDLES[1], isDefault: true },
+              { ...INITIAL_HANDLES[0], isDefault: false },
+            ],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     renderSettings();
 
@@ -311,10 +347,9 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(
-        "/api/settings/settlement-handles/sh-zelle",
+        "/api/settings/handles/sh-zelle/default",
         expect.objectContaining({
-          method: "PATCH",
-          body: JSON.stringify({ isDefault: true }),
+          method: "POST",
         }),
       );
     });
@@ -333,24 +368,24 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     };
 
     const fetchStub = stubFetch(
-      {
-        ok: true,
-        json: async () => ({
+      new Response(
+        JSON.stringify({
           data: updatedVenmo,
           meta: {
             handles: [updatedVenmo, INITIAL_HANDLES[1]],
           },
         }),
-      } as Response,
-      {
-        ok: true,
-        json: async () => ({
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+      new Response(
+        JSON.stringify({
           data: {
             deletedHandleId: "sh-venmo",
             handles: [INITIAL_HANDLES[1]],
           },
         }),
-      } as Response,
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
     );
 
     renderSettings();
@@ -375,7 +410,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(
-        "/api/settings/settlement-handles/sh-venmo",
+        "/api/settings/handles/sh-venmo",
         expect.objectContaining({ method: "PATCH" }),
       );
     });
@@ -394,7 +429,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(
-        "/api/settings/settlement-handles/sh-venmo",
+        "/api/settings/handles/sh-venmo",
         expect.objectContaining({ method: "DELETE" }),
       );
     });
@@ -409,15 +444,17 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
   it("deletes a handle directly from the ⋮ menu and renders empty state when none remain", async () => {
     const user = userEvent.setup();
-    const fetchStub = stubFetch({
-      ok: true,
-      json: async () => ({
-        data: {
-          deletedHandleId: "sh-venmo",
-          handles: [],
-        },
-      }),
-    } as Response);
+    const fetchStub = stubFetch(
+      new Response(
+        JSON.stringify({
+          data: {
+            deletedHandleId: "sh-venmo",
+            handles: [],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     renderSettings([INITIAL_HANDLES[0]]);
 
@@ -428,7 +465,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
 
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(
-        "/api/settings/settlement-handles/sh-venmo",
+        "/api/settings/handles/sh-venmo",
         expect.objectContaining({ method: "DELETE" }),
       );
     });

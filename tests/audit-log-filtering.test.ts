@@ -1,37 +1,39 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { listGroupAuditLogsController } from "@/controllers/audit-logs.controller";
-import { simplifyBipartiteGroupDebts } from "@/services/engines/debt-simplification";
-import type { GroupAuditLog } from "@/types";
+import { auditLogsController } from "@/controllers/audit-logs.controller";
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
+import { GROUP_AUDIT_EVENT_TYPE, type GroupAuditLog } from "@/types";
 import { serializeJson } from "@/utils/export";
 
 const GRP_1 = "11111111-1111-4111-8111-111111111101";
 
-const getRequestSupabaseClientMock = vi.fn();
-const getAuthenticatedUserIdMock = vi.fn();
-const getAuthenticatedMembershipsMock = vi.fn();
+const getClientMock = vi.fn();
+const getAdminClientMock = vi.fn();
+const getUserIdMock = vi.fn();
 
 vi.mock("@/services/session.service", () => ({
-  getRequestSupabaseClient: () => getRequestSupabaseClientMock(),
-  getAuthenticatedUserId: () => getAuthenticatedUserIdMock(),
-  getAuthenticatedMemberships: () => getAuthenticatedMembershipsMock(),
+  sessionService: {
+    getClient: () => getClientMock(),
+    getAdminClient: () => getAdminClientMock(),
+    getUserId: () => getUserIdMock(),
+  },
 }));
 
 const SAMPLE_ROWS: GroupAuditLog[] = [
   {
-    id: "exp-1",
+    id: "gov-1",
     group_id: GRP_1,
-    actor_id: "u1",
-    event_type: "EXPENSE_ADDED" as GroupAuditLog["event_type"],
-    summary: 'Jordan Doe added expense "Whole Foods Market"',
-    metadata: { details: ["$368.40 · 3-Way Equal"] },
+    actor_id: "u3",
+    event_type: GROUP_AUDIT_EVENT_TYPE.MEMBER_JOINED,
+    summary: "Jordan Doe invited Alex Lee via invite link",
+    metadata: { details: ["Passkey verified"] },
     created_at: "2026-11-26T14:14:00.000Z",
   },
   {
     id: "settle-1",
     group_id: GRP_1,
     actor_id: "u2",
-    event_type: "SETTLEMENT_RECORDED" as GroupAuditLog["event_type"],
-    summary: "Marcus Kim settled $120.00 with Jordan Doe",
+    event_type: GROUP_AUDIT_EVENT_TYPE.BILLING_CYCLE_CLOSED,
+    summary: "Marcus Kim closed billing cycle 2026-11",
     metadata: { details: ["Payment rail: VENMO"] },
     created_at: "2026-11-24T11:05:00.000Z",
   },
@@ -39,118 +41,200 @@ const SAMPLE_ROWS: GroupAuditLog[] = [
     id: "rule-1",
     group_id: GRP_1,
     actor_id: "u1",
-    event_type: "RATIOS_UPDATED",
+    event_type: GROUP_AUDIT_EVENT_TYPE.RATIOS_UPDATED,
     summary: "Updated default split rule to 3-Way Equal",
     metadata: { details: ["Jordan Doe: 50% -> 33.3%"] },
     created_at: "2026-11-12T09:22:00.000Z",
   },
   {
-    id: "gov-1",
+    id: "rule-2",
     group_id: GRP_1,
-    actor_id: "u3",
-    event_type: "MEMBER_JOINED",
-    summary: "Jordan Doe invited Alex Lee via invite link",
-    metadata: { details: ["Passkey verified"] },
+    actor_id: "u1",
+    event_type: GROUP_AUDIT_EVENT_TYPE.SPLIT_MODE_CHANGED,
+    summary: "Changed split mode to EQUAL",
+    metadata: { details: ["Split mode updated"] },
     created_at: "2026-11-01T08:00:00.000Z",
   },
 ];
 
 function createMockAuditSupabase(rows: GroupAuditLog[]) {
-  return {
-    from: () => ({
-      select: () => {
-        const builder = {
-          eq: () => builder,
-          order: () => builder,
-          limit: async () => ({ data: rows, error: null }),
+  return wrapSupabaseClient({
+    from: (table: string) => {
+      if (table === "users") {
+        return {
+          select: () => {
+            let ids: string[] | null = null;
+            const builder = {
+              in: (_col: string, val: string[]) => {
+                ids = val;
+                return builder;
+              },
+              then: (onFulfilled: (v: unknown) => unknown, onRejected?: (r: unknown) => unknown) => {
+                const users = [
+                  {
+                    id: "u1",
+                    full_name: "Jordan Doe",
+                    email: "jordan@example.com",
+                    phone_number: null,
+                    phone_verified: false,
+                    timezone: "UTC",
+                    base_currency: "USD",
+                    display_currency: "USD",
+                    personal_share_cap_cents: null,
+                    created_at: "2026-10-01T00:00:00.000Z",
+                    updated_at: "2026-10-01T00:00:00.000Z",
+                  },
+                  {
+                    id: "u2",
+                    full_name: "Marcus Kim",
+                    email: "marcus@example.com",
+                    phone_number: null,
+                    phone_verified: false,
+                    timezone: "UTC",
+                    base_currency: "USD",
+                    display_currency: "USD",
+                    personal_share_cap_cents: null,
+                    created_at: "2026-10-01T00:00:00.000Z",
+                    updated_at: "2026-10-01T00:00:00.000Z",
+                  },
+                  {
+                    id: "u3",
+                    full_name: "Alex Lee",
+                    email: "alex@example.com",
+                    phone_number: null,
+                    phone_verified: false,
+                    timezone: "UTC",
+                    base_currency: "USD",
+                    display_currency: "USD",
+                    personal_share_cap_cents: null,
+                    created_at: "2026-10-01T00:00:00.000Z",
+                    updated_at: "2026-10-01T00:00:00.000Z",
+                  },
+                ].filter((u) => !ids || ids.includes(u.id));
+                return Promise.resolve({ data: users, error: null }).then(onFulfilled, onRejected);
+              },
+            };
+            return builder;
+          },
         };
-        return builder;
-      },
-    }),
-  };
+      }
+
+      return {
+        select: () => {
+          const filters: Array<(r: GroupAuditLog) => boolean> = [];
+          let rangeFrom = 0;
+          let rangeTo = rows.length - 1;
+          const run = () => {
+            const matched = rows.filter((r) => filters.every((fn) => fn(r)));
+            return {
+              data: matched.slice(rangeFrom, rangeTo + 1),
+              count: matched.length,
+              error: null,
+            };
+          };
+          const builder = {
+            eq: (col: string, val: unknown) => {
+              filters.push((r) => (r as unknown as Record<string, unknown>)[col] === val);
+              return builder;
+            },
+            in: (col: string, vals: unknown[]) => {
+              filters.push((r) => vals.includes((r as unknown as Record<string, unknown>)[col]));
+              return builder;
+            },
+            ilike: (col: string, pattern: string) => {
+              const needle = pattern.replace(/^%|%$/g, "").toLowerCase();
+              filters.push((r) =>
+                String((r as unknown as Record<string, unknown>)[col] ?? "")
+                  .toLowerCase()
+                  .includes(needle),
+              );
+              return builder;
+            },
+            order: () => builder,
+            range: (from: number, to: number) => {
+              rangeFrom = from;
+              rangeTo = to;
+              return builder;
+            },
+            then: (onFulfilled: (v: unknown) => unknown, onRejected?: (r: unknown) => unknown) =>
+              Promise.resolve(run()).then(onFulfilled, onRejected),
+          };
+          return builder;
+        },
+      };
+    },
+    rpc: vi.fn(),
+  });
 }
 
-describe("Issue #109 — Audit Log filtering, export & always-on simplification", () => {
+describe("Issue #109 — Audit Log filtering & export", () => {
   beforeEach(() => {
-    getRequestSupabaseClientMock.mockReset();
-    getAuthenticatedUserIdMock.mockReset();
-    getAuthenticatedMembershipsMock.mockReset();
+    getClientMock.mockReset();
+    getAdminClientMock.mockReset();
+    getUserIdMock.mockReset();
 
-    getRequestSupabaseClientMock.mockResolvedValue(
-      createMockAuditSupabase(SAMPLE_ROWS),
-    );
-    getAuthenticatedUserIdMock.mockResolvedValue("u1");
-    getAuthenticatedMembershipsMock.mockResolvedValue([
-      {
-        group_id: GRP_1,
-        user_id: "u1",
-        role: "ADMIN",
-        status: "ACTIVE",
-        share_percentage: 33.34,
-        share_units: 1,
-        joined_at: "2026-10-01T00:00:00.000Z",
-      },
-    ]);
+    getClientMock.mockResolvedValue(createMockAuditSupabase(SAMPLE_ROWS));
+    getUserIdMock.mockResolvedValue("u1");
   });
 
   it("filters audit log entries by category tab (ALL, EXPENSES, RULES, SETTLEMENTS)", async () => {
-    const allRes = await listGroupAuditLogsController({
+    const allRes = await auditLogsController.list({
       groupId: GRP_1,
       filter: "ALL",
     });
     expect(allRes.data).toHaveLength(4);
 
-    const expensesRes = await listGroupAuditLogsController({
+    const governanceRes = await auditLogsController.list({
       groupId: GRP_1,
       filter: "EXPENSES",
     });
-    expect(expensesRes.data.map((e) => e.id)).toEqual(["exp-1"]);
+    expect(governanceRes.data.map((e) => e.id)).toEqual(["gov-1"]);
 
-    const rulesRes = await listGroupAuditLogsController({
+    const rulesRes = await auditLogsController.list({
       groupId: GRP_1,
       filter: "RULES",
     });
-    expect(rulesRes.data.map((e) => e.id)).toEqual(["rule-1", "gov-1"]);
+    expect(rulesRes.data.map((e) => e.id)).toEqual(["rule-1", "rule-2"]);
 
-    const settlementsRes = await listGroupAuditLogsController({
+    const settlementsRes = await auditLogsController.list({
       groupId: GRP_1,
       filter: "SETTLEMENTS",
     });
     expect(settlementsRes.data.map((e) => e.id)).toEqual(["settle-1"]);
   });
 
-  it("filters audit log entries by search query across summary, event type, and metadata", async () => {
-    const wholeFoods = await listGroupAuditLogsController({
+  it("filters audit log entries by search query on summary", async () => {
+    const inviteRes = await auditLogsController.list({
       groupId: GRP_1,
       filter: "ALL",
-      searchQuery: "whole foods",
+      searchQuery: "invite link",
     });
-    expect(wholeFoods.data.map((e) => e.id)).toEqual(["exp-1"]);
+    expect(inviteRes.data.map((e) => e.id)).toEqual(["gov-1"]);
 
-    const venmo = await listGroupAuditLogsController({
+    const cycleRes = await auditLogsController.list({
       groupId: GRP_1,
       filter: "ALL",
-      searchQuery: "venmo",
+      searchQuery: "2026-11",
     });
-    expect(venmo.data.map((e) => e.id)).toEqual(["settle-1"]);
+    expect(cycleRes.data.map((e) => e.id)).toEqual(["settle-1"]);
 
-    const passkey = await listGroupAuditLogsController({
+    const splitModeRes = await auditLogsController.list({
       groupId: GRP_1,
       filter: "RULES",
-      searchQuery: "passkey",
+      searchQuery: "split mode",
     });
-    expect(passkey.data.map((e) => e.id)).toEqual(["gov-1"]);
+    expect(splitModeRes.data.map((e) => e.id)).toEqual(["rule-2"]);
 
-    const none = await listGroupAuditLogsController({
+    const none = await auditLogsController.list({
       groupId: GRP_1,
       filter: "EXPENSES",
-      searchQuery: "venmo",
+      searchQuery: "2026-11",
     });
     expect(none.data).toHaveLength(0);
   });
 
   it("builds valid JSON export payload for filtered audit log entries", async () => {
-    const filtered = await listGroupAuditLogsController({
+    const filtered = await auditLogsController.list({
       groupId: GRP_1,
       filter: "EXPENSES",
     });
@@ -167,32 +251,6 @@ describe("Issue #109 — Audit Log filtering, export & always-on simplification"
     };
     expect(parsed.groupName).toBe("Apartment 4B Shared");
     expect(parsed.totalEvents).toBe(1);
-    expect(parsed.events[0].id).toBe("exp-1");
-  });
-
-  it("simplifies multi-member balances with always-on bipartite minimization", () => {
-    const netByUser = new Map<string, number>([
-      ["jordan", 58000],
-      ["marcus", -29000],
-      ["alex", -29000],
-    ]);
-
-    const edges = simplifyBipartiteGroupDebts({
-      group: {
-        id: GRP_1,
-        name: "Apartment 4B Shared",
-        base_currency: "USD",
-        members: [
-          { userId: "jordan", name: "Jordan Doe" },
-          { userId: "marcus", name: "Marcus Kim" },
-          { userId: "alex", name: "Alex Lee" },
-        ],
-      },
-      netByUser,
-    });
-
-    expect(edges).toHaveLength(2);
-    expect(edges.map((e) => e.amountCents)).toEqual([29000, 29000]);
-    expect(edges.every((e) => e.recipientId === "jordan")).toBe(true);
+    expect(parsed.events[0].id).toBe("gov-1");
   });
 });

@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createSignedInviteToken,
-  INVITE_TOKEN_TTL_MS,
-  joinGroup,
-  verifySignedInviteToken,
-} from "@/services/group-invites.service";
+import { groupInvitesService } from "@/services/group-invites.service";
+
+const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 const getUserMock = vi.fn();
 const getSessionMock = vi.fn();
@@ -14,6 +11,8 @@ const passkeyListMock = vi.fn();
 const passkeyDeleteMock = vi.fn();
 
 const mockSupabaseClient = {
+  from: vi.fn(),
+  rpc: vi.fn(),
   auth: {
     getUser: getUserMock,
     getSession: getSessionMock,
@@ -28,6 +27,7 @@ const mockSupabaseClient = {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => mockSupabaseClient),
+  createWrappedClient: vi.fn(async () => mockSupabaseClient),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -111,8 +111,12 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     });
 
     const delOthersRes = await app.request(
-      "http://localhost:3000/api/settings/sessions?scope=others",
-      { method: "DELETE" },
+      "http://localhost:3000/api/settings/sessions/revoke",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "others" }),
+      },
     );
     expect(delOthersRes.status).toBe(200);
     const delOthersBody = (await delOthersRes.json()) as {
@@ -131,8 +135,12 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     expect(updateUserMock).not.toHaveBeenCalled();
 
     const delLocalRes = await app.request(
-      "http://localhost:3000/api/settings/sessions?scope=local",
-      { method: "DELETE" },
+      "http://localhost:3000/api/settings/sessions/revoke",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "local" }),
+      },
     );
     expect(delLocalRes.status).toBe(200);
     const delLocalBody = (await delLocalRes.json()) as {
@@ -166,16 +174,24 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     getSessionMock.mockResolvedValue({ data: { session: null } });
 
     const badReqRes = await app.request(
-      "http://localhost:3000/api/settings/sessions?scope=invalid",
-      { method: "DELETE" },
+      "http://localhost:3000/api/settings/sessions/revoke",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "invalid" }),
+      },
     );
     expect(badReqRes.status).toBe(400);
 
     getUserMock.mockResolvedValue({ data: { user: null }, error: null });
 
     const unauthRes = await app.request(
-      "http://localhost:3000/api/settings/sessions?scope=others",
-      { method: "DELETE" },
+      "http://localhost:3000/api/settings/sessions/revoke",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "others" }),
+      },
     );
     expect(unauthRes.status).toBe(401);
 
@@ -196,14 +212,18 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     signOutMock.mockResolvedValue({ error: null });
 
     const legacyLocalRes = await app.request(
-      "http://localhost:3000/api/settings/sessions?sessionId=sess-current",
-      { method: "DELETE" },
+      "http://localhost:3000/api/settings/sessions/revoke",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: "sess-current" }),
+      },
     );
     expect(legacyLocalRes.status).toBe(200);
     expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
   });
 
-  it("rejects unverified metadata passkey enrollment with 501 and keeps GET/DELETE honest via /api/settings/passkeys", async () => {
+  it("ignores spoofed metadata passkeys in GET /api/settings/sessions and rejects passkey proxy with 409 PASSKEY_UNSUPPORTED", async () => {
     const userState = {
       id: "usr-1",
       email: "jordan@example.com",
@@ -217,40 +237,30 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
       data: { user: userState },
       error: null,
     }));
-    passkeyListMock.mockResolvedValue({ data: [], error: null });
-    passkeyDeleteMock.mockResolvedValue({ data: null, error: null });
+    getSessionMock.mockResolvedValue({ data: { session: null } });
 
-    const getRes = await app.request("http://localhost:3000/api/settings/passkeys");
+    const getRes = await app.request("http://localhost:3000/api/settings/sessions");
     expect(getRes.status).toBe(200);
     const getBody = (await getRes.json()) as {
-      data: unknown[];
-      meta: { managedBy: string };
+      data: { passkeys: unknown[] };
     };
-    expect(getBody).toEqual({
-      data: [],
-      meta: { managedBy: "supabase_auth" },
-    });
+    expect(getBody.data.passkeys).toEqual([]);
 
-    const postRes = await app.request("http://localhost:3000/api/settings/passkeys", {
+    const postRes = await app.request("http://localhost:3000/api/auth/passkey", {
       method: "POST",
     });
-    expect(postRes.status).toBe(501);
-    const postBody = (await postRes.json()) as { error: string };
-    expect(postBody.error).toContain("Passkey sign-in is not enabled");
-    expect(updateUserMock).not.toHaveBeenCalled();
-
-    const delRes = await app.request(
-      "http://localhost:3000/api/settings/passkeys?passkeyId=pk-sb-1",
-      { method: "DELETE" },
-    );
-    expect(delRes.status).toBe(200);
-    expect(passkeyDeleteMock).toHaveBeenCalledWith({ passkeyId: "pk-sb-1" });
+    expect(postRes.status).toBe(409);
+    expect(await postRes.json()).toEqual({
+      error: "Operation conflicts with current domain state.",
+      code: "DOMAIN_CONFLICT",
+      details: { code: "PASSKEY_UNSUPPORTED" },
+    });
     expect(updateUserMock).not.toHaveBeenCalled();
   });
 
   it("enforces 14-day invite token expiry and verifies valid tokens", async () => {
     const nowMs = Date.now();
-    const expiredToken = createSignedInviteToken({
+    const expiredToken = groupInvitesService.createSignedInviteToken({
       groupId: "grp-pct",
       slug: "apt-pct",
       version: 1,
@@ -258,7 +268,7 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
       secret: "test-secret",
     });
 
-    const expiredCheck = verifySignedInviteToken({
+    const expiredCheck = groupInvitesService.verifySignedInviteToken({
       token: expiredToken,
       expectedSlug: "apt-pct",
       nowMs,
@@ -267,14 +277,14 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
     });
     expect(expiredCheck).toMatchObject({ ok: false, code: "EXPIRED" });
 
-    const validToken = createSignedInviteToken({
+    const validToken = groupInvitesService.createSignedInviteToken({
       groupId: "grp-pct",
       slug: "apt-pct",
       version: 1,
       expiresInMs: INVITE_TOKEN_TTL_MS,
       secret: "test-secret",
     });
-    const validCheck = verifySignedInviteToken({
+    const validCheck = groupInvitesService.verifySignedInviteToken({
       token: validToken,
       expectedSlug: "apt-pct",
       currentVersion: 1,
@@ -282,6 +292,6 @@ describe("Issue #113 — Active Devices Session Revocation, Passkeys & 14-Day In
       secret: "test-secret",
     });
     expect(validCheck.ok).toBe(true);
-    expect(typeof joinGroup).toBe("function");
+    expect(typeof groupInvitesService.accept).toBe("function");
   });
 });

@@ -22,12 +22,6 @@ export const SUPPORTED_CURRENCIES: CurrencyOption[] = [
   { code: "MXN", label: "MXN — Mexican Peso (MX$)", symbol: "MX$", minorDigits: 2 },
 ];
 
-/**
- * Deterministic USD-per-1-unit reference FX rates used for display-only
- * `User.display_currency` rollups when offline or before live FX rates load.
- * Never used to mutate group ledger records (each group ledger remains strictly
- * in `Group.base_currency`).
- */
 export const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   USD: 1,
   EUR: 1.085,
@@ -86,9 +80,6 @@ export function getCurrencySymbol(currency = "USD"): string {
   }
 }
 
-/**
- * Returns the deterministic fallback FX rate (units of `to` per 1 unit of `from`).
- */
 export function getFallbackFxRate(from: string, to: string): number {
   const normFrom = from.trim().toUpperCase();
   const normTo = to.trim().toUpperCase();
@@ -98,15 +89,6 @@ export function getFallbackFxRate(from: string, to: string): number {
   return Number((fromUsd / toUsd).toFixed(6));
 }
 
-/**
- * Converts integer minor units from `fromCurrency` into `toCurrency` for
- * display-only rollup (e.g. All Groups KPIs and Monthly Category Breakdown).
- *
- * - Identity when `fromCurrency === toCurrency` (zero drift).
- * - Accounts for differing minor digits (e.g. JPY 0 digits vs USD 2 digits).
- * - Accepts an optional `fxRatesToTarget` map keyed by source currency code
- *   (e.g. `{ EUR: 1.085, GBP: 1.27 }`), falling back to `getFallbackFxRate`.
- */
 export function convertMinorUnitsToCurrency(
   minorUnits: number,
   fromCurrency: string,
@@ -152,10 +134,6 @@ function toSafeBigIntMinorUnits(minorUnits: number | bigint): bigint {
   return BigInt(Math.trunc(minorUnits));
 }
 
-/**
- * Formats integer minor units into an exact decimal string (e.g. 18250 USD -> "182.50",
- * 1500 JPY -> "1500") using BigInt string arithmetic with zero IEEE 754 float drift.
- */
 export function formatMinorUnitsDecimal(
   minorUnits: number | bigint,
   currency = "USD",
@@ -229,12 +207,6 @@ export function formatMinorUnits(
 
 const COMPACT_MAJOR_THRESHOLD = BigInt(1_000_000);
 
-/**
- * Formats integer minor units using `formatMinorUnits` for normal amounts
- * (< 1,000,000 major units) and compact currency notation (e.g. "$112.4M",
- * "¥1.0B") for huge amounts (>= 1,000,000 major units) so UI cards never
- * truncate dollar figures.
- */
 export function formatCompactMinorUnits(
   minorUnits: number | bigint,
   currency = "USD",
@@ -271,7 +243,6 @@ export function formatCompactMinorUnits(
     for (const [divisor, suffix] of tiers) {
       if (absMajor >= divisor) {
         const scaled = absMajor / divisor;
-        // Handle rounding up to the next tier (e.g., 999.99M -> 1.0B)
         if (scaled >= 999.95 && suffix === "M") {
           compactNum = `${(absMajor / 1e9).toFixed(1)}B`;
         } else if (scaled >= 999.95 && suffix === "B") {
@@ -296,11 +267,6 @@ export function formatCompactMinorUnits(
   return formatted;
 }
 
-/**
- * Parses a decimal currency string (e.g. "4500.50") into integer minor units
- * using string arithmetic only (no IEEE 754 floating-point drift).
- * Returns null if the input is invalid, negative, or exceeds decimal precision.
- */
 export function parseCurrencyInputToMinorUnits(
   raw: string,
   currency = "USD",
@@ -333,10 +299,6 @@ export function parseCurrencyInputToMinorUnits(
   return parsed;
 }
 
-/**
- * Parses a signed decimal currency string (e.g. "-25.50" or "25.50") into
- * integer minor units for offsetting adjustments.
- */
 export function parseSignedCurrencyInputToMinorUnits(
   raw: string,
   currency = "USD",

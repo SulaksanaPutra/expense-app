@@ -1,15 +1,19 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getUserMock = vi.fn();
 const getSessionMock = vi.fn();
 
+const mockObsClient = async () => ({
+  auth: {
+    getUser: getUserMock,
+    getSession: getSessionMock,
+  },
+});
+
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(async () => ({
-    auth: {
-      getUser: getUserMock,
-      getSession: getSessionMock,
-    },
-  })),
+  createClient: vi.fn(() => mockObsClient()),
+  createWrappedClient: vi.fn(async () => wrapSupabaseClient((await mockObsClient()) as never)),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -96,18 +100,23 @@ describe("Observability & Hardening", () => {
     );
   });
 
-  it("DELETE /api/settings/sessions with malformed JSON returns 401 when unauthenticated", async () => {
+  it("POST /api/settings/sessions/revoke with malformed JSON returns 400 and revoke-others returns 401 when unauthenticated", async () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
 
-    getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
-    getSessionMock.mockResolvedValueOnce({ data: { session: null } });
+    getUserMock.mockResolvedValue({ data: { user: null }, error: null });
+    getSessionMock.mockResolvedValue({ data: { session: null } });
 
-    const res = await app.request("http://localhost:3000/api/settings/sessions", {
-      method: "DELETE",
+    const badJsonRes = await app.request("http://localhost:3000/api/settings/sessions/revoke", {
+      method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{bad",
     });
-    expect(res.status).toBe(401);
+    expect(badJsonRes.status).toBe(400);
+
+    const unauthRes = await app.request("http://localhost:3000/api/settings/sessions/revoke-others", {
+      method: "POST",
+    });
+    expect(unauthRes.status).toBe(401);
   });
 });

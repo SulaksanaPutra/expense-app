@@ -136,7 +136,7 @@ async function poll(
   return {
     data: RealtimeEventsResource.from(result),
     meta: {
-      serverTime: result.serverTime,
+      lastSyncedAt: result.serverTime,
     },
   };
 }

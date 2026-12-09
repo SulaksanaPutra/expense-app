@@ -11,14 +11,6 @@ export interface UpdateUserSettingsRequest {
   notificationPrefs?: Partial<NotificationPrefsResource>;
 }
 
-export interface GetUserSettingsOutput {
-  setting: UserSetting;
-}
-
-export interface UpdateUserSettingsOutput {
-  setting: UserSetting;
-}
-
 export interface NotificationPrefsResource {
   newExpenseAdded: boolean;
   settlementRecorded: boolean;
@@ -29,7 +21,7 @@ export interface NotificationPrefsResource {
   defaultSplitMethod: SplitMethod;
 }
 
-export const NotificationPrefsResource = createTransformer<
+const NotificationPrefsResource = createTransformer<
   NotificationPrefs,
   NotificationPrefsResource
 >("NotificationPrefsResource", {

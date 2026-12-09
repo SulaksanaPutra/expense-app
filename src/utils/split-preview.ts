@@ -1,12 +1,3 @@
-/**
- * Lightweight, non-authoritative client-safe split preview helpers for live UI
- * typing feedback across EQUAL, PERCENTAGE, SHARES, and EXACT modes.
- *
- * IMPORTANT: Visual preview only. Zero database, auth, Supabase, or
- * authoritative validation/persistence logic. The server-side split engine
- * (`src/services/expenses/split-engine.ts`) remains the sole source of truth on save.
- */
-
 export type SplitPreviewMethod = "EQUAL" | "PERCENTAGE" | "SHARES" | "EXACT";
 
 export interface SplitPreviewParticipantInput {
@@ -186,7 +177,6 @@ export function previewPercentageSplit(
     Number((bigAmount * BigInt(bps)) / BigInt(10_000)),
   );
 
-  // Distribute residual cents only when percentages sum to 100% (10,000 bps)
   if (totalBps === 10_000 && safeTotal !== 0) {
     const allocatedRaw = shares.reduce((acc, s) => acc + s, 0);
     let remainder = safeTotal - allocatedRaw;
@@ -264,7 +254,6 @@ export function previewSharesSplit(
     };
   }
 
-  // Scale weights to integer units (up to 4 decimal places) for deterministic floor math
   const scaledWeights = weights.map((w) => Math.round(w * 10_000));
   const totalScaled = scaledWeights.reduce((acc, w) => acc + w, 0);
   if (totalScaled <= 0) {

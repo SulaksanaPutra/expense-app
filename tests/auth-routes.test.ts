@@ -1,3 +1,4 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,16 +9,19 @@ const signInWithOAuthMock = vi.fn();
 const upsertMock = vi.fn();
 const fromMock = vi.fn(() => ({ upsert: upsertMock }));
 
+const mockAuthClient = async () => ({
+  auth: {
+    exchangeCodeForSession: exchangeCodeForSessionMock,
+    signOut: signOutMock,
+    signInWithOtp: signInWithOtpMock,
+    signInWithOAuth: signInWithOAuthMock,
+  },
+  from: fromMock,
+});
+
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(async () => ({
-    auth: {
-      exchangeCodeForSession: exchangeCodeForSessionMock,
-      signOut: signOutMock,
-      signInWithOtp: signInWithOtpMock,
-      signInWithOAuth: signInWithOAuthMock,
-    },
-    from: fromMock,
-  })),
+  createClient: vi.fn(() => mockAuthClient()),
+  createWrappedClient: vi.fn(async () => wrapSupabaseClient((await mockAuthClient()) as never)),
 }));
 
 import { GET as authCallbackGet } from "@/app/auth/callback/route";
@@ -209,26 +213,26 @@ describe("Auth Callback, Sign-Out & BFF Auth Route Handlers", () => {
     });
   });
 
-  it("POST /api/auth/passkey and /api/auth/passkey/* return 501 PASSKEY_UNSUPPORTED fallback", async () => {
+  it("POST /api/auth/passkey and /api/auth/passkey/* return 409 DOMAIN_CONFLICT with PASSKEY_UNSUPPORTED details", async () => {
     const rootRes = await app.request("http://localhost:3000/api/auth/passkey", {
       method: "POST",
     });
-    expect(rootRes.status).toBe(501);
+    expect(rootRes.status).toBe(409);
     expect(await rootRes.json()).toEqual({
-      error:
-        "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
-      code: "PASSKEY_UNSUPPORTED",
+      error: "Operation conflicts with current domain state.",
+      code: "DOMAIN_CONFLICT",
+      details: { code: "PASSKEY_UNSUPPORTED" },
     });
 
     const actionRes = await app.request(
       "http://localhost:3000/api/auth/passkey/register",
       { method: "POST" },
     );
-    expect(actionRes.status).toBe(501);
+    expect(actionRes.status).toBe(409);
     expect(await actionRes.json()).toEqual({
-      error:
-        "Passkey sign-in is not enabled on this server yet. Use Magic Link or Google instead.",
-      code: "PASSKEY_UNSUPPORTED",
+      error: "Operation conflicts with current domain state.",
+      code: "DOMAIN_CONFLICT",
+      details: { code: "PASSKEY_UNSUPPORTED" },
     });
   });
 });

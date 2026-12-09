@@ -29,13 +29,11 @@ export type TourSemanticTone = "primary" | "success" | "warning" | "neutral";
 
 export interface TourStep {
   id: string;
-  /** CSS selector for the highlighted target, or null for a centered card */
   target: string | null;
   eyebrow: string;
   title: string;
   description: string;
   icon: TourStepIconName;
-  /** Semantic tone strictly aligned with LedgerSplit's Design Sheet tokens */
   tone: TourSemanticTone;
   preferredPlacement?: "top" | "bottom" | "left" | "right";
 }

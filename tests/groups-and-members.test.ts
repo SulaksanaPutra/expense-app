@@ -97,7 +97,7 @@ const MOCK_REGULAR_MEMBER: GroupMember = {
 const MOCK_FORMER_MEMBER: GroupMember = { ...MOCK_REGULAR_MEMBER, status: MEMBER_STATUS.FORMER_MEMBER };
 
 const makeUser = (id: string, email: string, full_name: string): User => ({
-  id, email, full_name, avatar_url: null, phone_number: null, phone_verified: false,
+  id, email, full_name, phone_number: null, phone_verified: false,
   timezone: "UTC", base_currency: "USD", display_currency: "USD",
   personal_share_cap_cents: null, is_guest: false, created_at: TS, updated_at: TS,
 });

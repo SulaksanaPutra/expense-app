@@ -3,7 +3,6 @@ export type * from "./audit-logs";
 export type * from "./auth";
 export type * from "./billing-cycles";
 export type * from "./common";
-export type * from "./cron";
 export type * from "./expense-adjustments";
 export type * from "./expense-reports";
 export type * from "./expense-revisions";

@@ -81,7 +81,7 @@ const MOCK_USER: User = {
   id: USER_ID, email: "alex@example.com", full_name: "Alex Rivera",
   phone_number: null, phone_verified: false, timezone: "UTC",
   base_currency: "USD", display_currency: "USD", personal_share_cap_cents: null,
-  is_guest: false, notification_prefs: {}, created_at: TS, updated_at: TS,
+  is_guest: false, created_at: TS, updated_at: TS,
 };
 
 const MOCK_USER_SETTING: UserSetting = {
@@ -181,7 +181,7 @@ describe("Platform FX, Search, Shell & Health (ADR-0011)", () => {
       groupMembersListByUserMock.mockResolvedValue([
         MOCK_MEMBERSHIP,
         { ...MOCK_MEMBERSHIP, group_id: ARCHIVED_GROUP_ID, status: MEMBER_STATUS.ACTIVE },
-        { ...MOCK_MEMBERSHIP, group_id: "77777777-7777-4777-8777-777777777777", status: MEMBER_STATUS.DEPARTED },
+        { ...MOCK_MEMBERSHIP, group_id: "77777777-7777-4777-8777-777777777777", status: MEMBER_STATUS.FORMER_MEMBER },
       ]);
       groupsListByIdsMock.mockResolvedValue([MOCK_GROUP, MOCK_ARCHIVED_GROUP]);
       expensesListMock.mockResolvedValue({

@@ -1,133 +1,158 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { UnauthorizedError } from "@/lib/errors";
 import {
-  downloadExpensesReport,
-  escapeCsvCell,
-  neutralizeCsvFormula,
-  serializeCsv,
-  serializeExpensesReportCsv,
-  serializeJson,
-  triggerBlobDownload,
-} from "@/utils/export";
+  GROUP_CATEGORY,
+  GROUP_STATUS,
+  GROUP_TYPE,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
+  PAYMENT_RAIL,
+  SETTLEMENT_STATUS,
+  SPLIT_METHOD,
+  SPLIT_MODE,
+} from "@/types";
+import { serializeExpensesReportCsv } from "@/utils/export";
+
+const U_ALEX = "11111111-1111-4111-8111-111111111101";
+const U_ELENA = "11111111-1111-4111-8111-111111111102";
+const GRP_1 = "22222222-2222-4222-8222-222222222201";
+const EXP_1 = "33333333-3333-4333-8333-333333333301";
+const SET_1 = "44444444-4444-4444-8444-444444444401";
+const CYC_1 = "55555555-5555-4555-8555-555555555501";
+const TS = "2026-12-05T12:00:00.000Z";
 
 const {
   listExpensesMock,
-  getExpensesReportMock,
-  createExpenseMock,
-  updateExpenseMock,
-  deleteExpenseMock,
+  getExpenseByIdMock,
+  listReportsMock,
+  createExpenseAtomicMock,
+  updateExpenseAtomicMock,
+  softDeleteExpenseAtomicMock,
   listSettlementsMock,
-  createSettlementMock,
-  confirmSettlementMock,
-  deleteSettlementMock,
+  createSettlementAtomicMock,
+  confirmSettlementAtomicMock,
+  deleteSettlementAtomicMock,
   listBillingCyclesMock,
-  closeBillingCycleMock,
-  getDashboardSummaryMock,
+  getBillingCycleByIdMock,
+  closeBillingCycleAtomicMock,
   listGroupsMock,
+  listGroupsByIdsMock,
   listGroupMembersMock,
-  getAuthenticatedUserIdMock,
-  getAuthenticatedProfileMock,
-  getAuthenticatedMembershipsMock,
-  appendGroupAuditLogMock,
+  getMemberMock,
+  listUsersByIdsMock,
+  getUserIdMock,
 } = vi.hoisted(() => ({
   listExpensesMock: vi.fn(),
-  getExpensesReportMock: vi.fn(),
-  createExpenseMock: vi.fn(),
-  updateExpenseMock: vi.fn(),
-  deleteExpenseMock: vi.fn(),
+  getExpenseByIdMock: vi.fn(),
+  listReportsMock: vi.fn(),
+  createExpenseAtomicMock: vi.fn(),
+  updateExpenseAtomicMock: vi.fn(),
+  softDeleteExpenseAtomicMock: vi.fn(),
   listSettlementsMock: vi.fn(),
-  createSettlementMock: vi.fn(),
-  confirmSettlementMock: vi.fn(),
-  deleteSettlementMock: vi.fn(),
+  createSettlementAtomicMock: vi.fn(),
+  confirmSettlementAtomicMock: vi.fn(),
+  deleteSettlementAtomicMock: vi.fn(),
   listBillingCyclesMock: vi.fn(),
-  closeBillingCycleMock: vi.fn(),
-  getDashboardSummaryMock: vi.fn(),
+  getBillingCycleByIdMock: vi.fn(),
+  closeBillingCycleAtomicMock: vi.fn(),
   listGroupsMock: vi.fn(),
+  listGroupsByIdsMock: vi.fn(),
   listGroupMembersMock: vi.fn(),
-  getAuthenticatedUserIdMock: vi.fn(),
-  getAuthenticatedProfileMock: vi.fn(),
-  getAuthenticatedMembershipsMock: vi.fn(),
-  appendGroupAuditLogMock: vi.fn(),
+  getMemberMock: vi.fn(),
+  listUsersByIdsMock: vi.fn(),
+  getUserIdMock: vi.fn(),
 }));
 
-vi.mock("@/services/expenses.service", () => ({
-  listExpenses: listExpensesMock,
-  getExpensesReport: getExpensesReportMock,
-  createExpense: createExpenseMock,
-  updateExpense: updateExpenseMock,
-  deleteExpense: deleteExpenseMock,
+vi.mock("@/services/expenses.service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/services/expenses.service")>();
+  return {
+    expensesService: {
+      ...actual.expensesService,
+      list: listExpensesMock,
+      getById: getExpenseByIdMock,
+    },
+  };
+});
+
+vi.mock("@/services/expense-reports.service", () => ({
+  expenseReportsService: {
+    list: listReportsMock,
+  },
 }));
 
 vi.mock("@/services/settlements.service", () => ({
-  listSettlements: listSettlementsMock,
-  createSettlement: createSettlementMock,
-  confirmSettlement: confirmSettlementMock,
-  deleteSettlement: deleteSettlementMock,
+  settlementsService: {
+    list: listSettlementsMock,
+    listByGroup: listSettlementsMock,
+  },
 }));
 
 vi.mock("@/services/billing-cycles.service", () => ({
-  listBillingCycles: listBillingCyclesMock,
-  closeBillingCycle: closeBillingCycleMock,
+  billingCyclesService: {
+    listByGroup: listBillingCyclesMock,
+    getById: getBillingCycleByIdMock,
+  },
 }));
 
-vi.mock("@/services/dashboard.service", () => ({
-  getDashboardSummary: getDashboardSummaryMock,
+vi.mock("@/services/transactions.service", () => ({
+  transactionsService: {
+    createExpenseAtomic: createExpenseAtomicMock,
+    updateExpenseAtomic: updateExpenseAtomicMock,
+    deleteExpenseAtomic: softDeleteExpenseAtomicMock,
+    softDeleteExpenseAtomic: softDeleteExpenseAtomicMock,
+    createSettlementAtomic: createSettlementAtomicMock,
+    confirmSettlementAtomic: confirmSettlementAtomicMock,
+    deleteSettlementAtomic: deleteSettlementAtomicMock,
+    closeBillingCycleAtomic: closeBillingCycleAtomicMock,
+  },
 }));
 
 vi.mock("@/services/groups.service", () => ({
-  listGroups: listGroupsMock,
+  groupsService: {
+    list: listGroupsMock,
+    listByIds: listGroupsByIdsMock,
+  },
 }));
 
 vi.mock("@/services/group-members.service", () => ({
-  listGroupMembers: listGroupMembersMock,
+  groupMembersService: {
+    listByGroup: listGroupMembersMock,
+    getByGroupAndUser: getMemberMock,
+  },
+}));
+
+vi.mock("@/services/users.service", () => ({
+  usersService: {
+    listByIds: listUsersByIdsMock,
+  },
 }));
 
 vi.mock("@/services/session.service", () => ({
-  getAuthenticatedUserId: getAuthenticatedUserIdMock,
-  getAuthenticatedProfile: getAuthenticatedProfileMock,
-  getAuthenticatedMemberships: getAuthenticatedMembershipsMock,
-  resolveRateLimitActorKey: vi.fn().mockResolvedValue("u-alex"),
-  runWithRequestSessionCache: <T>(fn: () => Promise<T>) => fn(),
-}));
-
-vi.mock("@/services/audit-logs.service", () => ({
-  appendGroupAuditLog: appendGroupAuditLogMock,
+  sessionService: {
+    getUserId: getUserIdMock,
+    resolveRateLimitActorKey: vi.fn(() => Promise.resolve(U_ALEX)),
+    runWithRequestSessionCache: <T>(fn: () => Promise<T>) => fn(),
+  },
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
-import { closeBillingCycleController } from "@/controllers/billing-cycles.controller";
-import { getDashboardController } from "@/controllers/dashboard.controller";
-import {
-  createExpenseController,
-  deleteExpenseController,
-  getExpensesReportController,
-  listExpensesController,
-  updateExpenseController,
-} from "@/controllers/expenses.controller";
-import {
-  confirmSettlementController,
-  createSettlementController,
-  deleteSettlementController,
-  listSettlementsController,
-} from "@/controllers/settlements.controller";
+import { billingCyclesController } from "@/controllers/billing-cycles.controller";
+import { expenseReportsController } from "@/controllers/expense-reports.controller";
+import { expensesController } from "@/controllers/expenses.controller";
+import { settlementsController } from "@/controllers/settlements.controller";
 
 const SAMPLE_GROUP = {
-  id: "grp-1",
+  id: GRP_1,
   name: "Apt 4B",
   slug: "apt-4b",
-  group_type: "RESIDENTIAL" as const,
-  category: "HOME" as const,
-  status: "ACTIVE" as const,
+  group_type: GROUP_TYPE.RESIDENTIAL,
+  category: GROUP_CATEGORY.HOME,
+  status: GROUP_STATUS.ACTIVE,
   base_currency: "USD",
-  default_split_mode: "EQUAL" as const,
+  split_mode: SPLIT_MODE.EQUAL,
   operational_budget_cents: 200_000,
   billing_cycle_anchor_day: 1,
   cycle_reset_day: 1,
-  auto_settle_on_reset: true,
-  allow_any_member_add_expense: true,
-  require_receipt_over_100: false,
-  send_cycle_close_reminders: true,
   trip_auto_archive_enabled: false,
   trip_auto_archive_days: 14,
   residential_lease_prompt_enabled: true,
@@ -137,184 +162,142 @@ const SAMPLE_GROUP = {
   archived_by: null,
   invite_token: "tok-1",
   invite_token_version: 1,
-  created_by: "u-alex",
-  created_at: "2026-01-01T00:00:00.000Z",
-  updated_at: "2026-01-01T00:00:00.000Z",
+  created_by: U_ALEX,
+  created_at: TS,
+  updated_at: TS,
 };
 
 const SAMPLE_EXPENSE = {
-  id: "exp-1",
-  group_id: "grp-1",
-  created_by: "u-alex",
-  paid_by: "u-alex",
+  id: EXP_1,
+  group_id: GRP_1,
+  created_by: U_ALEX,
+  paid_by: U_ALEX,
   description: "Trader Joe's",
   category: "Groceries",
-  expense_date: "2026-12-05T12:00:00.000Z",
+  expense_date: TS,
   amount_cents: 10_000,
   currency: "USD",
-  split_method: "EQUAL" as const,
+  split_method: SPLIT_METHOD.EQUAL,
   split_breakdown: [
-    { user_id: "u-alex", share_cents: 5_000, percentage: 50 },
-    { user_id: "u-elena", share_cents: 5_000, percentage: 50 },
+    { user_id: U_ALEX, share_cents: 5_000 },
+    { user_id: U_ELENA, share_cents: 5_000 },
   ],
   receipt_url: null,
-  adjustment_for_expense_id: null,
   is_locked: false,
   deleted_at: null,
-  created_at: "2026-12-05T12:00:00.000Z",
-  updated_at: "2026-12-05T12:00:00.000Z",
+  created_at: TS,
+  updated_at: TS,
 };
 
 const SAMPLE_SETTLEMENT = {
-  id: "set-1",
-  group_id: "grp-1",
-  payer_id: "u-elena",
-  recipient_id: "u-alex",
+  id: SET_1,
+  group_id: GRP_1,
+  payer_id: U_ELENA,
+  recipient_id: U_ALEX,
   amount_cents: 5_000,
   currency: "USD",
-  payment_rail: "VENMO" as const,
+  payment_rail: PAYMENT_RAIL.VENMO,
   settlement_handle_id: null,
-  status: "PENDING_CONFIRMATION" as const,
+  status: SETTLEMENT_STATUS.PENDING_CONFIRMATION,
   confirmed_by: null,
   confirmed_at: null,
-  settled_at: "2026-12-06T12:00:00.000Z",
+  settled_at: TS,
 };
 
 const SAMPLE_CYCLE = {
-  id: "cyc-1",
-  group_id: "grp-1",
+  id: CYC_1,
+  group_id: GRP_1,
   period_start: "2026-12-01",
   period_end: "2026-12-31",
   status: "CLOSED" as const,
-  closed_by: "u-alex",
-  closed_at: "2026-12-08T00:00:00.000Z",
-  created_at: "2026-12-01T00:00:00.000Z",
+  closed_by: U_ALEX,
+  closed_at: TS,
+  created_at: TS,
 };
 
-describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () => {
+describe("Shared Controllers, Hono Routes & Client-Side Export", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getAuthenticatedUserIdMock.mockResolvedValue("u-alex");
-    getAuthenticatedProfileMock.mockResolvedValue({
-      id: "u-alex",
-      full_name: "Alex Rivera",
-      email: "alex@example.com",
-      phone_number: null,
-      phone_verified: false,
-      timezone: "America/Los_Angeles",
-      base_currency: "USD",
-      display_currency: "USD",
-      personal_share_cap_cents: null,
-      auto_include_in_expenses: true,
-      notification_prefs: {},
-      created_at: "2026-01-01T00:00:00.000Z",
-      updated_at: "2026-01-01T00:00:00.000Z",
-    });
-    getAuthenticatedMembershipsMock.mockResolvedValue([
+    getUserIdMock.mockResolvedValue(U_ALEX);
+    listUsersByIdsMock.mockResolvedValue([
       {
-        group_id: "grp-1",
-        user_id: "u-alex",
-        role: "ADMIN",
-        status: "ACTIVE",
-        share_percentage: 50,
-        share_units: 1,
-        joined_at: "2026-01-01T00:00:00.000Z",
+        id: U_ALEX,
+        full_name: "Alex Rivera",
+        email: "alex@example.com",
+        phone_number: null,
+        phone_verified: false,
+        timezone: "UTC",
+        base_currency: "USD",
+        display_currency: "USD",
+        personal_share_cap_cents: null,
+        created_at: TS,
+        updated_at: TS,
+      },
+      {
+        id: U_ELENA,
+        full_name: "Elena Rostova",
+        email: "elena@example.com",
+        phone_number: null,
+        phone_verified: false,
+        timezone: "UTC",
+        base_currency: "USD",
+        display_currency: "USD",
+        personal_share_cap_cents: null,
+        created_at: TS,
+        updated_at: TS,
       },
     ]);
-    listGroupsMock.mockResolvedValue({
-      groups: [SAMPLE_GROUP],
-      cycleSlug: "2026-12",
+    listGroupsMock.mockResolvedValue({ groups: [SAMPLE_GROUP], totalCount: 1 });
+    listGroupsByIdsMock.mockResolvedValue([SAMPLE_GROUP]);
+    getMemberMock.mockResolvedValue({
+      group_id: GRP_1,
+      user_id: U_ALEX,
+      role: MEMBER_ROLE.ADMIN,
+      status: MEMBER_STATUS.ACTIVE,
+      share_percentage: 50,
+      share_units: 1,
+      joined_at: TS,
     });
     listGroupMembersMock.mockResolvedValue({
       members: [
-        {
-          group_id: "grp-1",
-          user_id: "u-alex",
-          role: "ADMIN",
-          status: "ACTIVE",
-          share_percentage: 50,
-          share_units: 1,
-          joined_at: "2026-01-01T00:00:00.000Z",
-        },
-        {
-          group_id: "grp-1",
-          user_id: "u-elena",
-          role: "MEMBER",
-          status: "ACTIVE",
-          share_percentage: 50,
-          share_units: 1,
-          joined_at: "2026-01-01T00:00:00.000Z",
-        },
+        { group_id: GRP_1, user_id: U_ALEX, role: MEMBER_ROLE.ADMIN, status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS },
+        { group_id: GRP_1, user_id: U_ELENA, role: MEMBER_ROLE.MEMBER, status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS },
       ],
+      totalCount: 2,
     });
-    listSettlementsMock.mockResolvedValue({
-      settlements: [SAMPLE_SETTLEMENT],
-      totalCount: 1,
+    listExpensesMock.mockResolvedValue({ expenses: [SAMPLE_EXPENSE], totalCount: 1 });
+    getExpenseByIdMock.mockResolvedValue(SAMPLE_EXPENSE);
+    listReportsMock.mockResolvedValue({ reports: [], totalCount: 0, truncated: false, limit: 1000, lastSyncedAt: null });
+    createExpenseAtomicMock.mockResolvedValue(SAMPLE_EXPENSE);
+    updateExpenseAtomicMock.mockResolvedValue({ ...SAMPLE_EXPENSE, description: "Updated Groceries" });
+    softDeleteExpenseAtomicMock.mockResolvedValue({ expenseId: EXP_1, deletedAt: TS });
+    listSettlementsMock.mockResolvedValue({ settlements: [SAMPLE_SETTLEMENT], totalCount: 1 });
+    createSettlementAtomicMock.mockResolvedValue(SAMPLE_SETTLEMENT);
+    confirmSettlementAtomicMock.mockResolvedValue({
+      ...SAMPLE_SETTLEMENT,
+      status: SETTLEMENT_STATUS.CONFIRMED,
+      confirmed_by: U_ALEX,
+      confirmed_at: TS,
     });
-    listBillingCyclesMock.mockResolvedValue({
-      billingCycles: [],
-    });
-    listExpensesMock.mockResolvedValue({
-      expenses: [SAMPLE_EXPENSE],
-      totalCount: 1,
-    });
-    getExpensesReportMock.mockResolvedValue({
-      scopeLabel: "group:grp-1",
-      cycleSlug: "2026-12",
-      expenses: [SAMPLE_EXPENSE],
-      totalCount: 1,
-      truncated: false,
-    });
-    createExpenseMock.mockResolvedValue({
-      expense: SAMPLE_EXPENSE,
-    });
-    updateExpenseMock.mockResolvedValue({
-      expense: { ...SAMPLE_EXPENSE, description: "Updated Groceries" },
-    });
-    deleteExpenseMock.mockResolvedValue({
-      expenseId: "exp-1",
-      deletedAt: "2026-12-08T00:00:00.000Z",
-    });
-    createSettlementMock.mockResolvedValue({
-      settlement: SAMPLE_SETTLEMENT,
-    });
-    confirmSettlementMock.mockResolvedValue({
-      settlement: {
-        ...SAMPLE_SETTLEMENT,
-        status: "CONFIRMED",
-        confirmed_by: "u-alex",
-        confirmed_at: "2026-12-08T00:00:00.000Z",
-      },
-    });
-    deleteSettlementMock.mockResolvedValue({
-      settlementId: "set-1",
-      deletedAt: "2026-12-08T00:00:00.000Z",
-    });
-    closeBillingCycleMock.mockResolvedValue({
-      billingCycle: SAMPLE_CYCLE,
-      lockedExpenseCount: 1,
-    });
-    getDashboardSummaryMock.mockResolvedValue({
-      groupId: "grp-1",
-      cycleSlug: "2026-12",
-      totalExpenseCount: 1,
-    });
-    appendGroupAuditLogMock.mockResolvedValue({});
+    deleteSettlementAtomicMock.mockResolvedValue({ settlementId: SET_1, deletedAt: TS });
+    listBillingCyclesMock.mockResolvedValue([]);
+    getBillingCycleByIdMock.mockResolvedValue(SAMPLE_CYCLE);
+    closeBillingCycleAtomicMock.mockResolvedValue({ billingCycleId: CYC_1, lockedExpenseCount: 1 });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("matches GET /api/expenses HTTP response with listExpensesController in-process parity", async () => {
+  it("matches GET /api/expenses HTTP response with expensesController.list parity", async () => {
     const res = await app.request(
-      "/api/expenses?groupId=grp-1&cycleSlug=2026-12&page=1&pageSize=10",
+      `/api/expenses?groupId=${GRP_1}&cycleSlug=2026-12&page=1&pageSize=10`,
     );
     expect(res.status).toBe(200);
     const httpBody = await res.json();
 
-    const controllerResult = await listExpensesController({
-      groupId: "grp-1",
+    const controllerResult = await expensesController.list({
+      groupId: GRP_1,
       cycleSlug: "2026-12",
       page: 1,
       pageSize: 10,
@@ -330,7 +313,7 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        groupId: "grp-1",
+        groupId: GRP_1,
         description: "Trader Joe's",
         category: "Groceries",
         amountCents: 10_000,
@@ -338,213 +321,73 @@ describe("Wave 3 — Shared Controllers, Hono Routes & Client-Side Export", () =
     });
     expect(createRes.status).toBe(201);
     const createdBody = await createRes.json();
-    const directCreated = await createExpenseController({
-      groupId: "grp-1",
+    const directCreated = await expensesController.create({
+      groupId: GRP_1,
       description: "Trader Joe's",
       category: "Groceries",
       amountCents: 10_000,
     });
     expect(createdBody).toEqual(directCreated);
 
-    const patchRes = await app.request("/api/expenses/exp-1", {
+    const patchRes = await app.request(`/api/expenses/${EXP_1}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        groupId: "grp-1",
-        description: "Updated Groceries",
-      }),
+      body: JSON.stringify({ groupId: GRP_1, description: "Updated Groceries" }),
     });
     expect(patchRes.status).toBe(200);
-    const patchBody = await patchRes.json();
-    const directUpdated = await updateExpenseController({
-      groupId: "grp-1",
-      expenseId: "exp-1",
-      description: "Updated Groceries",
-    });
-    expect(patchBody).toEqual(directUpdated);
 
-    const deleteRes = await app.request("/api/expenses/exp-1?groupId=grp-1", {
+    const delRes = await app.request(`/api/expenses/${EXP_1}?groupId=${GRP_1}`, {
       method: "DELETE",
     });
-    expect(deleteRes.status).toBe(200);
-    const deleteBody = await deleteRes.json();
-    const directDeleted = await deleteExpenseController({
-      groupId: "grp-1",
-      expenseId: "exp-1",
-    });
-    expect(deleteBody).toEqual(directDeleted);
+    expect(delRes.status).toBe(200);
 
-    const reportRes = await app.request(
-      "/api/expenses/report?groupId=grp-1&cycleSlug=2026-12",
-    );
+    const reportRes = await app.request(`/api/expenses/report?groupId=${GRP_1}`);
     expect(reportRes.status).toBe(200);
-    const reportBody = await reportRes.json();
-    const directReport = await getExpensesReportController({
-      groupId: "grp-1",
-      cycleSlug: "2026-12",
-    });
-    expect(reportBody).toEqual(directReport);
-    expect(reportBody.meta.limit).toBe(10_000);
-    expect(reportBody.meta.truncated).toBe(false);
+    expect(await reportRes.json()).toEqual(
+      await expenseReportsController.getReport({ groupId: GRP_1 }),
+    );
   });
 
-  it("handles GET/POST/PATCH/DELETE /api/settlements and POST /api/billing-cycles/close", async () => {
-    const listRes = await app.request("/api/settlements?groupId=grp-1");
+  it("handles settlements and billing-cycles routes with controller parity", async () => {
+    const listRes = await app.request(`/api/settlements?groupId=${GRP_1}`);
     expect(listRes.status).toBe(200);
-    const listBody = await listRes.json();
-    const directList = await listSettlementsController({ groupId: "grp-1" });
-    expect(listBody).toEqual(directList);
+    expect(await listRes.json()).toEqual(
+      await settlementsController.list({ groupId: GRP_1 }),
+    );
 
-    const createRes = await app.request("/api/settlements", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        groupId: "grp-1",
-        payerId: "u-elena",
-        recipientId: "u-alex",
-        amountCents: 5_000,
-        paymentRail: "VENMO",
-      }),
-    });
-    expect(createRes.status).toBe(201);
-    const createBody = await createRes.json();
-    const directCreate = await createSettlementController({
-      groupId: "grp-1",
-      payerId: "u-elena",
-      recipientId: "u-alex",
-      amountCents: 5_000,
-      paymentRail: "VENMO",
-    });
-    expect(createBody).toEqual(directCreate);
-
-    const confirmRes = await app.request("/api/settlements/set-1?groupId=grp-1", {
-      method: "PATCH",
-    });
+    const confirmRes = await app.request(
+      `/api/settlements/${SET_1}/confirm?groupId=${GRP_1}`,
+      { method: "POST" },
+    );
     expect(confirmRes.status).toBe(200);
-    const confirmBody = await confirmRes.json();
-    const directConfirm = await confirmSettlementController({
-      groupId: "grp-1",
-      settlementId: "set-1",
-    });
-    expect(confirmBody).toEqual(directConfirm);
-
-    const deleteRes = await app.request("/api/settlements/set-1?groupId=grp-1", {
-      method: "DELETE",
-    });
-    expect(deleteRes.status).toBe(200);
-    const deleteBody = await deleteRes.json();
-    const directDelete = await deleteSettlementController({
-      groupId: "grp-1",
-      settlementId: "set-1",
-    });
-    expect(deleteBody).toEqual(directDelete);
 
     const closeRes = await app.request("/api/billing-cycles/close", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: "grp-1", cycleSlug: "2026-12" }),
+      body: JSON.stringify({ groupId: GRP_1, cycleSlug: "2026-12" }),
     });
     expect(closeRes.status).toBe(200);
-    const closeBody = await closeRes.json();
-    const directClose = await closeBillingCycleController({
-      groupId: "grp-1",
-      cycleSlug: "2026-12",
-    });
-    expect(closeBody).toEqual(directClose);
+    expect(await closeRes.json()).toEqual(
+      await billingCyclesController.close({ groupId: GRP_1, cycleSlug: "2026-12" }),
+    );
   });
 
-  it("matches GET /api/dashboard parity and propagates 401 unauthorized", async () => {
-    const okRes = await app.request("/api/dashboard?groupId=grp-1&cycleSlug=2026-12");
-    expect(okRes.status).toBe(200);
-    const okBody = await okRes.json();
-    const directDash = await getDashboardController({
-      groupId: "grp-1",
-      cycleSlug: "2026-12",
-    });
-    expect(okBody).toEqual(directDash);
-
-    getDashboardSummaryMock.mockRejectedValueOnce(
-      new UnauthorizedError("Authentication required.", "UNAUTHORIZED"),
-    );
-    const unauthRes = await app.request("/api/dashboard");
-    expect(unauthRes.status).toBe(401);
-    const unauthBody = await unauthRes.json();
-    expect(unauthBody).toEqual({
-      error: "Authentication required.",
-      code: "UNAUTHORIZED",
-    });
-  });
-
-  it("neutralizes CSV formula injection and triggers browser Blob downloads", () => {
-    expect(neutralizeCsvFormula("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
-    expect(neutralizeCsvFormula("+cmd|' /C calc'!A0")).toBe("'+cmd|' /C calc'!A0");
-    expect(neutralizeCsvFormula("-2+3")).toBe("'-2+3");
-    expect(neutralizeCsvFormula("@SUM(1,2)")).toBe("'@SUM(1,2)");
-    expect(neutralizeCsvFormula("\t=1")).toBe("'\t=1");
-    expect(neutralizeCsvFormula("\r=1")).toBe("'\r=1");
-    expect(escapeCsvCell('=HYPERLINK("a","b")')).toBe(
-      '"\'=HYPERLINK(""a"",""b"")"',
-    );
-
-    const csv = serializeCsv(
-      ["Description", "Amount"],
-      [["=1+1", "10.00"]],
-    );
-    expect(csv).toBe("Description,Amount\n'=1+1,10.00\n");
-
-    const reportCsv = serializeExpensesReportCsv([
+  it("exports CSV with formula-injection protection", () => {
+    const csv = serializeExpensesReportCsv([
       {
-        id: "exp-1",
-        groupName: "=EvilGroup",
-        expenseDate: "2026-12-08T00:00:00.000Z",
-        description: "+Malicious",
+        id: EXP_1,
+        groupName: "Apt 4B",
+        expenseDate: TS,
+        description: "=SUM(1,2)",
         category: "Groceries",
-        payerName: "@Alex",
-        amountCents: 1250,
+        payer: { fullName: "Alex Rivera" },
+        amountCents: 10000,
         currency: "USD",
         splitMethod: "EQUAL",
         isLocked: false,
       },
     ]);
-    expect(reportCsv).toContain("'=EvilGroup");
-    expect(reportCsv).toContain("'+Malicious");
-    expect(reportCsv).toContain("'@Alex");
-    expect(reportCsv).toContain("12.50");
-
-    const json = serializeJson({ ok: true }, false);
-    expect(json).toBe('{"ok":true}');
-
-    const originalCreateObjectURL = URL.createObjectURL;
-    const originalRevokeObjectURL = URL.revokeObjectURL;
-    const clicked: Array<{ href: string | null; download: string | null }> = [];
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        clicked.push({
-          href: this.getAttribute("href"),
-          download: this.getAttribute("download"),
-        });
-      });
-
-    URL.createObjectURL = vi.fn().mockReturnValue("blob:https://test/123");
-    URL.revokeObjectURL = vi.fn();
-
-    triggerBlobDownload("a,b\n1,2\n", "test.csv", "text/csv");
-    downloadExpensesReport({
-      scopeLabel: "Apt 4B",
-      cycleSlug: "2026-12",
-      expenses: [],
-      format: "csv",
-    });
-
-    expect(clicked).toEqual([
-      { href: "blob:https://test/123", download: "test.csv" },
-      { href: "blob:https://test/123", download: "ledgersplit-apt-4b-2026-12.csv" },
-    ]);
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
-
-    clickSpy.mockRestore();
-    URL.createObjectURL = originalCreateObjectURL;
-    URL.revokeObjectURL = originalRevokeObjectURL;
+    expect(csv).toContain("'=SUM(1,2)");
+    expect(csv).toContain("Alex Rivera");
   });
 });

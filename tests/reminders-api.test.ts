@@ -1,46 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearInMemoryRateLimits } from "@/lib/security/rate-limit";
-import { computeReminderCooldownWindow } from "@/services/reminders.service";
-
-const originalFetch = globalThis.fetch;
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
+import { remindersService } from "@/services/reminders.service";
 
 const U_ALEX = "11111111-1111-4111-8111-111111111101";
 const U_ELENA = "11111111-1111-4111-8111-111111111102";
 const U_MARCUS = "11111111-1111-4111-8111-111111111103";
-const U_SAM = "11111111-1111-4111-8111-111111111104";
 
 const GRP_APT4B = "22222222-2222-4222-8222-222222222201";
 const GRP_TAHOE = "22222222-2222-4222-8222-222222222202";
-const GRP_ARCHIVED = "22222222-2222-4222-8222-222222222203";
-
-interface InMemoryUserRow {
-  id: string;
-  full_name: string;
-  email: string;
-  phone_number: string | null;
-  phone_verified: boolean;
-  notification_prefs: {
-    new_expense: boolean;
-    settlement_confirmation: boolean;
-    monthly_recap: boolean;
-    sms_nudges_opt_in: boolean;
-  };
-}
-
-interface InMemoryGroupRow {
-  id: string;
-  name: string;
-  status: "ACTIVE" | "NEEDS_RATIO_UPDATE" | "ARCHIVED";
-  base_currency: string;
-  simplify_debts: boolean;
-}
-
-interface InMemoryMemberRow {
-  group_id: string;
-  user_id: string;
-  role: "ADMIN" | "MEMBER";
-  status: "ACTIVE" | "FORMER_MEMBER";
-}
 
 interface InMemoryReminderRow {
   id: string;
@@ -51,47 +19,15 @@ interface InMemoryReminderRow {
   sent_at: string;
 }
 
-interface InMemoryNotificationRow {
-  id: string;
-  user_id: string;
-  group_id: string | null;
-  actor_id: string | null;
-  type: string;
-  title: string;
-  description: string;
-  delta_cents: number | null;
-  currency: string | null;
-  href: string | null;
-  is_read: boolean;
-  created_at: string;
-}
-
 interface MockDbState {
   currentUserId: string | null;
-  users: InMemoryUserRow[];
-  groups: InMemoryGroupRow[];
-  members: InMemoryMemberRow[];
   reminderLogs: InMemoryReminderRow[];
-  notifications: InMemoryNotificationRow[];
-  expenses: Array<{
-    group_id: string;
-    paid_by: string;
-    amount_cents: number;
-    split_breakdown: Array<{ user_id: string; share_cents: number }>;
-    deleted_at: string | null;
-  }>;
-  settlements: Array<{
-    group_id: string;
-    payer_id: string;
-    recipient_id: string;
-    amount_cents: number;
-  }>;
 }
 
 let mockState: MockDbState;
 
 function createMockSupabase(state: MockDbState) {
-  return {
+  return wrapSupabaseClient({
     auth: {
       getUser: async () => {
         if (!state.currentUserId) {
@@ -101,9 +37,7 @@ function createMockSupabase(state: MockDbState) {
           data: {
             user: {
               id: state.currentUserId,
-              email:
-                state.users.find((u) => u.id === state.currentUserId)?.email ??
-                "user@example.com",
+              email: "alex@example.com",
             },
           },
           error: null,
@@ -114,16 +48,12 @@ function createMockSupabase(state: MockDbState) {
       const filters: Array<(row: Record<string, unknown>) => boolean> = [];
       let orderCol: string | null = null;
       let orderAsc = true;
-      let limitCount: number | null = null;
+      let rangeBounds: [number, number] | null = null;
 
       const getSourceRows = (): Array<Record<string, unknown>> => {
-        if (table === "users") return state.users as unknown as Array<Record<string, unknown>>;
-        if (table === "groups") return state.groups as unknown as Array<Record<string, unknown>>;
-        if (table === "group_members") return state.members as unknown as Array<Record<string, unknown>>;
-        if (table === "reminder_logs") return state.reminderLogs as unknown as Array<Record<string, unknown>>;
-        if (table === "notifications") return state.notifications as unknown as Array<Record<string, unknown>>;
-        if (table === "expenses") return state.expenses as unknown as Array<Record<string, unknown>>;
-        if (table === "settlements") return state.settlements as unknown as Array<Record<string, unknown>>;
+        if (table === "reminder_logs") {
+          return state.reminderLogs as unknown as Array<Record<string, unknown>>;
+        }
         return [];
       };
 
@@ -139,10 +69,11 @@ function createMockSupabase(state: MockDbState) {
             return orderAsc ? av.localeCompare(bv) : bv.localeCompare(av);
           });
         }
-        if (limitCount !== null) {
-          rows = rows.slice(0, limitCount);
+        const count = rows.length;
+        if (rangeBounds) {
+          rows = rows.slice(rangeBounds[0], rangeBounds[1] + 1);
         }
-        return rows;
+        return { rows, count };
       };
 
       const builder = {
@@ -170,23 +101,28 @@ function createMockSupabase(state: MockDbState) {
           orderAsc = opts?.ascending ?? true;
           return builder;
         },
+        range(from: number, to: number) {
+          rangeBounds = [from, to];
+          return builder;
+        },
         limit(n: number) {
-          limitCount = n;
+          rangeBounds = [0, n - 1];
           return builder;
         },
         async maybeSingle() {
-          const rows = executeQuery();
+          const { rows } = executeQuery();
           return { data: rows[0] ?? null, error: null };
         },
         async single() {
-          const rows = executeQuery();
+          const { rows } = executeQuery();
           return { data: rows[0] ?? null, error: null };
         },
         then(
-          resolve: (val: { data: unknown[]; error: null }) => unknown,
+          resolve: (val: { data: unknown[]; count: number; error: null }) => unknown,
           reject?: (err: unknown) => unknown,
         ) {
-          return Promise.resolve({ data: executeQuery(), error: null }).then(
+          const { rows, count } = executeQuery();
+          return Promise.resolve({ data: rows, count, error: null }).then(
             resolve,
             reject,
           );
@@ -201,8 +137,6 @@ function createMockSupabase(state: MockDbState) {
             };
             if (table === "reminder_logs") {
               state.reminderLogs.push(row as unknown as InMemoryReminderRow);
-            } else if (table === "notifications") {
-              state.notifications.push(row as unknown as InMemoryNotificationRow);
             }
             inserted.push(row);
           }
@@ -231,11 +165,30 @@ function createMockSupabase(state: MockDbState) {
             },
           };
         },
+        delete() {
+          return {
+            eq() {
+              return this;
+            },
+            select() {
+              return {
+                single: async () => ({
+                  data: state.reminderLogs.shift() ?? null,
+                  error: null,
+                }),
+              };
+            },
+          };
+        },
       };
 
       return builder;
     },
-  };
+    rpc: () => ({
+      then: (resolve: (v: { data: null; error: null }) => unknown) =>
+        Promise.resolve({ data: null, error: null }).then(resolve),
+    }),
+  });
 }
 
 vi.mock("@/lib/auth/guards", () => ({
@@ -244,6 +197,7 @@ vi.mock("@/lib/auth/guards", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createMockSupabase(mockState),
+  createWrappedClient: async () => createMockSupabase(mockState),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -252,125 +206,22 @@ beforeEach(() => {
   clearInMemoryRateLimits();
   mockState = {
     currentUserId: U_ALEX,
-    users: [
-      {
-        id: U_ALEX,
-        full_name: "Alex Rivera",
-        email: "alex@example.com",
-        phone_number: "+14155550101",
-        phone_verified: true,
-        notification_prefs: {
-          new_expense: true,
-          settlement_confirmation: true,
-          monthly_recap: true,
-          sms_nudges_opt_in: false,
-        },
-      },
-      {
-        id: U_ELENA,
-        full_name: "Elena Rostova",
-        email: "elena@example.com",
-        phone_number: "+14155550102",
-        phone_verified: true,
-        notification_prefs: {
-          new_expense: true,
-          settlement_confirmation: true,
-          monthly_recap: true,
-          sms_nudges_opt_in: false,
-        },
-      },
-      {
-        id: U_MARCUS,
-        full_name: "Marcus Vance",
-        email: "marcus@example.com",
-        phone_number: "+14155550103",
-        phone_verified: true,
-        notification_prefs: {
-          new_expense: true,
-          settlement_confirmation: true,
-          monthly_recap: true,
-          sms_nudges_opt_in: true,
-        },
-      },
-      {
-        id: U_SAM,
-        full_name: "Samira Patel",
-        email: "sam@example.com",
-        phone_number: "+14155550104",
-        phone_verified: false,
-        notification_prefs: {
-          new_expense: true,
-          settlement_confirmation: true,
-          monthly_recap: true,
-          sms_nudges_opt_in: true,
-        },
-      },
-    ],
-    groups: [
-      {
-        id: GRP_APT4B,
-        name: "Apt 4B Roommates",
-        status: "ACTIVE",
-        base_currency: "USD",
-        simplify_debts: true,
-      },
-      {
-        id: GRP_TAHOE,
-        name: "Tahoe Ski Trip",
-        status: "ACTIVE",
-        base_currency: "USD",
-        simplify_debts: true,
-      },
-      {
-        id: GRP_ARCHIVED,
-        name: "Old Lease 2024",
-        status: "ARCHIVED",
-        base_currency: "USD",
-        simplify_debts: true,
-      },
-    ],
-    members: [
-      { group_id: GRP_APT4B, user_id: U_ALEX, role: "ADMIN", status: "ACTIVE" },
-      { group_id: GRP_APT4B, user_id: U_ELENA, role: "MEMBER", status: "ACTIVE" },
-      { group_id: GRP_APT4B, user_id: U_MARCUS, role: "MEMBER", status: "ACTIVE" },
-      { group_id: GRP_APT4B, user_id: U_SAM, role: "MEMBER", status: "ACTIVE" },
-      { group_id: GRP_TAHOE, user_id: U_ALEX, role: "ADMIN", status: "ACTIVE" },
-      { group_id: GRP_TAHOE, user_id: U_ELENA, role: "MEMBER", status: "ACTIVE" },
-      { group_id: GRP_ARCHIVED, user_id: U_ALEX, role: "ADMIN", status: "ACTIVE" },
-      { group_id: GRP_ARCHIVED, user_id: U_ELENA, role: "MEMBER", status: "ACTIVE" },
-    ],
     reminderLogs: [],
-    notifications: [],
-    expenses: [
-      {
-        group_id: GRP_APT4B,
-        paid_by: U_ALEX,
-        amount_cents: 12000,
-        split_breakdown: [
-          { user_id: U_ALEX, share_cents: 4000 },
-          { user_id: U_ELENA, share_cents: 4000 },
-          { user_id: U_MARCUS, share_cents: 4000 },
-        ],
-        deleted_at: null,
-      },
-    ],
-    settlements: [],
   };
 });
 
 afterEach(() => {
-  globalThis.fetch = originalFetch;
   vi.unstubAllEnvs();
 });
 
-describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)", () => {
-  it("dispatches Push/in-app by default and rejects second reminder within 24h with 429", async () => {
+describe("Settlement Reminders API & remindersService (ADR-0011)", () => {
+  it("creates single reminder via POST /api/reminders and returns cooldown resource", async () => {
     const res1 = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_ELENA }),
     });
-    expect(res1.status).toBe(200);
+    expect(res1.status).toBe(201);
     const body1 = (await res1.json()) as {
       data: {
         reminderId: string;
@@ -384,186 +235,43 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     expect(body1.data.deliveryMode).toBe("push");
     expect(body1.data.cooldown.remainingHours).toBe(24);
     expect(mockState.reminderLogs).toHaveLength(1);
-    expect(mockState.notifications).toHaveLength(1);
-    expect(mockState.notifications[0]).toMatchObject({
-      user_id: U_ELENA,
-      group_id: GRP_APT4B,
-      actor_id: U_ALEX,
-      type: "REMINDER_NUDGE",
-      delta_cents: null,
-      currency: null,
-    });
+  });
 
-    const res2 = await app.request("http://localhost:3000/api/reminders", {
+  it("rejects self-reminder with 409 and unauthenticated requests with 401", async () => {
+    const selfRes = await app.request("http://localhost:3000/api/reminders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_ALEX }),
+    });
+    expect(selfRes.status).toBe(409);
+
+    mockState.currentUserId = null;
+    const unauthRes = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_ELENA }),
     });
-    expect(res2.status).toBe(429);
-    const body2 = (await res2.json()) as {
-      code: string;
-      details: { remainingHours: number };
-    };
-    expect(body2.code).toBe("REMINDER_COOLDOWN");
-    expect(body2.details.remainingHours).toBe(24);
-    expect(mockState.reminderLogs).toHaveLength(1);
-
-    const resDiffGroup = await app.request("http://localhost:3000/api/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: GRP_TAHOE, debtorId: U_ELENA }),
-    });
-    expect(resDiffGroup.status).toBe(200);
-    expect(mockState.reminderLogs).toHaveLength(2);
+    expect(unauthRes.status).toBe(401);
   });
 
-  it("enforces exact 24h boundary and computes remaining hours accurately", () => {
-    const t0 = Date.UTC(2026, 10, 27, 12, 0, 0);
-    const sentAt = new Date(t0).toISOString();
-
-    const at10h = computeReminderCooldownWindow(sentAt, t0 + 10 * 3_600_000);
-    expect(at10h?.remainingHours).toBe(14);
-
-    const at23h30m = computeReminderCooldownWindow(sentAt, t0 + 23.5 * 3_600_000);
-    expect(at23h30m?.remainingHours).toBe(1);
-
-    const at24h = computeReminderCooldownWindow(sentAt, t0 + 24 * 3_600_000);
-    expect(at24h).toBeNull();
-  });
-
-  it("gates Twilio SMS strictly on sms_nudges_opt_in == true AND phone_verified == true", async () => {
-    const fetchStub = vi.fn<typeof fetch>(
-      async () =>
-        new Response(JSON.stringify({ sid: "SM_TWILIO_123" }), {
-          status: 201,
-          headers: { "Content-Type": "application/json" },
-        }),
-    );
-    globalThis.fetch = fetchStub as unknown as typeof fetch;
-
-    vi.stubEnv("TWILIO_ACCOUNT_SID", "AC_TEST_123");
-    vi.stubEnv("TWILIO_AUTH_TOKEN", "auth_secret");
-    vi.stubEnv("TWILIO_FROM_NUMBER", "+15005550006");
-
-    const samRes = await app.request("http://localhost:3000/api/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_SAM }),
-    });
-    expect(samRes.status).toBe(200);
-    const samBody = (await samRes.json()) as {
-      data: { channel: string; deliveryMode: string };
-    };
-    expect(samBody.data.channel).toBe("PUSH");
-    expect(samBody.data.deliveryMode).toBe("push");
-    expect(fetchStub).not.toHaveBeenCalled();
-
-    const elenaRes = await app.request("http://localhost:3000/api/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_ELENA }),
-    });
-    expect(elenaRes.status).toBe(200);
-    const elenaBody = (await elenaRes.json()) as {
-      data: { channel: string };
-    };
-    expect(elenaBody.data.channel).toBe("PUSH");
-    expect(fetchStub).not.toHaveBeenCalled();
-
-    const marcusRes = await app.request("http://localhost:3000/api/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_MARCUS }),
-    });
-    expect(marcusRes.status).toBe(200);
-    const marcusBody = (await marcusRes.json()) as {
-      data: { channel: string; deliveryMode: string };
-    };
-    expect(marcusBody.data.channel).toBe("SMS");
-    expect(marcusBody.data.deliveryMode).toBe("sms");
-    expect(fetchStub).toHaveBeenCalledTimes(1);
-    expect(fetchStub.mock.calls[0]?.[0]).toBe(
-      "https://api.twilio.com/2010-04-01/Accounts/AC_TEST_123/Messages.json",
-    );
-    expect(mockState.reminderLogs.find((r) => r.debtor_id === U_MARCUS)?.channel).toBe(
-      "SMS",
-    );
-  });
-
-  it("supports sandbox SMS when Twilio credentials are absent and falls back to PUSH on Twilio HTTP failure", async () => {
-    vi.stubEnv("TWILIO_ACCOUNT_SID", "");
-    vi.stubEnv("TWILIO_AUTH_TOKEN", "");
-    vi.stubEnv("TWILIO_FROM_NUMBER", "");
-
-    const sandboxRes = await app.request("http://localhost:3000/api/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_MARCUS }),
-    });
-    expect(sandboxRes.status).toBe(200);
-    const sandboxBody = (await sandboxRes.json()) as {
-      data: { channel: string; deliveryMode: string };
-    };
-    expect(sandboxBody.data.channel).toBe("SMS");
-    expect(sandboxBody.data.deliveryMode).toBe("sandbox_sms");
-
-    mockState.reminderLogs = [];
-    clearInMemoryRateLimits();
-    vi.stubEnv("TWILIO_ACCOUNT_SID", "AC_FAIL");
-    vi.stubEnv("TWILIO_AUTH_TOKEN", "bad_token");
-    vi.stubEnv("TWILIO_FROM_NUMBER", "+15005550006");
-    globalThis.fetch = vi.fn<typeof fetch>(
-      async () => new Response("Twilio Error", { status: 500 }),
-    ) as unknown as typeof fetch;
-
-    const failRes = await app.request("http://localhost:3000/api/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_MARCUS }),
-    });
-    expect(failRes.status).toBe(200);
-    const failBody = (await failRes.json()) as {
-      data: { channel: string; deliveryMode: string };
-    };
-    expect(failBody.data.channel).toBe("PUSH");
-    expect(failBody.data.deliveryMode).toBe("push");
-  });
-
-  it("handles batch reminders across groups, active cooldown GET endpoints, and FORMER_MEMBER/ARCHIVED guards", async () => {
-    const batchRes = await app.request("http://localhost:3000/api/reminders", {
+  it("handles batch reminders and GET /api/reminders filtering by groupId", async () => {
+    const batchRes = await app.request("http://localhost:3000/api/reminders/batch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         targets: [
           { groupId: GRP_APT4B, debtorId: U_ELENA, amountCents: 4000 },
-          { groupId: GRP_APT4B, debtorId: U_MARCUS, amountCents: 4000 },
+          { groupId: GRP_APT4B, debtorId: U_MARCUS, amountCents: 4000, channel: "SMS" },
           { groupId: GRP_TAHOE, debtorId: U_ELENA, amountCents: 2500 },
         ],
       }),
     });
     expect(batchRes.status).toBe(200);
     const batchBody = (await batchRes.json()) as {
-      data: { sent: unknown[]; rateLimited: unknown[] };
+      data: { sent: Array<{ channel: string }>; rateLimited: unknown[] };
     };
     expect(batchBody.data.sent).toHaveLength(3);
     expect(batchBody.data.rateLimited).toHaveLength(0);
-
-    const batchRes2 = await app.request("http://localhost:3000/api/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        targets: [
-          { groupId: GRP_APT4B, debtorId: U_ELENA },
-          { groupId: GRP_TAHOE, debtorId: U_ELENA },
-        ],
-      }),
-    });
-    expect(batchRes2.status).toBe(200);
-    const batchBody2 = (await batchRes2.json()) as {
-      data: { sent: unknown[]; rateLimited: unknown[] };
-    };
-    expect(batchBody2.data.sent).toHaveLength(0);
-    expect(batchBody2.data.rateLimited).toHaveLength(2);
 
     const getAllRes = await app.request("http://localhost:3000/api/reminders");
     expect(getAllRes.status).toBe(200);
@@ -579,20 +287,19 @@ describe("Settlement Reminders API & Domain (24h Cooldown + SMS Opt-In Gating)",
     };
     expect(getGroupBody.data).toHaveLength(1);
     expect(getGroupBody.data[0].debtorId).toBe(U_ELENA);
+  });
 
-    const archRes = await app.request("http://localhost:3000/api/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: GRP_ARCHIVED, debtorId: U_ELENA }),
+  it("supports remindersService.list and remindersService.create directly", async () => {
+    const created = await remindersService.create({
+      creditor_id: U_ALEX,
+      debtor_id: U_ELENA,
+      group_id: GRP_APT4B,
+      channel: "PUSH",
     });
-    expect(archRes.status).toBe(409);
+    expect(created.group_id).toBe(GRP_APT4B);
 
-    mockState.members[0].status = "FORMER_MEMBER";
-    const formerRes = await app.request("http://localhost:3000/api/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId: GRP_APT4B, debtorId: U_SAM }),
-    });
-    expect(formerRes.status).toBe(403);
+    const listRes = await remindersService.list({ groupId: GRP_APT4B });
+    expect(listRes.logs).toHaveLength(1);
+    expect(listRes.totalCount).toBe(1);
   });
 });

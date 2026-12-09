@@ -88,8 +88,8 @@ function writePersistedState(storageKey: string, state: PersistedOnboardingState
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(storageKey, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota or private browsing errors
+  } catch (err) {
+    console.warn("Onboarding storage error:", err);
   }
 }
 
@@ -132,7 +132,8 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
     if (typeof window === "undefined") return null;
     try {
       return window.localStorage.getItem(storageKey);
-    } catch {
+    } catch (err) {
+      console.warn("Onboarding storage error:", err);
       return null;
     }
   }, [storageKey]);

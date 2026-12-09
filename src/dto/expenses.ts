@@ -42,7 +42,7 @@ export interface CreateExpenseRequest {
   description: string;
   category: string;
   amountCents: number;
-  expenseDate?: IsoDateString;
+  expenseDate?: string;
   splitMethod?: ExpenseSplitMethod;
   splitBreakdown?: ExpenseSplitItemRequest[];
   receiptUrl?: string | null;
@@ -55,33 +55,15 @@ export interface UpdateExpenseRequest {
   description?: string;
   category?: string;
   amountCents?: number;
-  expenseDate?: IsoDateString;
+  expenseDate?: string;
   splitMethod?: ExpenseSplitMethod;
   splitBreakdown?: ExpenseSplitItemRequest[];
   receiptUrl?: string | null;
 }
 
-export interface DeleteExpenseRequest {
-  groupId: Uuid;
-  expenseId: Uuid;
-}
-
 export interface ListExpensesOutput {
   expenses: Expense[];
   totalCount: number;
-}
-
-export interface CreateExpenseOutput {
-  expense: Expense;
-}
-
-export interface UpdateExpenseOutput {
-  expense: Expense;
-}
-
-export interface DeleteExpenseOutput {
-  expenseId: Uuid;
-  deletedAt: IsoDateString;
 }
 
 export interface ExpenseSplitItemResource {
@@ -91,7 +73,7 @@ export interface ExpenseSplitItemResource {
   shares?: number;
 }
 
-export const ExpenseSplitItemResource = createTransformer<
+const ExpenseSplitItemResource = createTransformer<
   SplitBreakdownItem,
   ExpenseSplitItemResource
 >("ExpenseSplitItemResource", {
@@ -120,7 +102,7 @@ export interface ExpenseResource {
   updatedAt: IsoDateString;
 }
 
-export type ExpenseResourceSource = Expense & {
+type ExpenseResourceSource = Expense & {
   groupName: string;
   groupBaseCurrency: CurrencyCode;
   payer: UserResource;

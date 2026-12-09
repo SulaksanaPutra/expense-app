@@ -187,7 +187,6 @@ export function Dialog({
       return;
     }
 
-    // Keep inner panel mounted briefly so the native <dialog> exit transition plays cleanly
     const timer = window.setTimeout(() => {
       setRendered(false);
     }, 180);
@@ -329,10 +328,6 @@ export function Dialog({
   );
 }
 
-/**
- * Keeps a modal's last non-null target/key alive during its exit animation
- * so `<Dialog>` stays mounted and plays its smooth close transition cleanly.
- */
 export function useRetainedModalValue<T>(value: T | null): T | null {
   const [retained, setRetained] = React.useState<T | null>(value);
   if (value !== null && value !== retained) {
@@ -348,10 +343,6 @@ export function useRetainedModalValue<T>(value: T | null): T | null {
   return value ?? retained;
 }
 
-/**
- * Generates a fresh React key only when `open` transitions from `false -> true`,
- * keeping the same key across `true -> false` so `<Dialog>` plays its exit animation.
- */
 export function useModalInstanceKey(open: boolean, baseKey: string): string {
   const [state, setState] = React.useState({
     prevOpen: open,

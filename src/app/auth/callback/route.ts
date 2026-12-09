@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { handleAuthCallbackController } from "@/controllers/auth.controller";
+import { authController } from "@/controllers/auth.controller";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const requestUrl = new URL(request.url);
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     requestUrl.searchParams.get("redirect");
 
   try {
-    const result = await handleAuthCallbackController({
+    const result = await authController.handleCallback({
       code,
       oauthError,
       next,

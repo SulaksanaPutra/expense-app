@@ -39,15 +39,18 @@ import { AppShell, type ShellGroupSummary } from "@/components/shell";
 import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
 import type { SplitGroupsPageData } from "@/app/(app)/split-groups/components/SplitGroupsClient";
 import type { LedgerGroupSummary } from "@/app/(app)/dashboard/components/useDashboardLedger";
-import type { ExpenseResource, SimplifiedDebtResource } from "@/dto/expenses";
+import type { ExpenseResource } from "@/dto/expenses";
+import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource as ReminderCooldownInfo } from "@/dto/reminders";
 
 const originalFetch = globalThis.fetch;
+const TS = "2026-11-27T12:00:00.000Z";
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
-  const fn = vi.fn<typeof fetch>(async (input) => {
+  const fn = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
     if (url.startsWith("/api/realtime/events")) {
       return new Response(
         JSON.stringify({
@@ -62,9 +65,27 @@ function stubFetch(...responses: Response[]) {
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
-    if (url.startsWith("/api/dashboard?") || url.startsWith("/api/groups?")) {
-      return new Response(JSON.stringify({ error: "ignored" }), {
-        status: 404,
+    if (method === "GET") {
+      if (url.startsWith("/api/debts")) {
+        return new Response(JSON.stringify({ data: INITIAL_DEBTS }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.startsWith("/api/expenses")) {
+        return new Response(JSON.stringify({ data: EXPENSES }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.startsWith("/api/reminders")) {
+        return new Response(JSON.stringify({ error: "ignored" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
         headers: { "Content-Type": "application/json" },
       });
     }
@@ -87,11 +108,11 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
     groupType: "RESIDENTIAL",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     activeSplitCount: 1,
     members: [
-      { id: "u-alex", name: "Alex Rivera" },
-      { id: "u-elena", name: "Elena Rostova" },
+      { id: "u-alex", fullName: "Alex Rivera" },
+      { id: "u-elena", fullName: "Elena Rostova" },
     ],
   },
   {
@@ -101,11 +122,11 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
     groupType: "TRIP",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     activeSplitCount: 1,
     members: [
-      { id: "u-alex", name: "Alex Rivera" },
-      { id: "u-marcus", name: "Marcus Vance" },
+      { id: "u-alex", fullName: "Alex Rivera" },
+      { id: "u-marcus", fullName: "Marcus Vance" },
     ],
   },
 ];
@@ -117,14 +138,15 @@ const GROUPS: LedgerGroupSummary[] = [
     slug: "apt-4b",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     operationalBudgetCents: 300000,
     billingCycleAnchorDay: 1,
+    cycleResetDay: 1,
     currentUserRole: "ADMIN",
     currentUserStatus: "ACTIVE",
     members: [
-      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
-      { userId: "u-elena", name: "Elena Rostova", status: "ACTIVE" },
+      { userId: "u-alex", fullName: "Alex Rivera", status: "ACTIVE" },
+      { userId: "u-elena", fullName: "Elena Rostova", status: "ACTIVE" },
     ],
   },
   {
@@ -133,14 +155,15 @@ const GROUPS: LedgerGroupSummary[] = [
     slug: "tahoe-ski",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     operationalBudgetCents: null,
     billingCycleAnchorDay: 1,
+    cycleResetDay: 1,
     currentUserRole: "ADMIN",
     currentUserStatus: "ACTIVE",
     members: [
-      { userId: "u-alex", name: "Alex Rivera", status: "ACTIVE" },
-      { userId: "u-marcus", name: "Marcus Vance", status: "ACTIVE" },
+      { userId: "u-alex", fullName: "Alex Rivera", status: "ACTIVE" },
+      { userId: "u-marcus", fullName: "Marcus Vance", status: "ACTIVE" },
     ],
   },
 ];
@@ -151,10 +174,14 @@ const EXPENSES: ExpenseResource[] = [
     groupId: "grp-apt4b",
     groupName: "Apt 4B Roommates",
     groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 1,
     createdBy: "u-alex",
     paidBy: "u-alex",
-    payerName: "Alex Rivera",
+    payer: {
+      id: "u-alex",
+      fullName: "Alex Rivera",
+      email: "alex@example.com",
+      avatarUrl: null,
+    },
     description: "Groceries",
     category: "Groceries & Food",
     expenseDate: "2026-11-10T12:00:00.000Z",
@@ -166,21 +193,23 @@ const EXPENSES: ExpenseResource[] = [
       { userId: "u-elena", shareCents: 4000 },
     ],
     receiptUrl: null,
-    adjustmentForExpenseId: null,
     isLocked: false,
-    isCycleClosed: false,
-    isSettledByWatermark: false,
-    isSettledForUser: false,
+    createdAt: "2026-11-10T12:00:00.000Z",
+    updatedAt: "2026-11-10T12:00:00.000Z",
   },
   {
     id: "exp-2",
     groupId: "grp-tahoe",
     groupName: "Tahoe Ski Trip",
     groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 1,
     createdBy: "u-alex",
     paidBy: "u-alex",
-    payerName: "Alex Rivera",
+    payer: {
+      id: "u-alex",
+      fullName: "Alex Rivera",
+      email: "alex@example.com",
+      avatarUrl: null,
+    },
     description: "Lift Passes",
     category: "Entertainment",
     expenseDate: "2026-11-12T12:00:00.000Z",
@@ -192,35 +221,54 @@ const EXPENSES: ExpenseResource[] = [
       { userId: "u-marcus", shareCents: 2500 },
     ],
     receiptUrl: null,
-    adjustmentForExpenseId: null,
     isLocked: false,
-    isCycleClosed: false,
-    isSettledByWatermark: false,
-    isSettledForUser: false,
+    createdAt: "2026-11-12T12:00:00.000Z",
+    updatedAt: "2026-11-12T12:00:00.000Z",
   },
 ];
 
-
-const INITIAL_SIMPLIFIED_DEBTS: SimplifiedDebtResource[] = [
+const INITIAL_DEBTS: GroupDebtResource[] = [
   {
+    id: "debt-elena-alex",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
     currency: "USD",
     payerId: "u-elena",
-    payerName: "Elena Rostova",
+    payer: {
+      id: "u-elena",
+      fullName: "Elena Rostova",
+      email: "elena@example.com",
+      avatarUrl: null,
+    },
     recipientId: "u-alex",
-    recipientName: "Alex Rivera",
+    recipient: {
+      id: "u-alex",
+      fullName: "Alex Rivera",
+      email: "alex@example.com",
+      avatarUrl: null,
+    },
     amountCents: 4000,
+    updatedAt: TS,
   },
   {
+    id: "debt-marcus-alex",
     groupId: "grp-tahoe",
-    groupName: "Tahoe Ski Trip",
     currency: "USD",
     payerId: "u-marcus",
-    payerName: "Marcus Vance",
+    payer: {
+      id: "u-marcus",
+      fullName: "Marcus Vance",
+      email: "marcus@example.com",
+      avatarUrl: null,
+    },
     recipientId: "u-alex",
-    recipientName: "Alex Rivera",
+    recipient: {
+      id: "u-alex",
+      fullName: "Alex Rivera",
+      email: "alex@example.com",
+      avatarUrl: null,
+    },
     amountCents: 2500,
+    updatedAt: TS,
   },
 ];
 
@@ -266,8 +314,10 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
       new Response(
         JSON.stringify({
           data: {
+            reminderId: "rem-elena",
             channel: "PUSH",
             deliveryMode: "push",
+            sentAt: elenaCooldown.sentAt,
             cooldown: elenaCooldown,
           },
         }),
@@ -276,8 +326,10 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
       new Response(
         JSON.stringify({
           data: {
+            reminderId: "rem-marcus",
             channel: "SMS",
             deliveryMode: "sms",
+            sentAt: marcusCooldown.sentAt,
             cooldown: marcusCooldown,
           },
         }),
@@ -295,9 +347,9 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
           currentUserId="u-alex"
           userBaseCurrency="USD"
           initialGroups={GROUPS}
+          initialDebts={INITIAL_DEBTS}
           initialSettlements={[]}
           initialBillingCycles={[]}
-          initialSimplifiedDebts={INITIAL_SIMPLIFIED_DEBTS}
           initialReminderCooldowns={[]}
         />
       </AppShell>,
@@ -327,7 +379,9 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
     expect(marcusRemindBtn).toHaveTextContent("Reminded · 24h left");
 
     const reminderCalls = fetchStub.mock.calls.filter(
-      ([u]) => !String(u).startsWith("/api/realtime/events") && !String(u).startsWith("/api/dashboard?"),
+      ([u, init]) =>
+        String(u) === "/api/reminders" &&
+        (init?.method ?? "GET").toUpperCase() === "POST",
     );
     expect(reminderCalls).toHaveLength(2);
     expect(reminderCalls[0]?.[0]).toBe("/api/reminders");
@@ -369,6 +423,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
           details: {
             remainingHours: 19,
             cooldown: {
+              id: "rem-marcus-ssr",
               groupId: "grp-tahoe",
               debtorId: "u-marcus",
               creditorId: "u-alex",
@@ -394,9 +449,9 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
           currentUserId="u-alex"
           userBaseCurrency="USD"
           initialGroups={GROUPS}
+          initialDebts={INITIAL_DEBTS}
           initialSettlements={[]}
           initialBillingCycles={[]}
-          initialSimplifiedDebts={INITIAL_SIMPLIFIED_DEBTS}
           initialReminderCooldowns={initialCooldowns}
         />
       </AppShell>,
@@ -427,9 +482,12 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
       new Response(
         JSON.stringify({
           data: {
+            reminderId: "rem-elena-sg",
             channel: "SMS",
             deliveryMode: "sms",
+            sentAt: new Date(now).toISOString(),
             cooldown: {
+              id: "rem-elena-sg",
               groupId: "grp-apt4b",
               debtorId: "u-elena",
               creditorId: "u-alex",
@@ -456,39 +514,75 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
           name: "Apt 4B Roommates",
           slug: "apt-4b",
           groupType: "RESIDENTIAL",
+          category: "HOME",
           status: "ACTIVE",
           baseCurrency: "USD",
-          defaultSplitMode: "EQUAL",
+          splitMode: "EQUAL",
           operationalBudgetCents: 300000,
           billingCycleAnchorDay: 1,
+          cycleResetDay: 1,
+          autoSettleOnReset: true,
+          allowAnyMemberAddExpense: true,
+          requireReceiptOver100: false,
+          sendCycleCloseReminders: true,
+          tripAutoArchiveEnabled: false,
+          tripAutoArchiveDays: 14,
+          residentialLeasePromptEnabled: true,
+          zeroBalanceSince: null,
+          leasePromptSnoozedUntil: null,
+          archivedAt: null,
+          archivedBy: null,
           inviteToken: "tok-apt4b",
+          inviteTokenVersion: 1,
+          createdBy: "u-alex",
+          createdAt: TS,
+          updatedAt: TS,
           cycleTurnoverCents: 8000,
-          cycleTransactionCount: 1,
+          totalSettledCents: 0,
           userNetLedgerCents: 4000,
           isFullySettled: false,
           currentUserRole: "ADMIN",
+          debts: [],
           members: [
             {
+              groupId: "grp-apt4b",
               userId: "u-alex",
-              name: "Alex Rivera",
-              email: "alex@example.com",
+              user: {
+                id: "u-alex",
+                fullName: "Alex Rivera",
+                email: "alex@example.com",
+                avatarUrl: null,
+              },
               role: "ADMIN",
               status: "ACTIVE",
               sharePercentage: 50,
+              shareUnits: 1,
+              joinedAt: TS,
+              balanceCents: 4000,
               paidThisPeriodCents: 8000,
-              netBalanceCents: 4000,
+              shareThisPeriodCents: 4000,
               isCurrentUser: true,
+              isGuest: false,
             },
             {
+              groupId: "grp-apt4b",
               userId: "u-elena",
-              name: "Elena Rostova",
-              email: "elena@example.com",
+              user: {
+                id: "u-elena",
+                fullName: "Elena Rostova",
+                email: "elena@example.com",
+                avatarUrl: null,
+              },
               role: "MEMBER",
               status: "ACTIVE",
               sharePercentage: 50,
+              shareUnits: 1,
+              joinedAt: TS,
+              balanceCents: -4000,
               paidThisPeriodCents: 0,
-              netBalanceCents: -4000,
+              shareThisPeriodCents: 4000,
               isCurrentUser: false,
+              isGuest: false,
             },
           ],
         },

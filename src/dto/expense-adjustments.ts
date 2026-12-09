@@ -13,11 +13,6 @@ import type {
 import type { ExpenseSplitItemRequest } from "./expenses";
 import type { UserResource } from "./users";
 
-export interface ListExpenseAdjustmentsRequest {
-  groupId: Uuid;
-  expenseId?: Uuid;
-}
-
 export interface CreateExpenseAdjustmentRequest {
   groupId: Uuid;
   expenseId: Uuid;
@@ -28,20 +23,12 @@ export interface CreateExpenseAdjustmentRequest {
   splitBreakdown?: ExpenseSplitItemRequest[];
 }
 
-export interface ListExpenseAdjustmentsOutput {
-  adjustments: ExpenseAdjustment[];
-}
-
-export interface CreateExpenseAdjustmentOutput {
-  adjustment: ExpenseAdjustment;
-}
-
-export interface ExpenseAdjustmentSplitItemResource {
+interface ExpenseAdjustmentSplitItemResource {
   userId: Uuid;
   shareCents: number;
 }
 
-export const ExpenseAdjustmentSplitItemResource = createTransformer<
+const ExpenseAdjustmentSplitItemResource = createTransformer<
   SplitBreakdownItem,
   ExpenseAdjustmentSplitItemResource
 >("ExpenseAdjustmentSplitItemResource", {
@@ -64,7 +51,7 @@ export interface ExpenseAdjustmentResource {
   adjustedAt: IsoDateString;
 }
 
-export type ExpenseAdjustmentSource = ExpenseAdjustment & {
+type ExpenseAdjustmentSource = ExpenseAdjustment & {
   payer: UserResource;
 };
 

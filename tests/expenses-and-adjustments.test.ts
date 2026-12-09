@@ -23,11 +23,15 @@ vi.mock("@/services/session.service", () => ({
 }));
 
 vi.mock("@/services/group-members.service", () => ({
-  listGroupMembers: listGroupMembersMock,
+  groupMembersService: {
+    listByGroup: listGroupMembersMock,
+  },
 }));
 
 vi.mock("@/services/groups.service", () => ({
-  listGroups: listGroupsMock,
+  groupsService: {
+    list: listGroupsMock,
+  },
 }));
 
 import { expenseAdjustmentsController } from "@/controllers/expense-adjustments.controller";
