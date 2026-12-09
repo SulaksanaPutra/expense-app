@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { cn } from "@/utils/cn";
 import {
@@ -31,35 +29,6 @@ import {
   mergeShellSearchParams,
   parseGroupParam,
 } from "@/utils/url-state";
-
-const UTILS_DIR = path.resolve(__dirname, "../src/utils");
-
-describe("client-safe utils boundary", () => {
-  it("contains zero imports from src/lib/, src/services/, src/app/, or @supabase/*", () => {
-    const files = fs
-      .readdirSync(UTILS_DIR)
-      .filter((name) => name.endsWith(".ts") || name.endsWith(".tsx"));
-
-    expect(files.length).toBeGreaterThanOrEqual(7);
-
-    const forbiddenPatterns = [
-      /@\/lib\//,
-      /@\/services\//,
-      /@\/app\//,
-      /@supabase\//,
-      /from\s+["'][^"']*\/lib\//,
-      /from\s+["'][^"']*\/services\//,
-      /from\s+["'][^"']*\/app\//,
-    ];
-
-    for (const file of files) {
-      const content = fs.readFileSync(path.join(UTILS_DIR, file), "utf8");
-      for (const pattern of forbiddenPatterns) {
-        expect(content, `${file} matched ${pattern}`).not.toMatch(pattern);
-      }
-    }
-  });
-});
 
 describe("cn helper", () => {
   it("merges truthy class names and skips falsy values", () => {

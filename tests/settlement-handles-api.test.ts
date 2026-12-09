@@ -1,6 +1,4 @@
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import fs from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettlementHandleProvider } from "@/types";
 
@@ -489,22 +487,5 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     };
     expect(body.data.deletedHandleId).toBe(SH_ZELLE);
     expect(activeDb.settlement_handles.filter((h) => h.user_id === "u-jordan").map((h) => h.id)).toEqual([SH_VENMO]);
-  });
-
-  it("ships SQL trigger migration enforcing atomic single-default settlement handle per user", () => {
-    const migrationPath = path.resolve(
-      __dirname,
-      "../supabase/migrations/20261128000003_settlement_handle_default_atomicity.sql",
-    );
-    const sql = fs.readFileSync(migrationPath, "utf8");
-    expect(sql).toMatch(
-      /CREATE OR REPLACE FUNCTION public\.ensure_single_default_settlement_handle/i,
-    );
-    expect(sql).toMatch(
-      /CREATE TRIGGER trg_settlement_handles_single_default/i,
-    );
-    expect(sql).toMatch(
-      /BEFORE INSERT OR UPDATE OF is_default ON public\.settlement_handles/i,
-    );
   });
 });

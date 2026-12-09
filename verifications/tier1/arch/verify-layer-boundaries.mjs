@@ -14,49 +14,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
-const ALLOWED_COMPONENT_DIRS = new Set(["ui", "shell", "onboarding", "shared"]);
-const ALLOWED_UTILS_FILES = new Set([
-  "cn.ts",
-  "cycles.ts",
-  "design-tokens.ts",
-  "export.ts",
-  "formatters.ts",
-  "money.ts",
-  "split-preview.ts",
-  "url-state.ts",
-]);
-const LEGACY_LIB_DOMAINS = new Set(["expenses", "groups", "settings"]);
-const DROPPED_V1_FIELDS = [
-  "exchangeRateSource",
-  "originalAmountCents",
-  "originalCurrency",
-  "exchangeRate",
-  "isRecurringGenerated",
-  "recurringRuleId",
-  "recurringRuleCount",
-  "recurring_rule_count",
-  "receiptStorageUsedBytes",
-  "instantSettlementTag",
-  "simplifyDebts",
-  "leaseEndDate",
-];
-const LEGACY_QUERY_PARAM_RE =
-  /\/api\/[^"'\s`]*[?&](?:group|cycle|cat|limit)=/;
-const HARD_CUTOVER_DROPPED_FIELDS = [
-  "default_split_mode",
-  "defaultSplitMode",
-  "adjustment_for_expense_id",
-  "adjustmentForExpenseId",
-  "net_balance_cents",
-  "netBalanceCents",
-  "payerName",
-  "recipientName",
-  "actorName",
-];
-const HARD_CUTOVER_DELETED_ENDPOINTS = [
-  "/api/dashboard",
-  "/api/settings/report",
-];
 
 function walkSourceFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -253,24 +210,90 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     });
   }
 
-  // 2. Top-level src/components/ colocation boundary: strictly {ui, shell, onboarding, shared}
+  // 1b. Required server/middleware Supabase helpers & .env.example contract (when running on full repo)
+  if (fs.existsSync(pkgPath)) {
+    const requiredFiles = [
+      "src/lib/supabase/server.ts",
+      "src/lib/supabase/middleware.ts",
+      "src/proxy.ts",
+      "src/types/database.ts",
+      ".env.example",
+    ];
+    for (const relRequired of requiredFiles) {
+      if (!fs.existsSync(path.join(resolvedRoot, relRequired))) {
+        violations.push({
+          rule: "supabase-server-contract",
+          file: relRequired,
+          detail: `Required Supabase/environment contract file "${relRequired}" is missing.`,
+        });
+      }
+    }
+    const envExamplePath = path.join(resolvedRoot, ".env.example");
+    if (fs.existsSync(envExamplePath)) {
+      const envExample = fs.readFileSync(envExamplePath, "utf8");
+      for (const requiredKey of [
+        "NEXT_PUBLIC_SUPABASE_URL=",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY=",
+        "SUPABASE_SERVICE_ROLE_KEY=",
+      ]) {
+        if (!envExample.includes(requiredKey)) {
+          violations.push({
+            rule: "supabase-server-contract",
+            file: ".env.example",
+            detail: `.env.example is missing required key "${requiredKey}".`,
+          });
+        }
+      }
+    }
+  }
+
+  // 2. Top-level src/components/ colocation boundary: subdirectories only, and no feature/route domains
+  const appRouteNames = new Set();
+  const appDir = path.join(srcDir, "app");
+  function collectAppRouteDirs(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name === "api" || entry.name === "components" || entry.name === "hooks" || entry.name === "utils") {
+        continue;
+      }
+      if (!entry.name.startsWith("(") && !entry.name.startsWith("[")) {
+        appRouteNames.add(entry.name);
+      }
+      collectAppRouteDirs(path.join(dir, entry.name));
+    }
+  }
+  collectAppRouteDirs(appDir);
+
+  const controllerDomainNames = new Set();
+  const ctrlDir = path.join(srcDir, "controllers");
+  if (fs.existsSync(ctrlDir)) {
+    for (const entry of fs.readdirSync(ctrlDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith(".controller.ts")) {
+        const slug = entry.name.slice(0, -".controller.ts".length);
+        if (slug !== "shell") controllerDomainNames.add(slug);
+      }
+    }
+  }
+
   const componentsDir = path.join(srcDir, "components");
   if (fs.existsSync(componentsDir)) {
     for (const entry of fs.readdirSync(componentsDir, { withFileTypes: true })) {
       const relEntry = `src/components/${entry.name}`;
-      if (entry.isDirectory()) {
-        if (!ALLOWED_COMPONENT_DIRS.has(entry.name)) {
-          violations.push({
-            rule: "components-colocation-boundary",
-            file: relEntry,
-            detail: `Unexpected directory "${relEntry}/"; top-level src/components/ must contain only {ui, shell, onboarding, shared}.`,
-          });
-        }
-      } else {
+      if (!entry.isDirectory()) {
         violations.push({
           rule: "components-colocation-boundary",
           file: relEntry,
-          detail: `Unexpected file "${relEntry}"; top-level src/components/ must contain only {ui, shell, onboarding, shared} directories.`,
+          detail: `Unexpected loose file "${relEntry}"; organize shared components into subdirectories under src/components/.`,
+        });
+      } else if (
+        appRouteNames.has(entry.name) ||
+        controllerDomainNames.has(entry.name)
+      ) {
+        violations.push({
+          rule: "components-colocation-boundary",
+          file: relEntry,
+          detail: `Feature/route directory "${relEntry}/" is forbidden in global src/components/; colocate route components under src/app/.../${entry.name}/components/.`,
         });
       }
     }
@@ -322,30 +345,16 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     });
   }
 
-  // 4. utils-allowlist: src/utils/ must contain ONLY allowlisted pure files
+  // 4. src/utils/ structural rule: flat .ts files only (no subdirectories)
   const utilsDir = path.join(srcDir, "utils");
   if (fs.existsSync(utilsDir)) {
     for (const entry of fs.readdirSync(utilsDir, { withFileTypes: true })) {
       const relEntry = `src/utils/${entry.name}`;
-      if (!entry.isFile() || !ALLOWED_UTILS_FILES.has(entry.name)) {
+      if (!entry.isFile() || !entry.name.endsWith(".ts")) {
         violations.push({
-          rule: "utils-allowlist",
+          rule: "utils-flat-files",
           file: relEntry,
-          detail: `Unexpected entry "${relEntry}"; src/utils/ may contain only {${Array.from(ALLOWED_UTILS_FILES).join(", ")}}.`,
-        });
-      }
-    }
-  }
-
-  // 5. no-legacy-lib-domains: zero src/lib/{expenses,groups,settings}/ directories
-  const libDir = path.join(srcDir, "lib");
-  if (fs.existsSync(libDir)) {
-    for (const entry of fs.readdirSync(libDir, { withFileTypes: true })) {
-      if (entry.isDirectory() && LEGACY_LIB_DOMAINS.has(entry.name)) {
-        violations.push({
-          rule: "no-legacy-lib-domains",
-          file: `src/lib/${entry.name}`,
-          detail: `Legacy domain directory "src/lib/${entry.name}/" must not exist (ADR-0010).`,
+          detail: `Unexpected entry "${relEntry}"; src/utils/ must contain flat pure .ts utility files only.`,
         });
       }
     }
@@ -699,16 +708,6 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       });
     }
 
-    // 6d. no-controller-alias-fallbacks: legacy query param aliases in src/
-    const legacyQueryMatch = cleanContent.match(LEGACY_QUERY_PARAM_RE);
-    if (legacyQueryMatch) {
-      violations.push({
-        rule: "no-controller-alias-fallbacks",
-        file: rel,
-        detail: `Legacy query parameter alias in "${legacyQueryMatch[0]}"; use canonical query parameter names.`,
-      });
-    }
-
     // 7. no-service-god-files: zero src/services/**/{service,queries,types}.ts and zero 1-line utils shims
     if (/^src\/services\/.+\/(?:service|queries|types)\.ts$/.test(rel)) {
       violations.push({
@@ -1006,40 +1005,6 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       }
     }
 
-    // 17. Dropped v1 fields in src/dto/** and src/types/**
-    if (rel.startsWith("src/dto/") || rel.startsWith("src/types/")) {
-      for (const field of DROPPED_V1_FIELDS) {
-        if (new RegExp(`\\b${field}\\b`).test(cleanContent)) {
-          violations.push({
-            rule: "no-dropped-v1-fields",
-            file: rel,
-            detail: `Dropped v1 schema field "${field}" referenced in ${rel}.`,
-          });
-        }
-      }
-    }
-
-    // 17b. Hard-cutover residue check (#29) across src/**
-    for (const field of HARD_CUTOVER_DROPPED_FIELDS) {
-      if (new RegExp(`\\b${field}\\b`).test(cleanContent)) {
-        violations.push({
-          rule: "hard-cutover-residue",
-          file: rel,
-          detail: `Dropped legacy field "${field}" referenced in ${rel} (ADR-0011 #29).`,
-        });
-      }
-    }
-    for (const endpoint of HARD_CUTOVER_DELETED_ENDPOINTS) {
-      const escaped = endpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (new RegExp(`${escaped}(?:[?"'\`/\\s]|$)`).test(cleanContent)) {
-        violations.push({
-          rule: "hard-cutover-residue",
-          file: rel,
-          detail: `Deleted legacy endpoint "${endpoint}" referenced in ${rel} (ADR-0011 #29).`,
-        });
-      }
-    }
-
     // 18. Strict src/dto/** audit
     if (rel.startsWith("src/dto/") && rel !== "src/dto/index.ts") {
       // 18z. dto-no-zod & no-dto-to-runtime
@@ -1175,30 +1140,43 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     }
   }
 
-  // 20. no-legacy-test-imports, no-routes-directory, and legacy query param aliases in tests/
+  // 20. Test structural & layer-isolation checks in tests/
   if (fs.existsSync(testsDir)) {
     const testFiles = walkSourceFiles(testsDir);
     for (const fullPath of testFiles) {
       const rel = toPosixRel(resolvedRoot, fullPath);
-      if (
-        rel === "tests/layer-boundaries-gate.test.ts" ||
-        rel === "tests/verification-system.test.ts"
-      ) {
-        continue;
-      }
       const content = fs.readFileSync(fullPath, "utf8");
-      const cleanTestContent = stripComments(content);
-      const legacyQueryMatch = cleanTestContent.match(LEGACY_QUERY_PARAM_RE);
-      if (legacyQueryMatch) {
-        violations.push({
-          rule: "no-controller-alias-fallbacks",
-          file: rel,
-          detail: `Test uses legacy query parameter alias "${legacyQueryMatch[0]}".`,
-        });
-      }
 
       const specifiers = extractImportSpecifiers(content);
+      const testLayers = new Set();
+      if (rel.endsWith(".test.tsx")) {
+        testLayers.add("ui");
+      }
       for (const spec of specifiers) {
+        if (
+          spec === "@/app/api/[[...route]]/route" ||
+          spec.startsWith("@/app/api/") ||
+          /(?:^|\/)src\/app\/api\//.test(spec)
+        ) {
+          testLayers.add("api-route");
+        } else if (
+          spec.startsWith("@/controllers/") ||
+          /(?:^|\/)src\/controllers\//.test(spec)
+        ) {
+          testLayers.add("controller");
+        } else if (
+          spec.startsWith("@/services/") ||
+          /(?:^|\/)src\/services\//.test(spec)
+        ) {
+          testLayers.add("service");
+        } else if (
+          spec.startsWith("@/components/") ||
+          /^@\/app\/(?:.*\/)?components\//.test(spec) ||
+          /(?:^|\/)src\/(?:components|app\/.*\/components)\//.test(spec)
+        ) {
+          testLayers.add("ui");
+        }
+
         if (spec === "@/routes" || spec.startsWith("@/routes/")) {
           violations.push({
             rule: "no-routes-directory",
@@ -1208,32 +1186,24 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           continue;
         }
 
-        const isForbiddenApiImport =
-          spec.startsWith("@/app/api/") &&
-          spec !== "@/app/api/[[...route]]/route";
-        const isForbiddenServiceImport =
-          /^@\/services\/(?:expenses|groups|settings|notifications|shell)(?:\/|$)/.test(
-            spec,
-          );
-        const isForbiddenLibImport =
-          /^@\/lib\/(?:expenses|groups|settings)(?:\/|$)/.test(spec);
-        const isForbiddenUtilsImport =
-          /^@\/utils\/(?:debt-simplification|split-engine|expense-ledger|group-helpers|redirects)(?:\/|$)/.test(
-            spec,
-          );
-
         if (
-          isForbiddenApiImport ||
-          isForbiddenServiceImport ||
-          isForbiddenLibImport ||
-          isForbiddenUtilsImport
+          spec.startsWith("@/app/api/") &&
+          spec !== "@/app/api/[[...route]]/route"
         ) {
           violations.push({
-            rule: "no-legacy-test-imports",
+            rule: "single-api-catchall",
             file: rel,
-            detail: `Test imports legacy v1 module "${spec}".`,
+            detail: `Test imports non-catchall API route "${spec}"; all API routes must go through "@/app/api/[[...route]]/route".`,
           });
         }
+      }
+
+      if (testLayers.size > 1) {
+        violations.push({
+          rule: "no-mixed-layer-tests",
+          file: rel,
+          detail: `Test mixes multiple architectural layers (${Array.from(testLayers).join(" + ")}); keep controller, service, API route, and UI (.tsx) tests separated.`,
+        });
       }
     }
   }

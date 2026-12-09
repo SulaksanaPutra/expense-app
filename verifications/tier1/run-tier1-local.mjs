@@ -338,8 +338,8 @@ function runInlineArbitraryClassCheck(rootDir) {
 }
 
 const ASPECT_GATE_MAP = {
-  "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "vitest"],
-  database: ["migration-audit"],
+  "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "design-tokens", "vitest"],
+  database: ["migration-audit", "schema-contracts"],
   "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "vitest"],
   "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest"],
   architecture: [
@@ -447,6 +447,12 @@ function buildGateRegistry(rootDir) {
       cmd: nodeCmd,
       args: ["verifications/tier1/db/check-migrations.mjs"],
     },
+    "schema-contracts": {
+      name: "schema-contracts",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/db/check-schema-contracts.mjs"],
+    },
     "openapi-contract-audit": {
       name: "openapi-contract-audit",
       type: "command",
@@ -464,6 +470,12 @@ function buildGateRegistry(rootDir) {
       type: "command",
       cmd: nodeCmd,
       args: ["verifications/tier1/semgrep/check-anti-mocking.mjs"],
+    },
+    "design-tokens": {
+      name: "design-tokens",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/a11y/check-design-tokens.mjs"],
     },
     vitest: {
       name: "vitest",

@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "@/app/api/[[...route]]/route";
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";
@@ -256,20 +254,5 @@ describe("Issue #116 — Billing Cycle Close, Group Debts & Report Cron Controll
     expect(okRes.data.claimedCount).toBe(1);
     expect(okRes.data.processedCount).toBe(1);
     expect(okRes.data.failedCount).toBe(0);
-  });
-
-  it("verifies migration SQL for cycle reset notifications idempotency", () => {
-    const migrationSql = fs.readFileSync(
-      path.resolve(
-        __dirname,
-        "../supabase/migrations/20261129000001_cycle_reset_notifications_idempotency.sql",
-      ),
-      "utf8",
-    );
-    expect(migrationSql).toContain("'CYCLE_CLOSE_REMINDER'");
-    expect(migrationSql).toMatch(/ADD COLUMN IF NOT EXISTS dedupe_key TEXT/i);
-    expect(migrationSql).toMatch(
-      /CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe_key_uniq/i,
-    );
   });
 });

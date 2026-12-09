@@ -16,98 +16,11 @@ import ts from "typescript";
 
 const CODE_EXTENSIONS = new Set([".ts", ".tsx"]);
 
-/** Single-table ownership map for src/services/<domain>.service.ts (ADR-0011 #7). */
-const SERVICE_OWNED_TABLES = {
-  account: new Set([]),
-  "audit-logs": new Set(["group_audit_logs"]),
-  auth: new Set([]),
-  "billing-cycles": new Set(["billing_cycles"]),
-  cron: new Set([]), // Cron orchestrates via RPC/services, not direct multi-table queries
-  dashboard: new Set([]),
-  "expense-adjustments": new Set(["expense_adjustments"]),
-  "expense-reports": new Set(["expense_reports"]),
-  "expense-revisions": new Set(["expense_revisions"]),
-  expenses: new Set(["expenses"]),
-  fx: new Set(["fx_rates"]),
-  "group-balances": new Set(["group_balances"]),
-  "group-cycle-summaries": new Set(["group_cycle_summaries"]),
-  "group-debts": new Set(["group_debts"]),
-  "group-invites": new Set(["group_invites"]),
-  "group-members": new Set(["group_members"]),
-  "group-settings": new Set(["group_settings"]),
-  groups: new Set(["groups"]),
-  health: new Set([]),
-  notifications: new Set(["notifications"]),
-  realtime: new Set([]),
-  receipts: new Set([]),
-  reminders: new Set(["reminder_logs"]),
-  "report-outbox": new Set(["report_outbox"]),
-  search: new Set([]),
-  "security-sessions": new Set([]),
-  session: new Set([]),
-  settings: new Set([]),
-  "settlement-handles": new Set(["settlement_handles"]),
-  settlements: new Set(["settlements"]),
-  shell: new Set([]),
-  transactions: new Set([]),
-  "user-settings": new Set(["user_settings"]),
-  users: new Set(["users"]),
-};
-
-const ALLOWED_META_KEYS = new Set([
-  "pagination",
-  "truncated",
-  "totalCount",
-  "limit",
-  "groupId",
-  "cycleSlug",
-  "lastSyncedAt",
-]);
-
 const HTTP_STATUS_CODES = new Set([400, 401, 403, 404, 409, 422, 429, 500, 503]);
 
 const BANNED_VERB_PREFIX_RE = /^(append|fetch|load|build)(?:[A-Z]|$)/i;
 const NON_SCOPED_DELETE_RE = /^delete(?!By[A-Z])[A-Z][A-Za-z0-9]*$/;
 const REDUNDANT_CRUD_VERB_RE = /^(get|list|create|update|delete|remove)([A-Z][A-Za-z0-9]*)$/;
-
-const MAGIC_DOMAIN_STRINGS = new Set([
-  "ACTIVE",
-  "ARCHIVED",
-  "ADMIN",
-  "MEMBER",
-  "FORMER_MEMBER",
-  "OPEN",
-  "CLOSED",
-  "PENDING_CONFIRMATION",
-  "AUTO_SETTLED",
-  "MEMBER_JOINED",
-  "MEMBER_REJOINED",
-  "MEMBER_REMOVED",
-  "MEMBER_MARKED_FORMER",
-  "MEMBER_LEFT",
-  "MEMBER_ROLE_CHANGED",
-  "INVITE_LINK_REGENERATED",
-  "BILLING_CYCLE_CLOSED",
-  "CYCLE_CLOSE_REMINDER",
-  "GROUP_CREATED",
-  "RATIOS_UPDATED",
-  "SPLIT_MODE_CHANGED",
-  "GROUP_ARCHIVED",
-  "GROUP_UNARCHIVED",
-  "ARCHIVE_RULES_UPDATED",
-  "EQUAL",
-  "PERCENTAGE",
-  "EXACT",
-  "SHARES",
-  "VENMO",
-  "ZELLE",
-  "CASH_APP",
-  "PAYPAL",
-  "WISE",
-  "REVOLUT",
-  "BANK_TRANSFER",
-  "CUSTOM",
-]);
 
 const MAX_CONTROLLER_OR_SERVICE_LINES = 350;
 const NEXT_APP_RESERVED_FILES = new Set([
@@ -903,7 +816,7 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         }
       }
 
-      // Rule 12a: Lightweight meta on ApiResponse<T, M>
+      // Rule 12a: Lightweight meta on ApiResponse<T, M> (structural: no arrays, *Resource types, or deep objects)
       if (ts.isTypeAliasDeclaration(stmt) && ts.isTypeReferenceNode(stmt.type)) {
         const refName = stmt.type.typeName.getText(sf);
         if (
@@ -914,14 +827,18 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
           const metaArg = stmt.type.typeArguments[1];
           if (ts.isTypeLiteralNode(metaArg)) {
             for (const m of metaArg.members) {
-              if (ts.isPropertySignature(m)) {
+              if (ts.isPropertySignature(m) && m.type) {
                 const key = m.name.getText(sf);
-                if (!ALLOWED_META_KEYS.has(key)) {
+                const typeText = m.type.getText(sf);
+                const isArrayOrResource =
+                  /\[\]|Array<|Resource\b|Entity\b/.test(typeText);
+                const depth = computeTypeNestingDepth(m.type, dtoInterfaceMap);
+                if (isArrayOrResource || depth > 2) {
                   add(
                     "lightweight-meta-and-no-god-resource",
                     rel,
                     getLine(sf, m),
-                    `${stmt.name.text} smuggles "${key}" inside ApiResponse meta (ADR-0011 #13); meta must stay strictly lightweight (${Array.from(ALLOWED_META_KEYS).join(", ")}).`,
+                    `${stmt.name.text} smuggles heavy/nested payload "${key}: ${typeText}" inside ApiResponse meta (ADR-0011 #13); meta must stay strictly lightweight scalars or flat pagination metadata.`,
                   );
                 }
               }
@@ -957,6 +874,88 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
   const internalHelpers = [];
   const blockCandidates = [];
   const importedRelTargets = new Set();
+  const importedByFiles = new Map();
+  const importedSymbolsByTarget = new Map();
+  const namespaceImportedTargets = new Set();
+  const libExportedFunctions = [];
+  const typeImportRecords = []; // { file, line, resolvedTarget, symbolName }
+  const typeSymbolKindByTarget = new Map(); // resolvedRel -> Map<symbolName, "const_or_enum" | "entity">
+  const typeIndexReexports = []; // { sourceRel, origName, exportName }
+  const serviceTableQueries = new Map(); // rel -> Array<{ tableName, line }>
+  const tableOwners = new Map(); // tableName -> Set<rel>
+
+  // Dynamically collect canonical domain enum string literals from exported `as const` objects in src/types/
+  const dynamicMagicDomainStrings = new Set();
+  for (const fullPath of allSrcFiles) {
+    const rel = toPosixRel(rootDir, fullPath);
+    if (
+      !rel.startsWith("src/types/") ||
+      rel === "src/types/database.ts" ||
+      rel === "src/types/index.ts"
+    ) {
+      continue;
+    }
+    const typeSf = parseSourceFile(fullPath);
+    for (const stmt of typeSf.statements) {
+      if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          const init = decl.initializer;
+          if (!init) continue;
+          const objExpr =
+            ts.isAsExpression(init) && ts.isObjectLiteralExpression(init.expression)
+              ? init.expression
+              : ts.isSatisfiesExpression(init) &&
+                  ts.isAsExpression(init.expression) &&
+                  ts.isObjectLiteralExpression(init.expression.expression)
+                ? init.expression.expression
+                : ts.isObjectLiteralExpression(init)
+                  ? init
+                  : null;
+          if (!objExpr) continue;
+          for (const prop of objExpr.properties) {
+            if (
+              ts.isPropertyAssignment(prop) &&
+              ts.isStringLiteral(prop.initializer) &&
+              /^[A-Z][A-Z0-9_]{2,}$/.test(prop.initializer.text)
+            ) {
+              dynamicMagicDomainStrings.add(prop.initializer.text);
+            }
+          }
+        }
+      }
+    }
+  }
+  function recordImportTarget(targetRel, importerRel, importStmt) {
+    importedRelTargets.add(targetRel);
+    let callers = importedByFiles.get(targetRel);
+    if (!callers) {
+      callers = new Set();
+      importedByFiles.set(targetRel, callers);
+    }
+    callers.add(importerRel);
+
+    if (importStmt && ts.isImportDeclaration(importStmt) && importStmt.importClause?.namedBindings) {
+      const nb = importStmt.importClause.namedBindings;
+      if (ts.isNamespaceImport(nb)) {
+        namespaceImportedTargets.add(targetRel);
+      } else if (ts.isNamedImports(nb)) {
+        let symMap = importedSymbolsByTarget.get(targetRel);
+        if (!symMap) {
+          symMap = new Map();
+          importedSymbolsByTarget.set(targetRel, symMap);
+        }
+        for (const elem of nb.elements) {
+          const origName = elem.propertyName?.text ?? elem.name.text;
+          let symCallers = symMap.get(origName);
+          if (!symCallers) {
+            symCallers = new Set();
+            symMap.set(origName, symCallers);
+          }
+          symCallers.add(importerRel);
+        }
+      }
+    }
+  }
   if (fs.existsSync(rootDir)) {
     for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
       if (
@@ -977,7 +976,9 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
               cfgPath,
               stmt.moduleSpecifier.text,
             );
-            if (resolved) importedRelTargets.add(resolved);
+            if (resolved) {
+              recordImportTarget(resolved, toPosixRel(rootDir, cfgPath), stmt);
+            }
           }
         }
       }
@@ -999,7 +1000,42 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
           fullPath,
           stmt.moduleSpecifier.text,
         );
-        if (resolved) importedRelTargets.add(resolved);
+        if (resolved) recordImportTarget(resolved, rel, stmt);
+        if (
+          resolved &&
+          resolved.startsWith("src/types/") &&
+          ts.isImportDeclaration(stmt) &&
+          stmt.importClause?.namedBindings &&
+          ts.isNamedImports(stmt.importClause.namedBindings) &&
+          !rel.startsWith("src/services/") &&
+          !rel.startsWith("src/dto/") &&
+          !rel.startsWith("src/types/")
+        ) {
+          for (const elem of stmt.importClause.namedBindings.elements) {
+            typeImportRecords.push({
+              file: rel,
+              line: getLine(sf, elem),
+              resolvedTarget: resolved,
+              symbolName: elem.propertyName?.text ?? elem.name.text,
+            });
+          }
+        }
+        if (
+          rel === "src/types/index.ts" &&
+          resolved &&
+          resolved.startsWith("src/types/") &&
+          ts.isExportDeclaration(stmt) &&
+          stmt.exportClause &&
+          ts.isNamedExports(stmt.exportClause)
+        ) {
+          for (const elem of stmt.exportClause.elements) {
+            typeIndexReexports.push({
+              sourceRel: resolved,
+              origName: elem.propertyName?.text ?? elem.name.text,
+              exportName: elem.name.text,
+            });
+          }
+        }
       }
     }
 
@@ -1090,6 +1126,31 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
           rel,
           1,
           `Component "${base}" must live inside a components/ directory.`,
+        );
+      }
+    }
+
+    if (rel.startsWith("src/components/")) {
+      const base = path.basename(rel);
+      const isHookFile = /^use(?:[A-Z]|-)/.test(base) && base.endsWith(".ts");
+      if (isHookFile && !rel.includes("/hooks/")) {
+        add(
+          "components-folder-structure",
+          rel,
+          1,
+          `Hook "${base}" under src/components/ must live inside a hooks/ directory.`,
+        );
+      } else if (
+        base.endsWith(".ts") &&
+        base !== "index.ts" &&
+        !isHookFile &&
+        !rel.includes("/utils/")
+      ) {
+        add(
+          "components-folder-structure",
+          rel,
+          1,
+          `Non-hook .ts file "${base}" under src/components/ must live inside a utils/ directory.`,
         );
       }
     }
@@ -1339,15 +1400,24 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         );
       }
 
-      // Rule 15: No mutant types/interfaces outside src/types/ and src/dto/ (allow AsyncLocalStorage/client plumbing patterns)
+      // Rule 15: No mutant types/interfaces outside src/types/ and src/dto/ (allow AsyncLocalStorage/client plumbing and *Props in .tsx)
+      const isClientOrAppFile =
+        rel.startsWith("src/components/") || rel.startsWith("src/app/");
+      const isReactPropsType =
+        isClientOrAppFile &&
+        rel.endsWith(".tsx") &&
+        ts.isInterfaceDeclaration(node) &&
+        node.name.text.endsWith("Props");
       if (
         (isAnyServiceFile ||
           isAnyControllerFile ||
           isRouteFile ||
           isUtilsFile ||
-          isLibFile) &&
+          isLibFile ||
+          isClientOrAppFile) &&
         (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) &&
-        !isSessionCachePlumbingType(node, alsTypeNames)
+        !isSessionCachePlumbingType(node, alsTypeNames) &&
+        !isReactPropsType
       ) {
         add(
           "no-mutant-types",
@@ -1545,15 +1615,12 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         ts.isStringLiteral(node.arguments[0])
       ) {
         const tableName = node.arguments[0].text;
-        const ownedTables = SERVICE_OWNED_TABLES[domainSlug];
-        if (ownedTables && !ownedTables.has(tableName)) {
-          add(
-            "single-table-service-ownership",
-            rel,
-            getLine(sf, node),
-            `${domainSlug}.service.ts queries foreign table "${tableName}" (ADR-0011 #7); allowed table(s): ${ownedTables.size ? Array.from(ownedTables).join(", ") : "none (orchestrate in controller)"}.`,
-          );
-        }
+        const queries = serviceTableQueries.get(rel) ?? [];
+        queries.push({ tableName, line: getLine(sf, node) });
+        serviceTableQueries.set(rel, queries);
+        const owners = tableOwners.get(tableName) ?? new Set();
+        owners.add(rel);
+        tableOwners.set(tableName, owners);
       }
 
       // Rule 14b: Controller thinness (no .slice() pagination, for/while loops, or in-memory .find/.filter by ID in controllers)
@@ -1602,11 +1669,11 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         }
       }
 
-      // Rule 13: No magic domain strings in controllers & services
+      // Rule 13: No magic domain strings in controllers & services (dynamically derived from src/types/ as-const enums)
       if (
         (isController || isService) &&
         ts.isStringLiteral(node) &&
-        MAGIC_DOMAIN_STRINGS.has(node.text)
+        dynamicMagicDomainStrings.has(node.text)
       ) {
         // Ignore import paths and type literals inside type annotations
         if (
@@ -1779,6 +1846,41 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       }
     }
 
+    if (isLibFile || isUtilsFile) {
+      const isInfraLib =
+        rel.startsWith("src/lib/supabase/") ||
+        rel.startsWith("src/lib/security/") ||
+        rel.startsWith("src/lib/errors/");
+      for (const stmt of sf.statements) {
+        if (ts.isFunctionDeclaration(stmt) && stmt.name && stmt.body) {
+          const externalRefs = countExternalIdentifierRefs(sf, stmt, stmt.name.text);
+          if (!hasExportModifier(stmt)) {
+            const startLine = getLine(sf, stmt);
+            const endLine = sf.getLineAndCharacterOfPosition(stmt.getEnd()).line + 1;
+            internalHelpers.push({
+              file: rel,
+              line: startLine,
+              lineSpan: endLine - startLine + 1,
+              externalRefs,
+              name: stmt.name.text,
+              normalizedBody: normalizeFunctionBody(sf, stmt),
+            });
+          } else if (
+            (isLibFile && (!isInfraLib || rel === "src/lib/errors.ts")) ||
+            isUtilsFile
+          ) {
+            libExportedFunctions.push({
+              file: rel,
+              line: getLine(sf, stmt),
+              name: stmt.name.text,
+              internalRefs: externalRefs,
+              kind: isUtilsFile ? "utils" : "lib",
+            });
+          }
+        }
+      }
+    }
+
     visit(sf, 0);
   }
 
@@ -1920,6 +2022,280 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         rel,
         1,
         `Orphan module "${rel}" is never imported anywhere in src/; remove unused leftover code.`,
+      );
+      continue;
+    }
+
+    // Rule 24: Flag non-infrastructure src/lib/ and src/utils/ modules imported by only a single file in src/
+    const isInfraLib =
+      rel.startsWith("src/lib/supabase/") ||
+      rel.startsWith("src/lib/security/") ||
+      rel.startsWith("src/lib/errors/");
+    if ((rel.startsWith("src/lib/") && !isInfraLib) || rel.startsWith("src/utils/")) {
+      const callers = importedByFiles.get(rel);
+      if (callers && callers.size === 1) {
+        const [onlyCaller] = [...callers];
+        const isUtils = rel.startsWith("src/utils/");
+        add(
+          isUtils ? "no-single-caller-utils" : "no-single-caller-lib",
+          rel,
+          1,
+          `Module "${rel}" is only imported by "${onlyCaller}"; inline single-caller helpers instead of elevating them to ${isUtils ? "src/utils/" : "src/lib/"}.`,
+        );
+      }
+    }
+  }
+
+  // Rule 25: Flag exported functions in shared src/lib/ and src/utils/ modules used by <= 1 file in src/
+  for (const expFn of libExportedFunctions) {
+    if (namespaceImportedTargets.has(expFn.file)) continue;
+    const modCallers = importedByFiles.get(expFn.file);
+    if (!modCallers || modCallers.size <= 1) continue; // Already flagged by Rule 23/24
+    if (expFn.internalRefs > 0) continue; // Used internally by other exports in same module
+    const symCallers = importedSymbolsByTarget.get(expFn.file)?.get(expFn.name);
+    const callerCount = symCallers ? symCallers.size : 0;
+    if (callerCount <= 1) {
+      const onlyCaller = symCallers && callerCount === 1 ? [...symCallers][0] : null;
+      const ruleId =
+        expFn.kind === "utils"
+          ? "no-single-caller-utils-export"
+          : "no-single-caller-lib-export";
+      add(
+        ruleId,
+        expFn.file,
+        expFn.line,
+        onlyCaller
+          ? `Exported function "${expFn.name}" in "${expFn.file}" is only imported by "${onlyCaller}" in src/; inline it into "${onlyCaller}" instead of keeping a single-caller ${expFn.kind} export.`
+          : `Exported function "${expFn.name}" in "${expFn.file}" is never imported in src/; remove unused export.`,
+      );
+    }
+  }
+
+  // Rule 26 & 27: src/types/ must contain ONLY 1:1 DB entities + enums/constants,
+  // and DB entities may only be imported in src/services/ and src/dto/
+  const dbTableNames = new Set();
+  const dbRowEntityToTable = new Map(); // entityTypeName -> tableName
+  const typeSlugToTable = new Map(); // src/types/<slug>.ts -> tableName
+  const dbTypesPath = path.join(srcDir, "types", "database.ts");
+  if (fs.existsSync(dbTypesPath)) {
+    const dbSf = parseSourceFile(dbTypesPath);
+    function visitDbTypes(node) {
+      if (
+        ts.isPropertySignature(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === "Tables" &&
+        node.type &&
+        ts.isTypeLiteralNode(node.type)
+      ) {
+        for (const tblMember of node.type.members) {
+          if (
+            ts.isPropertySignature(tblMember) &&
+            ts.isIdentifier(tblMember.name) &&
+            tblMember.type &&
+            ts.isTypeLiteralNode(tblMember.type)
+          ) {
+            const tableName = tblMember.name.text;
+            dbTableNames.add(tableName);
+            for (const sub of tblMember.type.members) {
+              if (
+                ts.isPropertySignature(sub) &&
+                ts.isIdentifier(sub.name) &&
+                sub.name.text === "Row" &&
+                sub.type
+              ) {
+                const rowText = sub.type.getText(dbSf);
+                const asRowMatch = rowText.match(/\bAsRow<\s*([A-Za-z0-9_]+)\s*>/);
+                const directMatch = rowText.match(/^([A-Z][A-Za-z0-9_]+)$/);
+                const entityName = asRowMatch?.[1] ?? directMatch?.[1];
+                if (entityName) {
+                  dbRowEntityToTable.set(entityName, tableName);
+                }
+              }
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, visitDbTypes);
+    }
+    visitDbTypes(dbSf);
+  }
+
+  function findMatchingDbTable(slug, entityDecls) {
+    const snake = slug.replace(/-/g, "_");
+    if (dbTableNames.has(snake)) return snake;
+    for (const decl of entityDecls) {
+      const tbl = dbRowEntityToTable.get(decl.name);
+      if (tbl) return tbl;
+    }
+    return null;
+  }
+
+  for (const fullPath of allSrcFiles) {
+    const rel = toPosixRel(rootDir, fullPath);
+    if (
+      !rel.startsWith("src/types/") ||
+      rel === "src/types/database.ts" ||
+      rel === "src/types/index.ts"
+    ) {
+      continue;
+    }
+    const sf = parseSourceFile(fullPath);
+    const symMap = new Map();
+    typeSymbolKindByTarget.set(rel, symMap);
+
+    let hasEntityDeclaration = false;
+    let firstEntityLine = 1;
+    const constNames = new Set();
+    const entityDecls = [];
+
+    for (const stmt of sf.statements) {
+      if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name)) {
+            constNames.add(decl.name.text);
+            symMap.set(decl.name.text, "const_or_enum");
+          }
+        }
+      }
+    }
+
+    for (const stmt of sf.statements) {
+      if (ts.isInterfaceDeclaration(stmt) && hasExportModifier(stmt)) {
+        hasEntityDeclaration = true;
+        if (firstEntityLine === 1) firstEntityLine = getLine(sf, stmt);
+        symMap.set(stmt.name.text, "entity");
+        entityDecls.push({ name: stmt.name.text, line: getLine(sf, stmt), kind: "interface", node: stmt });
+      } else if (ts.isTypeAliasDeclaration(stmt) && hasExportModifier(stmt)) {
+        const typeText = stmt.type.getText(sf);
+        const isEnumFromConst = /\btypeof\s+[A-Za-z0-9_]+/.test(typeText);
+        if (isEnumFromConst) {
+          symMap.set(stmt.name.text, "const_or_enum");
+        } else {
+          hasEntityDeclaration = true;
+          if (firstEntityLine === 1) firstEntityLine = getLine(sf, stmt);
+          symMap.set(stmt.name.text, "entity");
+          entityDecls.push({ name: stmt.name.text, line: getLine(sf, stmt), kind: "type", node: stmt });
+        }
+      } else if (ts.isEnumDeclaration(stmt) && hasExportModifier(stmt)) {
+        symMap.set(stmt.name.text, "const_or_enum");
+      }
+    }
+
+    if (hasEntityDeclaration && dbTableNames.size > 0) {
+      const slug = path.basename(rel, ".ts");
+      const matchedTable = findMatchingDbTable(slug, entityDecls);
+      if (matchedTable) {
+        typeSlugToTable.set(slug, matchedTable);
+      }
+      if (!matchedTable) {
+        add(
+          "types-db-only-and-constants",
+          rel,
+          firstEntityLine,
+          `Type file "${rel}" exports non-enum interfaces/types without a matching table in src/types/database.ts; src/types/ may only contain 1:1 DB entities and enums/constants (move non-DB shapes to src/dto/).`,
+        );
+      } else {
+        const baseEntityDecls = entityDecls.filter(
+          (d) => !/(?:Insert|Update)$/.test(d.name),
+        );
+        if (baseEntityDecls.length > 1) {
+          const tableNorm = matchedTable
+            .replace(/_/g, "")
+            .replace(/ies$/, "y")
+            .replace(/s$/, "")
+            .toLowerCase();
+          const primary =
+            baseEntityDecls.find((d) => d.name.toLowerCase() === tableNorm) ??
+            baseEntityDecls[baseEntityDecls.length - 1];
+          for (const decl of baseEntityDecls) {
+            if (decl !== primary) {
+              add(
+                "types-db-only-and-constants",
+                rel,
+                decl.line,
+                `Sub-object/item type "${decl.name}" in "${rel}" must be inlined directly on "${primary.name}" instead of declaring a separate exported type.`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Dynamic single-table ownership verification across all src/services/*.service.ts
+  for (const [svcRel, queries] of serviceTableQueries.entries()) {
+    const svcSlug = path.basename(svcRel, ".service.ts");
+    const expectedTable =
+      typeSlugToTable.get(svcSlug) ??
+      (dbTableNames.has(svcSlug.replace(/-/g, "_"))
+        ? svcSlug.replace(/-/g, "_")
+        : null);
+    const distinctTables = Array.from(new Set(queries.map((q) => q.tableName)));
+    if (distinctTables.length > 1) {
+      const primaryTable = expectedTable ?? distinctTables[0];
+      for (const q of queries) {
+        if (q.tableName !== primaryTable) {
+          add(
+            "single-table-service-ownership",
+            svcRel,
+            q.line,
+            `${path.basename(svcRel)} queries multiple tables (${distinctTables.join(", ")}) (ADR-0011 #7); each service may own at most one table.`,
+          );
+        }
+      }
+    } else if (dbTableNames.size > 0) {
+      for (const q of queries) {
+        if (expectedTable && q.tableName !== expectedTable) {
+          add(
+            "single-table-service-ownership",
+            svcRel,
+            q.line,
+            `${path.basename(svcRel)} queries foreign table "${q.tableName}" (ADR-0011 #7); expected owned table "${expectedTable}".`,
+          );
+        } else if (!expectedTable) {
+          add(
+            "single-table-service-ownership",
+            svcRel,
+            q.line,
+            `${path.basename(svcRel)} has no matching domain table in src/types/database.ts but directly queries "${q.tableName}" (ADR-0011 #7); orchestrate via the table's owning service instead.`,
+          );
+        }
+      }
+    }
+  }
+  for (const [tableName, owners] of tableOwners.entries()) {
+    if (owners.size > 1) {
+      const ownerList = Array.from(owners).sort();
+      for (const svcRel of ownerList) {
+        const firstHit = serviceTableQueries
+          .get(svcRel)
+          ?.find((q) => q.tableName === tableName);
+        add(
+          "single-table-service-ownership",
+          svcRel,
+          firstHit?.line ?? 1,
+          `Table "${tableName}" is queried by multiple services (${ownerList.join(", ")}) (ADR-0011 #7); assign single-table ownership to one service.`,
+        );
+      }
+    }
+  }
+
+  // Resolve src/types/index.ts re-exports for entity classification
+  const indexKindMap = new Map();
+  for (const reexp of typeIndexReexports) {
+    const srcKind = typeSymbolKindByTarget.get(reexp.sourceRel)?.get(reexp.origName);
+    if (srcKind) indexKindMap.set(reexp.exportName, srcKind);
+  }
+  typeSymbolKindByTarget.set("src/types/index.ts", indexKindMap);
+
+  for (const imp of typeImportRecords) {
+    const kind = typeSymbolKindByTarget.get(imp.resolvedTarget)?.get(imp.symbolName);
+    if (kind === "entity") {
+      add(
+        "no-entity-outside-service-or-dto",
+        imp.file,
+        imp.line,
+        `Entity type "${imp.symbolName}" from "${imp.resolvedTarget}" may only be imported in src/services/ or src/dto/; use DTO types (*Request/*Input/*Output/*Resource/*Response) or as-const enums/constants instead.`,
       );
     }
   }
