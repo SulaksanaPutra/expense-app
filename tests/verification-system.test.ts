@@ -1153,8 +1153,9 @@ describe("Tier 1 ADR-0011 Architecture Pattern Guard (verify-architecture-patter
       ].join("\n"),
       "src/services/session.service.ts": [
         "interface RequestSessionCache { userId: string | null; }",
+        "const sessionStorage = new AsyncLocalStorage<RequestSessionCache>();",
         "export const sessionService = {",
-        "  getCache: (): RequestSessionCache => ({ userId: null }),",
+        "  getCache: (): RequestSessionCache | undefined => sessionStorage.getStore(),",
         "};",
       ].join("\n"),
       "src/services/groups.service.ts": [
@@ -1281,6 +1282,7 @@ describe("Tier 1 ADR-0011 Architecture Pattern Guard (verify-architecture-patter
           archScriptPath,
           `--root=${fixture}`,
           "--path=src/services/clean.service.ts,src/lib/errors/http-error-mapper.ts",
+          "--rule=no-inline-errors-or-http-in-domain",
           "--json",
         ],
         { encoding: "utf8" },
