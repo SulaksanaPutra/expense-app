@@ -1,3 +1,4 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,6 +49,19 @@ function createInMemorySupabase(db: InMemoryDb) {
     auth: {
       getUser: getUserMock,
     },
+    async rpc(fn: string, args: { p_user_id?: string; p_handle_id?: string }) {
+      if (fn === "set_default_settlement_handle") {
+        const target = db.settlement_handles.find((r) => r.id === args.p_handle_id && r.user_id === args.p_user_id);
+        if (!target) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        for (const r of db.settlement_handles) {
+          if (r.user_id === args.p_user_id) {
+            r.is_default = r.id === target.id;
+          }
+        }
+        return { data: { handle_id: target.id }, error: null };
+      }
+      return { data: null, error: null };
+    },
     from(table: keyof InMemoryDb) {
       const rows = db[table];
       return {
@@ -68,6 +82,11 @@ function createInMemorySupabase(db: InMemoryDb) {
             async maybeSingle() {
               const matched = filterRows(rows, filters);
               return { data: matched[0] ?? null, error: null };
+            },
+            async single() {
+              const matched = filterRows(rows, filters);
+              if (!matched[0]) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+              return { data: matched[0], error: null };
             },
             then<TResult1 = { data: InMemoryHandleRow[]; error: null }>(
               onfulfilled?:
@@ -148,7 +167,8 @@ function createInMemorySupabase(db: InMemoryDb) {
                 },
                 async single() {
                   const matched = applyUpdate();
-                  return { data: matched[0] ?? null, error: null };
+                  if (!matched[0]) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                  return { data: matched[0], error: null };
                 },
               };
             },
@@ -182,6 +202,19 @@ function createInMemorySupabase(db: InMemoryDb) {
               filters.push({ col, val, op: "eq" });
               return builder;
             },
+            select() {
+              return {
+                async single() {
+                  const matched = applyDelete();
+                  if (!matched[0]) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                  return { data: matched[0], error: null };
+                },
+                async maybeSingle() {
+                  const matched = applyDelete();
+                  return { data: matched[0] ?? null, error: null };
+                },
+              };
+            },
             then<TResult1 = { data: InMemoryHandleRow[]; error: null }>(
               onfulfilled?:
                 | ((value: {
@@ -209,6 +242,7 @@ vi.mock("@/lib/auth/guards", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
+  createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -269,14 +303,14 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
   it("rejects unauthenticated requests with 401", async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
     const res = await app.request(
-      "http://localhost:3000/api/settings/settlement-handles",
+      "http://localhost:3000/api/settings/handles",
     );
     expect(res.status).toBe(401);
   });
 
   it("lists only the authenticated user's handles with the default handle first", async () => {
     const res = await app.request(
-      "http://localhost:3000/api/settings/settlement-handles",
+      "http://localhost:3000/api/settings/handles",
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -297,7 +331,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
 
   it("creates a Cash App handle with isDefault=true and atomically clears prior default for that user only", async () => {
     const res = await app.request(
-      "http://localhost:3000/api/settings/settlement-handles",
+      "http://localhost:3000/api/settings/handles",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -344,7 +378,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
 
   it("validates provider, handle, and isDefault on POST", async () => {
     const badProvider = await app.request(
-      "http://localhost:3000/api/settings/settlement-handles",
+      "http://localhost:3000/api/settings/handles",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -354,7 +388,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     expect(badProvider.status).toBe(400);
 
     const emptyHandle = await app.request(
-      "http://localhost:3000/api/settings/settlement-handles",
+      "http://localhost:3000/api/settings/handles",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -364,7 +398,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     expect(emptyHandle.status).toBe(400);
 
     const badDefaultFlag = await app.request(
-      "http://localhost:3000/api/settings/settlement-handles",
+      "http://localhost:3000/api/settings/handles",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -380,7 +414,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
 
   it("updates a handle and atomically switches default via PATCH", async () => {
     const res = await app.request(
-      `http://localhost:3000/api/settings/settlement-handles/${SH_ZELLE}`,
+      `http://localhost:3000/api/settings/handles/${SH_ZELLE}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -419,12 +453,13 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     );
     expect(venmoRow?.is_default).toBe(false);
     expect(zelleRow?.is_default).toBe(true);
-    expect(body.meta.handles[0]?.id).toBe(SH_ZELLE);
+    expect(body.data.id).toBe(SH_ZELLE);
+    expect(body.data.isDefault).toBe(true);
   });
 
   it("returns 404 when patching or deleting another user's handle", async () => {
     const patchRes = await app.request(
-      `http://localhost:3000/api/settings/settlement-handles/${SH_OTHER_USER}`,
+      `http://localhost:3000/api/settings/handles/${SH_OTHER_USER}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -434,7 +469,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
     expect(patchRes.status).toBe(404);
 
     const deleteRes = await app.request(
-      `http://localhost:3000/api/settings/settlement-handles/${SH_OTHER_USER}`,
+      `http://localhost:3000/api/settings/handles/${SH_OTHER_USER}`,
       { method: "DELETE" },
     );
     expect(deleteRes.status).toBe(404);
@@ -442,7 +477,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
 
   it("deletes an owned handle via DELETE and returns remaining handles", async () => {
     const res = await app.request(
-      `http://localhost:3000/api/settings/settlement-handles/${SH_ZELLE}`,
+      `http://localhost:3000/api/settings/handles/${SH_ZELLE}`,
       { method: "DELETE" },
     );
     expect(res.status).toBe(200);
@@ -453,7 +488,7 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
       };
     };
     expect(body.data.deletedHandleId).toBe(SH_ZELLE);
-    expect(body.data.handles.map((h) => h.id)).toEqual([SH_VENMO]);
+    expect(activeDb.settlement_handles.filter((h) => h.user_id === "u-jordan").map((h) => h.id)).toEqual([SH_VENMO]);
   });
 
   it("ships SQL trigger migration enforcing atomic single-default settlement handle per user", () => {

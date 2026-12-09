@@ -1,6 +1,11 @@
 import { createTransformer } from "@/lib/transform";
 import type { GroupAuditEventType, GroupAuditLog } from "@/types";
-import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type {
+  ApiResponse,
+  IsoDateString,
+  PaginationMeta,
+  Uuid,
+} from "./common";
 import type { UserResource } from "./users";
 
 export interface ListGroupAuditLogsRequest {
@@ -53,5 +58,5 @@ export const GroupAuditLogResource = createTransformer<
 
 export type ListGroupAuditLogsResponse = ApiResponse<
   GroupAuditLogResource[],
-  { groupId: Uuid; totalCount?: number }
+  { pagination?: PaginationMeta; groupId: Uuid; totalCount?: number }
 >;

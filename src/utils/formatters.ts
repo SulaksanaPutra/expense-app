@@ -1,8 +1,3 @@
-/**
- * Pure, stateless display formatters for dates, percentages, counts, and labels.
- * Client-safe: zero database, auth, or domain service imports.
- */
-
 function parseDateSafe(input: string | Date | null | undefined): Date | null {
   if (!input) return null;
   const date = input instanceof Date ? input : new Date(input);

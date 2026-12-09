@@ -87,7 +87,7 @@ const REMINDER_ID = "55555555-5555-4555-8555-555555555555";
 const TS = "2026-12-08T10:00:00.000Z";
 
 const MOCK_USER: User = {
-  id: ACTOR_ID, email: "alice@example.com", full_name: "Alice Doe", avatar_url: null,
+  id: ACTOR_ID, email: "alice@example.com", full_name: "Alice Doe",
   phone_number: null, phone_verified: false, timezone: "UTC", base_currency: "USD",
   display_currency: "USD", personal_share_cap_cents: null, is_guest: false,
   created_at: TS, updated_at: TS,

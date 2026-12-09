@@ -8,14 +8,6 @@ import type {
 } from "./common";
 import type { UserResource } from "./users";
 
-export interface ListGroupBalancesRequest {
-  groupId?: Uuid;
-}
-
-export interface ListGroupBalancesOutput {
-  balances: GroupBalance[];
-}
-
 export interface GroupBalanceResource {
   groupId: Uuid;
   userId: Uuid;
@@ -26,7 +18,7 @@ export interface GroupBalanceResource {
   updatedAt: IsoDateString;
 }
 
-export type GroupBalanceSource = GroupBalance & {
+type GroupBalanceSource = GroupBalance & {
   user: UserResource;
 };
 

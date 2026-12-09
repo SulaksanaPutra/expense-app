@@ -35,6 +35,35 @@
         }
       }
     },
+    "/api/account/status": {
+      "get": {
+        "operationId": "get_account_status",
+        "tags": [
+          "account"
+        ],
+        "summary": "GET /api/account/status",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/audit-logs": {
       "get": {
         "operationId": "get_audit_logs",
@@ -42,6 +71,35 @@
           "audit-logs"
         ],
         "summary": "GET /api/audit-logs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/auth/callback": {
+      "get": {
+        "operationId": "get_auth_callback",
+        "tags": [
+          "auth"
+        ],
+        "summary": "GET /api/auth/callback",
         "responses": {
           "200": {
             "description": "OK"
@@ -72,8 +130,8 @@
         ],
         "summary": "POST /api/auth/magic-link",
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created"
           },
           "400": {
             "description": "Bad Request"
@@ -101,8 +159,8 @@
         ],
         "summary": "POST /api/auth/oauth/google",
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created"
           },
           "400": {
             "description": "Bad Request"
@@ -187,6 +245,64 @@
         }
       }
     },
+    "/api/auth/sign-out": {
+      "post": {
+        "operationId": "post_auth_sign_out",
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/auth/sign-out",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/billing-cycles": {
+      "get": {
+        "operationId": "get_billing_cycles",
+        "tags": [
+          "billing-cycles"
+        ],
+        "summary": "GET /api/billing-cycles",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/billing-cycles/close": {
       "post": {
         "operationId": "post_billing_cycles_close",
@@ -216,42 +332,13 @@
         }
       }
     },
-    "/api/cron/cycle-reset": {
+    "/api/cron/reports": {
       "post": {
-        "operationId": "post_cron_cycle_reset",
+        "operationId": "post_cron_reports",
         "tags": [
           "cron"
         ],
-        "summary": "POST /api/cron/cycle-reset",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/api/dashboard": {
-      "get": {
-        "operationId": "get_dashboard",
-        "tags": [
-          "dashboard"
-        ],
-        "summary": "GET /api/dashboard",
+        "summary": "POST /api/cron/reports",
         "responses": {
           "200": {
             "description": "OK"
@@ -454,6 +541,111 @@
         }
       }
     },
+    "/api/expenses/{expenseId}/adjustments": {
+      "parameters": [
+        {
+          "name": "expenseId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "get_expenses_expenseId_adjustments",
+        "tags": [
+          "expenses"
+        ],
+        "summary": "GET /api/expenses/{expenseId}/adjustments",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_expenses_expenseId_adjustments",
+        "tags": [
+          "expenses"
+        ],
+        "summary": "POST /api/expenses/{expenseId}/adjustments",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/expenses/{expenseId}/revisions": {
+      "parameters": [
+        {
+          "name": "expenseId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "get_expenses_expenseId_revisions",
+        "tags": [
+          "expenses"
+        ],
+        "summary": "GET /api/expenses/{expenseId}/revisions",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/fx": {
       "get": {
         "operationId": "get_fx",
@@ -484,6 +676,33 @@
       }
     },
     "/api/group-invites": {
+      "get": {
+        "operationId": "get_group_invites",
+        "tags": [
+          "group-invites"
+        ],
+        "summary": "GET /api/group-invites",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
       "post": {
         "operationId": "post_group_invites",
         "tags": [
@@ -512,13 +731,13 @@
         }
       }
     },
-    "/api/group-invites/join": {
+    "/api/group-invites/accept": {
       "post": {
-        "operationId": "post_group_invites_join",
+        "operationId": "post_group_invites_accept",
         "tags": [
           "group-invites"
         ],
-        "summary": "POST /api/group-invites/join",
+        "summary": "POST /api/group-invites/accept",
         "responses": {
           "201": {
             "description": "Created"
@@ -541,16 +760,26 @@
         }
       }
     },
-    "/api/group-invites/regenerate": {
-      "post": {
-        "operationId": "post_group_invites_regenerate",
+    "/api/group-invites/{inviteId}": {
+      "parameters": [
+        {
+          "name": "inviteId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "delete": {
+        "operationId": "delete_group_invites_inviteId",
         "tags": [
           "group-invites"
         ],
-        "summary": "POST /api/group-invites/regenerate",
+        "summary": "DELETE /api/group-invites/{inviteId}",
         "responses": {
-          "201": {
-            "description": "Created"
+          "200": {
+            "description": "OK"
           },
           "400": {
             "description": "Bad Request"
@@ -570,16 +799,16 @@
         }
       }
     },
-    "/api/group-members/guests": {
-      "post": {
-        "operationId": "post_group_members_guests",
+    "/api/group-members": {
+      "get": {
+        "operationId": "get_group_members",
         "tags": [
           "group-members"
         ],
-        "summary": "POST /api/group-members/guests",
+        "summary": "GET /api/group-members",
         "responses": {
-          "201": {
-            "description": "Created"
+          "200": {
+            "description": "OK"
           },
           "400": {
             "description": "Bad Request"
@@ -597,15 +826,13 @@
             "description": "Internal Server Error"
           }
         }
-      }
-    },
-    "/api/group-members/guests/claim": {
+      },
       "post": {
-        "operationId": "post_group_members_guests_claim",
+        "operationId": "post_group_members",
         "tags": [
           "group-members"
         ],
-        "summary": "POST /api/group-members/guests/claim",
+        "summary": "POST /api/group-members",
         "responses": {
           "201": {
             "description": "Created"
@@ -882,7 +1109,7 @@
         }
       }
     },
-    "/api/groups/{groupId}/leave": {
+    "/api/groups/{groupId}/balances": {
       "parameters": [
         {
           "name": "groupId",
@@ -893,15 +1120,15 @@
           }
         }
       ],
-      "post": {
-        "operationId": "post_groups_groupId_leave",
+      "get": {
+        "operationId": "get_groups_groupId_balances",
         "tags": [
           "groups"
         ],
-        "summary": "POST /api/groups/{groupId}/leave",
+        "summary": "GET /api/groups/{groupId}/balances",
         "responses": {
-          "201": {
-            "description": "Created"
+          "200": {
+            "description": "OK"
           },
           "400": {
             "description": "Bad Request"
@@ -921,7 +1148,7 @@
         }
       }
     },
-    "/api/groups/{groupId}/ratios": {
+    "/api/groups/{groupId}/cycle-summaries": {
       "parameters": [
         {
           "name": "groupId",
@@ -932,12 +1159,51 @@
           }
         }
       ],
-      "patch": {
-        "operationId": "patch_groups_groupId_ratios",
+      "get": {
+        "operationId": "get_groups_groupId_cycle_summaries",
         "tags": [
           "groups"
         ],
-        "summary": "PATCH /api/groups/{groupId}/ratios",
+        "summary": "GET /api/groups/{groupId}/cycle-summaries",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/groups/{groupId}/debts": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "get_groups_groupId_debts",
+        "tags": [
+          "groups"
+        ],
+        "summary": "GET /api/groups/{groupId}/debts",
         "responses": {
           "200": {
             "description": "OK"
@@ -980,6 +1246,72 @@
         "responses": {
           "201": {
             "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/groups/{groupId}/settings": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "get_groups_groupId_settings",
+        "tags": [
+          "groups"
+        ],
+        "summary": "GET /api/groups/{groupId}/settings",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patch_groups_groupId_settings",
+        "tags": [
+          "groups"
+        ],
+        "summary": "PATCH /api/groups/{groupId}/settings",
+        "responses": {
+          "200": {
+            "description": "OK"
           },
           "400": {
             "description": "Bad Request"
@@ -1206,6 +1538,101 @@
         ],
         "summary": "POST /api/reminders",
         "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/reminders/batch": {
+      "post": {
+        "operationId": "post_reminders_batch",
+        "tags": [
+          "reminders"
+        ],
+        "summary": "POST /api/reminders/batch",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/reminders/{reminderId}": {
+      "parameters": [
+        {
+          "name": "reminderId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "patch_reminders_reminderId",
+        "tags": [
+          "reminders"
+        ],
+        "summary": "PATCH /api/reminders/{reminderId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_reminders_reminderId",
+        "tags": [
+          "reminders"
+        ],
+        "summary": "DELETE /api/reminders/{reminderId}",
+        "responses": {
           "200": {
             "description": "OK"
           },
@@ -1256,69 +1683,13 @@
         }
       }
     },
-    "/api/settings": {
+    "/api/settings/handles": {
       "get": {
-        "operationId": "get_settings",
+        "operationId": "get_settings_handles",
         "tags": [
           "settings"
         ],
-        "summary": "GET /api/settings",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      },
-      "patch": {
-        "operationId": "patch_settings",
-        "tags": [
-          "settings"
-        ],
-        "summary": "PATCH /api/settings",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/api/settings/passkeys": {
-      "get": {
-        "operationId": "get_settings_passkeys",
-        "tags": [
-          "settings"
-        ],
-        "summary": "GET /api/settings/passkeys",
+        "summary": "GET /api/settings/handles",
         "responses": {
           "200": {
             "description": "OK"
@@ -1341,11 +1712,11 @@
         }
       },
       "post": {
-        "operationId": "post_settings_passkeys",
+        "operationId": "post_settings_handles",
         "tags": [
           "settings"
         ],
-        "summary": "POST /api/settings/passkeys",
+        "summary": "POST /api/settings/handles",
         "responses": {
           "201": {
             "description": "Created"
@@ -1366,13 +1737,52 @@
             "description": "Internal Server Error"
           }
         }
-      },
-      "delete": {
-        "operationId": "delete_settings_passkeys",
+      }
+    },
+    "/api/settings/handles/{handleId}": {
+      "parameters": [
+        {
+          "name": "handleId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "patch_settings_handles_handleId",
         "tags": [
           "settings"
         ],
-        "summary": "DELETE /api/settings/passkeys",
+        "summary": "PATCH /api/settings/handles/{handleId}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_settings_handles_handleId",
+        "tags": [
+          "settings"
+        ],
+        "summary": "DELETE /api/settings/handles/{handleId}",
         "responses": {
           "200": {
             "description": "OK"
@@ -1395,16 +1805,26 @@
         }
       }
     },
-    "/api/settings/report": {
-      "get": {
-        "operationId": "get_settings_report",
+    "/api/settings/handles/{handleId}/default": {
+      "parameters": [
+        {
+          "name": "handleId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "post_settings_handles_handleId_default",
         "tags": [
           "settings"
         ],
-        "summary": "GET /api/settings/report",
+        "summary": "POST /api/settings/handles/{handleId}/default",
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created"
           },
           "400": {
             "description": "Bad Request"
@@ -1451,69 +1871,15 @@
             "description": "Internal Server Error"
           }
         }
-      },
-      "delete": {
-        "operationId": "delete_settings_sessions",
-        "tags": [
-          "settings"
-        ],
-        "summary": "DELETE /api/settings/sessions",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
       }
     },
-    "/api/settings/settlement-handles": {
-      "get": {
-        "operationId": "get_settings_settlement_handles",
-        "tags": [
-          "settings"
-        ],
-        "summary": "GET /api/settings/settlement-handles",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      },
+    "/api/settings/sessions/revoke": {
       "post": {
-        "operationId": "post_settings_settlement_handles",
+        "operationId": "post_settings_sessions_revoke",
         "tags": [
           "settings"
         ],
-        "summary": "POST /api/settings/settlement-handles",
+        "summary": "POST /api/settings/sessions/revoke",
         "responses": {
           "201": {
             "description": "Created"
@@ -1536,23 +1902,42 @@
         }
       }
     },
-    "/api/settings/settlement-handles/{handleId}": {
-      "parameters": [
-        {
-          "name": "handleId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "patch": {
-        "operationId": "patch_settings_settlement_handles_handleId",
+    "/api/settings/sessions/revoke-others": {
+      "post": {
+        "operationId": "post_settings_sessions_revoke_others",
         "tags": [
           "settings"
         ],
-        "summary": "PATCH /api/settings/settlement-handles/{handleId}",
+        "summary": "POST /api/settings/sessions/revoke-others",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/settings/user": {
+      "get": {
+        "operationId": "get_settings_user",
+        "tags": [
+          "settings"
+        ],
+        "summary": "GET /api/settings/user",
         "responses": {
           "200": {
             "description": "OK"
@@ -1574,12 +1959,12 @@
           }
         }
       },
-      "delete": {
-        "operationId": "delete_settings_settlement_handles_handleId",
+      "patch": {
+        "operationId": "patch_settings_user",
         "tags": [
           "settings"
         ],
-        "summary": "DELETE /api/settings/settlement-handles/{handleId}",
+        "summary": "PATCH /api/settings/user",
         "responses": {
           "200": {
             "description": "OK"
@@ -1669,12 +2054,12 @@
           }
         }
       ],
-      "patch": {
-        "operationId": "patch_settlements_settlementId",
+      "delete": {
+        "operationId": "delete_settlements_settlementId",
         "tags": [
           "settlements"
         ],
-        "summary": "PATCH /api/settlements/{settlementId}",
+        "summary": "DELETE /api/settlements/{settlementId}",
         "responses": {
           "200": {
             "description": "OK"
@@ -1695,13 +2080,54 @@
             "description": "Internal Server Error"
           }
         }
-      },
-      "delete": {
-        "operationId": "delete_settlements_settlementId",
+      }
+    },
+    "/api/settlements/{settlementId}/confirm": {
+      "parameters": [
+        {
+          "name": "settlementId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "post_settlements_settlementId_confirm",
         "tags": [
           "settlements"
         ],
-        "summary": "DELETE /api/settlements/{settlementId}",
+        "summary": "POST /api/settlements/{settlementId}/confirm",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/shell": {
+      "get": {
+        "operationId": "get_shell",
+        "tags": [
+          "shell"
+        ],
+        "summary": "GET /api/shell",
         "responses": {
           "200": {
             "description": "OK"

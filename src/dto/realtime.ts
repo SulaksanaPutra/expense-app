@@ -68,4 +68,7 @@ export const RealtimeEventsResource = createTransformer<
   groupId: (src) => src.groupId ?? null,
 });
 
-export type PollRealtimeEventsResponse = ApiResponse<RealtimeEventsResource>;
+export type PollRealtimeEventsResponse = ApiResponse<
+  RealtimeEventsResource,
+  { lastSyncedAt?: IsoDateString }
+>;

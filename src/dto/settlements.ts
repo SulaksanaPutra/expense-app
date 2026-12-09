@@ -24,32 +24,9 @@ export interface CreateSettlementRequest {
   settlementHandleId?: Uuid | null;
 }
 
-export interface ConfirmSettlementRequest {
-  groupId: Uuid;
-  settlementId: Uuid;
-}
-
-export interface DeleteSettlementRequest {
-  groupId: Uuid;
-  settlementId: Uuid;
-}
-
 export interface ListSettlementsOutput {
   settlements: Settlement[];
   totalCount: number;
-}
-
-export interface CreateSettlementOutput {
-  settlement: Settlement;
-}
-
-export interface ConfirmSettlementOutput {
-  settlement: Settlement;
-}
-
-export interface DeleteSettlementOutput {
-  settlementId: Uuid;
-  deletedAt: IsoDateString;
 }
 
 export interface SettlementResource {
@@ -69,7 +46,7 @@ export interface SettlementResource {
   settledAt: IsoDateString;
 }
 
-export type SettlementResourceSource = Settlement & {
+type SettlementResourceSource = Settlement & {
   payer: UserResource;
   recipient: UserResource;
 };
@@ -91,9 +68,9 @@ export const SettlementResource = createTransformer<
   status: (source): SettlementStatus =>
     assertPresentKey("SettlementResource", source, "status") as SettlementStatus,
   confirmedBy: (source) =>
-    assertPresentKey("SettlementResource", source, "confirmed_by"),
+    assertPresentKey("SettlementResource", source, "confirmed_by") ?? null,
   confirmedAt: (source) =>
-    assertPresentKey("SettlementResource", source, "confirmed_at"),
+    assertPresentKey("SettlementResource", source, "confirmed_at") ?? null,
   settledAt: "settled_at",
 });
 

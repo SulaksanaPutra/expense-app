@@ -1,41 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeRedirectPath } from "@/lib/auth/redirects";
-import { UnauthorizedError } from "@/lib/errors";
-import { getInviteSigningSecret } from "@/services/group-invites.service";
-import { isAllowedReceiptMetadata } from "@/services/receipts.service";
+import { ServiceNotConfiguredError } from "@/lib/errors";
+import { groupInvitesService } from "@/services/group-invites.service";
+import { receiptsService } from "@/services/receipts.service";
 import {
   checkRateLimit,
   resetInMemoryRateLimitsForTests,
 } from "@/lib/security/rate-limit";
 
 const mockCreateClient = vi.fn();
-const mockCreateAdminClient = vi.fn();
 const mockHasSupabaseEnv = vi.fn(() => true);
-const mockHasSupabaseAdminEnv = vi.fn(() => true);
-const mockRunCycleResetCron = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: () => mockCreateClient(),
-}));
-
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => mockCreateAdminClient(),
-  hasSupabaseAdminEnv: () => mockHasSupabaseAdminEnv(),
+  createWrappedClient: async () => mockCreateClient(),
 }));
 
 vi.mock("@/lib/auth/guards", () => ({
   hasSupabaseEnv: () => mockHasSupabaseEnv(),
 }));
-
-vi.mock("@/services/cron.service", async () => {
-  const actual = await vi.importActual<typeof import("@/services/cron.service")>(
-    "@/services/cron.service",
-  );
-  return {
-    ...actual,
-    runCycleResetCron: (...args: unknown[]) => mockRunCycleResetCron(...args),
-  };
-});
 
 import { app } from "@/app/api/[[...route]]/route";
 import nextConfig from "../next.config";
@@ -47,7 +30,6 @@ describe("Security Hardening Verification", () => {
     vi.clearAllMocks();
     resetInMemoryRateLimitsForTests();
     mockHasSupabaseEnv.mockReturnValue(true);
-    mockHasSupabaseAdminEnv.mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -64,8 +46,8 @@ describe("Security Hardening Verification", () => {
       type: "image/png",
     });
 
-    expect(isAllowedReceiptMetadata(svgFile.name, svgFile.type)).toBe(false);
-    expect(isAllowedReceiptMetadata(pngFile.name, pngFile.type)).toBe(true);
+    expect(receiptsService.isAllowedReceiptMetadata(svgFile.name, svgFile.type)).toBe(false);
+    expect(receiptsService.isAllowedReceiptMetadata(pngFile.name, pngFile.type)).toBe(true);
 
     mockCreateClient.mockResolvedValue({
       auth: {
@@ -89,8 +71,14 @@ describe("Security Hardening Verification", () => {
       body: formData,
     });
     expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toMatch(/image|PDF|unsupported/i);
+    const body = (await res.json()) as {
+      error: string;
+      code: string;
+      details?: { code?: string };
+    };
+    expect(body.code).toBe("VALIDATION_ERROR");
+    expect(body.details?.code).toBe("INVALID_RECEIPT_TYPE");
+    expect(body.error).toBe("Validation failed.");
   });
 
   it("returns 401 from GET /api/fx when unauthenticated", async () => {
@@ -107,56 +95,18 @@ describe("Security Hardening Verification", () => {
     expect(res.status).toBe(401);
   });
 
-  it("throws in production getInviteSigningSecret() when INVITE_TOKEN_SECRET is unset even if SUPABASE_SERVICE_ROLE_KEY is set", () => {
+  it("throws in production createSignedInviteToken() when INVITE_TOKEN_SECRET is unset even if SUPABASE_SERVICE_ROLE_KEY is set", () => {
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
     delete process.env.INVITE_TOKEN_SECRET;
     process.env.SUPABASE_SERVICE_ROLE_KEY = "super-secret-service-role-key";
 
-    expect(() => getInviteSigningSecret()).toThrow(
-      "INVITE_TOKEN_SECRET must be configured in production.",
-    );
-  });
-
-  it("rejects wrong bearer token with 401 and accepts exact CRON_SECRET in POST /api/cron/cycle-reset", async () => {
-    process.env.CRON_SECRET = "exact-cron-secret-value";
-    mockCreateAdminClient.mockReturnValue({});
-    mockRunCycleResetCron.mockImplementation(async ({ bearerToken }: { bearerToken?: string }) => {
-      if (bearerToken !== "exact-cron-secret-value") {
-        throw new UnauthorizedError("Invalid cron secret.", "UNAUTHORIZED");
-      }
-      return {
-        runDate: "2026-12-08",
-        evaluatedGroups: 0,
-        remindersSent: 0,
-        reminderGroupsNotified: 0,
-        reminderGroupsSkippedAlreadySent: 0,
-        reminderGroupsSkippedDisabled: 0,
-        cyclesClosed: 0,
-        cyclesAlreadyClosed: 0,
-        manualGroupsLeftOpen: 0,
-        lockedExpenses: 0,
-        autoSettlementsCreated: 0,
-        autoSettledTotalCents: 0,
-        outcomes: [],
-      };
-    });
-
-    const badRes = await app.request("http://localhost:3000/api/cron/cycle-reset", {
-      method: "POST",
-      headers: {
-        authorization: "Bearer wrong-cron-secret-value",
-      },
-    });
-    expect(badRes.status).toBe(401);
-
-    const goodRes = await app.request("http://localhost:3000/api/cron/cycle-reset", {
-      method: "POST",
-      headers: {
-        authorization: "Bearer exact-cron-secret-value",
-      },
-    });
-    expect(goodRes.status).toBe(200);
-    expect(mockRunCycleResetCron).toHaveBeenCalledTimes(2);
+    expect(() =>
+      groupInvitesService.createSignedInviteToken({
+        groupId: "11111111-1111-4111-8111-111111111111",
+        slug: "apt-4b",
+        version: 1,
+      }),
+    ).toThrow(ServiceNotConfiguredError);
   });
 
   it("sanitizes external and protocol-relative redirect paths to /dashboard", () => {

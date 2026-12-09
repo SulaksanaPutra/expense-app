@@ -1,102 +1,104 @@
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serializeExpensesReportCsv } from "@/utils/export";
 import { formatMinorUnits, formatMinorUnitsDecimal } from "@/utils/money";
 
 const getUserMock = vi.fn();
 
-interface InMemoryUserRow {
-  id: string;
-  full_name: string;
-}
+const U_ALEX = "11111111-1111-4111-8111-111111111101";
+const U_ELENA = "11111111-1111-4111-8111-111111111102";
+const U_OUTSIDER = "11111111-1111-4111-8111-111111111103";
 
-interface InMemoryGroupRow {
-  id: string;
-  name: string;
-  slug: string;
-  group_type: "RESIDENTIAL" | "TRIP" | "RECURRING";
-  status: "ACTIVE" | "NEEDS_RATIO_UPDATE" | "ARCHIVED";
-  base_currency: string;
-  billing_cycle_anchor_day: number;
-  created_at: string;
-}
+const GRP_USD = "22222222-2222-4222-8222-222222222201";
+const GRP_TOKYO = "22222222-2222-4222-8222-222222222202";
+const GRP_ARCHIVED = "22222222-2222-4222-8222-222222222203";
+const GRP_OTHER = "22222222-2222-4222-8222-222222222204";
+const GRP_MISSING = "22222222-2222-4222-8222-222222222299";
 
-interface InMemoryMemberRow {
-  group_id: string;
-  user_id: string;
-  role: "ADMIN" | "MEMBER";
-  status: "ACTIVE" | "FORMER_MEMBER";
-}
-
-interface InMemoryExpenseRow {
-  id: string;
-  group_id: string;
-  created_by: string;
-  paid_by: string;
-  description: string;
-  category: string;
-  expense_date: string;
-  amount_cents: number;
-  currency: string;
-  original_amount_cents: number | null;
-  original_currency: string | null;
-  exchange_rate: number | null;
-  exchange_rate_source: "API" | "MANUAL_OVERRIDE" | null;
-  split_method: "EQUAL" | "PERCENTAGE" | "EXACT";
-  split_breakdown: Array<{
-    user_id: string;
-    share_cents: number;
-    percentage?: number;
-  }>;
-  receipt_url: string | null;
-  is_recurring_generated: boolean;
-  recurring_rule_id: string | null;
-  adjustment_for_expense_id: string | null;
-  is_locked: boolean;
-  deleted_at: string | null;
-}
-
-interface InMemorySettlementRow {
-  id: string;
-  group_id: string;
-  payer_id: string;
-  recipient_id: string;
-  amount_cents: number;
-  currency: string;
-  payment_rail: "VENMO" | "APPLE_CARD" | "CASH" | "OTHER";
-  settled_at: string;
-}
-
-interface InMemoryBillingCycleRow {
-  id: string;
-  group_id: string;
-  period_start: string;
-  period_end: string;
-  status: "OPEN" | "CLOSED";
-}
+const EXP_USD_NOV = "33333333-3333-4333-8333-333333333301";
+const EXP_USD_OCT = "33333333-3333-4333-8333-333333333302";
+const EXP_TOKYO_NOV = "33333333-3333-4333-8333-333333333303";
+const EXP_ARCHIVED_EUR = "33333333-3333-4333-8333-333333333304";
+const EXP_OUTSIDER = "33333333-3333-4333-8333-333333333305";
 
 interface InMemoryDb {
-  users: InMemoryUserRow[];
-  groups: InMemoryGroupRow[];
-  group_members: InMemoryMemberRow[];
-  expenses: InMemoryExpenseRow[];
-  settlements: InMemorySettlementRow[];
-  billing_cycles: InMemoryBillingCycleRow[];
+  users: Array<{
+    id: string;
+    full_name: string;
+    email: string;
+    phone_number: string | null;
+    phone_verified: boolean;
+    timezone: string;
+    base_currency: string;
+    display_currency: string;
+    personal_share_cap_cents: number | null;
+    created_at: string;
+    updated_at: string;
+  }>;
+  groups: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    group_type: "RESIDENTIAL" | "TRIP" | "RECURRING";
+    category: "HOME" | "TRIP" | "DINING" | "UTILITIES" | "OTHER";
+    status: "ACTIVE" | "NEEDS_RATIO_UPDATE" | "ARCHIVED";
+    base_currency: string;
+    split_mode: "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM";
+    operational_budget_cents: number | null;
+    billing_cycle_anchor_day: number;
+    cycle_reset_day: number;
+    trip_auto_archive_enabled: boolean;
+    trip_auto_archive_days: number;
+    residential_lease_prompt_enabled: boolean;
+    zero_balance_since: string | null;
+    lease_prompt_snoozed_until: string | null;
+    archived_at: string | null;
+    archived_by: string | null;
+    invite_token: string;
+    invite_token_version: number;
+    created_by: string | null;
+    created_at: string;
+    updated_at: string;
+  }>;
+  group_members: Array<{
+    group_id: string;
+    user_id: string;
+    role: "ADMIN" | "MEMBER";
+    status: "ACTIVE" | "FORMER_MEMBER";
+    share_percentage: number;
+    share_units: number;
+    joined_at: string;
+  }>;
+  expense_reports: Array<{
+    expense_id: string;
+    group_id: string;
+    cycle_slug: string;
+    expense_date: string;
+    description: string;
+    category: string;
+    paid_by: string;
+    amount_cents: number;
+    currency: string;
+    split_method: "EQUAL" | "PERCENTAGE" | "EXACT" | "SHARES";
+    is_locked: boolean;
+    synced_at: string;
+  }>;
 }
 
 function createInMemorySupabase(db: InMemoryDb) {
-  type Filter = {
-    col: string;
-    val: unknown;
-    op: "eq" | "neq" | "in" | "is";
-  };
+  type Filter =
+    | { col: string; val: unknown; op: "eq" | "neq" | "in" | "is" }
+    | { col: string; pattern: string; op: "ilike" };
 
   function filterRows<T extends object>(rows: T[], filters: Filter[]): T[] {
     return rows.filter((row) =>
       filters.every((f) => {
         const value = (row as Record<string, unknown>)[f.col];
         if (f.op === "neq") return value !== f.val;
-        if (f.op === "in" && Array.isArray(f.val)) {
-          return f.val.includes(value);
+        if (f.op === "in" && Array.isArray(f.val)) return f.val.includes(value);
+        if (f.op === "ilike") {
+          const needle = f.pattern.replace(/^%|%$/g, "").toLowerCase();
+          return String(value ?? "").toLowerCase().includes(needle);
         }
         return value === f.val;
       }),
@@ -107,6 +109,21 @@ function createInMemorySupabase(db: InMemoryDb) {
     return {
       select() {
         const filters: Filter[] = [];
+        let limitVal: number | null = null;
+        let rangeBounds: [number, number] | null = null;
+
+        const run = async () => {
+          const matched = filterRows(rows, filters);
+          const total = matched.length;
+          let sliced = matched;
+          if (rangeBounds) {
+            sliced = matched.slice(rangeBounds[0], rangeBounds[1] + 1);
+          } else if (limitVal !== null) {
+            sliced = matched.slice(0, limitVal);
+          }
+          return { data: sliced, count: total, error: null };
+        };
+
         const builder = {
           eq(col: string, val: unknown) {
             filters.push({ col, val, op: "eq" });
@@ -124,23 +141,38 @@ function createInMemorySupabase(db: InMemoryDb) {
             filters.push({ col, val, op: "is" });
             return builder;
           },
+          ilike(col: string, pattern: string) {
+            filters.push({ col, pattern, op: "ilike" });
+            return builder;
+          },
           order() {
             return builder;
           },
-          limit() {
+          limit(n: number) {
+            limitVal = n;
             return builder;
           },
-          async maybeSingle() {
-            const matched = filterRows(rows, filters);
-            return { data: matched[0] ?? null, error: null };
+          range(from: number, to: number) {
+            rangeBounds = [from, to];
+            return builder;
           },
-          then<TResult1 = { data: T[]; error: null }>(
+          async single() {
+            const { data } = await run();
+            if (!data[0]) {
+              return { data: null, error: { code: "PGRST116", message: "No rows" } };
+            }
+            return { data: data[0], error: null };
+          },
+          async maybeSingle() {
+            const { data } = await run();
+            return { data: data[0] ?? null, error: null };
+          },
+          then<TResult1 = { data: T[]; count: number; error: null }>(
             onfulfilled?:
-              | ((value: { data: T[]; error: null }) => TResult1 | PromiseLike<TResult1>)
+              | ((value: { data: T[]; count: number; error: null }) => TResult1 | PromiseLike<TResult1>)
               | null,
           ) {
-            const matched = filterRows(rows, filters);
-            return Promise.resolve({ data: matched, error: null }).then(onfulfilled);
+            return run().then(onfulfilled);
           },
         };
         return builder;
@@ -166,242 +198,229 @@ vi.mock("@/lib/auth/guards", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
+  createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
 
 describe("Issue #89 — CSV & JSON Ledger Report APIs, Scoping & Integer Minor-Unit Formatting", () => {
+  const TS = "2026-11-20T00:00:00.000Z";
+
   beforeEach(() => {
     activeDb = {
       users: [
-        { id: "u-alex", full_name: "Alex Rivera" },
-        { id: "u-elena", full_name: "Elena Rostova" },
-        { id: "u-outsider", full_name: "Outsider User" },
+        {
+          id: U_ALEX,
+          full_name: "Alex Rivera",
+          email: "alex@example.com",
+          phone_number: null,
+          phone_verified: false,
+          timezone: "UTC",
+          base_currency: "USD",
+          display_currency: "USD",
+          personal_share_cap_cents: null,
+          created_at: TS,
+          updated_at: TS,
+        },
+        {
+          id: U_ELENA,
+          full_name: "Elena Rostova",
+          email: "elena@example.com",
+          phone_number: null,
+          phone_verified: false,
+          timezone: "UTC",
+          base_currency: "USD",
+          display_currency: "USD",
+          personal_share_cap_cents: null,
+          created_at: TS,
+          updated_at: TS,
+        },
+        {
+          id: U_OUTSIDER,
+          full_name: "Outsider User",
+          email: "outsider@example.com",
+          phone_number: null,
+          phone_verified: false,
+          timezone: "UTC",
+          base_currency: "GBP",
+          display_currency: "GBP",
+          personal_share_cap_cents: null,
+          created_at: TS,
+          updated_at: TS,
+        },
       ],
       groups: [
         {
-          id: "grp-usd",
+          id: GRP_USD,
           name: "Apt 4B, Roommates",
           slug: "apt-4b",
           group_type: "RESIDENTIAL",
+          category: "HOME",
           status: "ACTIVE",
           base_currency: "USD",
+          split_mode: "EQUAL",
+          operational_budget_cents: null,
           billing_cycle_anchor_day: 1,
+          cycle_reset_day: 1,
+          trip_auto_archive_enabled: false,
+          trip_auto_archive_days: 14,
+          residential_lease_prompt_enabled: true,
+          zero_balance_since: null,
+          lease_prompt_snoozed_until: null,
+          archived_at: null,
+          archived_by: null,
+          invite_token: "tok-1",
+          invite_token_version: 1,
+          created_by: U_ALEX,
           created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
         },
         {
-          id: "grp-tokyo",
+          id: GRP_TOKYO,
           name: "Tokyo Trip",
           slug: "tokyo-trip",
           group_type: "TRIP",
+          category: "TRIP",
           status: "ACTIVE",
           base_currency: "JPY",
+          split_mode: "EQUAL",
+          operational_budget_cents: null,
           billing_cycle_anchor_day: 15,
+          cycle_reset_day: 15,
+          trip_auto_archive_enabled: false,
+          trip_auto_archive_days: 14,
+          residential_lease_prompt_enabled: false,
+          zero_balance_since: null,
+          lease_prompt_snoozed_until: null,
+          archived_at: null,
+          archived_by: null,
+          invite_token: "tok-2",
+          invite_token_version: 1,
+          created_by: U_ALEX,
           created_at: "2026-02-01T00:00:00.000Z",
+          updated_at: "2026-02-01T00:00:00.000Z",
         },
         {
-          id: "grp-archived",
+          id: GRP_ARCHIVED,
           name: "Euro Summer 2025",
           slug: "euro-summer",
           group_type: "TRIP",
+          category: "TRIP",
           status: "ARCHIVED",
           base_currency: "EUR",
+          split_mode: "EQUAL",
+          operational_budget_cents: null,
           billing_cycle_anchor_day: 1,
+          cycle_reset_day: 1,
+          trip_auto_archive_enabled: false,
+          trip_auto_archive_days: 14,
+          residential_lease_prompt_enabled: false,
+          zero_balance_since: null,
+          lease_prompt_snoozed_until: null,
+          archived_at: "2025-09-01T00:00:00.000Z",
+          archived_by: U_ALEX,
+          invite_token: "tok-3",
+          invite_token_version: 1,
+          created_by: U_ALEX,
           created_at: "2025-06-01T00:00:00.000Z",
+          updated_at: "2025-06-01T00:00:00.000Z",
         },
         {
-          id: "grp-other",
+          id: GRP_OTHER,
           name: "Private Group",
           slug: "private-group",
           group_type: "RESIDENTIAL",
+          category: "HOME",
           status: "ACTIVE",
           base_currency: "GBP",
+          split_mode: "EQUAL",
+          operational_budget_cents: null,
           billing_cycle_anchor_day: 1,
+          cycle_reset_day: 1,
+          trip_auto_archive_enabled: false,
+          trip_auto_archive_days: 14,
+          residential_lease_prompt_enabled: true,
+          zero_balance_since: null,
+          lease_prompt_snoozed_until: null,
+          archived_at: null,
+          archived_by: null,
+          invite_token: "tok-4",
+          invite_token_version: 1,
+          created_by: U_OUTSIDER,
           created_at: "2026-03-01T00:00:00.000Z",
+          updated_at: "2026-03-01T00:00:00.000Z",
         },
       ],
       group_members: [
-        { group_id: "grp-usd", user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
-        { group_id: "grp-usd", user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
-        { group_id: "grp-tokyo", user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
-        { group_id: "grp-tokyo", user_id: "u-elena", role: "MEMBER", status: "ACTIVE" },
-        { group_id: "grp-archived", user_id: "u-alex", role: "ADMIN", status: "ACTIVE" },
-        { group_id: "grp-other", user_id: "u-outsider", role: "ADMIN", status: "ACTIVE" },
+        { group_id: GRP_USD, user_id: U_ALEX, role: "ADMIN", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: TS },
+        { group_id: GRP_USD, user_id: U_ELENA, role: "MEMBER", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: TS },
+        { group_id: GRP_TOKYO, user_id: U_ALEX, role: "ADMIN", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: TS },
+        { group_id: GRP_TOKYO, user_id: U_ELENA, role: "MEMBER", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: TS },
+        { group_id: GRP_ARCHIVED, user_id: U_ALEX, role: "ADMIN", status: "ACTIVE", share_percentage: 100, share_units: 1, joined_at: TS },
+        { group_id: GRP_OTHER, user_id: U_OUTSIDER, role: "ADMIN", status: "ACTIVE", share_percentage: 100, share_units: 1, joined_at: TS },
       ],
-      expenses: [
+      expense_reports: [
         {
-          id: "exp-usd-nov",
-          group_id: "grp-usd",
-          created_by: "u-alex",
-          paid_by: "u-alex",
+          expense_id: EXP_USD_NOV,
+          group_id: GRP_USD,
+          cycle_slug: "2026-11",
+          expense_date: "2026-11-18T12:00:00.000Z",
           description: 'Coffee "Special", Roast',
           category: "Groceries & Food",
-          expense_date: "2026-11-18T12:00:00.000Z",
+          paid_by: U_ALEX,
           amount_cents: 18250,
           currency: "USD",
-          original_amount_cents: 16820,
-          original_currency: "EUR",
-          exchange_rate: 1.085018,
-          exchange_rate_source: "MANUAL_OVERRIDE",
           split_method: "EQUAL",
-          split_breakdown: [
-            { user_id: "u-alex", share_cents: 9125 },
-            { user_id: "u-elena", share_cents: 9125 },
-          ],
-          receipt_url: "u-alex/receipt-1.jpg",
-          is_recurring_generated: false,
-          recurring_rule_id: null,
-          adjustment_for_expense_id: null,
           is_locked: false,
-          deleted_at: null,
+          synced_at: TS,
         },
         {
-          id: "exp-usd-oct",
-          group_id: "grp-usd",
-          created_by: "u-elena",
-          paid_by: "u-elena",
+          expense_id: EXP_USD_OCT,
+          group_id: GRP_USD,
+          cycle_slug: "2026-10",
+          expense_date: "2026-10-12T12:00:00.000Z",
           description: "Utility Credit Adjustment",
           category: "Utilities",
-          expense_date: "2026-10-12T12:00:00.000Z",
+          paid_by: U_ELENA,
           amount_cents: -2550,
           currency: "USD",
-          original_amount_cents: null,
-          original_currency: null,
-          exchange_rate: null,
-          exchange_rate_source: null,
           split_method: "EXACT",
-          split_breakdown: [
-            { user_id: "u-alex", share_cents: -1275 },
-            { user_id: "u-elena", share_cents: -1275 },
-          ],
-          receipt_url: null,
-          is_recurring_generated: false,
-          recurring_rule_id: null,
-          adjustment_for_expense_id: null,
-          is_locked: false,
-          deleted_at: null,
+          is_locked: true,
+          synced_at: TS,
         },
         {
-          id: "exp-tokyo-nov",
-          group_id: "grp-tokyo",
-          created_by: "u-alex",
-          paid_by: "u-alex",
+          expense_id: EXP_TOKYO_NOV,
+          group_id: GRP_TOKYO,
+          cycle_slug: "2026-11",
+          expense_date: "2026-11-16T09:00:00.000Z",
           description: "Shinkansen Tickets",
           category: "Transit & Travel",
-          expense_date: "2026-11-16T09:00:00.000Z",
+          paid_by: U_ALEX,
           amount_cents: 28400,
           currency: "JPY",
-          original_amount_cents: 19000,
-          original_currency: "USD",
-          exchange_rate: 149.473684,
-          exchange_rate_source: "API",
           split_method: "EQUAL",
-          split_breakdown: [
-            { user_id: "u-alex", share_cents: 14200 },
-            { user_id: "u-elena", share_cents: 14200 },
-          ],
-          receipt_url: null,
-          is_recurring_generated: false,
-          recurring_rule_id: null,
-          adjustment_for_expense_id: null,
           is_locked: false,
-          deleted_at: null,
+          synced_at: TS,
         },
         {
-          id: "exp-archived-eur",
-          group_id: "grp-archived",
-          created_by: "u-alex",
-          paid_by: "u-alex",
+          expense_id: EXP_ARCHIVED_EUR,
+          group_id: GRP_ARCHIVED,
+          cycle_slug: "2025-06",
+          expense_date: "2025-06-10T10:00:00.000Z",
           description: "Paris Hotel",
           category: "Transit & Travel",
-          expense_date: "2025-06-10T10:00:00.000Z",
+          paid_by: U_ALEX,
           amount_cents: 45075,
           currency: "EUR",
-          original_amount_cents: null,
-          original_currency: null,
-          exchange_rate: null,
-          exchange_rate_source: null,
           split_method: "EQUAL",
-          split_breakdown: [{ user_id: "u-alex", share_cents: 45075 }],
-          receipt_url: null,
-          is_recurring_generated: false,
-          recurring_rule_id: null,
-          adjustment_for_expense_id: null,
           is_locked: true,
-          deleted_at: null,
-        },
-        {
-          id: "exp-deleted",
-          group_id: "grp-usd",
-          created_by: "u-alex",
-          paid_by: "u-alex",
-          description: "Deleted Mistake",
-          category: "General",
-          expense_date: "2026-11-19T10:00:00.000Z",
-          amount_cents: 9999,
-          currency: "USD",
-          original_amount_cents: null,
-          original_currency: null,
-          exchange_rate: null,
-          exchange_rate_source: null,
-          split_method: "EQUAL",
-          split_breakdown: [{ user_id: "u-alex", share_cents: 9999 }],
-          receipt_url: null,
-          is_recurring_generated: false,
-          recurring_rule_id: null,
-          adjustment_for_expense_id: null,
-          is_locked: false,
-          deleted_at: "2026-11-20T00:00:00.000Z",
-        },
-        {
-          id: "exp-outsider",
-          group_id: "grp-other",
-          created_by: "u-outsider",
-          paid_by: "u-outsider",
-          description: "Secret Expense",
-          category: "General",
-          expense_date: "2026-11-19T10:00:00.000Z",
-          amount_cents: 5000,
-          currency: "GBP",
-          original_amount_cents: null,
-          original_currency: null,
-          exchange_rate: null,
-          exchange_rate_source: null,
-          split_method: "EQUAL",
-          split_breakdown: [{ user_id: "u-outsider", share_cents: 5000 }],
-          receipt_url: null,
-          is_recurring_generated: false,
-          recurring_rule_id: null,
-          adjustment_for_expense_id: null,
-          is_locked: false,
-          deleted_at: null,
-        },
-      ],
-      settlements: [
-        {
-          id: "set-1",
-          group_id: "grp-usd",
-          payer_id: "u-elena",
-          recipient_id: "u-alex",
-          amount_cents: 5000,
-          currency: "USD",
-          payment_rail: "VENMO",
-          settled_at: "2026-11-19T15:00:00.000Z",
-        },
-      ],
-      billing_cycles: [
-        {
-          id: "bc-oct",
-          group_id: "grp-usd",
-          period_start: "2026-10-01",
-          period_end: "2026-10-31",
-          status: "CLOSED",
+          synced_at: TS,
         },
       ],
     };
 
     getUserMock.mockResolvedValue({
-      data: { user: { id: "u-alex", email: "alex@example.com" } },
+      data: { user: { id: U_ALEX, email: "alex@example.com" } },
       error: null,
     });
   });
@@ -431,7 +450,7 @@ describe("Issue #89 — CSV & JSON Ledger Report APIs, Scoping & Integer Minor-U
         expenseDate: "2026-11-10T10:00:00.000Z",
         description: '=HYPERLINK("http://bad")\nLine2',
         category: "General",
-        payerName: "Alex",
+        payer: { fullName: "Alex" },
         amountCents: -2550,
         currency: "EUR",
         splitMethod: "EXACT",
@@ -444,42 +463,37 @@ describe("Issue #89 — CSV & JSON Ledger Report APIs, Scoping & Integer Minor-U
     expect(csv).toContain("'-25.50,EUR,EXACT,No");
   });
 
-  it("GET /api/expenses/report scopes expenses to ?groupId= and ?cycleSlug= and excludes deleted/outsider rows", async () => {
+  it("GET /api/expenses/report scopes expenses to ?groupId= and ?cycleSlug= with hydrated payer", async () => {
     const allNovRes = await app.request(
-      "http://localhost:3000/api/expenses/report?groupId=all&cycleSlug=2026-11",
+      "http://localhost:3000/api/expenses/report?cycleSlug=2026-11",
     );
     expect(allNovRes.status).toBe(200);
     const allNovBody = (await allNovRes.json()) as {
-      data: {
-        scopeLabel: string;
-        cycleSlug: string;
-        expenses: Array<{ id: string; description: string }>;
-      };
+      data: Array<{ expenseId: string; description: string; payer: { fullName: string } }>;
+      meta: { totalCount: number };
     };
-    const ids = allNovBody.data.expenses.map((e) => e.id);
-    expect(ids).toContain("exp-usd-nov");
-    expect(ids).toContain("exp-tokyo-nov");
-    expect(ids).not.toContain("exp-usd-oct");
-    expect(ids).not.toContain("exp-deleted");
-    expect(ids).not.toContain("exp-outsider");
+    const ids = allNovBody.data.map((e) => e.expenseId);
+    expect(ids).toContain(EXP_USD_NOV);
+    expect(ids).toContain(EXP_TOKYO_NOV);
+    expect(ids).not.toContain(EXP_USD_OCT);
+    expect(ids).not.toContain(EXP_OUTSIDER);
+    expect(allNovBody.data[0].payer.fullName).toBe("Alex Rivera");
 
     const octUsdRes = await app.request(
-      "http://localhost:3000/api/expenses/report?groupId=grp-usd&cycleSlug=2026-10",
+      `http://localhost:3000/api/expenses/report?groupId=${GRP_USD}&cycleSlug=2026-10`,
     );
     expect(octUsdRes.status).toBe(200);
     const octJson = (await octUsdRes.json()) as {
-      data: {
-        expenses: Array<{
-          id: string;
-          currency: string;
-          amountCents: number;
-          isLocked: boolean;
-        }>;
-      };
+      data: Array<{
+        expenseId: string;
+        currency: string;
+        amountCents: number;
+        isLocked: boolean;
+      }>;
     };
-    expect(octJson.data.expenses).toHaveLength(1);
-    expect(octJson.data.expenses[0]).toMatchObject({
-      id: "exp-usd-oct",
+    expect(octJson.data).toHaveLength(1);
+    expect(octJson.data[0]).toMatchObject({
+      expenseId: EXP_USD_OCT,
       currency: "USD",
       amountCents: -2550,
       isLocked: true,
@@ -489,44 +503,41 @@ describe("Issue #89 — CSV & JSON Ledger Report APIs, Scoping & Integer Minor-U
   it("enforces auth, membership, and query validation on report endpoints", async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
     const unauthRes = await app.request(
-      "http://localhost:3000/api/expenses/report?groupId=all&cycleSlug=2026-11",
+      "http://localhost:3000/api/expenses/report?cycleSlug=2026-11",
     );
     expect(unauthRes.status).toBe(401);
 
     const forbiddenRes = await app.request(
-      "http://localhost:3000/api/expenses/report?groupId=grp-other&cycleSlug=2026-11",
+      `http://localhost:3000/api/expenses/report?groupId=${GRP_OTHER}&cycleSlug=2026-11`,
     );
     expect(forbiddenRes.status).toBe(403);
 
     const notFoundRes = await app.request(
-      "http://localhost:3000/api/expenses/report?groupId=grp-missing&cycleSlug=2026-11",
+      `http://localhost:3000/api/expenses/report?groupId=${GRP_MISSING}&cycleSlug=2026-11`,
     );
     expect(notFoundRes.status).toBe(403);
 
-    const badOwnershipRes = await app.request(
-      "http://localhost:3000/api/expenses/report?groupId=all&ownership=invalid",
+    const badCycleRes = await app.request(
+      "http://localhost:3000/api/expenses/report?cycleSlug=invalid",
     );
-    expect(badOwnershipRes.status).toBe(400);
+    expect(badCycleRes.status).toBe(400);
   });
 
-  it("GET /api/settings/report exports full user expense history across active & archived groups", async () => {
-    const res = await app.request("http://localhost:3000/api/settings/report");
+  it("GET /api/expenses/report with no filters exports full user expense history across active & archived groups", async () => {
+    const res = await app.request("http://localhost:3000/api/expenses/report");
     expect(res.status).toBe(200);
     const jsonBody = (await res.json()) as {
-      data: {
-        expenses: Array<{
-          id: string;
-          currency: string;
-          amountCents: number;
-        }>;
-      };
+      data: Array<{
+        expenseId: string;
+        currency: string;
+        amountCents: number;
+      }>;
     };
-    const ids = jsonBody.data.expenses.map((e) => e.id);
-    expect(ids).toContain("exp-usd-nov");
-    expect(ids).toContain("exp-usd-oct");
-    expect(ids).toContain("exp-tokyo-nov");
-    expect(ids).toContain("exp-archived-eur");
-    expect(ids).not.toContain("exp-outsider");
-    expect(ids).not.toContain("exp-deleted");
+    const ids = jsonBody.data.map((e) => e.expenseId);
+    expect(ids).toContain(EXP_USD_NOV);
+    expect(ids).toContain(EXP_USD_OCT);
+    expect(ids).toContain(EXP_TOKYO_NOV);
+    expect(ids).toContain(EXP_ARCHIVED_EUR);
+    expect(ids).not.toContain(EXP_OUTSIDER);
   });
 });

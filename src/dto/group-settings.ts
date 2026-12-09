@@ -2,24 +2,12 @@ import { createTransformer } from "@/lib/transform";
 import type { GroupSetting } from "@/types";
 import type { ApiResponse, IsoDateString, Uuid } from "./common";
 
-export interface GetGroupSettingsRequest {
-  groupId: Uuid;
-}
-
 export interface UpdateGroupSettingsRequest {
   groupId: Uuid;
   autoSettleOnReset?: boolean;
   allowAnyMemberAddExpense?: boolean;
   requireReceiptOver100?: boolean;
   sendCycleCloseReminders?: boolean;
-}
-
-export interface GetGroupSettingsOutput {
-  setting: GroupSetting;
-}
-
-export interface UpdateGroupSettingsOutput {
-  setting: GroupSetting;
 }
 
 export interface GroupSettingResource {

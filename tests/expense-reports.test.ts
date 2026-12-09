@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessDeniedError, RecordNotFoundError, ValidationError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
+  GROUP_CATEGORY,
   GROUP_STATUS,
+  GROUP_TYPE,
   MEMBER_ROLE,
   MEMBER_STATUS,
   REPORT_OUTBOX_EVENT_TYPE,
   REPORT_OUTBOX_STATUS,
   SPLIT_METHOD,
+  SPLIT_MODE,
   type ExpenseReport,
   type Group,
   type GroupMember,
@@ -89,22 +92,23 @@ const SAMPLE_GROUP: Group = {
   id: GROUP_ID,
   name: "House",
   slug: "house",
-  group_type: "HOUSEHOLD",
-  category: "Home",
+  group_type: GROUP_TYPE.RESIDENTIAL,
+  category: GROUP_CATEGORY.HOME,
   status: GROUP_STATUS.ACTIVE,
   base_currency: "USD",
-  default_split_mode: SPLIT_METHOD.EQUAL,
+  split_mode: SPLIT_MODE.EQUAL,
   operational_budget_cents: null,
   billing_cycle_anchor_day: 1,
   cycle_reset_day: 1,
-  auto_settle_on_reset: false,
-  send_cycle_close_reminders: true,
   trip_auto_archive_enabled: false,
   trip_auto_archive_days: 30,
   residential_lease_prompt_enabled: false,
+  zero_balance_since: null,
   lease_prompt_snoozed_until: null,
   archived_at: null,
   archived_by: null,
+  invite_token: "invite-token-1",
+  invite_token_version: 1,
   created_by: USER_ID,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
@@ -131,10 +135,7 @@ const SAMPLE_MEMBERSHIP: GroupMember = {
   status: MEMBER_STATUS.ACTIVE,
   share_percentage: 50,
   share_units: 1,
-  is_guest: false,
-  invited_by: null,
   joined_at: "2026-01-01T00:00:00Z",
-  left_at: null,
 };
 
 describe("expenseReportsService & reportOutboxService", () => {
@@ -213,7 +214,7 @@ describe("expenseReportsController", () => {
     await expect(expenseReportsController.getReport({ groupId: "not-a-uuid" })).rejects.toBeInstanceOf(ValidationError);
 
     getUserIdMock.mockResolvedValue(USER_ID);
-    const clientMock = createWrappedMockClient([{ data: { ...SAMPLE_MEMBERSHIP, status: MEMBER_STATUS.LEFT }, error: null }]);
+    const clientMock = createWrappedMockClient([{ data: { ...SAMPLE_MEMBERSHIP, status: MEMBER_STATUS.FORMER_MEMBER }, error: null }]);
     getClientMock.mockResolvedValue(clientMock.client);
 
     await expect(expenseReportsController.getReport({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
@@ -230,8 +231,8 @@ describe("expenseReportsController", () => {
     getClientMock.mockResolvedValue(clientMock.client);
 
     const res = await expenseReportsController.getReport({ groupId: GROUP_ID, cycleSlug: "2026-12" });
-    expect(res.meta.totalCount).toBe(1);
-    expect(res.meta.groupId).toBe(GROUP_ID);
+    expect(res.meta?.totalCount).toBe(1);
+    expect(res.meta?.groupId).toBe(GROUP_ID);
     expect(res.data).toHaveLength(1);
     expect(res.data[0]).toMatchObject({
       expenseId: EXPENSE_1_ID,

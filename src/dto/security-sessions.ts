@@ -6,10 +6,6 @@ export interface RevokeSessionsRequest {
   sessionId?: string;
 }
 
-export interface DeletePasskeyRequest {
-  passkeyId: string;
-}
-
 export interface SsoProviderStatusOutput {
   googleConnected: boolean;
   email: string;
@@ -18,7 +14,7 @@ export interface SsoProviderStatusOutput {
   twoFactorEnforced: boolean;
 }
 
-export interface EnrolledPasskeyOutput {
+interface EnrolledPasskeyOutput {
   id: string;
   credentialId: string;
   name: string;
@@ -52,15 +48,6 @@ export interface RevokeSessionsOutput {
   sessions: ActiveDeviceSessionOutput[];
 }
 
-export interface ListPasskeysOutput {
-  passkeys: EnrolledPasskeyOutput[];
-}
-
-export interface DeletePasskeyOutput {
-  removedPasskeyId: string;
-  passkeys: EnrolledPasskeyOutput[];
-}
-
 export interface SsoProviderStatusResource {
   googleConnected: boolean;
   email: string;
@@ -69,7 +56,7 @@ export interface SsoProviderStatusResource {
   twoFactorEnforced: boolean;
 }
 
-export const SsoProviderStatusResource = createTransformer<
+const SsoProviderStatusResource = createTransformer<
   SsoProviderStatusOutput,
   SsoProviderStatusResource
 >("SsoProviderStatusResource", {
@@ -89,7 +76,7 @@ export interface SecuritySessionPasskeyResource {
   provider: "supabase";
 }
 
-export const SecuritySessionPasskeyResource = createTransformer<
+const SecuritySessionPasskeyResource = createTransformer<
   EnrolledPasskeyOutput,
   SecuritySessionPasskeyResource
 >("SecuritySessionPasskeyResource", {
@@ -100,9 +87,6 @@ export const SecuritySessionPasskeyResource = createTransformer<
   lastUsedAt: "lastUsedAt",
   provider: "provider",
 });
-
-export type EnrolledPasskeyResource = SecuritySessionPasskeyResource;
-export const EnrolledPasskeyResource = SecuritySessionPasskeyResource;
 
 export interface SecuritySessionDeviceResource {
   id: string;
@@ -117,7 +101,7 @@ export interface SecuritySessionDeviceResource {
   isCurrent: boolean;
 }
 
-export const SecuritySessionDeviceResource = createTransformer<
+const SecuritySessionDeviceResource = createTransformer<
   ActiveDeviceSessionOutput,
   SecuritySessionDeviceResource
 >("SecuritySessionDeviceResource", {
@@ -132,9 +116,6 @@ export const SecuritySessionDeviceResource = createTransformer<
   lastActiveAt: "lastActiveAt",
   isCurrent: "isCurrent",
 });
-
-export type ActiveDeviceSessionResource = SecuritySessionDeviceResource;
-export const ActiveDeviceSessionResource = SecuritySessionDeviceResource;
 
 export interface SecuritySessionsResource {
   sso: SsoProviderStatusResource;
@@ -166,24 +147,7 @@ export const RevokeSessionsResource = createTransformer<
   sessions: (src) => SecuritySessionDeviceResource.fromMany(src.sessions),
 });
 
-export interface DeletePasskeyResource {
-  removedPasskeyId: string;
-  passkeys: SecuritySessionPasskeyResource[];
-}
-
-export const DeletePasskeyResource = createTransformer<
-  DeletePasskeyOutput,
-  DeletePasskeyResource
->("DeletePasskeyResource", {
-  removedPasskeyId: "removedPasskeyId",
-  passkeys: (src) => SecuritySessionPasskeyResource.fromMany(src.passkeys),
-});
-
 export type GetSecuritySessionsResponse =
   ApiResponse<SecuritySessionsResource>;
 
 export type RevokeSessionsResponse = ApiResponse<RevokeSessionsResource>;
-
-export type ListPasskeysResponse = ApiResponse<SecuritySessionPasskeyResource[]>;
-
-export type DeletePasskeyResponse = ApiResponse<DeletePasskeyResource>;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -354,6 +354,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       act(() => {
         vi.advanceTimersByTime(350);
       });
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
 
       expect(screen.getByTestId("tour-spotlight-overlay")).toBeInTheDocument();
       expect(screen.getByRole("dialog")).toHaveTextContent("Your Live Balance Snapshot");
@@ -502,7 +505,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
 
         await user.click(screen.getByText("probe-start-expenses"));
         const card = screen.getByTestId("tour-tooltip-card");
-        expect(card).toHaveAttribute("data-placement", "mobile-dock");
+        await waitFor(() => {
+          expect(card).toHaveAttribute("data-placement", "mobile-dock");
+        });
         expect(card.className).toContain("inset-x-3");
         expect(card.className).not.toContain("bottom-4");
 
@@ -900,7 +905,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
 
       const region = screen.getByRole("region", { name: "Quick guide" });
       expect(region).toBeInTheDocument();
-      expect(region).toHaveAttribute("data-placement", "anchored");
+      await waitFor(() => {
+        expect(region).toHaveAttribute("data-placement", "anchored");
+      });
       expect(screen.getByTestId("modal-guide-spotlight-add-expense")).toBeInTheDocument();
       // Modal itself is the only role="dialog" (guide uses role="region")
       expect(screen.getAllByRole("dialog")).toHaveLength(1);
@@ -934,7 +941,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       expect(screen.getByRole("region", { name: "Quick guide" })).toHaveTextContent(
         "Merchant, Amount & Group"
       );
-      expect(screen.getByTestId("modal-active-section")).toHaveTextContent("basics");
+      await waitFor(() => {
+        expect(screen.getByTestId("modal-active-section")).toHaveTextContent("basics");
+      });
     });
 
     it("dismisses guide on Escape without closing the underlying modal and marks scope seen", () => {

@@ -120,6 +120,10 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   });
 
   it("maps DomainError subclasses and redacts unexpected 500 errors", async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: { id: "user-123" } },
+      error: null,
+    });
     vi.spyOn(fxService, "getRate").mockRejectedValueOnce(
       new RecordNotFoundError(),
     );
@@ -180,7 +184,6 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
 
   it("enforces middleware-only rate limits on sensitive routes with Retry-After", async () => {
     vi.spyOn(authService, "sendMagicLink").mockResolvedValue({
-      email: "user@example.com",
       sent: true,
     });
 

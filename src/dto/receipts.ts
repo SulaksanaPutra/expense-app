@@ -1,11 +1,6 @@
 import { createTransformer } from "@/lib/transform";
 import type { ApiResponse, Uuid } from "./common";
 
-export interface GetReceiptSignedUrlRequest {
-  path: string;
-  format?: "json" | "redirect";
-}
-
 export interface UploadReceiptRequest {
   groupId?: Uuid;
   fileName: string;

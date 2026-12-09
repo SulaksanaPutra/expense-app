@@ -91,7 +91,6 @@ export function InfoTooltip({
     const buttonRect = buttonEl.getBoundingClientRect();
     const tooltipRect = tooltipEl.getBoundingClientRect();
 
-    // Fall back gracefully in jsdom or hidden layouts where rects are 0x0
     if (
       (buttonRect.width === 0 && buttonRect.height === 0) ||
       (tooltipRect.width === 0 && tooltipRect.height === 0)

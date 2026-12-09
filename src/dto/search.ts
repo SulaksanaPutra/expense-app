@@ -7,10 +7,6 @@ import type {
   Uuid,
 } from "./common";
 
-export interface SearchRequest {
-  q?: string;
-}
-
 export interface SearchGroupMatchOutput {
   id: string;
   name: string;
@@ -31,12 +27,12 @@ export interface SearchExpenseMatchOutput {
   cycleSlug: string;
 }
 
-export interface SearchOutput {
+interface SearchOutput {
   groups: SearchGroupMatchOutput[];
   expenses: SearchExpenseMatchOutput[];
 }
 
-export interface SearchGroupMatchResource {
+interface SearchGroupMatchResource {
   id: Uuid;
   name: string;
   slug: string;
@@ -44,7 +40,7 @@ export interface SearchGroupMatchResource {
   status: GroupStatus;
 }
 
-export const SearchGroupMatchResource = createTransformer<
+const SearchGroupMatchResource = createTransformer<
   SearchGroupMatchOutput,
   SearchGroupMatchResource
 >("SearchGroupMatchResource", {
@@ -67,7 +63,7 @@ export interface SearchExpenseMatchResource {
   cycleSlug: string;
 }
 
-export const SearchExpenseMatchResource = createTransformer<
+const SearchExpenseMatchResource = createTransformer<
   SearchExpenseMatchOutput,
   SearchExpenseMatchResource
 >("SearchExpenseMatchResource", {

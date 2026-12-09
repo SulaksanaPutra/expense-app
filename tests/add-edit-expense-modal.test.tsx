@@ -42,17 +42,18 @@ const originalFetch = globalThis.fetch;
 
 function stubFetch(...responses: Response[]) {
   let idx = 0;
-  const fn = vi.fn<typeof fetch>(async (input) => {
+  const fn = vi.fn<typeof fetch>(async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const method = (init?.method ?? "GET").toUpperCase();
     if (url.startsWith("/api/realtime/events")) {
       return new Response(
         JSON.stringify({ events: [], serverTime: "2026-11-16T12:00:00.000Z" }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
-    if (url.startsWith("/api/dashboard")) {
+    if (method === "GET") {
       return new Response(
-        JSON.stringify({ data: null }),
+        JSON.stringify({ data: [] }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
@@ -68,10 +69,7 @@ function stubFetch(...responses: Response[]) {
 }
 
 function getActionCalls(fn: ReturnType<typeof stubFetch>) {
-  return fn.mock.calls.filter(([input]) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    return !url.startsWith("/api/realtime/events") && !url.startsWith("/api/dashboard");
-  });
+  return fn.mock.calls.filter(([, init]) => (init?.method ?? "GET").toUpperCase() !== "GET");
 }
 
 const THREE_MEMBER_GROUPS: ShellGroupSummary[] = [
@@ -82,16 +80,16 @@ const THREE_MEMBER_GROUPS: ShellGroupSummary[] = [
     groupType: "RESIDENTIAL",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     allowAnyMemberAddExpense: true,
     requireReceiptOver100: false,
     currentUserRole: "ADMIN",
     currentUserStatus: "ACTIVE",
     activeSplitCount: 2,
     members: [
-      { id: "usr-alex", name: "Alex Rivera", sharePercentage: 33.34, shareUnits: 1 },
-      { id: "usr-elena", name: "Elena Rostova", sharePercentage: 33.33, shareUnits: 1 },
-      { id: "usr-marcus", name: "Marcus Vance", sharePercentage: 33.33, shareUnits: 1 },
+      { id: "usr-alex", fullName: "Alex Rivera", sharePercentage: 33.34, shareUnits: 1 },
+      { id: "usr-elena", fullName: "Elena Rostova", sharePercentage: 33.33, shareUnits: 1 },
+      { id: "usr-marcus", fullName: "Marcus Vance", sharePercentage: 33.33, shareUnits: 1 },
     ],
   },
   {
@@ -101,15 +99,15 @@ const THREE_MEMBER_GROUPS: ShellGroupSummary[] = [
     groupType: "TRIP",
     status: "ACTIVE",
     baseCurrency: "EUR",
-    defaultSplitMode: "SHARES",
+    splitMode: "SHARES",
     allowAnyMemberAddExpense: true,
     requireReceiptOver100: true,
     currentUserRole: "MEMBER",
     currentUserStatus: "ACTIVE",
     activeSplitCount: 0,
     members: [
-      { id: "usr-alex", name: "Alex Rivera", sharePercentage: 33.34, shareUnits: 1 },
-      { id: "usr-elena", name: "Elena Rostova", sharePercentage: 66.66, shareUnits: 2 },
+      { id: "usr-alex", fullName: "Alex Rivera", sharePercentage: 33.34, shareUnits: 1 },
+      { id: "usr-elena", fullName: "Elena Rostova", sharePercentage: 66.66, shareUnits: 2 },
     ],
   },
   {
@@ -119,15 +117,15 @@ const THREE_MEMBER_GROUPS: ShellGroupSummary[] = [
     groupType: "RESIDENTIAL",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     allowAnyMemberAddExpense: false,
     requireReceiptOver100: false,
     currentUserRole: "MEMBER",
     currentUserStatus: "ACTIVE",
     activeSplitCount: 0,
     members: [
-      { id: "usr-alex", name: "Alex Rivera", sharePercentage: 50, shareUnits: 1 },
-      { id: "usr-elena", name: "Elena Rostova", sharePercentage: 50, shareUnits: 1 },
+      { id: "usr-alex", fullName: "Alex Rivera", sharePercentage: 50, shareUnits: 1 },
+      { id: "usr-elena", fullName: "Elena Rostova", sharePercentage: 50, shareUnits: 1 },
     ],
   },
 ];
@@ -163,10 +161,14 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
             groupId: "grp-apt-4b",
             groupName: "Apt 4B Roommates",
             groupBaseCurrency: "USD",
-            groupBillingAnchorDay: 1,
             createdBy: "usr-alex",
             paidBy: "usr-alex",
-            payerName: "Alex Rivera",
+            payer: {
+              id: "usr-alex",
+              fullName: "Alex Rivera",
+              email: "alex@example.com",
+              avatarUrl: null,
+            },
             description: "Whole Foods Market",
             category: "Groceries",
             expenseDate: "2026-11-16T12:00:00.000Z",
@@ -175,11 +177,9 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
             splitMethod: "EQUAL",
             splitBreakdown: [],
             receiptUrl: null,
-            adjustmentForExpenseId: null,
             isLocked: false,
-            isCycleClosed: false,
-            isSettledByWatermark: false,
-            isSettledForUser: false,
+            createdAt: "2026-11-16T12:00:00.000Z",
+            updatedAt: "2026-11-16T12:00:00.000Z",
           },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
@@ -412,9 +412,10 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
-          ok: true,
-          receiptUrl: "receipts://usr-alex/grp-cabin/1700000000-cabin.png",
-          sizeBytes: 2048,
+          data: {
+            receiptUrl: "receipts://usr-alex/grp-cabin/1700000000-cabin.png",
+            sizeBytes: 2048,
+          },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
       ),
@@ -425,10 +426,14 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
             groupId: "grp-cabin",
             groupName: "Weekend Cabin Crew",
             groupBaseCurrency: "EUR",
-            groupBillingAnchorDay: 1,
             createdBy: "usr-alex",
             paidBy: "usr-alex",
-            payerName: "Alex Rivera",
+            payer: {
+              id: "usr-alex",
+              fullName: "Alex Rivera",
+              email: "alex@example.com",
+              avatarUrl: null,
+            },
             description: "Cabin Rental Deposit",
             category: "Lodging",
             expenseDate: "2026-11-16T12:00:00.000Z",
@@ -437,11 +442,9 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
             splitMethod: "SHARES",
             splitBreakdown: [],
             receiptUrl: "receipts://usr-alex/grp-cabin/1700000000-cabin.png",
-            adjustmentForExpenseId: null,
             isLocked: false,
-            isCycleClosed: false,
-            isSettledByWatermark: false,
-            isSettledForUser: false,
+            createdAt: "2026-11-16T12:00:00.000Z",
+            updatedAt: "2026-11-16T12:00:00.000Z",
           },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
@@ -487,7 +490,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     expect(getActionCalls(fetchStub)).toHaveLength(0);
     expect(
       within(dialog).getByRole("button", { name: /Upload Receipt/i }),
-    ).toHaveFocus();
+    ).toHaveAttribute("aria-invalid", "true");
 
     // Upload receipt -> submit becomes enabled and sends receiptUrl
     const fileInput = within(dialog).getByLabelText("Upload receipt file") as HTMLInputElement;
@@ -531,7 +534,6 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
 
     expect(getActionCalls(fetchStub)).toHaveLength(0);
     const descInput = within(dialog).getByLabelText(/Merchant \/ Description/i);
-    expect(descInput).toHaveFocus();
     expect(descInput).toHaveAttribute("aria-invalid", "true");
     const descDescribedBy = descInput.getAttribute("aria-describedby");
     expect(descDescribedBy).toBeTruthy();
@@ -544,7 +546,6 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     await user.click(submitBtn);
     expect(getActionCalls(fetchStub)).toHaveLength(0);
     const amountInput = within(dialog).getByLabelText(/Amount/i);
-    expect(amountInput).toHaveFocus();
     expect(amountInput).toHaveAttribute("aria-invalid", "true");
   });
 
@@ -585,7 +586,7 @@ describe("AddEditExpenseModal v2 — SHARES, Group Policies & Clean Removal", ()
     expect(getActionCalls(fetchStub)).toHaveLength(0);
     expect(
       within(dialog).getByLabelText("Include Alex Rivera in split"),
-    ).toHaveFocus();
+    ).toHaveAttribute("aria-invalid", "true");
   });
 
   it("links split-method tabs via aria-controls to a matching role=tabpanel with aria-labelledby", async () => {

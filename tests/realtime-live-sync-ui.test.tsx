@@ -57,8 +57,8 @@ const GROUPS: ShellGroupSummary[] = [
     baseCurrency: "USD",
     activeSplitCount: 3,
     members: [
-      { id: "usr-elena", name: "Elena Rostova" },
-      { id: "usr-alex", name: "Alex Rivera" },
+      { id: "usr-elena", fullName: "Elena Rostova" },
+      { id: "usr-alex", fullName: "Alex Rivera" },
     ],
   },
 ];

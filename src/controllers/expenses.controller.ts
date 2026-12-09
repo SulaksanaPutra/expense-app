@@ -19,8 +19,8 @@ import { buildPaginationMeta } from "@/lib/pagination";
 import { parseInput } from "@/lib/validation";
 import { expenseRevisionsService } from "@/services/expense-revisions.service";
 import { expensesService } from "@/services/expenses.service";
-import { listGroupMembers } from "@/services/group-members.service";
-import { listGroups } from "@/services/groups.service";
+import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
@@ -112,7 +112,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
 
   const [userById, groupsRes] = await Promise.all([
     hydrateUsersMap(output.expenses.map((expense) => expense.paid_by)),
-    listGroups({ includeArchived: true }),
+    groupsService.list(),
   ]);
   const groupById = new Map<string, Group>(groupsRes.groups.map((group) => [group.id, group]));
 
@@ -163,8 +163,8 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
 
   const [userId, membersRes, groupsRes] = await Promise.all([
     sessionService.getUserId(),
-    listGroupMembers(request.groupId),
-    listGroups({ includeArchived: true }),
+    groupMembersService.listByGroup(request.groupId),
+    groupsService.list(),
   ]);
   const group = groupsRes.groups.find((g) => g.id === request.groupId);
   if (!group) throw new RecordNotFoundError({ code: "GROUP_NOT_FOUND" });
@@ -237,8 +237,8 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
   const [userId, existing, membersRes, groupsRes] = await Promise.all([
     sessionService.getUserId(),
     expensesService.getById(request.expenseId, request.groupId),
-    listGroupMembers(request.groupId),
-    listGroups({ includeArchived: true }),
+    groupMembersService.listByGroup(request.groupId),
+    groupsService.list(),
   ]);
 
   const activeMemberIds = membersRes.members

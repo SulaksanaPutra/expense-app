@@ -9,7 +9,7 @@ import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
 import { expensesService } from "@/services/expenses.service";
-import { listGroupMembers } from "@/services/group-members.service";
+import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
@@ -146,7 +146,7 @@ async function create(
   const [userId, targetExpense, membersRes] = await Promise.all([
     sessionService.getUserId(),
     expensesService.getById(request.expenseId, request.groupId),
-    listGroupMembers(request.groupId),
+    groupMembersService.listByGroup(request.groupId),
   ]);
 
   const activeMemberIds = membersRes.members

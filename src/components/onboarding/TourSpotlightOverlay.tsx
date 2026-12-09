@@ -326,7 +326,6 @@ export function TourSpotlightOverlay() {
     }
   }, [pathname, isTourOpen, closeTour]);
 
-  // Auto-trigger on first visit per page once hydrated and at least one visible target exists
   React.useEffect(() => {
     if (!hydrated || isTourOpen) return;
     if (typeof document !== "undefined" && document.querySelector("dialog[open]")) return;
@@ -459,8 +458,6 @@ export function TourSpotlightOverlay() {
       });
     };
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronous DOM layout measurement before paint
-    measureCurrentTarget();
     const initialRafId = window.requestAnimationFrame(measureCurrentTarget);
     const settleTimer = window.setTimeout(measureCurrentTarget, 220);
 
@@ -490,21 +487,24 @@ export function TourSpotlightOverlay() {
   }, [isTourOpen, step, measureCurrentTarget]);
 
   const availableSteps = React.useMemo(() => {
-    if (!isTourOpen) return [];
+    if (!isTourOpen || viewport.width < 0 || viewport.height < 0) return [];
     return steps.filter(
       (s) => s.target === null || findVisibleTarget(s.target) !== null
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isTourOpen, steps, viewport.width, viewport.height]);
 
   const nextAvailableIndex = React.useMemo(
-    () => (isTourOpen ? findNextAvailableStepIndex(steps, activeStepIndex, 1) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () =>
+      isTourOpen && viewport.width >= 0 && viewport.height >= 0
+        ? findNextAvailableStepIndex(steps, activeStepIndex, 1)
+        : null,
     [isTourOpen, steps, activeStepIndex, viewport.width, viewport.height]
   );
   const prevAvailableIndex = React.useMemo(
-    () => (isTourOpen ? findNextAvailableStepIndex(steps, activeStepIndex, -1) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () =>
+      isTourOpen && viewport.width >= 0 && viewport.height >= 0
+        ? findNextAvailableStepIndex(steps, activeStepIndex, -1)
+        : null,
     [isTourOpen, steps, activeStepIndex, viewport.width, viewport.height]
   );
 
@@ -634,7 +634,6 @@ export function TourSpotlightOverlay() {
       data-scope={activeScope}
       className="fixed inset-0 tour-layer-backdrop"
     >
-      {/* Dimmed backdrop when centered (no target) */}
       {!spotlightRect && (
         <div
           data-testid="tour-backdrop"
@@ -643,7 +642,6 @@ export function TourSpotlightOverlay() {
         />
       )}
 
-      {/* Smooth rounded spotlight cutout with subtle LedgerSplit focus ring */}
       {spotlightRect && (
         <>
           <div
@@ -666,7 +664,6 @@ export function TourSpotlightOverlay() {
         </>
       )}
 
-      {/* Tour popover card — strictly LedgerSplit Design Sheet (18px card, hairline, Apple overlay shadow) */}
       <div
         ref={cardRef}
         tabIndex={-1}
@@ -705,7 +702,6 @@ export function TourSpotlightOverlay() {
             {`Step ${displayStepNumber} of ${displayTotalSteps}: ${step.title}`}
           </div>
 
-          {/* Top eyebrow + close button */}
           <div className="flex items-center justify-between gap-2">
             <span
               className={cn(
@@ -728,7 +724,6 @@ export function TourSpotlightOverlay() {
             </Button>
           </div>
 
-          {/* Icon tile + heading + description */}
           <div className="mt-3 flex items-start gap-3.5">
             <span
               className={cn(
@@ -751,7 +746,6 @@ export function TourSpotlightOverlay() {
             </div>
           </div>
 
-          {/* Step progress pills */}
           <div
             className="mt-4 flex items-center justify-between gap-2"
             aria-label={`Step ${displayStepNumber} of ${displayTotalSteps}`}
@@ -775,7 +769,6 @@ export function TourSpotlightOverlay() {
             </span>
           </div>
 
-          {/* Footer actions — LedgerSplit pill buttons */}
           <div className="mt-4 flex items-center justify-between gap-2 border-t border-divider-soft pt-3.5">
             {isFirstStep ? (
               <Button

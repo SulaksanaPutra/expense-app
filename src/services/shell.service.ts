@@ -54,23 +54,20 @@ function buildShellGroups(
 }
 
 function resolveDefaultSplitMethod(
-  user: User,
+  _user: User,
   userSettings: UserSetting | null,
 ): ExpenseSplitMethod {
   return (
-    userSettings?.notification_prefs?.default_split_method ??
-    user.notification_prefs?.default_split_method ??
-    SPLIT_METHOD.EQUAL
+    userSettings?.notification_prefs?.default_split_method ?? SPLIT_METHOD.EQUAL
   );
 }
 
 function resolveDefaultPaymentRail(
-  user: User,
+  _user: User,
   userSettings: UserSetting | null,
 ): PaymentRail {
   return (
     userSettings?.notification_prefs?.payment_methods?.[0]?.rail ??
-    user.notification_prefs?.payment_methods?.[0]?.rail ??
     PAYMENT_RAIL.VENMO
   );
 }

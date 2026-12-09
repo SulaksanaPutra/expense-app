@@ -8,14 +8,6 @@ import type {
 } from "./common";
 import type { UserResource } from "./users";
 
-export interface ListGroupDebtsRequest {
-  groupId?: Uuid;
-}
-
-export interface ListGroupDebtsOutput {
-  debts: GroupDebt[];
-}
-
 export interface GroupDebtResource {
   id: Uuid;
   groupId: Uuid;
@@ -28,7 +20,7 @@ export interface GroupDebtResource {
   updatedAt: IsoDateString;
 }
 
-export type GroupDebtSource = GroupDebt & {
+type GroupDebtSource = GroupDebt & {
   payer: UserResource;
   recipient: UserResource;
 };

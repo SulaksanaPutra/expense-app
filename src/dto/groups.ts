@@ -19,21 +19,15 @@ export interface ListGroupsRequest {
   cycleSlug?: string;
 }
 
-export interface GroupRatioAllocationRequest {
-  userId: Uuid;
-  sharePercentage?: number;
-  shareUnits?: number;
-}
-
 export interface CreateGroupRequest {
   name: string;
   category: GroupCategory;
   groupType?: GroupType;
   baseCurrency: CurrencyCode;
   splitMode: SplitMode;
-  operationalBudgetCents: number | null;
+  operationalBudgetCents?: number | null;
   billingCycleAnchorDay: number;
-  memberEmails: string[];
+  memberEmails?: string[];
   guestNames?: string[];
 }
 
@@ -44,50 +38,13 @@ export interface UpdateGroupRequest {
   baseCurrency?: CurrencyCode;
   splitMode?: SplitMode;
   cycleResetDay?: number;
-  allocations?: GroupRatioAllocationRequest[];
-  addMemberEmails?: string[];
-  removeMemberIds?: Uuid[];
-}
-
-export interface UpdateGroupRatiosRequest {
-  groupId: Uuid;
-  splitMode: SplitMode;
-  allocations: GroupRatioAllocationRequest[];
-}
-
-export interface ArchiveGroupRequest {
-  groupId: Uuid;
-  tripAutoArchiveEnabled?: boolean;
-  tripAutoArchiveDays?: number;
-  residentialLeasePromptEnabled?: boolean;
-  snoozeLeasePromptDays?: number;
-}
-
-export interface RestoreGroupRequest {
-  groupId: Uuid;
-}
-
-export interface DeleteGroupRequest {
-  groupId: Uuid;
 }
 
 export interface ListGroupsOutput {
   groups: Group[];
 }
 
-export interface CreateGroupOutput {
-  group: Group;
-}
-
-export interface UpdateGroupOutput {
-  group: Group;
-}
-
-export interface UpdateGroupRatiosOutput {
-  group: Group;
-}
-
-export interface ArchiveGroupOutput {
+interface ArchiveGroupOutput {
   groupId: Uuid;
   status: GroupStatus;
   tripAutoArchiveEnabled: boolean;
@@ -96,8 +53,6 @@ export interface ArchiveGroupOutput {
   leasePromptSnoozedUntil: IsoDateString | null;
   archivedAt: IsoDateString | null;
 }
-
-export type RestoreGroupOutput = ArchiveGroupOutput;
 
 export interface GroupResource {
   id: Uuid;
@@ -126,7 +81,7 @@ export interface GroupResource {
   updatedAt: IsoDateString;
 }
 
-export type GroupResourceSource = Group & {
+type GroupResourceSource = Group & {
   currentUserRole: MemberRole | null;
 };
 
@@ -191,8 +146,6 @@ export type ListGroupsResponse = ApiResponse<
 export type CreateGroupResponse = ApiResponse<GroupResource>;
 
 export type UpdateGroupResponse = ApiResponse<GroupResource>;
-
-export type UpdateGroupRatiosResponse = ApiResponse<GroupResource>;
 
 export type ArchiveGroupResponse = ApiResponse<ArchiveGroupResource>;
 

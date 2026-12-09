@@ -7,7 +7,12 @@ import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { searchService } from "@/services/search.service";
 import { sessionService } from "@/services/session.service";
-import { GROUP_STATUS, MEMBER_STATUS } from "@/types";
+import {
+  GROUP_STATUS,
+  MEMBER_STATUS,
+  type Expense,
+  type Group,
+} from "@/types";
 
 async function listActiveMemberships(userId: string): Promise<string[]> {
   try {
@@ -45,7 +50,7 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
     };
   }
 
-  let groups = [];
+  let groups: Group[] = [];
   try {
     groups = await groupsService.listByIds(activeGroupIds);
   } catch (err) {
@@ -77,7 +82,7 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
     };
   }
 
-  let expenses = [];
+  let expenses: Expense[] = [];
   try {
     const listResult = await expensesService.list({
       searchQuery: cleaned || undefined,

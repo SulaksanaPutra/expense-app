@@ -8,14 +8,6 @@ import type {
 } from "./common";
 import type { UserResource } from "./users";
 
-export interface ListExpenseRevisionsRequest {
-  expenseId: Uuid;
-}
-
-export interface ListExpenseRevisionsOutput {
-  revisions: ExpenseRevision[];
-}
-
 export interface ExpenseRevisionSnapshotResource {
   description: string;
   category: string;
@@ -50,7 +42,7 @@ export interface ExpenseRevisionResource {
   createdAt: IsoDateString;
 }
 
-export type ExpenseRevisionSource = Omit<
+type ExpenseRevisionSource = Omit<
   ExpenseRevision,
   "old_snapshot" | "new_snapshot"
 > & {

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { signOutUserController } from "@/controllers/auth.controller";
+import { authController } from "@/controllers/auth.controller";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const requestUrl = new URL(request.url);
@@ -11,14 +11,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let clearSupabaseCookies = true;
 
   try {
-    const result = await signOutUserController({
+    const result = await authController.signOut({
       redirectTo,
       origin: requestUrl.origin,
     });
     redirectUrl = result.redirectUrl;
     clearSupabaseCookies = result.clearSupabaseCookies;
-  } catch {
-    // Fall back to /login redirect and clear Supabase cookies
+  } catch (err) {
+    console.warn("Sign-out failed; clearing cookies", err);
   }
 
   const response = NextResponse.redirect(new URL(redirectUrl), { status: 303 });

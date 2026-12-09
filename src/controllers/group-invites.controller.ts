@@ -3,6 +3,7 @@ import type { ApiResponse } from "@/dto/common";
 import {
   EmailInviteResource,
   JoinGroupResource,
+  type GroupInvitePreviewResult,
   type JoinGroupResponse,
   type SendGroupInviteResponse,
 } from "@/dto/group-invites";
@@ -26,6 +27,7 @@ import {
   type GroupInvite,
   type GroupMember,
 } from "@/types";
+import { buildGroupInvitePreview } from "./group-invite-preview.helper";
 
 const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -41,6 +43,25 @@ async function requireActiveAdmin(
     throw new AccessDeniedError({ code: "GROUP_ADMIN_REQUIRED" });
   }
   return membership;
+}
+
+async function preview(
+  rawInput: unknown,
+): Promise<ApiResponse<GroupInvitePreviewResult>> {
+  const request = parseInput(
+    z.object({
+      slug: z.string().trim().min(1),
+      token: z.string().optional().default(""),
+    }),
+    rawInput,
+  );
+
+  const data = await buildGroupInvitePreview(
+    request.slug,
+    request.token,
+    INVITE_TOKEN_TTL_MS,
+  );
+  return { data };
 }
 
 async function list(
@@ -248,6 +269,7 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
 }
 
 export const groupInvitesController = {
+  preview,
   list,
   create,
   revoke,

@@ -1,37 +1,20 @@
 import { createTransformer } from "@/lib/transform";
 import type { ReminderChannel, ReminderLog } from "@/types";
-import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type {
+  ApiResponse,
+  IsoDateString,
+  PaginationMeta,
+  Uuid,
+} from "./common";
 
-export interface ListRemindersRequest {
-  groupId?: Uuid;
-}
-
-export interface SendReminderRequest {
-  groupId: Uuid;
-  debtorId: Uuid;
-  amountCents?: number | null;
-}
-
-export interface SendBatchRemindersRequest {
-  targets: Array<{
-    groupId: Uuid;
-    debtorId: Uuid;
-    amountCents?: number | null;
-  }>;
-}
-
-export interface ListRemindersOutput {
-  logs: ReminderLog[];
-}
-
-export interface SendReminderOutput {
+interface SendReminderOutput {
   reminderId: Uuid;
   channel: ReminderChannel;
   deliveryMode: "sms" | "sandbox_sms" | "push";
   sentAt: IsoDateString;
 }
 
-export interface SendBatchRemindersOutput {
+interface SendBatchRemindersOutput {
   sent: SendReminderOutput[];
   rateLimited: Array<{
     groupId: Uuid;
@@ -57,7 +40,7 @@ export interface ReminderCooldownResource {
   remainingHours: number;
 }
 
-export type ReminderCooldownSource = ReminderLog & {
+type ReminderCooldownSource = ReminderLog & {
   nextAllowedAt: IsoDateString;
   remainingMs: number;
   remainingHours: number;
@@ -120,7 +103,7 @@ export const SendBatchRemindersResource = createTransformer<
 
 export type ListRemindersResponse = ApiResponse<
   ReminderCooldownResource[],
-  { groupId?: Uuid; totalCount?: number }
+  { pagination?: PaginationMeta; groupId?: Uuid; totalCount?: number }
 >;
 
 export type SendReminderResponse = ApiResponse<SendReminderResource>;

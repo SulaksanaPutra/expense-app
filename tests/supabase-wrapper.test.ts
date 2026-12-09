@@ -21,12 +21,31 @@ vi.mock("next/headers", () => ({
   })),
 }));
 
-function createMockQueryBuilder(result: {
+interface MockQueryResult {
   data: unknown;
   error: { code?: string; message?: string; details?: string; hint?: string } | null;
   count?: number | null;
-}) {
-  const builder: Record<string, unknown> = {
+}
+
+interface MockQueryBuilder {
+  select: (...args: unknown[]) => MockQueryBuilder;
+  insert: (...args: unknown[]) => MockQueryBuilder;
+  update: (...args: unknown[]) => MockQueryBuilder;
+  upsert: (...args: unknown[]) => MockQueryBuilder;
+  delete: (...args: unknown[]) => MockQueryBuilder;
+  eq: (...args: unknown[]) => MockQueryBuilder;
+  neq: (...args: unknown[]) => MockQueryBuilder;
+  in: (...args: unknown[]) => MockQueryBuilder;
+  order: (...args: unknown[]) => MockQueryBuilder;
+  limit: (...args: unknown[]) => MockQueryBuilder;
+  range: (...args: unknown[]) => MockQueryBuilder;
+  single: (...args: unknown[]) => MockQueryBuilder;
+  maybeSingle: (...args: unknown[]) => MockQueryBuilder;
+  then: PromiseLike<MockQueryResult>["then"];
+}
+
+function createMockQueryBuilder(result: MockQueryResult): MockQueryBuilder {
+  const builder: MockQueryBuilder = {
     select: vi.fn(() => builder),
     insert: vi.fn(() => builder),
     update: vi.fn(() => builder),
@@ -40,30 +59,25 @@ function createMockQueryBuilder(result: {
     range: vi.fn(() => builder),
     single: vi.fn(() => builder),
     maybeSingle: vi.fn(() => builder),
-    then: (
-      onFulfilled?: (value: unknown) => unknown,
-      onRejected?: (reason: unknown) => unknown,
-    ) => Promise.resolve(result).then(onFulfilled, onRejected),
+    then: (onFulfilled, onRejected) =>
+      Promise.resolve(result).then(onFulfilled, onRejected),
   };
   return builder;
 }
 
-function createMockSupabaseClient(
-  result: {
-    data: unknown;
-    error: { code?: string; message?: string; details?: string; hint?: string } | null;
-    count?: number | null;
-  },
-) {
+function createMockSupabaseClient(result: MockQueryResult) {
   const builder = createMockQueryBuilder(result);
   const auth = {
     getUser: vi.fn(async () => ({ data: { user: { id: "user-1" } }, error: null })),
   };
   const storageBucket = {
-    createSignedUrl: vi.fn(async () => ({ data: { signedUrl: "https://example.com/signed" }, error: null })),
+    createSignedUrl: vi.fn(async (_path: string, _expiresIn: number) => ({
+      data: { signedUrl: "https://example.com/signed" },
+      error: null,
+    })),
   };
   const storage = {
-    from: vi.fn(() => storageBucket),
+    from: vi.fn((_bucket: string) => storageBucket),
   };
 
   return {

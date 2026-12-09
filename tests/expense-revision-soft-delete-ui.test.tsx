@@ -41,12 +41,21 @@ import type {
   ShellUserSummary,
 } from "@/components/shell";
 import { ExpensesClient } from "@/app/(app)/expenses/components";
-import type { LedgerGroupSummary } from "@/app/(app)/expenses/components/useExpensesLedger";
-import type { ExpenseResource, ExpensesKpiSummaryResource } from "@/dto/expenses";
+import type {
+  ExpensesKpiSummary,
+  LedgerGroupSummary,
+} from "@/app/(app)/expenses/components/useExpensesLedger";
+import type { ExpenseResource } from "@/dto/expenses";
+import type { UserResource } from "@/dto/users";
+
+const USERS: Record<string, UserResource> = {
+  "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
+  "u-elena": { id: "u-elena", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
+};
 
 function makeEmptyKpiSummary(
   displayCurrency: string,
-): ExpensesKpiSummaryResource {
+): ExpensesKpiSummary {
   return {
     totalGroupExpensesCents: 0,
     previousCycleExpensesCents: 0,
@@ -85,11 +94,11 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
     groupType: "RESIDENTIAL",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     activeSplitCount: 3,
     members: [
-      { id: "u-alex", name: "Alex Rivera", sharePercentage: 50 },
-      { id: "u-elena", name: "Elena Rostova", sharePercentage: 50 },
+      { id: "u-alex", fullName: "Alex Rivera", sharePercentage: 50 },
+      { id: "u-elena", fullName: "Elena Rostova", sharePercentage: 50 },
     ],
   },
 ];
@@ -102,7 +111,7 @@ function makeExpenseGroup(role: "ADMIN" | "MEMBER"): LedgerGroupSummary[] {
       slug: "apt-4b",
       status: "ACTIVE",
       baseCurrency: "USD",
-      defaultSplitMode: "EQUAL",
+      splitMode: "EQUAL",
       operationalBudgetCents: 200000,
       billingCycleAnchorDay: 1,
       currentUserRole: role,
@@ -110,12 +119,12 @@ function makeExpenseGroup(role: "ADMIN" | "MEMBER"): LedgerGroupSummary[] {
       members: [
         {
           userId: "u-alex",
-          name: "Alex Rivera",
+          fullName: "Alex Rivera",
           status: "ACTIVE",
         },
         {
           userId: "u-elena",
-          name: "Elena Rostova",
+          fullName: "Elena Rostova",
           status: "ACTIVE",
         },
       ],
@@ -129,10 +138,9 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
     groupId: "grp-apt4b",
     groupName: "Apt 4B Roommates",
     groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 1,
     createdBy: "u-alex",
     paidBy: "u-alex",
-    payerName: "Alex Rivera",
+    payer: USERS["u-alex"],
     description: "Trader Joe's Groceries",
     category: "Groceries & Food",
     expenseDate: "2026-11-20T12:00:00.000Z",
@@ -144,21 +152,18 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
       { userId: "u-elena", shareCents: 5000, percentage: 50 },
     ],
     receiptUrl: null,
-    adjustmentForExpenseId: null,
     isLocked: false,
-    isCycleClosed: false,
-    isSettledByWatermark: false,
-    isSettledForUser: false,
+    createdAt: "2026-11-20T12:00:00.000Z",
+    updatedAt: "2026-11-20T12:00:00.000Z",
   },
   {
     id: "exp-elena-unlocked",
     groupId: "grp-apt4b",
     groupName: "Apt 4B Roommates",
     groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 1,
     createdBy: "u-elena",
     paidBy: "u-elena",
-    payerName: "Elena Rostova",
+    payer: USERS["u-elena"],
     description: "ConEd Electric Bill",
     category: "Utilities",
     expenseDate: "2026-11-18T12:00:00.000Z",
@@ -170,21 +175,18 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
       { userId: "u-elena", shareCents: 4000, percentage: 50 },
     ],
     receiptUrl: null,
-    adjustmentForExpenseId: null,
     isLocked: false,
-    isCycleClosed: false,
-    isSettledByWatermark: false,
-    isSettledForUser: false,
+    createdAt: "2026-11-18T12:00:00.000Z",
+    updatedAt: "2026-11-18T12:00:00.000Z",
   },
   {
     id: "exp-locked",
     groupId: "grp-apt4b",
     groupName: "Apt 4B Roommates",
     groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 1,
     createdBy: "u-alex",
     paidBy: "u-alex",
-    payerName: "Alex Rivera",
+    payer: USERS["u-alex"],
     description: "Settled Coffee Run",
     category: "Dining Out",
     expenseDate: "2026-11-10T12:00:00.000Z",
@@ -196,11 +198,9 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
       { userId: "u-elena", shareCents: 1000, percentage: 50 },
     ],
     receiptUrl: null,
-    adjustmentForExpenseId: null,
     isLocked: true,
-    isCycleClosed: false,
-    isSettledByWatermark: true,
-    isSettledForUser: true,
+    createdAt: "2026-11-10T12:00:00.000Z",
+    updatedAt: "2026-11-10T12:00:00.000Z",
   },
 ];
 
@@ -244,7 +244,6 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         </AppShell>,
       );
 
-      // 1. Own unlocked expense -> Edit Expense & Delete Expense available
       await user.click(
         screen.getByRole("button", {
           name: "Actions for Trader Joe's Groceries",
@@ -259,7 +258,6 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
       ).toBeInTheDocument();
       await user.keyboard("{Escape}");
 
-      // 2. Other member's unlocked expense when current user is MEMBER -> Edit/Delete hidden
       await user.click(
         screen.getByRole("button", {
           name: "Actions for ConEd Electric Bill",
@@ -277,7 +275,6 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
       ).toBeInTheDocument();
       await user.keyboard("{Escape}");
 
-      // 3. Locked expense -> Edit/Delete hidden even for creator
       await user.click(
         screen.getByRole("button", {
           name: "Actions for Settled Coffee Run",
@@ -303,10 +300,9 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         groupId: "grp-apt4b",
         groupName: "Apt 4B Roommates",
         groupBaseCurrency: "USD",
-        groupBillingAnchorDay: 1,
         createdBy: "u-elena",
         paidBy: "u-elena",
-        payerName: "Elena Rostova",
+        payer: USERS["u-elena"],
         description: "ConEd Electric & Gas",
         category: "Utilities",
         expenseDate: "2026-11-18T12:00:00.000Z",
@@ -318,13 +314,12 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
           { userId: "u-elena", shareCents: 6000, percentage: 50 },
         ],
         receiptUrl: null,
-        adjustmentForExpenseId: null,
         isLocked: false,
-        isCycleClosed: false,
-        isSettledByWatermark: false,
-        isSettledForUser: false,
+        createdAt: "2026-11-18T12:00:00.000Z",
+        updatedAt: "2026-11-27T12:00:00.000Z",
       };
-      let currentTotalCents = 20000;
+      let edited = false;
+      let deleted = false;
       const fetchMock = vi
         .spyOn(globalThis, "fetch")
         .mockImplementation(async (input, init) => {
@@ -335,14 +330,10 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
             url === "/api/expenses/exp-elena-unlocked" &&
             method === "PATCH"
           ) {
-            currentTotalCents = 24000;
+            edited = true;
             return new Response(
               JSON.stringify({
                 data: updatedElenaExpense,
-                meta: {
-                  revisionId: "rev-1",
-                  notificationCount: 1,
-                },
               }),
               { status: 200, headers: { "Content-Type": "application/json" } },
             );
@@ -352,34 +343,59 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
             url.startsWith("/api/expenses/exp-alex-unlocked") &&
             method === "DELETE"
           ) {
-            currentTotalCents = 14000;
+            deleted = true;
             return new Response(
               JSON.stringify({
                 data: {
                   expenseId: "exp-alex-unlocked",
                   deletedAt: "2026-11-27T12:00:00.000Z",
                 },
-                meta: { groupId: "grp-apt4b" },
               }),
               { status: 200, headers: { "Content-Type": "application/json" } },
             );
           }
 
           if (url.startsWith("/api/expenses?")) {
+            const currentExpenses = deleted
+              ? SAMPLE_EXPENSES.filter((e) => e.id !== "exp-alex-unlocked")
+              : edited
+                ? SAMPLE_EXPENSES.map((e) => (e.id === "exp-elena-unlocked" ? updatedElenaExpense : e))
+                : SAMPLE_EXPENSES;
             return new Response(
               JSON.stringify({
-                data: SAMPLE_EXPENSES,
-                meta: {
-                  summary: {
-                    ...makeEmptyKpiSummary("USD"),
-                    totalGroupExpensesCents: currentTotalCents,
-                    transactionCount: currentTotalCents === 14000 ? 2 : 3,
-                  },
-                  categoryBreakdown: [],
-                  peerBalances: [],
-                  simplifiedDebts: [],
-                },
+                data: currentExpenses,
+                meta: { totalCount: currentExpenses.length },
               }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          if (url.includes("/cycle-summaries") && url.includes("cycleSlug=2026-11")) {
+            const totalCents = deleted ? 14000 : edited ? 24000 : 20000;
+            const txCount = deleted ? 2 : 3;
+            return new Response(
+              JSON.stringify({
+                data: [
+                  {
+                    id: "gcs-apt-nov",
+                    groupId: "grp-apt4b",
+                    billingCycleId: null,
+                    cycleSlug: "2026-11",
+                    currency: "USD",
+                    totalExpensesCents: totalCents,
+                    totalSettledCents: 0,
+                    transactionCount: txCount,
+                    categoryTotals: [{ category: "Utilities", amountCents: totalCents, transactionCount: txCount }],
+                    memberTotals: [{ userId: "u-alex", paidCents: 0, shareCents: Math.floor(totalCents / 2) }],
+                    updatedAt: "2026-11-28T12:00:00.000Z",
+                  },
+                ],
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          if (url.includes("/cycle-summaries") || url.includes("/balances") || url.includes("/debts") || url.startsWith("/api/settlements") || url.startsWith("/api/billing-cycles")) {
+            return new Response(
+              JSON.stringify({ data: [] }),
               { status: 200, headers: { "Content-Type": "application/json" } },
             );
           }
@@ -409,11 +425,9 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         </AppShell>,
       );
 
-      // Total initially: $100 + $80 + $20 = $200.00
       const totalCard = screen.getByTestId("kpi-total-group-expenses");
       expect(within(totalCard).getByText("$200.00")).toBeInTheDocument();
 
-      // 1. Open Edit Expense on Elena's unlocked expense (as ADMIN)
       await user.click(
         screen.getByRole("button", {
           name: "Actions for ConEd Electric Bill",
@@ -448,13 +462,11 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         );
       });
 
-      // Row and KPI update immediately ($100 + $120 + $20 = $240.00)
       await waitFor(() => {
         expect(screen.getByText("ConEd Electric & Gas")).toBeInTheDocument();
         expect(within(totalCard).getByText("$240.00")).toBeInTheDocument();
       });
 
-      // 2. Soft-delete Trader Joe's Groceries via ConfirmDialog
       await user.click(
         screen.getByRole("button", {
           name: "Actions for Trader Joe's Groceries",
@@ -481,7 +493,6 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         );
       });
 
-      // Soft-deleted row removed and KPI drops by $100 ($240 -> $140.00)
       await waitFor(() => {
         expect(
           screen.queryByText("Trader Joe's Groceries"),

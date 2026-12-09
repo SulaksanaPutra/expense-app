@@ -1,4 +1,4 @@
-import { getGroupInvitePreviewController } from "@/controllers/group-invites.controller";
+import { groupInvitesController } from "@/controllers/group-invites.controller";
 import type { GroupInvitePreviewResult } from "@/dto/group-invites";
 import { isAppError } from "@/lib/errors";
 import { JoinGroupClient } from "./components/JoinGroupClient";
@@ -26,7 +26,7 @@ export default async function JoinGroupPage({
 
   let preview: GroupInvitePreviewResult;
   try {
-    const previewRes = await getGroupInvitePreviewController({ slug, token });
+    const previewRes = await groupInvitesController.preview({ slug, token });
     preview = previewRes.data;
   } catch (err) {
     preview = {

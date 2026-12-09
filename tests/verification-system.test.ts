@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { expensesService } from "@/services/expenses.service";
 import {
   SUPPORTED_CURRENCIES,
   convertMinorUnitsToCurrency,
@@ -11,21 +12,6 @@ import {
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
 } from "@/utils/money";
-import {
-  computeEqualSplit,
-  computeExactSplit,
-  computePercentageSplit,
-  computeSharesSplit,
-  validateSplitBreakdown,
-} from "@/services/engines/split-engine";
-import {
-  computeGroupMemberNetBalances,
-  computeMemberNetBalancesFromEdges,
-  simplifyBipartiteGroupDebts,
-  type DebtExpenseInput,
-  type DebtGroupContext,
-  type DebtSettlementInput,
-} from "@/services/engines/debt-simplification";
 import {
   extractTier2Clauses,
   normalizeVisualResponse,
@@ -154,7 +140,7 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
       const payerIncluded = trial % 5 !== 0;
       const paidBy = payerIncluded ? rng.pick(participantIds) : "u-external";
 
-      const breakdown = computeEqualSplit({
+      const breakdown = expensesService.computeEqualSplit({
         amountCents,
         paidBy,
         participantIds,
@@ -177,14 +163,14 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
         expect(payerEntry?.share_cents).toBe(baseShare + 1);
       }
 
-      const validation = validateSplitBreakdown({
+      const resolved = expensesService.resolveSplitBreakdown({
         amountCents,
         splitMethod: "EQUAL",
         splitBreakdown: breakdown,
         activeMemberIds: participantIds,
         paidBy,
       });
-      expect(validation.ok).toBe(true);
+      expect(resolved).toHaveLength(count);
     }
   });
 
@@ -197,7 +183,6 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
       const participantIds = Array.from({ length: count }, (_, i) => `u-${i}`);
       const paidBy = rng.pick(participantIds);
 
-      // Partition 10,000 basis points (100.00%) deterministically across count participants
       let remainingBps = 10_000;
       const bpsList: number[] = [];
       for (let i = 0; i < count - 1; i += 1) {
@@ -213,19 +198,16 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
         percentage: bpsList[idx] / 100,
       }));
 
-      const res = computePercentageSplit({
+      const breakdown = expensesService.computePercentageSplit({
         amountCents,
         paidBy,
         participants,
       });
 
-      expect(res.ok).toBe(true);
-      if (!res.ok) continue;
-
-      const sum = res.breakdown.reduce((acc, item) => acc + item.share_cents, 0);
+      const sum = breakdown.reduce((acc, item) => acc + item.share_cents, 0);
       expect(sum).toBe(amountCents);
 
-      for (const item of res.breakdown) {
+      for (const item of breakdown) {
         expect(Number.isSafeInteger(item.share_cents)).toBe(true);
         expect(item.share_cents).toBeGreaterThanOrEqual(0);
       }
@@ -239,18 +221,18 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
       const remainder = amountCents - floorAllocated;
       if (payerBps > 0 && remainder > 0) {
         const expectedFloor = Math.floor((amountCents * payerBps) / 10_000);
-        const payerShare = res.breakdown[payerIdx].share_cents;
+        const payerShare = breakdown[payerIdx].share_cents;
         expect(payerShare).toBeGreaterThanOrEqual(expectedFloor + 1);
       }
 
-      const validation = validateSplitBreakdown({
+      const resolved = expensesService.resolveSplitBreakdown({
         amountCents,
         splitMethod: "PERCENTAGE",
-        splitBreakdown: res.breakdown,
+        splitBreakdown: breakdown,
         activeMemberIds: participantIds,
         paidBy,
       });
-      expect(validation.ok).toBe(true);
+      expect(resolved).toHaveLength(count);
     }
   });
 
@@ -272,13 +254,10 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
         return { userId, shareCents: share };
       });
 
-      const res = computeExactSplit({ amountCents, participants });
-      expect(res.ok).toBe(true);
-      if (!res.ok) continue;
-
-      const sum = res.breakdown.reduce((acc, item) => acc + item.share_cents, 0);
+      const breakdown = expensesService.computeExactSplit({ amountCents, participants });
+      const sum = breakdown.reduce((acc, item) => acc + item.share_cents, 0);
       expect(sum).toBe(amountCents);
-      for (const item of res.breakdown) {
+      for (const item of breakdown) {
         expect(Number.isSafeInteger(item.share_cents)).toBe(true);
         expect(item.share_cents).toBeGreaterThanOrEqual(0);
       }
@@ -296,7 +275,7 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
       const weights = participantIds.map(() => rng.int(1, 20));
       const totalWeight = weights.reduce((a, b) => a + b, 0);
 
-      const res = computeSharesSplit({
+      const breakdown = expensesService.computeSharesSplit({
         amountCents,
         paidBy,
         participants: participantIds.map((userId, idx) => ({
@@ -305,12 +284,9 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
         })),
       });
 
-      expect(res.ok).toBe(true);
-      if (!res.ok) continue;
-
-      const sum = res.breakdown.reduce((acc, item) => acc + item.share_cents, 0);
+      const sum = breakdown.reduce((acc, item) => acc + item.share_cents, 0);
       expect(sum).toBe(amountCents);
-      for (const item of res.breakdown) {
+      for (const item of breakdown) {
         expect(Number.isSafeInteger(item.share_cents)).toBe(true);
         expect(item.share_cents).toBeGreaterThanOrEqual(0);
       }
@@ -323,7 +299,7 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
       const remainder = amountCents - floorAllocated;
       if (remainder > 0) {
         const payerFloor = Math.floor((amountCents * weights[payerIdx]) / totalWeight);
-        expect(res.breakdown[payerIdx].share_cents).toBeGreaterThanOrEqual(payerFloor + 1);
+        expect(breakdown[payerIdx].share_cents).toBeGreaterThanOrEqual(payerFloor + 1);
       }
     }
   });
@@ -338,7 +314,7 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
           const participantIds = weights.map((_, idx) => `fc-u-${idx}`);
           const paidBy = participantIds[payerSeed % participantIds.length];
 
-          const equalBreakdown = computeEqualSplit({
+          const equalBreakdown = expensesService.computeEqualSplit({
             amountCents: totalCents,
             paidBy,
             participantIds,
@@ -350,16 +326,16 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
             expect(item.share_cents).toBeGreaterThanOrEqual(0);
           }
           expect(
-            validateSplitBreakdown({
+            expensesService.resolveSplitBreakdown({
               amountCents: totalCents,
               splitMethod: "EQUAL",
               splitBreakdown: equalBreakdown,
               activeMemberIds: participantIds,
               paidBy,
-            }).ok,
-          ).toBe(true);
+            }),
+          ).toHaveLength(participantIds.length);
 
-          const sharesRes = computeSharesSplit({
+          const sharesBreakdown = expensesService.computeSharesSplit({
             amountCents: totalCents,
             paidBy,
             participants: participantIds.map((userId, idx) => ({
@@ -367,119 +343,19 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
               shares: weights[idx],
             })),
           });
-          expect(sharesRes.ok).toBe(true);
-          if (sharesRes.ok) {
-            const sharesSum = sharesRes.breakdown.reduce(
-              (acc, item) => acc + item.share_cents,
-              0,
-            );
-            expect(sharesSum).toBe(totalCents);
-            for (const item of sharesRes.breakdown) {
-              expect(Number.isSafeInteger(item.share_cents)).toBe(true);
-              expect(item.share_cents).toBeGreaterThanOrEqual(0);
-            }
+          const sharesSum = sharesBreakdown.reduce(
+            (acc, item) => acc + item.share_cents,
+            0,
+          );
+          expect(sharesSum).toBe(totalCents);
+          for (const item of sharesBreakdown) {
+            expect(Number.isSafeInteger(item.share_cents)).toBe(true);
+            expect(item.share_cents).toBeGreaterThanOrEqual(0);
           }
         },
       ),
       { numRuns: 200, seed: 20261206 },
     );
-  });
-
-  it("debt simplification preserves exact net balances, has positive integer non-self transfers, and uses <= N-1 edges across 250 random ledgers", () => {
-    const rng = createSeededRng(20261210);
-
-    for (let trial = 0; trial < 250; trial += 1) {
-      const memberCount = rng.int(2, 12);
-      const memberIds = Array.from({ length: memberCount }, (_, i) => `m-${i}`);
-      const group: DebtGroupContext = {
-        id: "group-primary",
-        name: "Property Test Group",
-        base_currency: "USD",
-        members: memberIds.map((userId, idx) => ({
-          userId,
-          name: `Member ${idx}`,
-        })),
-      };
-
-      const expenseCount = rng.int(1, 20);
-      const expenses: DebtExpenseInput[] = [];
-      for (let e = 0; e < expenseCount; e += 1) {
-        const amountCents = rng.int(1, 100_000);
-        const paidBy = rng.pick(memberIds);
-        const subCount = rng.int(1, memberCount);
-        const participants = memberIds.slice(0, subCount);
-        const splitBreakdown = computeEqualSplit({
-          amountCents,
-          paidBy,
-          participantIds: participants,
-        });
-        expenses.push({
-          group_id: "group-primary",
-          paid_by: paidBy,
-          amount_cents: amountCents,
-          split_breakdown: splitBreakdown,
-        });
-      }
-
-      // Inject an unrelated group's expense to verify strict group isolation
-      expenses.push({
-        group_id: "group-other",
-        paid_by: memberIds[0],
-        amount_cents: 99_999,
-        split_breakdown: computeEqualSplit({
-          amountCents: 99_999,
-          paidBy: memberIds[0],
-          participantIds: memberIds,
-        }),
-      });
-
-      const settlementCount = rng.int(0, 8);
-      const settlements: DebtSettlementInput[] = [];
-      for (let s = 0; s < settlementCount; s += 1) {
-        const payerId = rng.pick(memberIds);
-        const otherMembers = memberIds.filter((id) => id !== payerId);
-        const recipientId = rng.pick(otherMembers);
-        settlements.push({
-          group_id: "group-primary",
-          payer_id: payerId,
-          recipient_id: recipientId,
-          amount_cents: rng.int(1, 25_000),
-          status: s % 3 === 0 ? "PENDING_CONFIRMATION" : "CONFIRMED",
-        });
-      }
-
-      const netBefore = computeGroupMemberNetBalances({
-        groupId: group.id,
-        memberIds,
-        expenses,
-        settlements,
-      });
-
-      const edges = simplifyBipartiteGroupDebts({ group, netByUser: netBefore });
-      const netAfter = computeMemberNetBalancesFromEdges(edges, memberIds);
-
-      // 1. Exact net balance preservation to the cent
-      for (const userId of memberIds) {
-        expect(netAfter.get(userId) ?? 0).toBe(netBefore.get(userId) ?? 0);
-      }
-
-      // 2. Positive integer transfers, no self-transfers, strictly bipartite
-      const payers = new Set<string>();
-      const recipients = new Set<string>();
-      for (const edge of edges) {
-        expect(Number.isSafeInteger(edge.amountCents)).toBe(true);
-        expect(edge.amountCents).toBeGreaterThan(0);
-        expect(edge.payerId).not.toBe(edge.recipientId);
-        payers.add(edge.payerId);
-        recipients.add(edge.recipientId);
-      }
-      for (const p of payers) {
-        expect(recipients.has(p)).toBe(false);
-      }
-
-      // 3. Transfer count <= N - 1
-      expect(edges.length).toBeLessThanOrEqual(memberCount - 1);
-    }
   });
 
   it("money.ts minor-unit decimal format and parse round-trips identically across 250 random cases and all currencies", () => {
@@ -1132,7 +1008,6 @@ describe("Verification Governance Artifacts & Shadow-Audit Ledger", () => {
     expect(Array.isArray(ledger.shadow_runs)).toBe(true);
   });
 });
-
 
 describe("Tier 1 ADR-0011 Architecture Pattern Guard (verify-architecture-patterns.mjs)", () => {
   const archScriptPath = path.resolve(

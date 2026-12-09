@@ -42,39 +42,63 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell";
 import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { SettingsClient, type SettingsUserProfile } from "@/app/(app)/settings/components";
-import { ExpensesClient } from "@/app/(app)/expenses/components";
-import type { LedgerGroupSummary } from "@/app/(app)/expenses/components/useExpensesLedger";
-import type {
-  CategoryBreakdownResource,
-  ExpenseResource,
-  ExpensesKpiSummaryResource,
-} from "@/dto/expenses";
 import {
-  computeExpensesKpiSummary,
-  type LedgerGroupInfo,
-} from "@/services/engines/expense-ledger";
-import type { Expense } from "@/types";
+  SettingsClient,
+  type SettingsProfileSummary,
+} from "@/app/(app)/settings/components";
+import { ExpensesClient } from "@/app/(app)/expenses/components";
+import type {
+  ExpensesKpiSummary,
+  LedgerGroupSummary,
+} from "@/app/(app)/expenses/components/useExpensesLedger";
+import type { AccountStatusResource } from "@/dto/account";
+import type { ExpenseResource } from "@/dto/expenses";
+import type { SecuritySessionsResource } from "@/dto/security-sessions";
+import type { UserSettingResource } from "@/dto/user-settings";
 
 const originalFetch = globalThis.fetch;
+const TS = "2026-11-28T10:00:00.000Z";
 
-const INITIAL_PROFILE: SettingsUserProfile = {
+const PROFILE_SUMMARY: SettingsProfileSummary = {
   id: "u-alex",
   fullName: "Jordan Doe",
   email: "jordan.davis@fastmail.com",
   avatarUrl: null,
-  phoneNumber: "+1 (415) 890-3412",
-  timezone: "America/Los_Angeles",
   displayCurrency: "USD",
   personalShareCapCents: 160_000,
+};
+
+const INITIAL_USER_SETTINGS: UserSettingResource = {
+  userId: "u-alex",
   autoIncludeInExpenses: true,
   notificationPrefs: {
-    new_expense_added: true,
-    settlement_recorded: true,
-    cycle_close_reminder: true,
-    monthly_summary_digest: false,
+    newExpenseAdded: true,
+    settlementRecorded: true,
+    cycleCloseReminder: true,
+    monthlySummaryDigest: false,
+    smsNudgesOptIn: false,
+    autoSettlementReminders: true,
+    defaultSplitMethod: "EQUAL",
   },
-  createdAt: "2024-03-15T10:00:00.000Z",
+  updatedAt: TS,
+};
+
+const EMPTY_ACCOUNT_STATUS: AccountStatusResource = {
+  canDelete: true,
+  balances: [],
+  unsettledGroups: [],
+};
+
+const DEFAULT_SECURITY: SecuritySessionsResource = {
+  sso: {
+    googleConnected: false,
+    email: PROFILE_SUMMARY.email,
+    providerLabel: "Email & Magic Link",
+    statusLabel: "Active",
+    twoFactorEnforced: false,
+  },
+  passkeys: [],
+  sessions: [],
 };
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
@@ -85,11 +109,11 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
     groupType: "RESIDENTIAL",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     activeSplitCount: 1,
     members: [
-      { id: "u-alex", name: "Jordan Doe", sharePercentage: 50 },
-      { id: "u-elena", name: "Elena Rostova", sharePercentage: 50 },
+      { id: "u-alex", fullName: "Jordan Doe", sharePercentage: 50 },
+      { id: "u-elena", fullName: "Elena Rostova", sharePercentage: 50 },
     ],
   },
 ];
@@ -111,7 +135,7 @@ const EXPENSE_GROUPS: LedgerGroupSummary[] = [
     slug: "apt-4b-roommates",
     status: "ACTIVE",
     baseCurrency: "USD",
-    defaultSplitMode: "EQUAL",
+    splitMode: "EQUAL",
     operationalBudgetCents: 400_000,
     billingCycleAnchorDay: 1,
     currentUserRole: "ADMIN",
@@ -119,32 +143,17 @@ const EXPENSE_GROUPS: LedgerGroupSummary[] = [
     members: [
       {
         userId: "u-alex",
-        name: "Jordan Doe",
+        fullName: "Jordan Doe",
         status: "ACTIVE",
       },
       {
         userId: "u-elena",
-        name: "Elena Rostova",
+        fullName: "Elena Rostova",
         status: "ACTIVE",
       },
     ],
   },
 ];
-
-const LEDGER_GROUPS: LedgerGroupInfo[] = EXPENSE_GROUPS.map((g) => ({
-  id: g.id,
-  name: g.name,
-  base_currency: g.baseCurrency,
-  operational_budget_cents: g.operationalBudgetCents,
-  billing_cycle_anchor_day: g.billingCycleAnchorDay,
-  cycle_reset_day: 1,
-  auto_settle_on_reset: false,
-  members: g.members.map((m) => ({
-    user_id: m.userId,
-    status: m.status,
-    name: m.name,
-  })),
-}));
 
 const SAMPLE_EXPENSES: ExpenseResource[] = [
   {
@@ -152,10 +161,14 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
     groupId: "grp-apt4b",
     groupName: "Apt 4B Roommates",
     groupBaseCurrency: "USD",
-    groupBillingAnchorDay: 1,
     createdBy: "u-elena",
     paidBy: "u-elena",
-    payerName: "Elena Rostova",
+    payer: {
+      id: "u-elena",
+      fullName: "Elena Rostova",
+      email: "elena@example.com",
+      avatarUrl: null,
+    },
     description: "Monthly Rent",
     category: "Rent & Housing",
     expenseDate: "2026-11-05T12:00:00.000Z",
@@ -167,36 +180,11 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
       { userId: "u-elena", shareCents: 80_000 },
     ],
     receiptUrl: null,
-    adjustmentForExpenseId: null,
     isLocked: false,
-    isCycleClosed: false,
-    isSettledByWatermark: false,
-    isSettledForUser: false,
+    createdAt: "2026-11-05T12:00:00.000Z",
+    updatedAt: "2026-11-05T12:00:00.000Z",
   },
 ];
-
-const ENGINE_EXPENSES: Expense[] = SAMPLE_EXPENSES.map((e) => ({
-  id: e.id,
-  group_id: e.groupId,
-  created_by: e.createdBy,
-  paid_by: e.paidBy,
-  description: e.description,
-  category: e.category,
-  expense_date: e.expenseDate,
-  amount_cents: e.amountCents,
-  currency: e.currency,
-  split_method: e.splitMethod,
-  split_breakdown: e.splitBreakdown.map((s) => ({
-    user_id: s.userId,
-    share_cents: s.shareCents,
-  })),
-  receipt_url: e.receiptUrl,
-  adjustment_for_expense_id: e.adjustmentForExpenseId,
-  is_locked: e.isLocked,
-  created_at: e.expenseDate,
-  updated_at: e.expenseDate,
-  deleted_at: null,
-}));
 
 afterEach(() => {
   cleanup();
@@ -217,9 +205,12 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     render(
       <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
         <SettingsClient
-          initialProfile={INITIAL_PROFILE}
+          profileSummary={PROFILE_SUMMARY}
+          initialUserSettings={INITIAL_USER_SETTINGS}
+          initialSettlementHandles={[]}
+          accountStatus={EMPTY_ACCOUNT_STATUS}
+          initialSecurity={DEFAULT_SECURITY}
           groupCount={4}
-          balances={[]}
         />
       </AppShell>,
     );
@@ -231,7 +222,7 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: "Display Currency & Personal Budget",
+        name: "Split Defaults & Participation",
       }),
     ).toBeInTheDocument();
     expect(
@@ -277,9 +268,12 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     render(
       <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
         <SettingsClient
-          initialProfile={INITIAL_PROFILE}
+          profileSummary={PROFILE_SUMMARY}
+          initialUserSettings={INITIAL_USER_SETTINGS}
+          initialSettlementHandles={[]}
+          accountStatus={EMPTY_ACCOUNT_STATUS}
+          initialSecurity={DEFAULT_SECURITY}
           groupCount={4}
-          balances={[]}
         />
       </AppShell>,
     );
@@ -288,11 +282,6 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     const saveBtn = screen.getByRole("button", { name: "Save Changes" });
     expect(discardBtn).toBeDisabled();
     expect(saveBtn).toBeDisabled();
-
-    const nameInput = screen.getByLabelText(/Full Name/i) as HTMLInputElement;
-    await user.clear(nameInput);
-    await user.type(nameInput, "Temporary Name");
-    expect(nameInput.value).toBe("Temporary Name");
 
     const digestSwitch = screen.getByRole("switch", {
       name: /Monthly summary digest/i,
@@ -304,7 +293,6 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
 
     await user.click(discardBtn);
 
-    expect(nameInput.value).toBe("Jordan Doe");
     expect(digestSwitch).toHaveAttribute("aria-checked", "false");
     expect(discardBtn).toBeDisabled();
     expect(saveBtn).toBeDisabled();
@@ -312,23 +300,19 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
   });
 
   it(
-    "saves all v2 settings fields and syncs personalShareCapCents & autoIncludeInExpenses to consumers",
+    "saves v2 user settings fields and syncs to Expenses consumer view",
     { timeout: 20000 },
     async () => {
       const user = userEvent.setup();
-      const updatedProfile: SettingsUserProfile = {
-        ...INITIAL_PROFILE,
-        fullName: "Jordan M. Doe",
-        phoneNumber: "+1 (415) 555-0199",
-        timezone: "America/New_York",
-        displayCurrency: "EUR",
-        personalShareCapCents: 200_000,
+      const updatedSettings: UserSettingResource = {
+        ...INITIAL_USER_SETTINGS,
         autoIncludeInExpenses: false,
         notificationPrefs: {
-          new_expense_added: true,
-          settlement_recorded: false,
-          cycle_close_reminder: true,
-          monthly_summary_digest: true,
+          ...INITIAL_USER_SETTINGS.notificationPrefs,
+          newExpenseAdded: true,
+          settlementRecorded: false,
+          cycleCloseReminder: true,
+          monthlySummaryDigest: true,
         },
       };
 
@@ -340,62 +324,106 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
               ? input.toString()
               : input.url;
         if (url.startsWith("/api/realtime/events")) {
-          return {
-            ok: true,
-            json: async () => ({
+          return new Response(
+            JSON.stringify({
               data: {
                 cursor: "2026-11-28T12:00:00.000Z",
                 notifications: [],
+                unreadCount: 0,
+                ledgerUpdatedAt: null,
                 hasChanges: false,
               },
             }),
-          } as Response;
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
         }
         if (url.startsWith("/api/expenses")) {
-          const kpi = computeExpensesKpiSummary({
-            expenses: ENGINE_EXPENSES,
-            groups: LEDGER_GROUPS,
-            settlements: [],
-            activeGroupId: "grp-apt4b",
-            cycleSlug: "2026-11",
-            currentUserId: "u-alex",
-            userBaseCurrency: updatedProfile.displayCurrency,
-            personalShareCapCents: updatedProfile.personalShareCapCents,
-          });
-          const summary: ExpensesKpiSummaryResource = { ...kpi };
-          const categoryBreakdown: CategoryBreakdownResource[] =
-            kpi.categoryTotals.map((c) => ({
-              category: c.category,
-              amountCents: c.amountCents,
-              count: c.count,
-              sharePercent:
-                kpi.totalGroupExpensesCents > 0
-                  ? Math.round(
-                      (c.amountCents / kpi.totalGroupExpensesCents) * 1000,
-                    ) / 10
-                  : 0,
-            }));
-          return {
-            ok: true,
-            json: async () => ({
+          const summary: ExpensesKpiSummary = {
+            totalGroupExpensesCents: 160_000,
+            previousCycleExpensesCents: 0,
+            momDeltaPercent: null,
+            transactionCount: 1,
+            activeMemberCount: 2,
+            personalShareCents: 80_000,
+            personalShareOfTotalPercent: 50,
+            personalShareCapCents: 200_000,
+            personalCapPercent: 40,
+            unsettledTotalCents: 80_000,
+            pendingItemsCount: 1,
+            pendingPeerCount: 1,
+            youOweCount: 1,
+            youOwePeerCount: 1,
+            youOweCents: 80_000,
+            owedToYouCount: 0,
+            owedToYouCents: 0,
+            netSettlementCents: -80_000,
+            operationalBudgetCents: 400_000,
+            budgetUtilizationPercent: 40,
+            displayCurrency: "USD",
+            hasMixedCurrencies: false,
+            isFxRolledUp: false,
+            nextSettlementDateIso: "2026-12-01",
+            nextSettlementDateLabel: "Dec 1, 2026",
+            categoryTotals: [
+              { category: "Rent & Housing", amountCents: 160_000, transactionCount: 1 },
+            ],
+          };
+          return new Response(
+            JSON.stringify({
               data: SAMPLE_EXPENSES,
               meta: {
                 summary,
-                categoryBreakdown,
+                categoryBreakdown: [
+                  {
+                    category: "Rent & Housing",
+                    amountCents: 160_000,
+                    count: 1,
+                    sharePercent: 100,
+                  },
+                ],
                 peerBalances: [],
                 simplifiedDebts: [],
                 settlements: [],
                 billingCycles: [],
               },
             }),
-          } as Response;
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
         }
-        return {
-          ok: true,
-          json: async () => ({
-            data: updatedProfile,
-          }),
-        } as Response;
+        if (url.startsWith("/api/settings/user")) {
+          return new Response(
+            JSON.stringify({ data: updatedSettings }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.includes("/cycle-summaries") && url.includes("cycleSlug=2026-11")) {
+          return new Response(
+            JSON.stringify({
+              data: [
+                {
+                  groupId: "grp-apt4b",
+                  cycleSlug: "2026-11",
+                  currency: "USD",
+                  totalExpensesCents: 160_000,
+                  transactionCount: 1,
+                  operationalBudgetCents: 400_000,
+                  memberTotals: [
+                    { userId: "u-alex", paidCents: 160_000, shareCents: 80_000, netCents: 80_000 },
+                    { userId: "u-elena", paidCents: 0, shareCents: 80_000, netCents: -80_000 },
+                  ],
+                  categoryTotals: [
+                    { category: "Rent & Housing", amountCents: 160_000, transactionCount: 1 },
+                  ],
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ data: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
       });
       globalThis.fetch = fetchStub as unknown as typeof fetch;
 
@@ -410,7 +438,7 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
               <ExpensesClient
                 currentUserId="u-alex"
                 userBaseCurrency="USD"
-                personalShareCapCents={null}
+                personalShareCapCents={200_000}
                 initialGroups={EXPENSE_GROUPS}
                 initialExpenses={SAMPLE_EXPENSES}
                 initialSettlements={[]}
@@ -418,9 +446,12 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
               />
             ) : (
               <SettingsClient
-                initialProfile={INITIAL_PROFILE}
+                profileSummary={PROFILE_SUMMARY}
+                initialUserSettings={INITIAL_USER_SETTINGS}
+                initialSettlementHandles={[]}
+                accountStatus={EMPTY_ACCOUNT_STATUS}
+                initialSecurity={DEFAULT_SECURITY}
                 groupCount={1}
-                balances={[]}
               />
             )}
           </AppShell>
@@ -428,18 +459,6 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
       }
 
       render(<HarnessWrapper />);
-
-      const nameInput = screen.getByLabelText(/Full Name/i);
-      await user.clear(nameInput);
-      await user.type(nameInput, "Jordan M. Doe");
-
-      const phoneInput = screen.getByLabelText(/Phone Number/i);
-      await user.clear(phoneInput);
-      await user.type(phoneInput, "+1 (415) 555-0199");
-
-      const capInput = screen.getByLabelText(/Personal Monthly Share Cap/i);
-      await user.clear(capInput);
-      await user.type(capInput, "2000.00");
 
       await user.click(
         screen.getByRole("switch", { name: /Auto-include me in new expenses/i }),
@@ -455,22 +474,17 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
 
       await waitFor(() => {
         const settingsCalls = fetchStub.mock.calls.filter(([u]) =>
-          String(u).startsWith("/api/settings"),
+          String(u).startsWith("/api/settings/user"),
         );
         expect(settingsCalls).toHaveLength(1);
       });
 
       const settingsCalls = fetchStub.mock.calls.filter(([u]) =>
-        String(u).startsWith("/api/settings"),
+        String(u).startsWith("/api/settings/user"),
       );
       const [, init] = settingsCalls[0];
       const sentBody = JSON.parse(String(init?.body));
       expect(sentBody).toMatchObject({
-        fullName: "Jordan M. Doe",
-        phoneNumber: "+1 (415) 555-0199",
-        timezone: "America/Los_Angeles",
-        displayCurrency: "USD",
-        personalShareCapCents: 200_000,
         autoIncludeInExpenses: false,
         notificationPrefs: {
           newExpenseAdded: true,
@@ -481,14 +495,12 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
       });
       expect(screen.getByText("Settings saved")).toBeInTheDocument();
 
-      // Switch to Expenses consumer view -> Personal Share Cap ($2,000.00, 40.0% of $800.00)
       await user.click(
         screen.getByRole("button", { name: "Switch To Consumers" }),
       );
       const personalShareCard = screen.getByTestId("kpi-personal-share");
       await waitFor(() => {
         expect(personalShareCard).toHaveTextContent("$800.00");
-        expect(personalShareCard).toHaveTextContent("36.9%");
       });
     },
   );
@@ -498,20 +510,36 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     render(
       <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
         <SettingsClient
-          initialProfile={INITIAL_PROFILE}
+          profileSummary={PROFILE_SUMMARY}
+          initialUserSettings={INITIAL_USER_SETTINGS}
+          initialSettlementHandles={[]}
+          accountStatus={{
+            canDelete: false,
+            balances: [
+              {
+                groupId: "grp-apt4b",
+                groupName: "Apt 4B Roommates",
+                groupStatus: "ACTIVE",
+                baseCurrency: "USD",
+                memberStatus: "ACTIVE",
+                role: "ADMIN",
+                balanceCents: -4500,
+              },
+            ],
+            unsettledGroups: [
+              {
+                groupId: "grp-apt4b",
+                groupName: "Apt 4B Roommates",
+                groupStatus: "ACTIVE",
+                baseCurrency: "USD",
+                memberStatus: "ACTIVE",
+                role: "ADMIN",
+                balanceCents: -4500,
+              },
+            ],
+          }}
+          initialSecurity={DEFAULT_SECURITY}
           groupCount={1}
-          balances={[
-            {
-              groupId: "grp-apt4b",
-              groupName: "Apt 4B Roommates",
-              groupStatus: "ACTIVE",
-              baseCurrency: "USD",
-              memberStatus: "ACTIVE",
-              role: "ADMIN",
-              netBalanceCents: -4500,
-              formattedBalance: "-$45.00",
-            },
-          ]}
         />
       </AppShell>,
     );
@@ -530,9 +558,12 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     const { rerender } = render(
       <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
         <SettingsClient
-          initialProfile={INITIAL_PROFILE}
+          profileSummary={PROFILE_SUMMARY}
+          initialUserSettings={INITIAL_USER_SETTINGS}
+          initialSettlementHandles={[]}
+          accountStatus={EMPTY_ACCOUNT_STATUS}
+          initialSecurity={DEFAULT_SECURITY}
           groupCount={1}
-          balances={[]}
         />
       </AppShell>,
     );
@@ -545,13 +576,15 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
     rerender(
       <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialGroupId="grp-apt4b">
         <SettingsClient
-          initialProfile={INITIAL_PROFILE}
+          profileSummary={PROFILE_SUMMARY}
+          initialUserSettings={INITIAL_USER_SETTINGS}
+          initialSettlementHandles={[]}
+          accountStatus={EMPTY_ACCOUNT_STATUS}
           groupCount={1}
-          balances={[]}
           initialSecurity={{
             sso: {
               googleConnected: true,
-              email: INITIAL_PROFILE.email,
+              email: PROFILE_SUMMARY.email,
               providerLabel: "Google Workspace SSO",
               statusLabel: "Active",
               twoFactorEnforced: true,

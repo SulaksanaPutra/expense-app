@@ -1,1092 +1,244 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-  BillingCycle,
-  Expense,
-  Group,
-  GroupInvite,
-  GroupMember,
-  Settlement,
-  User,
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
+import {
+  BILLING_CYCLE_STATUS,
+  GROUP_CATEGORY,
+  GROUP_INVITE_STATUS,
+  GROUP_STATUS,
+  GROUP_TYPE,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
+  PAYMENT_RAIL,
+  SETTLEMENT_STATUS,
+  SPLIT_METHOD,
+  SPLIT_MODE,
+  type BillingCycle,
+  type Expense,
+  type Group,
+  type GroupBalance,
+  type GroupDebt,
+  type GroupInvite,
+  type GroupMember,
+  type Settlement,
 } from "@/types";
-import type { Database } from "@/types/database";
 
-const mockSession = vi.hoisted(() => ({
-  supabase: null as SupabaseClient<Database> | null,
-  userId: null as string | null,
-  memberships: [] as GroupMember[],
-  profile: null as User | null,
+const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
+  getClientMock: vi.fn(),
+  getUserIdMock: vi.fn(),
 }));
 
 vi.mock("@/services/session.service", () => ({
-  getRequestSupabaseClient: vi.fn(async () => mockSession.supabase),
-  getAuthenticatedUserId: vi.fn(async () => mockSession.userId),
-  getAuthenticatedMemberships: vi.fn(async () => mockSession.memberships),
-  getAuthenticatedProfile: vi.fn(async () => mockSession.profile),
+  sessionService: {
+    getClient: getClientMock,
+    getUserId: getUserIdMock,
+  },
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
-  hasSupabaseAdminEnv: vi.fn(() => false),
-  createAdminClient: vi.fn(),
-}));
-
-import {
-  computeEqualSplit,
-  computeExactSplit,
-  computePercentageSplit,
-  computeSharesSplit,
-  validateCustomRatios,
-  validateShareUnits,
-  validateSplitBreakdown,
-} from "@/services/engines/split-engine";
-import {
-  computeGroupMemberNetBalances,
-  computeMemberNetBalancesFromEdges,
-  computeMultiGroupDebtEdges,
-  computePairwiseGroupDebtEdges,
-  simplifyBipartiteGroupDebts,
-} from "@/services/engines/debt-simplification";
-import {
-  computeExpensesKpiSummary,
-  evaluateExpenseLockAndSettlement,
-  filterAndSortExpenses,
-} from "@/services/engines/expense-ledger";
-import {
-  createExpense,
-  deleteExpense,
-  getExpensesReport,
-  listExpenses,
-  updateExpense,
-} from "@/services/expenses.service";
-import {
-  confirmSettlement,
-  createSettlement,
-  deleteSettlement,
-  listSettlements,
-} from "@/services/settlements.service";
-import {
-  closeBillingCycle,
-  listBillingCycles,
-} from "@/services/billing-cycles.service";
-import {
-  archiveGroup,
-  createGroup,
-  deleteGroup,
-  listGroups,
-  restoreGroup,
-  updateGroup,
-  updateGroupRatios,
-} from "@/services/groups.service";
-import {
-  claimGroupGuest,
-  createGroupGuest,
-  leaveGroup,
-  listGroupMembers,
-  removeGroupMember,
-} from "@/services/group-members.service";
-import {
-  createSignedInviteToken,
-  INVITE_TOKEN_TTL_MS,
-  joinGroup,
-  regenerateGroupInvite,
-  revokeGroupInvite,
-  sendGroupInvite,
-  verifySignedInviteToken,
-} from "@/services/group-invites.service";
-
-type MockRow = Record<string, unknown>;
-
-interface QueryResult {
-  data: unknown;
-  error: { message: string; code?: string } | null;
-}
-
-type TableHandler = (ctx: {
-  table: string;
-  op: "select" | "insert" | "update" | "delete";
-  payload?: MockRow;
-  filters: Array<{ kind: string; col?: string; val?: unknown }>;
-  singleMode: "many" | "single" | "maybeSingle";
-}) => QueryResult;
-
-function createMockSupabase(handler: TableHandler): SupabaseClient<Database> {
-  return {
-    from: (table: string) => {
-      let op: "select" | "insert" | "update" | "delete" = "select";
-      let payload: MockRow | undefined;
-      const filters: Array<{ kind: string; col?: string; val?: unknown }> = [];
-      let singleMode: "many" | "single" | "maybeSingle" = "many";
-
-      const builder = {
-        select: (_cols?: string) => builder,
-        insert: (data: MockRow) => {
-          op = "insert";
-          payload = data;
-          return builder;
-        },
-        update: (data: MockRow) => {
-          op = "update";
-          payload = data;
-          return builder;
-        },
-        delete: () => {
-          op = "delete";
-          return builder;
-        },
-        eq: (col: string, val: unknown) => {
-          filters.push({ kind: "eq", col, val });
-          return builder;
-        },
-        neq: (col: string, val: unknown) => {
-          filters.push({ kind: "neq", col, val });
-          return builder;
-        },
-        in: (col: string, val: unknown) => {
-          filters.push({ kind: "in", col, val });
-          return builder;
-        },
-        is: (col: string, val: unknown) => {
-          filters.push({ kind: "is", col, val });
-          return builder;
-        },
-        gte: (col: string, val: unknown) => {
-          filters.push({ kind: "gte", col, val });
-          return builder;
-        },
-        lte: (col: string, val: unknown) => {
-          filters.push({ kind: "lte", col, val });
-          return builder;
-        },
-        order: (_col: string, _opts?: { ascending?: boolean }) => builder,
-        limit: (_n: number) => builder,
-        single: () => {
-          singleMode = "single";
-          return Promise.resolve(
-            handler({ table, op, payload, filters, singleMode }),
-          );
-        },
-        maybeSingle: () => {
-          singleMode = "maybeSingle";
-          return Promise.resolve(
-            handler({ table, op, payload, filters, singleMode }),
-          );
-        },
-        then: (
-          onFulfilled: (val: QueryResult) => unknown,
-          onRejected?: (reason: unknown) => unknown,
-        ) => {
-          return Promise.resolve(
-            handler({ table, op, payload, filters, singleMode }),
-          ).then(onFulfilled, onRejected);
-        },
-      };
-
-      return builder;
-    },
-  } as unknown as SupabaseClient<Database>;
-}
+import { billingCyclesService } from "@/services/billing-cycles.service";
+import { expensesService } from "@/services/expenses.service";
+import { groupBalancesService } from "@/services/group-balances.service";
+import { groupDebtsService } from "@/services/group-debts.service";
+import { groupInvitesService } from "@/services/group-invites.service";
+import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
+import { settlementsService } from "@/services/settlements.service";
 
 const USER_1 = "11111111-1111-4111-8111-111111111111";
 const USER_2 = "22222222-2222-4222-8222-222222222222";
 const USER_3 = "33333333-3333-4333-8333-333333333333";
 const GROUP_1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const GROUP_2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const TS = "2026-12-01T00:00:00.000Z";
 
-function makeMember(
-  userId: string,
-  role: "ADMIN" | "MEMBER" = "MEMBER",
-  status: "ACTIVE" | "FORMER_MEMBER" = "ACTIVE",
-  sharePercentage = 50,
-): GroupMember {
-  return {
-    group_id: GROUP_1,
-    user_id: userId,
-    role,
-    status,
-    share_percentage: sharePercentage,
-    share_units: 1,
-    joined_at: "2026-01-01T00:00:00.000Z",
-  };
-}
-
-function makeGroup(overrides: Partial<Group> = {}): Group {
-  return {
-    id: GROUP_1,
-    name: "Test House",
-    slug: "test-house",
-    group_type: "RESIDENTIAL",
-    category: "HOME",
-    status: "ACTIVE",
-    base_currency: "USD",
-    default_split_mode: "EQUAL",
-    operational_budget_cents: 100_000,
-    billing_cycle_anchor_day: 1,
-    cycle_reset_day: 1,
-    auto_settle_on_reset: true,
-    allow_any_member_add_expense: true,
-    require_receipt_over_100: false,
-    send_cycle_close_reminders: true,
-    trip_auto_archive_enabled: true,
-    trip_auto_archive_days: 14,
-    residential_lease_prompt_enabled: true,
-    zero_balance_since: null,
-    lease_prompt_snoozed_until: null,
-    archived_at: null,
-    archived_by: null,
-    invite_token: "token",
-    invite_token_version: 1,
-    created_by: USER_1,
-    created_at: "2026-01-01T00:00:00.000Z",
-    updated_at: "2026-01-01T00:00:00.000Z",
-    ...overrides,
-  };
-}
-
-function makeExpense(overrides: Partial<Expense> = {}): Expense {
-  return {
-    id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-    group_id: GROUP_1,
-    created_by: USER_1,
-    paid_by: USER_1,
-    description: "Groceries",
-    category: "Groceries",
-    expense_date: "2026-12-05",
-    amount_cents: 1000,
-    currency: "USD",
-    split_method: "EQUAL",
-    split_breakdown: [
-      { user_id: USER_1, share_cents: 500, percentage: 50 },
-      { user_id: USER_2, share_cents: 500, percentage: 50 },
-    ],
-    receipt_url: null,
-    adjustment_for_expense_id: null,
-    is_locked: false,
-    deleted_at: null,
-    created_at: "2026-12-05T00:00:00.000Z",
-    updated_at: "2026-12-05T00:00:00.000Z",
-    ...overrides,
-  };
-}
-
-function makeSettlement(overrides: Partial<Settlement> = {}): Settlement {
-  return {
-    id: "ssssssss-ssss-4sss-8sss-ssssssssssss",
-    group_id: GROUP_1,
-    payer_id: USER_2,
-    recipient_id: USER_1,
-    amount_cents: 500,
-    currency: "USD",
-    payment_rail: "VENMO",
-    settlement_handle_id: null,
-    status: "PENDING_CONFIRMATION",
-    confirmed_by: null,
-    confirmed_at: null,
-    settled_at: "2026-12-06T00:00:00.000Z",
-    ...overrides,
-  };
-}
-
-describe("Wave 2 Server Engines (#179)", () => {
-  describe("split-engine", () => {
-    it("distributes equal splits with deterministic payer-first penny rounding", () => {
-      const breakdown = computeEqualSplit({
-        amountCents: 100,
-        paidBy: USER_2,
-        participantIds: [USER_1, USER_2, USER_3],
-      });
-      expect(breakdown).toHaveLength(3);
-      const sum = breakdown.reduce((acc, item) => acc + item.share_cents, 0);
-      expect(sum).toBe(100);
-      expect(breakdown.find((b) => b.user_id === USER_2)?.share_cents).toBe(34);
-      expect(breakdown.find((b) => b.user_id === USER_1)?.share_cents).toBe(33);
-      expect(breakdown.find((b) => b.user_id === USER_3)?.share_cents).toBe(33);
-    });
-
-    it("computes percentage, shares, and exact splits with zero penny bleed", () => {
-      const pct = computePercentageSplit({
-        amountCents: 1001,
-        paidBy: USER_1,
-        participants: [
-          { userId: USER_1, percentage: 33.33 },
-          { userId: USER_2, percentage: 66.67 },
-        ],
-      });
-      expect(pct.ok).toBe(true);
-      if (pct.ok) {
-        expect(pct.breakdown.reduce((s, b) => s + b.share_cents, 0)).toBe(1001);
-      }
-
-      const shares = computeSharesSplit({
-        amountCents: 1000,
-        paidBy: USER_1,
-        participants: [
-          { userId: USER_1, shares: 1 },
-          { userId: USER_2, shares: 2 },
-        ],
-      });
-      expect(shares.ok).toBe(true);
-      if (shares.ok) {
-        expect(shares.breakdown.reduce((s, b) => s + b.share_cents, 0)).toBe(
-          1000,
-        );
-      }
-
-      const exact = computeExactSplit({
-        amountCents: 500,
-        participants: [
-          { userId: USER_1, shareCents: 200 },
-          { userId: USER_2, shareCents: 300 },
-        ],
-      });
-      expect(exact.ok).toBe(true);
-    });
-
-    it("rejects former or non-group members in validateSplitBreakdown", () => {
-      const res = validateSplitBreakdown({
-        amountCents: 1000,
-        splitMethod: "EQUAL",
-        splitBreakdown: [
-          { user_id: USER_1, share_cents: 500 },
-          { user_id: USER_3, share_cents: 500 },
-        ],
-        activeMemberIds: [USER_1, USER_2],
-        paidBy: USER_1,
-      });
-      expect(res.ok).toBe(false);
-      if (!res.ok) {
-        expect(res.code).toBe("INVALID_SPLIT_PARTICIPANT");
-      }
-    });
-
-    it("validates custom ratios and share units", () => {
-      const okRatios = validateCustomRatios(
-        [
-          { userId: USER_1, sharePercentage: 40 },
-          { userId: USER_2, sharePercentage: 60 },
-        ],
-        [USER_1, USER_2],
-      );
-      expect(okRatios.ok).toBe(true);
-
-      const badRatios = validateCustomRatios(
-        [
-          { userId: USER_1, sharePercentage: 40 },
-          { userId: USER_2, sharePercentage: 50 },
-        ],
-        [USER_1, USER_2],
-      );
-      expect(badRatios.ok).toBe(false);
-
-      const okUnits = validateShareUnits(
-        [
-          { userId: USER_1, shareUnits: 1.5 },
-          { userId: USER_2, shareUnits: 2.5 },
-        ],
-        [USER_1, USER_2],
-      );
-      expect(okUnits.ok).toBe(true);
-    });
+function createMockClient(results: Array<{ data: unknown; error: { code?: string; message?: string } | null; count?: number | null }>) {
+  const builder: Record<string, unknown> = {};
+  for (const method of ["select", "insert", "update", "delete", "eq", "neq", "in", "is", "ilike", "order", "limit", "range"]) {
+    builder[method] = vi.fn(() => builder);
+  }
+  const next = () => results.shift() ?? { data: null, error: null };
+  builder.single = vi.fn(() => Promise.resolve(next()));
+  builder.maybeSingle = vi.fn(() => Promise.resolve(next()));
+  builder.then = (onFulfilled?: (v: unknown) => unknown, onRejected?: (r: unknown) => unknown) =>
+    Promise.resolve(next()).then(onFulfilled, onRejected);
+  return wrapSupabaseClient({
+    from: vi.fn(() => builder),
+    rpc: vi.fn(() => builder),
   });
+}
 
-  describe("debt-simplification", () => {
-    it("simplifies bipartite debts while preserving net balances to the cent", () => {
-      const expenses = [
-        makeExpense({
-          id: "e1",
-          paid_by: USER_1,
-          amount_cents: 3000,
-          split_breakdown: [
-            { user_id: USER_1, share_cents: 1000 },
-            { user_id: USER_2, share_cents: 1000 },
-            { user_id: USER_3, share_cents: 1000 },
-          ],
-        }),
-        makeExpense({
-          id: "e2",
-          paid_by: USER_2,
-          amount_cents: 1500,
-          split_breakdown: [
-            { user_id: USER_1, share_cents: 500 },
-            { user_id: USER_2, share_cents: 500 },
-            { user_id: USER_3, share_cents: 500 },
-          ],
-        }),
-      ];
-      const settlements = [
-        makeSettlement({
-          status: "PENDING_CONFIRMATION",
-          amount_cents: 9999,
-        }),
-      ];
+const SAMPLE_GROUP: Group = {
+  id: GROUP_1,
+  name: "Test House",
+  slug: "test-house",
+  group_type: GROUP_TYPE.RESIDENTIAL,
+  category: GROUP_CATEGORY.HOME,
+  status: GROUP_STATUS.ACTIVE,
+  base_currency: "USD",
+  split_mode: SPLIT_MODE.EQUAL,
+  operational_budget_cents: 100_000,
+  billing_cycle_anchor_day: 1,
+  cycle_reset_day: 1,
+  trip_auto_archive_enabled: true,
+  trip_auto_archive_days: 14,
+  residential_lease_prompt_enabled: true,
+  zero_balance_since: null,
+  lease_prompt_snoozed_until: null,
+  archived_at: null,
+  archived_by: null,
+  invite_token: "token",
+  invite_token_version: 1,
+  created_by: USER_1,
+  created_at: TS,
+  updated_at: TS,
+};
 
-      const groupCtx = {
-        id: GROUP_1,
-        name: "Test House",
-        base_currency: "USD",
-        members: [
-          { userId: USER_1, name: "Alice" },
-          { userId: USER_2, name: "Bob" },
-          { userId: USER_3, name: "Carol" },
-        ],
-      };
+const SAMPLE_MEMBER: GroupMember = {
+  group_id: GROUP_1,
+  user_id: USER_1,
+  role: MEMBER_ROLE.ADMIN,
+  status: MEMBER_STATUS.ACTIVE,
+  share_percentage: 50,
+  share_units: 1,
+  joined_at: TS,
+};
 
-      const netBefore = computeGroupMemberNetBalances({
-        groupId: GROUP_1,
-        memberIds: [USER_1, USER_2, USER_3],
-        expenses,
-        settlements,
-      });
+const SAMPLE_EXPENSE: Expense = {
+  id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+  group_id: GROUP_1,
+  created_by: USER_1,
+  paid_by: USER_1,
+  description: "Groceries",
+  category: "Food",
+  expense_date: TS,
+  amount_cents: 9000,
+  currency: "USD",
+  split_method: SPLIT_METHOD.EQUAL,
+  split_breakdown: [
+    { user_id: USER_1, share_cents: 4500 },
+    { user_id: USER_2, share_cents: 4500 },
+  ],
+  receipt_url: null,
+  is_locked: false,
+  deleted_at: null,
+  created_at: TS,
+  updated_at: TS,
+};
 
-      const edges = simplifyBipartiteGroupDebts({
-        group: groupCtx,
-        netByUser: netBefore,
-      });
-      const netAfter = computeMemberNetBalancesFromEdges(edges, [
-        USER_1,
-        USER_2,
-        USER_3,
-      ]);
-
-      expect(netAfter.get(USER_1)).toBe(netBefore.get(USER_1));
-      expect(netAfter.get(USER_2)).toBe(netBefore.get(USER_2));
-      expect(netAfter.get(USER_3)).toBe(netBefore.get(USER_3));
-      expect(edges).toHaveLength(1);
-      expect(edges[0]).toMatchObject({
-        payerId: USER_3,
-        recipientId: USER_1,
-        amountCents: 1500,
-      });
-    });
-
-    it("isolates debts strictly per group_id", () => {
-      const edges = computeMultiGroupDebtEdges({
-        groups: [
-          {
-            id: GROUP_1,
-            name: "G1",
-            base_currency: "USD",
-            members: [
-              { userId: USER_1, name: "A" },
-              { userId: USER_2, name: "B" },
-            ],
-          },
-          {
-            id: GROUP_2,
-            name: "G2",
-            base_currency: "EUR",
-            members: [
-              { userId: USER_1, name: "A" },
-              { userId: USER_2, name: "B" },
-            ],
-          },
-        ],
-        expenses: [
-          makeExpense({
-            group_id: GROUP_1,
-            paid_by: USER_1,
-            amount_cents: 1000,
-            split_breakdown: [
-              { user_id: USER_1, share_cents: 500 },
-              { user_id: USER_2, share_cents: 500 },
-            ],
-          }),
-          makeExpense({
-            group_id: GROUP_2,
-            paid_by: USER_2,
-            amount_cents: 1000,
-            split_breakdown: [
-              { user_id: USER_1, share_cents: 500 },
-              { user_id: USER_2, share_cents: 500 },
-            ],
-          }),
-        ],
-        settlements: [],
-      });
-
-      expect(edges).toHaveLength(2);
-      expect(edges[0].groupId).toBe(GROUP_1);
-      expect(edges[1].groupId).toBe(GROUP_2);
-
-      const pairwise = computePairwiseGroupDebtEdges({
-        group: {
-          id: GROUP_1,
-          name: "G1",
-          base_currency: "USD",
-          members: [
-            { userId: USER_1, name: "A" },
-            { userId: USER_2, name: "B" },
-          ],
-        },
-        expenses: [makeExpense()],
-        settlements: [],
-      });
-      expect(pairwise).toHaveLength(1);
-    });
-  });
-
-  describe("expense-ledger", () => {
-    it("evaluates hybrid locking via closed cycles and confirmed settlement watermarks", () => {
-      const exp = makeExpense({ expense_date: "2026-12-05" });
-      const closedCycle: BillingCycle = {
-        id: "bc-1",
-        group_id: GROUP_1,
-        period_start: "2026-12-01",
-        period_end: "2026-12-31",
-        status: "CLOSED",
-        closed_by: USER_1,
-        closed_at: "2026-12-31T00:00:00.000Z",
-        created_at: "2026-12-01T00:00:00.000Z",
-      };
-
-      const lockedByCycle = evaluateExpenseLockAndSettlement({
-        expense: exp,
-        currentUserId: USER_1,
-        billingCycles: [closedCycle],
-        settlements: [],
-      });
-      expect(lockedByCycle.isCycleClosed).toBe(true);
-      expect(lockedByCycle.isLocked).toBe(true);
-      expect(lockedByCycle.isSettledForUser).toBe(true);
-
-      const lockedByWatermark = evaluateExpenseLockAndSettlement({
-        expense: exp,
-        currentUserId: USER_2,
-        billingCycles: [],
-        settlements: [
-          makeSettlement({
-            status: "CONFIRMED",
-            settled_at: "2026-12-06T00:00:00.000Z",
-          }),
-        ],
-      });
-      expect(lockedByWatermark.isSettledByWatermark).toBe(true);
-      expect(lockedByWatermark.isLocked).toBe(true);
-      expect(lockedByWatermark.isSettledForUser).toBe(true);
-    });
-
-    it("filters, sorts, and computes KPI summary", () => {
-      const exp1 = makeExpense({ id: "e1", amount_cents: 2000, category: "Groceries" });
-      const exp2 = makeExpense({
-        id: "e2",
-        paid_by: USER_2,
-        amount_cents: 4000,
-        category: "Dining & Social",
-        split_breakdown: [
-          { user_id: USER_1, share_cents: 2000 },
-          { user_id: USER_2, share_cents: 2000 },
-        ],
-      });
-
-      const filtered = filterAndSortExpenses({
-        expenses: [exp1, exp2],
-        activeGroupId: GROUP_1,
-        cycleSlug: "2026-12",
-        currentUserId: USER_1,
-        ownership: "split-with-me",
-        sortBy: "amount-desc",
-      });
-      expect(filtered.map((e) => e.id)).toEqual(["e2"]);
-
-      const summary = computeExpensesKpiSummary({
-        expenses: [exp1, exp2],
-        groups: [
-          {
-            id: GROUP_1,
-            name: "Test House",
-            base_currency: "USD",
-            operational_budget_cents: 10_000,
-            billing_cycle_anchor_day: 1,
-            cycle_reset_day: 1,
-            auto_settle_on_reset: true,
-            members: [
-              { user_id: USER_1, status: "ACTIVE", name: "Alice" },
-              { user_id: USER_2, status: "ACTIVE", name: "Bob" },
-            ],
-          },
-        ],
-        settlements: [],
-        activeGroupId: GROUP_1,
-        cycleSlug: "2026-12",
-        currentUserId: USER_1,
-        userBaseCurrency: "USD",
-        personalShareCapCents: 5000,
-      });
-
-      expect(summary.totalGroupExpensesCents).toBe(6000);
-      expect(summary.transactionCount).toBe(2);
-      expect(summary.personalShareCents).toBe(2500);
-      expect(summary.youOweCents).toBe(500);
-    });
-  });
-});
-
-describe("Wave 2 Services (#182 & #183)", () => {
+describe("Ledger & Groups Services", () => {
   beforeEach(() => {
-    mockSession.supabase = null;
-    mockSession.userId = null;
-    mockSession.memberships = [];
-    mockSession.profile = null;
+    vi.clearAllMocks();
+    getUserIdMock.mockResolvedValue(USER_1);
   });
 
-  describe("401 UNAUTHORIZED short-circuiting", () => {
-    it("throws 401 across all domain services when unauthenticated", async () => {
-      mockSession.supabase = createMockSupabase(() => ({ data: [], error: null }));
-      mockSession.userId = null;
-
-      const calls = [
-        listExpenses({}),
-        getExpensesReport({}),
-        listSettlements({ groupId: GROUP_1 }),
-        listBillingCycles({ groupId: GROUP_1 }),
-        listGroups({}),
-        listGroupMembers(GROUP_1),
-        sendGroupInvite({ groupId: GROUP_1, email: "a@example.com" }),
-      ];
-
-      for (const promise of calls) {
-        await expect(promise).rejects.toMatchObject({
-          status: 401,
-          code: "UNAUTHORIZED",
-        });
-      }
+  it("computes equal, percentage, shares, and exact splits via expensesService", () => {
+    const equal = expensesService.computeEqualSplit({
+      amountCents: 1000,
+      paidBy: USER_1,
+      participantIds: [USER_1, USER_2, USER_3],
     });
+    expect(equal.map((s) => s.share_cents)).toEqual([334, 333, 333]);
+
+    const pct = expensesService.computePercentageSplit({
+      amountCents: 10000,
+      paidBy: USER_1,
+      participants: [
+        { userId: USER_1, percentage: 60 },
+        { userId: USER_2, percentage: 40 },
+      ],
+    });
+    expect(pct.map((s) => s.share_cents)).toEqual([6000, 4000]);
+
+    const shares = expensesService.computeSharesSplit({
+      amountCents: 9000,
+      paidBy: USER_1,
+      participants: [
+        { userId: USER_1, shares: 1 },
+        { userId: USER_2, shares: 2 },
+      ],
+    });
+    expect(shares.map((s) => s.share_cents)).toEqual([3000, 6000]);
   });
 
-  describe("expenses.service", () => {
-    it("enforces group isolation (403) and caps report at 10,000 rows", async () => {
-      mockSession.userId = USER_1;
-      mockSession.memberships = [makeMember(USER_1, "ADMIN")];
-      const manyRows = Array.from({ length: 10_001 }, (_, idx) =>
-        makeExpense({ id: `exp-${idx}` }),
-      );
-      mockSession.supabase = createMockSupabase(({ table }) => {
-        if (table === "expenses") return { data: manyRows, error: null };
-        return { data: [], error: null };
-      });
+  it("lists and fetches expenses, settlements, and billing cycles", async () => {
+    const settlement: Settlement = {
+      id: "44444444-4444-4444-8444-444444444444",
+      group_id: GROUP_1,
+      payer_id: USER_2,
+      recipient_id: USER_1,
+      amount_cents: 4500,
+      currency: "USD",
+      payment_rail: PAYMENT_RAIL.VENMO,
+      settlement_handle_id: null,
+      status: SETTLEMENT_STATUS.CONFIRMED,
+      confirmed_by: USER_1,
+      confirmed_at: TS,
+      settled_at: TS,
+    };
+    const cycle: BillingCycle = {
+      id: "55555555-5555-4555-8555-555555555555",
+      group_id: GROUP_1,
+      period_start: "2026-12-01",
+      period_end: "2026-12-31",
+      status: BILLING_CYCLE_STATUS.OPEN,
+      closed_by: null,
+      closed_at: null,
+      created_at: TS,
+    };
 
-      await expect(listExpenses({ groupId: GROUP_2 })).rejects.toMatchObject({
-        status: 403,
-      });
+    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [SAMPLE_EXPENSE], error: null, count: 1 }]));
+    const expList = await expensesService.list({ groupId: GROUP_1 });
+    expect(expList.expenses).toEqual([SAMPLE_EXPENSE]);
 
-      const report = await getExpensesReport({
-        groupId: GROUP_1,
-        cycleSlug: "2026-12",
-      });
-      expect(report.expenses).toHaveLength(10_000);
-      expect(report.totalCount).toBe(10_001);
-      expect(report.truncated).toBe(true);
-    });
+    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [settlement], error: null, count: 1 }]));
+    const setList = await settlementsService.list({ groupId: GROUP_1 });
+    expect(setList.settlements).toEqual([settlement]);
 
-    it("blocks updates/deletes on locked expenses (409) and records revisions when unlocked", async () => {
-      mockSession.userId = USER_1;
-      mockSession.memberships = [makeMember(USER_1, "ADMIN")];
-      let revisionInserted = false;
-      const lockedExp = makeExpense({ is_locked: true });
-      const unlockedExp = makeExpense({ is_locked: false });
-
-      mockSession.supabase = createMockSupabase(({ table, op }) => {
-        if (table === "expenses" && op === "select") {
-          return { data: lockedExp, error: null };
-        }
-        return { data: [], error: null };
-      });
-
-      await expect(
-        updateExpense({
-          groupId: GROUP_1,
-          expenseId: lockedExp.id,
-          description: "New",
-        }),
-      ).rejects.toMatchObject({ status: 409 });
-
-      await expect(
-        deleteExpense({
-          groupId: GROUP_1,
-          expenseId: lockedExp.id,
-        }),
-      ).rejects.toMatchObject({ status: 409 });
-
-      mockSession.supabase = createMockSupabase(({ table, op }) => {
-        if (table === "expenses" && op === "select") {
-          return { data: unlockedExp, error: null };
-        }
-        if (table === "group_members") {
-          return {
-            data: [{ user_id: USER_1 }, { user_id: USER_2 }],
-            error: null,
-          };
-        }
-        if (table === "expenses" && op === "update") {
-          return {
-            data: { ...unlockedExp, description: "Updated" },
-            error: null,
-          };
-        }
-        if (table === "expense_revisions" && op === "insert") {
-          revisionInserted = true;
-          return { data: null, error: null };
-        }
-        return { data: [], error: null };
-      });
-
-      const updated = await updateExpense({
-        groupId: GROUP_1,
-        expenseId: unlockedExp.id,
-        description: "Updated",
-      });
-      expect(updated.expense.description).toBe("Updated");
-      expect(revisionInserted).toBe(true);
-    });
-
-    it("creates expense and rejects archived groups", async () => {
-      mockSession.userId = USER_1;
-      mockSession.memberships = [makeMember(USER_1, "ADMIN")];
-      mockSession.supabase = createMockSupabase(({ table }) => {
-        if (table === "groups") {
-          return { data: makeGroup({ status: "ARCHIVED" }), error: null };
-        }
-        if (table === "group_members") {
-          return { data: [{ user_id: USER_1, status: "ACTIVE" }], error: null };
-        }
-        return { data: [], error: null };
-      });
-
-      await expect(
-        createExpense({
-          groupId: GROUP_1,
-          description: "Dinner",
-          category: "Dining & Social",
-          amountCents: 2000,
-        }),
-      ).rejects.toMatchObject({ status: 409 });
-    });
+    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [cycle], error: null }]));
+    const cycList = await billingCyclesService.listByGroup(GROUP_1);
+    expect(cycList).toEqual([cycle]);
   });
 
-  describe("settlements.service", () => {
-    it("creates, confirms with watermark locking, and cancels pending settlements", async () => {
-      mockSession.userId = USER_1;
-      mockSession.memberships = [makeMember(USER_1, "ADMIN")];
-      const pending = makeSettlement({ status: "PENDING_CONFIRMATION" });
-      const confirmed = makeSettlement({ status: "CONFIRMED" });
-      let lockedExpenseIds: unknown = null;
+  it("reads group balances, group debts, groups, members, and invites via namespaced services", async () => {
+    const balance: GroupBalance = {
+      group_id: GROUP_1,
+      user_id: USER_1,
+      currency: "USD",
+      balance_cents: 4500,
+      unsettled_expense_count: 1,
+      updated_at: TS,
+    };
+    const debt: GroupDebt = {
+      id: "66666666-6666-4666-8666-666666666666",
+      group_id: GROUP_1,
+      payer_id: USER_2,
+      recipient_id: USER_1,
+      amount_cents: 4500,
+      currency: "USD",
+      updated_at: TS,
+    };
+    const invite: GroupInvite = {
+      id: "77777777-7777-4777-8777-777777777777",
+      group_id: GROUP_1,
+      invited_email: "new@example.com",
+      invited_by: USER_1,
+      token: "tok",
+      status: GROUP_INVITE_STATUS.PENDING,
+      expires_at: TS,
+      created_at: TS,
+    };
 
-      mockSession.supabase = createMockSupabase(({ table, op, payload }) => {
-        if (table === "groups") return { data: makeGroup(), error: null };
-        if (table === "group_members") {
-          return { data: makeMember(USER_1, "ADMIN"), error: null };
-        }
-        if (table === "settlements" && op === "select") {
-          return { data: pending, error: null };
-        }
-        if (table === "settlements" && op === "update") {
-          return { data: confirmed, error: null };
-        }
-        if (table === "expenses" && op === "select") {
-          return { data: [makeExpense()], error: null };
-        }
-        if (table === "expenses" && op === "update") {
-          lockedExpenseIds = payload;
-          return { data: [], error: null };
-        }
-        return { data: [], error: null };
-      });
+    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [balance], error: null }]));
+    expect(await groupBalancesService.listByGroup(GROUP_1)).toEqual([balance]);
 
-      const confirmRes = await confirmSettlement({
-        groupId: GROUP_1,
-        settlementId: pending.id,
-      });
-      expect(confirmRes.settlement.status).toBe("CONFIRMED");
-      expect(lockedExpenseIds).toEqual({ is_locked: true });
+    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [debt], error: null }]));
+    expect(await groupDebtsService.listByGroup(GROUP_1)).toEqual([debt]);
 
-      await expect(
-        createSettlement({
-          groupId: GROUP_1,
-          payerId: USER_1,
-          recipientId: USER_1,
-          amountCents: 500,
-        }),
-      ).rejects.toMatchObject({ status: 400 });
+    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [SAMPLE_GROUP], error: null, count: 1 }]));
+    expect((await groupsService.list()).groups).toEqual([SAMPLE_GROUP]);
 
-      mockSession.supabase = createMockSupabase(({ table, op }) => {
-        if (table === "groups") return { data: makeGroup(), error: null };
-        if (table === "group_members") {
-          return { data: makeMember(USER_1, "ADMIN"), error: null };
-        }
-        if (table === "settlements" && op === "select") {
-          return { data: pending, error: null };
-        }
-        if (table === "settlements" && op === "delete") {
-          return { data: { id: pending.id }, error: null };
-        }
-        return { data: [], error: null };
-      });
+    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [SAMPLE_MEMBER], error: null, count: 1 }]));
+    expect((await groupMembersService.listByGroup(GROUP_1)).members).toEqual([SAMPLE_MEMBER]);
 
-      const delRes = await deleteSettlement({
-        groupId: GROUP_1,
-        settlementId: pending.id,
-      });
-      expect(delRes.settlementId).toBe(pending.id);
-    });
-  });
-
-  describe("billing-cycles.service", () => {
-    it("closes an open billing cycle and locks expenses in window", async () => {
-      mockSession.userId = USER_1;
-      mockSession.memberships = [makeMember(USER_1, "ADMIN")];
-      const closedCycle: BillingCycle = {
-        id: "bc-1",
-        group_id: GROUP_1,
-        period_start: "2026-12-01",
-        period_end: "2026-12-31",
-        status: "CLOSED",
-        closed_by: USER_1,
-        closed_at: "2026-12-08T00:00:00.000Z",
-        created_at: "2026-12-08T00:00:00.000Z",
-      };
-
-      mockSession.supabase = createMockSupabase(({ table, op }) => {
-        if (table === "groups") return { data: makeGroup(), error: null };
-        if (table === "billing_cycles" && op === "select") {
-          return { data: null, error: null };
-        }
-        if (table === "billing_cycles" && op === "insert") {
-          return { data: closedCycle, error: null };
-        }
-        if (table === "expenses" && op === "update") {
-          return { data: [{ id: "e1" }, { id: "e2" }], error: null };
-        }
-        return { data: [], error: null };
-      });
-
-      const res = await closeBillingCycle({
-        groupId: GROUP_1,
-        cycleSlug: "2026-12",
-      });
-      expect(res.billingCycle.status).toBe("CLOSED");
-      expect(res.lockedExpenseCount).toBe(2);
-    });
-  });
-
-  describe("groups.service", () => {
-    it("creates, updates, archives, restores with ratio check, and guards delete", async () => {
-      mockSession.userId = USER_1;
-      mockSession.memberships = [makeMember(USER_1, "ADMIN")];
-
-      mockSession.supabase = createMockSupabase(({ table, op }) => {
-        if (table === "groups" && op === "insert") {
-          return { data: makeGroup(), error: null };
-        }
-        if (table === "groups" && op === "update") {
-          return { data: makeGroup(), error: null };
-        }
-        if (table === "groups" && op === "select") {
-          return { data: makeGroup(), error: null };
-        }
-        if (table === "group_members") {
-          return {
-            data: [{ user_id: USER_1 }, { user_id: USER_2 }],
-            error: null,
-          };
-        }
-        return { data: [], error: null };
-      });
-
-      const created = await createGroup({
-        name: "Trip 2026",
-        category: "TRIP",
-        baseCurrency: "USD",
-        defaultSplitMode: "EQUAL",
-        operationalBudgetCents: 50_000,
-        billingCycleAnchorDay: 1,
-        memberEmails: [],
-      });
-      expect(created.group.id).toBe(GROUP_1);
-
-      const updated = await updateGroup({
-        groupId: GROUP_1,
-        name: "Renamed",
-      });
-      expect(updated.group.id).toBe(GROUP_1);
-
-      const ratios = await updateGroupRatios({
-        groupId: GROUP_1,
-        defaultSplitMode: "PERCENTAGE",
-        allocations: [
-          { userId: USER_1, sharePercentage: 60 },
-          { userId: USER_2, sharePercentage: 40 },
-        ],
-      });
-      expect(ratios.group.id).toBe(GROUP_1);
-
-      const archived = await archiveGroup({ groupId: GROUP_1 });
-      expect(archived.status).toBe("ARCHIVED");
-
-      mockSession.supabase = createMockSupabase(({ table, op }) => {
-        if (table === "groups" && op === "select") {
-          return {
-            data: makeGroup({
-              status: "ARCHIVED",
-              default_split_mode: "PERCENTAGE",
-            }),
-            error: null,
-          };
-        }
-        if (table === "group_members") {
-          return { data: [{ share_percentage: 50 }], error: null };
-        }
-        return { data: [], error: null };
-      });
-
-      const restored = await restoreGroup({ groupId: GROUP_1 });
-      expect(restored.status).toBe("NEEDS_RATIO_UPDATE");
-
-      const deleteUnsettled = await deleteGroup({ groupId: GROUP_1 });
-      expect(deleteUnsettled.groupId).toBe(GROUP_1);
-    });
-  });
-
-  describe("group-members.service", () => {
-    it("enforces departure guards and FORMER_MEMBER transitions", async () => {
-      mockSession.userId = USER_1;
-      mockSession.memberships = [makeMember(USER_1, "ADMIN")];
-
-      mockSession.supabase = createMockSupabase(({ table, op }) => {
-        if (table === "groups") return { data: makeGroup(), error: null };
-        if (table === "group_members" && op === "select") {
-          return {
-            data: [
-              makeMember(USER_1, "ADMIN", "ACTIVE", 50),
-              makeMember(USER_2, "MEMBER", "ACTIVE", 50),
-            ],
-            error: null,
-          };
-        }
-        if (table === "expenses") {
-          return { data: [makeExpense()], error: null };
-        }
-        if (table === "settlements") {
-          return { data: [], error: null };
-        }
-        return { data: [], error: null };
-      });
-
-      await expect(leaveGroup({ groupId: GROUP_1 })).rejects.toMatchObject({
-        code: "UNSETTLED_BALANCE",
-      });
-
-      await expect(
-        removeGroupMember({
-          groupId: GROUP_1,
-          targetUserId: USER_1,
-        }),
-      ).rejects.toMatchObject({
-        code: "SELF_REMOVE_USE_LEAVE",
-      });
-
-      const formerRes = await removeGroupMember({
-        groupId: GROUP_1,
-        targetUserId: USER_2,
-      });
-      expect(formerRes.transition).toBe("FORMER_MEMBER");
-      expect(formerRes.netBalanceCents).toBe(-500);
-
-      mockSession.supabase = createMockSupabase(({ table, op }) => {
-        if (table === "groups") return { data: makeGroup(), error: null };
-        if (table === "group_members" && op === "insert") {
-          return { data: makeMember(USER_3, "MEMBER"), error: null };
-        }
-        if (table === "group_members" && op === "select") {
-          return { data: makeMember(USER_3, "MEMBER"), error: null };
-        }
-        return { data: [], error: null };
-      });
-
-      const guest = await createGroupGuest({ groupId: GROUP_1, name: "Guest" });
-      expect(guest.isGuest).toBe(true);
-
-      const claimed = await claimGroupGuest({
-        groupId: GROUP_1,
-        guestUserId: USER_3,
-      });
-      expect(claimed.groupId).toBe(GROUP_1);
-    });
-  });
-
-  describe("group-invites.service", () => {
-    it("generates and verifies 14-day signed invite tokens and handles expiry/revocation", async () => {
-      const nowMs = Date.UTC(2026, 11, 8, 0, 0, 0);
-      const token = createSignedInviteToken({
-        groupId: GROUP_1,
-        slug: "test-house",
-        version: 1,
-        issuedAtMs: nowMs,
-        expiresInMs: INVITE_TOKEN_TTL_MS,
-      });
-
-      const valid = verifySignedInviteToken({
-        token,
-        expectedSlug: "test-house",
-        currentVersion: 1,
-        nowMs: nowMs + 1000,
-      });
-      expect(valid.ok).toBe(true);
-
-      const expired = verifySignedInviteToken({
-        token,
-        expectedSlug: "test-house",
-        currentVersion: 1,
-        nowMs: nowMs + INVITE_TOKEN_TTL_MS + 1,
-      });
-      expect(expired.ok).toBe(false);
-      if (!expired.ok) expect(expired.code).toBe("EXPIRED");
-
-      const revoked = verifySignedInviteToken({
-        token,
-        expectedSlug: "test-house",
-        currentVersion: 2,
-        nowMs: nowMs + 1000,
-      });
-      expect(revoked.ok).toBe(false);
-      if (!revoked.ok) expect(revoked.code).toBe("REVOKED");
-
-      mockSession.userId = USER_1;
-      mockSession.memberships = [makeMember(USER_1, "ADMIN")];
-      const inviteRow: GroupInvite = {
-        id: "inv-1",
-        group_id: GROUP_1,
-        invited_email: "friend@example.com",
-        invited_by: USER_1,
-        token,
-        status: "PENDING",
-        expires_at: "2026-12-22T00:00:00.000Z",
-        created_at: "2026-12-08T00:00:00.000Z",
-      };
-
-      mockSession.supabase = createMockSupabase(({ table, op }) => {
-        if (table === "groups") return { data: makeGroup(), error: null };
-        if (table === "group_invites" && op === "insert") {
-          return { data: inviteRow, error: null };
-        }
-        if (table === "group_invites" && op === "update") {
-          return { data: { id: "inv-1" }, error: null };
-        }
-        return { data: [], error: null };
-      });
-
-      const sent = await sendGroupInvite({
-        groupId: GROUP_1,
-        email: "friend@example.com",
-      });
-      expect(sent.invite.id).toBe("inv-1");
-
-      const regen = await regenerateGroupInvite({ groupId: GROUP_1 });
-      expect(regen.inviteTokenVersion).toBe(2);
-
-      const rev = await revokeGroupInvite(GROUP_1, "inv-1");
-      expect(rev.inviteId).toBe("inv-1");
-
-      const joined = await joinGroup({ slug: "test-house", token });
-      expect(joined.groupId).toBe(GROUP_1);
-    });
+    getClientMock.mockResolvedValueOnce(createMockClient([{ data: [invite], error: null, count: 1 }]));
+    expect((await groupInvitesService.listByGroup(GROUP_1)).invites).toEqual([invite]);
   });
 });

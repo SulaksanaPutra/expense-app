@@ -11,7 +11,7 @@ import { UserResource } from "@/dto/users";
 import { RecordNotFoundError } from "@/lib/errors";
 import { buildPaginationMeta } from "@/lib/pagination";
 import { parseInput } from "@/lib/validation";
-import { listGroups } from "@/services/groups.service";
+import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { settlementsService } from "@/services/settlements.service";
 import { transactionsService } from "@/services/transactions.service";
@@ -133,7 +133,7 @@ async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
 
   const [userId, groupsRes] = await Promise.all([
     sessionService.getUserId(),
-    listGroups({ includeArchived: true }),
+    groupsService.list(),
   ]);
   const group = groupsRes.groups.find((g) => g.id === request.groupId);
   if (!group) {

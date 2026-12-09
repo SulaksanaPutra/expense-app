@@ -37,10 +37,6 @@ export function isProtectedRoute(pathname: string): boolean {
   );
 }
 
-/**
- * Ensures redirect targets stay strictly on-origin relative paths and
- * cannot bounce back into auth endpoints or open external URLs.
- */
 export function sanitizeRedirectPath(
   rawPath: string | null | undefined,
   fallback: string = DEFAULT_AUTH_REDIRECT,

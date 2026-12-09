@@ -1,6 +1,5 @@
 export const DESIGN_TOKENS = {
   colors: {
-    /* Stitch Canonical Surface & Canvas Tokens */
     surface: "#f9f9fb",
     "surface-dim": "#d9dadc",
     "surface-bright": "#f9f9fb",
@@ -15,7 +14,6 @@ export const DESIGN_TOKENS = {
     background: "#f9f9fb",
     "on-background": "#1a1c1d",
 
-    /* Stitch Canonical Ink & Outline Tokens */
     "on-surface": "#1a1c1d",
     "on-surface-variant": "#414753",
     "inverse-surface": "#2f3132",
@@ -23,7 +21,6 @@ export const DESIGN_TOKENS = {
     outline: "#5c616d",
     "outline-variant": "#c1c6d5",
 
-    /* Stitch Canonical Brand & Semantic Tokens */
     primary: "#0066cc",
     "primary-focus": "#0071e3",
     "primary-container": "#0066cc",
@@ -58,7 +55,6 @@ export const DESIGN_TOKENS = {
     success: "#22c55e",
     warning: "#f59e0b",
 
-    /* Backward-compatible semantic aliases aligned to Stitch palette */
     canvas: "#ffffff",
     "canvas-parchment": "#f9f9fb",
     ink: "#1a1c1d",

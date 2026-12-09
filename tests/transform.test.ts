@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { BillingCycleResource, CloseBillingCycleResource } from "@/dto/billing-cycles";
 import { ExpenseResource } from "@/dto/expenses";
-import { GroupInviteResource } from "@/dto/group-invites";
+import { EmailInviteResource } from "@/dto/group-invites";
 import { GroupMemberResource } from "@/dto/group-members";
 import { GroupResource } from "@/dto/groups";
 import { SettlementResource } from "@/dto/settlements";
 import { InternalServerError, isAppError } from "@/lib/errors";
+import { mapDomainErrorToHttp } from "@/lib/errors/http";
 import { assertPresentKey, createTransformer } from "@/lib/transform";
-import type { BillingCycle, Settlement } from "@/types";
+import type { BillingCycle } from "@/types";
 
 describe("Strict Fail-Fast Transformer (src/lib/transform.ts)", () => {
   it("projects only target keys and drops extra source keys cleanly", () => {
@@ -72,13 +73,25 @@ describe("Strict Fail-Fast Transformer (src/lib/transform.ts)", () => {
       id: "stl-1",
       group_id: "grp-1",
       payer_id: "usr-1",
+      payer: {
+        id: "usr-1",
+        fullName: "Alice",
+        email: "alice@example.com",
+        avatarUrl: null,
+      },
       recipient_id: "usr-2",
+      recipient: {
+        id: "usr-2",
+        fullName: "Bob",
+        email: "bob@example.com",
+        avatarUrl: null,
+      },
       amount_cents: 500,
       currency: "USD",
       payment_rail: "VENMO",
       settlement_handle_id: null,
       settled_at: "2026-12-08T00:00:00.000Z",
-    } as unknown as Settlement;
+    } as unknown as Parameters<typeof SettlementResource.from>[0];
 
     try {
       SettlementResource.from(partialSettlement);
@@ -87,7 +100,7 @@ describe("Strict Fail-Fast Transformer (src/lib/transform.ts)", () => {
       expect(err).toBeInstanceOf(InternalServerError);
       expect(isAppError(err)).toBe(true);
       if (isAppError(err)) {
-        expect(err.status).toBe(500);
+        expect(mapDomainErrorToHttp(err).status).toBe(500);
         expect(err.code).toBe("TRANSFORM_MISSING_KEY");
         expect(err.details).toEqual({
           target: "SettlementResource",
@@ -125,10 +138,10 @@ describe("Strict Fail-Fast Transformer (src/lib/transform.ts)", () => {
     ).toThrowError(/TRANSFORM_MISSING_KEY|missing required key "period_end"/);
   });
 
-  it("exports companion transformers on Expense, Group, GroupMember, and GroupInvite resources", () => {
+  it("exports companion transformers on Expense, Group, GroupMember, and EmailInvite resources", () => {
     expect(typeof ExpenseResource.from).toBe("function");
     expect(typeof GroupResource.from).toBe("function");
     expect(typeof GroupMemberResource.from).toBe("function");
-    expect(typeof GroupInviteResource.from).toBe("function");
+    expect(typeof EmailInviteResource.from).toBe("function");
   });
 });
