@@ -123,16 +123,16 @@ const config = {
       },
     },
     {
-      name: "no-utils-to-dto-or-types",
+      name: "no-utils-to-services-or-types",
       severity: "error",
       comment:
-        "src/utils/** cannot import src/dto/**, src/types/**, src/services/**, src/controllers/**, src/lib/**, src/components/**, src/app/**, or @supabase/*.",
+        "src/utils/** cannot import src/types/**, src/services/**, src/controllers/**, src/lib/**, src/components/**, src/app/**, or @supabase/* (src/dto/** is allowed for typed util I/O).",
       from: {
         path: "^src/utils/",
       },
       to: {
         path: [
-          "^src/(dto|types|services|controllers|lib|components|app)/",
+          "^src/(types|services|controllers|lib|components|app)/",
           "(^|/)@supabase/",
         ],
       },
