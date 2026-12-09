@@ -10,6 +10,7 @@ import {
   type RestoreGroupResponse,
   type UpdateGroupResponse,
 } from "@/dto/groups";
+import { assertActiveGroupAdmin } from "@/lib/auth/guards";
 import { AccessDeniedError, DomainConflictError, RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
@@ -24,30 +25,10 @@ import {
   MEMBER_ROLE,
   MEMBER_STATUS,
   SPLIT_MODE,
-  type GroupCategory,
   type GroupMember,
   type GroupType,
   type MemberRole,
 } from "@/types";
-
-function resolveGroupType(category: GroupCategory): GroupType {
-  if (category === GROUP_CATEGORY.HOME || category === GROUP_CATEGORY.UTILITIES) return GROUP_TYPE.RESIDENTIAL;
-  if (category === GROUP_CATEGORY.TRIP) return GROUP_TYPE.TRIP;
-  return GROUP_TYPE.RECURRING;
-}
-
-function buildGroupSlug(name: string): string {
-  const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36);
-  return `${base || "group"}-${randomBytes(3).toString("hex")}`;
-}
-
-async function requireActiveAdmin(groupId: string, userId: string): Promise<GroupMember> {
-  const membership = await groupMembersService.getByGroupAndUser(groupId, userId);
-  if (membership.status !== MEMBER_STATUS.ACTIVE || membership.role !== MEMBER_ROLE.ADMIN) {
-    throw new AccessDeniedError({ code: "GROUP_ADMIN_REQUIRED" });
-  }
-  return membership;
-}
 
 async function list(rawInput: unknown = {}): Promise<ListGroupsResponse> {
   const request = parseInput(
@@ -61,24 +42,10 @@ async function list(rawInput: unknown = {}): Promise<ListGroupsResponse> {
   );
 
   const userId = await sessionService.getUserId();
-
-  let memberships: GroupMember[];
-  try {
-    memberships = await groupMembersService.listByUser(userId);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) memberships = [];
-    else throw err;
-  }
-
-  let output: Awaited<ReturnType<typeof groupsService.list>>;
-  try {
-    output = await groupsService.list(request);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return { data: [], meta: { ...(request.cycleSlug ? { cycleSlug: request.cycleSlug } : {}), totalCount: 0 } };
-    }
-    throw err;
-  }
+  const [memberships, output] = await Promise.all([
+    groupMembersService.listByUser(userId),
+    groupsService.list(request),
+  ]);
 
   const roleByGroupId = new Map<string, MemberRole>(memberships.map((m) => [m.group_id, m.role]));
 
@@ -126,10 +93,27 @@ async function create(rawInput: unknown): Promise<CreateGroupResponse> {
     rawInput,
   );
 
+  await sessionService.getUserId();
+
+  const slugBase = request.name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 36);
+  const slug = `${slugBase || "group"}-${randomBytes(3).toString("hex")}`;
+  const resolvedGroupType: GroupType =
+    request.groupType ??
+    (request.category === GROUP_CATEGORY.HOME || request.category === GROUP_CATEGORY.UTILITIES
+      ? GROUP_TYPE.RESIDENTIAL
+      : request.category === GROUP_CATEGORY.TRIP
+        ? GROUP_TYPE.TRIP
+        : GROUP_TYPE.RECURRING);
+
   const created = await transactionsService.createGroupWithAdmin({
     name: request.name,
-    slug: buildGroupSlug(request.name),
-    groupType: request.groupType ?? resolveGroupType(request.category),
+    slug,
+    groupType: resolvedGroupType,
     category: request.category,
     baseCurrency: request.baseCurrency.toUpperCase(),
     splitMode: request.splitMode,
@@ -154,7 +138,10 @@ async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
   );
 
   const userId = await sessionService.getUserId();
-  const membership = await requireActiveAdmin(request.groupId, userId);
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, userId),
+    "GROUP_ADMIN_REQUIRED",
+  );
   const existing = await groupsService.getById(request.groupId);
   if (existing.status === GROUP_STATUS.ARCHIVED) {
     throw new DomainConflictError({ code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED });
@@ -168,7 +155,7 @@ async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
     ...(request.cycleResetDay !== undefined ? { cycle_reset_day: request.cycleResetDay } : {}),
   });
 
-  return { data: GroupResource.from({ ...updated, currentUserRole: membership.role }) };
+  return { data: GroupResource.from({ ...updated, currentUserRole: MEMBER_ROLE.ADMIN }) };
 }
 
 async function archive(rawInput: unknown): Promise<ArchiveGroupResponse> {
@@ -184,7 +171,10 @@ async function archive(rawInput: unknown): Promise<ArchiveGroupResponse> {
   );
 
   const userId = await sessionService.getUserId();
-  await requireActiveAdmin(request.groupId, userId);
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, userId),
+    "GROUP_ADMIN_REQUIRED",
+  );
 
   const leasePromptSnoozedUntil =
     typeof request.snoozeLeasePromptDays === "number"
@@ -211,12 +201,20 @@ async function archive(rawInput: unknown): Promise<ArchiveGroupResponse> {
   };
 }
 
-async function restore(rawInput: unknown): Promise<RestoreGroupResponse> {
+async function parseAndAuthorizeGroupAdmin(rawInput: unknown): Promise<string> {
   const request = parseInput(z.object({ groupId: z.uuid() }), rawInput);
   const userId = await sessionService.getUserId();
-  await requireActiveAdmin(request.groupId, userId);
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, userId),
+    "GROUP_ADMIN_REQUIRED",
+  );
+  return request.groupId;
+}
 
-  const restored = await groupsService.restore(request.groupId, GROUP_STATUS.ACTIVE);
+async function restore(rawInput: unknown): Promise<RestoreGroupResponse> {
+  const groupId = await parseAndAuthorizeGroupAdmin(rawInput);
+
+  const restored = await groupsService.restore(groupId, GROUP_STATUS.ACTIVE);
   return {
     data: ArchiveGroupResource.from({
       groupId: restored.id,
@@ -231,11 +229,9 @@ async function restore(rawInput: unknown): Promise<RestoreGroupResponse> {
 }
 
 async function remove(rawInput: unknown): Promise<ApiResponse<{ groupId: string }>> {
-  const request = parseInput(z.object({ groupId: z.uuid() }), rawInput);
-  const userId = await sessionService.getUserId();
-  await requireActiveAdmin(request.groupId, userId);
+  const groupId = await parseAndAuthorizeGroupAdmin(rawInput);
 
-  const deleted = await groupsService.remove(request.groupId);
+  const deleted = await groupsService.remove(groupId);
   return { data: { groupId: deleted.id } };
 }
 

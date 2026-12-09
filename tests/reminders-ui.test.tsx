@@ -34,11 +34,14 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
-import { AppShell, type ShellGroupSummary } from "@/components/shell";
-import { SplitGroupsClient } from "@/app/(app)/split-groups/components";
-import type { SplitGroupsPageData } from "@/app/(app)/split-groups/components/SplitGroupsClient";
-import type { LedgerGroupSummary } from "@/app/(app)/dashboard/components/useDashboardLedger";
+import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary } from "@/components/shell/types";
+import {
+  SplitGroupsClient,
+  type SplitGroupsPageData,
+} from "@/app/(app)/split-groups/components/split-groups-client";
+import type { LedgerGroupSummary } from "@/app/(app)/dashboard/hooks/use-dashboard-ledger";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource as ReminderCooldownInfo } from "@/dto/reminders";

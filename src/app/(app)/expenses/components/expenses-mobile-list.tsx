@@ -1,0 +1,287 @@
+"use client";
+
+import * as React from "react";
+import { Pagination } from "@/components/ui/Pagination";
+import type { ExpenseResource } from "@/dto/expenses";
+import type { GroupBalanceResource } from "@/dto/group-balances";
+import type { GroupDebtResource } from "@/dto/group-debts";
+import { formatMinorUnits } from "@/utils/money";
+import { ExpensesMobileCard } from "./expenses-mobile-card";
+import { ExpensesMobileDialogs } from "./expenses-mobile-dialogs";
+import { ExpensesMobileEmptyState } from "./expenses-mobile-empty-state";
+import { ExpensesMobileHeader } from "./expenses-mobile-header";
+import {
+  getExpensePermissions,
+  isGroupSettledForUser,
+  matchesExpenseCategory,
+  type ExpenseOwnershipFilter,
+  type ExpenseSortOption,
+  type ExpenseStatusFilter,
+  type ExpensesKpiSummary,
+  type LedgerGroupSummary,
+} from "../utils/expenses-rollup";
+
+const MOBILE_QUICK_CATEGORIES = [
+  "Groceries",
+  "Utilities",
+  "Dining",
+  "Travel",
+] as const;
+
+export interface ExpensesMobileListProps {
+  kpi: ExpensesKpiSummary;
+  cycleShortLabel: string;
+  cycleLabel: string;
+  activeGroupName?: string | null;
+  loadError?: string | null;
+  cycleScopedExpenses: ExpenseResource[];
+  paginatedExpenses: ExpenseResource[];
+  initialGroups: LedgerGroupSummary[];
+  balances: GroupBalanceResource[];
+  currentUserId: string;
+  selectedCategory: string;
+  ownershipFilter: ExpenseOwnershipFilter;
+  statusFilter: ExpenseStatusFilter;
+  sortBy: ExpenseSortOption;
+  searchQuery: string;
+  hasActiveFilters: boolean;
+  highlightedExpenseId: string | null;
+  currentPage: number;
+  totalPages: number;
+  totalFilteredItems: number;
+  pageSize: number;
+  settleableDebts: GroupDebtResource[];
+  onCategoryChange: (cat: string) => void;
+  onOwnershipChange: (nextOwnership: string) => void;
+  onStatusChange: (nextStatus: string) => void;
+  onSortChange: (nextSort: string) => void;
+  onClearSearch: () => void;
+  onResetFilters: () => void;
+  onRetry?: () => void;
+  onPageChange: (page: number) => void;
+  onExportCsv: () => void;
+  onOpenAddExpense: () => void;
+  onInspectExpense: (exp: ExpenseResource) => void;
+  onEditExpense: (exp: ExpenseResource) => void;
+  onRequestDeleteExpense: (exp: ExpenseResource) => void;
+  onAdjustExpense: (exp: ExpenseResource) => void;
+  onSettleDebtKey: (debtKey: string) => void;
+}
+
+export function ExpensesMobileList({
+  kpi,
+  cycleShortLabel,
+  cycleLabel,
+  activeGroupName = null,
+  loadError = null,
+  cycleScopedExpenses,
+  paginatedExpenses,
+  initialGroups,
+  balances,
+  currentUserId,
+  selectedCategory,
+  ownershipFilter,
+  statusFilter,
+  sortBy,
+  searchQuery,
+  hasActiveFilters,
+  highlightedExpenseId,
+  currentPage,
+  totalPages,
+  totalFilteredItems,
+  pageSize,
+  settleableDebts,
+  onCategoryChange,
+  onOwnershipChange,
+  onStatusChange,
+  onSortChange,
+  onClearSearch,
+  onResetFilters,
+  onRetry,
+  onPageChange,
+  onExportCsv,
+  onOpenAddExpense,
+  onInspectExpense,
+  onEditExpense,
+  onRequestDeleteExpense,
+  onAdjustExpense,
+  onSettleDebtKey,
+}: ExpensesMobileListProps) {
+  const [filterDialogOpen, setFilterDialogOpen] = React.useState(false);
+  const [actionExpense, setActionExpense] =
+    React.useState<ExpenseResource | null>(null);
+
+  const monthShort = (cycleShortLabel.split(" ")[0] || "MONTH").toUpperCase();
+  const netCents = kpi.netSettlementCents;
+  const netDisplay =
+    netCents > 0
+      ? `+${formatMinorUnits(netCents, kpi.displayCurrency)} net`
+      : netCents < 0
+        ? `-${formatMinorUnits(Math.abs(netCents), kpi.displayCurrency)} net`
+        : `${formatMinorUnits(0, kpi.displayCurrency)} net`;
+
+  const netColorClass =
+    netCents > 0
+      ? "text-emerald-700"
+      : netCents < 0
+        ? "text-danger"
+        : "text-outline";
+
+  const categoryChips = React.useMemo(() => {
+    const list: string[] = [...MOBILE_QUICK_CATEGORIES];
+    const seen = new Set(list.map((c) => c.toLowerCase()));
+    for (const exp of cycleScopedExpenses) {
+      const cat = exp.category.trim();
+      if (!cat) continue;
+      const lower = cat.toLowerCase();
+      if (seen.has(lower)) continue;
+      const covered = MOBILE_QUICK_CATEGORIES.some((q) =>
+        matchesExpenseCategory(cat, q),
+      );
+      if (covered) continue;
+      seen.add(lower);
+      list.push(cat);
+    }
+    if (
+      selectedCategory !== "all" &&
+      !list.some((c) => c.toLowerCase() === selectedCategory.toLowerCase())
+    ) {
+      list.push(selectedCategory);
+    }
+    return list;
+  }, [cycleScopedExpenses, selectedCategory]);
+
+  const activeFilterCount =
+    (ownershipFilter !== "all" ? 1 : 0) +
+    (statusFilter !== "all" ? 1 : 0) +
+    (sortBy !== "date-desc" ? 1 : 0);
+
+  const getRowPermissions = React.useCallback(
+    (exp: ExpenseResource) => {
+      const expGroup = initialGroups.find((g) => g.id === exp.groupId);
+      const { canEdit, canLogAdjustment } = getExpensePermissions({
+        expense: exp,
+        group: expGroup,
+        currentUserId,
+      });
+      const groupDebts = settleableDebts.filter((d) => d.groupId === exp.groupId);
+      const preferredDebt =
+        groupDebts.length > 0
+          ? (groupDebts.find(
+              (d) =>
+                (d.payerId === currentUserId && d.recipientId === exp.paidBy) ||
+                (d.recipientId === currentUserId && d.payerId === exp.paidBy),
+            ) ?? groupDebts[0])
+          : null;
+      return { canModify: canEdit, canAdjust: canLogAdjustment, preferredDebt };
+    },
+    [currentUserId, initialGroups, settleableDebts],
+  );
+
+  const handleOpenDetails = (exp: ExpenseResource) => {
+    const { canModify, canAdjust, preferredDebt } = getRowPermissions(exp);
+    if (!canModify && !canAdjust && !preferredDebt) {
+      onInspectExpense(exp);
+      return;
+    }
+    setActionExpense(exp);
+  };
+
+  const actionPermissions = actionExpense
+    ? getRowPermissions(actionExpense)
+    : null;
+
+  return (
+    <div
+      data-testid="expenses-mobile-list"
+      className="flex flex-col gap-3.5 tabular-nums lg:hidden"
+    >
+      <ExpensesMobileHeader
+        kpi={kpi}
+        monthShort={monthShort}
+        netDisplay={netDisplay}
+        netColorClass={netColorClass}
+        activeFilterCount={activeFilterCount}
+        selectedCategory={selectedCategory}
+        categoryChips={categoryChips}
+        searchQuery={searchQuery}
+        onOpenFilterDialog={() => setFilterDialogOpen(true)}
+        onCategoryChange={onCategoryChange}
+        onClearSearch={onClearSearch}
+      />
+
+      <section
+        aria-label="Mobile expenses ledger"
+        data-tour="expenses-table"
+        className="motion-table-swap overflow-hidden rounded-panel border border-hairline bg-surface-container-lowest"
+      >
+        {paginatedExpenses.length === 0 ? (
+          <ExpensesMobileEmptyState
+            loadError={loadError}
+            hasActiveFilters={hasActiveFilters}
+            hasGroups={initialGroups.length > 0}
+            activeGroupName={activeGroupName}
+            cycleLabel={cycleLabel}
+            onRetry={onRetry}
+            onResetFilters={onResetFilters}
+            onOpenAddExpense={onOpenAddExpense}
+          />
+        ) : (
+          <div className="divide-y divide-divider-soft md:grid md:grid-cols-2 md:gap-3 md:divide-y-0 md:p-3">
+            {paginatedExpenses.map((exp) => (
+              <ExpensesMobileCard
+                key={exp.id}
+                expense={exp}
+                currentUserId={currentUserId}
+                isSettled={isGroupSettledForUser(
+                  exp.groupId,
+                  currentUserId,
+                  balances,
+                  settleableDebts,
+                )}
+                isHighlighted={highlightedExpenseId === exp.id}
+                onOpenDetails={handleOpenDetails}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {totalPages > 1 && (
+        <div className="rounded-panel border border-hairline bg-surface-container-lowest px-4 py-3">
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalFilteredItems}
+            pageSize={pageSize}
+            itemLabel="expenses"
+            onPageChange={onPageChange}
+            className="pt-0"
+          />
+        </div>
+      )}
+
+      <ExpensesMobileDialogs
+        cycleLabel={cycleLabel}
+        filterDialogOpen={filterDialogOpen}
+        onCloseFilterDialog={() => setFilterDialogOpen(false)}
+        ownershipFilter={ownershipFilter}
+        statusFilter={statusFilter}
+        sortBy={sortBy}
+        onOwnershipChange={onOwnershipChange}
+        onStatusChange={onStatusChange}
+        onSortChange={onSortChange}
+        onResetFilters={onResetFilters}
+        onExportCsv={onExportCsv}
+        actionExpense={actionExpense}
+        actionPermissions={actionPermissions}
+        onCloseActionDialog={() => setActionExpense(null)}
+        onInspectExpense={onInspectExpense}
+        onEditExpense={onEditExpense}
+        onAdjustExpense={onAdjustExpense}
+        onSettleDebtKey={onSettleDebtKey}
+        onRequestDeleteExpense={onRequestDeleteExpense}
+      />
+    </div>
+  );
+}

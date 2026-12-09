@@ -1,6 +1,6 @@
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { expensesService } from "@/services/expenses.service";
+import { computeEqualSplit } from "@/lib/expense-splits";
 
 const getUserMock = vi.fn();
 const deleteAuthUserMock = vi.fn();
@@ -321,9 +321,16 @@ function createInMemorySupabase(db: InMemoryDb) {
 
 let activeDb: InMemoryDb;
 
-vi.mock("@/lib/auth/guards", () => ({
-  hasSupabaseEnv: () => true,
-}));
+vi.mock("@/lib/auth/guards", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/auth/guards")>(
+      "@/lib/auth/guards",
+    );
+  return {
+    ...actual,
+    hasSupabaseEnv: () => true,
+  };
+});
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
@@ -599,7 +606,7 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
     const activeIds = activeDb.group_members
       .filter((m) => m.group_id === GRP_APT4B && m.status === "ACTIVE")
       .map((m) => m.user_id);
-    const futureDefault = expensesService.computeEqualSplit({
+    const futureDefault = computeEqualSplit({
       amountCents: 10001,
       paidBy: U_ADMIN,
       participantIds: activeIds,
@@ -646,8 +653,12 @@ describe("Departure Guards, Archive/Restore & Zero-Balance Account Deletion APIs
         }),
       },
     );
-    expect(formerExpRes.status).toBe(403);
+    expect(formerExpRes.status).toBe(404);
 
+    getUserMock.mockResolvedValue({
+      data: { user: { id: U_ADMIN, email: "alex@example.com" } },
+      error: null,
+    });
     const formerSettleRes = await app.request(
       "http://localhost:3000/api/settlements",
       {

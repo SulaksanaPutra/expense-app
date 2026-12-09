@@ -1,45 +1,11 @@
 import { assertPresentKey, createTransformer } from "@/lib/transform";
-import type {
-  GroupCycleCategoryTotal,
-  GroupCycleMemberTotal,
-  GroupCycleSummary,
-} from "@/types";
+import type { GroupCycleSummary } from "@/types";
 import type {
   ApiResponse,
   CurrencyCode,
   IsoDateString,
   Uuid,
 } from "./common";
-
-interface GroupCycleCategoryTotalItem {
-  category: string;
-  amountCents: number;
-  transactionCount: number;
-}
-
-const GroupCycleCategoryTotalItem = createTransformer<
-  GroupCycleCategoryTotal,
-  GroupCycleCategoryTotalItem
->("GroupCycleCategoryTotalItem", {
-  category: "category",
-  amountCents: "amount_cents",
-  transactionCount: "transaction_count",
-});
-
-interface GroupCycleMemberTotalItem {
-  userId: Uuid;
-  paidCents: number;
-  shareCents: number;
-}
-
-const GroupCycleMemberTotalItem = createTransformer<
-  GroupCycleMemberTotal,
-  GroupCycleMemberTotalItem
->("GroupCycleMemberTotalItem", {
-  userId: "user_id",
-  paidCents: "paid_cents",
-  shareCents: "share_cents",
-});
 
 export interface GroupCycleSummaryResource {
   id: Uuid;
@@ -50,8 +16,16 @@ export interface GroupCycleSummaryResource {
   totalExpensesCents: number;
   totalSettledCents: number;
   transactionCount: number;
-  categoryTotals: GroupCycleCategoryTotalItem[];
-  memberTotals: GroupCycleMemberTotalItem[];
+  categoryTotals: Array<{
+    category: string;
+    amountCents: number;
+    transactionCount: number;
+  }>;
+  memberTotals: Array<{
+    userId: Uuid;
+    paidCents: number;
+    shareCents: number;
+  }>;
   updatedAt: IsoDateString;
 }
 
@@ -68,12 +42,20 @@ export const GroupCycleSummaryResource = createTransformer<
   totalSettledCents: "total_settled_cents",
   transactionCount: "transaction_count",
   categoryTotals: (src) =>
-    GroupCycleCategoryTotalItem.fromMany(
-      assertPresentKey("GroupCycleSummaryResource", src, "category_totals"),
+    assertPresentKey("GroupCycleSummaryResource", src, "category_totals").map(
+      (item) => ({
+        category: item.category,
+        amountCents: item.amount_cents,
+        transactionCount: item.transaction_count,
+      }),
     ),
   memberTotals: (src) =>
-    GroupCycleMemberTotalItem.fromMany(
-      assertPresentKey("GroupCycleSummaryResource", src, "member_totals"),
+    assertPresentKey("GroupCycleSummaryResource", src, "member_totals").map(
+      (item) => ({
+        userId: item.user_id,
+        paidCents: item.paid_cents,
+        shareCents: item.share_cents,
+      }),
     ),
   updatedAt: "updated_at",
 });

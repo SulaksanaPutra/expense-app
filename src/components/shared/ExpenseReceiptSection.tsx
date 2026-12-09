@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import { Paperclip, Trash2, Upload } from "lucide-react";
-import { AlertBanner, Badge, Button, Card } from "@/components/ui";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import {

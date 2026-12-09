@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Dialog, SegmentedControl, useModalInstanceKey } from "@/components/ui";
+import { Dialog, useModalInstanceKey } from "@/components/ui/Dialog";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import {
   ModalGuideReplayButton,
   ModalSpotlightOverlay,
-} from "@/components/onboarding";
+} from "@/components/onboarding/ModalInlineGuide";
 import type {
   ShellGroupSummary,
   ShellUserSummary,

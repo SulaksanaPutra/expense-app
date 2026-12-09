@@ -34,17 +34,17 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell";
+import { AppShell } from "@/components/shell/AppShell";
 import type {
   ShellGroupSummary,
   ShellNotificationItem,
   ShellUserSummary,
-} from "@/components/shell";
-import { ExpensesClient } from "@/app/(app)/expenses/components";
+} from "@/components/shell/types";
+import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import type {
   ExpensesKpiSummary,
   LedgerGroupSummary,
-} from "@/app/(app)/expenses/components/useExpensesLedger";
+} from "@/app/(app)/expenses/hooks/use-expenses-ledger";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { UserResource } from "@/dto/users";
 

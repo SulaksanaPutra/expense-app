@@ -42,17 +42,12 @@ export interface ExpenseRevisionResource {
   createdAt: IsoDateString;
 }
 
-type ExpenseRevisionSource = Omit<
-  ExpenseRevision,
-  "old_snapshot" | "new_snapshot"
-> & {
-  updatedByUser: UserResource;
-  old_snapshot: ExpenseRevisionSnapshotResource;
-  new_snapshot: ExpenseRevisionSnapshotResource;
-};
-
 export const ExpenseRevisionResource = createTransformer<
-  ExpenseRevisionSource,
+  Omit<ExpenseRevision, "old_snapshot" | "new_snapshot"> & {
+    updatedByUser: UserResource;
+    old_snapshot: ExpenseRevisionSnapshotResource;
+    new_snapshot: ExpenseRevisionSnapshotResource;
+  },
   ExpenseRevisionResource
 >("ExpenseRevisionResource", {
   id: "id",

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Button, Input } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { computeTaxTipExactAllocation } from "./expense-split-eval";
 
 export interface ExpenseTaxTipHelperProps {

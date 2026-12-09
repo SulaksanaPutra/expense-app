@@ -224,11 +224,11 @@ describe("Tier 1 verify-layer-boundaries deterministic gate", () => {
     ).toBe(true);
   });
 
-  it("fails non-zero on src/utils/ -> @/dto/ import and non-allowlisted src/utils/ file", () => {
+  it("fails non-zero on src/utils/ -> @/services/ import and non-allowlisted src/utils/ file", () => {
     const fixture = createFixtureRoot({
       "src/utils/money.ts": [
-        'import type { ListExpensesRequest } from "@/dto/expenses";',
-        "export const fmt = (r: ListExpensesRequest) => String(r);",
+        'import { listExpenses } from "@/services/expenses";',
+        "export const fmt = () => String(listExpenses);",
       ].join("\n"),
       "src/utils/secret-domain-math.ts": "export const x = 1;",
     });

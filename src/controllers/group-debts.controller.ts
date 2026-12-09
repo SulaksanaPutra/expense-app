@@ -4,20 +4,13 @@ import {
   type ListGroupDebtsResponse,
 } from "@/dto/group-debts";
 import { UserResource } from "@/dto/users";
-import { RecordNotFoundError } from "@/lib/errors";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
+import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupDebtsService } from "@/services/group-debts.service";
+import { groupMembersService } from "@/services/group-members.service";
+import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
-import type { GroupDebt, User } from "@/types";
-
-function buildFallbackUserResource(userId: string): UserResource {
-  return {
-    id: userId,
-    fullName: "Unknown User",
-    email: "",
-    avatarUrl: null,
-  };
-}
 
 async function list(rawInput: unknown): Promise<ListGroupDebtsResponse> {
   const request = parseInput(
@@ -27,37 +20,17 @@ async function list(rawInput: unknown): Promise<ListGroupDebtsResponse> {
     rawInput,
   );
 
-  let debts: GroupDebt[];
-  try {
-    debts = await groupDebtsService.listByGroup(request.groupId);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-        meta: {
-          groupId: request.groupId,
-          totalCount: 0,
-        },
-      };
-    }
-    throw err;
-  }
+  await assertActiveGroupMember(
+    () => sessionService.getUserId(),
+    (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
+  );
 
-  let users: User[];
-  try {
-    users = await usersService.listByIds(
-      debts.flatMap((debt) => [debt.payer_id, debt.recipient_id]),
-    );
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      users = [];
-    } else {
-      throw err;
-    }
-  }
+  const debts = await groupDebtsService.listByGroup(request.groupId);
 
-  const userById = new Map<string, UserResource>(
-    users.map((user) => [user.id, UserResource.from(user)]),
+  const userById = await hydrateMapById(
+    debts.flatMap((debt) => [debt.payer_id, debt.recipient_id]),
+    (ids) => usersService.listByIds(ids),
+    (rows) => UserResource.fromMany(rows),
   );
 
   const data = GroupDebtResource.fromMany(

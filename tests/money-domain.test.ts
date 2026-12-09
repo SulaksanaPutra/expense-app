@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type {
+  CurrencyOption,
+  FormatMinorUnitsOptions,
+} from "@/types/utils";
 import {
   DEFAULT_USD_PER_UNIT,
   SUPPORTED_CURRENCIES,
@@ -12,8 +16,6 @@ import {
   isValidCurrencyCode,
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
-  type CurrencyOption,
-  type FormatMinorUnitsOptions,
 } from "@/utils/money";
 
 describe("money domain module", () => {

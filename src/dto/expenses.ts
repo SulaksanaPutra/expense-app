@@ -36,6 +36,22 @@ export interface ExpenseSplitItemRequest {
   shares?: number;
 }
 
+export interface ResolveLedgerSplitRequest {
+  members: readonly { status: string; user_id: string }[];
+  actorId: string;
+  paidBy?: string;
+  amountCents: number;
+  splitMethod?: ExpenseSplitMethod;
+  splitBreakdown?: readonly ExpenseSplitItemRequest[];
+  allowNegative?: boolean;
+}
+
+export interface ResolveLedgerSplitOutput {
+  paidBy: string;
+  splitMethod: ExpenseSplitMethod;
+  breakdown: SplitBreakdownItem[];
+}
+
 export interface CreateExpenseRequest {
   groupId: Uuid;
   paidBy?: Uuid;
@@ -102,14 +118,12 @@ export interface ExpenseResource {
   updatedAt: IsoDateString;
 }
 
-type ExpenseResourceSource = Expense & {
-  groupName: string;
-  groupBaseCurrency: CurrencyCode;
-  payer: UserResource;
-};
-
 export const ExpenseResource = createTransformer<
-  ExpenseResourceSource,
+  Expense & {
+    groupName: string;
+    groupBaseCurrency: CurrencyCode;
+    payer: UserResource;
+  },
   ExpenseResource
 >("ExpenseResource", {
   id: "id",

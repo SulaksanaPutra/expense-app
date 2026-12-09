@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AccessDeniedError, DatabaseOperationError, DomainConflictError } from "@/lib/errors";
+import { AccessDeniedError, DatabaseOperationError, DomainConflictError, RecordNotFoundError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_CATEGORY, GROUP_INVITE_STATUS, GROUP_STATUS, GROUP_TYPE,
@@ -196,7 +196,7 @@ describe("groupInvitesService", () => {
 });
 
 describe("groupsController", () => {
-  it("returns empty array when RecordNotFoundError is thrown on list and propagates unexpected errors", async () => {
+  it("propagates RecordNotFoundError on list and propagates unexpected errors", async () => {
     mockClientWith([
       { data: [MOCK_ADMIN_MEMBER], error: null },
       { data: null, error: { code: "PGRST116", message: "No rows" } },
@@ -204,7 +204,7 @@ describe("groupsController", () => {
       { data: null, error: { code: "42P01", message: "relation missing" } },
     ]);
 
-    expect(await groupsController.list({})).toEqual({ data: [], meta: { totalCount: 0 } });
+    await expect(groupsController.list({})).rejects.toBeInstanceOf(RecordNotFoundError);
     await expect(groupsController.list({})).rejects.toBeInstanceOf(DatabaseOperationError);
   });
 
@@ -259,7 +259,7 @@ describe("groupSettingsController", () => {
 });
 
 describe("groupMembersController", () => {
-  it("enforces active membership, returns [] on RecordNotFoundError, and batch-hydrates UserResource on list", async () => {
+  it("enforces active membership, propagates RecordNotFoundError, and batch-hydrates UserResource on list", async () => {
     mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
     await expect(groupMembersController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
 
@@ -267,9 +267,9 @@ describe("groupMembersController", () => {
       { data: MOCK_ADMIN_MEMBER, error: null },
       { data: null, error: { code: "PGRST116", message: "No rows" } },
     ]);
-    expect(await groupMembersController.list({ groupId: GROUP_ID })).toEqual({
-      data: [], meta: { groupId: GROUP_ID, totalCount: 0 },
-    });
+    await expect(groupMembersController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(
+      RecordNotFoundError,
+    );
 
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },

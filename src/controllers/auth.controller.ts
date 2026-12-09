@@ -99,7 +99,7 @@ async function handlePasskeyProxy(rawInput: unknown = {}): Promise<never> {
       .default({}),
     rawInput,
   );
-  return authService.handlePasskeyProxy();
+  throw new DomainConflictError({ code: "PASSKEY_UNSUPPORTED" });
 }
 
 async function devDemoLogin(rawInput: unknown = {}): Promise<never> {

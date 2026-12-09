@@ -40,14 +40,14 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import { ExpensesClient } from "@/app/(app)/expenses/components";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
+import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import type {
   ExpensesKpiSummary,
   LedgerGroupSummary,
-} from "@/app/(app)/expenses/components/useExpensesLedger";
-import { RecordSettlementModal } from "@/components/shared";
+} from "@/app/(app)/expenses/hooks/use-expenses-ledger";
+import { RecordSettlementModal } from "@/components/shared/RecordSettlementModal";
 import type { SettlementDebtItem } from "@/components/shared/RecordSettlementModal";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { SettlementResource } from "@/dto/settlements";

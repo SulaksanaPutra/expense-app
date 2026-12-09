@@ -3,7 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { Wallet } from "lucide-react";
-import { AlertBanner, Button, Card } from "@/components/ui";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 
 interface AppSegmentErrorProps {
   error: Error & { digest?: string };

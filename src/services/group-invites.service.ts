@@ -9,8 +9,6 @@ import {
   type GroupInviteInsert,
 } from "@/types";
 
-const INVITE_TOKEN_TTL_DAYS = 14;
-
 const DEV_FALLBACK_SECRET = "ledgersplit-dev-invite-signing-secret-v1";
 
 function getInviteSigningSecret(explicitSecret?: string): string {
@@ -34,10 +32,6 @@ function signPayloadEncoded(payloadB64: string, secret: string): string {
   return createHmac("sha256", secret)
     .update(payloadB64)
     .digest("base64url");
-}
-
-function buildInvitePath(slug: string, token: string): string {
-  return `/join/${encodeURIComponent(slug)}?token=${encodeURIComponent(token)}`;
 }
 
 function createSignedInviteToken(params: {
@@ -342,5 +336,4 @@ export const groupInvitesService = {
   accept,
   createSignedInviteToken,
   verifySignedInviteToken,
-  buildInvitePath,
 };

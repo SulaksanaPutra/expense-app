@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { expensesService } from "@/services/expenses.service";
+import {
+  computeEqualSplit,
+  computeExactSplit,
+  computePercentageSplit,
+  computeSharesSplit,
+  resolveSplitBreakdown,
+} from "@/lib/expense-splits";
 
 const getUserMock = vi.fn();
 
@@ -173,7 +179,7 @@ import { app } from "@/app/api/[[...route]]/route";
 
 describe("BIGINT Minor-Unit Split Engine (expensesService)", () => {
   it("splits $100.00 (10000 cents) 3 ways assigning 3334 to payer and 3333 to non-payers", () => {
-    const breakdown = expensesService.computeEqualSplit({
+    const breakdown = computeEqualSplit({
       amountCents: 10000,
       paidBy: "u-elena",
       participantIds: ["u-alex", "u-elena", "u-marcus"],
@@ -188,7 +194,7 @@ describe("BIGINT Minor-Unit Split Engine (expensesService)", () => {
   });
 
   it("computes percentage, shares, exact, and resolves split breakdowns deterministically", () => {
-    const pctRes = expensesService.computePercentageSplit({
+    const pctRes = computePercentageSplit({
       amountCents: 101,
       paidBy: "u-elena",
       participants: [
@@ -201,7 +207,7 @@ describe("BIGINT Minor-Unit Split Engine (expensesService)", () => {
       { user_id: "u-elena", share_cents: 51, percentage: 50 },
     ]);
 
-    const sharesRes = expensesService.computeSharesSplit({
+    const sharesRes = computeSharesSplit({
       amountCents: 1000,
       paidBy: "u-alex",
       participants: [
@@ -211,7 +217,7 @@ describe("BIGINT Minor-Unit Split Engine (expensesService)", () => {
     });
     expect(sharesRes.reduce((s, b) => s + b.share_cents, 0)).toBe(1000);
 
-    const exactRes = expensesService.computeExactSplit({
+    const exactRes = computeExactSplit({
       amountCents: 500,
       participants: [
         { userId: "u-alex", shareCents: 300 },
@@ -223,7 +229,7 @@ describe("BIGINT Minor-Unit Split Engine (expensesService)", () => {
       { user_id: "u-elena", share_cents: 200 },
     ]);
 
-    const resolved = expensesService.resolveSplitBreakdown({
+    const resolved = resolveSplitBreakdown({
       amountCents: 1000,
       splitMethod: "EQUAL",
       activeMemberIds: ["u-alex", "u-elena"],

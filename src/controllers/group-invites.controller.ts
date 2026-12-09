@@ -3,16 +3,20 @@ import type { ApiResponse } from "@/dto/common";
 import {
   EmailInviteResource,
   JoinGroupResource,
-  type GroupInvitePreviewResult,
+  type GroupInvitePreviewStatusResource,
   type JoinGroupResponse,
   type SendGroupInviteResponse,
 } from "@/dto/group-invites";
 import {
-  AccessDeniedError,
+  assertActiveGroupAdmin,
+  assertActiveGroupMember,
+} from "@/lib/auth/guards";
+import {
   DomainConflictError,
   RecordNotFoundError,
   ValidationDomainError,
 } from "@/lib/errors";
+import { buildInvitePath } from "@/lib/group-invites";
 import { parseInput } from "@/lib/validation";
 import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -31,23 +35,9 @@ import { buildGroupInvitePreview } from "./group-invite-preview.helper";
 
 const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
-async function requireActiveAdmin(
-  groupId: string,
-  userId: string,
-): Promise<GroupMember> {
-  const membership = await groupMembersService.getByGroupAndUser(groupId, userId);
-  if (
-    membership.status !== MEMBER_STATUS.ACTIVE ||
-    membership.role !== MEMBER_ROLE.ADMIN
-  ) {
-    throw new AccessDeniedError({ code: "GROUP_ADMIN_REQUIRED" });
-  }
-  return membership;
-}
-
 async function preview(
   rawInput: unknown,
-): Promise<ApiResponse<GroupInvitePreviewResult>> {
+): Promise<ApiResponse<GroupInvitePreviewStatusResource>> {
   const request = parseInput(
     z.object({
       slug: z.string().trim().min(1),
@@ -56,6 +46,7 @@ async function preview(
     rawInput,
   );
 
+  await sessionService.getOptionalUserId();
   const data = await buildGroupInvitePreview(
     request.slug,
     request.token,
@@ -81,37 +72,18 @@ async function list(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
-  const membership = await groupMembersService.getByGroupAndUser(
-    request.groupId,
-    userId,
+  await assertActiveGroupMember(
+    () => sessionService.getUserId(),
+    (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
-  if (membership.status !== MEMBER_STATUS.ACTIVE) {
-    throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
-  }
   const group = await groupsService.getById(request.groupId);
-
-  let output: { invites: GroupInvite[]; totalCount: number };
-  try {
-    output = await groupInvitesService.listByGroup(request.groupId, request);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-        meta: {
-          groupId: request.groupId,
-          totalCount: 0,
-        },
-      };
-    }
-    throw err;
-  }
+  const output = await groupInvitesService.listByGroup(request.groupId, request);
 
   return {
     data: EmailInviteResource.fromMany(
       output.invites.map((invite) => ({
         ...invite,
-        invitePath: groupInvitesService.buildInvitePath(group.slug, invite.token),
+        invitePath: buildInvitePath(group.slug, invite.token),
       })),
     ),
     meta: {
@@ -131,7 +103,10 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
   );
 
   const userId = await sessionService.getUserId();
-  await requireActiveAdmin(request.groupId, userId);
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, userId),
+    "GROUP_ADMIN_REQUIRED",
+  );
 
   const group = await groupsService.getById(request.groupId);
   if (group.status === GROUP_STATUS.ARCHIVED) {
@@ -159,7 +134,7 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
   return {
     data: EmailInviteResource.from({
       ...invite,
-      invitePath: groupInvitesService.buildInvitePath(group.slug, invite.token),
+      invitePath: buildInvitePath(group.slug, invite.token),
     }),
   };
 }
@@ -176,7 +151,10 @@ async function revoke(
   );
 
   const userId = await sessionService.getUserId();
-  await requireActiveAdmin(request.groupId, userId);
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, userId),
+    "GROUP_ADMIN_REQUIRED",
+  );
 
   const [group, revoked] = await Promise.all([
     groupsService.getById(request.groupId),
@@ -186,10 +164,7 @@ async function revoke(
   return {
     data: EmailInviteResource.from({
       ...revoked,
-      invitePath: groupInvitesService.buildInvitePath(
-        group.slug,
-        revoked.token,
-      ),
+      invitePath: buildInvitePath(group.slug, revoked.token),
     }),
   };
 }

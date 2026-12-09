@@ -7,6 +7,7 @@ import { authController } from "@/controllers/auth.controller";
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";
 import { expenseAdjustmentsController } from "@/controllers/expense-adjustments.controller";
 import { expenseReportsController } from "@/controllers/expense-reports.controller";
+import { expenseRevisionsController } from "@/controllers/expense-revisions.controller";
 import { expensesController } from "@/controllers/expenses.controller";
 import { fxController } from "@/controllers/fx.controller";
 import { groupBalancesController } from "@/controllers/group-balances.controller";
@@ -21,6 +22,7 @@ import { notificationsController } from "@/controllers/notifications.controller"
 import { realtimeController } from "@/controllers/realtime.controller";
 import { receiptsController } from "@/controllers/receipts.controller";
 import { remindersController } from "@/controllers/reminders.controller";
+import { reportOutboxController } from "@/controllers/report-outbox.controller";
 import { searchController } from "@/controllers/search.controller";
 import { securitySessionsController } from "@/controllers/security-sessions.controller";
 import { settlementHandlesController } from "@/controllers/settlement-handles.controller";
@@ -190,7 +192,7 @@ function dispatchWithDeviceMeta<T>(
 
 app.get("/health", async (c) => {
   c.header("Cache-Control", "no-store");
-  const result = await healthController.getHealth();
+  const result = await healthController.get();
   return c.json(result, 200);
 });
 
@@ -212,14 +214,14 @@ app.post("/auth/passkey/:action", dispatch(authController.handlePasskeyProxy));
 
 app.get("/shell", dispatch(shellController.getContext));
 app.get("/account/status", dispatch(() => accountController.getStatus()));
-app.delete("/account", dispatch(accountController.deleteAccount));
+app.delete("/account", dispatch(accountController.remove));
 
 app.get("/settings/user", dispatch(() => userSettingsController.get()));
 app.patch("/settings/user", dispatch(userSettingsController.update));
 app.get("/settings/handles", dispatch(() => settlementHandlesController.list()));
 app.post("/settings/handles", dispatch(settlementHandlesController.create, 201));
 app.patch("/settings/handles/:handleId", dispatch(settlementHandlesController.update));
-app.delete("/settings/handles/:handleId", dispatch(settlementHandlesController.delete));
+app.delete("/settings/handles/:handleId", dispatch(settlementHandlesController.remove));
 app.post("/settings/handles/:handleId/default", dispatch(settlementHandlesController.setDefault));
 app.get("/settings/sessions", dispatchWithDeviceMeta(securitySessionsController.list));
 app.post("/settings/sessions/revoke", dispatchWithDeviceMeta(securitySessionsController.revoke, true));
@@ -229,15 +231,15 @@ app.get("/expenses", dispatch(expensesController.list));
 app.get("/expenses/report", dispatch(expenseReportsController.getReport));
 app.post("/expenses", dispatch(expensesController.create, 201));
 app.patch("/expenses/:expenseId", dispatch(expensesController.update));
-app.delete("/expenses/:expenseId", dispatch(expensesController.delete));
-app.get("/expenses/:expenseId/revisions", dispatch(expensesController.listRevisions));
+app.delete("/expenses/:expenseId", dispatch(expensesController.remove));
+app.get("/expenses/:expenseId/revisions", dispatch(expenseRevisionsController.list));
 app.get("/expenses/:expenseId/adjustments", dispatch(expenseAdjustmentsController.list));
 app.post("/expenses/:expenseId/adjustments", dispatch(expenseAdjustmentsController.create, 201));
 
 app.get("/settlements", dispatch(settlementsController.list));
 app.post("/settlements", dispatch(settlementsController.create, 201));
 app.post("/settlements/:settlementId/confirm", dispatch(settlementsController.confirm));
-app.delete("/settlements/:settlementId", dispatch(settlementsController.delete));
+app.delete("/settlements/:settlementId", dispatch(settlementsController.remove));
 
 app.get("/billing-cycles", dispatch(billingCyclesController.list));
 app.post("/billing-cycles/close", dispatch(billingCyclesController.close));
@@ -270,7 +272,7 @@ app.get("/reminders", dispatch(remindersController.list));
 app.post("/reminders", dispatch(remindersController.create, 201));
 app.post("/reminders/batch", dispatch(remindersController.sendBatch));
 app.patch("/reminders/:reminderId", dispatch(remindersController.update));
-app.delete("/reminders/:reminderId", dispatch(remindersController.delete));
+app.delete("/reminders/:reminderId", dispatch(remindersController.remove));
 
 app.get("/notifications", dispatch(notificationsController.list));
 app.patch("/notifications", dispatch(notificationsController.markRead));
@@ -335,8 +337,9 @@ app.get("/search", dispatch(searchController.search));
 app.post("/cron/reports", async (c) => {
   const rawInput = await extractRawInput(c);
   const authHeader = c.req.header("authorization") ?? "";
-  const bearerToken = authHeader.replace(/^Bearer\s+/i, "").trim() || undefined;
-  const result = await expenseReportsController.runCron({ ...rawInput, bearerToken });
+  const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  const bearerToken = bearerMatch ? bearerMatch[1].trim() : "";
+  const result = await reportOutboxController.runCron({ ...rawInput, bearerToken });
   return c.json(result, 200);
 });
 

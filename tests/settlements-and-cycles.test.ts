@@ -6,26 +6,30 @@ import {
   GROUP_CATEGORY,
   GROUP_STATUS,
   GROUP_TYPE,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
   PAYMENT_RAIL,
   SETTLEMENT_STATUS,
   SPLIT_MODE,
   type BillingCycle,
   type Group,
+  type GroupMember,
   type Settlement,
   type User,
 } from "@/types";
 
-const { getClientMock, getUserIdMock, listGroupsMock } = vi.hoisted(() => ({
+const { getClientMock, getUserIdMock, listGroupsMock, getGroupByIdMock } = vi.hoisted(() => ({
   getClientMock: vi.fn(),
   getUserIdMock: vi.fn(),
   listGroupsMock: vi.fn(),
+  getGroupByIdMock: vi.fn(),
 }));
 
 vi.mock("@/services/session.service", () => ({
   sessionService: { getClient: getClientMock, getUserId: getUserIdMock },
 }));
 vi.mock("@/services/groups.service", () => ({
-  groupsService: { list: listGroupsMock },
+  groupsService: { list: listGroupsMock, getById: getGroupByIdMock },
 }));
 
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";
@@ -117,6 +121,16 @@ const MOCK_CYCLE: BillingCycle = {
   closed_at: "2026-12-08T10:00:00.000Z", created_at: TS,
 };
 
+const MOCK_ADMIN_MEMBER: GroupMember = {
+  group_id: GROUP_ID,
+  user_id: PAYER_ID,
+  role: MEMBER_ROLE.ADMIN,
+  status: MEMBER_STATUS.ACTIVE,
+  share_percentage: 50,
+  share_units: 1,
+  joined_at: TS,
+};
+
 const mockClientWith = (results: MockSupabaseResult[]) => {
   const wrapped = createWrappedMockClient(results);
   getClientMock.mockResolvedValue(wrapped.client);
@@ -127,6 +141,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   getUserIdMock.mockResolvedValue(PAYER_ID);
   listGroupsMock.mockResolvedValue({ groups: [MOCK_GROUP], totalCount: 1 });
+  getGroupByIdMock.mockResolvedValue(MOCK_GROUP);
 });
 
 describe("settlementsService", () => {
@@ -175,27 +190,27 @@ describe("billingCyclesService", () => {
 });
 
 describe("settlementsController", () => {
-  it("returns valid-empty [] with pagination meta when RecordNotFoundError is thrown on list", async () => {
-    mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);
-    const response = await settlementsController.list({ groupId: GROUP_ID, page: 1, pageSize: 10 });
-
-    expect(response).toEqual({
-      data: [],
-      meta: {
-        pagination: { page: 1, pageSize: 10, totalItems: 0, totalPages: 1, hasNextPage: false, hasPreviousPage: false },
-        groupId: GROUP_ID,
-        totalCount: 0,
-      },
-    });
+  it("propagates RecordNotFoundError when thrown on list", async () => {
+    mockClientWith([
+      { data: MOCK_ADMIN_MEMBER, error: null },
+      { data: null, error: { code: "PGRST116", message: "No rows" } },
+    ]);
+    await expect(
+      settlementsController.list({ groupId: GROUP_ID, page: 1, pageSize: 10 }),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
   });
 
   it("re-throws unexpected DatabaseOperationError on list", async () => {
-    mockClientWith([{ data: null, error: { code: "42P01", message: "relation missing" } }]);
+    mockClientWith([
+      { data: MOCK_ADMIN_MEMBER, error: null },
+      { data: null, error: { code: "42P01", message: "relation missing" } },
+    ]);
     await expect(settlementsController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(DatabaseOperationError);
   });
 
   it("batch-hydrates payer and recipient UserResource in a single users query on list", async () => {
     const calls = mockClientWith([
+      { data: MOCK_ADMIN_MEMBER, error: null },
       { data: [MOCK_SETTLEMENT], error: null, count: 1 },
       { data: MOCK_USERS, error: null },
     ]);
@@ -209,6 +224,7 @@ describe("settlementsController", () => {
 
   it("delegates create to create_settlement_atomic and hydrates users", async () => {
     const calls = mockClientWith([
+      { data: MOCK_ADMIN_MEMBER, error: null },
       { data: MOCK_SETTLEMENT, error: null },
       { data: MOCK_USERS, error: null },
     ]);
@@ -227,6 +243,7 @@ describe("settlementsController", () => {
       ...MOCK_SETTLEMENT, status: SETTLEMENT_STATUS.CONFIRMED, confirmed_by: RECIPIENT_ID, confirmed_at: "2026-12-06T08:00:00.000Z",
     };
     const calls = mockClientWith([
+      { data: MOCK_ADMIN_MEMBER, error: null },
       { data: confirmed, error: null },
       { data: MOCK_USERS, error: null },
     ]);
@@ -238,8 +255,11 @@ describe("settlementsController", () => {
   });
 
   it("delegates delete to delete_settlement_atomic", async () => {
-    const calls = mockClientWith([{ data: MOCK_SETTLEMENT, error: null }]);
-    const response = await settlementsController.delete({ groupId: GROUP_ID, settlementId: SETTLEMENT_ID });
+    const calls = mockClientWith([
+      { data: MOCK_ADMIN_MEMBER, error: null },
+      { data: MOCK_SETTLEMENT, error: null },
+    ]);
+    const response = await settlementsController.remove({ groupId: GROUP_ID, settlementId: SETTLEMENT_ID });
 
     expect(response.data.settlementId).toBe(SETTLEMENT_ID);
     expect(typeof response.data.deletedAt).toBe("string");
@@ -248,21 +268,25 @@ describe("settlementsController", () => {
 });
 
 describe("billingCyclesController", () => {
-  it("lists billing cycles and maps RecordNotFoundError to empty array", async () => {
+  it("lists billing cycles and propagates RecordNotFoundError", async () => {
     mockClientWith([
+      { data: MOCK_ADMIN_MEMBER, error: null },
       { data: [MOCK_CYCLE], error: null },
+      { data: MOCK_ADMIN_MEMBER, error: null },
       { data: null, error: { code: "PGRST116", message: "No rows" } },
     ]);
     const first = await billingCyclesController.list({ groupId: GROUP_ID });
     expect(first.data).toHaveLength(1);
     expect(first.data[0].id).toBe(CYCLE_ID);
 
-    const empty = await billingCyclesController.list({ groupId: GROUP_ID });
-    expect(empty).toEqual({ data: [] });
+    await expect(billingCyclesController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(
+      RecordNotFoundError,
+    );
   });
 
   it("delegates close to close_billing_cycle_atomic and returns CloseBillingCycleResource", async () => {
     const calls = mockClientWith([
+      { data: MOCK_ADMIN_MEMBER, error: null },
       { data: { billing_cycle_id: CYCLE_ID, auto_settlements_created: 1, locked_expense_count: 4 }, error: null },
       { data: MOCK_CYCLE, error: null },
     ]);
@@ -274,7 +298,8 @@ describe("billingCyclesController", () => {
   });
 
   it("throws RecordNotFoundError when closing cycle for unknown group", async () => {
-    listGroupsMock.mockResolvedValue({ groups: [], totalCount: 0 });
+    mockClientWith([{ data: MOCK_ADMIN_MEMBER, error: null }]);
+    getGroupByIdMock.mockRejectedValueOnce(new RecordNotFoundError());
     await expect(billingCyclesController.close({ groupId: GROUP_ID, cycleSlug: "2026-12" })).rejects.toBeInstanceOf(
       RecordNotFoundError,
     );

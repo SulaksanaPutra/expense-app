@@ -61,6 +61,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
   ],
   security: [
     "src/app/api/**",
+    "src/controllers/**",
     "src/lib/auth/**",
     "src/lib/security/**",
     "src/lib/supabase/**",
@@ -339,7 +340,7 @@ function runInlineArbitraryClassCheck(rootDir) {
 const ASPECT_GATE_MAP = {
   "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "vitest"],
   database: ["migration-audit"],
-  "backend-api": ["typecheck", "lint", "openapi-contract-audit", "vitest"],
+  "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "vitest"],
   "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest"],
   architecture: [
     "typecheck",
@@ -348,7 +349,7 @@ const ASPECT_GATE_MAP = {
     "verify-layer-boundaries",
     "verify-architecture-patterns",
   ],
-  security: ["typecheck", "lint", "anti-mocking-audit", "vitest"],
+  security: ["typecheck", "lint", "anti-mocking-audit", "controller-auth-guards", "vitest"],
 };
 
 function buildGateRegistry(rootDir) {
@@ -451,6 +452,12 @@ function buildGateRegistry(rootDir) {
       type: "command",
       cmd: nodeCmd,
       args: ["verifications/tier1/api/openapi-contract-check.mjs"],
+    },
+    "controller-auth-guards": {
+      name: "controller-auth-guards",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/api/verify-controller-auth-guards.mjs"],
     },
     "anti-mocking-audit": {
       name: "anti-mocking-audit",
@@ -600,6 +607,7 @@ function main() {
     "verify-architecture-patterns",
     "migration-audit",
     "openapi-contract-audit",
+    "controller-auth-guards",
     "anti-mocking-audit",
     "vitest",
   ];

@@ -1,17 +1,14 @@
+import type {
+  StrictTransformer,
+  TransformSpec,
+} from "@/types/lib";
 import { InternalServerError } from "./errors";
 
-export type FieldTransform<TSource, TValue> =
-  | keyof TSource
-  | ((source: TSource) => TValue);
-
-export type TransformSpec<TSource, TTarget> = {
-  [K in keyof TTarget]: FieldTransform<TSource, TTarget[K]>;
-};
-
-export interface StrictTransformer<TSource extends object, TTarget> {
-  from(source: TSource): TTarget;
-  fromMany(sources: readonly TSource[]): TTarget[];
-}
+export type {
+  FieldTransform,
+  StrictTransformer,
+  TransformSpec,
+} from "@/types/lib";
 
 export function assertPresentKey<T extends object, K extends keyof T>(
   targetName: string,

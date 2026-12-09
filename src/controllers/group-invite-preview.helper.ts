@@ -1,4 +1,4 @@
-import type { GroupInvitePreviewResult } from "@/dto/group-invites";
+import type { GroupInvitePreviewStatusResource } from "@/dto/group-invites";
 import { RecordNotFoundError } from "@/lib/errors";
 import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -16,30 +16,23 @@ import {
   type GroupMember,
 } from "@/types";
 
-async function resolveOptionalUserEmail(
-  userId: string | null,
-): Promise<string | null> {
-  if (!userId) {
-    return null;
-  }
-  try {
-    const user = await usersService.getById(userId);
-    return user.email;
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return null;
-    }
-    throw err;
-  }
-}
-
 export async function buildGroupInvitePreview(
   slug: string,
   token: string,
   inviteTokenTtlMs: number,
-): Promise<GroupInvitePreviewResult> {
+): Promise<GroupInvitePreviewStatusResource> {
   const userId = await sessionService.getOptionalUserId();
-  const userEmail = await resolveOptionalUserEmail(userId);
+  let userEmail: string | null = null;
+  if (userId) {
+    try {
+      const user = await usersService.getById(userId);
+      userEmail = user.email;
+    } catch (err) {
+      if (!(err instanceof RecordNotFoundError)) {
+        throw err;
+      }
+    }
+  }
   const isAuthenticated = Boolean(userId);
 
   let group: Group;

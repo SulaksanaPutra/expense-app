@@ -10,8 +10,9 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui";
-import type { AvatarStackMember, SelectOption } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import type { AvatarStackMember } from "@/components/ui/Avatar";
+import type { SelectOption } from "@/components/ui/Select";
 import { cn } from "@/utils/cn";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { useActiveGroup } from "./ActiveGroupContext";

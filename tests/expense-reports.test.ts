@@ -33,6 +33,7 @@ vi.mock("@/services/session.service", () => ({
 }));
 
 import { expenseReportsController } from "@/controllers/expense-reports.controller";
+import { reportOutboxController } from "@/controllers/report-outbox.controller";
 import { expenseReportsService } from "@/services/expense-reports.service";
 import { reportOutboxService } from "@/services/report-outbox.service";
 
@@ -174,10 +175,13 @@ describe("expenseReportsService & reportOutboxService", () => {
     ]);
     getAdminClientMock.mockResolvedValue(adminMock.client);
 
-    expect(await expenseReportsService.upsertProjection([SAMPLE_REPORT])).toHaveLength(1);
-    expect(await expenseReportsService.deleteByExpenseIds([EXPENSE_1_ID])).toHaveLength(1);
-    const locked = await expenseReportsService.lockByExpenseIds([EXPENSE_1_ID]);
-    expect(locked[0].is_locked).toBe(true);
+    await expect(expenseReportsService.upsertProjection([SAMPLE_REPORT])).resolves.toBeUndefined();
+    await expect(expenseReportsService.deleteByExpenseIds([EXPENSE_1_ID])).resolves.toBeUndefined();
+    await expect(expenseReportsService.lockByExpenseIds([EXPENSE_1_ID])).resolves.toBeUndefined();
+    expect(adminMock.calls.some((c) => c.method === "upsert")).toBe(true);
+    expect(adminMock.calls.some((c) => c.method === "delete")).toBe(true);
+    const lockUpdate = adminMock.calls.find((c) => c.method === "update");
+    expect(lockUpdate?.args[0]).toMatchObject({ is_locked: true });
   });
 
   it("marks outbox rows processed and failed in bulk via admin client", async () => {
@@ -244,7 +248,7 @@ describe("expenseReportsController", () => {
   });
 
   it("rejects invalid CRON_SECRET in runCron", async () => {
-    await expect(expenseReportsController.runCron({ bearerToken: "wrong-secret" })).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(reportOutboxController.runCron({ bearerToken: "wrong-secret" })).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
   it("claims outbox events, projects valid deltas, and marks bad events failed", async () => {
@@ -313,7 +317,7 @@ describe("expenseReportsController", () => {
     ]);
     getAdminClientMock.mockResolvedValue(adminMock.client);
 
-    const res = await expenseReportsController.runCron({ bearerToken: "test-cron-secret", batchSize: 50 });
+    const res = await reportOutboxController.runCron({ bearerToken: "test-cron-secret", batchSize: 50 });
     expect(res.data).toMatchObject({
       claimedCount: 4,
       processedCount: 3,

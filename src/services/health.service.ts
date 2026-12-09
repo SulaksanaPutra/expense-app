@@ -1,32 +1,17 @@
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import type { ReadinessProbeResult } from "@/types/services";
 
 const READY_CACHE_TTL_MS = 2000;
 
 let cachedProbe: {
   cacheKey: string;
-  result: {
-    ready: boolean;
-    dbReachable: boolean;
-    timestamp: string;
-    checks: {
-      env: "ok" | "missing";
-      supabase: "ok" | "error" | "skipped";
-    };
-  };
+  result: ReadinessProbeResult;
   expiresAt: number;
 } | null = null;
 
 let inFlightProbe: {
   cacheKey: string;
-  promise: Promise<{
-    ready: boolean;
-    dbReachable: boolean;
-    timestamp: string;
-    checks: {
-      env: "ok" | "missing";
-      supabase: "ok" | "error" | "skipped";
-    };
-  }>;
+  promise: Promise<ReadinessProbeResult>;
 } | null = null;
 
 function resetReadyProbeCacheForTests(): void {
@@ -48,105 +33,7 @@ async function cancelBodySafely(response: Response): Promise<void> {
   }
 }
 
-async function probeSupabaseHealth(
-  supabaseUrl: string,
-  supabaseAnonKey: string,
-): Promise<{
-  ready: boolean;
-  dbReachable: boolean;
-  timestamp: string;
-  checks: {
-    env: "ok" | "missing";
-    supabase: "ok" | "error" | "skipped";
-  };
-}> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 2000);
-
-  try {
-    const [authRes, restRes] = await Promise.all([
-      fetch(`${supabaseUrl}/auth/v1/health`, {
-        method: "GET",
-        headers: {
-          apikey: supabaseAnonKey,
-        },
-        cache: "no-store",
-        signal: controller.signal,
-      }),
-      fetch(`${supabaseUrl}/rest/v1/`, {
-        method: "HEAD",
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
-        },
-        cache: "no-store",
-        signal: controller.signal,
-      }),
-    ]);
-
-    await Promise.all([cancelBodySafely(authRes), cancelBodySafely(restRes)]);
-
-    if (!authRes.ok || !restRes.ok) {
-      return {
-        ready: false,
-        dbReachable: false,
-        timestamp: new Date().toISOString(),
-        checks: {
-          env: "ok",
-          supabase: "error",
-        },
-      };
-    }
-
-    return {
-      ready: true,
-      dbReachable: true,
-      timestamp: new Date().toISOString(),
-      checks: {
-        env: "ok",
-        supabase: "ok",
-      },
-    };
-  } catch (err) {
-    console.warn(
-      "healthService.probeFailed",
-      err instanceof Error ? err.message : String(err),
-    );
-    return {
-      ready: false,
-      dbReachable: false,
-      timestamp: new Date().toISOString(),
-      checks: {
-        env: "ok",
-        supabase: "error",
-      },
-    };
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-async function getLiveness(): Promise<{
-  alive: true;
-  timestamp: string;
-  uptimeSeconds: number;
-}> {
-  return {
-    alive: true,
-    timestamp: new Date().toISOString(),
-    uptimeSeconds: Math.floor(process.uptime()),
-  };
-}
-
-async function checkReadiness(): Promise<{
-  ready: boolean;
-  dbReachable: boolean;
-  timestamp: string;
-  checks: {
-    env: "ok" | "missing";
-    supabase: "ok" | "error" | "skipped";
-  };
-}> {
+async function checkReadiness(): Promise<ReadinessProbeResult> {
   if (!hasSupabaseEnv()) {
     return {
       ready: false,
@@ -176,7 +63,72 @@ async function checkReadiness(): Promise<{
   }
 
   if (!inFlightProbe || inFlightProbe.cacheKey !== cacheKey) {
-    const promise = probeSupabaseHealth(supabaseUrl, supabaseAnonKey)
+    const promise: Promise<ReadinessProbeResult> = (async (): Promise<ReadinessProbeResult> => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2000);
+
+      try {
+        const [authRes, restRes] = await Promise.all([
+          fetch(`${supabaseUrl}/auth/v1/health`, {
+            method: "GET",
+            headers: {
+              apikey: supabaseAnonKey,
+            },
+            cache: "no-store",
+            signal: controller.signal,
+          }),
+          fetch(`${supabaseUrl}/rest/v1/`, {
+            method: "HEAD",
+            headers: {
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${supabaseAnonKey}`,
+            },
+            cache: "no-store",
+            signal: controller.signal,
+          }),
+        ]);
+
+        await Promise.all([cancelBodySafely(authRes), cancelBodySafely(restRes)]);
+
+        if (!authRes.ok || !restRes.ok) {
+          return {
+            ready: false,
+            dbReachable: false,
+            timestamp: new Date().toISOString(),
+            checks: {
+              env: "ok",
+              supabase: "error",
+            },
+          };
+        }
+
+        return {
+          ready: true,
+          dbReachable: true,
+          timestamp: new Date().toISOString(),
+          checks: {
+            env: "ok",
+            supabase: "ok",
+          },
+        };
+      } catch (err) {
+        console.warn(
+          "healthService.probeFailed",
+          err instanceof Error ? err.message : String(err),
+        );
+        return {
+          ready: false,
+          dbReachable: false,
+          timestamp: new Date().toISOString(),
+          checks: {
+            env: "ok",
+            supabase: "error",
+          },
+        };
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    })()
       .then((result) => {
         cachedProbe = {
           cacheKey,
@@ -198,7 +150,6 @@ async function checkReadiness(): Promise<{
 }
 
 export const healthService = {
-  getLiveness,
   checkReadiness,
   resetReadyProbeCacheForTests,
 };

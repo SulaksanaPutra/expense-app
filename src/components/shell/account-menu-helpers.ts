@@ -1,10 +1,7 @@
-import type { ToastItem } from "@/components/ui";
+import type { ToastItem } from "@/components/ui/Toast";
 import type { SignOutResource } from "@/dto/auth";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
-import {
-  downloadExpensesReport,
-  type ExpensesReportExportRow,
-} from "@/utils/export";
+import { downloadExpensesReport } from "@/utils/export";
 import {
   ALL_GROUPS_VALUE,
   formatCycleLabel,
@@ -107,7 +104,7 @@ export async function exportMonthlyLedger(params: {
       return;
     }
     const payload = (await res.json()) as Partial<ListExpenseReportsResponse>;
-    const expenses: ExpensesReportExportRow[] = Array.isArray(payload.data)
+    const expenses = Array.isArray(payload.data)
       ? payload.data.map((row) => ({ ...row, id: row.expenseId }))
       : [];
     downloadExpensesReport({

@@ -20,14 +20,12 @@ export interface GroupMemberResource {
   isGuest: boolean;
 }
 
-type GroupMemberSource = GroupMember & {
-  user: UserResource;
-  isCurrentUser: boolean;
-  isGuest: boolean;
-};
-
 export const GroupMemberResource = createTransformer<
-  GroupMemberSource,
+  GroupMember & {
+    user: UserResource;
+    isCurrentUser: boolean;
+    isGuest: boolean;
+  },
   GroupMemberResource
 >("GroupMemberResource", {
   groupId: "group_id",

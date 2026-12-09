@@ -1,9 +1,7 @@
-export interface CurrencyOption {
-  code: string;
-  label: string;
-  symbol: string;
-  minorDigits: number;
-}
+import type {
+  CurrencyOption,
+  FormatMinorUnitsOptions,
+} from "@/types/utils";
 
 export const SUPPORTED_CURRENCIES: CurrencyOption[] = [
   { code: "USD", label: "USD — US Dollar ($)", symbol: "$", minorDigits: 2 },
@@ -121,11 +119,6 @@ export function convertMinorUnitsToCurrency(
   const convertedAbs = Math.round((absMinor / fromScale) * rate * toScale);
   if (convertedAbs === 0) return 0;
   return sign * convertedAbs;
-}
-
-export interface FormatMinorUnitsOptions {
-  showPlus?: boolean;
-  absolute?: boolean;
 }
 
 function toSafeBigIntMinorUnits(minorUnits: number | bigint): bigint {

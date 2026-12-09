@@ -5,64 +5,14 @@ import {
   type ListGroupMembersResponse,
 } from "@/dto/group-members";
 import { UserResource } from "@/dto/users";
+import { assertActiveGroupAdmin } from "@/lib/auth/guards";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
+import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
-import {
-  MEMBER_ROLE,
-  MEMBER_STATUS,
-  type GroupMember,
-  type User,
-} from "@/types";
-
-function buildFallbackUserResource(userId: string): UserResource {
-  return {
-    id: userId,
-    fullName: "Unknown User",
-    email: "",
-    avatarUrl: null,
-  };
-}
-
-async function hydrateUsersMap(
-  userIds: string[],
-): Promise<Map<string, UserResource>> {
-  const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
-  if (uniqueIds.length === 0) {
-    return new Map<string, UserResource>();
-  }
-
-  let users: User[];
-  try {
-    users = await usersService.listByIds(uniqueIds);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      users = [];
-    } else {
-      throw err;
-    }
-  }
-
-  return new Map<string, UserResource>(
-    users.map((user) => [user.id, UserResource.from(user)]),
-  );
-}
-
-async function requireActiveAdmin(
-  groupId: string,
-  userId: string,
-): Promise<GroupMember> {
-  const membership = await groupMembersService.getByGroupAndUser(groupId, userId);
-  if (
-    membership.status !== MEMBER_STATUS.ACTIVE ||
-    membership.role !== MEMBER_ROLE.ADMIN
-  ) {
-    throw new AccessDeniedError({ code: "GROUP_ADMIN_REQUIRED" });
-  }
-  return membership;
-}
+import { MEMBER_ROLE, MEMBER_STATUS, type GroupMember } from "@/types";
 
 async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
   const request = parseInput(
@@ -91,23 +41,13 @@ async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
     throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
   }
 
-  let output: { members: GroupMember[]; totalCount: number };
-  try {
-    output = await groupMembersService.listByGroup(request.groupId, request);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-        meta: {
-          groupId: request.groupId,
-          totalCount: 0,
-        },
-      };
-    }
-    throw err;
-  }
+  const output = await groupMembersService.listByGroup(request.groupId, request);
 
-  const userById = await hydrateUsersMap(output.members.map((m) => m.user_id));
+  const userById = await hydrateMapById(
+    output.members.map((m) => m.user_id),
+    (ids) => usersService.listByIds(ids),
+    (users) => UserResource.fromMany(users),
+  );
 
   return {
     data: GroupMemberResource.fromMany(
@@ -140,7 +80,10 @@ async function add(rawInput: unknown): Promise<ApiResponse<GroupMemberResource>>
   );
 
   const currentUserId = await sessionService.getUserId();
-  await requireActiveAdmin(request.groupId, currentUserId);
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
+    "GROUP_ADMIN_REQUIRED",
+  );
 
   const member = await groupMembersService.add({
     group_id: request.groupId,
@@ -151,7 +94,11 @@ async function add(rawInput: unknown): Promise<ApiResponse<GroupMemberResource>>
     share_units: request.shareUnits ?? 1,
   });
 
-  const userById = await hydrateUsersMap([member.user_id]);
+  const userById = await hydrateMapById(
+    [member.user_id],
+    (ids) => usersService.listByIds(ids),
+    (users) => UserResource.fromMany(users),
+  );
   return {
     data: GroupMemberResource.from({
       ...member,
@@ -177,7 +124,10 @@ async function updateRole(
   );
 
   const currentUserId = await sessionService.getUserId();
-  await requireActiveAdmin(request.groupId, currentUserId);
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
+    "GROUP_ADMIN_REQUIRED",
+  );
 
   const member = await groupMembersService.updateRole(
     request.groupId,
@@ -185,7 +135,11 @@ async function updateRole(
     request.role,
   );
 
-  const userById = await hydrateUsersMap([member.user_id]);
+  const userById = await hydrateMapById(
+    [member.user_id],
+    (ids) => usersService.listByIds(ids),
+    (users) => UserResource.fromMany(users),
+  );
   return {
     data: GroupMemberResource.from({
       ...member,
@@ -211,7 +165,10 @@ async function remove(
 
   const currentUserId = await sessionService.getUserId();
   if (request.userId !== currentUserId) {
-    await requireActiveAdmin(request.groupId, currentUserId);
+    await assertActiveGroupAdmin(
+      () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
+      "GROUP_ADMIN_REQUIRED",
+    );
   }
 
   const removed = await groupMembersService.remove(

@@ -35,14 +35,12 @@ export interface GroupAuditLogResource {
   createdAt: IsoDateString;
 }
 
-export type GroupAuditLogSource = GroupAuditLog & {
-  category: GroupAuditLogResource["category"];
-  actor: UserResource | null;
-  details: string[];
-};
-
 export const GroupAuditLogResource = createTransformer<
-  GroupAuditLogSource,
+  GroupAuditLog & {
+    category: GroupAuditLogResource["category"];
+    actor: UserResource | null;
+    details: string[];
+  },
   GroupAuditLogResource
 >("GroupAuditLogResource", {
   id: "id",

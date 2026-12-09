@@ -54,6 +54,28 @@ function createMockSupabase(state: MockDbState) {
         if (table === "reminder_logs") {
           return state.reminderLogs as unknown as Array<Record<string, unknown>>;
         }
+        if (table === "group_members") {
+          return [
+            {
+              group_id: GRP_APT4B,
+              user_id: U_ALEX,
+              role: "ADMIN",
+              status: "ACTIVE",
+              share_percentage: 50,
+              share_units: 1,
+              joined_at: "2026-11-01T00:00:00.000Z",
+            },
+            {
+              group_id: GRP_TAHOE,
+              user_id: U_ALEX,
+              role: "ADMIN",
+              status: "ACTIVE",
+              share_percentage: 50,
+              share_units: 1,
+              joined_at: "2026-11-01T00:00:00.000Z",
+            },
+          ];
+        }
         return [];
       };
 
@@ -152,6 +174,15 @@ function createMockSupabase(state: MockDbState) {
                   data: inserted[0] ?? null,
                   error: null,
                 }),
+                then(
+                  resolve: (val: { data: unknown[]; error: null }) => unknown,
+                  reject?: (err: unknown) => unknown,
+                ) {
+                  return Promise.resolve({ data: inserted, error: null }).then(
+                    resolve,
+                    reject,
+                  );
+                },
               };
             },
             then(
@@ -191,9 +222,13 @@ function createMockSupabase(state: MockDbState) {
   });
 }
 
-vi.mock("@/lib/auth/guards", () => ({
-  hasSupabaseEnv: () => true,
-}));
+vi.mock("@/lib/auth/guards", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/guards")>();
+  return {
+    ...actual,
+    hasSupabaseEnv: () => true,
+  };
+});
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createMockSupabase(mockState),

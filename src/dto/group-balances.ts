@@ -18,12 +18,8 @@ export interface GroupBalanceResource {
   updatedAt: IsoDateString;
 }
 
-type GroupBalanceSource = GroupBalance & {
-  user: UserResource;
-};
-
 export const GroupBalanceResource = createTransformer<
-  GroupBalanceSource,
+  GroupBalance & { user: UserResource },
   GroupBalanceResource
 >("GroupBalanceResource", {
   groupId: "group_id",

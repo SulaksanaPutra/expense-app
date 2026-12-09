@@ -1,20 +1,17 @@
 "use client";
 
 import * as React from "react";
-import {
-  AlertBanner,
-  Button,
-  Dialog,
-  Input,
-  SegmentedControl,
-  Select,
-  useModalInstanceKey,
-} from "@/components/ui";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Button } from "@/components/ui/Button";
+import { Dialog, useModalInstanceKey } from "@/components/ui/Dialog";
+import { Input } from "@/components/ui/Input";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Select } from "@/components/ui/Select";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import {
   ModalGuideReplayButton,
   ModalSpotlightOverlay,
-} from "@/components/onboarding";
+} from "@/components/onboarding/ModalInlineGuide";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";

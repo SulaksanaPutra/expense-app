@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, Dialog, SearchInput } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
+import { SearchInput } from "@/components/ui/Input";
 import type { SearchExpenseMatchResource, SearchResponse } from "@/dto/search";
 import { formatMinorUnits } from "@/utils/money";
 import { buildShellHref } from "@/utils/url-state";

@@ -75,7 +75,7 @@ async function update(
     .single();
 }
 
-async function deleteHandle(handleId: string, userId: string): Promise<SettlementHandle> {
+async function remove(handleId: string, userId: string): Promise<SettlementHandle> {
   const supabase = await sessionService.getClient();
   return supabase
     .from("settlement_handles")
@@ -91,5 +91,5 @@ export const settlementHandlesService = {
   getById,
   create,
   update,
-  delete: deleteHandle,
+  remove,
 };

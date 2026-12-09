@@ -5,12 +5,13 @@ import {
   type GetSecuritySessionsResponse,
   type RevokeSessionsResponse,
 } from "@/dto/security-sessions";
-import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { securitySessionsService } from "@/services/security-sessions.service";
 import { sessionService } from "@/services/session.service";
 
-async function list(rawInput: unknown = {}): Promise<GetSecuritySessionsResponse> {
+async function list(
+  rawInput: unknown = {},
+): Promise<GetSecuritySessionsResponse> {
   const meta = parseInput(
     z
       .object({
@@ -24,30 +25,10 @@ async function list(rawInput: unknown = {}): Promise<GetSecuritySessionsResponse
   );
 
   const userId = await sessionService.getUserId();
-
-  try {
-    const output = await securitySessionsService.listByUser(userId, meta);
-    return {
-      data: SecuritySessionsResource.from(output),
-    };
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: SecuritySessionsResource.from({
-          sso: {
-            googleConnected: false,
-            email: "",
-            providerLabel: "Google Workspace SSO",
-            statusLabel: "Available",
-            twoFactorEnforced: false,
-          },
-          passkeys: [],
-          sessions: [],
-        }),
-      };
-    }
-    throw err;
-  }
+  const output = await securitySessionsService.listByUser(userId, meta);
+  return {
+    data: SecuritySessionsResource.from(output),
+  };
 }
 
 async function revoke(rawInput: unknown): Promise<RevokeSessionsResponse> {
@@ -81,7 +62,9 @@ async function revoke(rawInput: unknown): Promise<RevokeSessionsResponse> {
   };
 }
 
-async function revokeOthers(rawInput: unknown = {}): Promise<RevokeSessionsResponse> {
+async function revokeOthers(
+  rawInput: unknown = {},
+): Promise<RevokeSessionsResponse> {
   const meta = parseInput(
     z
       .object({

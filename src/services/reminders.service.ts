@@ -65,6 +65,19 @@ async function create(payload: ReminderLogInsert): Promise<ReminderLog> {
     .single();
 }
 
+async function createBatch(
+  payloads: ReminderLogInsert[],
+): Promise<ReminderLog[]> {
+  const supabase = await sessionService.getClient();
+  const records: ReminderLogInsert[] = payloads.map((payload) => ({
+    ...payload,
+    id: payload.id ?? crypto.randomUUID(),
+    sent_at: payload.sent_at ?? new Date().toISOString(),
+  }));
+
+  return supabase.from("reminder_logs").insert(records).select("*");
+}
+
 async function update(
   reminderId: string,
   creditorId: string,
@@ -80,7 +93,7 @@ async function update(
     .single();
 }
 
-async function dismiss(
+async function remove(
   reminderId: string,
   creditorId: string,
 ): Promise<ReminderLog> {
@@ -98,7 +111,7 @@ export const remindersService = {
   list,
   getById,
   create,
+  createBatch,
   update,
-  dismiss,
-  delete: dismiss,
+  remove,
 };

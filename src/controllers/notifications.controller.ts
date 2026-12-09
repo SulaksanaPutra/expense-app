@@ -31,30 +31,16 @@ async function list(
   );
 
   const userId = await sessionService.getUserId();
+  const result = await notificationsService.list(userId, request);
 
-  try {
-    const result = await notificationsService.list(userId, request);
-    return {
-      data: NotificationResource.fromMany(result.notifications),
-      meta: {
-        totalCount: result.totalCount,
-        limit: request.pageSize ?? request.limit ?? 30,
-        unreadCount: result.unreadCount,
-      } as ListNotificationsResponse["meta"],
-    };
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-        meta: {
-          totalCount: 0,
-          limit: request.pageSize ?? request.limit ?? 30,
-          unreadCount: 0,
-        } as ListNotificationsResponse["meta"],
-      };
-    }
-    throw err;
-  }
+  return {
+    data: NotificationResource.fromMany(result.notifications),
+    meta: {
+      totalCount: result.totalCount,
+      limit: request.pageSize ?? request.limit ?? 30,
+      unreadCount: result.unreadCount,
+    } as ListNotificationsResponse["meta"],
+  };
 }
 
 async function markRead(

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AppError } from "@/lib/errors";
 import {
   GROUP_CATEGORY,
   GROUP_INVITE_STATUS,
@@ -187,7 +186,6 @@ vi.mock("@/services/group-invites.service", () => ({
       ok: true,
       payload: { g: GROUP_ID, s: "apartment-4b-1234", v: 1, iat: Date.now() },
     })),
-    buildInvitePath: vi.fn(() => "/join/apartment-4b-1234?token=tok.sig"),
   },
 }));
 
@@ -208,7 +206,7 @@ vi.mock("@/services/audit-logs.service", () => ({
         },
       ],
     })),
-    append: vi.fn(async () => ({})),
+    create: vi.fn(async () => ({})),
   },
 }));
 
@@ -332,9 +330,7 @@ vi.mock("@/services/receipts.service", () => ({
 
 vi.mock("@/services/account.service", () => ({
   accountService: {
-    getStatus: vi.fn(async () => ({ canDelete: true, balances: [] })),
-    deleteAccount: vi.fn(async () => ({ deletedUserId: USER_ID })),
-    deleteAuthUser: vi.fn(async () => undefined),
+    remove: vi.fn(async () => undefined),
   },
 }));
 
@@ -344,20 +340,8 @@ vi.mock("@/services/auth.service", () => ({
     initiateGoogleOAuth: vi.fn(async () => ({ url: "https://accounts.google.com/o/oauth2/auth" })),
     handleCallback: vi.fn(async () => ({ redirectUrl: "http://localhost:3000/dashboard" })),
     signOut: vi.fn(async () => ({ redirectUrl: "http://localhost:3000/login", clearSupabaseCookies: false })),
-    handlePasskeyProxy: vi.fn(async () => {
-      throw new AppError("Passkey sign-in is not enabled on this server yet.", 501, "PASSKEY_UNSUPPORTED");
-    }),
   },
 }));
-
-vi.mock("@/services/search.service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/search.service")>();
-  return {
-    searchService: {
-      ...actual.searchService,
-    },
-  };
-});
 
 vi.mock("@/services/fx.service", () => ({
   fxService: {
@@ -370,34 +354,6 @@ vi.mock("@/services/fx.service", () => ({
     })),
   },
 }));
-
-vi.mock("@/services/realtime.service", () => ({
-  realtimeService: {
-    pollEvents: vi.fn(async () => ({
-      cursor: NOW_ISO,
-      notifications: [],
-      unreadCount: 0,
-      ledgerUpdatedAt: NOW_ISO,
-      hasChanges: false,
-      serverTime: NOW_ISO,
-    })),
-  },
-}));
-
-vi.mock("@/services/shell.service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/shell.service")>();
-  return {
-    shellService: {
-      ...actual.shellService,
-      loadContext: vi.fn(async () => ({
-        user: mockUser,
-        groups: [mockGroup],
-        memberships: [mockMembership],
-        notifications: [],
-      })),
-    },
-  };
-});
 
 import { app } from "@/app/api/[[...route]]/route";
 import { groupsController } from "@/controllers/groups.controller";

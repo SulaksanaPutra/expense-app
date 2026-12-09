@@ -362,9 +362,16 @@ function createInMemorySupabase(db: InMemoryDb) {
 
 let activeDb: InMemoryDb;
 
-vi.mock("@/lib/auth/guards", () => ({
-  hasSupabaseEnv: () => true,
-}));
+vi.mock("@/lib/auth/guards", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/auth/guards")>(
+      "@/lib/auth/guards",
+    );
+  return {
+    ...actual,
+    hasSupabaseEnv: () => true,
+  };
+});
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
@@ -704,10 +711,8 @@ describe("Expense Revision, Locking & Soft Delete APIs", () => {
     const searchRes = await app.request(
       "http://localhost:3000/api/search?q=Trader",
     );
-    expect(searchRes.status).toBe(200);
-    expect(
-      ((await searchRes.json()) as { data: { expenses: unknown[] } }).data.expenses,
-    ).toHaveLength(0);
+    expect(searchRes.status).toBe(404);
+    expect(((await searchRes.json()) as { code: string }).code).toBe("RECORD_NOT_FOUND");
 
     expect(computeActiveUserNetCents(activeDb.expenses, U_ELENA)).toBe(6000);
 

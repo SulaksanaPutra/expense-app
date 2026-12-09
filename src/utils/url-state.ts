@@ -1,3 +1,4 @@
+import type { SearchParamsLike, ShellQueryState } from "@/types/utils";
 import {
   ALL_GROUPS_VALUE,
   formatCycleLabel,
@@ -7,7 +8,6 @@ import {
   isValidCycleSlug,
   parseCycleParam,
   stepCycleSlug,
-  type CycleOption,
 } from "./cycles";
 
 export {
@@ -19,7 +19,6 @@ export {
   isValidCycleSlug,
   parseCycleParam,
   stepCycleSlug,
-  type CycleOption,
 };
 
 export const DEFAULT_AUTH_REDIRECT = "/dashboard";
@@ -74,10 +73,6 @@ export function sanitizeRedirectPath(
   }
 }
 
-type SearchParamsLike =
-  | { get(name: string): string | null }
-  | Record<string, string | string[] | undefined>;
-
 function readParam(params: SearchParamsLike, key: string): string | null {
   if (typeof (params as { get?: unknown }).get === "function") {
     return (params as { get(name: string): string | null }).get(key);
@@ -126,11 +121,6 @@ export function parseGroupParam(
     return availableGroupIds.includes(trimmed) ? trimmed : ALL_GROUPS_VALUE;
   }
   return trimmed;
-}
-
-export interface ShellQueryState {
-  group?: string | null;
-  cycle?: string | null;
 }
 
 export function buildShellHref(

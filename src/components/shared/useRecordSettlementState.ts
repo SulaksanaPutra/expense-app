@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { SelectOption } from "@/components/ui";
+import type { SelectOption } from "@/components/ui/Select";
 import type {
   CreateSettlementRequest,
   CreateSettlementResponse,

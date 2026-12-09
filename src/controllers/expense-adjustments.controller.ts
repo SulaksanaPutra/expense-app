@@ -5,7 +5,10 @@ import {
   type ListExpenseAdjustmentsResponse,
 } from "@/dto/expense-adjustments";
 import { UserResource } from "@/dto/users";
-import { RecordNotFoundError } from "@/lib/errors";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
+import { computeEqualSplit, resolveSplitBreakdown } from "@/lib/expense-splits";
+import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
+import { resolveLedgerSplit } from "@/lib/ledger-guards";
 import { parseInput } from "@/lib/validation";
 import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
 import { expensesService } from "@/services/expenses.service";
@@ -13,46 +16,7 @@ import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
-import {
-  MEMBER_STATUS,
-  SPLIT_METHOD,
-  type ExpenseAdjustment,
-  type Json,
-  type User,
-} from "@/types";
-
-function buildFallbackUserResource(userId: string): UserResource {
-  return {
-    id: userId,
-    fullName: "Unknown User",
-    email: "",
-    avatarUrl: null,
-  };
-}
-
-async function hydrateUsersMap(
-  userIds: string[],
-): Promise<Map<string, UserResource>> {
-  const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
-  if (uniqueIds.length === 0) {
-    return new Map<string, UserResource>();
-  }
-
-  let users: User[];
-  try {
-    users = await usersService.listByIds(uniqueIds);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      users = [];
-    } else {
-      throw err;
-    }
-  }
-
-  return new Map<string, UserResource>(
-    users.map((user) => [user.id, UserResource.from(user)]),
-  );
-}
+import { SPLIT_METHOD, type Json } from "@/types";
 
 async function list(
   rawInput: unknown,
@@ -65,29 +29,19 @@ async function list(
     rawInput,
   );
 
-  let adjustments: ExpenseAdjustment[];
-  try {
-    adjustments = request.expenseId
-      ? await expenseAdjustmentsService.listByExpense(
-          request.groupId,
-          request.expenseId,
-        )
-      : await expenseAdjustmentsService.listByGroup(request.groupId);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-        meta: {
-          groupId: request.groupId,
-          totalCount: 0,
-        },
-      };
-    }
-    throw err;
-  }
+  await assertActiveGroupMember(
+    () => sessionService.getUserId(),
+    (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
+  );
 
-  const userById = await hydrateUsersMap(
+  const adjustments = await expenseAdjustmentsService.list(request.groupId, {
+    expenseId: request.expenseId,
+  });
+
+  const userById = await hydrateMapById(
     adjustments.map((adjustment) => adjustment.paid_by),
+    (ids) => usersService.listByIds(ids),
+    (rows) => UserResource.fromMany(rows),
   );
 
   const data = ExpenseAdjustmentResource.fromMany(
@@ -143,43 +97,32 @@ async function create(
     rawInput,
   );
 
-  const [userId, targetExpense, membersRes] = await Promise.all([
-    sessionService.getUserId(),
+  const userId = await sessionService.getUserId();
+  await assertActiveGroupMember(
+    () => Promise.resolve(userId),
+    (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
+  );
+
+  const [targetExpense, membersRes] = await Promise.all([
     expensesService.getById(request.expenseId, request.groupId),
     groupMembersService.listByGroup(request.groupId),
   ]);
 
-  const activeMemberIds = membersRes.members
-    .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-    .map((m) => m.user_id);
-
-  const paidBy = request.paidBy ?? userId;
-  const splitMethod = request.splitMethod ?? SPLIT_METHOD.EQUAL;
-
-  const rawBreakdown =
-    request.splitBreakdown && request.splitBreakdown.length > 0
-      ? request.splitBreakdown.map((item) => ({
-          user_id: item.userId,
-          share_cents: Math.trunc(item.shareCents),
-          ...(item.percentage !== undefined
-            ? { percentage: item.percentage }
-            : {}),
-          ...(item.shares !== undefined ? { shares: item.shares } : {}),
-        }))
-      : expensesService.computeEqualSplit({
-          amountCents: request.deltaCents,
-          paidBy,
-          participantIds: activeMemberIds,
-        });
-
-  const breakdown = expensesService.resolveSplitBreakdown({
-    amountCents: request.deltaCents,
-    splitMethod,
-    splitBreakdown: rawBreakdown,
-    activeMemberIds,
-    allowNegative: true,
-    paidBy,
-  });
+  const { paidBy, splitMethod, breakdown } = resolveLedgerSplit(
+    {
+      members: membersRes.members,
+      actorId: userId,
+      paidBy: request.paidBy,
+      amountCents: request.deltaCents,
+      splitMethod: request.splitMethod,
+      splitBreakdown: request.splitBreakdown,
+      allowNegative: true,
+    },
+    {
+      computeEqualSplit,
+      resolveSplitBreakdown,
+    },
+  );
 
   const adjustment = await transactionsService.createExpenseAdjustmentAtomic({
     p_group_id: request.groupId,
@@ -193,7 +136,11 @@ async function create(
     p_split_breakdown: breakdown as unknown as Json,
   });
 
-  const userById = await hydrateUsersMap([adjustment.paid_by]);
+  const userById = await hydrateMapById(
+    [adjustment.paid_by],
+    (ids) => usersService.listByIds(ids),
+    (rows) => UserResource.fromMany(rows),
+  );
 
   return {
     data: ExpenseAdjustmentResource.from({

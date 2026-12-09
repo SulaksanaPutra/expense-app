@@ -1,0 +1,279 @@
+"use client";
+
+import * as React from "react";
+import { ChevronLeft } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import type { SegmentedOption } from "@/components/ui/SegmentedControl";
+import type { ShellGroupSummary } from "@/components/shell/types";
+import type { ReminderCooldownResource } from "@/dto/reminders";
+import { cn } from "@/utils/cn";
+import { formatMinorUnits } from "@/utils/money";
+import { getNetAmountColorClass } from "./mobile-group-list";
+import { MobileGroupTransfers } from "./mobile-group-transfers";
+import type { SimplifiedTransfer } from "./split-group-members-tab";
+import type { SpotlightTab } from "./split-group-spotlight-header";
+import { SplitRulesInviteTab } from "./split-rules-invite-tab";
+import type {
+  SplitGroupMemberView,
+  SplitGroupViewModel,
+  ToastPayload,
+} from "../utils/types";
+import { buildInvitePath } from "../hooks/use-split-group-actions";
+
+export interface MobileGroupDetailProps {
+  detailCardRef: React.RefObject<HTMLElement | null>;
+  group: SplitGroupViewModel;
+  spotlightTab: SpotlightTab;
+  onSpotlightTabChange: (tab: SpotlightTab) => void;
+  currentUserId?: string;
+  simplifiedTransfers: SimplifiedTransfer[];
+  sendingReminderKeys: Record<string, boolean>;
+  getActiveCooldown: (
+    groupId: string,
+    debtorId: string,
+  ) => ReminderCooldownResource | null;
+  copiedGroupId: string | null;
+  copyStatusText: string;
+  onBackToAllGroups: () => void;
+  onOpenEditRatios: () => void;
+  onSendReminder: (
+    group: SplitGroupViewModel,
+    member: SplitGroupMemberView,
+  ) => void;
+  onRemoveMember: (
+    group: SplitGroupViewModel,
+    member: SplitGroupMemberView,
+  ) => void;
+  onOpenSettlementModal: (debtKey: string) => void;
+  onCopyInviteLink: (group: SplitGroupViewModel) => void;
+  onArchiveGroup: (group: SplitGroupViewModel) => void;
+  onLeaveGroup: (group: SplitGroupViewModel) => void;
+  onRulesSaved: (
+    group: SplitGroupViewModel,
+    shellGroup: ShellGroupSummary,
+  ) => void;
+  onNotify: (toast: ToastPayload) => void;
+}
+
+export function MobileGroupDetail({
+  detailCardRef,
+  group,
+  spotlightTab,
+  onSpotlightTabChange,
+  currentUserId,
+  simplifiedTransfers,
+  sendingReminderKeys,
+  getActiveCooldown,
+  copiedGroupId,
+  copyStatusText,
+  onBackToAllGroups,
+  onOpenEditRatios,
+  onSendReminder,
+  onRemoveMember,
+  onOpenSettlementModal,
+  onCopyInviteLink,
+  onArchiveGroup,
+  onLeaveGroup,
+  onRulesSaved,
+  onNotify,
+}: MobileGroupDetailProps) {
+  const detailTabOptions = React.useMemo<Array<SegmentedOption<SpotlightTab>>>(
+    () => [
+      { value: "members", label: `Members (${group.members.length})` },
+      { value: "rules", label: "Rules & Invite" },
+    ],
+    [group.members.length],
+  );
+
+  const currentMember = group.members.find((m) => m.isCurrentUser);
+
+  return (
+    <section
+      ref={detailCardRef}
+      tabIndex={-1}
+      aria-label="Selected group detail view"
+      className="space-y-3 rounded-card border border-primary/25 bg-surface-container-lowest p-4 focus:outline-none"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-divider-soft pb-3">
+        <Button
+          id="mobile-split-groups-back-btn"
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Back to all groups"
+          onClick={onBackToAllGroups}
+          leftIcon={<ChevronLeft className="h-4 w-4" aria-hidden="true" />}
+          className="h-7 shrink-0 px-1.5 text-xs font-semibold text-primary hover:bg-surface-container-low hover:text-primary"
+        >
+          All Groups
+        </Button>
+        <span className="min-w-0 truncate text-sm font-semibold text-on-surface">
+          {group.name}
+        </span>
+        <span className="shrink-0 text-label-sm font-medium text-outline">
+          Detail View
+        </span>
+      </div>
+
+      {group.status === "ARCHIVED" && (
+        <AlertBanner
+          tone="info"
+          title="Archived Group — Read-Only"
+          description="New expenses, settlements, split ratio changes, and member departures are disabled."
+        />
+      )}
+
+      {group.status === "NEEDS_RATIO_UPDATE" && (
+        <AlertBanner
+          tone="warning"
+          title="Custom split ratios need review"
+          description="Review member allocations so active percentages sum to 100%."
+          action={
+            group.currentUserRole === "ADMIN" ? (
+              <Button
+                id="mobile-split-groups-edit-ratios-btn"
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onOpenEditRatios}
+              >
+                Edit Ratios
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-label-sm font-semibold uppercase tracking-wider text-outline">
+            CYCLE TURNOVER
+          </p>
+          <p className="mt-0.5 text-lg font-semibold text-on-surface tabular-nums">
+            {formatMinorUnits(group.cycleTurnoverCents, group.baseCurrency)}
+          </p>
+        </div>
+        <div className="min-w-0 text-right">
+          <p className="text-label-sm font-semibold uppercase tracking-wider text-outline">
+            YOUR NET
+          </p>
+          <p
+            className={cn(
+              "mt-0.5 text-lg font-semibold tabular-nums",
+              getNetAmountColorClass(group.userNetLedgerCents),
+            )}
+          >
+            {formatMinorUnits(group.userNetLedgerCents, group.baseCurrency, {
+              showPlus: group.userNetLedgerCents !== 0,
+            })}
+          </p>
+        </div>
+      </div>
+
+      <SegmentedControl
+        id="mobile-spotlight-detail-tabs"
+        variant="pill-tabs"
+        fullWidth
+        ariaLabel="Group detail tabs"
+        options={detailTabOptions}
+        value={spotlightTab}
+        onChange={onSpotlightTabChange}
+      />
+
+      {spotlightTab === "members" && (
+        <div className="space-y-4">
+          <div className="divide-y divide-divider-soft text-xs">
+            {group.members.map((member) => {
+              const netFormatted = formatMinorUnits(
+                member.balanceCents,
+                group.baseCurrency,
+                { showPlus: member.balanceCents !== 0 },
+              );
+              const isFormer = member.status === "FORMER_MEMBER";
+              const roleLabel = isFormer
+                ? "Former Member"
+                : member.role === "ADMIN"
+                  ? "Owner"
+                  : "Member";
+
+              return (
+                <div
+                  key={member.userId}
+                  className="flex items-center justify-between gap-2 py-2.5"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Avatar
+                      name={member.user.fullName}
+                      src={member.user.avatarUrl}
+                      userId={member.userId}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate font-medium text-on-surface">
+                          {member.user.fullName}
+                          {member.isCurrentUser ? " (You)" : ""}
+                        </span>
+                        {isFormer && (
+                          <Badge tone="neutral" size="sm">
+                            Former
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="truncate text-label-sm text-outline">
+                        {isFormer
+                          ? `${roleLabel} · Excluded from new splits`
+                          : roleLabel}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 font-semibold tabular-nums",
+                      getNetAmountColorClass(member.balanceCents),
+                    )}
+                  >
+                    {netFormatted}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <MobileGroupTransfers
+            group={group}
+            currentMember={currentMember}
+            currentUserId={currentUserId}
+            simplifiedTransfers={simplifiedTransfers}
+            sendingReminderKeys={sendingReminderKeys}
+            getActiveCooldown={getActiveCooldown}
+            onSendReminder={onSendReminder}
+            onOpenSettlementModal={onOpenSettlementModal}
+          />
+        </div>
+      )}
+
+      {spotlightTab === "rules" && (
+        <div className="pt-1">
+          <SplitRulesInviteTab
+            key={`mobile-${group.id}-${group.splitMode}-${group.baseCurrency}-${group.cycleResetDay ?? group.billingCycleAnchorDay}-${group.autoSettleOnReset}-${group.allowAnyMemberAddExpense}-${group.requireReceiptOver100}-${group.sendCycleCloseReminders}`}
+            group={group}
+            inviteLinkUrl={buildInvitePath(group)}
+            copiedGroupId={copiedGroupId}
+            copyStatusText={copyStatusText}
+            onCopyInviteLink={onCopyInviteLink}
+            onArchiveGroup={onArchiveGroup}
+            onLeaveGroup={onLeaveGroup}
+            onRemoveMember={onRemoveMember}
+            onRulesSaved={onRulesSaved}
+            onNotify={onNotify}
+          />
+        </div>
+      )}
+    </section>
+  );
+}

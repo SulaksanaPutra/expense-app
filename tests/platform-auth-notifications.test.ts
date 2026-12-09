@@ -71,7 +71,7 @@ import { realtimeController } from "@/controllers/realtime.controller";
 import { receiptsController } from "@/controllers/receipts.controller";
 import { authService } from "@/services/auth.service";
 import { notificationsService } from "@/services/notifications.service";
-import { realtimeService } from "@/services/realtime.service";
+import { mintRealtimeChannel } from "@/lib/realtime";
 
 const BUILDER_METHODS = [
   "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
@@ -224,12 +224,11 @@ describe("notificationsService & notificationsController", () => {
     expect(markRes.data.updatedCount).toBe(1);
   });
 
-  it("maps RecordNotFoundError to [] on list and re-throws unexpected errors", async () => {
+  it("propagates RecordNotFoundError on list and re-throws unexpected errors", async () => {
     const { client: emptyClient } = createMockClient([{ data: [], error: null, count: 0 }]);
     getClientMock.mockResolvedValue(emptyClient);
 
-    const emptyRes = await notificationsController.list({});
-    expect(emptyRes.data).toEqual([]);
+    await expect(notificationsController.list({})).rejects.toThrow(RecordNotFoundError);
 
     const { client: brokenClient } = createMockClient([
       { data: null, error: { code: "XX000", message: "db down" } },
@@ -301,7 +300,7 @@ describe("realtimeService & realtimeController", () => {
     groupMembersGetByGroupAndUserMock.mockRejectedValueOnce(new RecordNotFoundError());
     await expect(realtimeController.poll({ groupId: GROUP_ID })).rejects.toThrow(AccessDeniedError);
 
-    const channel = realtimeService.mintChannel(USER_ID, GROUP_ID);
+    const channel = mintRealtimeChannel(USER_ID, GROUP_ID);
     expect(channel.channel).toBe(`ledger:group:${GROUP_ID}`);
   });
 });

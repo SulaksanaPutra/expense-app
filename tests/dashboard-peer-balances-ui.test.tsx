@@ -33,13 +33,14 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
-import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/DashboardMobileInsightsCard";
+import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
+import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/dashboard-mobile-insights-card";
 import type {
   DashboardKpiSummary,
   LedgerGroupSummary,
-} from "@/app/(app)/dashboard/components/useDashboardLedger";
-import { AppShell, type ShellGroupSummary } from "@/components/shell";
+} from "@/app/(app)/dashboard/hooks/use-dashboard-ledger";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary } from "@/components/shell/types";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";

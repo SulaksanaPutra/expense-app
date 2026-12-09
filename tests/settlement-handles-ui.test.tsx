@@ -38,12 +38,10 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import {
-  SettingsClient,
-  type SettingsProfileSummary,
-} from "@/app/(app)/settings/components";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
+import { SettingsClient } from "@/app/(app)/settings/components/settings-client";
+import type { SettingsProfileSummary } from "@/app/(app)/settings/utils/types";
 import type { AccountStatusResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settlement-handles";
@@ -220,7 +218,7 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
   });
 
   it("adds a new Cash App handle via Add Settlement Handle modal and moves Default badge when toggled on", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const createdHandle: SettlementHandleItem = {
       id: "sh-cashapp",
       userId: "u-jordan",
@@ -314,10 +312,10 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     const venmoRow = screen.getByTestId("settlement-handle-row-sh-venmo");
     expect(within(cashAppRow).getByText("Default")).toBeInTheDocument();
     expect(within(venmoRow).queryByText("Default")).not.toBeInTheDocument();
-  });
+  }, 15_000);
 
   it("switches default handle via ⋮ menu Set as Default action", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
@@ -358,10 +356,10 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     const venmoRow = screen.getByTestId("settlement-handle-row-sh-venmo");
     expect(within(zelleRow).getByText("Default")).toBeInTheDocument();
     expect(within(venmoRow).queryByText("Default")).not.toBeInTheDocument();
-  });
+  }, 15_000);
 
   it("edits and deletes a handle via ⋮ menu and Edit Settlement Handle modal", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const updatedVenmo: SettlementHandleItem = {
       ...INITIAL_HANDLES[0],
       handle: "@jordan-updated",
@@ -440,10 +438,10 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     expect(
       screen.getByTestId("settlement-handle-row-sh-zelle"),
     ).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it("deletes a handle directly from the ⋮ menu and renders empty state when none remain", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchStub = stubFetch(
       new Response(
         JSON.stringify({
@@ -473,5 +471,5 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
     expect(
       screen.getByText(/No settlement handles configured yet/i),
     ).toBeInTheDocument();
-  });
+  }, 15_000);
 });

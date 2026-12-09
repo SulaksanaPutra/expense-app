@@ -67,6 +67,7 @@ vi.mock("@/services/transactions.service", () => ({
 }));
 
 import { accountController } from "@/controllers/account.controller";
+import { buildAccountStatus } from "@/lib/account";
 import { accountService } from "@/services/account.service";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -143,7 +144,7 @@ describe("accountService", () => {
   });
 
   it("assembles empty account status with canDelete=true when user has no memberships", () => {
-    const result = accountService.buildStatus({
+    const result = buildAccountStatus({
       memberships: [],
       groups: [],
       groupBalances: [],
@@ -156,7 +157,7 @@ describe("accountService", () => {
   });
 
   it("computes canDelete=false when any group balance is non-zero", () => {
-    const result = accountService.buildStatus({
+    const result = buildAccountStatus({
       memberships: [
         makeMembership({ group_id: GROUP_A_ID, role: MEMBER_ROLE.ADMIN }),
         makeMembership({ group_id: GROUP_B_ID, role: MEMBER_ROLE.MEMBER }),
@@ -200,7 +201,7 @@ describe("accountService", () => {
   });
 
   it("deletes auth user via admin client", async () => {
-    await accountService.deleteAuthUser(USER_ID);
+    await accountService.remove(USER_ID);
 
     expect(getAdminClientMock).toHaveBeenCalledTimes(1);
     expect(deleteUserMock).toHaveBeenCalledWith(USER_ID);
@@ -212,7 +213,7 @@ describe("accountService", () => {
       error: { message: "Auth deletion failed" },
     });
 
-    await expect(accountService.deleteAuthUser(USER_ID)).rejects.toThrow(
+    await expect(accountService.remove(USER_ID)).rejects.toThrow(
       DatabaseOperationError,
     );
   });
@@ -222,7 +223,7 @@ describe("accountService", () => {
       new AdminServiceNotConfiguredError(),
     );
 
-    await expect(accountService.deleteAuthUser(USER_ID)).rejects.toThrow(
+    await expect(accountService.remove(USER_ID)).rejects.toThrow(
       AdminServiceNotConfiguredError,
     );
   });
@@ -298,13 +299,13 @@ describe("accountController", () => {
   });
 
   it("blocks auth user deletion when deleteAccountAtomic fails with DomainConflictError", async () => {
-    const deleteAuthSpy = vi.spyOn(accountService, "deleteAuthUser");
+    const deleteAuthSpy = vi.spyOn(accountService, "remove");
     deleteAccountAtomicMock.mockRejectedValueOnce(
       new DomainConflictError({ code: "UNSETTLED_BALANCES" }),
     );
 
     await expect(
-      accountController.deleteAccount({ confirm: true }),
+      accountController.remove({ confirm: true }),
     ).rejects.toThrow(DomainConflictError);
 
     expect(deleteAccountAtomicMock).toHaveBeenCalledWith(USER_ID);
@@ -319,12 +320,12 @@ describe("accountController", () => {
       return { deleted_user_id: USER_ID, anonymized: true };
     });
     const deleteAuthSpy = vi
-      .spyOn(accountService, "deleteAuthUser")
+      .spyOn(accountService, "remove")
       .mockImplementationOnce(async () => {
         callOrder.push("auth");
       });
 
-    const response = await accountController.deleteAccount({ confirm: true });
+    const response = await accountController.remove({ confirm: true });
 
     expect(callOrder).toEqual(["atomic", "auth"]);
     expect(deleteAccountAtomicMock).toHaveBeenCalledWith(USER_ID);
@@ -338,7 +339,7 @@ describe("accountController", () => {
 
   it("validates deleteAccount input with Zod", async () => {
     await expect(
-      accountController.deleteAccount({ confirm: "yes" }),
+      accountController.remove({ confirm: "yes" }),
     ).rejects.toThrow(ValidationError);
 
     expect(deleteAccountAtomicMock).not.toHaveBeenCalled();

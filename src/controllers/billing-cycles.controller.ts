@@ -5,39 +5,18 @@ import {
   type CloseBillingCycleResponse,
   type ListBillingCyclesResponse,
 } from "@/dto/billing-cycles";
-import { RecordNotFoundError } from "@/lib/errors";
+import {
+  assertActiveGroupAdmin,
+  assertActiveGroupMember,
+} from "@/lib/auth/guards";
+import { requireGroup } from "@/lib/ledger-guards";
 import { parseInput } from "@/lib/validation";
 import { billingCyclesService } from "@/services/billing-cycles.service";
+import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
+import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
-import { parseCycleParam } from "@/utils/cycles";
-
-function computeCycleDateRange(
-  cycleSlug: string,
-  anchorDay = 1,
-): { periodStart: string; periodEnd: string } {
-  const safeCycle = parseCycleParam(cycleSlug);
-  const [yearStr, monthStr] = safeCycle.split("-");
-  const year = Number.parseInt(yearStr, 10);
-  const monthIdx = Number.parseInt(monthStr, 10) - 1;
-  const clampedAnchor = Math.min(Math.max(Math.trunc(anchorDay), 1), 28);
-
-  const startMs = Date.UTC(year, monthIdx, clampedAnchor, 0, 0, 0, 0);
-  const endInclusiveMs = Date.UTC(
-    year,
-    monthIdx + 1,
-    clampedAnchor - 1,
-    0,
-    0,
-    0,
-    0,
-  );
-
-  return {
-    periodStart: new Date(startMs).toISOString().slice(0, 10),
-    periodEnd: new Date(endInclusiveMs).toISOString().slice(0, 10),
-  };
-}
+import { computeCycleDateRange, parseCycleParam } from "@/utils/cycles";
 
 async function list(rawInput: unknown): Promise<ListBillingCyclesResponse> {
   const request = parseInput(
@@ -47,21 +26,15 @@ async function list(rawInput: unknown): Promise<ListBillingCyclesResponse> {
     rawInput,
   );
 
-  try {
-    const billingCycles = await billingCyclesService.listByGroup(
-      request.groupId,
-    );
-    return {
-      data: BillingCycleResource.fromMany(billingCycles),
-    };
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-      };
-    }
-    throw err;
-  }
+  await assertActiveGroupMember(
+    () => sessionService.getUserId(),
+    (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
+  );
+
+  const billingCycles = await billingCyclesService.listByGroup(request.groupId);
+  return {
+    data: BillingCycleResource.fromMany(billingCycles),
+  };
 }
 
 async function close(rawInput: unknown): Promise<CloseBillingCycleResponse> {
@@ -73,11 +46,15 @@ async function close(rawInput: unknown): Promise<CloseBillingCycleResponse> {
     rawInput,
   );
 
-  const groupsRes = await groupsService.list();
-  const group = groupsRes.groups.find((g) => g.id === request.groupId);
-  if (!group) {
-    throw new RecordNotFoundError({ code: "GROUP_NOT_FOUND" });
-  }
+  const userId = await sessionService.getUserId();
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, userId),
+    "GROUP_ADMIN_REQUIRED",
+  );
+
+  const group = await requireGroup(() =>
+    groupsService.getById(request.groupId),
+  );
 
   const cycleSlug = parseCycleParam(request.cycleSlug);
   const { periodStart, periodEnd } = computeCycleDateRange(

@@ -1,6 +1,6 @@
+import type { ExportFormat } from "@/dto/common";
+import type { ExpensesReportExportRequest } from "@/dto/expense-reports";
 import { formatMinorUnitsDecimal } from "./money";
-
-export type ExportFormat = "csv" | "json";
 
 const FORMULA_INJECTION_RE = /^[=+\-@\t\r]/;
 
@@ -58,22 +58,8 @@ export function triggerBlobDownload(
   URL.revokeObjectURL(objectUrl);
 }
 
-export interface ExpensesReportExportRow {
-  id: string;
-  groupName: string;
-  expenseDate: string;
-  description: string;
-  category: string;
-  payer?: { fullName: string };
-  payerFullName?: string;
-  amountCents: number;
-  currency: string;
-  splitMethod: string;
-  isLocked: boolean;
-}
-
 export function serializeExpensesReportCsv(
-  expenses: readonly ExpensesReportExportRow[],
+  expenses: readonly ExpensesReportExportRequest[],
 ): string {
   const headers = [
     "ID",
@@ -114,7 +100,7 @@ export function sanitizeExportFilenameSegment(raw: string): string {
 export function downloadExpensesReport(params: {
   scopeLabel: string;
   cycleSlug: string;
-  expenses: readonly ExpensesReportExportRow[];
+  expenses: readonly ExpensesReportExportRequest[];
   format?: ExportFormat;
   filename?: string;
 }): void {

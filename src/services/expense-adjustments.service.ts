@@ -1,26 +1,21 @@
 import { sessionService } from "@/services/session.service";
 import type { ExpenseAdjustment } from "@/types";
 
-async function listByGroup(groupId: string): Promise<ExpenseAdjustment[]> {
-  const supabase = await sessionService.getClient();
-  return supabase
-    .from("expense_adjustments")
-    .select("*")
-    .eq("group_id", groupId)
-    .order("adjusted_at", { ascending: false });
-}
-
-async function listByExpense(
+async function list(
   groupId: string,
-  expenseId: string,
+  filters: { expenseId?: string } = {},
 ): Promise<ExpenseAdjustment[]> {
   const supabase = await sessionService.getClient();
-  return supabase
+  let query = supabase
     .from("expense_adjustments")
     .select("*")
-    .eq("group_id", groupId)
-    .eq("expense_id", expenseId)
-    .order("adjusted_at", { ascending: false });
+    .eq("group_id", groupId);
+
+  if (filters.expenseId) {
+    query = query.eq("expense_id", filters.expenseId);
+  }
+
+  return query.order("adjusted_at", { ascending: false });
 }
 
 async function getById(adjustmentId: string): Promise<ExpenseAdjustment> {
@@ -33,7 +28,6 @@ async function getById(adjustmentId: string): Promise<ExpenseAdjustment> {
 }
 
 export const expenseAdjustmentsService = {
-  listByGroup,
-  listByExpense,
+  list,
   getById,
 };

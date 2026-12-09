@@ -8,6 +8,20 @@ import type {
 } from "./common";
 import type { UserResource } from "./users";
 
+export interface ExpensesReportExportRequest {
+  id: string;
+  groupName: string;
+  expenseDate: string;
+  description: string;
+  category: string;
+  payer?: { fullName: string };
+  payerFullName?: string;
+  amountCents: number;
+  currency: string;
+  splitMethod: string;
+  isLocked: boolean;
+}
+
 export interface ListExpenseReportsRequest {
   groupId?: Uuid;
   cycleSlug?: string;
@@ -42,13 +56,8 @@ export interface ExpenseReportResource {
   syncedAt: IsoDateString;
 }
 
-export type ExpenseReportSource = ExpenseReport & {
-  groupName: string;
-  payer: UserResource;
-};
-
 export const ExpenseReportResource = createTransformer<
-  ExpenseReportSource,
+  ExpenseReport & { groupName: string; payer: UserResource },
   ExpenseReportResource
 >("ExpenseReportResource", {
   expenseId: "expense_id",

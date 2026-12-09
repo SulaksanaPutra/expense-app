@@ -18,16 +18,12 @@ export interface UserResource {
   avatarUrl: string | null;
 }
 
-type UserResourceSource = User & {
-  avatarUrl?: string | null;
-};
-
-export const UserResource = createTransformer<UserResourceSource, UserResource>(
-  "UserResource",
-  {
-    id: "id",
-    fullName: "full_name",
-    email: "email",
-    avatarUrl: (src) => src.avatarUrl ?? null,
-  },
-);
+export const UserResource = createTransformer<
+  User & { avatarUrl?: string | null },
+  UserResource
+>("UserResource", {
+  id: "id",
+  fullName: "full_name",
+  email: "email",
+  avatarUrl: (src) => src.avatarUrl ?? null,
+});

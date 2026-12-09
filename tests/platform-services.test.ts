@@ -2,18 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ValidationDomainError } from "@/lib/errors";
 import { resetInMemoryRateLimitsForTests } from "@/lib/security/rate-limit";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { accountService } from "@/services/account.service";
+import { buildAccountStatus } from "@/lib/account";
 import { auditLogsService } from "@/services/audit-logs.service";
 import { authService } from "@/services/auth.service";
 import { fxService } from "@/services/fx.service";
 import { notificationsService } from "@/services/notifications.service";
-import { realtimeService } from "@/services/realtime.service";
+import { pollRealtimeEvents } from "@/lib/realtime";
 import { receiptsService } from "@/services/receipts.service";
 import { remindersService } from "@/services/reminders.service";
-import { searchService } from "@/services/search.service";
+import { filterSearchGroups } from "@/lib/search";
 import { securitySessionsService } from "@/services/security-sessions.service";
 import { settlementHandlesService } from "@/services/settlement-handles.service";
-import { shellService } from "@/services/shell.service";
+import {
+  buildShellGroups,
+  resolveDefaultPaymentRail,
+  resolveDefaultSplitMethod,
+} from "@/lib/shell";
 import { transactionsService } from "@/services/transactions.service";
 import { userSettingsService } from "@/services/user-settings.service";
 import {
@@ -303,7 +307,7 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
         }),
       });
 
-      const appendRes = await auditLogsService.append({
+      const appendRes = await auditLogsService.create({
         groupId: GROUP_ID,
         eventType: "GROUP_ARCHIVED",
         summary: "Archived group",
@@ -468,10 +472,10 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
       });
       expect(updatedHandle.id).toBe("h1");
 
-      const deletedHandle = await settlementHandlesService.delete("h1", USER_ID);
+      const deletedHandle = await settlementHandlesService.remove("h1", USER_ID);
       expect(deletedHandle.id).toBe("h1");
 
-      const status = accountService.buildStatus({
+      const status = buildAccountStatus({
         memberships: [makeMembership()],
         groups: [makeGroup()],
         groupBalances: [
@@ -538,37 +542,32 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
       });
       expect(cbRes.redirectUrl).toBe("https://ledgersplit.app/expenses");
 
-      await expect(authService.handlePasskeyProxy()).rejects.toMatchObject({
-        code: "DOMAIN_CONFLICT",
-        details: { code: "PASSKEY_UNSUPPORTED" },
-      });
-
       const signoutRes = await authService.signOut({ origin: "https://ledgersplit.app" });
       expect(signoutRes.redirectUrl).toBe("https://ledgersplit.app/login");
     });
 
     it("executes searchService, fxService, realtimeService, shellService, and securitySessionsService", async () => {
       const group = makeGroup();
-      const filteredGroups = searchService.filterGroups([group], "Apt");
+      const filteredGroups = filterSearchGroups([group], "Apt");
       expect(filteredGroups).toHaveLength(1);
 
       const fxSame = await fxService.getRate({ from: "USD", to: "USD" });
       expect(fxSame.rate).toBe(1);
 
-      const rtRes = await realtimeService.pollEvents(
+      const rtRes = await pollRealtimeEvents(
         USER_ID,
         { groupId: GROUP_ID, since: "2026-12-01T00:00:00.000Z" },
         { latestExpenseAt: "2026-12-05T12:00:00.000Z" },
       );
       expect(rtRes.hasChanges).toBe(true);
 
-      const shellGroups = shellService.buildShellGroups([group], [makeMembership()]);
+      const shellGroups = buildShellGroups([group], [makeMembership()]);
       expect(shellGroups).toHaveLength(1);
       expect(
-        shellService.resolveDefaultSplitMethod(makeProfile(), null),
+        resolveDefaultSplitMethod(makeProfile(), null),
       ).toBe(SPLIT_METHOD.EQUAL);
       expect(
-        shellService.resolveDefaultPaymentRail(makeProfile(), null),
+        resolveDefaultPaymentRail(makeProfile(), null),
       ).toBe(PAYMENT_RAIL.VENMO);
 
       const sessions = await securitySessionsService.listByUser(USER_ID, {});

@@ -8,6 +8,7 @@ import {
   type SendBatchRemindersResponse,
   type SendReminderResponse,
 } from "@/dto/reminders";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
 import {
   DomainConflictError,
   RateLimitExceededError,
@@ -15,10 +16,16 @@ import {
   isDomainError,
 } from "@/lib/errors";
 import { buildPaginationMeta } from "@/lib/pagination";
+import {
+  mapFailedTargets,
+  mapRateLimitedTargets,
+  partitionReminderBatchTargets,
+} from "@/lib/reminders";
 import { parseInput } from "@/lib/validation";
+import { groupMembersService } from "@/services/group-members.service";
 import { remindersService } from "@/services/reminders.service";
 import { sessionService } from "@/services/session.service";
-import { REMINDER_CHANNEL, type ReminderChannel } from "@/types";
+import { REMINDER_CHANNEL, type GroupMember } from "@/types";
 
 const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
@@ -45,12 +52,6 @@ function computeCooldownTiming(
   };
 }
 
-function resolveDeliveryMode(
-  channel: ReminderChannel,
-): "sms" | "sandbox_sms" | "push" {
-  return channel === REMINDER_CHANNEL.SMS ? "sms" : "push";
-}
-
 async function list(rawInput: unknown = {}): Promise<ListRemindersResponse> {
   const request = parseInput(
     z.object({
@@ -62,37 +63,29 @@ async function list(rawInput: unknown = {}): Promise<ListRemindersResponse> {
   );
 
   const userId = await sessionService.getUserId();
+  if (request.groupId) {
+    const groupId = request.groupId;
+    await assertActiveGroupMember(
+      () => Promise.resolve(userId),
+      (uid) => groupMembersService.getByGroupAndUser(groupId, uid),
+    );
+  }
   const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
 
-  let output: Awaited<ReturnType<typeof remindersService.list>>;
-  try {
-    output = await remindersService.list({
-      groupId: request.groupId,
-      creditorId: userId,
-      sentAfterIso,
-      page: request.page,
-      pageSize: request.pageSize,
-    });
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return {
-        data: [],
-        meta: {
-          pagination: buildPaginationMeta(0, request.page, request.pageSize),
-          ...(request.groupId ? { groupId: request.groupId } : {}),
-          totalCount: 0,
-        },
-      };
-    }
-    throw err;
-  }
+  const output = await remindersService.list({
+    groupId: request.groupId,
+    creditorId: userId,
+    sentAfterIso,
+    page: request.page,
+    pageSize: request.pageSize,
+  });
 
   return {
-    data: output.logs.map((log) =>
-      ReminderCooldownResource.from({
+    data: ReminderCooldownResource.fromMany(
+      output.logs.map((log) => ({
         ...log,
         ...computeCooldownTiming(log.sent_at),
-      }),
+      })),
     ),
     meta: {
       pagination: buildPaginationMeta(
@@ -124,6 +117,10 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
   );
 
   const creditorId = await sessionService.getUserId();
+  await assertActiveGroupMember(
+    () => Promise.resolve(creditorId),
+    (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
+  );
   if (creditorId === request.debtorId) {
     throw new DomainConflictError({ code: "SELF_REMINDER_NOT_ALLOWED" });
   }
@@ -140,7 +137,7 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
     data: SendReminderResource.from({
       reminderId: created.id,
       channel: created.channel,
-      deliveryMode: resolveDeliveryMode(created.channel),
+      deliveryMode: created.channel === REMINDER_CHANNEL.SMS ? "sms" : "push",
       sentAt: created.sent_at,
       cooldown: ReminderCooldownResource.from({
         ...created,
@@ -182,7 +179,7 @@ async function update(
   };
 }
 
-async function dismiss(
+async function remove(
   rawInput: unknown,
 ): Promise<ApiResponse<{ reminderId: string; dismissedAt: string }>> {
   const request = parseInput(
@@ -193,7 +190,7 @@ async function dismiss(
   );
 
   const creditorId = await sessionService.getUserId();
-  const dismissed = await remindersService.dismiss(
+  const dismissed = await remindersService.remove(
     request.reminderId,
     creditorId,
   );
@@ -230,55 +227,88 @@ async function sendBatch(
     rawInput,
   );
 
-  const outcomes = await Promise.all(
-    request.targets.map(async (target) => {
-      try {
-        const response = await create(target);
-        return { kind: "sent" as const, data: response.data };
-      } catch (err) {
-        if (err instanceof RateLimitExceededError) {
-          return {
-            kind: "rateLimited" as const,
-            item: {
-              groupId: target.groupId,
-              debtorId: target.debtorId,
-              message: err.message,
-            },
-          };
-        }
-        if (isDomainError(err)) {
-          return {
-            kind: "failed" as const,
-            item: {
-              groupId: target.groupId,
-              debtorId: target.debtorId,
-              code: err.code,
-              message: err.message,
-            },
-          };
-        }
+  const actorId = await sessionService.getUserId();
+
+  const uniqueGroupIds = Array.from(
+    new Set(request.targets.map((target) => target.groupId)),
+  );
+  let memberships: GroupMember[] = [];
+  if (uniqueGroupIds.length > 0) {
+    try {
+      memberships = await groupMembersService.listByUserAndGroups(
+        actorId,
+        uniqueGroupIds,
+      );
+    } catch (err) {
+      if (!(err instanceof RecordNotFoundError)) {
         throw err;
       }
-    }),
+    }
+  }
+
+  const membershipByGroupId = new Map(
+    memberships.map((membership) => [membership.group_id, membership]),
   );
 
-  const { sent, rateLimited, failed } = outcomes.reduce<{
-    sent: SendReminderResponse["data"][];
-    rateLimited: SendBatchRemindersResponse["data"]["rateLimited"];
-    failed: SendBatchRemindersResponse["data"]["failed"];
-  }>(
-    (acc, outcome) => {
-      if (outcome.kind === "sent") {
-        acc.sent.push(outcome.data);
-      } else if (outcome.kind === "rateLimited") {
-        acc.rateLimited.push(outcome.item);
-      } else {
-        acc.failed.push(outcome.item);
-      }
-      return acc;
-    },
-    { sent: [], rateLimited: [], failed: [] },
+  const sent: SendReminderResponse["data"][] = [];
+  const rateLimited: SendBatchRemindersResponse["data"]["rateLimited"] = [];
+  const { eligibleTargets, failed } = partitionReminderBatchTargets(
+    request.targets,
+    actorId,
+    membershipByGroupId,
   );
+
+  if (eligibleTargets.length > 0) {
+    const verifiedMembership = membershipByGroupId.get(
+      eligibleTargets[0].groupId,
+    );
+    if (verifiedMembership) {
+      await assertActiveGroupMember(
+        () => Promise.resolve(actorId),
+        () => Promise.resolve(verifiedMembership),
+      );
+    }
+    try {
+      const createdLogs = await remindersService.createBatch(
+        eligibleTargets.map((target) => ({
+          creditor_id: actorId,
+          debtor_id: target.debtorId,
+          group_id: target.groupId,
+          channel: target.channel,
+        })),
+      );
+      const cooldowns = ReminderCooldownResource.fromMany(
+        createdLogs.map((created) => ({
+          ...created,
+          ...computeCooldownTiming(created.sent_at),
+        })),
+      );
+      sent.push(
+        ...SendReminderResource.fromMany(
+          createdLogs.map((created, index) => ({
+            reminderId: created.id,
+            channel: created.channel,
+            deliveryMode:
+              created.channel === REMINDER_CHANNEL.SMS ? "sms" : "push",
+            sentAt: created.sent_at,
+            cooldown: cooldowns[index],
+          })),
+        ),
+      );
+    } catch (err) {
+      if (err instanceof RateLimitExceededError) {
+        rateLimited.push(
+          ...mapRateLimitedTargets(eligibleTargets, err.message),
+        );
+      } else if (isDomainError(err)) {
+        failed.push(
+          ...mapFailedTargets(eligibleTargets, err.code, err.message),
+        );
+      } else {
+        throw err;
+      }
+    }
+  }
 
   return {
     data: SendBatchRemindersResource.from({
@@ -298,7 +328,6 @@ export const remindersController = {
   list,
   create,
   update,
-  dismiss,
-  delete: dismiss,
+  remove,
   sendBatch,
 };

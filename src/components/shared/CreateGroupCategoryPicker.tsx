@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Coffee, Home, MoreHorizontal, Send, Zap } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
 import type { GroupCategory } from "./create-group-helpers";
 

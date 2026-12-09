@@ -4,69 +4,15 @@ import {
   RealtimeEventsResource,
 } from "@/dto/realtime";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
+import { pollRealtimeEvents } from "@/lib/realtime";
 import { parseInput } from "@/lib/validation";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { notificationsService } from "@/services/notifications.service";
-import { realtimeService } from "@/services/realtime.service";
 import { sessionService } from "@/services/session.service";
 import { settlementsService } from "@/services/settlements.service";
 import { MEMBER_STATUS, type GroupMember, type Notification } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
-
-async function resolveNotifications(userId: string): Promise<Notification[]> {
-  try {
-    const res = await notificationsService.list(userId, {
-      page: 1,
-      pageSize: 30,
-    });
-    return res.notifications;
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return [];
-    }
-    throw err;
-  }
-}
-
-async function resolveLatestExpenseAt(
-  groupId?: string,
-): Promise<string | null> {
-  try {
-    const res = await expensesService.list({
-      groupId,
-      page: 1,
-      pageSize: 1,
-    });
-    return res.expenses[0]?.created_at ?? null;
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return null;
-    }
-    throw err;
-  }
-}
-
-async function resolveLatestSettlementAt(
-  groupId?: string,
-): Promise<string | null> {
-  if (!groupId) {
-    return null;
-  }
-  try {
-    const res = await settlementsService.list({
-      groupId,
-      page: 1,
-      pageSize: 1,
-    });
-    return res.settlements[0]?.settled_at ?? null;
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return null;
-    }
-    throw err;
-  }
-}
 
 async function poll(
   rawInput: unknown = {},
@@ -115,12 +61,38 @@ async function poll(
   }
 
   const [notifications, latestExpenseAt, latestSettlementAt] = await Promise.all([
-    resolveNotifications(userId),
-    resolveLatestExpenseAt(groupId),
-    resolveLatestSettlementAt(groupId),
+    notificationsService
+      .list(userId, { page: 1, pageSize: 30 })
+      .then((res): Notification[] => res.notifications)
+      .catch((err: unknown): Notification[] => {
+        if (err instanceof RecordNotFoundError) {
+          return [];
+        }
+        throw err;
+      }),
+    expensesService
+      .list({ groupId, page: 1, pageSize: 1 })
+      .then((res): string | null => res.expenses[0]?.created_at ?? null)
+      .catch((err: unknown): string | null => {
+        if (err instanceof RecordNotFoundError) {
+          return null;
+        }
+        throw err;
+      }),
+    groupId
+      ? settlementsService
+          .list({ groupId, page: 1, pageSize: 1 })
+          .then((res): string | null => res.settlements[0]?.settled_at ?? null)
+          .catch((err: unknown): string | null => {
+            if (err instanceof RecordNotFoundError) {
+              return null;
+            }
+            throw err;
+          })
+      : Promise.resolve<string | null>(null),
   ]);
 
-  const result = await realtimeService.pollEvents(
+  const result = await pollRealtimeEvents(
     userId,
     {
       groupId,

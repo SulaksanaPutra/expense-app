@@ -8,7 +8,8 @@ import type {
   UpdateGroupResponse,
 } from "@/dto/groups";
 import { SUPPORTED_CURRENCIES } from "@/utils/money";
-import type { SegmentedOption, SelectOption } from "@/components/ui";
+import type { SegmentedOption } from "@/components/ui/SegmentedControl";
+import type { SelectOption } from "@/components/ui/Select";
 
 export type GroupCategory = GroupResource["category"];
 export type ModalSplitMethod = "EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM";

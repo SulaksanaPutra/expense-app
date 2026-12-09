@@ -40,17 +40,15 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell";
-import {
-  SettingsClient,
-  type SettingsProfileSummary,
-} from "@/app/(app)/settings/components";
-import { ExpensesClient } from "@/app/(app)/expenses/components";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
+import { SettingsClient } from "@/app/(app)/settings/components/settings-client";
+import type { SettingsProfileSummary } from "@/app/(app)/settings/utils/types";
+import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import type {
   ExpensesKpiSummary,
   LedgerGroupSummary,
-} from "@/app/(app)/expenses/components/useExpensesLedger";
+} from "@/app/(app)/expenses/hooks/use-expenses-ledger";
 import type { AccountStatusResource } from "@/dto/account";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";

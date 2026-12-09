@@ -3,13 +3,15 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "@/app/api/[[...route]]/route";
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";
-import { expenseReportsController } from "@/controllers/expense-reports.controller";
+import { reportOutboxController } from "@/controllers/report-outbox.controller";
 import { groupDebtsController } from "@/controllers/group-debts.controller";
 import { billingCyclesService } from "@/services/billing-cycles.service";
 import { expenseReportsService } from "@/services/expense-reports.service";
 import { groupDebtsService } from "@/services/group-debts.service";
+import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { reportOutboxService } from "@/services/report-outbox.service";
+import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -17,6 +19,8 @@ import {
   GROUP_CATEGORY,
   GROUP_STATUS,
   GROUP_TYPE,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
   REPORT_OUTBOX_EVENT_TYPE,
   REPORT_OUTBOX_STATUS,
   SPLIT_METHOD,
@@ -24,6 +28,7 @@ import {
   type BillingCycle,
   type Group,
   type GroupDebt,
+  type GroupMember,
   type User,
 } from "@/types";
 
@@ -117,10 +122,18 @@ describe("Issue #116 — Billing Cycle Close, Group Debts & Report Cron Controll
   });
 
   it("closes a billing cycle atomically via billingCyclesController.close", async () => {
-    vi.spyOn(groupsService, "list").mockResolvedValue({
-      groups: [SAMPLE_GROUP],
-      totalCount: 1,
-    });
+    const adminMember: GroupMember = {
+      group_id: GRP_AUTO,
+      user_id: U_ALEX,
+      role: MEMBER_ROLE.ADMIN,
+      status: MEMBER_STATUS.ACTIVE,
+      share_percentage: 50,
+      share_units: 1,
+      joined_at: TS,
+    };
+    vi.spyOn(sessionService, "getUserId").mockResolvedValue(U_ALEX);
+    vi.spyOn(groupMembersService, "getByGroupAndUser").mockResolvedValue(adminMember);
+    vi.spyOn(groupsService, "getById").mockResolvedValue(SAMPLE_GROUP);
     const closeSpy = vi
       .spyOn(transactionsService, "closeBillingCycleAtomic")
       .mockResolvedValue({
@@ -162,6 +175,16 @@ describe("Issue #116 — Billing Cycle Close, Group Debts & Report Cron Controll
         updated_at: TS,
       },
     ];
+    vi.spyOn(sessionService, "getUserId").mockResolvedValue(U_ALEX);
+    vi.spyOn(groupMembersService, "getByGroupAndUser").mockResolvedValue({
+      group_id: GRP_AUTO,
+      user_id: U_ALEX,
+      role: MEMBER_ROLE.ADMIN,
+      status: MEMBER_STATUS.ACTIVE,
+      share_percentage: 50,
+      share_units: 1,
+      joined_at: TS,
+    });
     vi.spyOn(groupDebtsService, "listByGroup").mockResolvedValue(debts);
     vi.spyOn(usersService, "listByIds").mockResolvedValue(SAMPLE_USERS);
 
@@ -223,10 +246,10 @@ describe("Issue #116 — Billing Cycle Close, Group Debts & Report Cron Controll
         last_error: null,
       },
     ]);
-    vi.spyOn(expenseReportsService, "upsertProjection").mockResolvedValueOnce([]);
+    vi.spyOn(expenseReportsService, "upsertProjection").mockResolvedValueOnce(undefined);
     vi.spyOn(reportOutboxService, "markProcessed").mockResolvedValueOnce(undefined);
 
-    const okRes = await expenseReportsController.runCron({
+    const okRes = await reportOutboxController.runCron({
       bearerToken: "test-cron-secret-116",
       batchSize: 25,
     });

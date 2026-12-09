@@ -1,38 +1,11 @@
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
+import type {
+  RateLimitParams,
+  RateLimitResult,
+  RpcClient,
+} from "@/types/lib";
 
-export interface RateLimitParams {
-  key: string;
-  limit: number;
-  windowSeconds: number;
-  nowMs?: number;
-}
-
-export interface RateLimitResult {
-  allowed: boolean;
-  remaining: number;
-  retryAfterSeconds: number;
-  backend: "supabase" | "memory";
-}
-
-interface ConsumeRateLimitRow {
-  allowed: boolean;
-  remaining: number;
-  retry_after_seconds: number;
-}
-
-type RpcClient = {
-  rpc: (
-    fn: "consume_rate_limit",
-    args: {
-      p_bucket_key: string;
-      p_limit: number;
-      p_window_seconds: number;
-    },
-  ) => Promise<{
-    data: ConsumeRateLimitRow[] | ConsumeRateLimitRow | null;
-    error: unknown;
-  }>;
-};
+export type { RateLimitParams, RateLimitResult } from "@/types/lib";
 
 export const MAX_IN_MEMORY_BUCKETS = 10_000;
 const RATE_LIMIT_RPC_TIMEOUT_MS = 1000;

@@ -2,20 +2,7 @@ import type { ListSettlementsOutput, ListSettlementsRequest } from "@/dto/settle
 import { getPaginationRange } from "@/lib/pagination";
 import { sessionService } from "@/services/session.service";
 import type { Settlement } from "@/types";
-import { isValidCycleSlug } from "@/utils/cycles";
-
-function resolveCycleWindowBounds(cycleSlug: string): {
-  startIso: string;
-  endIso: string;
-} {
-  const [yearStr, monthStr] = cycleSlug.split("-");
-  const year = Number.parseInt(yearStr, 10);
-  const monthIdx = Number.parseInt(monthStr, 10) - 1;
-  return {
-    startIso: new Date(Date.UTC(year, monthIdx, 1, 0, 0, 0, 0)).toISOString(),
-    endIso: new Date(Date.UTC(year, monthIdx + 1, 1, 0, 0, 0, 0)).toISOString(),
-  };
-}
+import { isValidCycleSlug, resolveCycleWindowBounds } from "@/utils/cycles";
 
 async function list(
   request: ListSettlementsRequest,

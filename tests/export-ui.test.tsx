@@ -34,16 +34,17 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { DashboardClient } from "@/app/(app)/dashboard/components/DashboardClient";
-import type { LedgerGroupSummary } from "@/app/(app)/dashboard/components/useDashboardLedger";
-import { ExpensesClient } from "@/app/(app)/expenses/components";
-import type { LedgerGroupSummary as ExpensesLedgerGroupSummary } from "@/app/(app)/expenses/components/useExpensesLedger";
+import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
+import type { LedgerGroupSummary } from "@/app/(app)/dashboard/hooks/use-dashboard-ledger";
+import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
+import type { LedgerGroupSummary as ExpensesLedgerGroupSummary } from "@/app/(app)/expenses/hooks/use-expenses-ledger";
 import {
   SettingsClient,
   type SettingsClientProps,
-  type SettingsProfileSummary,
-} from "@/app/(app)/settings/components";
-import { AppShell, type ShellGroupSummary } from "@/components/shell";
+} from "@/app/(app)/settings/components/settings-client";
+import type { SettingsProfileSummary } from "@/app/(app)/settings/utils/types";
+import { AppShell } from "@/components/shell/AppShell";
+import type { ShellGroupSummary } from "@/components/shell/types";
 
 const SHELL_GROUPS: ShellGroupSummary[] = [
   {

@@ -88,7 +88,7 @@ async function getById(
   return query.single();
 }
 
-async function append(params: {
+async function create(params: {
   groupId: string;
   actorId?: string | null;
   eventType: GroupAuditEventType;
@@ -126,5 +126,5 @@ async function append(params: {
 export const auditLogsService = {
   list,
   getById,
-  append,
+  create,
 };

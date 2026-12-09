@@ -8,6 +8,7 @@ import {
   ValidationError,
 } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
+import { MEMBER_ROLE, MEMBER_STATUS } from "@/types";
 
 const { getClientMock, getAdminClientMock, getUserIdMock } = vi.hoisted(
   () => ({
@@ -439,9 +440,20 @@ describe("transactionsService", () => {
   });
 });
 
+const ACTIVE_MEMBER = {
+  group_id: GROUP_ID,
+  user_id: USER_1_ID,
+  role: MEMBER_ROLE.ADMIN,
+  status: MEMBER_STATUS.ACTIVE,
+  share_percentage: 50,
+  share_units: 1,
+  joined_at: "2026-01-01T00:00:00Z",
+};
+
 describe("write-time read-model controllers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getUserIdMock.mockResolvedValue(USER_1_ID);
   });
 
   describe("groupBalancesController", () => {
@@ -454,19 +466,18 @@ describe("write-time read-model controllers", () => {
       ).rejects.toThrow(ValidationError);
     });
 
-    it("returns valid-empty [] on RecordNotFoundError and propagates other errors", async () => {
+    it("propagates RecordNotFoundError and propagates other errors", async () => {
       const { client } = createWrappedMockClient([
+        { data: ACTIVE_MEMBER, error: null },
         { data: [], error: null },
+        { data: ACTIVE_MEMBER, error: null },
         { data: null, error: { code: "42501", message: "Forbidden" } },
       ]);
       getClientMock.mockResolvedValue(client);
 
       await expect(
         groupBalancesController.list({ groupId: GROUP_ID }),
-      ).resolves.toEqual({
-        data: [],
-        meta: { groupId: GROUP_ID, totalCount: 0 },
-      });
+      ).rejects.toThrow(RecordNotFoundError);
 
       await expect(
         groupBalancesController.list({ groupId: GROUP_ID }),
@@ -522,6 +533,7 @@ describe("write-time read-model controllers", () => {
       ];
 
       const { client, rawClient } = createWrappedMockClient([
+        { data: ACTIVE_MEMBER, error: null },
         { data: balanceRows, error: null },
         { data: userRows, error: null },
       ]);
@@ -529,7 +541,7 @@ describe("write-time read-model controllers", () => {
 
       const response = await groupBalancesController.list({ groupId: GROUP_ID });
 
-      expect(rawClient.from).toHaveBeenCalledTimes(2);
+      expect(rawClient.from).toHaveBeenCalledTimes(3);
       expect(response.meta).toEqual({ groupId: GROUP_ID, totalCount: 2 });
       expect(response.data[0].user.fullName).toBe("Alice");
       expect(response.data[1].user.fullName).toBe("Bob");
@@ -544,19 +556,18 @@ describe("write-time read-model controllers", () => {
       );
     });
 
-    it("returns valid-empty [] on RecordNotFoundError and propagates other errors", async () => {
+    it("propagates RecordNotFoundError and propagates other errors", async () => {
       const { client } = createWrappedMockClient([
+        { data: ACTIVE_MEMBER, error: null },
         { data: [], error: null },
+        { data: ACTIVE_MEMBER, error: null },
         { data: null, error: { code: "XX000", message: "DB error" } },
       ]);
       getClientMock.mockResolvedValue(client);
 
       await expect(
         groupDebtsController.list({ groupId: GROUP_ID }),
-      ).resolves.toEqual({
-        data: [],
-        meta: { groupId: GROUP_ID, totalCount: 0 },
-      });
+      ).rejects.toThrow(RecordNotFoundError);
 
       await expect(
         groupDebtsController.list({ groupId: GROUP_ID }),
@@ -605,6 +616,7 @@ describe("write-time read-model controllers", () => {
       ];
 
       const { client, rawClient } = createWrappedMockClient([
+        { data: ACTIVE_MEMBER, error: null },
         { data: debtRows, error: null },
         { data: userRows, error: null },
       ]);
@@ -612,7 +624,7 @@ describe("write-time read-model controllers", () => {
 
       const response = await groupDebtsController.list({ groupId: GROUP_ID });
 
-      expect(rawClient.from).toHaveBeenCalledTimes(2);
+      expect(rawClient.from).toHaveBeenCalledTimes(3);
       expect(response.meta).toEqual({ groupId: GROUP_ID, totalCount: 1 });
       expect(response.data[0].payer.fullName).toBe("Bob");
       expect(response.data[0].recipient.fullName).toBe("Alice");
@@ -633,19 +645,18 @@ describe("write-time read-model controllers", () => {
       ).rejects.toThrow(ValidationError);
     });
 
-    it("returns valid-empty [] on RecordNotFoundError and propagates other errors", async () => {
+    it("propagates RecordNotFoundError and propagates other errors", async () => {
       const { client } = createWrappedMockClient([
+        { data: ACTIVE_MEMBER, error: null },
         { data: [], error: null },
+        { data: ACTIVE_MEMBER, error: null },
         { data: null, error: { code: "42501", message: "Forbidden" } },
       ]);
       getClientMock.mockResolvedValue(client);
 
       await expect(
         groupCycleSummariesController.list({ groupId: GROUP_ID }),
-      ).resolves.toEqual({
-        data: [],
-        meta: { groupId: GROUP_ID, totalCount: 0 },
-      });
+      ).rejects.toThrow(RecordNotFoundError);
 
       await expect(
         groupCycleSummariesController.list({ groupId: GROUP_ID }),
@@ -673,7 +684,9 @@ describe("write-time read-model controllers", () => {
       };
 
       const { client } = createWrappedMockClient([
-        { data: summaryRow, error: null },
+        { data: ACTIVE_MEMBER, error: null },
+        { data: [summaryRow], error: null },
+        { data: ACTIVE_MEMBER, error: null },
         { data: [summaryRow], error: null },
       ]);
       getClientMock.mockResolvedValue(client);

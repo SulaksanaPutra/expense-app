@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { accountController } from "@/controllers/account.controller";
 import { securitySessionsController } from "@/controllers/security-sessions.controller";
@@ -8,22 +9,24 @@ import type { UserSettingResource } from "@/dto/user-settings";
 import { RecordNotFoundError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { SPLIT_METHOD } from "@/types";
-import { SettingsClient } from "./components/SettingsClient";
-import type { SettingsProfileSummary } from "./components/types";
+import { SettingsClient } from "./components/settings-client";
+import type { SettingsProfileSummary } from "./utils/types";
 
-async function getOptionalUserSettings(): Promise<UserSettingResource | null> {
+async function loadOrFallback<T>(
+  loader: () => Promise<T>,
+  fallback: T,
+): Promise<T> {
   try {
-    const response = await userSettingsController.get();
-    return response.data;
+    return await loader();
   } catch (err) {
     if (err instanceof RecordNotFoundError) {
-      return null;
+      return fallback;
     }
     throw err;
   }
 }
 
-export default async function SettingsPage() {
+export default async function SettingsPage(): Promise<ReactNode> {
   const requestHeaders = await headers();
   const requestMeta = {
     userAgent: requestHeaders.get("user-agent"),
@@ -51,10 +54,32 @@ export default async function SettingsPage() {
       accountResponse,
       shellResponse,
     ] = await Promise.all([
-      getOptionalUserSettings(),
-      settlementHandlesController.list(),
-      securitySessionsController.list(requestMeta),
-      accountController.getStatus(),
+      loadOrFallback<UserSettingResource | null>(
+        async (): Promise<UserSettingResource | null> =>
+          (await userSettingsController.get()).data,
+        null,
+      ),
+      loadOrFallback(() => settlementHandlesController.list(), { data: [] }),
+      loadOrFallback(() => securitySessionsController.list(requestMeta), {
+        data: {
+          sso: {
+            googleConnected: false,
+            email: "",
+            providerLabel: "Google",
+            statusLabel: "Not connected",
+            twoFactorEnforced: false,
+          },
+          passkeys: [],
+          sessions: [],
+        },
+      }),
+      loadOrFallback(() => accountController.getStatus(), {
+        data: {
+          canDelete: true,
+          balances: [],
+          unsettledGroups: [],
+        },
+      }),
       shellController.getContext({ includeNotifications: false }),
     ]);
   } catch (err) {

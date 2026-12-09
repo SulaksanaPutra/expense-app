@@ -11,11 +11,11 @@ import { RecordNotFoundError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { GROUP_STATUS } from "@/types";
 import { parseCycleParam } from "@/utils/url-state";
-import { SplitGroupsClient } from "./components/SplitGroupsClient";
+import { SplitGroupsClient } from "./components/split-groups-client";
 import {
   composeSplitGroupViewModel,
   type SplitGroupsPageData,
-} from "./components/types";
+} from "./utils/types";
 
 interface SplitGroupsPageProps {
   searchParams?: Promise<{
@@ -38,13 +38,26 @@ async function loadOptional<T>(
   }
 }
 
+async function loadOrEmptyList<T, M = undefined>(
+  loader: () => Promise<{ data: T[]; meta?: M }>,
+): Promise<{ data: T[]; meta?: M }> {
+  try {
+    return await loader();
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return { data: [] };
+    }
+    throw err;
+  }
+}
+
 async function loadSplitGroupsSsrData(
   cycleSlug: string,
 ): Promise<SplitGroupsPageData> {
   const [shellRes, groupsRes, remindersRes] = await Promise.all([
     shellController.getContext({ includeNotifications: false }),
-    groupsController.list({}),
-    remindersController.list({}),
+    loadOrEmptyList(() => groupsController.list({})),
+    loadOrEmptyList(() => remindersController.list({})),
   ]);
 
   const user = shellRes.data.user;
@@ -56,13 +69,21 @@ async function loadSplitGroupsSsrData(
     groupsRes.data.map(async (group) => {
       const [membersRes, balancesRes, debtsRes, summariesRes, settingsRes] =
         await Promise.all([
-          groupMembersController.list({ groupId: group.id }),
-          groupBalancesController.list({ groupId: group.id }),
-          groupDebtsController.list({ groupId: group.id }),
-          groupCycleSummariesController.list({
-            groupId: group.id,
-            cycleSlug,
-          }),
+          loadOrEmptyList(() =>
+            groupMembersController.list({ groupId: group.id }),
+          ),
+          loadOrEmptyList(() =>
+            groupBalancesController.list({ groupId: group.id }),
+          ),
+          loadOrEmptyList(() =>
+            groupDebtsController.list({ groupId: group.id }),
+          ),
+          loadOrEmptyList(() =>
+            groupCycleSummariesController.list({
+              groupId: group.id,
+              cycleSlug,
+            }),
+          ),
           loadOptional(
             () => groupSettingsController.get({ groupId: group.id }),
             null,

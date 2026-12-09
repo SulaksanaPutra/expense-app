@@ -2,14 +2,12 @@
 
 import * as React from "react";
 import { Plus } from "lucide-react";
-import {
-  AlertBanner,
-  Button,
-  DateInput,
-  Input,
-  Select,
-} from "@/components/ui";
-import type { SelectOption } from "@/components/ui";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Button } from "@/components/ui/Button";
+import { DateInput } from "@/components/ui/DateInput";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import type { SelectOption } from "@/components/ui/Select";
 import { InfoNote } from "@/components/ui/InfoNote";
 import type { ShellGroupSummary } from "@/components/shell/types";
 import type { ExpenseResource } from "@/dto/expenses";

@@ -1,4 +1,14 @@
-export type DomainErrorDetails = Record<string, unknown>;
+import type {
+  DomainErrorCode,
+  DomainErrorDetails,
+  RateLimitExceededDetails,
+} from "@/types/lib";
+
+export type {
+  DomainErrorCode,
+  DomainErrorDetails,
+  RateLimitExceededDetails,
+} from "@/types/lib";
 
 export const DOMAIN_ERROR_CODES = {
   SERVICE_NOT_CONFIGURED: "SERVICE_NOT_CONFIGURED",
@@ -12,14 +22,7 @@ export const DOMAIN_ERROR_CODES = {
   DATABASE_OPERATION_ERROR: "DATABASE_OPERATION_ERROR",
   VALIDATION_ERROR: "VALIDATION_ERROR",
   RATE_LIMIT_EXCEEDED: "RATE_LIMIT_EXCEEDED",
-} as const;
-
-export type DomainErrorCode =
-  (typeof DOMAIN_ERROR_CODES)[keyof typeof DOMAIN_ERROR_CODES];
-
-export interface RateLimitExceededDetails extends DomainErrorDetails {
-  retryAfterSeconds?: number;
-}
+} as const satisfies Record<DomainErrorCode, DomainErrorCode>;
 
 export class DomainError extends Error {
   readonly code: string;

@@ -2,14 +2,11 @@
 
 import * as React from "react";
 import { CheckCircle2 } from "lucide-react";
-import {
-  AlertBanner,
-  Button,
-  Dialog,
-  Input,
-  Select,
-  useModalInstanceKey,
-} from "@/components/ui";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Button } from "@/components/ui/Button";
+import { Dialog, useModalInstanceKey } from "@/components/ui/Dialog";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { InfoNote } from "@/components/ui/InfoNote";
 import type { SettlementResource } from "@/dto/settlements";
 import { getCurrencySymbol } from "@/utils/money";

@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { ArrowRight, ExternalLink } from "lucide-react";
-import { Badge, Button, Card } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import { formatMinorUnits } from "@/utils/money";
 import type { PaymentRail, SettlementDebtItem } from "./record-settlement-helpers";

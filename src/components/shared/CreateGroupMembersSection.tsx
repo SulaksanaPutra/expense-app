@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { Plus, X } from "lucide-react";
-import { Avatar, Button, Input } from "@/components/ui";
+import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import type { GroupMemberResource } from "@/dto/group-members";
 
 export interface CreateGroupMembersSectionProps {
