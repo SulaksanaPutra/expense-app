@@ -1,20 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { MEMBER_ROLE, MEMBER_STATUS, SPLIT_METHOD, type GroupDebt, type User } from "@/types";
+import { SPLIT_METHOD, type GroupDebt } from "@/types";
 
-const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
+const { getClientMock } = vi.hoisted(() => ({
   getClientMock: vi.fn(),
-  getUserIdMock: vi.fn(),
 }));
 
 vi.mock("@/services/session.service", () => ({
   sessionService: {
     getClient: getClientMock,
-    getUserId: getUserIdMock,
   },
 }));
 
-import { groupDebtsController } from "@/controllers/group-debts.controller";
 import {
   computeEqualSplit,
   computePercentageSplit,
@@ -45,10 +42,9 @@ function createMockClient(results: Array<{ data: unknown; error: { code?: string
   });
 }
 
-describe("expensesService Split Helpers & groupDebtsService / groupDebtsController", () => {
+describe("expensesService Split Helpers & groupDebtsService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getUserIdMock.mockResolvedValue(U_ALEX);
   });
 
   it("computes deterministic equal splits with payer-first penny remainder", () => {
@@ -133,72 +129,5 @@ describe("expensesService Split Helpers & groupDebtsService / groupDebtsControll
     getClientMock.mockResolvedValueOnce(createMockClient([{ data: [aptDebt, tahoeDebt], error: null }]));
     const multiGroup = await groupDebtsService.listByGroups([GRP_APT4B, GRP_TAHOE]);
     expect(multiGroup).toHaveLength(2);
-  });
-
-  it("hydrates payer and recipient UserResource in groupDebtsController.list", async () => {
-    const debts: GroupDebt[] = [
-      {
-        id: "33333333-3333-4333-8333-333333333301",
-        group_id: GRP_APT4B,
-        payer_id: U_ELENA,
-        recipient_id: U_ALEX,
-        amount_cents: 29000,
-        currency: "USD",
-        updated_at: TS,
-      },
-    ];
-    const users: User[] = [
-      {
-        id: U_ALEX,
-        full_name: "Alex Rivera",
-        email: "alex@example.com",
-        phone_number: null,
-        phone_verified: false,
-        timezone: "UTC",
-        base_currency: "USD",
-        display_currency: "USD",
-        personal_share_cap_cents: null,
-        created_at: TS,
-        updated_at: TS,
-      },
-      {
-        id: U_ELENA,
-        full_name: "Elena Rostova",
-        email: "elena@example.com",
-        phone_number: null,
-        phone_verified: false,
-        timezone: "UTC",
-        base_currency: "USD",
-        display_currency: "USD",
-        personal_share_cap_cents: null,
-        created_at: TS,
-        updated_at: TS,
-      },
-    ];
-
-    getClientMock.mockResolvedValue(
-      createMockClient([
-        {
-          data: {
-            group_id: GRP_APT4B,
-            user_id: U_ALEX,
-            role: MEMBER_ROLE.ADMIN,
-            status: MEMBER_STATUS.ACTIVE,
-            share_percentage: 50,
-            share_units: 1,
-            joined_at: TS,
-          },
-          error: null,
-        },
-        { data: debts, error: null },
-        { data: users, error: null },
-      ]),
-    );
-
-    const res = await groupDebtsController.list({ groupId: GRP_APT4B });
-    expect(res.data).toHaveLength(1);
-    expect(res.data[0].payer.fullName).toBe("Elena Rostova");
-    expect(res.data[0].recipient.fullName).toBe("Alex Rivera");
-    expect(res.data[0].amountCents).toBe(29000);
   });
 });

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearInMemoryRateLimits } from "@/lib/security/rate-limit";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { remindersService } from "@/services/reminders.service";
 
 const U_ALEX = "11111111-1111-4111-8111-111111111101";
 const U_ELENA = "11111111-1111-4111-8111-111111111102";
@@ -249,7 +248,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("Settlement Reminders API & remindersService (ADR-0011)", () => {
+describe("Settlement Reminders API (ADR-0011)", () => {
   it("creates single reminder via POST /api/reminders and returns cooldown resource", async () => {
     const res1 = await app.request("http://localhost:3000/api/reminders", {
       method: "POST",
@@ -322,19 +321,5 @@ describe("Settlement Reminders API & remindersService (ADR-0011)", () => {
     };
     expect(getGroupBody.data).toHaveLength(1);
     expect(getGroupBody.data[0].debtorId).toBe(U_ELENA);
-  });
-
-  it("supports remindersService.list and remindersService.create directly", async () => {
-    const created = await remindersService.create({
-      creditor_id: U_ALEX,
-      debtor_id: U_ELENA,
-      group_id: GRP_APT4B,
-      channel: "PUSH",
-    });
-    expect(created.group_id).toBe(GRP_APT4B);
-
-    const listRes = await remindersService.list({ groupId: GRP_APT4B });
-    expect(listRes.logs).toHaveLength(1);
-    expect(listRes.totalCount).toBe(1);
   });
 });

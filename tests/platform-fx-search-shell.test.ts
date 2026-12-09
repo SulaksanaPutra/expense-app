@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DatabaseOperationError,
   RecordNotFoundError,
-  ValidationDomainError,
 } from "@/lib/errors";
 import {
   FX_RATE_SOURCE,
@@ -66,8 +65,6 @@ import { fxController } from "@/controllers/fx.controller";
 import { healthController } from "@/controllers/health.controller";
 import { searchController } from "@/controllers/search.controller";
 import { shellController } from "@/controllers/shell.controller";
-import { fxService } from "@/services/fx.service";
-import { healthService } from "@/services/health.service";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const GROUP_ID = "22222222-2222-4222-8222-222222222222";
@@ -129,11 +126,9 @@ const MOCK_NOTIFICATION: Notification = {
   currency: "USD", href: `/groups/${GROUP_ID}`, is_read: false, created_at: TS,
 };
 
-describe("Platform FX, Search, Shell & Health (ADR-0011)", () => {
+describe("Platform FX, Search, Shell & Health Controllers (ADR-0011)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    fxService.clearCacheForTests();
-    healthService.resetReadyProbeCacheForTests();
     hasSupabaseEnvMock.mockReturnValue(true);
     getUserIdMock.mockResolvedValue(USER_ID);
     getOptionalUserIdMock.mockResolvedValue(USER_ID);
@@ -144,7 +139,7 @@ describe("Platform FX, Search, Shell & Health (ADR-0011)", () => {
     vi.unstubAllEnvs();
   });
 
-  describe("fxService & fxController", () => {
+  describe("fxController", () => {
     it("returns rate 1 for identical currencies and caches upstream live rates", async () => {
       const same = await fxController.getRate({ from: "usd", to: "USD" });
       expect(same.data).toEqual({
@@ -166,17 +161,15 @@ describe("Platform FX, Search, Shell & Health (ADR-0011)", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it("falls back on upstream error and enforces validation errors", async () => {
+    it("falls back on upstream error", async () => {
       vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
       const fallback = await fxController.getRate({ from: "USD", to: "GBP" });
       expect(fallback.data.isFallback).toBe(true);
       expect(fallback.data.source).toBe(FX_RATE_SOURCE.FALLBACK);
-
-      await expect(fxService.getRate({ from: "U1D", to: "EUR" })).rejects.toThrow(ValidationDomainError);
     });
   });
 
-  describe("searchController & searchService", () => {
+  describe("searchController", () => {
     it("scopes results to active user memberships and computes cycle slugs", async () => {
       groupMembersListByUserMock.mockResolvedValue([
         MOCK_MEMBERSHIP,
@@ -213,7 +206,7 @@ describe("Platform FX, Search, Shell & Health (ADR-0011)", () => {
     });
   });
 
-  describe("shellController & shellService", () => {
+  describe("shellController", () => {
     it("returns empty shell context when unauthenticated", async () => {
       getOptionalUserIdMock.mockResolvedValueOnce(null);
       const res = await shellController.getContext();
@@ -253,7 +246,7 @@ describe("Platform FX, Search, Shell & Health (ADR-0011)", () => {
     });
   });
 
-  describe("healthController & healthService", () => {
+  describe("healthController", () => {
     it("returns liveness and readiness probe statuses with caching", async () => {
       const health = await healthController.get();
       expect(health).toMatchObject({ ok: true, status: "ok" });

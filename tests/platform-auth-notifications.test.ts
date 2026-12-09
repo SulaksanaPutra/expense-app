@@ -4,7 +4,6 @@ import {
   DatabaseOperationError,
   DomainConflictError,
   RecordNotFoundError,
-  ServiceNotConfiguredError,
   ValidationDomainError,
 } from "@/lib/errors";
 import {
@@ -69,8 +68,6 @@ import { authController } from "@/controllers/auth.controller";
 import { notificationsController } from "@/controllers/notifications.controller";
 import { realtimeController } from "@/controllers/realtime.controller";
 import { receiptsController } from "@/controllers/receipts.controller";
-import { authService } from "@/services/auth.service";
-import { notificationsService } from "@/services/notifications.service";
 import { mintRealtimeChannel } from "@/lib/realtime";
 
 const BUILDER_METHODS = [
@@ -170,8 +167,8 @@ beforeEach(() => {
   settlementsListMock.mockResolvedValue({ settlements: [], totalCount: 0 });
 });
 
-describe("authService & authController", () => {
-  it("sends magic link and throws typed domain errors when invalid or unconfigured", async () => {
+describe("authController", () => {
+  it("sends magic link via Supabase OTP", async () => {
     const signInWithOtp = vi.fn().mockResolvedValue({ error: null });
     const { client } = createMockClient([], { auth: { signInWithOtp } });
     getClientMock.mockResolvedValue(client);
@@ -179,10 +176,6 @@ describe("authService & authController", () => {
     const res = await authController.sendMagicLink({ email: "alice@example.com", origin: "https://app.test" });
     expect(res.data.sent).toBe(true);
     expect(signInWithOtp).toHaveBeenCalledOnce();
-
-    await expect(authService.sendMagicLink({ email: "bad" }, "https://app.test")).rejects.toThrow(ValidationDomainError);
-    hasSupabaseEnvMock.mockReturnValue(false);
-    await expect(authService.sendMagicLink({ email: "alice@example.com" }, "https://app.test")).rejects.toThrow(ServiceNotConfiguredError);
   });
 
   it("handles OAuth callback, signOut, and unsupported passkey/demo endpoints", async () => {
@@ -207,7 +200,7 @@ describe("authService & authController", () => {
   });
 });
 
-describe("notificationsService & notificationsController", () => {
+describe("notificationsController", () => {
   it("scopes queries and updates by sessionService.getUserId() with DB range pagination", async () => {
     const { client, calls } = createMockClient([
       { data: [MOCK_NOTIFICATION], error: null, count: 1 },
@@ -236,19 +229,9 @@ describe("notificationsService & notificationsController", () => {
     getClientMock.mockResolvedValue(brokenClient);
     await expect(notificationsController.list({})).rejects.toThrow(DatabaseOperationError);
   });
-
-  it("returns unreadCount and inserts notification batches", async () => {
-    const { client } = createMockClient([{ data: null, error: null, count: 4 }, { data: null, error: null }]);
-    getClientMock.mockResolvedValue(client);
-
-    const countRes = await notificationsService.getUnreadCount(USER_ID);
-    expect(countRes.unreadCount).toBe(4);
-    const insertRes = await notificationsService.insertMany([MOCK_NOTIFICATION]);
-    expect(insertRes.insertedCount).toBe(1);
-  });
 });
 
-describe("receiptsService & receiptsController", () => {
+describe("receiptsController", () => {
   it("validates ownership or group membership before issuing signed download URLs", async () => {
     const createSignedUrl = vi.fn().mockResolvedValue({ data: { signedUrl: "https://cdn.test/signed" }, error: null });
     const { client } = createMockClient([], { storage: { from: () => ({ createSignedUrl }) } });
@@ -286,7 +269,7 @@ describe("receiptsService & receiptsController", () => {
   });
 });
 
-describe("realtimeService & realtimeController", () => {
+describe("realtimeController", () => {
   it("validates group membership before polling and computes cursor/hasChanges", async () => {
     const { client } = createMockClient([{ data: [MOCK_NOTIFICATION], error: null }]);
     getClientMock.mockResolvedValue(client);

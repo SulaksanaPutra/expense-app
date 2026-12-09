@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getUserMock } = vi.hoisted(() => ({
+const {
+  getUserMock,
+  fxGetRateMock,
+  authSendMagicLinkMock,
+  claimReportOutboxBatchMock,
+  expenseReportsListMock,
+} = vi.hoisted(() => ({
   getUserMock: vi.fn(),
+  fxGetRateMock: vi.fn(),
+  authSendMagicLinkMock: vi.fn(),
+  claimReportOutboxBatchMock: vi.fn(),
+  expenseReportsListMock: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => {
@@ -16,6 +26,30 @@ vi.mock("@/lib/supabase/server", () => {
   };
 });
 
+vi.mock("@/services/fx.service", () => ({
+  fxService: {
+    getRate: fxGetRateMock,
+  },
+}));
+
+vi.mock("@/services/auth.service", () => ({
+  authService: {
+    sendMagicLink: authSendMagicLinkMock,
+  },
+}));
+
+vi.mock("@/services/transactions.service", () => ({
+  transactionsService: {
+    claimReportOutboxBatch: claimReportOutboxBatchMock,
+  },
+}));
+
+vi.mock("@/services/expense-reports.service", () => ({
+  expenseReportsService: {
+    list: expenseReportsListMock,
+  },
+}));
+
 import {
   AccessDeniedError,
   DomainConflictError,
@@ -23,10 +57,6 @@ import {
   RecordNotFoundError,
 } from "@/lib/errors";
 import { resetInMemoryRateLimitsForTests } from "@/lib/security/rate-limit";
-import { authService } from "@/services/auth.service";
-import { expenseReportsService } from "@/services/expense-reports.service";
-import { fxService } from "@/services/fx.service";
-import { transactionsService } from "@/services/transactions.service";
 import { app } from "@/app/api/[[...route]]/route";
 
 describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
@@ -37,6 +67,10 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
 
   beforeEach(() => {
     getUserMock.mockReset();
+    fxGetRateMock.mockReset();
+    authSendMagicLinkMock.mockReset();
+    claimReportOutboxBatchMock.mockReset();
+    expenseReportsListMock.mockReset();
     getUserMock.mockResolvedValue({ data: { user: null }, error: null });
     resetInMemoryRateLimitsForTests();
   });
@@ -124,9 +158,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
       data: { user: { id: "user-123" } },
       error: null,
     });
-    vi.spyOn(fxService, "getRate").mockRejectedValueOnce(
-      new RecordNotFoundError(),
-    );
+    fxGetRateMock.mockRejectedValueOnce(new RecordNotFoundError());
     const notFoundRes = await app.request("/api/fx?from=USD&to=EUR");
     expect(notFoundRes.status).toBe(404);
     expect(await notFoundRes.json()).toEqual({
@@ -134,9 +166,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
       code: "RECORD_NOT_FOUND",
     });
 
-    vi.spyOn(fxService, "getRate").mockRejectedValueOnce(
-      new AccessDeniedError(),
-    );
+    fxGetRateMock.mockRejectedValueOnce(new AccessDeniedError());
     const deniedRes = await app.request("/api/fx?from=USD&to=EUR");
     expect(deniedRes.status).toBe(403);
     expect(await deniedRes.json()).toEqual({
@@ -144,9 +174,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
       code: "ACCESS_DENIED",
     });
 
-    vi.spyOn(fxService, "getRate").mockRejectedValueOnce(
-      new DomainConflictError(),
-    );
+    fxGetRateMock.mockRejectedValueOnce(new DomainConflictError());
     const conflictRes = await app.request("/api/fx?from=USD&to=EUR");
     expect(conflictRes.status).toBe(409);
     expect(await conflictRes.json()).toEqual({
@@ -154,7 +182,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
       code: "DOMAIN_CONFLICT",
     });
 
-    vi.spyOn(fxService, "getRate").mockRejectedValueOnce(
+    fxGetRateMock.mockRejectedValueOnce(
       new RateLimitExceededError({ retryAfterSeconds: 42 }),
     );
     const rateRes = await app.request("/api/fx?from=USD&to=EUR");
@@ -166,7 +194,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
       details: { retryAfterSeconds: 42 },
     });
 
-    vi.spyOn(fxService, "getRate").mockRejectedValueOnce(
+    fxGetRateMock.mockRejectedValueOnce(
       new Error("postgres://user:secret@db.internal:5432/prod"),
     );
     const internalRes = await app.request("/api/fx?from=USD&to=EUR");
@@ -183,7 +211,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   });
 
   it("enforces middleware-only rate limits on sensitive routes with Retry-After", async () => {
-    vi.spyOn(authService, "sendMagicLink").mockResolvedValue({
+    authSendMagicLinkMock.mockResolvedValue({
       sent: true,
     });
 
@@ -239,9 +267,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     });
     expect(forbiddenCron.status).toBe(403);
 
-    vi.spyOn(transactionsService, "claimReportOutboxBatch").mockResolvedValueOnce(
-      [],
-    );
+    claimReportOutboxBatchMock.mockResolvedValueOnce([]);
     const okCron = await app.request("/api/cron/reports", {
       method: "POST",
       headers: {
@@ -274,7 +300,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
       data: { user: { id: "11111111-1111-4111-8111-111111111111" } },
       error: null,
     });
-    vi.spyOn(expenseReportsService, "list").mockResolvedValueOnce({
+    expenseReportsListMock.mockResolvedValueOnce({
       reports: [],
       totalCount: 0,
       truncated: false,
