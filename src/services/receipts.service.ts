@@ -10,46 +10,27 @@ import {
   ValidationDomainError,
 } from "@/lib/errors";
 import { sessionService } from "@/services/session.service";
+import {
+  RECEIPT_ALLOWED_EXTENSIONS,
+  RECEIPT_ALLOWED_MIME_TYPES,
+  RECEIPT_CONSTANTS,
+  RECEIPT_ERROR_CODES,
+  RECEIPT_HEIF_BRANDS,
+} from "@/types";
 
 const MAX_SINGLE_RECEIPT_BYTES = 25 * 1024 * 1024;
 const MAX_USER_RECEIPT_STORAGE_BYTES = 250 * 1024 * 1024;
 const RECEIPT_SIGNED_URL_TTL_SECONDS = 60;
-const RECEIPTS_BUCKET = "receipts";
 
-const ALLOWED_RECEIPT_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/heic",
-  "image/heif",
-  "application/pdf",
-]);
+const ALLOWED_RECEIPT_MIME_TYPES = new Set<string>(
+  Object.values(RECEIPT_ALLOWED_MIME_TYPES),
+);
 
-const ALLOWED_RECEIPT_EXTENSIONS = new Set([
-  "jpg",
-  "jpeg",
-  "png",
-  "webp",
-  "gif",
-  "heic",
-  "heif",
-  "pdf",
-]);
+const ALLOWED_RECEIPT_EXTENSIONS = new Set<string>(
+  Object.values(RECEIPT_ALLOWED_EXTENSIONS),
+);
 
-const HEIF_BRANDS = new Set([
-  "heic",
-  "heix",
-  "heif",
-  "hevc",
-  "hevx",
-  "heim",
-  "heis",
-  "hevm",
-  "hevs",
-  "mif1",
-  "msf1",
-]);
+const HEIF_BRANDS = new Set<string>(Object.values(RECEIPT_HEIF_BRANDS));
 
 function sumEntrySizes(
   entries: ReadonlyArray<{ metadata?: { size?: unknown } | null }>,
@@ -65,11 +46,13 @@ async function getSignedUrl(
 ): Promise<GetReceiptSignedUrlOutput> {
   const supabase = await sessionService.getClient();
   const signResult = await supabase.storage
-    .from(RECEIPTS_BUCKET)
+    .from(RECEIPT_CONSTANTS.BUCKET)
     .createSignedUrl(storagePath, RECEIPT_SIGNED_URL_TTL_SECONDS);
 
   if (signResult.error || !signResult.data?.signedUrl) {
-    throw new RecordNotFoundError({ code: "RECEIPT_NOT_FOUND" });
+    throw new RecordNotFoundError({
+      code: RECEIPT_ERROR_CODES.RECEIPT_NOT_FOUND,
+    });
   }
 
   return {
@@ -87,11 +70,15 @@ async function upload(
   const supabase = await sessionService.getClient();
 
   if (!fileBytes || fileBytes.byteLength === 0) {
-    throw new ValidationDomainError({ code: "INVALID_RECEIPT_FILE" });
+    throw new ValidationDomainError({
+      code: RECEIPT_ERROR_CODES.INVALID_RECEIPT_FILE,
+    });
   }
 
   if (!Number.isFinite(request.sizeBytes) || request.sizeBytes <= 0) {
-    throw new ValidationDomainError({ code: "INVALID_RECEIPT_FILE" });
+    throw new ValidationDomainError({
+      code: RECEIPT_ERROR_CODES.INVALID_RECEIPT_FILE,
+    });
   }
 
   const mime = request.mimeType.trim().toLowerCase();
@@ -105,11 +92,15 @@ async function upload(
       ? ALLOWED_RECEIPT_MIME_TYPES.has(mime)
       : hasExtension && ALLOWED_RECEIPT_EXTENSIONS.has(ext));
   if (!isAllowedMetadata) {
-    throw new ValidationDomainError({ code: "INVALID_RECEIPT_TYPE" });
+    throw new ValidationDomainError({
+      code: RECEIPT_ERROR_CODES.INVALID_RECEIPT_TYPE,
+    });
   }
 
   if (request.sizeBytes > MAX_SINGLE_RECEIPT_BYTES) {
-    throw new ValidationDomainError({ code: "RECEIPT_TOO_LARGE" });
+    throw new ValidationDomainError({
+      code: RECEIPT_ERROR_CODES.RECEIPT_TOO_LARGE,
+    });
   }
 
   const magic = fileBytes.slice(0, 16);
@@ -159,19 +150,23 @@ async function upload(
     magic[5] === 0x74 &&
     magic[6] === 0x79 &&
     magic[7] === 0x70 &&
-    HEIF_BRANDS.has(String.fromCharCode(magic[8], magic[9], magic[10], magic[11]));
+    HEIF_BRANDS.has(
+      String.fromCharCode(magic[8], magic[9], magic[10], magic[11]),
+    );
 
   if (!isPdf && !isPng && !isJpeg && !isGif && !isWebp && !isHeif) {
-    throw new ValidationDomainError({ code: "INVALID_RECEIPT_MAGIC_BYTES" });
+    throw new ValidationDomainError({
+      code: RECEIPT_ERROR_CODES.INVALID_RECEIPT_MAGIC_BYTES,
+    });
   }
 
   let existingBytes = 0;
-  const bucket = supabase.storage.from(RECEIPTS_BUCKET);
+  const bucket = supabase.storage.from(RECEIPT_CONSTANTS.BUCKET);
   if (bucket && typeof bucket.list === "function") {
     const listResult = await bucket.list(userId, { limit: 1000 });
     if (listResult.error) {
       throw new DatabaseOperationError({
-        code: "RECEIPT_STORAGE_LIST_FAILED",
+        code: RECEIPT_ERROR_CODES.RECEIPT_STORAGE_LIST_FAILED,
       });
     }
 
@@ -201,28 +196,33 @@ async function upload(
   }
 
   if (existingBytes + request.sizeBytes > MAX_USER_RECEIPT_STORAGE_BYTES) {
-    throw new DomainConflictError({ code: "STORAGE_QUOTA_EXCEEDED" });
+    throw new DomainConflictError({
+      code: RECEIPT_ERROR_CODES.STORAGE_QUOTA_EXCEEDED,
+    });
   }
 
   const groupId = request.groupId?.trim();
   const sanitizedName =
-    request.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "receipt";
-  const storagePath = `${userId}/${groupId || "general"}/${Date.now()}-${sanitizedName}`;
+    request.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) ||
+    RECEIPT_CONSTANTS.FALLBACK_FILE_NAME;
+  const storagePath = `${userId}/${groupId || RECEIPT_CONSTANTS.DEFAULT_GROUP_FOLDER}/${Date.now()}-${sanitizedName}`;
   const payloadBytes = Buffer.from(fileBytes);
 
   const uploadResult = await supabase.storage
-    .from(RECEIPTS_BUCKET)
+    .from(RECEIPT_CONSTANTS.BUCKET)
     .upload(storagePath, payloadBytes, {
-      contentType: request.mimeType || "application/octet-stream",
+      contentType: request.mimeType || RECEIPT_CONSTANTS.DEFAULT_MIME_TYPE,
       upsert: false,
     });
 
   if (uploadResult.error) {
-    throw new DatabaseOperationError({ code: "RECEIPT_UPLOAD_UNAVAILABLE" });
+    throw new DatabaseOperationError({
+      code: RECEIPT_ERROR_CODES.RECEIPT_UPLOAD_UNAVAILABLE,
+    });
   }
 
   return {
-    receiptUrl: `receipts://${storagePath}`,
+    receiptUrl: `${RECEIPT_CONSTANTS.URL_SCHEME}${storagePath}`,
     storagePath,
     sizeBytes: request.sizeBytes,
   };

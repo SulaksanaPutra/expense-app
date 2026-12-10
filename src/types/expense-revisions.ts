@@ -1,3 +1,7 @@
+export const EXPENSE_REVISION_TABLE = {
+  EXPENSE_REVISIONS: "expense_revisions",
+} as const;
+
 export interface ExpenseRevision {
   id: string;
   expense_id: string;

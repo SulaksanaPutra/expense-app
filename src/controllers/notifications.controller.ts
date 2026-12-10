@@ -8,6 +8,7 @@ import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { notificationsService } from "@/services/notifications.service";
 import { sessionService } from "@/services/session.service";
+import { BOOLEAN_STRING } from "@/types";
 
 async function list(
   rawInput: unknown = {},
@@ -20,7 +21,9 @@ async function list(
         unreadOnly: z
           .union([
             z.boolean(),
-            z.enum(["true", "false"]).transform((v) => v === "true"),
+            z
+              .enum([BOOLEAN_STRING.TRUE, BOOLEAN_STRING.FALSE])
+              .transform((v) => v === BOOLEAN_STRING.TRUE),
           ])
           .optional(),
       })

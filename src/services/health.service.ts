@@ -1,5 +1,11 @@
 import type { ReadinessProbeOutput } from "@/dto/services";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
+import {
+  COMMON_FETCH_CACHE,
+  COMMON_HEALTH_LOG_EVENT,
+  COMMON_HTTP_METHOD,
+  HEALTH_STATUS,
+} from "@/types";
 
 const READY_CACHE_TTL_MS = 2000;
 
@@ -27,7 +33,7 @@ async function cancelBodySafely(response: Response): Promise<void> {
     await response.body.cancel();
   } catch (err) {
     console.warn(
-      "healthService.cancelBodyFailed",
+      COMMON_HEALTH_LOG_EVENT.CANCEL_BODY_FAILED,
       err instanceof Error ? err.message : String(err),
     );
   }
@@ -40,8 +46,8 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
       dbReachable: false,
       timestamp: new Date().toISOString(),
       checks: {
-        env: "missing",
-        supabase: "skipped",
+        env: HEALTH_STATUS.MISSING,
+        supabase: HEALTH_STATUS.SKIPPED,
       },
     };
   }
@@ -70,20 +76,20 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
       try {
         const [authRes, restRes] = await Promise.all([
           fetch(`${supabaseUrl}/auth/v1/health`, {
-            method: "GET",
+            method: COMMON_HTTP_METHOD.GET,
             headers: {
               apikey: supabaseAnonKey,
             },
-            cache: "no-store",
+            cache: COMMON_FETCH_CACHE.NO_STORE,
             signal: controller.signal,
           }),
           fetch(`${supabaseUrl}/rest/v1/`, {
-            method: "HEAD",
+            method: COMMON_HTTP_METHOD.HEAD,
             headers: {
               apikey: supabaseAnonKey,
               Authorization: `Bearer ${supabaseAnonKey}`,
             },
-            cache: "no-store",
+            cache: COMMON_FETCH_CACHE.NO_STORE,
             signal: controller.signal,
           }),
         ]);
@@ -96,8 +102,8 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
             dbReachable: false,
             timestamp: new Date().toISOString(),
             checks: {
-              env: "ok",
-              supabase: "error",
+              env: HEALTH_STATUS.OK,
+              supabase: HEALTH_STATUS.ERROR,
             },
           };
         }
@@ -107,13 +113,13 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
           dbReachable: true,
           timestamp: new Date().toISOString(),
           checks: {
-            env: "ok",
-            supabase: "ok",
+            env: HEALTH_STATUS.OK,
+            supabase: HEALTH_STATUS.OK,
           },
         };
       } catch (err) {
         console.warn(
-          "healthService.probeFailed",
+          COMMON_HEALTH_LOG_EVENT.PROBE_FAILED,
           err instanceof Error ? err.message : String(err),
         );
         return {
@@ -121,8 +127,8 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
           dbReachable: false,
           timestamp: new Date().toISOString(),
           checks: {
-            env: "ok",
-            supabase: "error",
+            env: HEALTH_STATUS.OK,
+            supabase: HEALTH_STATUS.ERROR,
           },
         };
       } finally {

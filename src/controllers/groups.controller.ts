@@ -22,6 +22,8 @@ import { transactionsService } from "@/services/transactions.service";
 import {
   GROUP_AUDIT_EVENT_TYPE,
   GROUP_CATEGORY,
+  GROUP_DEFAULTS,
+  GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
   GROUP_TYPE,
   MEMBER_ROLE,
@@ -67,13 +69,13 @@ async function getById(rawInput: unknown): Promise<ApiResponse<GroupResource>> {
     membership = await groupMembersService.getByGroupAndUser(request.groupId, userId);
   } catch (err) {
     if (err instanceof RecordNotFoundError) {
-      throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+      throw new AccessDeniedError({ code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED });
     }
     throw err;
   }
 
   if (membership.status !== MEMBER_STATUS.ACTIVE) {
-    throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+    throw new AccessDeniedError({ code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED });
   }
 
   const group = await groupsService.getById(request.groupId);
@@ -102,7 +104,7 @@ async function create(rawInput: unknown): Promise<CreateGroupResponse> {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 36);
-  const slug = `${slugBase || "group"}-${randomBytes(3).toString("hex")}`;
+  const slug = `${slugBase || GROUP_DEFAULTS.DEFAULT_SLUG_PREFIX}-${randomBytes(3).toString("hex")}`;
   const resolvedGroupType: GroupType =
     request.groupType ??
     (request.category === GROUP_CATEGORY.HOME || request.category === GROUP_CATEGORY.UTILITIES
@@ -141,7 +143,7 @@ async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
   const userId = await sessionService.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
-    "GROUP_ADMIN_REQUIRED",
+    GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
   const existing = await groupsService.getById(request.groupId);
   if (existing.status === GROUP_STATUS.ARCHIVED) {
@@ -174,7 +176,7 @@ async function archive(rawInput: unknown): Promise<ArchiveGroupResponse> {
   const userId = await sessionService.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
-    "GROUP_ADMIN_REQUIRED",
+    GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
   const leasePromptSnoozedUntil =
@@ -207,7 +209,7 @@ async function parseAndAuthorizeGroupAdmin(rawInput: unknown): Promise<string> {
   const userId = await sessionService.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
-    "GROUP_ADMIN_REQUIRED",
+    GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
   return request.groupId;
 }

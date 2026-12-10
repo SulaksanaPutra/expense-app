@@ -7,7 +7,14 @@ import type {
 } from "@/dto/notifications";
 import { getPaginationRange } from "@/lib/pagination";
 import { sessionService } from "@/services/session.service";
-import type { Notification, NotificationInsert } from "@/types";
+import {
+  COMMON_DB_COUNT,
+  NOTIFICATIONS_COLUMN,
+  NOTIFICATIONS_SELECT,
+  NOTIFICATIONS_TABLE,
+  type Notification,
+  type NotificationInsert,
+} from "@/types";
 
 async function list(
   userId: string,
@@ -23,16 +30,13 @@ async function list(
   );
 
   let query = supabase
-    .from("notifications")
-    .select(
-      "id, user_id, group_id, actor_id, expense_id, revision_id, type, title, description, delta_cents, currency, href, is_read, created_at",
-      { count: "exact" },
-    )
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
+    .from(NOTIFICATIONS_TABLE.NOTIFICATIONS)
+    .select(NOTIFICATIONS_SELECT.LIST, { count: COMMON_DB_COUNT.EXACT })
+    .eq(NOTIFICATIONS_COLUMN.USER_ID, userId)
+    .order(NOTIFICATIONS_COLUMN.CREATED_AT, { ascending: false });
 
   if (request.unreadOnly) {
-    query = query.eq("is_read", false);
+    query = query.eq(NOTIFICATIONS_COLUMN.IS_READ, false);
   }
 
   const { data, count } = await query.range(from, to);
@@ -51,10 +55,13 @@ async function getUnreadCount(
 ): Promise<{ unreadCount: number }> {
   const supabase = await sessionService.getClient();
   const { count } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .eq("is_read", false);
+    .from(NOTIFICATIONS_TABLE.NOTIFICATIONS)
+    .select(NOTIFICATIONS_SELECT.ID, {
+      count: COMMON_DB_COUNT.EXACT,
+      head: true,
+    })
+    .eq(NOTIFICATIONS_COLUMN.USER_ID, userId)
+    .eq(NOTIFICATIONS_COLUMN.IS_READ, false);
 
   return {
     unreadCount: count ?? 0,
@@ -76,16 +83,16 @@ async function markRead(
 
   const supabase = await sessionService.getClient();
   let query = supabase
-    .from("notifications")
+    .from(NOTIFICATIONS_TABLE.NOTIFICATIONS)
     .update({ is_read: true })
-    .eq("user_id", userId)
-    .eq("is_read", false);
+    .eq(NOTIFICATIONS_COLUMN.USER_ID, userId)
+    .eq(NOTIFICATIONS_COLUMN.IS_READ, false);
 
   if (ids !== null) {
-    query = query.in("id", ids);
+    query = query.in(NOTIFICATIONS_COLUMN.ID, ids);
   }
 
-  const updated = await query.select("id");
+  const updated = await query.select(NOTIFICATIONS_SELECT.ID);
   return {
     updatedCount: Array.isArray(updated) ? updated.length : (ids?.length ?? 0),
   };
@@ -95,7 +102,7 @@ async function insertMany(
   rows: NotificationInsert[],
 ): Promise<{ insertedCount: number }> {
   const supabase = await sessionService.getClient();
-  await supabase.from("notifications").insert(rows);
+  await supabase.from(NOTIFICATIONS_TABLE.NOTIFICATIONS).insert(rows);
 
   return { insertedCount: rows.length };
 }

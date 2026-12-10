@@ -211,6 +211,7 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
       }),
     );
     expect(rawApp500.status).toBe(502);
+    expect(rawApp500.code).toBe("INTERNAL_ERROR");
     expect(rawApp500.message).toBe("An unexpected error occurred.");
     expect(rawApp500.details).toBeUndefined();
   });
@@ -219,35 +220,39 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
     expect(mapDomainErrorToHttp(new BadRequestError("Invalid input"))).toMatchObject({
       status: 400,
       code: "BAD_REQUEST",
-      message: "Invalid input",
+      message: "Bad request.",
     });
     expect(mapDomainErrorToHttp(new UnauthorizedError())).toMatchObject({
       status: 401,
       code: "UNAUTHORIZED",
+      message: "Authentication required.",
     });
     expect(mapDomainErrorToHttp(new ForbiddenError())).toMatchObject({
       status: 403,
       code: "FORBIDDEN",
+      message: "Access denied.",
     });
     expect(mapDomainErrorToHttp(new NotFoundError("Missing item"))).toMatchObject({
       status: 404,
       code: "NOT_FOUND",
-      message: "Missing item",
+      message: "Record not found.",
     });
     expect(mapDomainErrorToHttp(new ConflictError())).toMatchObject({
       status: 409,
       code: "CONFLICT",
+      message: "Operation conflicts with current state.",
     });
     expect(mapDomainErrorToHttp(new UnprocessableEntityError())).toMatchObject({
       status: 422,
       code: "UNPROCESSABLE_ENTITY",
+      message: "Unprocessable entity.",
     });
 
     const rateLimited = mapDomainErrorToHttp(new RateLimitError("Slow down", 25));
     expect(rateLimited).toEqual({
       status: 429,
       code: "RATE_LIMITED",
-      message: "Slow down",
+      message: "Too many requests.",
       headers: { "Retry-After": "25" },
       details: { retryAfterSeconds: 25 },
     });
@@ -260,9 +265,23 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
     expect(tooMany).toEqual({
       status: 429,
       code: "TOO_MANY_REQUESTS",
-      message: "Too many requests",
+      message: "Too many requests.",
       headers: { "Retry-After": "60" },
       details: { retryAfterSeconds: 60 },
+    });
+
+    expect(
+      mapDomainErrorToHttp(new ConflictError("internal", "CUSTOM_CONFLICT")),
+    ).toEqual({
+      status: 409,
+      code: "CUSTOM_CONFLICT",
+      message: "Operation conflicts with current state.",
+    });
+
+    expect(mapDomainErrorToHttp(new AppError("x", 999, "BAD"))).toEqual({
+      status: 500,
+      code: "INTERNAL_ERROR",
+      message: "An unexpected error occurred.",
     });
   });
 

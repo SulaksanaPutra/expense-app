@@ -1,3 +1,10 @@
+export const RATE_LIMIT_ACTOR = {
+  ANONYMOUS: "anonymous",
+} as const;
+
+export type RateLimitActor =
+  (typeof RATE_LIMIT_ACTOR)[keyof typeof RATE_LIMIT_ACTOR];
+
 export interface ApiRateLimit {
   bucket_key: string;
   window_start: string;

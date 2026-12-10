@@ -15,7 +15,7 @@ import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
-import { MEMBER_ROLE, MEMBER_STATUS } from "@/types";
+import { GROUP_MEMBER_ERROR_CODES, MEMBER_ROLE, MEMBER_STATUS } from "@/types";
 
 async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
   const request = parseInput(
@@ -38,12 +38,16 @@ async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
     );
   } catch (err) {
     if (err instanceof RecordNotFoundError) {
-      throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+      throw new AccessDeniedError({
+        code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+      });
     }
     throw err;
   }
   if (membership.status !== MEMBER_STATUS.ACTIVE) {
-    throw new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+    throw new AccessDeniedError({
+      code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+    });
   }
 
   const output = await groupMembersService.listByGroup(request.groupId, request);
@@ -87,7 +91,7 @@ async function add(rawInput: unknown): Promise<ApiResponse<GroupMemberResource>>
   const currentUserId = await sessionService.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
-    "GROUP_ADMIN_REQUIRED",
+    GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
   const member = await groupMembersService.add({
@@ -131,7 +135,7 @@ async function updateRole(
   const currentUserId = await sessionService.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
-    "GROUP_ADMIN_REQUIRED",
+    GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
   const member = await groupMembersService.updateRole(
@@ -180,7 +184,7 @@ async function remove(
   if (request.userId !== currentUserId) {
     await assertActiveGroupAdmin(
       () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
-      "GROUP_ADMIN_REQUIRED",
+      GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
     );
   }
 

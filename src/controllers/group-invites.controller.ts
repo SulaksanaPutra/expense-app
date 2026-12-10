@@ -18,7 +18,11 @@ import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
 import {
   GROUP_AUDIT_EVENT_TYPE,
+  GROUP_INVITE_DEFAULTS,
+  GROUP_INVITE_ERROR_CODES,
+  GROUP_INVITE_PREVIEW_STATUS,
   GROUP_INVITE_STATUS,
+  GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
   MEMBER_ROLE,
   MEMBER_STATUS,
@@ -29,7 +33,6 @@ import {
 } from "@/types";
 
 const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-const ANONYMOUS_PREVIEW_USER_ID = "00000000-0000-0000-0000-000000000000";
 
 function buildInvitePath(slug: string, token: string): string {
   return `/join/${encodeURIComponent(slug)}?token=${encodeURIComponent(token)}`;
@@ -73,7 +76,7 @@ async function preview(
     resolvedSlug: string,
   ): ApiResponse<GroupInvitePreviewStatusResource> => ({
     data: {
-      status: "invalid",
+      status: GROUP_INVITE_PREVIEW_STATUS.INVALID,
       code,
       message,
       slug: resolvedSlug,
@@ -87,7 +90,11 @@ async function preview(
     group = await groupsService.getBySlug(request.slug);
   } catch (err) {
     if (err instanceof RecordNotFoundError) {
-      return invalid("GROUP_NOT_FOUND", "This group could not be found.", request.slug);
+      return invalid(
+        GROUP_INVITE_ERROR_CODES.GROUP_NOT_FOUND,
+        GROUP_INVITE_ERROR_CODES.GROUP_NOT_FOUND,
+        request.slug,
+      );
     }
     throw err;
   }
@@ -95,7 +102,7 @@ async function preview(
   if (group.status === GROUP_STATUS.ARCHIVED) {
     return invalid(
       GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
-      "This group has been archived and is no longer accepting new members.",
+      GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
       group.slug,
     );
   }
@@ -113,14 +120,18 @@ async function preview(
 
   const inviteRecord = await findOptionalInviteByToken(request.token);
   if (inviteRecord && inviteRecord.status !== GROUP_INVITE_STATUS.PENDING) {
-    return invalid("INVITE_NOT_PENDING", "This invitation is no longer pending.", group.slug);
+    return invalid(
+      GROUP_INVITE_ERROR_CODES.INVITE_NOT_PENDING,
+      GROUP_INVITE_ERROR_CODES.INVITE_NOT_PENDING,
+      group.slug,
+    );
   }
 
   let existingMember: GroupMember | null = null;
   try {
     const candidate = await groupMembersService.getByGroupAndUser(
       group.id,
-      currentUserId ?? ANONYMOUS_PREVIEW_USER_ID,
+      currentUserId ?? GROUP_INVITE_DEFAULTS.NIL_UUID,
     );
     if (candidate.status === MEMBER_STATUS.ACTIVE) {
       existingMember = candidate;
@@ -148,7 +159,7 @@ async function preview(
 
   return {
     data: {
-      status: "valid",
+      status: GROUP_INVITE_PREVIEW_STATUS.VALID,
       slug: group.slug,
       isAuthenticated,
       userEmail,
@@ -207,7 +218,7 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
   const userId = await sessionService.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
-    "GROUP_ADMIN_REQUIRED",
+    GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
   const group = await groupsService.getById(request.groupId);
@@ -250,7 +261,7 @@ async function revoke(rawInput: unknown): Promise<ApiResponse<EmailInviteResourc
   const userId = await sessionService.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
-    "GROUP_ADMIN_REQUIRED",
+    GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
   const [group, revoked] = await Promise.all([
@@ -294,7 +305,7 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
 
   const invite = await findOptionalInviteByToken(request.token);
   if (invite && invite.status !== GROUP_INVITE_STATUS.PENDING) {
-    throw new DomainConflictError({ code: "INVITE_NOT_PENDING" });
+    throw new DomainConflictError({ code: GROUP_INVITE_ERROR_CODES.INVITE_NOT_PENDING });
   }
 
   let member: GroupMember;

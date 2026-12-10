@@ -7,6 +7,26 @@ export const REMINDER_CHANNEL = {
 export type ReminderChannel =
   (typeof REMINDER_CHANNEL)[keyof typeof REMINDER_CHANNEL];
 
+export const REMINDER_DELIVERY_MODE = {
+  SMS: "sms",
+  SANDBOX_SMS: "sandbox_sms",
+  PUSH: "push",
+} as const;
+
+export type ReminderDeliveryMode =
+  (typeof REMINDER_DELIVERY_MODE)[keyof typeof REMINDER_DELIVERY_MODE];
+
+export const REMINDERS_TABLE = {
+  REMINDER_LOGS: "reminder_logs",
+} as const;
+
+export const REMINDERS_COLUMN = {
+  ID: "id",
+  GROUP_ID: "group_id",
+  CREDITOR_ID: "creditor_id",
+  SENT_AT: "sent_at",
+} as const;
+
 export interface ReminderLog {
   id: string;
   creditor_id: string;

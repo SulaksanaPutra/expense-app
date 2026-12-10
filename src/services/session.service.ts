@@ -3,6 +3,7 @@ import { cache } from "react";
 import { UnauthenticatedError } from "@/lib/errors";
 import { createWrappedAdminClient } from "@/lib/supabase/admin";
 import { createWrappedClient } from "@/lib/supabase/server";
+import { RATE_LIMIT_ACTOR } from "@/types";
 
 const requestSessionStorage = new AsyncLocalStorage<{
   supabaseClientPromise?: ReturnType<typeof createWrappedClient>;
@@ -81,7 +82,7 @@ async function getUserId(): Promise<string> {
 
 async function resolveRateLimitActorKey(): Promise<string> {
   const userId = await getOptionalUserId();
-  return userId ?? "anonymous";
+  return userId ?? RATE_LIMIT_ACTOR.ANONYMOUS;
 }
 
 export const sessionService = {

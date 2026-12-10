@@ -1,3 +1,4 @@
+import { AUTH_ERROR_CODES } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -126,7 +127,7 @@ describe("Auth Callback, Sign-Out & BFF Auth Route Handlers", () => {
     expect(failedRes.status).toBe(307);
     const failedLoc = new URL(failedRes.headers.get("location")!);
     expect(failedLoc.pathname).toBe("/login");
-    expect(failedLoc.searchParams.get("error")).toContain("invalid or has expired");
+    expect(failedLoc.searchParams.get("error")).toBe(AUTH_ERROR_CODES.OTP_EXPIRED);
   });
 
   it("signs out user via POST /auth/signout and redirects 303 to /login", async () => {

@@ -12,6 +12,14 @@ export const MEMBER_STATUS = {
 
 export type MemberStatus = (typeof MEMBER_STATUS)[keyof typeof MEMBER_STATUS];
 
+export const GROUP_MEMBER_ERROR_CODES = {
+  GROUP_ADMIN_REQUIRED: "GROUP_ADMIN_REQUIRED",
+  GROUP_MEMBER_REQUIRED: "GROUP_MEMBER_REQUIRED",
+} as const;
+
+export type GroupMemberErrorCode =
+  (typeof GROUP_MEMBER_ERROR_CODES)[keyof typeof GROUP_MEMBER_ERROR_CODES];
+
 export interface GroupMember {
   group_id: string;
   user_id: string;

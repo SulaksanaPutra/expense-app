@@ -13,7 +13,11 @@ import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
-import { MEMBER_STATUS } from "@/types";
+import {
+  EXPENSE_REPORT_DEFAULTS,
+  EXPENSE_REPORT_ERROR_CODES,
+  MEMBER_STATUS,
+} from "@/types";
 
 async function getReport(
   rawInput: unknown = {},
@@ -38,18 +42,22 @@ async function getReport(
       await assertActiveGroupMember(
         async () => userId,
         (uid) => groupMembersService.getByGroupAndUser(groupId, uid),
-        "ACTIVE_GROUP_MEMBERSHIP_REQUIRED",
+        EXPENSE_REPORT_ERROR_CODES.ACTIVE_GROUP_MEMBERSHIP_REQUIRED,
       );
     } catch (err) {
       if (err instanceof RecordNotFoundError) {
-        throw new AccessDeniedError({ code: "ACTIVE_GROUP_MEMBERSHIP_REQUIRED" });
+        throw new AccessDeniedError({
+          code: EXPENSE_REPORT_ERROR_CODES.ACTIVE_GROUP_MEMBERSHIP_REQUIRED,
+        });
       }
       throw err;
     }
     output = await expenseReportsService.list(request);
   } else {
     if (request.paidBy && request.paidBy !== userId) {
-      throw new AccessDeniedError({ code: "FORBIDDEN" });
+      throw new AccessDeniedError({
+        code: EXPENSE_REPORT_ERROR_CODES.FORBIDDEN,
+      });
     }
     const rawOutput = await expenseReportsService.list({
       cycleSlug: request.cycleSlug,
@@ -93,7 +101,9 @@ async function getReport(
   const data = ExpenseReportResource.fromMany(
     output.reports.map((report) => ({
       ...report,
-      groupName: groupById.get(report.group_id)?.name ?? "Group",
+      groupName:
+        groupById.get(report.group_id)?.name ??
+        EXPENSE_REPORT_DEFAULTS.FALLBACK_GROUP_NAME,
       payer:
         userById.get(report.paid_by) ??
         buildFallbackUserResource(report.paid_by),

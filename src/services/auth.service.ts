@@ -14,26 +14,29 @@ import {
   sanitizeRedirectPath,
 } from "@/lib/auth/redirects";
 import {
+  AUTH_ERROR_CODES,
   DomainConflictError,
+  ERROR_DETAIL_CODES,
   ServiceNotConfiguredError,
   ValidationDomainError,
 } from "@/lib/errors";
 import { sessionService } from "@/services/session.service";
+import {
+  COMMON_AUTH_QUERY_PARAM,
+  COMMON_AUTH_ROUTE,
+  COMMON_CHAR,
+  COMMON_DEFAULT,
+  OAUTH_PROVIDER,
+} from "@/types";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const SAFE_OAUTH_ERROR_MESSAGES: Record<string, string> = {
-  access_denied: "Sign-in was cancelled or denied. Please try again.",
-  otp_expired:
-    "Your sign-in link is invalid or has expired. Please request a new one.",
-  server_error:
-    "Authentication service is temporarily unavailable. Please try again.",
-  temporarily_unavailable:
-    "Authentication service is temporarily unavailable. Please try again.",
-};
-
-const GENERIC_AUTH_ERROR_MESSAGE =
-  "Authentication failed. Please try signing in again.";
+const KNOWN_OAUTH_ERROR_CODES: ReadonlySet<string> = new Set([
+  AUTH_ERROR_CODES.ACCESS_DENIED,
+  AUTH_ERROR_CODES.OTP_EXPIRED,
+  AUTH_ERROR_CODES.SERVER_ERROR,
+  AUTH_ERROR_CODES.TEMPORARILY_UNAVAILABLE,
+]);
 
 async function prepareAuthRedirect(
   redirectTo: string | undefined,
@@ -44,8 +47,8 @@ async function prepareAuthRedirect(
 }> {
   const supabase = await sessionService.getClient();
   const safeNext = sanitizeRedirectPath(redirectTo, DEFAULT_AUTH_REDIRECT);
-  const callbackUrl = new URL("/auth/callback", origin);
-  callbackUrl.searchParams.set("next", safeNext);
+  const callbackUrl = new URL(COMMON_AUTH_ROUTE.CALLBACK, origin);
+  callbackUrl.searchParams.set(COMMON_AUTH_QUERY_PARAM.NEXT, safeNext);
   return {
     supabase,
     callbackUrl: callbackUrl.toString(),
@@ -57,12 +60,14 @@ async function sendMagicLink(
   origin: string,
 ): Promise<SendMagicLinkOutput> {
   if (!hasSupabaseEnv()) {
-    throw new ServiceNotConfiguredError({ code: "SUPABASE_UNCONFIGURED" });
+    throw new ServiceNotConfiguredError({
+      code: ERROR_DETAIL_CODES.SUPABASE_UNCONFIGURED,
+    });
   }
 
   const email = (request.email ?? "").trim();
   if (!email || !EMAIL_PATTERN.test(email)) {
-    throw new ValidationDomainError({ code: "INVALID_EMAIL" });
+    throw new ValidationDomainError({ code: ERROR_DETAIL_CODES.INVALID_EMAIL });
   }
 
   const { supabase, callbackUrl } = await prepareAuthRedirect(
@@ -78,7 +83,9 @@ async function sendMagicLink(
   });
 
   if (otpResult.error) {
-    throw new ValidationDomainError({ code: "MAGIC_LINK_FAILED" });
+    throw new ValidationDomainError({
+      code: ERROR_DETAIL_CODES.MAGIC_LINK_FAILED,
+    });
   }
 
   return { sent: true };
@@ -89,7 +96,9 @@ async function initiateGoogleOAuth(
   origin: string,
 ): Promise<GoogleOAuthOutput> {
   if (!hasSupabaseEnv()) {
-    throw new ServiceNotConfiguredError({ code: "SUPABASE_UNCONFIGURED" });
+    throw new ServiceNotConfiguredError({
+      code: ERROR_DETAIL_CODES.SUPABASE_UNCONFIGURED,
+    });
   }
 
   const { supabase, callbackUrl } = await prepareAuthRedirect(
@@ -98,14 +107,14 @@ async function initiateGoogleOAuth(
   );
 
   const oauthResult = await supabase.auth.signInWithOAuth({
-    provider: "google",
+    provider: OAUTH_PROVIDER.GOOGLE,
     options: {
       redirectTo: callbackUrl,
     },
   });
 
   if (oauthResult.error || !oauthResult.data?.url) {
-    throw new DomainConflictError({ code: "OAUTH_FAILED" });
+    throw new DomainConflictError({ code: ERROR_DETAIL_CODES.OAUTH_FAILED });
   }
 
   return { url: oauthResult.data.url };
@@ -117,23 +126,23 @@ async function handleCallback(
   const nextPath = sanitizeRedirectPath(request.next, DEFAULT_AUTH_REDIRECT);
 
   if (request.oauthError || !request.code) {
-    const loginUrl = new URL("/login", request.origin);
+    const loginUrl = new URL(COMMON_AUTH_ROUTE.LOGIN, request.origin);
     const oauthCode = (request.oauthError ?? "").trim().toLowerCase();
-    const safeError = Object.hasOwn(SAFE_OAUTH_ERROR_MESSAGES, oauthCode)
-      ? (SAFE_OAUTH_ERROR_MESSAGES[oauthCode] ?? GENERIC_AUTH_ERROR_MESSAGE)
-      : GENERIC_AUTH_ERROR_MESSAGE;
-    loginUrl.searchParams.set("error", safeError);
+    const safeErrorCode = KNOWN_OAUTH_ERROR_CODES.has(oauthCode)
+      ? oauthCode
+      : AUTH_ERROR_CODES.AUTH_FAILED;
+    loginUrl.searchParams.set(COMMON_AUTH_QUERY_PARAM.ERROR, safeErrorCode);
     if (nextPath !== DEFAULT_AUTH_REDIRECT) {
-      loginUrl.searchParams.set("next", nextPath);
+      loginUrl.searchParams.set(COMMON_AUTH_QUERY_PARAM.NEXT, nextPath);
     }
     return { redirectUrl: loginUrl.toString() };
   }
 
   if (!hasSupabaseEnv()) {
-    const loginUrl = new URL("/login", request.origin);
+    const loginUrl = new URL(COMMON_AUTH_ROUTE.LOGIN, request.origin);
     loginUrl.searchParams.set(
-      "error",
-      "Authentication service is temporarily unavailable. Please try again.",
+      COMMON_AUTH_QUERY_PARAM.ERROR,
+      AUTH_ERROR_CODES.TEMPORARILY_UNAVAILABLE,
     );
     return { redirectUrl: loginUrl.toString() };
   }
@@ -144,13 +153,13 @@ async function handleCallback(
   );
 
   if (exchangeResult.error) {
-    const loginUrl = new URL("/login", request.origin);
+    const loginUrl = new URL(COMMON_AUTH_ROUTE.LOGIN, request.origin);
     loginUrl.searchParams.set(
-      "error",
-      "Your sign-in link is invalid or has expired. Please request a new one.",
+      COMMON_AUTH_QUERY_PARAM.ERROR,
+      AUTH_ERROR_CODES.OTP_EXPIRED,
     );
     if (nextPath !== DEFAULT_AUTH_REDIRECT) {
-      loginUrl.searchParams.set("next", nextPath);
+      loginUrl.searchParams.set(COMMON_AUTH_QUERY_PARAM.NEXT, nextPath);
     }
     return { redirectUrl: loginUrl.toString() };
   }
@@ -163,7 +172,8 @@ async function handleCallback(
       typeof metadata?.full_name === "string" ? metadata.full_name.trim() : "";
     const metaName =
       typeof metadata?.name === "string" ? metadata.name.trim() : "";
-    const fallbackName = user.email.split("@")[0] || "LedgerSplit User";
+    const fallbackName =
+      user.email.split(COMMON_CHAR.AT)[0] || COMMON_DEFAULT.USER_FULL_NAME;
 
     userProfile = {
       id: user.id,
@@ -192,10 +202,13 @@ async function signOut(request: SignOutRequest): Promise<SignOutOutput> {
     signOutFailed = true;
   }
 
-  const redirectTarget = sanitizeRedirectPath(request.redirectTo, "/login");
+  const redirectTarget = sanitizeRedirectPath(
+    request.redirectTo,
+    COMMON_AUTH_ROUTE.LOGIN,
+  );
   const finalTarget =
-    redirectTarget === "/dashboard" && !request.redirectTo
-      ? "/login"
+    redirectTarget === COMMON_AUTH_ROUTE.DASHBOARD && !request.redirectTo
+      ? COMMON_AUTH_ROUTE.LOGIN
       : redirectTarget;
 
   return {

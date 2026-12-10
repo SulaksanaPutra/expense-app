@@ -1,5 +1,9 @@
 import { sessionService } from "@/services/session.service";
-import { REPORT_OUTBOX_STATUS } from "@/types";
+import {
+  REPORT_OUTBOX_ERROR_CODES,
+  REPORT_OUTBOX_STATUS,
+  REPORT_OUTBOX_TABLE,
+} from "@/types";
 
 async function markProcessed(
   ids: number[],
@@ -8,7 +12,7 @@ async function markProcessed(
   const uniqueIds = Array.from(new Set(ids));
   const admin = await sessionService.getAdminClient();
   await admin
-    .from("report_outbox")
+    .from(REPORT_OUTBOX_TABLE.REPORT_OUTBOX)
     .update({
       status: REPORT_OUTBOX_STATUS.PROCESSED,
       processed_at: processedAt,
@@ -19,12 +23,12 @@ async function markProcessed(
 
 async function markFailed(
   ids: number[],
-  errorMessage = "OUTBOX_PROCESSING_FAILED",
+  errorMessage: string = REPORT_OUTBOX_ERROR_CODES.OUTBOX_PROCESSING_FAILED,
 ): Promise<void> {
   const uniqueIds = Array.from(new Set(ids));
   const admin = await sessionService.getAdminClient();
   await admin
-    .from("report_outbox")
+    .from(REPORT_OUTBOX_TABLE.REPORT_OUTBOX)
     .update({
       status: REPORT_OUTBOX_STATUS.FAILED,
       last_error: errorMessage.slice(0, 1000),

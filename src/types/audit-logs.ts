@@ -20,6 +20,25 @@ export const GROUP_AUDIT_EVENT_TYPE = {
 export type GroupAuditEventType =
   (typeof GROUP_AUDIT_EVENT_TYPE)[keyof typeof GROUP_AUDIT_EVENT_TYPE];
 
+export const AUDIT_LOG_FILTERS = {
+  ALL: "ALL",
+  EXPENSES: "EXPENSES",
+  RULES: "RULES",
+  SETTLEMENTS: "SETTLEMENTS",
+} as const;
+
+export type AuditLogFilter =
+  (typeof AUDIT_LOG_FILTERS)[keyof typeof AUDIT_LOG_FILTERS];
+
+export const AUDIT_LOG_CATEGORIES = {
+  LEDGER: "LEDGER",
+  RATIOS: "RATIOS",
+  GOVERNANCE: "GOVERNANCE",
+} as const;
+
+export type AuditLogCategory =
+  (typeof AUDIT_LOG_CATEGORIES)[keyof typeof AUDIT_LOG_CATEGORIES];
+
 export interface GroupAuditLog {
   id: string;
   group_id: string;

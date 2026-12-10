@@ -1,16 +1,29 @@
 import type { UpdateUserProfileRequest } from "@/dto/users";
 import { sessionService } from "@/services/session.service";
-import type { User, UserUpdate } from "@/types";
+import {
+  COMMON_DB_SELECT,
+  USERS_COLUMN,
+  USERS_TABLE,
+  type User,
+  type UserUpdate,
+} from "@/types";
 
 async function getById(userId: string): Promise<User> {
   const supabase = await sessionService.getClient();
-  return supabase.from("users").select("*").eq("id", userId).single();
+  return supabase
+    .from(USERS_TABLE.USERS)
+    .select(COMMON_DB_SELECT.ALL)
+    .eq(USERS_COLUMN.ID, userId)
+    .single();
 }
 
 async function listByIds(userIds: string[]): Promise<User[]> {
   const uniqueIds = Array.from(new Set(userIds));
   const supabase = await sessionService.getClient();
-  return supabase.from("users").select("*").in("id", uniqueIds);
+  return supabase
+    .from(USERS_TABLE.USERS)
+    .select(COMMON_DB_SELECT.ALL)
+    .in(USERS_COLUMN.ID, uniqueIds);
 }
 
 async function ensureProfile(input: {
@@ -19,13 +32,13 @@ async function ensureProfile(input: {
   fullName: string;
 }): Promise<void> {
   const supabase = await sessionService.getClient();
-  await supabase.from("users").upsert(
+  await supabase.from(USERS_TABLE.USERS).upsert(
     {
       id: input.id,
       email: input.email,
       full_name: input.fullName,
     },
-    { onConflict: "id", ignoreDuplicates: true },
+    { onConflict: USERS_COLUMN.ID, ignoreDuplicates: true },
   );
 }
 
@@ -50,10 +63,10 @@ async function updateProfile(
   };
 
   return supabase
-    .from("users")
+    .from(USERS_TABLE.USERS)
     .update(payload)
-    .eq("id", userId)
-    .select("*")
+    .eq(USERS_COLUMN.ID, userId)
+    .select(COMMON_DB_SELECT.ALL)
     .single();
 }
 

@@ -1,7 +1,12 @@
 import type { ListExpensesOutput, ListExpensesRequest } from "@/dto/expenses";
 import { getPaginationRange } from "@/lib/pagination";
 import { sessionService } from "@/services/session.service";
-import type { Expense } from "@/types";
+import {
+  EXPENSE_OWNERSHIP_FILTER,
+  EXPENSE_SORT_BY,
+  EXPENSE_TABLE,
+  type Expense,
+} from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
 async function list(
@@ -10,7 +15,7 @@ async function list(
   const supabase = await sessionService.getClient();
   const { from, to } = getPaginationRange(request);
   let query = supabase
-    .from("expenses")
+    .from(EXPENSE_TABLE.EXPENSES)
     .select("*", { count: "exact" })
     .is("deleted_at", null);
 
@@ -24,7 +29,7 @@ async function list(
     query = query.eq("category", requestedCategory);
   }
 
-  if (request.ownership === "paid-by-me") {
+  if (request.ownership === EXPENSE_OWNERSHIP_FILTER.PAID_BY_ME) {
     const userId = await sessionService.getUserId();
     query = query.eq("paid_by", userId);
   }
@@ -34,11 +39,11 @@ async function list(
     query = query.ilike("description", `%${searchQuery}%`);
   }
 
-  if (request.sortBy === "date-asc") {
+  if (request.sortBy === EXPENSE_SORT_BY.DATE_ASC) {
     query = query.order("expense_date", { ascending: true });
-  } else if (request.sortBy === "amount-desc") {
+  } else if (request.sortBy === EXPENSE_SORT_BY.AMOUNT_DESC) {
     query = query.order("amount_cents", { ascending: false });
-  } else if (request.sortBy === "amount-asc") {
+  } else if (request.sortBy === EXPENSE_SORT_BY.AMOUNT_ASC) {
     query = query.order("amount_cents", { ascending: true });
   } else {
     query = query.order("expense_date", { ascending: false });
@@ -51,7 +56,7 @@ async function list(
 async function getById(expenseId: string, groupId?: string): Promise<Expense> {
   const supabase = await sessionService.getClient();
   let query = supabase
-    .from("expenses")
+    .from(EXPENSE_TABLE.EXPENSES)
     .select("*")
     .eq("id", expenseId)
     .is("deleted_at", null);

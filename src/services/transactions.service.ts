@@ -19,11 +19,13 @@ import {
   RecordNotFoundError,
 } from "@/lib/errors";
 import { sessionService } from "@/services/session.service";
-import type {
-  Expense,
-  ExpenseAdjustment,
-  ReportOutboxEvent,
-  Settlement,
+import {
+  TRANSACTION_ERROR_CODES,
+  TRANSACTION_RPC_NAME,
+  type Expense,
+  type ExpenseAdjustment,
+  type ReportOutboxEvent,
+  type Settlement,
 } from "@/types";
 
 async function createExpenseAtomic(
@@ -31,7 +33,7 @@ async function createExpenseAtomic(
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
-    "create_expense_atomic",
+    TRANSACTION_RPC_NAME.CREATE_EXPENSE_ATOMIC,
     args as never,
   )) as unknown as Expense;
 }
@@ -41,7 +43,7 @@ async function updateExpenseAtomic(
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
-    "update_expense_atomic",
+    TRANSACTION_RPC_NAME.UPDATE_EXPENSE_ATOMIC,
     args as never,
   )) as unknown as Expense;
 }
@@ -51,7 +53,7 @@ async function deleteExpenseAtomic(
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
-    "delete_expense_atomic",
+    TRANSACTION_RPC_NAME.DELETE_EXPENSE_ATOMIC,
     args,
   )) as unknown as Expense;
 }
@@ -61,7 +63,7 @@ async function createExpenseAdjustmentAtomic(
 ): Promise<ExpenseAdjustment> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
-    "create_expense_adjustment_atomic",
+    TRANSACTION_RPC_NAME.CREATE_EXPENSE_ADJUSTMENT_ATOMIC,
     args as never,
   )) as unknown as ExpenseAdjustment;
 }
@@ -71,7 +73,7 @@ async function createSettlementAtomic(
 ): Promise<Settlement> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
-    "create_settlement_atomic",
+    TRANSACTION_RPC_NAME.CREATE_SETTLEMENT_ATOMIC,
     args,
   )) as unknown as Settlement;
 }
@@ -81,7 +83,7 @@ async function confirmSettlementAtomic(
 ): Promise<Settlement> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
-    "confirm_settlement_atomic",
+    TRANSACTION_RPC_NAME.CONFIRM_SETTLEMENT_ATOMIC,
     args,
   )) as unknown as Settlement;
 }
@@ -91,7 +93,7 @@ async function deleteSettlementAtomic(
 ): Promise<Settlement> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
-    "delete_settlement_atomic",
+    TRANSACTION_RPC_NAME.DELETE_SETTLEMENT_ATOMIC,
     args,
   )) as unknown as Settlement;
 }
@@ -101,20 +103,25 @@ async function closeBillingCycleAtomic(
 ): Promise<CloseBillingCycleAtomicOutput> {
   const supabase = await sessionService.getClient();
   const userId = await sessionService.getUserId();
-  const data = (await supabase.rpc("close_billing_cycle_atomic", {
-    p_group_id: request.groupId.trim(),
-    p_period_start: request.periodStart,
-    p_period_end: request.periodEnd,
-    p_closed_by: userId,
-    p_auto_settlements: (request.autoSettlements ?? []) as never,
-  })) as {
+  const data = (await supabase.rpc(
+    TRANSACTION_RPC_NAME.CLOSE_BILLING_CYCLE_ATOMIC,
+    {
+      p_group_id: request.groupId.trim(),
+      p_period_start: request.periodStart,
+      p_period_end: request.periodEnd,
+      p_closed_by: userId,
+      p_auto_settlements: (request.autoSettlements ?? []) as never,
+    },
+  )) as {
     billing_cycle_id?: string;
     auto_settlements_created?: number;
     locked_expense_count?: number;
   } | null;
 
   if (!data?.billing_cycle_id) {
-    throw new DatabaseOperationError({ code: "RPC_TRANSACTION_FAILED" });
+    throw new DatabaseOperationError({
+      code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED,
+    });
   }
 
   return {
@@ -129,19 +136,24 @@ async function createGroupWithAdmin(
 ): Promise<CreateGroupAtomicOutput> {
   const supabase = await sessionService.getClient();
   const userId = await sessionService.getUserId();
-  const data = (await supabase.rpc("create_group_with_admin", {
-    p_name: request.name.trim(),
-    p_slug: request.slug.trim(),
-    p_group_type: request.groupType,
-    p_category: request.category,
-    p_base_currency: request.baseCurrency,
-    p_split_mode: request.splitMode,
-    p_billing_cycle_anchor_day: request.billingCycleAnchorDay,
-    p_created_by: userId,
-  })) as { group_id?: string; slug?: string } | null;
+  const data = (await supabase.rpc(
+    TRANSACTION_RPC_NAME.CREATE_GROUP_WITH_ADMIN,
+    {
+      p_name: request.name.trim(),
+      p_slug: request.slug.trim(),
+      p_group_type: request.groupType,
+      p_category: request.category,
+      p_base_currency: request.baseCurrency,
+      p_split_mode: request.splitMode,
+      p_billing_cycle_anchor_day: request.billingCycleAnchorDay,
+      p_created_by: userId,
+    },
+  )) as { group_id?: string; slug?: string } | null;
 
   if (!data?.group_id) {
-    throw new DatabaseOperationError({ code: "RPC_TRANSACTION_FAILED" });
+    throw new DatabaseOperationError({
+      code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED,
+    });
   }
 
   return {
@@ -155,13 +167,18 @@ async function setDefaultSettlementHandle(
 ): Promise<SetDefaultSettlementHandleAtomicOutput> {
   const supabase = await sessionService.getClient();
   const userId = await sessionService.getUserId();
-  const data = (await supabase.rpc("set_default_settlement_handle", {
-    p_user_id: userId,
-    p_handle_id: request.handleId.trim(),
-  })) as { handle_id?: string } | null;
+  const data = (await supabase.rpc(
+    TRANSACTION_RPC_NAME.SET_DEFAULT_SETTLEMENT_HANDLE,
+    {
+      p_user_id: userId,
+      p_handle_id: request.handleId.trim(),
+    },
+  )) as { handle_id?: string } | null;
 
   if (!data?.handle_id) {
-    throw new DatabaseOperationError({ code: "RPC_TRANSACTION_FAILED" });
+    throw new DatabaseOperationError({
+      code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED,
+    });
   }
 
   return {
@@ -175,7 +192,7 @@ async function claimReportOutboxBatch(
   const adminSupabase = await sessionService.getAdminClient();
   try {
     return (await adminSupabase.rpc(
-      "claim_report_outbox_batch",
+      TRANSACTION_RPC_NAME.CLAIM_REPORT_OUTBOX_BATCH,
       args,
     )) as unknown as ReportOutboxEvent[];
   } catch (err) {
@@ -189,7 +206,7 @@ async function claimReportOutboxBatch(
 async function deleteAccountAtomic(userId?: string): Promise<Record<string, unknown> | unknown[] | string | number | boolean | null> {
   const supabase = await sessionService.getClient();
   const resolvedUserId = userId ?? (await sessionService.getUserId());
-  return (await supabase.rpc("delete_account_atomic", {
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.DELETE_ACCOUNT_ATOMIC, {
     p_user_id: resolvedUserId,
   })) as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null;
 }

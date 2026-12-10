@@ -11,6 +11,7 @@ import {
 import { parseInput } from "@/lib/validation";
 import { securitySessionsService } from "@/services/security-sessions.service";
 import { sessionService } from "@/services/session.service";
+import { SESSION_REVOKE_SCOPE } from "@/types";
 
 async function list(
   rawInput: unknown = {},
@@ -40,7 +41,9 @@ async function list(
 async function revoke(rawInput: unknown): Promise<RevokeSessionsResponse> {
   const input = parseInput(
     z.object({
-      scope: z.enum(["others", "local"]).optional(),
+      scope: z
+        .enum([SESSION_REVOKE_SCOPE.OTHERS, SESSION_REVOKE_SCOPE.LOCAL])
+        .optional(),
       sessionId: z.string().optional(),
       userAgent: z.string().nullable().optional(),
       ipAddress: z.string().nullable().optional(),

@@ -1,6 +1,14 @@
 import type { SplitMethod } from "./expenses";
 import type { PaymentRail } from "./settlements";
 
+export const USER_SETTINGS_TABLE = {
+  USER_SETTINGS: "user_settings",
+} as const;
+
+export const USER_SETTINGS_COLUMN = {
+  USER_ID: "user_id",
+} as const;
+
 export interface UserSetting {
   user_id: string;
   auto_include_in_expenses: boolean;
