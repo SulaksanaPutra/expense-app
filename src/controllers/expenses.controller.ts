@@ -5,11 +5,7 @@ import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { RecordNotFoundError } from "@/lib/errors";
 import { computeEqualSplit, resolveSplitBreakdown } from "@/lib/expense-splits";
 import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
-import {
-  requireGroup,
-  resolveLedgerSplit,
-  toSplitBreakdownItems,
-} from "@/lib/ledger-guards";
+import { requireGroup, resolveLedgerSplit, toSplitBreakdownItems } from "@/lib/ledger-guards";
 import { buildPaginationMeta } from "@/lib/pagination";
 import { parseInput } from "@/lib/validation";
 import { expensesService } from "@/services/expenses.service";
@@ -30,15 +26,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
       ownership: z.enum(["all", "paid-by-me", "split-with-me"]).optional(),
       status: z.enum(["all", "settled", "pending"]).optional(),
       searchQuery: z.string().optional(),
-      sortBy: z
-        .enum([
-          "date-desc",
-          "date-asc",
-          "amount-desc",
-          "amount-asc",
-          "share-desc",
-        ])
-        .optional(),
+      sortBy: z.enum(["date-desc", "date-asc", "amount-desc", "amount-asc", "share-desc"]).optional(),
       page: z.coerce.number().int().positive().optional(),
       pageSize: z.coerce.number().int().positive().optional(),
     }),
@@ -47,14 +35,31 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
 
   const userId = await sessionService.getUserId();
   const requestedGroupId = request.groupId?.trim();
+  let output: Awaited<ReturnType<typeof expensesService.list>>;
   if (requestedGroupId && requestedGroupId !== ALL_GROUPS_VALUE) {
     await assertActiveGroupMember(
-      () => Promise.resolve(userId),
+      async () => userId,
       (uid) => groupMembersService.getByGroupAndUser(requestedGroupId, uid),
     );
+    output = await expensesService.list({ ...request, groupId: requestedGroupId });
+  } else {
+    const memberships = await groupMembersService.listByUser(userId);
+    const activeGroupIds = new Set(
+      memberships.filter((m) => m.status === MEMBER_STATUS.ACTIVE).map((m) => m.group_id),
+    );
+    const rawOutput = await expensesService.list({
+      cycleSlug: request.cycleSlug,
+      category: request.category,
+      ownership: request.ownership,
+      status: request.status,
+      searchQuery: request.searchQuery,
+      sortBy: request.sortBy,
+      page: request.page,
+      pageSize: request.pageSize,
+    });
+    const scopedExpenses = rawOutput.expenses.filter((expense) => activeGroupIds.has(expense.group_id));
+    output = { expenses: scopedExpenses, totalCount: scopedExpenses.length };
   }
-
-  const output = await expensesService.list(request);
 
   const [userById, groupsRes] = await Promise.all([
     hydrateMapById(
@@ -64,9 +69,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
     ),
     groupsService.list(),
   ]);
-  const groupById = new Map(
-    groupsRes.groups.map((group) => [group.id, group]),
-  );
+  const groupById = new Map(groupsRes.groups.map((group) => [group.id, group]));
 
   const data = ExpenseResource.fromMany(
     output.expenses.map((expense) => {
@@ -75,9 +78,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
         ...expense,
         groupName: group?.name ?? "Group",
         groupBaseCurrency: group?.base_currency ?? expense.currency,
-        payer:
-          userById.get(expense.paid_by) ??
-          buildFallbackUserResource(expense.paid_by),
+        payer: userById.get(expense.paid_by) ?? buildFallbackUserResource(expense.paid_by),
       };
     }),
   );
@@ -85,11 +86,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
   return {
     data,
     meta: {
-      pagination: buildPaginationMeta(
-        output.totalCount,
-        request.page,
-        request.pageSize,
-      ),
+      pagination: buildPaginationMeta(output.totalCount, request.page, request.pageSize),
       totalCount: output.totalCount,
       ...(request.groupId ? { groupId: request.groupId } : {}),
       ...(request.cycleSlug ? { cycleSlug: request.cycleSlug } : {}),
@@ -107,12 +104,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
       amountCents: z.number().int().positive(),
       expenseDate: z.string().optional(),
       splitMethod: z
-        .enum([
-          SPLIT_METHOD.EQUAL,
-          SPLIT_METHOD.PERCENTAGE,
-          SPLIT_METHOD.EXACT,
-          SPLIT_METHOD.SHARES,
-        ])
+        .enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES])
         .optional(),
       splitBreakdown: z
         .array(
@@ -131,7 +123,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
 
   const userId = await sessionService.getUserId();
   await assertActiveGroupMember(
-    () => Promise.resolve(userId),
+    async () => userId,
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
 
@@ -149,10 +141,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
       splitMethod: request.splitMethod,
       splitBreakdown: request.splitBreakdown as ExpenseSplitItemRequest[] | undefined,
     },
-    {
-      computeEqualSplit,
-      resolveSplitBreakdown,
-    },
+    { computeEqualSplit, resolveSplitBreakdown },
   );
 
   const expense = await transactionsService.createExpenseAtomic({
@@ -161,8 +150,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
     p_paid_by: paidBy,
     p_description: request.description.trim(),
     p_category: request.category.trim(),
-    p_expense_date:
-      request.expenseDate?.trim() || new Date().toISOString().slice(0, 10),
+    p_expense_date: request.expenseDate?.trim() || new Date().toISOString().slice(0, 10),
     p_amount_cents: Math.trunc(request.amountCents),
     p_currency: group.base_currency,
     p_split_method: splitMethod,
@@ -175,13 +163,12 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
     (ids) => usersService.listByIds(ids),
     (rows) => UserResource.fromMany(rows),
   );
-  const data: CreateExpenseResponse["data"] & { splitBreakdown: ExpenseSplitItemResource[] } = ExpenseResource.from({
+  const data: CreateExpenseResponse["data"] & { splitBreakdown: ExpenseSplitItemResource[] } =
+    ExpenseResource.from({
       ...expense,
       groupName: group.name,
       groupBaseCurrency: group.base_currency,
-      payer:
-        userById.get(expense.paid_by) ??
-        buildFallbackUserResource(expense.paid_by),
+      payer: userById.get(expense.paid_by) ?? buildFallbackUserResource(expense.paid_by),
     });
   return { data };
 }
@@ -197,12 +184,7 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
       amountCents: z.number().int().positive().optional(),
       expenseDate: z.string().optional(),
       splitMethod: z
-        .enum([
-          SPLIT_METHOD.EQUAL,
-          SPLIT_METHOD.PERCENTAGE,
-          SPLIT_METHOD.EXACT,
-          SPLIT_METHOD.SHARES,
-        ])
+        .enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES])
         .optional(),
       splitBreakdown: z
         .array(
@@ -221,23 +203,19 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
 
   const userId = await sessionService.getUserId();
   await assertActiveGroupMember(
-    () => Promise.resolve(userId),
+    async () => userId,
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
 
   const [existing, membersRes, group] = await Promise.all([
     expensesService.getById(request.expenseId, request.groupId),
     groupMembersService.listByGroup(request.groupId),
-    groupsService
-      .getById(request.groupId)
-      .catch(
-        (
-          err: unknown,
-        ): Awaited<ReturnType<typeof groupsService.getById>> | null => {
-          if (err instanceof RecordNotFoundError) return null;
-          throw err;
-        },
-      ),
+    groupsService.getById(request.groupId).catch(
+      (err: unknown): Awaited<ReturnType<typeof groupsService.getById>> | null => {
+        if (err instanceof RecordNotFoundError) return null;
+        throw err;
+      },
+    ),
   ]);
 
   const activeMemberIds = membersRes.members
@@ -279,17 +257,13 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
     p_description: request.description?.trim() ?? null,
     p_category: request.category?.trim() ?? null,
     p_expense_date: request.expenseDate?.trim() ?? null,
-    p_amount_cents:
-      request.amountCents !== undefined
-        ? Math.trunc(request.amountCents)
-        : null,
+    p_amount_cents: request.amountCents !== undefined ? Math.trunc(request.amountCents) : null,
     p_currency: null,
     p_split_method: request.splitMethod ?? null,
     p_split_breakdown: resolvedBreakdown
       ? (resolvedBreakdown as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null)
       : null,
-    p_receipt_url:
-      request.receiptUrl !== undefined ? request.receiptUrl : null,
+    p_receipt_url: request.receiptUrl !== undefined ? request.receiptUrl : null,
     p_clear_receipt_url: request.receiptUrl === null,
   });
 
@@ -303,21 +277,16 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
       ...updated,
       groupName: group?.name ?? "Group",
       groupBaseCurrency: group?.base_currency ?? updated.currency,
-      payer:
-        userById.get(updated.paid_by) ??
-        buildFallbackUserResource(updated.paid_by),
+      payer: userById.get(updated.paid_by) ?? buildFallbackUserResource(updated.paid_by),
     }),
   };
 }
 
 async function remove(rawInput: unknown): Promise<DeleteExpenseResponse> {
-  const request = parseInput(
-    z.object({ groupId: z.uuid(), expenseId: z.uuid() }),
-    rawInput,
-  );
+  const request = parseInput(z.object({ groupId: z.uuid(), expenseId: z.uuid() }), rawInput);
   const userId = await sessionService.getUserId();
   await assertActiveGroupMember(
-    () => Promise.resolve(userId),
+    async () => userId,
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
   const deleted = await transactionsService.deleteExpenseAtomic({
@@ -333,9 +302,4 @@ async function remove(rawInput: unknown): Promise<DeleteExpenseResponse> {
   };
 }
 
-export const expensesController = {
-  list,
-  create,
-  update,
-  remove,
-};
+export const expensesController = { list, create, update, remove };

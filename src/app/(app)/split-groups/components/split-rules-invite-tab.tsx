@@ -3,7 +3,7 @@ import type { composeSplitGroupViewModel } from "../utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { useOnboarding } from "@/components/onboarding/OnboardingContext";
+import { useOnboarding } from "@/components/shared/onboarding/OnboardingContext";
 import type { ShellGroupResource } from "@/dto/shell";
 import { useGroupsRulesForm } from "@/app/(app)/split-groups/hooks/use-groups-rules-form";
 import { SplitInviteAccessColumn } from "./split-invite-access-column";

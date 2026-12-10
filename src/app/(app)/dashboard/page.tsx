@@ -10,24 +10,11 @@ import { groupsController } from "@/controllers/groups.controller";
 import { remindersController } from "@/controllers/reminders.controller";
 import { settlementsController } from "@/controllers/settlements.controller";
 import { shellController } from "@/controllers/shell.controller";
-import { RecordNotFoundError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
+import { loadOrEmptyList } from "@/lib/ssr-helpers";
 import { GROUP_STATUS } from "@/types";
 import { getCurrentCycleSlug, stepCycleSlug } from "@/utils/cycles";
 import { DashboardClient } from "./components/dashboard-client";
-
-async function loadOrEmptyList<T, M = undefined>(
-  loader: () => Promise<{ data: T[]; meta?: M }>,
-): Promise<{ data: T[]; meta?: M }> {
-  try {
-    return await loader();
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return { data: [] };
-    }
-    throw err;
-  }
-}
 
 async function loadDashboardSsrData() {
   const currentCycleSlug = getCurrentCycleSlug();

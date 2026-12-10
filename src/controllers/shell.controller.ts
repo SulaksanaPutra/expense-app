@@ -20,15 +20,14 @@ import {
   SPLIT_METHOD,
 } from "@/types";
 
-async function loadOptionalRecord<T, F = T>(
+async function loadOptionalRecord<T>(
   loader: () => Promise<T>,
-  fallback: F,
-): Promise<T | F> {
+): Promise<T | null> {
   try {
     return await loader();
   } catch (err) {
     if (err instanceof RecordNotFoundError) {
-      return fallback;
+      return null;
     }
     throw err;
   }
@@ -62,18 +61,11 @@ async function getContext(
 
   const [user, userSettings, memberships, notificationsResult] =
     await Promise.all([
-      loadOptionalRecord(() => usersService.getById(userId), null),
-      loadOptionalRecord(() => userSettingsService.getByUserId(userId), null),
-      loadOptionalRecord(() => groupMembersService.listByUser(userId), []),
+      loadOptionalRecord(() => usersService.getById(userId)),
+      loadOptionalRecord(() => userSettingsService.getByUserId(userId)),
+      groupMembersService.listByUser(userId),
       includeNotifications
-        ? loadOptionalRecord(
-            () => notificationsService.list(userId, { pageSize: 25 }),
-            {
-              notifications: [] as Awaited<
-                ReturnType<typeof notificationsService.list>
-              >["notifications"],
-            },
-          )
+        ? notificationsService.list(userId, { pageSize: 25 })
         : Promise.resolve({
             notifications: [] as Awaited<
               ReturnType<typeof notificationsService.list>
@@ -93,9 +85,7 @@ async function getContext(
 
   const groupIds = memberships.map((membership) => membership.group_id);
   const groups =
-    groupIds.length > 0
-      ? await loadOptionalRecord(() => groupsService.listByIds(groupIds), [])
-      : [];
+    groupIds.length > 0 ? await groupsService.listByIds(groupIds) : [];
 
   const activeGroups = groups.filter(
     (group) => group.status !== GROUP_STATUS.ARCHIVED,

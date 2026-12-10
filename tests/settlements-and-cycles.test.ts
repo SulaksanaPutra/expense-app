@@ -98,7 +98,8 @@ const MOCK_GROUP: Group = {
 const makeUser = (id: string, email: string, full_name: string): User => ({
   id, email, full_name, phone_number: null, phone_verified: false,
   timezone: "UTC", base_currency: "USD", display_currency: "USD",
-  personal_share_cap_cents: null, is_guest: false, created_at: TS, updated_at: TS,
+  personal_share_cap_cents: null, is_guest: false, guest_created_by: null,
+  created_at: TS, updated_at: TS,
 });
 
 const MOCK_USERS: User[] = [

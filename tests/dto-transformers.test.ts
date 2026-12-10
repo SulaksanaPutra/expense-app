@@ -34,6 +34,7 @@ const sampleUser: User = {
   display_currency: "USD",
   personal_share_cap_cents: 50000,
   is_guest: false,
+  guest_created_by: null,
   created_at: "2026-12-01T00:00:00.000Z",
   updated_at: "2026-12-01T00:00:00.000Z",
 };

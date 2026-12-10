@@ -13,6 +13,7 @@ import {
   validateCustomRatios,
   validateShareUnits,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
+import { parseJsonSafe } from "@/utils/http";
 
 const BASE_CYCLE_RESET_OPTIONS: Array<{
   value: string;
@@ -245,14 +246,14 @@ export function useGroupsRulesForm({
         }),
       ]);
 
-      const groupPayload = (await groupRes.json().catch(() => ({}))) as {
+      const groupPayload = await parseJsonSafe<{
         data?: GroupResource;
         error?: string;
-      };
-      const settingsPayload = (await settingsRes.json().catch(() => ({}))) as {
+      }>(groupRes, {}, "use-groups-rules-form:group");
+      const settingsPayload = await parseJsonSafe<{
         data?: GroupSettingResource;
         error?: string;
-      };
+      }>(settingsRes, {}, "use-groups-rules-form:settings");
 
       if (
         !groupRes.ok ||

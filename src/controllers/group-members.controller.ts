@@ -5,7 +5,10 @@ import {
   type ListGroupMembersResponse,
 } from "@/dto/group-members";
 import { UserResource } from "@/dto/users";
-import { assertActiveGroupAdmin } from "@/lib/auth/guards";
+import {
+  assertActiveGroupAdmin,
+  assertActiveGroupMember,
+} from "@/lib/auth/guards";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
 import { parseInput } from "@/lib/validation";
@@ -165,7 +168,15 @@ async function remove(
     rawInput,
   );
 
-  const currentUserId = await sessionService.getUserId();
+  let currentUserId = "";
+  await assertActiveGroupMember(
+    async () => {
+      currentUserId = await sessionService.getUserId();
+      return currentUserId;
+    },
+    (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
+  );
+
   if (request.userId !== currentUserId) {
     await assertActiveGroupAdmin(
       () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),

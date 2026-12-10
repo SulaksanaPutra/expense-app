@@ -11,7 +11,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import {
   ModalGuideReplayButton,
   ModalSpotlightOverlay,
-} from "@/components/onboarding/ModalInlineGuide";
+} from "@/components/shared/onboarding/ModalInlineGuide";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";

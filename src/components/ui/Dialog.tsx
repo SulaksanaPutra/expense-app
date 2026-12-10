@@ -133,7 +133,8 @@ export function Dialog({
       if (typeof dialog.showModal === "function") {
         try {
           if (!dialog.open) dialog.showModal();
-        } catch {
+        } catch (err) {
+          console.warn("[Dialog] showModal failed, falling back to open attribute:", err);
           dialog.setAttribute("open", "");
         }
       } else {
@@ -167,7 +168,8 @@ export function Dialog({
     if (typeof dialog.close === "function") {
       try {
         if (dialog.open) dialog.close();
-      } catch {
+      } catch (err) {
+        console.warn("[Dialog] close failed, removing open attribute:", err);
         dialog.removeAttribute("open");
       }
     } else {

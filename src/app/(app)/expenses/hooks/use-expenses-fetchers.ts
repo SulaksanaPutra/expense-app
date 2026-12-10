@@ -18,39 +18,9 @@ import type {
   GroupDebtResource,
   ListGroupDebtsResponse,
 } from "@/dto/group-debts";
+import { fetchJson } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { stepCycleSlugSafe } from "@/app/(app)/expenses/utils/expenses-rollup";
-
-async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
-  const res = await fetch(url, { signal });
-  const raw = await res.text();
-  let parsed: unknown = null;
-  if (raw) {
-    try {
-      parsed = JSON.parse(raw) as unknown;
-    } catch (err) {
-      if (!res.ok) {
-        throw new Error(`Request failed (${res.status})`, { cause: err });
-      }
-      throw new Error("Invalid JSON response from server", { cause: err });
-    }
-  }
-  if (!res.ok) {
-    const errMsg =
-      parsed &&
-      typeof parsed === "object" &&
-      "error" in parsed &&
-      typeof (parsed as { error?: unknown }).error === "string" &&
-      (parsed as { error: string }).error.trim()
-        ? (parsed as { error: string }).error
-        : `Request failed (${res.status})`;
-    throw new Error(errMsg);
-  }
-  if (parsed === null) {
-    throw new Error("Empty response from server");
-  }
-  return parsed as T;
-}
 
 export function useExpensesListFetch(params: {
   activeGroupId: string;

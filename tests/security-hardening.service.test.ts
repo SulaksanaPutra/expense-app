@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ServiceNotConfiguredError } from "@/lib/errors";
-import { groupInvitesService } from "@/services/group-invites.service";
+import { createSignedInviteToken } from "@/lib/security/invite-token";
 
 describe("Security Hardening Service Verification", () => {
   const originalEnv = { ...process.env };
@@ -15,7 +15,7 @@ describe("Security Hardening Service Verification", () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = "super-secret-service-role-key";
 
     expect(() =>
-      groupInvitesService.createSignedInviteToken({
+      createSignedInviteToken({
         groupId: "11111111-1111-4111-8111-111111111111",
         slug: "apt-4b",
         version: 1,

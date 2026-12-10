@@ -51,7 +51,8 @@ function formatCompactMinorUnits(
       compactDisplay: "short",
       maximumFractionDigits: 1,
     }).format(majorAbs);
-  } catch {
+  } catch (err) {
+    console.warn("[split-group-card:formatCompactMinorUnits] Failed to format compact currency:", err);
     formatted = `$${majorAbs.toFixed(1)}`;
   }
 

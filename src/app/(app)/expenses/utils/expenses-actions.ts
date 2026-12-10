@@ -2,14 +2,9 @@ import type {
   BillingCycleResource,
   CloseBillingCycleResponse,
 } from "@/dto/billing-cycles";
-import type {
-  ExpenseReportResource,
-  ExpensesReportExportRequest,
-  ListExpenseReportsResponse,
-} from "@/dto/expense-reports";
-import type { DeleteExpenseResponse } from "@/dto/expenses";
-import type { ListExpensesRequest } from "@/dto/expenses";
-import { downloadExpensesReport } from "@/utils/export";
+import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
+import type { DeleteExpenseResponse, ListExpensesRequest } from "@/dto/expenses";
+import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 async function parseJsonResponse<T>(res: Response): Promise<T | null> {
@@ -91,21 +86,6 @@ export async function closeBillingCycleApi(
   }
 }
 
-function toExportRow(report: ExpenseReportResource): ExpensesReportExportRequest {
-  return {
-    id: report.expenseId,
-    groupName: report.groupName,
-    expenseDate: report.expenseDate,
-    description: report.description,
-    category: report.category,
-    payer: report.payer,
-    amountCents: report.amountCents,
-    currency: report.currency,
-    splitMethod: report.splitMethod,
-    isLocked: report.isLocked,
-  };
-}
-
 export async function exportExpensesReportCsv(params: {
   activeGroupId: string;
   scopeLabel: string;
@@ -142,7 +122,7 @@ export async function exportExpensesReportCsv(params: {
       };
     }
 
-    const rows = payload.data.map(toExportRow);
+    const rows = payload.data.map(mapReportToExportRow);
     downloadExpensesReport({
       scopeLabel: params.scopeLabel,
       cycleSlug: payload.meta?.cycleSlug || params.cycle,

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import type { ArchiveGroupResource, GroupResource } from "@/dto/groups";
 import type { ShellGroupResource } from "@/dto/shell";
 import { toShellGroupSummary } from "@/app/(app)/split-groups/utils/group-ui-helpers";
+import { parseJsonSafe } from "@/utils/http";
 
 export function useGroupsLifecycle({
   inspectedArchivedId,
@@ -63,10 +64,10 @@ export function useGroupsLifecycle({
           body: JSON.stringify({}),
         },
       );
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         data?: ArchiveGroupResource;
         error?: string;
-      };
+      }>(response, {}, "use-groups-lifecycle:archive");
       if (!response.ok || !payload.data) {
         pushToast({
           tone: "error",
@@ -135,10 +136,10 @@ export function useGroupsLifecycle({
           `/api/groups/${encodeURIComponent(group.id)}/restore`,
           { method: "POST" },
         );
-        const payload = (await response.json().catch(() => ({}))) as {
+        const payload = await parseJsonSafe<{
           data?: ArchiveGroupResource;
           error?: string;
-        };
+        }>(response, {}, "use-groups-lifecycle:restore");
         if (!response.ok || !payload.data) {
           pushToast({
             tone: "error",
@@ -202,9 +203,9 @@ export function useGroupsLifecycle({
         `/api/groups/${encodeURIComponent(deleteTargetGroup.id)}`,
         { method: "DELETE" },
       );
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         error?: string;
-      };
+      }>(response, {}, "use-groups-lifecycle:delete");
       if (!response.ok) {
         pushToast({
           tone: "error",

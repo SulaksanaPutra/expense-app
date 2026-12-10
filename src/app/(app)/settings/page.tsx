@@ -6,24 +6,10 @@ import { settlementHandlesController } from "@/controllers/settlement-handles.co
 import { shellController } from "@/controllers/shell.controller";
 import { userSettingsController } from "@/controllers/user-settings.controller";
 import type { UserSettingResource } from "@/dto/user-settings";
-import { RecordNotFoundError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
+import { loadOrFallback } from "@/lib/ssr-helpers";
 import { SPLIT_METHOD } from "@/types";
 import { SettingsClient } from "./components/settings-client";
-
-async function loadOrFallback<T>(
-  loader: () => Promise<T>,
-  fallback: T,
-): Promise<T> {
-  try {
-    return await loader();
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return fallback;
-    }
-    throw err;
-  }
-}
 
 export default async function SettingsPage(): Promise<ReactNode> {
   const requestHeaders = await headers();

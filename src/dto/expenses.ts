@@ -81,8 +81,8 @@ export interface ListExpensesOutput {
 export interface ExpenseSplitItemResource {
   userId: string;
   shareCents: number;
-  percentage?: number;
-  shares?: number;
+  percentage?: number | null;
+  shares?: number | null;
 }
 
 const ExpenseSplitItemResource = createTransformer<
@@ -91,6 +91,8 @@ const ExpenseSplitItemResource = createTransformer<
 >("ExpenseSplitItemResource", {
   userId: "user_id",
   shareCents: "share_cents",
+  percentage: (src) => src.percentage ?? null,
+  shares: (src) => src.shares ?? null,
 });
 
 export interface ExpenseResource {

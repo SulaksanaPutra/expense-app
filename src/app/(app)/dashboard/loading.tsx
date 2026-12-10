@@ -10,7 +10,6 @@ export default function DashboardLoading() {
       aria-label="Loading dashboard overview"
       className="flex flex-col gap-6 pb-12"
     >
-      {/* Mobile skeleton (< lg) */}
       <div className="flex flex-col gap-4 lg:hidden">
         <Card variant="kpi" padding="md" className="flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-2">
@@ -61,7 +60,6 @@ export default function DashboardLoading() {
         </Card>
       </div>
 
-      {/* Desktop skeleton (>= lg) */}
       <div className="hidden lg:flex lg:flex-col lg:gap-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="flex flex-col gap-2">

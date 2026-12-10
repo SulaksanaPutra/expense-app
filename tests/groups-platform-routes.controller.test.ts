@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_CATEGORY,
   GROUP_STATUS,
@@ -8,7 +9,9 @@ import {
   SPLIT_MODE,
   type Group,
   type GroupMember,
+  type Notification,
   type User,
+  type UserSetting,
 } from "@/types";
 
 const GROUP_ID = "11111111-1111-4111-8111-111111111111";
@@ -63,9 +66,79 @@ const mockUser: User = {
   base_currency: "USD",
   display_currency: "USD",
   personal_share_cap_cents: 150000,
+  is_guest: false,
+  guest_created_by: null,
   created_at: NOW_ISO,
   updated_at: NOW_ISO,
 };
+
+const mockUserSetting: UserSetting = {
+  user_id: USER_ID,
+  auto_include_in_expenses: true,
+  notification_prefs: {},
+  updated_at: NOW_ISO,
+};
+
+const mockNotification: Notification = {
+  id: NOTIF_ID,
+  user_id: USER_ID,
+  group_id: GROUP_ID,
+  actor_id: OTHER_USER_ID,
+  expense_id: null,
+  revision_id: null,
+  type: "NEW_EXPENSE",
+  title: "New expense",
+  description: "Groceries added",
+  delta_cents: 1200,
+  currency: "USD",
+  href: "/expenses",
+  is_read: false,
+  dedupe_key: null,
+  created_at: NOW_ISO,
+};
+
+const BUILDER_METHODS = [
+  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
+  "order", "limit", "range", "single", "maybeSingle",
+] as const;
+
+function createTableMockClient(tableRows: Record<string, unknown[]>) {
+  const rawClient = {
+    from: vi.fn((table: string) => {
+      let isSingle = false;
+      const builder: Record<string, unknown> = Object.fromEntries(
+        BUILDER_METHODS.map((m) => [
+          m,
+          vi.fn(() => {
+            if (m === "single" || m === "maybeSingle") {
+              isSingle = true;
+            }
+            return builder;
+          }),
+        ]),
+      );
+      builder.then = (
+        onFulfilled?: (v: unknown) => unknown,
+        onRejected?: (r: unknown) => unknown,
+      ) => {
+        const rows = tableRows[table] ?? [];
+        const result = isSingle
+          ? rows.length > 0
+            ? { data: rows[0], error: null }
+            : { data: null, error: { code: "PGRST116", message: "No rows" } }
+          : { data: rows, error: null, count: rows.length };
+        return Promise.resolve(result).then(onFulfilled, onRejected);
+      };
+      return builder;
+    }),
+    rpc: vi.fn(),
+  };
+  return wrapSupabaseClient(rawClient);
+}
+
+const { getClientMock } = vi.hoisted(() => ({
+  getClientMock: vi.fn(),
+}));
 
 vi.mock("@/services/session.service", () => ({
   sessionService: {
@@ -74,75 +147,9 @@ vi.mock("@/services/session.service", () => ({
     getProfile: vi.fn(async () => mockUser),
     getMemberships: vi.fn(async () => [mockMembership]),
     resolveRateLimitActorKey: vi.fn(async () => USER_ID),
-    getClient: vi.fn(async () => null),
+    getClient: getClientMock,
     getAdminClient: vi.fn(async () => null),
     runWithRequestSessionCache: <T>(fn: () => Promise<T>) => fn(),
-  },
-}));
-
-vi.mock("@/services/users.service", () => ({
-  usersService: {
-    listByIds: vi.fn(async () => [mockUser]),
-    getById: vi.fn(async () => mockUser),
-  },
-}));
-
-vi.mock("@/services/groups.service", () => ({
-  groupsService: {
-    list: vi.fn(async () => ({ groups: [mockGroup], totalCount: 1 })),
-    listByIds: vi.fn(async () => [mockGroup]),
-    getById: vi.fn(async () => mockGroup),
-    getBySlug: vi.fn(async () => mockGroup),
-    update: vi.fn(async () => mockGroup),
-    archive: vi.fn(async () => ({ ...mockGroup, status: GROUP_STATUS.ARCHIVED, archived_at: NOW_ISO })),
-    restore: vi.fn(async () => ({ ...mockGroup, status: GROUP_STATUS.ACTIVE, archived_at: null })),
-    remove: vi.fn(async () => ({ groupId: GROUP_ID })),
-  },
-}));
-
-vi.mock("@/services/group-members.service", () => ({
-  groupMembersService: {
-    listByUser: vi.fn(async () => [mockMembership]),
-    listByGroup: vi.fn(async () => ({ members: [mockMembership], totalCount: 1 })),
-    getByGroupAndUser: vi.fn(async () => mockMembership),
-  },
-}));
-
-vi.mock("@/services/user-settings.service", () => ({
-  userSettingsService: {
-    getByUserId: vi.fn(async () => ({
-      user_id: USER_ID,
-      auto_include_in_expenses: true,
-      notification_prefs: {},
-      updated_at: NOW_ISO,
-    })),
-  },
-}));
-
-vi.mock("@/services/notifications.service", () => ({
-  notificationsService: {
-    list: vi.fn(async () => ({
-      notifications: [
-        {
-          id: NOTIF_ID,
-          user_id: USER_ID,
-          group_id: GROUP_ID,
-          actor_id: OTHER_USER_ID,
-          expense_id: null,
-          revision_id: null,
-          type: "NEW_EXPENSE" as const,
-          title: "New expense",
-          description: "Groceries added",
-          delta_cents: 1200,
-          currency: "USD",
-          href: "/expenses",
-          is_read: false,
-          created_at: NOW_ISO,
-        },
-      ],
-      totalCount: 1,
-      unreadCount: 1,
-    })),
   },
 }));
 
@@ -152,6 +159,15 @@ import { shellController } from "@/controllers/shell.controller";
 describe("Groups & Shell Controllers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getClientMock.mockResolvedValue(
+      createTableMockClient({
+        groups: [mockGroup],
+        group_members: [mockMembership],
+        users: [mockUser],
+        user_settings: [mockUserSetting],
+        notifications: [mockNotification],
+      }),
+    );
   });
 
   it("matches groupsController.list SSR parity with cycleSlug", async () => {

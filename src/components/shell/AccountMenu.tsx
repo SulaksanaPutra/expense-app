@@ -14,8 +14,8 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { ToastItemProps } from "@/components/ui/Toast";
-import { getRouteTourScope } from "@/components/onboarding/utils/tour-steps";
-import { useOnboarding } from "@/components/onboarding/OnboardingContext";
+import { getRouteTourScope } from "@/components/shared/onboarding/utils/tour-steps";
+import { useOnboarding } from "@/components/shared/onboarding/OnboardingContext";
 import {
   exportMonthlyLedger,
   formatCurrencyBadge,

@@ -26,31 +26,29 @@ import {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const storagePathSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .transform((rawPath) => {
-    const withoutScheme = rawPath.startsWith("receipts://")
-      ? rawPath.slice("receipts://".length)
-      : rawPath;
-    return withoutScheme.replace(/^\/+/, "");
-  })
-  .refine(
-    (normalized) =>
-      normalized.length > 0 &&
-      !normalized.includes("..") &&
-      !normalized.includes("\\") &&
-      normalized.split("/").length >= 3,
-    { message: "INVALID_RECEIPT_PATH" },
-  );
-
 async function getSignedUrl(
   rawInput: unknown,
 ): Promise<GetReceiptSignedUrlResponse> {
   const request = parseInput(
     z.object({
-      path: storagePathSchema,
+      path: z
+        .string()
+        .trim()
+        .min(1)
+        .transform((rawPath) => {
+          const withoutScheme = rawPath.startsWith("receipts://")
+            ? rawPath.slice("receipts://".length)
+            : rawPath;
+          return withoutScheme.replace(/^\/+/, "");
+        })
+        .refine(
+          (normalized) =>
+            normalized.length > 0 &&
+            !normalized.includes("..") &&
+            !normalized.includes("\\") &&
+            normalized.split("/").length >= 3,
+          { message: "INVALID_RECEIPT_PATH" },
+        ),
       format: z.enum(["json", "redirect"]).optional(),
     }),
     rawInput,

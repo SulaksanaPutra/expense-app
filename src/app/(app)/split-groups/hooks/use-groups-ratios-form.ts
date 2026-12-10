@@ -8,6 +8,7 @@ import {
   computeEqualSharePercentages,
   validateShareUnits,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
+import { parseJsonSafe } from "@/utils/http";
 
 export function useGroupsRatiosForm({
   group,
@@ -184,10 +185,10 @@ export function useGroupsRatiosForm({
           body: JSON.stringify({ splitMode }),
         },
       );
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         error?: string;
         data?: GroupResource;
-      };
+      }>(response, {}, "use-groups-ratios-form:submit");
 
       if (!response.ok || !payload.data) {
         setError(payload.error || "Unable to save split ratios.");

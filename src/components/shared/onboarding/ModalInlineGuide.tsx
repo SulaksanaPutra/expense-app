@@ -4,6 +4,7 @@ import * as React from "react";
 import { ArrowLeft, ArrowRight, Check, HelpCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
+import { getVisibleFocusableElements } from "@/utils/dom";
 import { useOnboarding } from "./OnboardingContext";
 import { MODAL_GUIDES } from "./utils/tour-steps";
 
@@ -22,23 +23,6 @@ const POPOVER_EST_HEIGHT = 188;
 const VIEWPORT_MARGIN = 16;
 const AUTO_OPEN_RETRY_MS = 180;
 const AUTO_OPEN_MAX_ATTEMPTS = 4;
-
-function getVisibleFocusableElements(container: HTMLElement | null): HTMLElement[] {
-  if (!container) return [];
-  const selector =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
-    (el) => {
-      const style = window.getComputedStyle(el);
-      return (
-        style.display !== "none" &&
-        style.visibility !== "hidden" &&
-        !el.hasAttribute("disabled") &&
-        el.getAttribute("aria-hidden") !== "true"
-      );
-    }
-  );
-}
 
 function findModalTourTarget(sectionId: string): HTMLElement | null {
   if (typeof document === "undefined") return null;

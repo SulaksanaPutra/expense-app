@@ -21,7 +21,7 @@ import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { remindersService } from "@/services/reminders.service";
 import { sessionService } from "@/services/session.service";
-import { MEMBER_STATUS, REMINDER_CHANNEL } from "@/types";
+import { MEMBER_STATUS, REMINDER_CHANNEL, type ReminderLog } from "@/types";
 
 const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
@@ -29,11 +29,7 @@ const MS_PER_HOUR = 60 * 60 * 1000;
 function computeCooldownTiming(
   sentAt: string,
   nowMs: number = Date.now(),
-): {
-  nextAllowedAt: string;
-  remainingMs: number;
-  remainingHours: number;
-} {
+): { nextAllowedAt: string; remainingMs: number; remainingHours: number } {
   const sentAtMs = Date.parse(sentAt);
   const validSentMs = Number.isFinite(sentAtMs) ? sentAtMs : nowMs;
   const elapsedMs = Math.max(0, nowMs - validSentMs);
@@ -48,6 +44,18 @@ function computeCooldownTiming(
   };
 }
 
+async function loadOwnedReminder(
+  reminderId: string,
+  creditorId: string,
+): Promise<ReminderLog> {
+  const existing = await remindersService.getById(reminderId);
+  await assertActiveGroupMember(
+    async () => creditorId,
+    (uid) => groupMembersService.getByGroupAndUser(existing.group_id, uid),
+  );
+  return existing;
+}
+
 async function list(rawInput: unknown = {}): Promise<ListRemindersResponse> {
   const request = parseInput(
     z.object({
@@ -59,36 +67,37 @@ async function list(rawInput: unknown = {}): Promise<ListRemindersResponse> {
   );
 
   const userId = await sessionService.getUserId();
+  const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
+
+  let output: Awaited<ReturnType<typeof remindersService.list>>;
   if (request.groupId) {
     const groupId = request.groupId;
     await assertActiveGroupMember(
-      () => Promise.resolve(userId),
+      async () => userId,
       (uid) => groupMembersService.getByGroupAndUser(groupId, uid),
     );
+    output = await remindersService.list({
+      groupId,
+      creditorId: userId,
+      sentAfterIso,
+      page: request.page,
+      pageSize: request.pageSize,
+    });
+  } else {
+    output = await remindersService.list({
+      creditorId: userId,
+      sentAfterIso,
+      page: request.page,
+      pageSize: request.pageSize,
+    });
   }
-  const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
-
-  const output = await remindersService.list({
-    groupId: request.groupId,
-    creditorId: userId,
-    sentAfterIso,
-    page: request.page,
-    pageSize: request.pageSize,
-  });
 
   return {
     data: ReminderCooldownResource.fromMany(
-      output.logs.map((log) => ({
-        ...log,
-        ...computeCooldownTiming(log.sent_at),
-      })),
+      output.logs.map((log) => ({ ...log, ...computeCooldownTiming(log.sent_at) })),
     ),
     meta: {
-      pagination: buildPaginationMeta(
-        output.totalCount,
-        request.page,
-        request.pageSize,
-      ),
+      pagination: buildPaginationMeta(output.totalCount, request.page, request.pageSize),
       ...(request.groupId ? { groupId: request.groupId } : {}),
       totalCount: output.totalCount,
     },
@@ -100,13 +109,7 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
     z.object({
       groupId: z.uuid(),
       debtorId: z.uuid(),
-      channel: z
-        .enum([
-          REMINDER_CHANNEL.PUSH,
-          REMINDER_CHANNEL.EMAIL,
-          REMINDER_CHANNEL.SMS,
-        ])
-        .optional(),
+      channel: z.enum([REMINDER_CHANNEL.PUSH, REMINDER_CHANNEL.EMAIL, REMINDER_CHANNEL.SMS]).optional(),
       amountCents: z.number().int().positive().nullable().optional(),
     }),
     rawInput,
@@ -114,7 +117,7 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
 
   const creditorId = await sessionService.getUserId();
   await assertActiveGroupMember(
-    () => Promise.resolve(creditorId),
+    async () => creditorId,
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
   if (creditorId === request.debtorId) {
@@ -149,23 +152,16 @@ async function update(
   const request = parseInput(
     z.object({
       reminderId: z.uuid(),
-      channel: z.enum([
-        REMINDER_CHANNEL.PUSH,
-        REMINDER_CHANNEL.EMAIL,
-        REMINDER_CHANNEL.SMS,
-      ]),
+      channel: z.enum([REMINDER_CHANNEL.PUSH, REMINDER_CHANNEL.EMAIL, REMINDER_CHANNEL.SMS]),
     }),
     rawInput,
   );
 
   const creditorId = await sessionService.getUserId();
-  const updated = await remindersService.update(
-    request.reminderId,
-    creditorId,
-    {
-      channel: request.channel,
-    },
-  );
+  await loadOwnedReminder(request.reminderId, creditorId);
+  const updated = await remindersService.update(request.reminderId, creditorId, {
+    channel: request.channel,
+  });
 
   return {
     data: ReminderCooldownResource.from({
@@ -178,18 +174,10 @@ async function update(
 async function remove(
   rawInput: unknown,
 ): Promise<ApiResponse<{ reminderId: string; dismissedAt: string }>> {
-  const request = parseInput(
-    z.object({
-      reminderId: z.uuid(),
-    }),
-    rawInput,
-  );
-
+  const request = parseInput(z.object({ reminderId: z.uuid() }), rawInput);
   const creditorId = await sessionService.getUserId();
-  const dismissed = await remindersService.remove(
-    request.reminderId,
-    creditorId,
-  );
+  await loadOwnedReminder(request.reminderId, creditorId);
+  const dismissed = await remindersService.remove(request.reminderId, creditorId);
   return {
     data: {
       reminderId: dismissed.id,
@@ -208,13 +196,7 @@ async function sendBatch(
           z.object({
             groupId: z.uuid(),
             debtorId: z.uuid(),
-            channel: z
-              .enum([
-                REMINDER_CHANNEL.PUSH,
-                REMINDER_CHANNEL.EMAIL,
-                REMINDER_CHANNEL.SMS,
-              ])
-              .optional(),
+            channel: z.enum([REMINDER_CHANNEL.PUSH, REMINDER_CHANNEL.EMAIL, REMINDER_CHANNEL.SMS]).optional(),
             amountCents: z.number().int().positive().nullable().optional(),
           }),
         )
@@ -224,21 +206,20 @@ async function sendBatch(
   );
 
   const actorId = await sessionService.getUserId();
-
   const uniqueGroupIds = Array.from(new Set(request.targets.map((t) => t.groupId)));
-  let memberships: Awaited<ReturnType<typeof groupMembersService.listByUserAndGroups>> = [];
-  if (uniqueGroupIds.length > 0) {
-    try {
-      memberships = await groupMembersService.listByUserAndGroups(actorId, uniqueGroupIds);
-    } catch (err) {
-      if (!(err instanceof RecordNotFoundError)) throw err;
-    }
-  }
+  const memberships =
+    uniqueGroupIds.length > 0
+      ? await groupMembersService.listByUserAndGroups(actorId, uniqueGroupIds)
+      : [];
   const membershipByGroupId = new Map(memberships.map((m) => [m.group_id, m]));
   const sent: SendReminderResponse["data"][] = [];
   const rateLimited: SendBatchRemindersResponse["data"]["rateLimited"] = [];
   const { eligibleTargets, failed } = request.targets.reduce<{
-    eligibleTargets: Array<{ groupId: string; debtorId: string; channel: SendBatchRemindersResponse["data"]["sent"][number]["channel"] }>;
+    eligibleTargets: Array<{
+      groupId: string;
+      debtorId: string;
+      channel: SendBatchRemindersResponse["data"]["sent"][number]["channel"];
+    }>;
     failed: SendBatchRemindersResponse["data"]["failed"];
   }>(
     (acc, target) => {
@@ -253,7 +234,11 @@ async function sendBatch(
         const err = new DomainConflictError({ code: "SELF_REMINDER_NOT_ALLOWED" });
         acc.failed.push({ groupId: target.groupId, debtorId: target.debtorId, code: err.code, message: err.message });
       } else {
-        acc.eligibleTargets.push({ groupId: target.groupId, debtorId: target.debtorId, channel: target.channel ?? REMINDER_CHANNEL.PUSH });
+        acc.eligibleTargets.push({
+          groupId: target.groupId,
+          debtorId: target.debtorId,
+          channel: target.channel ?? REMINDER_CHANNEL.PUSH,
+        });
       }
       return acc;
     },
@@ -261,13 +246,11 @@ async function sendBatch(
   );
 
   if (eligibleTargets.length > 0) {
-    const firstMembership = membershipByGroupId.get(eligibleTargets[0].groupId);
-    if (firstMembership) {
-      await assertActiveGroupMember(
-        () => Promise.resolve(actorId),
-        () => Promise.resolve(firstMembership),
-      );
-    }
+    const firstGroupId = eligibleTargets[0].groupId;
+    await assertActiveGroupMember(
+      async () => actorId,
+      (uid) => groupMembersService.getByGroupAndUser(firstGroupId, uid),
+    );
     try {
       const createdLogs = await remindersService.createBatch(
         eligibleTargets.map((target) => ({
@@ -278,18 +261,14 @@ async function sendBatch(
         })),
       );
       const cooldowns = ReminderCooldownResource.fromMany(
-        createdLogs.map((created) => ({
-          ...created,
-          ...computeCooldownTiming(created.sent_at),
-        })),
+        createdLogs.map((created) => ({ ...created, ...computeCooldownTiming(created.sent_at) })),
       );
       sent.push(
         ...SendReminderResource.fromMany(
           createdLogs.map((created, index) => ({
             reminderId: created.id,
             channel: created.channel,
-            deliveryMode:
-              created.channel === REMINDER_CHANNEL.SMS ? "sms" : "push",
+            deliveryMode: created.channel === REMINDER_CHANNEL.SMS ? "sms" : "push",
             sentAt: created.sent_at,
             cooldown: cooldowns[index],
           })),
@@ -333,10 +312,4 @@ async function sendBatch(
   };
 }
 
-export const remindersController = {
-  list,
-  create,
-  update,
-  remove,
-  sendBatch,
-};
+export const remindersController = { list, create, update, remove, sendBatch };

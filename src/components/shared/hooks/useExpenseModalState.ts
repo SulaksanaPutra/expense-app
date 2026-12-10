@@ -2,7 +2,11 @@
 
 import * as React from "react";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
-import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
+import type {
+  ExpenseResource,
+  ExpenseSplitItemRequest,
+  ExpenseSplitItemResource,
+} from "@/dto/expenses";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import {
   convertMinorUnitsToCurrency,
@@ -269,11 +273,17 @@ export function useExpenseModalState({
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
+      const splitBreakdown: ExpenseSplitItemRequest[] = splitEvaluation.breakdown.map((item) => ({
+        userId: item.userId,
+        shareCents: item.shareCents,
+        percentage: "percentage" in item && item.percentage != null ? item.percentage : undefined,
+        shares: "shares" in item && item.shares != null ? item.shares : undefined,
+      }));
       const outcome = await executeExpenseModalSubmit({
         isEditMode, isAdjustmentMode, expense, groupId: selectedGroup.id, paidBy,
         trimmedDescription, category, expenseDate, effectiveBaseAmountCents,
         parsedInputAmountCents, isForeignEntry, effectiveEntryCurrency, splitMethod,
-        splitBreakdown: splitEvaluation.breakdown, attachedFile: receipt.attachedFile,
+        splitBreakdown, attachedFile: receipt.attachedFile,
         existingReceiptUrl: receipt.existingReceiptUrl,
         cachedUpload: receipt.getCachedUpload(), idempotencyKey: idempotencyKeyRef.current,
       });

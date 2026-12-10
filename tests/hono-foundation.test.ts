@@ -15,10 +15,37 @@ const {
 }));
 
 vi.mock("@/lib/supabase/server", () => {
+  const makeQueryBuilder = (rows: unknown[]) => {
+    const builder: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "neq", "in", "is", "order", "limit", "range", "single", "maybeSingle"]) {
+      builder[method] = vi.fn(() => builder);
+    }
+    builder.then = (
+      onFulfilled?: (v: unknown) => unknown,
+      onRejected?: (r: unknown) => unknown,
+    ) => Promise.resolve(rows).then(onFulfilled, onRejected);
+    return builder;
+  };
   const client = {
     auth: {
       getUser: getUserMock,
     },
+    from: vi.fn((table: string) => {
+      if (table === "group_members") {
+        return makeQueryBuilder([
+          {
+            group_id: "22222222-2222-4222-8222-222222222222",
+            user_id: "11111111-1111-4111-8111-111111111111",
+            role: "ADMIN",
+            status: "ACTIVE",
+            share_percentage: 100,
+            share_units: 1,
+            joined_at: "2026-12-01T00:00:00.000Z",
+          },
+        ]);
+      }
+      return makeQueryBuilder([]);
+    }),
   };
   return {
     createClient: vi.fn(async () => client),

@@ -10,20 +10,8 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import type { ExpenseResource } from "@/dto/expenses";
+import { formatShortDate } from "@/utils/date";
 import { formatMinorUnits } from "@/utils/money";
-
-function formatShortDate(isoDate: string): string {
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoDate;
-  }
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(parsed);
-}
 
 export interface DashboardExpenseDetailModalProps {
   inspectExpense: ExpenseResource | null;

@@ -4,6 +4,7 @@ export * from "./expense-adjustments";
 export * from "./expense-reports";
 export * from "./expense-revisions";
 export * from "./expenses";
+export * from "./fx";
 export * from "./group-balances";
 export * from "./group-cycle-summaries";
 export * from "./group-debts";

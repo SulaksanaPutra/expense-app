@@ -64,7 +64,7 @@ const MOCK_NOTIFICATION: Notification = {
   id: NOTIF_ID, user_id: USER_ID, group_id: GROUP_ID, actor_id: OTHER_USER_ID,
   expense_id: null, revision_id: null, type: NOTIFICATION_TYPE.NEW_EXPENSE,
   title: "New Expense", description: "Bob added Dinner", delta_cents: -2500,
-  currency: "USD", href: `/groups/${GROUP_ID}`, is_read: false, created_at: TS,
+  currency: "USD", href: `/groups/${GROUP_ID}`, is_read: false, dedupe_key: null, created_at: TS,
 };
 
 beforeEach(() => {

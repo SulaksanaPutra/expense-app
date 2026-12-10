@@ -5,6 +5,7 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { CloseBillingCycleResource } from "@/dto/billing-cycles";
+import { parseJsonSafe } from "@/utils/http";
 import { formatCycleLabel } from "@/utils/url-state";
 
 export function useGroupsMembership({
@@ -72,9 +73,9 @@ export function useGroupsMembership({
         `/api/group-members/${encodeURIComponent(selfUserId)}?groupId=${encodeURIComponent(leaveTargetGroup.id)}`,
         { method: "DELETE" },
       );
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         error?: string;
-      };
+      }>(response, {}, "use-groups-membership:leave");
       if (!response.ok) {
         pushToast({
           tone: "error",
@@ -129,10 +130,10 @@ export function useGroupsMembership({
         `/api/group-members/${encodeURIComponent(member.userId)}?groupId=${encodeURIComponent(group.id)}`,
         { method: "DELETE" },
       );
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         data?: { groupId: string; userId: string };
         error?: string;
-      };
+      }>(response, {}, "use-groups-membership:removeMember");
       if (!response.ok || !payload.data) {
         pushToast({
           tone: "error",
@@ -213,10 +214,10 @@ export function useGroupsMembership({
           cycleSlug: cycle,
         }),
       });
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         data?: CloseBillingCycleResource;
         error?: string;
-      };
+      }>(response, {}, "use-groups-membership:closeCycle");
       if (!response.ok || !payload.data) {
         pushToast({
           tone: "error",

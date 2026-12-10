@@ -8,7 +8,8 @@ export interface User {
   base_currency: string;
   display_currency: string;
   personal_share_cap_cents: number | null;
-  is_guest?: boolean;
+  is_guest: boolean;
+  guest_created_by: string | null;
   created_at: string;
   updated_at: string;
 }

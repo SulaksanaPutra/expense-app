@@ -17,7 +17,6 @@ async function list(
       .object({
         limit: z.coerce.number().int().min(1).max(100).optional(),
         page: z.coerce.number().int().positive().optional(),
-        pageSize: z.coerce.number().int().min(1).max(100).optional(),
         unreadOnly: z
           .union([
             z.boolean(),
@@ -37,7 +36,7 @@ async function list(
     data: NotificationResource.fromMany(result.notifications),
     meta: {
       totalCount: result.totalCount,
-      limit: request.pageSize ?? request.limit ?? 30,
+      limit: request.limit ?? 30,
       unreadCount: result.unreadCount,
     } as ListNotificationsResponse["meta"],
   };

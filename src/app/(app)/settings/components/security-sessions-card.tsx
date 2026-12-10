@@ -14,6 +14,7 @@ import type {
   SecuritySessionPasskeyResource,
   SecuritySessionsResource,
 } from "@/dto/security-sessions";
+import { isPasskeyDisabledError } from "@/utils/auth-errors";
 import { parseJsonResponse } from "../utils/constants";
 import {
   ActiveSessionsList,
@@ -23,26 +24,6 @@ import {
 
 const PASSKEY_DISABLED_MESSAGE =
   "Passkeys are not enabled on this server yet. Use Magic Link or Google to sign in.";
-
-function isPasskeyDisabledError(error: unknown): boolean {
-  if (!error || typeof error !== "object") {
-    return typeof error === "string"
-      ? /404|501|not found|not enabled|disabled|unsupported/i.test(error)
-      : false;
-  }
-  const maybeErr = error as {
-    status?: unknown;
-    code?: unknown;
-    message?: unknown;
-  };
-  if (maybeErr.status === 404 || maybeErr.status === 501) {
-    return true;
-  }
-  const text = [maybeErr.code, maybeErr.message]
-    .filter((v): v is string => typeof v === "string")
-    .join(" ");
-  return /404|501|not found|not enabled|disabled|unsupported/i.test(text);
-}
 
 function defaultPasskeyName(): string {
   if (typeof navigator === "undefined") return "Browser Passkey";

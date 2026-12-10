@@ -8,33 +8,9 @@ import type {
   ReminderCooldownResource,
 } from "@/dto/reminders";
 import type { ListSettlementsResponse } from "@/dto/settlements";
+import { fetchJson } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { stepCycleSlugSafe } from "./dashboard-cycles";
-
-async function extractErrorMessage(res: Response): Promise<string> {
-  const fallback = `Request failed (${res.status})`;
-  const contentType = res.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) {
-    return fallback;
-  }
-  try {
-    const payload = (await res.json()) as { error?: unknown } | null;
-    if (typeof payload?.error === "string" && payload.error.trim().length > 0) {
-      return payload.error.trim();
-    }
-    return fallback;
-  } catch (err) {
-    return err instanceof Error && err.message ? fallback : fallback;
-  }
-}
-
-async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
-  const res = await fetch(url, { signal });
-  if (!res.ok) {
-    throw new Error(await extractErrorMessage(res));
-  }
-  return (await res.json()) as T;
-}
 
 export async function fetchDashboardFlatSnapshot(params: {
   groupIds: readonly string[];

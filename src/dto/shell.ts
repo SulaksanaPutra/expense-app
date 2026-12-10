@@ -60,8 +60,8 @@ export interface ShellUserResource {
 const ShellUserResource = createTransformer<
   User & {
     avatarUrl?: string | null;
-    defaultSplitMethod?: SplitMethod;
-    defaultPaymentRail?: PaymentRail;
+    defaultSplitMethod: SplitMethod;
+    defaultPaymentRail: PaymentRail;
   },
   ShellUserResource
 >("ShellUserResource", {
@@ -72,8 +72,8 @@ const ShellUserResource = createTransformer<
   displayCurrency: "display_currency",
   baseCurrency: "base_currency",
   personalShareCapCents: "personal_share_cap_cents",
-  defaultSplitMethod: (src) => src.defaultSplitMethod ?? "EQUAL",
-  defaultPaymentRail: (src) => src.defaultPaymentRail ?? "VENMO",
+  defaultSplitMethod: "defaultSplitMethod",
+  defaultPaymentRail: "defaultPaymentRail",
 });
 
 type ShellNotificationResource = NotificationResource;
@@ -88,8 +88,8 @@ export const ShellContextResource = createTransformer<
   {
     user: (User & {
       avatarUrl?: string | null;
-      defaultSplitMethod?: SplitMethod;
-      defaultPaymentRail?: PaymentRail;
+      defaultSplitMethod: SplitMethod;
+      defaultPaymentRail: PaymentRail;
     }) | null;
     groups: ShellGroupResource[];
     notifications: Notification[];

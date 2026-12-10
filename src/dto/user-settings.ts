@@ -70,7 +70,12 @@ const NotificationPrefsResource = createTransformer<
     src.auto_settlement_reminders !== undefined
       ? Boolean(src.auto_settlement_reminders)
       : true,
-  defaultSplitMethod: (src) => src.default_split_method ?? "EQUAL",
+  defaultSplitMethod: (src) => {
+    if (!src.default_split_method) {
+      throw new Error("MISSING_DEFAULT_SPLIT_METHOD");
+    }
+    return src.default_split_method;
+  },
 });
 
 export interface UserSettingResource {
