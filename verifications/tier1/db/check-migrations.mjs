@@ -18,8 +18,6 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const LEGACY_DUPLICATE_PREFIXES = new Set(["20261127000003"]);
-
 const SUPPRESSION_DIRECTIVE_RE = /\b(squawk-ignore|atlas:nolint)\b/gi;
 const CREATE_TABLE_RE =
   /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
@@ -425,15 +423,11 @@ export function runMigrationAudit(dirPath, options = {}) {
     } else {
       const prefix = prefixMatch[1];
       if (seenPrefixes.has(prefix)) {
-        const isLegacyBaselineCollision =
-          LEGACY_DUPLICATE_PREFIXES.has(prefix) &&
-          !options.strict &&
-          !options.changedOnly;
         findings.push({
           file: name,
           line: 1,
           rule: "chronological-ordering",
-          severity: isLegacyBaselineCollision ? "warn" : "error",
+          severity: "error",
           message: `Duplicate migration timestamp prefix "${prefix}" collides with "${seenPrefixes.get(prefix)}".`,
         });
       } else {

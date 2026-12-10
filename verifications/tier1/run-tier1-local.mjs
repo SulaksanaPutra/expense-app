@@ -11,7 +11,7 @@
  *   - routeChangedFilesToAspects(changedFiles, checklistsDir)
  *
  * CLI usage:
- *   node verifications/tier1/run-tier1-local.mjs [--aspect=all | ui-ux,database,...] [--json] [--dry-run] [--root=.]
+ *   node verifications/tier1/run-tier1-local.mjs [--aspect=all | ui-ux,database,...] [--gate=lint | gate1,gate2] [--list] [--errors-only] [--json] [--dry-run] [--root=.]
  */
 
 import fs from "node:fs";
@@ -352,6 +352,23 @@ const ASPECT_GATE_MAP = {
   security: ["typecheck", "lint", "anti-mocking-audit", "controller-auth-guards", "vitest"],
 };
 
+const GATE_ORDER = [
+  "typecheck",
+  "lint",
+  "a11y-dom-ids",
+  "arbitrary-classes",
+  "design-tokens",
+  "dependency-cruiser",
+  "verify-layer-boundaries",
+  "verify-architecture-patterns",
+  "migration-audit",
+  "schema-contracts",
+  "openapi-contract-audit",
+  "controller-auth-guards",
+  "anti-mocking-audit",
+  "vitest",
+];
+
 function buildGateRegistry(rootDir) {
   const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
   const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -541,13 +558,16 @@ function executeGate(gate, rootDir, dryRun) {
     durationMs: Date.now() - startedAt,
     command: `${gate.cmd} ${gate.args.join(" ")}`,
     ...(errorMessage ? { error: errorMessage } : {}),
-    outputSnippet: combinedOutput.slice(-600),
+    output: combinedOutput,
   };
 }
 
 function parseCliArgs(argv) {
   const args = {
     aspect: null,
+    gate: null,
+    list: false,
+    errorsOnly: false,
     json: false,
     dryRun: false,
     root: process.cwd(),
@@ -556,7 +576,10 @@ function parseCliArgs(argv) {
   for (const arg of argv) {
     if (arg === "--json") args.json = true;
     else if (arg === "--dry-run") args.dryRun = true;
+    else if (arg === "--list") args.list = true;
+    else if (arg === "--errors-only") args.errorsOnly = true;
     else if (arg.startsWith("--aspect=")) args.aspect = arg.slice("--aspect=".length);
+    else if (arg.startsWith("--gate=")) args.gate = arg.slice("--gate=".length);
     else if (arg.startsWith("--root=")) args.root = arg.slice("--root=".length);
   }
 
@@ -568,83 +591,146 @@ function main() {
   const rootDir = path.resolve(args.root);
   const checklistsDir = path.join(rootDir, "verifications", "checklists");
 
+  if (args.list) {
+    const options = {
+      ok: true,
+      tier: 1,
+      aspects: [...ALL_ASPECTS],
+      gates: [...GATE_ORDER],
+      aspectGates: ASPECT_GATE_MAP,
+    };
+    if (args.json) {
+      console.log(JSON.stringify(options, null, 2));
+    } else {
+      console.log(`[tier1:local] Tier: 1`);
+      console.log(`[tier1:local] Aspects: ${ALL_ASPECTS.join(", ")}`);
+      console.log(`[tier1:local] Gates: ${GATE_ORDER.join(", ")}`);
+    }
+    process.exit(0);
+  }
+
+  if (args.gate !== null && args.aspect !== null) {
+    const errorMsg = "Cannot specify both --gate and --aspect.";
+    if (args.json) {
+      console.log(JSON.stringify({ ok: false, error: errorMsg }, null, 2));
+    } else {
+      console.error(`[tier1:local] ERROR: ${errorMsg}`);
+    }
+    process.exit(1);
+  }
+
   let selectedAspects;
   let routingSource;
   let matchedByAspect = {};
+  let orderedGates;
 
-  if (args.aspect === "all") {
-    selectedAspects = [...ALL_ASPECTS];
-    routingSource = "cli:--aspect=all";
-  } else if (args.aspect !== null) {
-    const requested = args.aspect
+  if (args.gate !== null) {
+    const requested = args.gate
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const unknown = requested.filter((s) => !ALL_ASPECTS.includes(s));
+    const unknown = requested.filter((g) => !GATE_ORDER.includes(g));
     if (requested.length === 0 || unknown.length > 0) {
       const errorMsg =
         unknown.length > 0
-          ? `Unknown --aspect value(s): ${unknown.join(", ")}. Valid aspects: all, ${ALL_ASPECTS.join(", ")}.`
-          : `Empty --aspect value. Valid aspects: all, ${ALL_ASPECTS.join(", ")}.`;
+          ? `Unknown --gate value(s): ${unknown.join(", ")}. Valid gates: ${GATE_ORDER.join(", ")}.`
+          : `Empty --gate value. Valid gates: ${GATE_ORDER.join(", ")}.`;
       if (args.json) {
-        console.log(JSON.stringify({ ok: false, error: errorMsg }, null, 2));
+        console.log(
+          JSON.stringify(
+            { ok: false, error: errorMsg, availableGates: [...GATE_ORDER] },
+            null,
+            2,
+          ),
+        );
       } else {
         console.error(`[tier1:local] ERROR: ${errorMsg}`);
       }
       process.exit(1);
     }
-    selectedAspects = requested;
-    routingSource = `cli:--aspect=${args.aspect}`;
+    const requestedSet = new Set(requested);
+    orderedGates = GATE_ORDER.filter((g) => requestedSet.has(g));
+    selectedAspects = ALL_ASPECTS.filter((a) =>
+      (ASPECT_GATE_MAP[a] || []).some((g) => requestedSet.has(g)),
+    );
+    routingSource = `cli:--gate=${orderedGates.join(",")}`;
   } else {
-    const changed = detectGitChangedFiles(rootDir);
-    if (changed.length === 0) {
+    if (args.aspect === "all") {
       selectedAspects = [...ALL_ASPECTS];
-      routingSource = "git-diff:empty-fallback-all";
+      routingSource = "cli:--aspect=all";
+    } else if (args.aspect !== null) {
+      const requested = args.aspect
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const unknown = requested.filter((s) => !ALL_ASPECTS.includes(s));
+      if (requested.length === 0 || unknown.length > 0) {
+        const errorMsg =
+          unknown.length > 0
+            ? `Unknown --aspect value(s): ${unknown.join(", ")}. Valid aspects: all, ${ALL_ASPECTS.join(", ")}.`
+            : `Empty --aspect value. Valid aspects: all, ${ALL_ASPECTS.join(", ")}.`;
+        if (args.json) {
+          console.log(
+            JSON.stringify(
+              { ok: false, error: errorMsg, availableAspects: ["all", ...ALL_ASPECTS] },
+              null,
+              2,
+            ),
+          );
+        } else {
+          console.error(`[tier1:local] ERROR: ${errorMsg}`);
+        }
+        process.exit(1);
+      }
+      selectedAspects = requested;
+      routingSource = `cli:--aspect=${args.aspect}`;
     } else {
-      const routed = routeChangedFilesToAspects(changed, checklistsDir);
-      selectedAspects = routed.aspects;
-      matchedByAspect = routed.matchedByAspect;
-      routingSource = "git-diff:checklist-triggers";
+      const changed = detectGitChangedFiles(rootDir);
+      if (changed.length === 0) {
+        selectedAspects = [...ALL_ASPECTS];
+        routingSource = "git-diff:empty-fallback-all";
+      } else {
+        const routed = routeChangedFilesToAspects(changed, checklistsDir);
+        selectedAspects = routed.aspects;
+        matchedByAspect = routed.matchedByAspect;
+        routingSource = "git-diff:checklist-triggers";
+      }
     }
+
+    // Deduplicate gates in deterministic execution order
+    const neededGateSet = new Set();
+    for (const aspect of selectedAspects) {
+      for (const gateName of ASPECT_GATE_MAP[aspect] || []) {
+        neededGateSet.add(gateName);
+      }
+    }
+    orderedGates = GATE_ORDER.filter((g) => neededGateSet.has(g));
   }
 
-  // Deduplicate gates in deterministic execution order
-  const gateOrder = [
-    "typecheck",
-    "lint",
-    "a11y-dom-ids",
-    "arbitrary-classes",
-    "dependency-cruiser",
-    "verify-layer-boundaries",
-    "verify-architecture-patterns",
-    "migration-audit",
-    "openapi-contract-audit",
-    "controller-auth-guards",
-    "anti-mocking-audit",
-    "vitest",
-  ];
-  const neededGateSet = new Set();
-  for (const aspect of selectedAspects) {
-    for (const gateName of ASPECT_GATE_MAP[aspect] || []) {
-      neededGateSet.add(gateName);
-    }
-  }
-  const orderedGates = gateOrder.filter((g) => neededGateSet.has(g));
   const registry = buildGateRegistry(rootDir);
 
   const results = orderedGates.map((gateName) =>
     executeGate(registry[gateName], rootDir, args.dryRun),
   );
+  const passed = results.filter((r) => r.status === "passed");
   const failed = results.filter((r) => r.status === "failed");
+  const skipped = results.filter((r) => r.status === "skipped");
+  const reportedResults = args.errorsOnly ? failed : results;
 
   const report = {
     ok: failed.length === 0,
+    tier: 1,
     routingSource,
     aspects: selectedAspects,
     matchedByAspect,
+    errorsOnly: args.errorsOnly,
     gatesExecuted: results.length,
+    gatesPassed: passed.length,
     gatesFailed: failed.length,
-    results,
+    passedGates: passed.map((r) => r.gate),
+    ...(skipped.length > 0 ? { skippedGates: skipped.map((r) => r.gate) } : {}),
+    failedGates: failed.map((r) => r.gate),
+    results: reportedResults,
   };
 
   if (args.json) {
@@ -654,14 +740,17 @@ function main() {
       `[tier1:local] Aspects: ${selectedAspects.join(", ") || "none"} (${routingSource})`,
     );
     for (const r of results) {
+      if (args.errorsOnly && r.status !== "failed") {
+        continue;
+      }
       const icon = r.status === "passed" ? "PASS" : r.status === "skipped" ? "SKIP" : "FAIL";
       console.log(`  [${icon}] ${r.gate} (${r.durationMs}ms)`);
-      if (r.status === "failed" && r.outputSnippet) {
-        console.log(r.outputSnippet);
+      if (r.status === "failed" && r.output) {
+        console.log(r.output);
       }
     }
     console.log(
-      `[tier1:local] Result: ${report.ok ? "PASS" : "FAIL"} (${results.length - failed.length}/${results.length} gates passed).`,
+      `[tier1:local] Result: ${report.ok ? "PASS" : "FAIL"} (${passed.length}/${results.length} gates passed).`,
     );
   }
 

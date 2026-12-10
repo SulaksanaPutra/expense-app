@@ -286,12 +286,12 @@ export function analyzeTestFile(filePath, content) {
   }
 
   if (mockMatches.length >= 6) {
-    warnings.push({
+    violations.push({
       file: filePath,
       line: 1,
-      rule: "advisory-high-mock-density",
-      severity: "warn",
-      message: `File contains ${mockMatches.length} vi.mock/vi.spyOn calls; prefer testing real pure modules or contracts where feasible.`,
+      rule: "max-mock-density-per-file",
+      severity: "error",
+      message: `File contains ${mockMatches.length} vi.mock/vi.spyOn calls (max allowed: 5); split tests or test real pure modules/contracts instead of over-mocking.`,
     });
   }
 

@@ -143,6 +143,42 @@ export function auditDesignTokens(rootDir = process.cwd()) {
         );
       }
     }
+
+    // 5b. Verify every DESIGN_TOKENS.spacing key is declared in :root as --space-<key>
+    const rootBlockMatch = globalsCss.match(/:root\s*\{([\s\S]*?)\}/);
+    const rootBlock = rootBlockMatch ? rootBlockMatch[1] : "";
+    for (const [spaceKey, spaceVal] of Object.entries(DESIGN_TOKENS.spacing ?? {})) {
+      const spaceRe = new RegExp(`--space-${spaceKey}\\s*:\\s*([^;]+);`);
+      const spaceMatch = rootBlock.match(spaceRe);
+      if (!spaceMatch) {
+        add(
+          "globals-css-spacing-missing",
+          "src/app/globals.css",
+          `Missing CSS variable "--space-${spaceKey}: ${spaceVal};" in :root (defined in DESIGN_TOKENS.spacing).`,
+        );
+      } else if (spaceMatch[1].trim() !== spaceVal) {
+        add(
+          "globals-css-spacing-drift",
+          "src/app/globals.css",
+          `CSS variable "--space-${spaceKey}: ${spaceMatch[1].trim()}" drifted from DESIGN_TOKENS.spacing["${spaceKey}"] ("${spaceVal}").`,
+        );
+      }
+    }
+
+    // 5c. Ban hardcoded raw #hex color literals outside :root and @theme blocks
+    const withoutTokenBlocks = globalsCss
+      .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
+      .replace(/:root\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "))
+      .replace(/@theme(?:\s+inline)?\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "));
+    const rawHexRe = /#[0-9a-fA-F]{3,8}\b/g;
+    while ((m = rawHexRe.exec(withoutTokenBlocks)) !== null) {
+      const line = withoutTokenBlocks.slice(0, m.index).split("\n").length;
+      add(
+        "globals-css-hardcoded-hex",
+        "src/app/globals.css",
+        `Hardcoded color literal "${m[0]}" at line ${line}; reference a design token via var(--color-...) instead.`,
+      );
+    }
   } else {
     add("globals-css-missing", "src/app/globals.css", "src/app/globals.css does not exist.");
   }

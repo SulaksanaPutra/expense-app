@@ -146,19 +146,82 @@ function extractBalancedParenBlocks(source, callPrefixRe) {
   return blocks;
 }
 
-function hasExportedFunctionWithParams(cleanContent) {
-  const fnRe =
-    /\bexport\s+(?:async\s+)?function\s+[A-Za-z0-9_]+\s*\(([^)]*)\)/g;
+function extractControllerMemberNames(cleanContent) {
+  const names = new Set();
+  const objRe = /\bexport\s+const\s+[A-Za-z0-9_]+Controller\s*=\s*\{([\s\S]*?)\};/g;
   let match;
-  while ((match = fnRe.exec(cleanContent)) !== null) {
-    if (match[1].trim().length > 0) return true;
+  while ((match = objRe.exec(cleanContent)) !== null) {
+    const body = match[1];
+    for (const part of body.split(",")) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const colonIdx = trimmed.indexOf(":");
+      if (colonIdx !== -1) {
+        const rhs = trimmed.slice(colonIdx + 1).trim();
+        if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(rhs)) {
+          names.add(rhs);
+        }
+      } else if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(trimmed)) {
+        names.add(trimmed);
+      }
+    }
   }
-  const arrowRe =
-    /\bexport\s+const\s+[A-Za-z0-9_]+\s*=\s*(?:async\s*)?\(([^)]*)\)\s*(?::[^=]+)?=>/g;
-  while ((match = arrowRe.exec(cleanContent)) !== null) {
-    if (match[1].trim().length > 0) return true;
+  return names;
+}
+
+function findMatchingCloseParen(source, openParenIdx) {
+  let depth = 0;
+  for (let i = openParenIdx; i < source.length; i += 1) {
+    if (source[i] === "(") depth += 1;
+    else if (source[i] === ")") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
   }
-  return false;
+  return -1;
+}
+
+function extractControllerFunctions(cleanContent) {
+  const controllerMembers = extractControllerMemberNames(cleanContent);
+  const fns = [];
+
+  const fnHeadRe = /\b(export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(/g;
+  let match;
+  while ((match = fnHeadRe.exec(cleanContent)) !== null) {
+    const isDirectExport = Boolean(match[1]);
+    const name = match[2];
+    if (!isDirectExport && !controllerMembers.has(name)) continue;
+    const openIdx = match.index + match[0].length - 1;
+    const closeIdx = findMatchingCloseParen(cleanContent, openIdx);
+    if (closeIdx === -1) continue;
+    const params = cleanContent.slice(openIdx + 1, closeIdx);
+    const afterClose = cleanContent.slice(closeIdx + 1);
+    const retMatch = /^\s*:\s*([^{;]+)\{/.exec(afterClose);
+    fns.push({ name, params, returnType: retMatch ? retMatch[1] : null });
+  }
+
+  const arrowHeadRe = /\b(export\s+)?const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\(/g;
+  while ((match = arrowHeadRe.exec(cleanContent)) !== null) {
+    const isDirectExport = Boolean(match[1]);
+    const name = match[2];
+    if (!isDirectExport && !controllerMembers.has(name)) continue;
+    const openIdx = match.index + match[0].length - 1;
+    const closeIdx = findMatchingCloseParen(cleanContent, openIdx);
+    if (closeIdx === -1) continue;
+    const params = cleanContent.slice(openIdx + 1, closeIdx);
+    const afterClose = cleanContent.slice(closeIdx + 1);
+    const arrowMatch = /^\s*(?::\s*([^\n{;]+?))?\s*=>/.exec(afterClose);
+    if (!arrowMatch) continue;
+    fns.push({ name, params, returnType: arrowMatch[1] ?? null });
+  }
+
+  return fns;
+}
+
+function hasExportedFunctionWithParams(cleanContent) {
+  return extractControllerFunctions(cleanContent).some(
+    (fn) => fn.params.trim().length > 0,
+  );
 }
 
 /**
@@ -276,6 +339,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     }
   }
 
+  const ALLOWED_COMPONENTS_TOP_DIRS = new Set(["ui", "shared", "shell"]);
   const componentsDir = path.join(srcDir, "components");
   if (fs.existsSync(componentsDir)) {
     for (const entry of fs.readdirSync(componentsDir, { withFileTypes: true })) {
@@ -284,7 +348,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         violations.push({
           rule: "components-colocation-boundary",
           file: relEntry,
-          detail: `Unexpected loose file "${relEntry}"; organize shared components into subdirectories under src/components/.`,
+          detail: `Unexpected loose file "${relEntry}"; organize shared components into ui/, shared/, or shell/ under src/components/.`,
         });
       } else if (
         appRouteNames.has(entry.name) ||
@@ -294,6 +358,12 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           rule: "components-colocation-boundary",
           file: relEntry,
           detail: `Feature/route directory "${relEntry}/" is forbidden in global src/components/; colocate route components under src/app/.../${entry.name}/components/.`,
+        });
+      } else if (!ALLOWED_COMPONENTS_TOP_DIRS.has(entry.name)) {
+        violations.push({
+          rule: "components-colocation-boundary",
+          file: relEntry,
+          detail: `Disallowed top-level directory "${relEntry}/" in src/components/; only ui/, shared/, and shell/ are permitted.`,
         });
       }
     }
@@ -355,6 +425,26 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           rule: "utils-flat-files",
           file: relEntry,
           detail: `Unexpected entry "${relEntry}"; src/utils/ must contain flat pure .ts utility files only.`,
+        });
+      }
+    }
+  }
+
+  // 5a. no-non-controller-files: in src/controllers/, only flat *.controller.ts files are allowed (zero subdirectories or helper files)
+  if (fs.existsSync(ctrlDir)) {
+    for (const entry of fs.readdirSync(ctrlDir, { withFileTypes: true })) {
+      const relEntry = `src/controllers/${entry.name}`;
+      if (entry.isDirectory()) {
+        violations.push({
+          rule: "no-non-controller-files",
+          file: relEntry,
+          detail: `Forbidden controller subdirectory "${relEntry}/"; only flat src/controllers/*.controller.ts files are allowed.`,
+        });
+      } else if (entry.isFile() && !entry.name.endsWith(".controller.ts")) {
+        violations.push({
+          rule: "no-non-controller-files",
+          file: relEntry,
+          detail: `Forbidden non-controller file "${relEntry}"; every file directly under src/controllers/ must end in .controller.ts.`,
         });
       }
     }
@@ -502,7 +592,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
 
       // no-hoisted-controller-schemas
       if (
-        /^(?:export\s+)?const\s+[A-Za-z0-9_]*Schema\s*(?::[^=]+)?=\s*z\./m.test(
+        /^(?:export\s+)?const\s+[A-Za-z0-9_]*Schema\s*(?::[^=]+)?=\s*z\s*\./m.test(
           cleanContent,
         )
       ) {
@@ -516,7 +606,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
 
       // no-controller-alias-fallbacks (intra-controller field alias fallbacks)
       const aliasRe =
-        /\b(?:v|val|data|input|parsed)\.([A-Za-z0-9_]+)\s*\?\?\s*(?:v|val|data|input|parsed)\.([A-Za-z0-9_]+)\b/g;
+        /\b(?:v|val|data|input|parsed|request)\.([A-Za-z0-9_]+)\s*\?\?\s*(?:v|val|data|input|parsed|request)\.([A-Za-z0-9_]+)\b/g;
       let aliasMatch;
       while ((aliasMatch = aliasRe.exec(cleanContent)) !== null) {
         if (aliasMatch[1] !== aliasMatch[2]) {
@@ -559,18 +649,10 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         }
       };
 
-      const fnRetRe =
-        /\bexport\s+(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\((?:[^)(]+|\([^)]*\))*\)\s*:\s*([^{;]+)\{/g;
-      let fnRetMatch;
-      while ((fnRetMatch = fnRetRe.exec(cleanContent)) !== null) {
-        checkControllerReturnType(fnRetMatch[1], fnRetMatch[2]);
-      }
-
-      const arrowRetRe =
-        /\bexport\s+const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\((?:[^)(]+|\([^)]*\))*\)\s*:\s*([^\n]+?)\s*=>/g;
-      let arrowRetMatch;
-      while ((arrowRetMatch = arrowRetRe.exec(cleanContent)) !== null) {
-        checkControllerReturnType(arrowRetMatch[1], arrowRetMatch[2]);
+      for (const fn of extractControllerFunctions(cleanContent)) {
+        if (fn.returnType) {
+          checkControllerReturnType(fn.name, fn.returnType);
+        }
       }
 
       const exportedDtoInCtrlRe =
@@ -1035,14 +1117,42 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         }
       }
 
-      // no-silent-fallback-in-transformers
-      const transformerBlocks = extractBalancedParenBlocks(
-        cleanContent,
-        /\bcreateTransformer\s*\(/g,
-      );
+      // no-silent-fallback-in-transformers (handle generic createTransformer<TSource, TTarget>(...))
+      const transformerBlocks = [];
+      const createTransformerHeadRe = /\bcreateTransformer\b/g;
+      let ctMatch;
+      while ((ctMatch = createTransformerHeadRe.exec(cleanContent)) !== null) {
+        let idx = ctMatch.index + ctMatch[0].length;
+        while (idx < cleanContent.length && /\s/.test(cleanContent[idx])) idx += 1;
+        if (cleanContent[idx] === "<") {
+          let angleDepth = 0;
+          while (idx < cleanContent.length) {
+            if (cleanContent[idx] === "<") angleDepth += 1;
+            else if (cleanContent[idx] === ">") {
+              angleDepth -= 1;
+              if (angleDepth === 0) {
+                idx += 1;
+                break;
+              }
+            }
+            idx += 1;
+          }
+          while (idx < cleanContent.length && /\s/.test(cleanContent[idx])) idx += 1;
+        }
+        if (cleanContent[idx] === "(") {
+          const closeIdx = findMatchingCloseParen(cleanContent, idx);
+          if (closeIdx !== -1) {
+            transformerBlocks.push({
+              start: ctMatch.index,
+              end: closeIdx + 1,
+              text: cleanContent.slice(idx + 1, closeIdx),
+            });
+          }
+        }
+      }
       for (const block of transformerBlocks) {
         const fallbackMatch = block.text.match(
-          /\?\?\s*(?:""|''|(?:0|false)\b)|\|\|\s*(?:""|''|0\b)/,
+          /\?\?\s*(?:""|''|"[^"]*"|'[^']*'|(?:true|false|-?\d+)\b|\[\s*\]|\{\s*\})|\|\|\s*(?:""|''|"[^"]*"|'[^']*'|(?:true|false|-?\d+)\b|\[\s*\]|\{\s*\})/,
         );
         if (fallbackMatch) {
           violations.push({
@@ -1051,6 +1161,18 @@ export function auditLayerBoundaries(rootDir, options = {}) {
             detail: `Silent fallback "${fallbackMatch[0]}" inside createTransformer(...) is forbidden; throw AppError or map explicitly.`,
           });
         }
+      }
+
+      // dto-no-const-enums: domain `as const` objects/enums belong in src/types/, not src/dto/
+      const dtoConstEnumRe =
+        /\bexport\s+const\s+([A-Z][A-Z0-9_]*)\s*=\s*\{[\s\S]*?\}\s*as\s+const\b/g;
+      let constEnumMatch;
+      while ((constEnumMatch = dtoConstEnumRe.exec(cleanContent)) !== null) {
+        violations.push({
+          rule: "dto-no-const-enums",
+          file: rel,
+          detail: `Domain constant "${constEnumMatch[1]}" must live in src/types/, not src/dto/.`,
+        });
       }
 
       // 18a. Naming contract: zero *Entity, *Input, *Params, *Payload, *Body, *Query
@@ -1085,8 +1207,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           }
         }
 
-        // 18c. *Response must never reference *Output
-        if (symName.endsWith("Response")) {
+        // 18c. *Resource and *Response must never reference *Output
+        if (symName.endsWith("Response") || symName.endsWith("Resource")) {
           const body = extractTypeBlockBody(
             cleanContent,
             match.index + match[0].length,
@@ -1096,7 +1218,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
             violations.push({
               rule: "dto-tier-separation",
               file: rel,
-              detail: `API response "${symName}" references "${refMatch[0]}"; *Response must never reference *Output.`,
+              detail: `API DTO "${symName}" references "${refMatch[0]}"; *Resource and *Response must never reference *Output.`,
             });
           }
         }
@@ -1203,6 +1325,14 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           rule: "no-mixed-layer-tests",
           file: rel,
           detail: `Test mixes multiple architectural layers (${Array.from(testLayers).join(" + ")}); keep controller, service, API route, and UI (.tsx) tests separated.`,
+        });
+      }
+
+      if (testLayers.has("ui") && rel.endsWith(".test.ts")) {
+        violations.push({
+          rule: "ui-test-tsx-extension",
+          file: rel,
+          detail: `UI test file "${rel}" imports from UI components and must use the .test.tsx extension.`,
         });
       }
     }
