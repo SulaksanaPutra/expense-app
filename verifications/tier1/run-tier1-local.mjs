@@ -58,6 +58,8 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "verifications/tier1/arch/.dependency-cruiser.mjs",
     "verifications/tier1/arch/verify-layer-boundaries.mjs",
     "verifications/tier1/arch/verify-architecture-patterns.mjs",
+    "verifications/tier1/arch/verify-error-contracts.mjs",
+    "verifications/tier1/arch/verify-typed-constants.mjs",
   ],
   security: [
     "src/app/api/**",
@@ -340,7 +342,7 @@ function runInlineArbitraryClassCheck(rootDir) {
 const ASPECT_GATE_MAP = {
   "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "design-tokens", "vitest"],
   database: ["migration-audit", "schema-contracts"],
-  "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "vitest"],
+  "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "verify-error-contracts", "verify-typed-constants", "vitest"],
   "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest"],
   architecture: [
     "typecheck",
@@ -348,6 +350,8 @@ const ASPECT_GATE_MAP = {
     "dependency-cruiser",
     "verify-layer-boundaries",
     "verify-architecture-patterns",
+    "verify-error-contracts",
+    "verify-typed-constants",
   ],
   security: ["typecheck", "lint", "anti-mocking-audit", "controller-auth-guards", "vitest"],
 };
@@ -361,6 +365,8 @@ const GATE_ORDER = [
   "dependency-cruiser",
   "verify-layer-boundaries",
   "verify-architecture-patterns",
+  "verify-error-contracts",
+  "verify-typed-constants",
   "migration-audit",
   "schema-contracts",
   "openapi-contract-audit",
@@ -439,6 +445,18 @@ function buildGateRegistry(rootDir) {
       type: "command",
       cmd: nodeCmd,
       args: ["verifications/tier1/arch/verify-architecture-patterns.mjs"],
+    },
+    "verify-error-contracts": {
+      name: "verify-error-contracts",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/arch/verify-error-contracts.mjs"],
+    },
+    "verify-typed-constants": {
+      name: "verify-typed-constants",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/arch/verify-typed-constants.mjs"],
     },
     "dependency-cruiser": {
       name: "dependency-cruiser",

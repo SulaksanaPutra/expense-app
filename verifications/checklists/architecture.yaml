@@ -10,6 +10,8 @@ path_triggers:
   - "tsconfig.json"
   - "next.config.*"
   - "verifications/tier1/arch/verify-architecture-patterns.mjs"
+  - "verifications/tier1/arch/verify-error-contracts.mjs"
+  - "verifications/tier1/arch/verify-typed-constants.mjs"
 
 criteria:
   - id: ARCH-01
@@ -54,3 +56,17 @@ criteria:
     verifier: verify-architecture-patterns
     question: "Do controllers, services, DTOs, and src/** satisfy all architecture structural, single-table, flat-payload, magic-string, N+1, comment, and module-size conventions?"
     evidence_required: "Exit code 0 from node verifications/tier1/arch/verify-architecture-patterns.mjs"
+
+  - id: ARCH-07
+    constraint: must_have
+    tier: 1
+    verifier: verify-error-contracts
+    question: "Do services and controllers avoid writing error text directly, keeping internal APP error definitions strictly in src/lib/errors.ts while mapping and writing client-consumed error responses strictly in HTTP middleware?"
+    evidence_required: "Exit code 0 from node verifications/tier1/arch/verify-error-contracts.mjs"
+
+  - id: ARCH-08
+    constraint: must_have
+    tier: 1
+    verifier: verify-typed-constants
+    question: "Do controllers and services avoid direct string literals in favor of typed enums or as-const constants from src/types/<domain>.ts or src/types/common.ts?"
+    evidence_required: "Exit code 0 from node verifications/tier1/arch/verify-typed-constants.mjs"

@@ -358,6 +358,12 @@ jobs:
       - name: Run deterministic architecture pattern audit
         run: node _trusted_verifications/verifications/tier1/arch/verify-architecture-patterns.mjs
 
+      - name: Run deterministic error-contract boundary audit
+        run: node _trusted_verifications/verifications/tier1/arch/verify-error-contracts.mjs
+
+      - name: Run deterministic typed-constants & common-types audit
+        run: node _trusted_verifications/verifications/tier1/arch/verify-typed-constants.mjs
+
   tier1-ui-a11y:
     needs: route-aspects
     if: needs.route-aspects.outputs.ui_ux == 'true'
