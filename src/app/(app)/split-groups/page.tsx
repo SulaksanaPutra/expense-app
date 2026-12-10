@@ -8,8 +8,8 @@ import { groupSettingsController } from "@/controllers/group-settings.controller
 import { groupsController } from "@/controllers/groups.controller";
 import { remindersController } from "@/controllers/reminders.controller";
 import { shellController } from "@/controllers/shell.controller";
-import { RecordNotFoundError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
+import { loadOrEmptyList, loadOrFallback } from "@/lib/ssr-helpers";
 import { GROUP_STATUS } from "@/types";
 import { parseCycleParam } from "@/utils/url-state";
 import { SplitGroupsClient } from "./components/split-groups-client";
@@ -20,33 +20,6 @@ interface SplitGroupsPageProps {
     cycle?: string;
     group?: string;
   }>;
-}
-
-async function loadOptional<T>(
-  loader: () => Promise<T>,
-  fallback: T,
-): Promise<T> {
-  try {
-    return await loader();
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return fallback;
-    }
-    throw err;
-  }
-}
-
-async function loadOrEmptyList<T, M = undefined>(
-  loader: () => Promise<{ data: T[]; meta?: M }>,
-): Promise<{ data: T[]; meta?: M }> {
-  try {
-    return await loader();
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return { data: [] };
-    }
-    throw err;
-  }
 }
 
 async function loadSplitGroupsSsrData(
@@ -82,7 +55,7 @@ async function loadSplitGroupsSsrData(
               cycleSlug,
             }),
           ),
-          loadOptional(
+          loadOrFallback(
             () => groupSettingsController.get({ groupId: group.id }),
             null,
           ),

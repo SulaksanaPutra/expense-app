@@ -3,20 +3,6 @@ import type { ExpenseReport, SplitMethod } from "@/types";
 import type { ApiResponse } from "./common";
 import type { UserResource } from "./users";
 
-export interface ExpensesReportExportRequest {
-  id: string;
-  groupName: string;
-  expenseDate: string;
-  description: string;
-  category: string;
-  payer?: { fullName: string };
-  payerFullName?: string;
-  amountCents: number;
-  currency: string;
-  splitMethod: string;
-  isLocked: boolean;
-}
-
 export interface ListExpenseReportsRequest {
   groupId?: string;
   cycleSlug?: string;

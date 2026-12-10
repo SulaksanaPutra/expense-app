@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LoginForm } from "@/app/login/components/login-form";
 
+function spyOnFetch() {
+  return vi.spyOn(globalThis, "fetch");
+}
+
 afterEach(() => {
   cleanup();
 });
@@ -54,7 +58,7 @@ describe("LoginForm", () => {
 
   it("validates email after interaction/submit, focuses invalid field, and clears error on input", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const fetchSpy = spyOnFetch();
     render(<LoginForm />);
 
     const emailInput = screen.getByLabelText(/Email address/i);
@@ -83,7 +87,7 @@ describe("LoginForm", () => {
 
   it("submits Magic Link OTP via BFF endpoint with preserved redirectTo and shows confirmation banner", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    const fetchSpy = spyOnFetch().mockResolvedValueOnce(
       new Response(JSON.stringify({ data: { sent: true } }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -115,7 +119,7 @@ describe("LoginForm", () => {
 
   it("displays error alert when Magic Link BFF request fails", async () => {
     const user = userEvent.setup();
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    spyOnFetch().mockResolvedValueOnce(
       new Response(
         JSON.stringify({ error: "Rate limit exceeded", code: "OVER_LIMIT" }),
         { status: 429, headers: { "Content-Type": "application/json" } },
@@ -134,7 +138,7 @@ describe("LoginForm", () => {
 
   it("triggers Google OAuth sign-in via BFF endpoint with safe redirectTo", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    const fetchSpy = spyOnFetch().mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           data: {
@@ -166,7 +170,7 @@ describe("LoginForm", () => {
 
   it("renders initialError from callback failure and handles Google OAuth BFF error", async () => {
     const user = userEvent.setup();
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    spyOnFetch().mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           error: "OAuth provider unavailable",
@@ -194,7 +198,7 @@ describe("LoginForm", () => {
 
   it("maps 501 PASSKEY_UNSUPPORTED BFF response to friendly sign-in message", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    const fetchSpy = spyOnFetch().mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           error:

@@ -1,5 +1,36 @@
-import type { ExpensesReportExportRequest } from "@/dto/expense-reports";
+import type { ExpenseReportResource } from "@/dto/expense-reports";
 import { formatMinorUnitsDecimal } from "./money";
+
+export interface ReportExportRowInput {
+  id: string;
+  groupName: string;
+  expenseDate: string;
+  description: string;
+  category: string;
+  payer?: { fullName: string };
+  payerFullName?: string;
+  amountCents: number;
+  currency: string;
+  splitMethod: string;
+  isLocked: boolean;
+}
+
+export function mapReportToExportRow(
+  report: ExpenseReportResource,
+): ReportExportRowInput {
+  return {
+    id: report.expenseId,
+    groupName: report.groupName,
+    expenseDate: report.expenseDate,
+    description: report.description,
+    category: report.category,
+    payer: report.payer,
+    amountCents: report.amountCents,
+    currency: report.currency,
+    splitMethod: report.splitMethod,
+    isLocked: report.isLocked,
+  };
+}
 
 const FORMULA_INJECTION_RE = /^[=+\-@\t\r]/;
 
@@ -34,7 +65,7 @@ function triggerBlobDownload(
 }
 
 export function serializeExpensesReportCsv(
-  expenses: readonly ExpensesReportExportRequest[],
+  expenses: readonly ReportExportRowInput[],
 ): string {
   const headers = [
     "ID",
@@ -81,7 +112,7 @@ function sanitizeExportFilenameSegment(raw: string): string {
 export function downloadExpensesReport(params: {
   scopeLabel: string;
   cycleSlug: string;
-  expenses: readonly ExpensesReportExportRequest[];
+  expenses: readonly ReportExportRowInput[];
   format?: "csv" | "json";
   filename?: string;
 }): void {

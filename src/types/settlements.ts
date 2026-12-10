@@ -28,9 +28,9 @@ export interface Settlement {
   currency: string;
   payment_rail: PaymentRail;
   settlement_handle_id: string | null;
-  status?: SettlementStatus;
-  confirmed_by?: string | null;
-  confirmed_at?: string | null;
+  status: SettlementStatus;
+  confirmed_by: string | null;
+  confirmed_at: string | null;
   settled_at: string;
 }
 

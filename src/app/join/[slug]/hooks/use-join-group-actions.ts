@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { parseJsonSafe } from "@/utils/http";
 import {
   EMAIL_PATTERN,
   isPasskeyDisabledError,
@@ -55,7 +56,7 @@ export function useJoinGroupActions({
         body: JSON.stringify({ slug, token }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         data?: {
           groupId?: string;
           slug?: string;
@@ -64,7 +65,7 @@ export function useJoinGroupActions({
         };
         error?: string;
         code?: string;
-      };
+      }>(response, {}, "use-join-group-actions:accept");
       const joinData = payload.data;
 
       if (!response.ok || !joinData?.groupId) {
@@ -100,10 +101,10 @@ export function useJoinGroupActions({
         body: JSON.stringify({ redirectTo: joinPath }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         data?: { url?: string; redirectUrl?: string };
         error?: string;
-      };
+      }>(response, {}, "use-join-group-actions:googleOAuth");
 
       const targetUrl = payload.data?.url ?? payload.data?.redirectUrl;
       if (!response.ok || !targetUrl) {
@@ -157,10 +158,10 @@ export function useJoinGroupActions({
         }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         data?: { sent?: boolean };
         error?: string;
-      };
+      }>(response, {}, "use-join-group-actions:magicLink");
 
       if (!response.ok || !payload.data?.sent) {
         setJoinError(payload.error || "Unable to send magic sign-in link.");
@@ -213,11 +214,11 @@ export function useJoinGroupActions({
         ),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as {
+      const payload = await parseJsonSafe<{
         data?: { ok?: boolean };
         error?: string;
         code?: string;
-      };
+      }>(response, {}, "use-join-group-actions:passkey");
 
       if (!response.ok) {
         const errInfo = {

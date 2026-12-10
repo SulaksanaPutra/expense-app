@@ -15,8 +15,8 @@ import { Select } from "@/components/ui/Select";
 import { ToastContainer } from "@/components/ui/Toast";
 import type { ToastItemProps } from "@/components/ui/Toast";
 import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
-import { getRouteTourScope } from "@/components/onboarding/utils/tour-steps";
-import { useOnboarding } from "@/components/onboarding/OnboardingContext";
+import { getRouteTourScope } from "@/components/shared/onboarding/utils/tour-steps";
+import { useOnboarding } from "@/components/shared/onboarding/OnboardingContext";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import {

@@ -4,6 +4,7 @@ import {
   type PollRealtimeEventsResponse,
   RealtimeEventsResource,
 } from "@/dto/realtime";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { expensesService } from "@/services/expenses.service";
@@ -11,7 +12,6 @@ import { groupMembersService } from "@/services/group-members.service";
 import { notificationsService } from "@/services/notifications.service";
 import { sessionService } from "@/services/session.service";
 import { settlementsService } from "@/services/settlements.service";
-import { MEMBER_STATUS } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
 function maxIsoTimestamp(
@@ -57,64 +57,46 @@ async function poll(
       ? rawGroupId
       : undefined;
 
+  let notifications: PollRealtimeEventsOutput["notifications"];
+  let latestExpenseAt: string | null;
+  let latestSettlementAt: string | null;
+
   if (groupId) {
-    let membership: Awaited<
-      ReturnType<typeof groupMembersService.getByGroupAndUser>
-    >;
     try {
-      membership = await groupMembersService.getByGroupAndUser(groupId, userId);
+      await assertActiveGroupMember(
+        async () => userId,
+        (uid) => groupMembersService.getByGroupAndUser(groupId, uid),
+        "FORBIDDEN",
+      );
     } catch (err) {
       if (err instanceof RecordNotFoundError) {
         throw new AccessDeniedError({ code: "FORBIDDEN" });
       }
       throw err;
     }
-
-    if (
-      membership.status !== MEMBER_STATUS.ACTIVE &&
-      membership.status !== MEMBER_STATUS.FORMER_MEMBER
-    ) {
-      throw new AccessDeniedError({ code: "FORBIDDEN" });
-    }
+    const [notificationsRes, expensesRes, settlementsRes] = await Promise.all([
+      notificationsService.list(userId, { page: 1, pageSize: 30 }),
+      expensesService.list({ groupId, page: 1, pageSize: 1 }),
+      settlementsService.list({ groupId, page: 1, pageSize: 1 }),
+    ]);
+    notifications = notificationsRes.notifications;
+    latestExpenseAt = expensesRes.expenses[0]?.created_at ?? null;
+    latestSettlementAt = settlementsRes.settlements[0]?.settled_at ?? null;
+  } else {
+    const [notificationsRes, expensesRes] = await Promise.all([
+      notificationsService.list(userId, { page: 1, pageSize: 30 }),
+      expensesService.list({ page: 1, pageSize: 1 }),
+    ]);
+    notifications = notificationsRes.notifications;
+    latestExpenseAt = expensesRes.expenses[0]?.created_at ?? null;
+    latestSettlementAt = null;
   }
-
-  const [notifications, latestExpenseAt, latestSettlementAt] = await Promise.all([
-    notificationsService
-      .list(userId, { page: 1, pageSize: 30 })
-      .then((res): PollRealtimeEventsOutput["notifications"] => res.notifications)
-      .catch((err: unknown): PollRealtimeEventsOutput["notifications"] => {
-        if (err instanceof RecordNotFoundError) {
-          return [];
-        }
-        throw err;
-      }),
-    expensesService
-      .list({ groupId, page: 1, pageSize: 1 })
-      .then((res): string | null => res.expenses[0]?.created_at ?? null)
-      .catch((err: unknown): string | null => {
-        if (err instanceof RecordNotFoundError) {
-          return null;
-        }
-        throw err;
-      }),
-    groupId
-      ? settlementsService
-          .list({ groupId, page: 1, pageSize: 1 })
-          .then((res): string | null => res.settlements[0]?.settled_at ?? null)
-          .catch((err: unknown): string | null => {
-            if (err instanceof RecordNotFoundError) {
-              return null;
-            }
-            throw err;
-          })
-      : Promise.resolve<string | null>(null),
-  ]);
 
   const since = input.since?.trim() || null;
   const latestNotifAt = notifications[0]?.created_at ?? null;
   const ledgerUpdatedAt = maxIsoTimestamp([
-    latestExpenseAt ?? null,
-    latestSettlementAt ?? null,
+    latestExpenseAt,
+    latestSettlementAt,
   ]);
   const serverTime = new Date().toISOString();
   const cursor =

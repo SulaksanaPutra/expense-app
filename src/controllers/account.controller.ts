@@ -58,7 +58,7 @@ async function getStatus(): Promise<GetAccountStatusResponse> {
 async function remove(
   rawInput: unknown = {},
 ): Promise<DeleteAccountResponse> {
-  const request = parseInput(
+  parseInput(
     z
       .object({
         confirm: z.boolean().optional(),
@@ -67,7 +67,6 @@ async function remove(
       .default({}),
     rawInput,
   );
-  void request;
 
   const userId = await sessionService.getUserId();
   await transactionsService.deleteAccountAtomic(userId);

@@ -9,7 +9,18 @@ import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { sessionService } from "@/services/session.service";
 import { userSettingsService } from "@/services/user-settings.service";
-import { SPLIT_METHOD } from "@/types";
+import { SPLIT_METHOD, type UserSetting } from "@/types";
+
+function withDefaultSplitMethod(setting: UserSetting): UserSetting {
+  return {
+    ...setting,
+    notification_prefs: {
+      ...setting.notification_prefs,
+      default_split_method:
+        setting.notification_prefs?.default_split_method ?? SPLIT_METHOD.EQUAL,
+    },
+  };
+}
 
 async function get(): Promise<GetUserSettingsResponse> {
   const userId = await sessionService.getUserId();
@@ -17,7 +28,7 @@ async function get(): Promise<GetUserSettingsResponse> {
 
   const data: GetUserSettingsResponse["data"] & {
     notificationPrefs: NotificationPrefsResource;
-  } = UserSettingResource.from(setting);
+  } = UserSettingResource.from(withDefaultSplitMethod(setting));
   return { data };
 }
 
@@ -66,7 +77,7 @@ async function update(rawInput: unknown): Promise<UpdateUserSettingsResponse> {
   const setting = await userSettingsService.upsert(userId, request, existingPrefs);
 
   return {
-    data: UserSettingResource.from(setting),
+    data: UserSettingResource.from(withDefaultSplitMethod(setting)),
   };
 }
 

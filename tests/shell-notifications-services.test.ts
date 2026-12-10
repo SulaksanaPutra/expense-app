@@ -103,6 +103,7 @@ describe("Notifications mapper & domain service", () => {
       currency: "USD",
       href: "/expenses?group=grp-1",
       is_read: false,
+      dedupe_key: null,
       created_at: "2026-11-15T14:30:00.000Z",
     };
 
@@ -142,6 +143,7 @@ describe("Notifications mapper & domain service", () => {
       currency: null,
       href: null,
       is_read: true,
+      dedupe_key: null,
       created_at: "not-a-date",
     };
 

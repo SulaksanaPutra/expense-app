@@ -23,7 +23,7 @@ export interface Notification {
   delta_cents: number | null;
   currency: string | null;
   href: string | null;
-  dedupe_key?: string | null;
+  dedupe_key: string | null;
   is_read: boolean;
   created_at: string;
 }

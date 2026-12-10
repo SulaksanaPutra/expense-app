@@ -70,8 +70,25 @@ export const SendReminderResource = createTransformer<
   cooldown: "cooldown",
 });
 
+export interface SendBatchReminderItemResource {
+  reminderId: string;
+  channel: ReminderChannel;
+  deliveryMode: "sms" | "sandbox_sms" | "push";
+  sentAt: string;
+}
+
+const SendBatchReminderItemResource = createTransformer<
+  SendReminderOutput,
+  SendBatchReminderItemResource
+>("SendBatchReminderItemResource", {
+  reminderId: "reminderId",
+  channel: "channel",
+  deliveryMode: "deliveryMode",
+  sentAt: "sentAt",
+});
+
 export interface SendBatchRemindersResource {
-  sent: SendReminderOutput[];
+  sent: SendBatchReminderItemResource[];
   rateLimited: Array<{
     groupId: string;
     debtorId: string;
@@ -89,7 +106,7 @@ export const SendBatchRemindersResource = createTransformer<
   SendBatchRemindersOutput,
   SendBatchRemindersResource
 >("SendBatchRemindersResource", {
-  sent: "sent",
+  sent: (src) => SendBatchReminderItemResource.fromMany(src.sent),
   rateLimited: "rateLimited",
   failed: "failed",
 });

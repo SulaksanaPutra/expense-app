@@ -6,7 +6,6 @@ import {
   SearchResource,
   type SearchResponse,
 } from "@/dto/search";
-import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -29,17 +28,10 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
 
   const rawQuery = (request.q ?? "").slice(0, 100);
   const cleaned = rawQuery.replace(/[%_\\,()"]/g, " ").trim();
-  let activeGroupIds: string[] = [];
-  try {
-    const memberships = await groupMembersService.listByUser(userId);
-    activeGroupIds = memberships
-      .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-      .map((m) => m.group_id);
-  } catch (err) {
-    if (!(err instanceof RecordNotFoundError)) {
-      throw err;
-    }
-  }
+  const memberships = await groupMembersService.listByUser(userId);
+  const activeGroupIds = memberships
+    .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+    .map((m) => m.group_id);
 
   if (activeGroupIds.length === 0) {
     return {

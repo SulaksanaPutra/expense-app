@@ -369,6 +369,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
       currency: "USD",
       href: `/expenses?group=${GRP_APT4B}`,
       is_read: false,
+      dedupe_key: null,
       created_at: "2026-11-27T12:00:00.000Z",
     };
 
@@ -425,6 +426,13 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
               },
             ]);
           }
+          if (table === "settlements") {
+            return makeSelectChain([
+              {
+                settled_at: "2026-11-27T11:30:00.000Z",
+              },
+            ]);
+          }
           return makeSelectChain([]);
         },
       }),
@@ -463,6 +471,47 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
   });
 
   it("streams text/event-stream SSE sync frame when Accept header requests SSE", async () => {
+    const notifRow = {
+      id: NOTIF_1,
+      user_id: U_ELENA,
+      group_id: GRP_APT4B,
+      actor_id: U_ALEX,
+      expense_id: EXP_1,
+      revision_id: null,
+      type: "NEW_EXPENSE",
+      title: "New Expense Logged",
+      description: "Alex added Groceries",
+      delta_cents: 4500,
+      currency: "USD",
+      href: `/expenses?group=${GRP_APT4B}`,
+      is_read: false,
+      dedupe_key: null,
+      created_at: "2026-11-27T12:00:00.000Z",
+    };
+
+    const makeSelectChain = (rows: Record<string, unknown>[]) => {
+      const result = { data: rows, error: null };
+      const chain = {
+        eq: () => chain,
+        neq: () => chain,
+        in: () => chain,
+        is: () => chain,
+        gt: () => chain,
+        gte: () => chain,
+        lt: () => chain,
+        order: () => chain,
+        limit: () => chain,
+        range: () => chain,
+        single: async () => ({ data: rows[0] ?? null, error: null }),
+        maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+        then: (
+          onFulfilled?: (value: typeof result) => unknown,
+          onRejected?: (reason: unknown) => unknown,
+        ) => Promise.resolve(result).then(onFulfilled, onRejected),
+      };
+      return chain;
+    };
+
     createServerClientMock.mockResolvedValue({
       auth: {
         getUser: async () => ({
@@ -470,28 +519,18 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
           error: null,
         }),
       },
-      from: () => ({
+      from: (table: string) => ({
         select: () => {
-          const result = { data: [], error: null };
-          const chain = {
-            eq: () => chain,
-            neq: () => chain,
-            in: () => chain,
-            is: () => chain,
-            gt: () => chain,
-            gte: () => chain,
-            lt: () => chain,
-            order: () => chain,
-            limit: () => chain,
-            range: () => chain,
-            single: async () => ({ data: null, error: null }),
-            maybeSingle: async () => ({ data: null, error: null }),
-            then: (
-              onFulfilled?: (value: typeof result) => unknown,
-              onRejected?: (reason: unknown) => unknown,
-            ) => Promise.resolve(result).then(onFulfilled, onRejected),
-          };
-          return chain;
+          if (table === "notifications") return makeSelectChain([notifRow]);
+          if (table === "expenses") {
+            return makeSelectChain([
+              {
+                created_at: "2026-11-27T12:05:00.000Z",
+                updated_at: "2026-11-27T12:05:00.000Z",
+              },
+            ]);
+          }
+          return makeSelectChain([]);
         },
       }),
     });

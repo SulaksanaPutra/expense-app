@@ -79,7 +79,8 @@ export async function updateSession(
   try {
     const { data } = await supabase.auth.getUser();
     user = data?.user ?? null;
-  } catch {
+  } catch (err) {
+    console.warn("[supabase/middleware] Auth lookup failed:", err);
     user = null;
   }
 

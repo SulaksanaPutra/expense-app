@@ -65,7 +65,8 @@ export function sanitizeRedirectPath(
     }
 
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch {
+  } catch (err) {
+    console.warn("[url-state:sanitizeRedirectPath] Invalid redirect path:", err);
     return fallback;
   }
 }

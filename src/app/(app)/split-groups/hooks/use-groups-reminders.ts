@@ -13,6 +13,7 @@ import {
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
+import { parseJsonSafe } from "@/utils/http";
 
 export function useGroupsReminders({
   initialReminderCooldowns,
@@ -96,7 +97,7 @@ export function useGroupsReminders({
             amountCents: Math.abs(member.balanceCents) || undefined,
           }),
         });
-        const payload = (await response.json().catch(() => ({}))) as {
+        const payload = await parseJsonSafe<{
           data?: SendReminderResource;
           error?: string;
           details?: {
@@ -105,7 +106,7 @@ export function useGroupsReminders({
             nextAllowedAt?: string;
             lastSentAt?: string;
           };
-        };
+        }>(response, {}, "use-groups-reminders:send");
 
         if (response.status === 429) {
           const details = payload.details;

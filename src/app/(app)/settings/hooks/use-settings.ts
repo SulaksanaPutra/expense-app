@@ -4,11 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { ToastItemProps } from "@/components/ui/Toast";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import type {
-  ExpenseReportResource,
-  ExpensesReportExportRequest,
-  ListExpenseReportsResponse,
-} from "@/dto/expense-reports";
+import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type {
   NotificationPrefsResource,
@@ -16,27 +12,9 @@ import type {
   UpdateUserSettingsResponse,
   UserSettingResource,
 } from "@/dto/user-settings";
-import { downloadExpensesReport } from "@/utils/export";
+import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
 import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
 import { useSettingsHandles } from "./use-settings-handles";
-
-
-function mapReportToExportRow(
-  report: ExpenseReportResource,
-): ExpensesReportExportRequest {
-  return {
-    id: report.expenseId,
-    groupName: report.groupName,
-    expenseDate: report.expenseDate,
-    description: report.description,
-    category: report.category,
-    payer: report.payer,
-    amountCents: report.amountCents,
-    currency: report.currency,
-    splitMethod: report.splitMethod,
-    isLocked: report.isLocked,
-  };
-}
 
 export function useSettings({
   initialUserSettings,

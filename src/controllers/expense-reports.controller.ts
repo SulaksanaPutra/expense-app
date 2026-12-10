@@ -1,10 +1,10 @@
 import { z } from "zod";
 import {
   ExpenseReportResource,
-  type ExpensesReportExportRequest,
   type ListExpenseReportsResponse,
 } from "@/dto/expense-reports";
 import { UserResource } from "@/dto/users";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
 import { parseInput } from "@/lib/validation";
@@ -31,30 +31,52 @@ async function getReport(
   );
 
   const userId = await sessionService.getUserId();
+  let output: Awaited<ReturnType<typeof expenseReportsService.list>>;
   if (request.groupId) {
-    let membershipStatus: string;
+    const groupId = request.groupId;
     try {
-      const membership = await groupMembersService.getByGroupAndUser(
-        request.groupId,
-        userId,
+      await assertActiveGroupMember(
+        async () => userId,
+        (uid) => groupMembersService.getByGroupAndUser(groupId, uid),
+        "ACTIVE_GROUP_MEMBERSHIP_REQUIRED",
       );
-      membershipStatus = membership.status;
     } catch (err) {
       if (err instanceof RecordNotFoundError) {
-        throw new AccessDeniedError({
-          code: "ACTIVE_GROUP_MEMBERSHIP_REQUIRED",
-        });
+        throw new AccessDeniedError({ code: "ACTIVE_GROUP_MEMBERSHIP_REQUIRED" });
       }
       throw err;
     }
-    if (membershipStatus !== MEMBER_STATUS.ACTIVE) {
-      throw new AccessDeniedError({ code: "ACTIVE_GROUP_MEMBERSHIP_REQUIRED" });
+    output = await expenseReportsService.list(request);
+  } else {
+    if (request.paidBy && request.paidBy !== userId) {
+      throw new AccessDeniedError({ code: "FORBIDDEN" });
     }
-  } else if (request.paidBy && request.paidBy !== userId) {
-    throw new AccessDeniedError({ code: "FORBIDDEN" });
+    const rawOutput = await expenseReportsService.list({
+      cycleSlug: request.cycleSlug,
+      category: request.category,
+      paidBy: request.paidBy,
+      searchQuery: request.searchQuery,
+      limit: request.limit,
+    });
+    if (rawOutput.reports.length === 0) {
+      output = rawOutput;
+    } else {
+      const memberships = await groupMembersService.listByUser(userId);
+      const activeGroupIds = new Set(
+        memberships
+          .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
+          .map((m) => m.group_id),
+      );
+      const scopedReports = rawOutput.reports.filter((report) =>
+        activeGroupIds.has(report.group_id),
+      );
+      output = {
+        ...rawOutput,
+        reports: scopedReports,
+        totalCount: scopedReports.length,
+      };
+    }
   }
-
-  const output = await expenseReportsService.list(request);
 
   const [groupById, userById] = await Promise.all([
     hydrateMapById(
@@ -78,10 +100,6 @@ async function getReport(
     })),
   );
 
-  const exportPreview: ExpensesReportExportRequest | undefined = data[0]
-    ? { ...data[0], id: data[0].expenseId }
-    : undefined;
-  void exportPreview;
   return {
     data,
     meta: {

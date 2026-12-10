@@ -1,10 +1,10 @@
-import {
-  FX_RATE_SOURCE,
-  type FxRateCacheOutput,
-  type GetFxRateOutput,
-  type GetFxRateRequest,
+import type {
+  FxRateCacheOutput,
+  GetFxRateOutput,
+  GetFxRateRequest,
 } from "@/dto/fx";
 import { ValidationDomainError } from "@/lib/errors";
+import { FX_RATE_SOURCE } from "@/types/fx";
 
 const FX_CACHE_TTL_MS = 5 * 60 * 1000;
 const FX_FALLBACK_CACHE_TTL_MS = 20_000;

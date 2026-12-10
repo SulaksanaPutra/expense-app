@@ -101,7 +101,7 @@ const MOCK_USER: User = {
   id: ACTOR_ID, email: "alice@example.com", full_name: "Alice Doe",
   phone_number: null, phone_verified: false, timezone: "UTC", base_currency: "USD",
   display_currency: "USD", personal_share_cap_cents: null, is_guest: false,
-  created_at: TS, updated_at: TS,
+  guest_created_by: null, created_at: TS, updated_at: TS,
 };
 
 const MOCK_AUDIT_LOG: GroupAuditLog = {
@@ -203,7 +203,11 @@ describe("remindersController", () => {
       { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: MOCK_REMINDER, error: null },
+      { data: MOCK_REMINDER, error: null },
+      { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: { ...MOCK_REMINDER, channel: REMINDER_CHANNEL.SMS }, error: null },
+      { data: MOCK_REMINDER, error: null },
+      { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: MOCK_REMINDER, error: null },
     ]);
 
@@ -233,7 +237,9 @@ describe("remindersController", () => {
   it("sends batch reminders and partitions sent, rateLimited, and failed outcomes", async () => {
     const calls = mockClientWith([
       { data: [MOCK_ACTIVE_MEMBER], error: null },
+      { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: [MOCK_ACTIVE_MEMBER], error: null },
+      { data: MOCK_ACTIVE_MEMBER, error: null },
     ]);
     createBatchMock
       .mockResolvedValueOnce([MOCK_REMINDER])

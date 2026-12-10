@@ -9,23 +9,10 @@ import { groupMembersController } from "@/controllers/group-members.controller";
 import { groupsController } from "@/controllers/groups.controller";
 import { settlementsController } from "@/controllers/settlements.controller";
 import { shellController } from "@/controllers/shell.controller";
-import { RecordNotFoundError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
+import { loadOrEmptyList } from "@/lib/ssr-helpers";
 import { getCurrentCycleSlug, stepCycleSlug } from "@/utils/cycles";
 import { ExpensesClient } from "./components/expenses-client";
-
-async function loadOrEmptyList<T, M = undefined>(
-  loader: () => Promise<{ data: T[]; meta?: M }>,
-): Promise<{ data: T[]; meta?: M }> {
-  try {
-    return await loader();
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return { data: [] };
-    }
-    throw err;
-  }
-}
 
 async function loadExpensesSsrData() {
   const currentCycleSlug = getCurrentCycleSlug();

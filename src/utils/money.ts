@@ -51,7 +51,8 @@ export function getCurrencyMinorDigits(currency = "USD"): number {
       currency: normalized,
     }).resolvedOptions();
     return resolved.maximumFractionDigits ?? 2;
-  } catch {
+  } catch (err) {
+    console.warn("[money:getCurrencyMinorDigits] Failed to resolve minor digits:", err);
     return 2;
   }
 }
@@ -68,7 +69,8 @@ export function getCurrencySymbol(currency = "USD"): string {
       currencyDisplay: "narrowSymbol",
     }).formatToParts(0);
     return parts.find((part) => part.type === "currency")?.value ?? normalized;
-  } catch {
+  } catch (err) {
+    console.warn("[money:getCurrencySymbol] Failed to resolve currency symbol:", err);
     return normalized;
   }
 }
@@ -174,7 +176,8 @@ export function formatMinorUnits(
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     }).format(unsignedDecimal as unknown as number);
-  } catch {
+  } catch (err) {
+    console.warn("[money:formatMinorUnits] Failed to format currency:", err);
     formatted = `$${unsignedDecimal}`;
   }
 

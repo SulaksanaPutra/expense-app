@@ -66,7 +66,8 @@ function parsePersistedSeenScopes(raw: string | null): Partial<Record<keyof type
       }
     }
     return seenScopes;
-  } catch {
+  } catch (err) {
+    console.warn("Onboarding parse error:", err);
     return {};
   }
 }

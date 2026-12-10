@@ -20,7 +20,7 @@ export async function createClient(): Promise<SupabaseClient<Database>> {
             cookieStore.set(name, value, options),
           );
         } catch (err) {
-          void err;
+          console.warn("[supabase/server] Cookie write skipped in RSC:", err);
         }
       },
     },
