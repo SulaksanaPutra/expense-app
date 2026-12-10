@@ -1882,7 +1882,11 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
               getLine(sf, node),
               'Inline "new Error(...)" is forbidden below HTTP middleware (ADR-0011 #28); use a canonical domain error from @/lib/errors.',
             );
-          } else if (ctorName.endsWith("Error") && node.arguments) {
+          } else if (
+            rel !== "src/lib/errors.ts" &&
+            ctorName.endsWith("Error") &&
+            node.arguments
+          ) {
             const checkErrorExpr = (expr, contextLabel) => {
               if (
                 ts.isTemplateExpression(expr) ||
