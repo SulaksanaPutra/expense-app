@@ -1,4 +1,5 @@
 "use client";
+import type { computeDashboardKpiSummary } from "../utils/dashboard-rollup";
 
 import * as React from "react";
 import Link from "next/link";
@@ -8,11 +9,10 @@ import { ProgressBar } from "@/components/ui/Progress";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { formatMinorUnits } from "@/utils/money";
 import { getCategoryColor } from "../utils/dashboard-formatters";
-import type { DashboardKpiSummary } from "../utils/dashboard-rollup";
 
 export interface DashboardCategoryBreakdownCardProps {
   isDesktop?: boolean;
-  kpi: DashboardKpiSummary;
+  kpi: ReturnType<typeof computeDashboardKpiSummary>;
   shortCycleLabel: string;
   cycleLabel: string;
   cycleRangePill: string;

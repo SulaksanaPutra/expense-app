@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeRedirectPath } from "@/lib/auth/redirects";
-import { isAllowedReceiptMetadata } from "@/lib/receipts";
 import {
   checkRateLimit,
   resetInMemoryRateLimitsForTests,
@@ -28,18 +27,12 @@ describe("Security Hardening Verification", () => {
     mockHasSupabaseEnv.mockReturnValue(true);
   });
 
-  it("rejects image/svg+xml in isAllowedReceiptMetadata and POST /api/receipts with 400", async () => {
+  it("rejects image/svg+xml in POST /api/receipts with 400", async () => {
     const svgFile = new File(
       ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
       "evil.svg",
       { type: "image/svg+xml" },
     );
-    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], "ok.png", {
-      type: "image/png",
-    });
-
-    expect(isAllowedReceiptMetadata(svgFile.name, svgFile.type)).toBe(false);
-    expect(isAllowedReceiptMetadata(pngFile.name, pngFile.type)).toBe(true);
 
     mockCreateClient.mockResolvedValue({
       auth: {

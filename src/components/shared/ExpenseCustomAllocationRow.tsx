@@ -4,13 +4,12 @@ import * as React from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import type { ShellGroupMember } from "@/components/shell/types";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits, getCurrencyMinorDigits } from "@/utils/money";
-import type { ExpenseSplitMethod } from "./expense-modal-helpers";
+import type { ExpenseResource } from "@/dto/expenses";
 
 export interface ExpenseCustomAllocationRowProps {
-  member: ShellGroupMember;
+  member: { id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number };
   currentUserId?: string;
   isIncluded: boolean;
   isPayer: boolean;
@@ -18,7 +17,7 @@ export interface ExpenseCustomAllocationRowProps {
   isZeroMembers: boolean;
   isAllocationInvalid: boolean;
   hasSelectedGroup: boolean;
-  splitMethod: ExpenseSplitMethod;
+  splitMethod: ExpenseResource["splitMethod"];
   shareCents: number;
   sharePct: number;
   baseCurrency: string;

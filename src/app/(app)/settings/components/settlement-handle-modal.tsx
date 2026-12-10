@@ -22,8 +22,6 @@ import {
   parseJsonResponse,
 } from "../utils/constants";
 
-type SettlementHandleProvider = SettlementHandleResource["provider"];
-
 export interface SettlementHandleModalProps {
   open: boolean;
   mode: "add" | "edit";
@@ -43,7 +41,7 @@ function SettlementHandleModalContent({
   onSaved,
   onDeleted,
 }: SettlementHandleModalProps) {
-  const [provider, setProvider] = React.useState<SettlementHandleProvider>(
+  const [provider, setProvider] = React.useState<SettlementHandleResource["provider"]>(
     initialHandle?.provider ?? "VENMO",
   );
   const [handleTag, setHandleTag] = React.useState(initialHandle?.handle ?? "");
@@ -274,7 +272,7 @@ function SettlementHandleModalContent({
           label="Provider"
           options={PROVIDER_OPTIONS}
           value={provider}
-          onChange={(val) => setProvider(val as SettlementHandleProvider)}
+          onChange={(val) => setProvider(val as SettlementHandleResource["provider"])}
           disabled={isBusy}
           className="h-11 w-full"
         />

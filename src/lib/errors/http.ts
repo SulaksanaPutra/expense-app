@@ -4,13 +4,10 @@ import {
   RateLimitError,
   RateLimitExceededError,
   isAppError,
-  type DomainErrorCode,
 } from "@/lib/errors";
-import type { HttpErrorEntry, HttpErrorMapping } from "@/types/lib";
 
-export type { HttpErrorMapping } from "@/types/lib";
 
-export const DOMAIN_ERROR_HTTP_MAP: Record<DomainErrorCode, HttpErrorEntry> = {
+export const DOMAIN_ERROR_HTTP_MAP: Record<(typeof DOMAIN_ERROR_CODES)[keyof typeof DOMAIN_ERROR_CODES], { status: number; code: string; message: string }> = {
   [DOMAIN_ERROR_CODES.SERVICE_NOT_CONFIGURED]: {
     status: 503,
     code: DOMAIN_ERROR_CODES.SERVICE_NOT_CONFIGURED,
@@ -68,7 +65,7 @@ export const DOMAIN_ERROR_HTTP_MAP: Record<DomainErrorCode, HttpErrorEntry> = {
   },
 };
 
-export const LEGACY_ERROR_HTTP_MAP: Record<string, HttpErrorEntry> = {
+export const LEGACY_ERROR_HTTP_MAP: Record<string, { status: number; code: string; message: string }> = {
   BAD_REQUEST: {
     status: 400,
     code: "BAD_REQUEST",
@@ -121,19 +118,11 @@ export const LEGACY_ERROR_HTTP_MAP: Record<string, HttpErrorEntry> = {
   },
 };
 
-const FALLBACK_HTTP_ERROR: HttpErrorEntry = {
+const FALLBACK_HTTP_ERROR: { status: number; code: string; message: string } = {
   status: 500,
   code: "INTERNAL_ERROR",
   message: "An unexpected error occurred.",
 };
-
-function isKnownDomainErrorCode(code: string): code is DomainErrorCode {
-  return Object.prototype.hasOwnProperty.call(DOMAIN_ERROR_HTTP_MAP, code);
-}
-
-function isKnownLegacyErrorCode(code: string): boolean {
-  return Object.prototype.hasOwnProperty.call(LEGACY_ERROR_HTTP_MAP, code);
-}
 
 function isRateLimitError(err: DomainError): boolean {
   return (
@@ -158,10 +147,10 @@ function buildRateLimitHeaders(
   return undefined;
 }
 
-export function mapDomainErrorToHttp(err: unknown): HttpErrorMapping {
+export function mapDomainErrorToHttp(err: unknown): { status: number; code: string; message: string; headers?: Record<string, string>; details?: Record<string, unknown> } {
   if (err instanceof DomainError) {
-    if (isKnownDomainErrorCode(err.code)) {
-      const entry = DOMAIN_ERROR_HTTP_MAP[err.code];
+    if (Object.prototype.hasOwnProperty.call(DOMAIN_ERROR_HTTP_MAP, err.code)) {
+      const entry = DOMAIN_ERROR_HTTP_MAP[err.code as (typeof DOMAIN_ERROR_CODES)[keyof typeof DOMAIN_ERROR_CODES]];
       const isServerError = entry.status >= 500;
       const headers = isRateLimitError(err) ? buildRateLimitHeaders(err) : undefined;
       return {
@@ -175,7 +164,7 @@ export function mapDomainErrorToHttp(err: unknown): HttpErrorMapping {
       };
     }
 
-    if (isKnownLegacyErrorCode(err.code)) {
+    if (Object.prototype.hasOwnProperty.call(LEGACY_ERROR_HTTP_MAP, err.code)) {
       const entry = LEGACY_ERROR_HTTP_MAP[err.code];
       const isServerError = entry.status >= 500;
       const headers = isRateLimitError(err) ? buildRateLimitHeaders(err) : undefined;

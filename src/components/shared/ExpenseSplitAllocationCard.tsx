@@ -7,33 +7,29 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { TabPanel } from "@/components/ui/SegmentedControl";
-import type { ShellGroupMember, ShellGroupSummary } from "@/components/shell/types";
+import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
+import type { ShellGroupResource } from "@/dto/shell";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import type {
-  ExpenseSplitMethod,
-  SplitBreakdownItem,
-} from "./expense-modal-helpers";
-import type { SplitEvaluationResult } from "./expense-split-eval";
 import { ExpenseCustomAllocationRow } from "./ExpenseCustomAllocationRow";
 import { ExpenseTaxTipHelper } from "./ExpenseTaxTipHelper";
 
 export interface ExpenseSplitAllocationCardProps {
-  selectedGroup: ShellGroupSummary | null;
-  groupMembers: readonly ShellGroupMember[];
+  selectedGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
+  groupMembers: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>;
   selectedMemberIds: readonly string[];
   includedSet: ReadonlySet<string>;
   currentUserId?: string;
   paidBy: string;
-  splitMethod: ExpenseSplitMethod;
+  splitMethod: ExpenseResource["splitMethod"];
   baseCurrency: string;
   baseCurrencySymbol: string;
   effectiveBaseAmountCents: number | null;
   isAmountValid: boolean;
   isAdjustmentMode: boolean;
   isReadOnly: boolean;
-  splitEvaluation: SplitEvaluationResult;
-  breakdownByUser: ReadonlyMap<string, SplitBreakdownItem>;
+  splitEvaluation: { ok: boolean; breakdown: ExpenseSplitItemResource[]; assignedCents: number; totalBps: number; totalShares: number; errorMessage: string | null };
+  breakdownByUser: ReadonlyMap<string, ExpenseSplitItemResource>;
   percentageInputs: Record<string, string>;
   exactInputs: Record<string, string>;
   shareInputs: Record<string, string>;

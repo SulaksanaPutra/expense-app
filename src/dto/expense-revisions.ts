@@ -1,21 +1,16 @@
 import { createTransformer } from "@/lib/transform";
 import type { ExpenseRevision, SplitMethod } from "@/types";
-import type {
-  ApiResponse,
-  CurrencyCode,
-  IsoDateString,
-  Uuid,
-} from "./common";
+import type { ApiResponse } from "./common";
 import type { UserResource } from "./users";
 
 export interface ExpenseRevisionSnapshotResource {
   description: string;
   category: string;
   amountCents: number;
-  currency: CurrencyCode;
-  expenseDate: IsoDateString;
+  currency: string;
+  expenseDate: string;
   splitMethod: SplitMethod;
-  paidBy: Uuid;
+  paidBy: string;
 }
 
 export const ExpenseRevisionSnapshotResource = createTransformer<
@@ -32,14 +27,14 @@ export const ExpenseRevisionSnapshotResource = createTransformer<
 });
 
 export interface ExpenseRevisionResource {
-  id: Uuid;
-  expenseId: Uuid;
-  updatedBy: Uuid;
+  id: string;
+  expenseId: string;
+  updatedBy: string;
   updatedByUser: UserResource;
   oldSnapshot: ExpenseRevisionSnapshotResource;
   newSnapshot: ExpenseRevisionSnapshotResource;
   isLatest: boolean;
-  createdAt: IsoDateString;
+  createdAt: string;
 }
 
 export const ExpenseRevisionResource = createTransformer<

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import type { EmailInviteResource } from "@/dto/group-invites";
-import type { ToastPayload } from "@/app/(app)/split-groups/utils/types";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -22,7 +21,7 @@ export function useGroupsInvites({
 }: {
   groupId: string;
   canEdit: boolean;
-  onNotify: (toast: ToastPayload) => void;
+  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
 }) {
   const [inviteEmail, setInviteEmail] = React.useState("");
   const [inviteError, setInviteError] = React.useState<string | null>(null);

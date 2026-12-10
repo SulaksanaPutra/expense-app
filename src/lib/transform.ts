@@ -1,14 +1,4 @@
-import type {
-  StrictTransformer,
-  TransformSpec,
-} from "@/types/lib";
 import { InternalServerError } from "./errors";
-
-export type {
-  FieldTransform,
-  StrictTransformer,
-  TransformSpec,
-} from "@/types/lib";
 
 export function assertPresentKey<T extends object, K extends keyof T>(
   targetName: string,
@@ -30,8 +20,13 @@ export function createTransformer<
   TTarget extends object,
 >(
   targetName: string,
-  spec: TransformSpec<TSource, TTarget>,
-): StrictTransformer<TSource, TTarget> {
+  spec: {
+    [K in keyof TTarget]: keyof TSource | ((source: TSource) => TTarget[K]);
+  },
+): {
+  from(source: TSource): TTarget;
+  fromMany(sources: readonly TSource[]): TTarget[];
+} {
   const keys = Object.keys(spec) as Array<keyof TTarget>;
 
   const from = (source: TSource): TTarget => {

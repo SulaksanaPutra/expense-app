@@ -7,7 +7,6 @@ import {
   ValidationDomainError,
 } from "@/lib/errors";
 import {
-  type SupabaseResponseLike,
   wrapSupabaseClient,
 } from "@/lib/supabase/wrapper";
 import {
@@ -68,7 +67,6 @@ import { authController } from "@/controllers/auth.controller";
 import { notificationsController } from "@/controllers/notifications.controller";
 import { realtimeController } from "@/controllers/realtime.controller";
 import { receiptsController } from "@/controllers/receipts.controller";
-import { mintRealtimeChannel } from "@/lib/realtime";
 
 const BUILDER_METHODS = [
   "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
@@ -76,7 +74,7 @@ const BUILDER_METHODS = [
 ] as const;
 
 function createMockClient(
-  dbResults: SupabaseResponseLike[],
+  dbResults: { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null }[],
   overrides?: {
     auth?: Record<string, unknown>;
     storage?: Record<string, unknown>;
@@ -86,9 +84,9 @@ function createMockClient(
   calls: Array<{ method: string; args: unknown[] }>;
 } {
   const calls: Array<{ method: string; args: unknown[] }> = [];
-  const next = (): SupabaseResponseLike =>
+  const next = (): { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null } =>
     dbResults.length > 0
-      ? (dbResults.shift() as SupabaseResponseLike)
+      ? (dbResults.shift() as { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null })
       : { data: null, error: null };
   const builder: Record<string, unknown> = Object.fromEntries(
     BUILDER_METHODS.map((m) => [
@@ -282,8 +280,5 @@ describe("realtimeController", () => {
 
     groupMembersGetByGroupAndUserMock.mockRejectedValueOnce(new RecordNotFoundError());
     await expect(realtimeController.poll({ groupId: GROUP_ID })).rejects.toThrow(AccessDeniedError);
-
-    const channel = mintRealtimeChannel(USER_ID, GROUP_ID);
-    expect(channel.channel).toBe(`ledger:group:${GROUP_ID}`);
   });
 });

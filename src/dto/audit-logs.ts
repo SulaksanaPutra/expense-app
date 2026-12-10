@@ -1,38 +1,33 @@
 import { createTransformer } from "@/lib/transform";
 import type { GroupAuditEventType, GroupAuditLog } from "@/types";
-import type {
-  ApiResponse,
-  IsoDateString,
-  PaginationMeta,
-  Uuid,
-} from "./common";
+import type { ApiResponse, PaginationResponse } from "./common";
 import type { UserResource } from "./users";
 
 export interface ListGroupAuditLogsRequest {
-  groupId: Uuid;
+  groupId: string;
   filter?: "ALL" | "EXPENSES" | "RULES" | "SETTLEMENTS";
   searchQuery?: string;
 }
 
 export interface ListGroupAuditLogsOutput {
-  groupId: Uuid;
+  groupId: string;
   entries: GroupAuditLog[];
 }
 
 export interface GroupAuditLogResource {
-  id: Uuid;
-  groupId: Uuid;
+  id: string;
+  groupId: string;
   category: "RATIOS" | "GOVERNANCE" | "LEDGER";
   eventType:
     | GroupAuditEventType
     | "EXPENSE_ADDED"
     | "EXPENSE_REVISION"
     | "SETTLEMENT_RECORDED";
-  actorId: Uuid | null;
+  actorId: string | null;
   actor: UserResource | null;
   summary: string;
   details: string[];
-  createdAt: IsoDateString;
+  createdAt: string;
 }
 
 export const GroupAuditLogResource = createTransformer<
@@ -56,5 +51,5 @@ export const GroupAuditLogResource = createTransformer<
 
 export type ListGroupAuditLogsResponse = ApiResponse<
   GroupAuditLogResource[],
-  { pagination?: PaginationMeta; groupId: Uuid; totalCount?: number }
+  { pagination?: PaginationResponse; groupId: string; totalCount?: number }
 >;

@@ -3,8 +3,6 @@
 import * as React from "react";
 import { EditRatiosModal, type EditRatiosModalProps } from "./edit-ratios-modal";
 
-export type SplitGroupEditRatiosModalProps = EditRatiosModalProps;
-
-export function SplitGroupEditRatiosModal(props: SplitGroupEditRatiosModalProps) {
+export function SplitGroupEditRatiosModal(props: EditRatiosModalProps) {
   return <EditRatiosModal {...props} />;
 }

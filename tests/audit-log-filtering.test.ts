@@ -3,7 +3,6 @@ import { auditLogsController } from "@/controllers/audit-logs.controller";
 import { RecordNotFoundError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { GROUP_AUDIT_EVENT_TYPE, MEMBER_ROLE, MEMBER_STATUS, type GroupAuditLog } from "@/types";
-import { serializeJson } from "@/utils/export";
 
 const GRP_1 = "11111111-1111-4111-8111-111111111101";
 
@@ -261,11 +260,15 @@ describe("Issue #109 — Audit Log filtering & export", () => {
       filter: "EXPENSES",
     });
 
-    const json = serializeJson({
-      groupName: "Apartment 4B Shared",
-      totalEvents: filtered.data.length,
-      events: filtered.data,
-    });
+    const json = JSON.stringify(
+      {
+        groupName: "Apartment 4B Shared",
+        totalEvents: filtered.data.length,
+        events: filtered.data,
+      },
+      null,
+      2,
+    );
     const parsed = JSON.parse(json) as {
       groupName: string;
       totalEvents: number;

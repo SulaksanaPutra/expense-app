@@ -1,6 +1,6 @@
 import { createTransformer } from "@/lib/transform";
 import type { SettlementHandle, SettlementHandleProvider } from "@/types";
-import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type { ApiResponse } from "./common";
 
 export interface CreateSettlementHandleRequest {
   provider: SettlementHandleProvider;
@@ -10,7 +10,7 @@ export interface CreateSettlementHandleRequest {
 }
 
 export interface UpdateSettlementHandleRequest {
-  handleId: Uuid;
+  handleId: string;
   provider?: SettlementHandleProvider;
   handle?: string;
   displayNote?: string | null;
@@ -18,14 +18,14 @@ export interface UpdateSettlementHandleRequest {
 }
 
 export interface SettlementHandleResource {
-  id: Uuid;
-  userId: Uuid;
+  id: string;
+  userId: string;
   provider: SettlementHandleProvider;
   handle: string;
   displayNote: string | null;
   isDefault: boolean;
-  createdAt: IsoDateString;
-  updatedAt: IsoDateString;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export const SettlementHandleResource = createTransformer<
@@ -54,5 +54,5 @@ export type UpdateSettlementHandleResponse =
   ApiResponse<SettlementHandleResource>;
 
 export type DeleteSettlementHandleResponse = ApiResponse<{
-  deletedHandleId: Uuid;
+  deletedHandleId: string;
 }>;

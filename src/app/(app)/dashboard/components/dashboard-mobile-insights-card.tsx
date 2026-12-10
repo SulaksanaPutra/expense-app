@@ -1,20 +1,19 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
+import type { computeDashboardKpiSummary } from "../utils/dashboard-rollup";
 
 import * as React from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SegmentedControl, TabPanel } from "@/components/ui/SegmentedControl";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import type {
-  DashboardKpiSummary,
-  LedgerGroupSummary,
-} from "../utils/dashboard-rollup";
 import { DashboardMobileCategoriesTab } from "./dashboard-mobile-categories-tab";
 import { DashboardPendingSettlementsBanner } from "./dashboard-pending-settlements-banner";
 import {
@@ -26,9 +25,9 @@ import {
 export interface DashboardMobileInsightsCardProps {
   isDesktop: boolean;
   currentUserId: string;
-  scopedGroups: LedgerGroupSummary[];
-  debtsByGroup: Array<{ group: LedgerGroupSummary; edges: GroupDebtResource[] }>;
-  kpi: DashboardKpiSummary;
+  scopedGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
+  debtsByGroup: Array<{ group: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }; edges: GroupDebtResource[] }>;
+  kpi: ReturnType<typeof computeDashboardKpiSummary>;
   cycleLabel: string;
   cycleRangePill: string;
   initialReminderCooldowns: ReminderCooldownResource[];
@@ -36,12 +35,10 @@ export interface DashboardMobileInsightsCardProps {
   onSettlementConfirmed?: (settlementId: string) => void;
   onSettlementDismissed?: (settlementId: string) => void;
   onSettleEdge: (edge: GroupDebtResource) => void;
-  onPushToast: (toast: Omit<ToastItem, "id">) => void;
+  onPushToast: (toast: Omit<ToastItemProps, "id">) => void;
   onRefresh: () => void;
   buildNavHref: (path: string) => string;
 }
-
-type MobileInsightTab = "peers" | "categories";
 
 export function DashboardMobileInsightsCard({
   isDesktop,
@@ -60,7 +57,7 @@ export function DashboardMobileInsightsCard({
   onRefresh,
   buildNavHref,
 }: DashboardMobileInsightsCardProps) {
-  const [activeTab, setActiveTab] = React.useState<MobileInsightTab>("peers");
+  const [activeTab, setActiveTab] = React.useState<"peers" | "categories">("peers");
   const cardRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useLayoutEffect(() => {
@@ -94,7 +91,7 @@ export function DashboardMobileInsightsCard({
   const memberByGroupAndUserId = React.useMemo(() => {
     const outer = new Map<
       string,
-      Map<string, LedgerGroupSummary["members"][number]>
+      Map<string, { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }["members"][number]>
     >();
     for (const g of scopedGroups) {
       outer.set(g.id, new Map(g.members.map((m) => [m.userId, m])));
@@ -119,7 +116,7 @@ export function DashboardMobileInsightsCard({
       data-tour={!isDesktop ? "peer-balances" : undefined}
       className="flex flex-col gap-3.5 bg-surface-container-lowest p-4 lg:hidden"
     >
-      <SegmentedControl<MobileInsightTab>
+      <SegmentedControl<"peers" | "categories">
         value={activeTab}
         onChange={setActiveTab}
         variant="pill-tabs"

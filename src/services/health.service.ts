@@ -1,17 +1,17 @@
+import type { ReadinessProbeOutput } from "@/dto/services";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import type { ReadinessProbeResult } from "@/types/services";
 
 const READY_CACHE_TTL_MS = 2000;
 
 let cachedProbe: {
   cacheKey: string;
-  result: ReadinessProbeResult;
+  result: ReadinessProbeOutput;
   expiresAt: number;
 } | null = null;
 
 let inFlightProbe: {
   cacheKey: string;
-  promise: Promise<ReadinessProbeResult>;
+  promise: Promise<ReadinessProbeOutput>;
 } | null = null;
 
 function resetReadyProbeCacheForTests(): void {
@@ -33,7 +33,7 @@ async function cancelBodySafely(response: Response): Promise<void> {
   }
 }
 
-async function checkReadiness(): Promise<ReadinessProbeResult> {
+async function checkReadiness(): Promise<ReadinessProbeOutput> {
   if (!hasSupabaseEnv()) {
     return {
       ready: false,
@@ -63,7 +63,7 @@ async function checkReadiness(): Promise<ReadinessProbeResult> {
   }
 
   if (!inFlightProbe || inFlightProbe.cacheKey !== cacheKey) {
-    const promise: Promise<ReadinessProbeResult> = (async (): Promise<ReadinessProbeResult> => {
+    const promise: Promise<ReadinessProbeOutput> = (async (): Promise<ReadinessProbeOutput> => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2000);
 

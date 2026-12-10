@@ -1,15 +1,3 @@
-import type {
-  DomainErrorCode,
-  DomainErrorDetails,
-  RateLimitExceededDetails,
-} from "@/types/lib";
-
-export type {
-  DomainErrorCode,
-  DomainErrorDetails,
-  RateLimitExceededDetails,
-} from "@/types/lib";
-
 export const DOMAIN_ERROR_CODES = {
   SERVICE_NOT_CONFIGURED: "SERVICE_NOT_CONFIGURED",
   ADMIN_SERVICE_NOT_CONFIGURED: "ADMIN_SERVICE_NOT_CONFIGURED",
@@ -22,13 +10,13 @@ export const DOMAIN_ERROR_CODES = {
   DATABASE_OPERATION_ERROR: "DATABASE_OPERATION_ERROR",
   VALIDATION_ERROR: "VALIDATION_ERROR",
   RATE_LIMIT_EXCEEDED: "RATE_LIMIT_EXCEEDED",
-} as const satisfies Record<DomainErrorCode, DomainErrorCode>;
+} as const;
 
 export class DomainError extends Error {
   readonly code: string;
-  readonly details?: DomainErrorDetails;
+  readonly details?: Record<string, unknown>;
 
-  constructor(code: string, details?: DomainErrorDetails) {
+  constructor(code: string, details?: Record<string, unknown>) {
     super(code);
     this.name = new.target.name;
     this.code = code;
@@ -38,72 +26,68 @@ export class DomainError extends Error {
   }
 }
 
-export function isDomainError(err: unknown): err is DomainError {
-  return err instanceof DomainError;
-}
-
 export class ServiceNotConfiguredError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.SERVICE_NOT_CONFIGURED, details);
   }
 }
 
 export class AdminServiceNotConfiguredError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.ADMIN_SERVICE_NOT_CONFIGURED, details);
   }
 }
 
 export class UnauthenticatedError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.UNAUTHENTICATED, details);
   }
 }
 
 export class RecordNotFoundError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.RECORD_NOT_FOUND, details);
   }
 }
 
 export class DuplicateRecordError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.DUPLICATE_RECORD, details);
   }
 }
 
 export class ReferenceConflictError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.REFERENCE_CONFLICT, details);
   }
 }
 
 export class DomainConflictError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.DOMAIN_CONFLICT, details);
   }
 }
 
 export class AccessDeniedError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.ACCESS_DENIED, details);
   }
 }
 
 export class DatabaseOperationError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.DATABASE_OPERATION_ERROR, details);
   }
 }
 
 export class ValidationDomainError extends DomainError {
-  constructor(details?: DomainErrorDetails) {
+  constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.VALIDATION_ERROR, details);
   }
 }
 
 export class RateLimitExceededError extends DomainError {
-  constructor(details?: RateLimitExceededDetails) {
+  constructor(details?: Record<string, unknown> & { retryAfterSeconds?: number }) {
     super(DOMAIN_ERROR_CODES.RATE_LIMIT_EXCEEDED, details);
   }
 }
@@ -124,7 +108,7 @@ export class AppError extends DomainError {
       options?.details !== undefined &&
       typeof options.details === "object" &&
       options.details !== null
-        ? (options.details as DomainErrorDetails)
+        ? (options.details as Record<string, unknown>)
         : undefined;
     super(resolvedCode, normalizedDetails);
     this.status = status;

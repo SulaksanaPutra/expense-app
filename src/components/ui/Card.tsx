@@ -1,22 +1,19 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
 
-export type CardVariant = "kpi" | "section" | "sub-card" | "spotlight";
-export type CardPadding = "none" | "sm" | "md" | "lg";
-
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: CardVariant;
-  padding?: CardPadding;
+  variant?: "kpi" | "section" | "sub-card" | "spotlight";
+  padding?: "none" | "sm" | "md" | "lg";
 }
 
-const VARIANT_CLASSES: Record<CardVariant, string> = {
+const VARIANT_CLASSES: Record<NonNullable<CardProps["variant"]>, string> = {
   kpi: "bg-canvas border border-hairline rounded-card",
   section: "bg-canvas border border-hairline rounded-card",
   "sub-card": "bg-surface-container-low border border-hairline rounded-card",
   spotlight: "bg-canvas border border-hairline rounded-card",
 };
 
-const PADDING_CLASSES: Record<CardPadding, string> = {
+const PADDING_CLASSES: Record<NonNullable<CardProps["padding"]>, string> = {
   none: "p-0",
   sm: "p-4",
   md: "p-4 md:p-6",

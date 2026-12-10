@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/Button";
 import { DateInput } from "@/components/ui/DateInput";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import type { SelectOption } from "@/components/ui/Select";
+import type { SelectOptionProps } from "@/components/ui/Select";
 import { InfoNote } from "@/components/ui/InfoNote";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { ShellGroupResource } from "@/dto/shell";
 import type { ExpenseResource } from "@/dto/expenses";
 import {
   SUPPORTED_CURRENCIES,
@@ -26,7 +26,7 @@ export interface ExpenseBasicsFieldsProps {
   isExpenseCreationBlockedByPolicy: boolean;
   isReadOnly: boolean;
   expense: ExpenseResource | null;
-  selectedGroup: ShellGroupSummary | null;
+  selectedGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
   nonArchivedGroupCount: number;
   serverError: string | null;
   description: string;
@@ -42,12 +42,12 @@ export interface ExpenseBasicsFieldsProps {
   activeFxRate: number;
   isLoadingFx: boolean;
   selectedGroupId: string;
-  groupOptions: SelectOption[];
+  groupOptions: SelectOptionProps[];
   groupTouched: boolean;
   category: string;
-  categoryOptions: SelectOption[];
+  categoryOptions: SelectOptionProps[];
   paidBy: string;
-  memberOptions: SelectOption[];
+  memberOptions: SelectOptionProps[];
   onSwitchToAdjustment?: () => void;
   onOpenCreateGroup: () => void;
   onDescriptionChange: (val: string) => void;

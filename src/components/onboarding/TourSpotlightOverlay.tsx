@@ -25,25 +25,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
 import { useOnboarding } from "./OnboardingContext";
-import {
-  PAGE_TOURS,
-  getRouteTourScope,
-  type TourSemanticTone,
-  type TourStep,
-  type TourStepIconName,
-} from "./tour-steps";
-
-interface SpotlightRect {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-interface TooltipPosition {
-  top: number;
-  left: number;
-}
+import { PAGE_TOURS, getRouteTourScope } from "./utils/tour-steps";
 
 const SPOTLIGHT_PADDING = 8;
 const TOOLTIP_WIDTH_DESKTOP = 368;
@@ -53,7 +35,7 @@ const MOBILE_BOTTOM_NAV_CLEARANCE = 104;
 const AUTO_TRIGGER_DELAY_MS = 350;
 
 const TONE_STYLES: Record<
-  TourSemanticTone,
+  (typeof PAGE_TOURS)[keyof typeof PAGE_TOURS][number]["tone"],
   {
     iconTile: string;
     eyebrow: string;
@@ -86,7 +68,7 @@ function StepIcon({
   name,
   className,
 }: {
-  name: TourStepIconName;
+  name: (typeof PAGE_TOURS)[keyof typeof PAGE_TOURS][number]["icon"];
   className?: string;
 }) {
   const props = {
@@ -165,7 +147,7 @@ function findVisibleTarget(selector: string | null): HTMLElement | null {
 }
 
 function findNextAvailableStepIndex(
-  steps: readonly TourStep[],
+  steps: readonly (typeof PAGE_TOURS)[keyof typeof PAGE_TOURS][number][],
   fromIndex: number,
   direction: 1 | -1
 ): number | null {
@@ -209,13 +191,13 @@ function measureMobileBottomClearance(vh: number): number {
 }
 
 function computeTooltipPosition(
-  rect: SpotlightRect,
-  preferred: TourStep["preferredPlacement"] = "bottom",
+  rect: { top: number; left: number; width: number; height: number },
+  preferred: (typeof PAGE_TOURS)[keyof typeof PAGE_TOURS][number]["preferredPlacement"] = "bottom",
   vw: number,
   vh: number,
   cardWidth: number = TOOLTIP_WIDTH_DESKTOP,
   cardHeight: number = TOOLTIP_EST_HEIGHT
-): TooltipPosition {
+): { top: number; left: number } {
   const gap = 14;
   const effectiveWidth = Math.min(
     cardWidth > 0 ? cardWidth : TOOLTIP_WIDTH_DESKTOP,
@@ -243,7 +225,7 @@ function computeTooltipPosition(
   const candidates: Array<{
     side: "top" | "bottom" | "left" | "right";
     fits: boolean;
-    pos: TooltipPosition;
+    pos: { top: number; left: number };
   }> = [
     {
       side: "bottom",
@@ -304,7 +286,7 @@ export function TourSpotlightOverlay() {
     hasSeenScope,
   } = useOnboarding();
 
-  const [spotlightRect, setSpotlightRect] = React.useState<SpotlightRect | null>(null);
+  const [spotlightRect, setSpotlightRect] = React.useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [viewport, setViewport] = React.useState({ width: 1280, height: 800 });
   const [cardSize, setCardSize] = React.useState({
     width: TOOLTIP_WIDTH_DESKTOP,
@@ -413,7 +395,7 @@ export function TourSpotlightOverlay() {
     }
 
     const r = found.rect;
-    const nextRect: SpotlightRect = {
+    const nextRect: { top: number; left: number; width: number; height: number } = {
       top: Math.max(4, r.top - SPOTLIGHT_PADDING),
       left: Math.max(4, r.left - SPOTLIGHT_PADDING),
       width: r.width + SPOTLIGHT_PADDING * 2,

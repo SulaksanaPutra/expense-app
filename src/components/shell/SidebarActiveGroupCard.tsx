@@ -7,20 +7,20 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Select";
-import type { AvatarStackMember } from "@/components/ui/Avatar";
-import type { SelectOption } from "@/components/ui/Select";
+import type { AvatarStackMemberProps } from "@/components/ui/Avatar";
+import type { SelectOptionProps } from "@/components/ui/Select";
 import { cn } from "@/utils/cn";
-import type { ShellGroupSummary } from "./types";
+import type { ShellGroupResource } from "@/dto/shell";
 
 export interface SidebarActiveGroupCardProps {
   idPrefix: string;
   collapsed: boolean;
   isMobile: boolean;
-  activeGroup: ShellGroupSummary | null;
+  activeGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
   activeGroupId: string;
-  groupOptions: SelectOption[];
+  groupOptions: SelectOptionProps[];
   splitPillText: string;
-  displayMembers: AvatarStackMember[];
+  displayMembers: AvatarStackMemberProps[];
   onSelectGroup: (groupId: string) => void;
   onExpandSidebar: () => void;
   onToggleCollapse: () => void;

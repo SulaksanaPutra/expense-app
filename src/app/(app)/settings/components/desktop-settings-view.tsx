@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import type { AccountGroupBalanceResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
@@ -21,11 +21,17 @@ import { SPLIT_METHOD_OPTIONS } from "../utils/constants";
 import { NotificationsCard } from "./notifications-card";
 import { SecuritySessionsCard } from "./security-sessions-card";
 import { SettlementHandlesCard } from "./settlement-handles-card";
-import type { SettingsProfileSummary } from "../utils/types";
 
 export interface DesktopSettingsViewProps {
   headingRef: React.RefObject<HTMLHeadingElement | null>;
-  profileSummary: SettingsProfileSummary;
+  profileSummary: {
+    id: string;
+    fullName: string;
+    email: string;
+    avatarUrl: string | null;
+    displayCurrency: string;
+    personalShareCapCents: number | null;
+  };
   autoIncludeInExpenses: boolean;
   onAutoIncludeInExpensesChange: (value: boolean) => void;
   notificationPrefs: NotificationPrefsResource;
@@ -48,7 +54,7 @@ export interface DesktopSettingsViewProps {
   securityData: SecuritySessionsResource;
   balances: AccountGroupBalanceResource[];
   groupCount: number;
-  onToast: (toast: Omit<ToastItem, "id">) => void;
+  onToast: (toast: Omit<ToastItemProps, "id">) => void;
 }
 
 export function DesktopSettingsView({

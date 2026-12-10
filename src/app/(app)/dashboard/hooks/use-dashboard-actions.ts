@@ -2,24 +2,27 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ToastItem } from "@/components/ui/Toast";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ShellGroupResource } from "@/dto/shell";
 import type { ExpenseResource } from "@/dto/expenses";
-import type {
-  ExpenseReportResource,
-  ListExpenseReportsResponse,
-} from "@/dto/expense-reports";
+import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementResource } from "@/dto/settlements";
-import {
-  sanitizeExportFilenameSegment,
-  serializeCsv,
-  triggerBlobDownload,
-} from "@/utils/export";
-import { formatMinorUnits, formatMinorUnitsDecimal } from "@/utils/money";
+import { downloadExpensesReport } from "@/utils/export";
+import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 
-export interface UseDashboardActionsParams {
-  activeGroup: ShellGroupSummary | null;
+
+export function useDashboardActions({
+  activeGroup,
+  activeGroupId,
+  cycle,
+  refreshSummary,
+  setAddedExpenses,
+  setEditedExpenses,
+  setDeletedExpenseIds,
+  setAddedSettlements,
+}: {
+  activeGroup: ShellGroupResource | null;
   activeGroupId: string;
   cycle: string;
   refreshSummary: () => void;
@@ -31,56 +34,9 @@ export interface UseDashboardActionsParams {
   setAddedSettlements: React.Dispatch<
     React.SetStateAction<SettlementResource[]>
   >;
-}
-
-function downloadExpenseReportCsv(params: {
-  scopeLabel: string;
-  cycleSlug: string;
-  reports: readonly ExpenseReportResource[];
-}): void {
-  const headers = [
-    "ID",
-    "Group",
-    "Date",
-    "Description",
-    "Category",
-    "Paid By",
-    "Amount",
-    "Currency",
-    "Split Method",
-    "Locked",
-  ];
-  const rows = params.reports.map((report) => [
-    report.expenseId,
-    report.groupName,
-    report.expenseDate.slice(0, 10),
-    report.description,
-    report.category,
-    report.payer.fullName,
-    formatMinorUnitsDecimal(report.amountCents, report.currency),
-    report.currency,
-    report.splitMethod,
-    report.isLocked ? "Yes" : "No",
-  ]);
-  const safeScope = sanitizeExportFilenameSegment(params.scopeLabel);
-  const safeCycle = sanitizeExportFilenameSegment(params.cycleSlug);
-  const filename = `ledgersplit-${safeScope}-${safeCycle}.csv`;
-  const csv = serializeCsv(headers, rows);
-  triggerBlobDownload(csv, filename, "text/csv;charset=utf-8");
-}
-
-export function useDashboardActions({
-  activeGroup,
-  activeGroupId,
-  cycle,
-  refreshSummary,
-  setAddedExpenses,
-  setEditedExpenses,
-  setDeletedExpenseIds,
-  setAddedSettlements,
-}: UseDashboardActionsParams) {
+}) {
   const router = useRouter();
-  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+  const [toasts, setToasts] = React.useState<ToastItemProps[]>([]);
   const [deletingExpense, setDeletingExpense] =
     React.useState<ExpenseResource | null>(null);
   const [isDeletingExpense, setIsDeletingExpense] = React.useState(false);
@@ -99,7 +55,7 @@ export function useDashboardActions({
     };
   }, []);
 
-  const pushToast = React.useCallback((toast: Omit<ToastItem, "id">) => {
+  const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [...prev, { ...toast, id }]);
   }, []);
@@ -143,10 +99,22 @@ export function useDashboardActions({
         return;
       }
 
-      downloadExpenseReportCsv({
+      downloadExpensesReport({
         scopeLabel,
         cycleSlug: payload.meta?.cycleSlug || cycle,
-        reports: payload.data,
+        format: "csv",
+        expenses: payload.data.map((report) => ({
+          id: report.expenseId,
+          groupName: report.groupName,
+          expenseDate: report.expenseDate,
+          description: report.description,
+          category: report.category,
+          payer: { fullName: report.payer.fullName },
+          amountCents: report.amountCents,
+          currency: report.currency,
+          splitMethod: report.splitMethod,
+          isLocked: report.isLocked,
+        })),
       });
       pushToast({
         tone: "success",

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ExpenseAdjustmentResource,
+  type CreateExpenseAdjustmentRequest,
   type CreateExpenseAdjustmentResponse,
   type ListExpenseAdjustmentsResponse,
 } from "@/dto/expense-adjustments";
@@ -16,7 +17,7 @@ import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
-import { SPLIT_METHOD, type Json } from "@/types";
+import { SPLIT_METHOD } from "@/types";
 
 async function list(
   rawInput: unknown,
@@ -65,7 +66,7 @@ async function list(
 async function create(
   rawInput: unknown,
 ): Promise<CreateExpenseAdjustmentResponse> {
-  const request = parseInput(
+  const request: CreateExpenseAdjustmentRequest = parseInput(
     z.object({
       groupId: z.uuid(),
       expenseId: z.uuid(),
@@ -133,7 +134,7 @@ async function create(
     p_delta_cents: Math.trunc(request.deltaCents),
     p_currency: targetExpense.currency,
     p_split_method: splitMethod,
-    p_split_breakdown: breakdown as unknown as Json,
+    p_split_breakdown: breakdown as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null,
   });
 
   const userById = await hydrateMapById(

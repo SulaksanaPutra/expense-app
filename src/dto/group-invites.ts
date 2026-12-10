@@ -6,22 +6,22 @@ import type {
   GroupType,
   SplitMode,
 } from "@/types";
-import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type { ApiResponse } from "./common";
 
 interface JoinGroupOutput {
-  groupId: Uuid;
+  groupId: string;
   slug: string;
   status: GroupStatus;
   joinedSharePercentage: number;
 }
 
 export interface EmailInviteResource {
-  id: Uuid;
-  groupId: Uuid;
+  id: string;
+  groupId: string;
   invitedEmail: string;
   status: GroupInviteStatus;
-  expiresAt: IsoDateString;
-  createdAt: IsoDateString;
+  expiresAt: string;
+  createdAt: string;
   invitePath: string;
 }
 
@@ -39,7 +39,7 @@ export const EmailInviteResource = createTransformer<
 });
 
 export interface JoinGroupResource {
-  groupId: Uuid;
+  groupId: string;
   slug: string;
   status: GroupStatus;
   joinedSharePercentage: number;

@@ -1,4 +1,5 @@
 "use client";
+import type { computeExpensesKpiSummary } from "../utils/expenses-rollup";
 
 import * as React from "react";
 import { SlidersHorizontal, X } from "lucide-react";
@@ -6,10 +7,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import type { ExpensesKpiSummary } from "../utils/expenses-rollup";
 
 export interface ExpensesMobileHeaderProps {
-  kpi: ExpensesKpiSummary;
+  kpi: ReturnType<typeof computeExpensesKpiSummary>;
   monthShort: string;
   netDisplay: string;
   netColorClass: string;

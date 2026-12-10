@@ -1,4 +1,7 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import {
@@ -17,20 +20,51 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Dropdown } from "@/components/ui/Select";
-import type { DropdownItem } from "@/components/ui/Select";
+import type { DropdownItemProps } from "@/components/ui/Select";
 import { cn } from "@/utils/cn";
-import type { GroupResource } from "@/dto/groups";
 import {
-  formatCompactMinorUnits,
   formatMinorUnits,
   getCurrencyMinorDigits,
+  isValidCurrencyCode,
 } from "@/utils/money";
 import { resolveGroupCategory } from "../utils/group-ui-helpers";
-import type { SplitGroupViewModel } from "../utils/types";
 
-type GroupCategory = NonNullable<GroupResource["category"]>;
+function formatCompactMinorUnits(
+  minorUnits: number,
+  currency = "USD",
+  options: { showPlus?: boolean; absolute?: boolean } = {},
+): string {
+  const normalizedCurrency = isValidCurrencyCode(currency.toUpperCase())
+    ? currency.toUpperCase()
+    : "USD";
+  const digits = getCurrencyMinorDigits(normalizedCurrency);
+  const safeUnits = Number.isFinite(minorUnits) ? Math.trunc(minorUnits) : 0;
+  const isNegative = safeUnits < 0 && !options.absolute;
+  const majorAbs = Math.abs(safeUnits) / 10 ** digits;
 
-export const GROUP_CATEGORY_LABELS: Record<GroupCategory, string> = {
+  let formatted: string;
+  try {
+    formatted = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: normalizedCurrency,
+      notation: "compact",
+      compactDisplay: "short",
+      maximumFractionDigits: 1,
+    }).format(majorAbs);
+  } catch {
+    formatted = `$${majorAbs.toFixed(1)}`;
+  }
+
+  if (isNegative) {
+    return `-${formatted}`;
+  }
+  if (options.showPlus && safeUnits > 0) {
+    return `+${formatted}`;
+  }
+  return formatted;
+}
+
+export const GROUP_CATEGORY_LABELS: Record<NonNullable<GroupResource["category"]>, string> = {
   HOME: "Home",
   TRIP: "Trip",
   DINING: "Dining",
@@ -39,7 +73,7 @@ export const GROUP_CATEGORY_LABELS: Record<GroupCategory, string> = {
 };
 
 const GROUP_CATEGORY_ICONS: Record<
-  GroupCategory,
+  NonNullable<GroupResource["category"]>,
   React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
 > = {
   HOME: Home,
@@ -49,7 +83,7 @@ const GROUP_CATEGORY_ICONS: Record<
   OTHER: MoreHorizontal,
 };
 
-export function formatSplitRuleLabel(group: SplitGroupViewModel): string {
+export function formatSplitRuleLabel(group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })): string {
   const activeCount = group.members.filter((m) => m.status === "ACTIVE").length;
 
   if (group.splitMode === "EQUAL") {
@@ -76,13 +110,13 @@ export function formatSplitRuleLabel(group: SplitGroupViewModel): string {
 }
 
 export interface SplitGroupCardProps {
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
   isSelected: boolean;
   onSelectGroup: (groupId: string) => void;
-  onEditGroup: (group: SplitGroupViewModel) => void;
-  onOpenSplitRules: (group: SplitGroupViewModel) => void;
-  onOpenAuditLog: (group: SplitGroupViewModel) => void;
-  onArchiveGroup: (group: SplitGroupViewModel) => void;
+  onEditGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onOpenSplitRules: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onOpenAuditLog: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onArchiveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
 }
 
 export function SplitGroupCard({
@@ -131,8 +165,8 @@ export function SplitGroupCard({
   const turnoverAmount = formatCardAmount(group.cycleTurnoverCents);
   const netLedgerAmount = formatCardAmount(netLedger, { showPlus: true });
 
-  const menuItems = React.useMemo<DropdownItem[]>(() => {
-    const items: DropdownItem[] = [];
+  const menuItems = React.useMemo<DropdownItemProps[]>(() => {
+    const items: DropdownItemProps[] = [];
 
     if (isAdmin) {
       items.push({

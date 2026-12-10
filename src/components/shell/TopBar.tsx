@@ -13,22 +13,55 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { ToastContainer } from "@/components/ui/Toast";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
-import { getRouteTourScope } from "@/components/onboarding/tour-steps";
+import { getRouteTourScope } from "@/components/onboarding/utils/tour-steps";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import {
   formatCycleLabel,
-  getCyclePickerOptions,
+  getCurrentCycleSlug,
   parseCycleParam,
+  stepCycleSlug,
 } from "@/utils/url-state";
 import { AccountMenu } from "./AccountMenu";
 import { useActiveGroup } from "./ActiveGroupContext";
 import { GlobalSearchDialog } from "./GlobalSearchDialog";
 import { NotificationBell } from "./NotificationBell";
-import { useIsDesktop } from "./useIsDesktop";
+import { useIsDesktop } from "./hooks/useIsDesktop";
+
+function getCyclePickerOptions(
+  activeCycle: string,
+  monthsBack = 11,
+  monthsForward = 1,
+) {
+  const current = getCurrentCycleSlug();
+  const safeActive = parseCycleParam(activeCycle);
+  const optionsMap = new Map<string, { value: string; label: string }>();
+
+  for (let offset = monthsForward; offset >= -monthsBack; offset -= 1) {
+    const slug = stepCycleSlug(current, offset);
+    optionsMap.set(slug, {
+      value: slug,
+      label: formatCycleLabel(slug, "long"),
+    });
+  }
+
+  for (let offset = 3; offset >= -3; offset -= 1) {
+    const slug = stepCycleSlug(safeActive, offset);
+    if (!optionsMap.has(slug)) {
+      optionsMap.set(slug, {
+        value: slug,
+        label: formatCycleLabel(slug, "long"),
+      });
+    }
+  }
+
+  return Array.from(optionsMap.values()).sort((a, b) =>
+    b.value.localeCompare(a.value),
+  );
+}
 
 function formatCompactCycleLabel(cycle: string): string {
   const safe = parseCycleParam(cycle);
@@ -74,10 +107,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
 
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = React.useState(false);
-  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+  const [toasts, setToasts] = React.useState<ToastItemProps[]>([]);
   const toastCounterRef = React.useRef(0);
 
-  const pushToast = React.useCallback((toast: Omit<ToastItem, "id">) => {
+  const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
     toastCounterRef.current += 1;
     const id = `shell-toast-${toastCounterRef.current}`;
     setToasts((prev) => [...prev, { ...toast, id }]);

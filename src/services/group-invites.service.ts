@@ -214,7 +214,7 @@ function verifySignedInviteToken(params: {
   if (typeof candidate.exp === "number" && nowMs > candidate.exp) {
     return {
       ok: false,
-      code: "EXPIRED",
+      code: GROUP_INVITE_STATUS.EXPIRED,
       message: "This invite link has expired. Ask a group admin for a new link.",
     };
   }
@@ -228,7 +228,7 @@ function verifySignedInviteToken(params: {
   ) {
     return {
       ok: false,
-      code: "EXPIRED",
+      code: GROUP_INVITE_STATUS.EXPIRED,
       message:
         "This 14-day invite link has expired. Ask a group admin for a new link.",
     };
@@ -240,7 +240,7 @@ function verifySignedInviteToken(params: {
   ) {
     return {
       ok: false,
-      code: "REVOKED",
+      code: GROUP_INVITE_STATUS.REVOKED,
       message:
         "This invite link has been revoked by a group admin. Ask for the latest link.",
     };

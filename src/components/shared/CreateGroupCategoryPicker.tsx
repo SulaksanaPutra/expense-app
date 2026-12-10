@@ -4,10 +4,10 @@ import * as React from "react";
 import { Coffee, Home, MoreHorizontal, Send, Zap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
-import type { GroupCategory } from "./create-group-helpers";
+import type { GroupResource } from "@/dto/groups";
 
 const CATEGORY_OPTIONS: Array<{
-  value: GroupCategory;
+  value: GroupResource["category"];
   label: string;
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 }> = [
@@ -19,8 +19,8 @@ const CATEGORY_OPTIONS: Array<{
 ];
 
 export interface CreateGroupCategoryPickerProps {
-  value: GroupCategory;
-  onChange: (value: GroupCategory) => void;
+  value: GroupResource["category"];
+  onChange: (value: GroupResource["category"]) => void;
 }
 
 export function CreateGroupCategoryPicker({

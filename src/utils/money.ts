@@ -1,9 +1,4 @@
-import type {
-  CurrencyOption,
-  FormatMinorUnitsOptions,
-} from "@/types/utils";
-
-export const SUPPORTED_CURRENCIES: CurrencyOption[] = [
+export const SUPPORTED_CURRENCIES: Array<{ code: string; label: string; symbol: string; minorDigits: number }> = [
   { code: "USD", label: "USD — US Dollar ($)", symbol: "$", minorDigits: 2 },
   { code: "EUR", label: "EUR — Euro (€)", symbol: "€", minorDigits: 2 },
   { code: "GBP", label: "GBP — British Pound (£)", symbol: "£", minorDigits: 2 },
@@ -20,7 +15,7 @@ export const SUPPORTED_CURRENCIES: CurrencyOption[] = [
   { code: "MXN", label: "MXN — Mexican Peso (MX$)", symbol: "MX$", minorDigits: 2 },
 ];
 
-export const DEFAULT_USD_PER_UNIT: Record<string, number> = {
+const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   USD: 1,
   EUR: 1.085,
   GBP: 1.27,
@@ -37,7 +32,7 @@ export const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   MXN: 0.05,
 };
 
-const CURRENCY_META_MAP = new Map<string, CurrencyOption>(
+const CURRENCY_META_MAP = new Map<string, { code: string; label: string; symbol: string; minorDigits: number }>(
   SUPPORTED_CURRENCIES.map((c) => [c.code, c]),
 );
 
@@ -78,15 +73,6 @@ export function getCurrencySymbol(currency = "USD"): string {
   }
 }
 
-export function getFallbackFxRate(from: string, to: string): number {
-  const normFrom = from.trim().toUpperCase();
-  const normTo = to.trim().toUpperCase();
-  if (normFrom === normTo) return 1;
-  const fromUsd = DEFAULT_USD_PER_UNIT[normFrom] ?? 1;
-  const toUsd = DEFAULT_USD_PER_UNIT[normTo] ?? 1;
-  return Number((fromUsd / toUsd).toFixed(6));
-}
-
 export function convertMinorUnitsToCurrency(
   minorUnits: number,
   fromCurrency: string,
@@ -102,12 +88,15 @@ export function convertMinorUnitsToCurrency(
   }
 
   const suppliedRate = fxRatesToTarget?.[normFrom];
+  const fallbackRate = Number(
+    ((DEFAULT_USD_PER_UNIT[normFrom] ?? 1) / (DEFAULT_USD_PER_UNIT[normTo] ?? 1)).toFixed(6),
+  );
   const rate =
     typeof suppliedRate === "number" &&
     Number.isFinite(suppliedRate) &&
     suppliedRate > 0
       ? suppliedRate
-      : getFallbackFxRate(normFrom, normTo);
+      : fallbackRate;
 
   const fromDigits = getCurrencyMinorDigits(normFrom);
   const toDigits = getCurrencyMinorDigits(normTo);
@@ -130,7 +119,7 @@ function toSafeBigIntMinorUnits(minorUnits: number | bigint): bigint {
 export function formatMinorUnitsDecimal(
   minorUnits: number | bigint,
   currency = "USD",
-  options: FormatMinorUnitsOptions = {},
+  options: { showPlus?: boolean; absolute?: boolean } = {},
 ): string {
   const zero = BigInt(0);
   const safeUnits = toSafeBigIntMinorUnits(minorUnits);
@@ -164,7 +153,7 @@ export function formatMinorUnitsDecimal(
 export function formatMinorUnits(
   minorUnits: number | bigint,
   currency = "USD",
-  options: FormatMinorUnitsOptions = {},
+  options: { showPlus?: boolean; absolute?: boolean } = {},
 ): string {
   const zero = BigInt(0);
   const safeUnits = toSafeBigIntMinorUnits(minorUnits);
@@ -187,68 +176,6 @@ export function formatMinorUnits(
     }).format(unsignedDecimal as unknown as number);
   } catch {
     formatted = `$${unsignedDecimal}`;
-  }
-
-  if (isNegative) {
-    return `-${formatted}`;
-  }
-  if (options.showPlus && safeUnits > zero) {
-    return `+${formatted}`;
-  }
-  return formatted;
-}
-
-const COMPACT_MAJOR_THRESHOLD = BigInt(1_000_000);
-
-export function formatCompactMinorUnits(
-  minorUnits: number | bigint,
-  currency = "USD",
-  options: FormatMinorUnitsOptions = {},
-): string {
-  const zero = BigInt(0);
-  const safeUnits = toSafeBigIntMinorUnits(minorUnits);
-  const normalizedCurrency = isValidCurrencyCode(currency.toUpperCase())
-    ? currency.toUpperCase()
-    : "USD";
-  const digits = getCurrencyMinorDigits(normalizedCurrency);
-  const scale = BigInt(10) ** BigInt(digits);
-  const absUnits = safeUnits < zero ? -safeUnits : safeUnits;
-
-  if (absUnits < COMPACT_MAJOR_THRESHOLD * scale) {
-    return formatMinorUnits(minorUnits, currency, options);
-  }
-
-  const isNegative = safeUnits < zero && !options.absolute;
-  const unsignedDecimal = formatMinorUnitsDecimal(safeUnits, normalizedCurrency, {
-    absolute: true,
-  });
-
-  const absMajor = Number(unsignedDecimal);
-  const symbol = getCurrencySymbol(normalizedCurrency);
-  let formatted: string;
-  if (Number.isFinite(absMajor)) {
-    const tiers: Array<[number, string]> = [
-      [1e12, "T"],
-      [1e9, "B"],
-      [1e6, "M"],
-    ];
-    let compactNum = `${absMajor.toFixed(1)}`;
-    for (const [divisor, suffix] of tiers) {
-      if (absMajor >= divisor) {
-        const scaled = absMajor / divisor;
-        if (scaled >= 999.95 && suffix === "M") {
-          compactNum = `${(absMajor / 1e9).toFixed(1)}B`;
-        } else if (scaled >= 999.95 && suffix === "B") {
-          compactNum = `${(absMajor / 1e12).toFixed(1)}T`;
-        } else {
-          compactNum = `${scaled.toFixed(1)}${suffix}`;
-        }
-        break;
-      }
-    }
-    formatted = `${symbol}${compactNum}`;
-  } else {
-    formatted = `${symbol}${unsignedDecimal}`;
   }
 
   if (isNegative) {

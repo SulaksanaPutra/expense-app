@@ -1,4 +1,6 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import {
@@ -13,12 +15,11 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Dropdown } from "@/components/ui/Select";
-import type { DropdownItem } from "@/components/ui/Select";
+import type { DropdownItemProps } from "@/components/ui/Select";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import type { SplitGroupViewModel } from "../utils/types";
 
-export function formatMobileSplitMode(group: SplitGroupViewModel): string {
+export function formatMobileSplitMode(group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })): string {
   const activeCount = group.members.filter((m) => m.status === "ACTIVE").length;
   if (group.splitMode === "EQUAL") {
     return activeCount > 0 ? `Equal (${activeCount})` : "Equal";
@@ -39,16 +40,16 @@ export function getNetAmountColorClass(amountCents: number): string {
 }
 
 export interface MobileGroupListProps {
-  activeGroups: SplitGroupViewModel[];
+  activeGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
   selectedGroupId: string | null;
   isDetailDismissed: boolean;
   loadError?: string | null;
   onCreateGroup: () => void;
   onSelectGroup: (groupId: string) => void;
-  onEditGroup: (group: SplitGroupViewModel) => void;
-  onOpenSplitRules: (group: SplitGroupViewModel) => void;
-  onOpenAuditLog: (group: SplitGroupViewModel) => void;
-  onArchiveGroup: (group: SplitGroupViewModel) => void;
+  onEditGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onOpenSplitRules: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onOpenAuditLog: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onArchiveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
 }
 
 export function MobileGroupList({
@@ -118,7 +119,7 @@ export function MobileGroupList({
         );
 
         const isGroupAdmin = group.currentUserRole === "ADMIN";
-        const menuItems: DropdownItem[] = [
+        const menuItems: DropdownItemProps[] = [
           ...(isGroupAdmin
             ? [
                 {

@@ -1,10 +1,8 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
-import { sanitizeRedirectPath } from "./redirects";
 
 export function hasSupabaseEnv(): boolean {
   return Boolean(
@@ -32,23 +30,6 @@ export const getAuthenticatedUser = cache(async (): Promise<User | null> => {
     return null;
   }
 });
-
-export async function requireAuthenticatedUser(
-  currentPath?: string,
-): Promise<User> {
-  const user = await getAuthenticatedUser();
-  if (!user) {
-    const safeNext = currentPath
-      ? sanitizeRedirectPath(currentPath, "")
-      : "";
-    if (safeNext) {
-      redirect(`/login?next=${encodeURIComponent(safeNext)}`);
-    }
-    redirect("/login");
-  }
-
-  return user;
-}
 
 export async function assertActiveGroupAdmin(
   loadMembership: () => Promise<{ status: string; role: string }>,

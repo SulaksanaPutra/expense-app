@@ -1,4 +1,5 @@
 "use client";
+import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
 import {
@@ -23,19 +24,14 @@ import {
   SORT_OPTIONS,
   STATUS_OPTIONS,
 } from "../utils/expenses-category-visuals";
-import type {
-  ExpenseOwnershipFilter,
-  ExpenseSortOption,
-  ExpenseStatusFilter,
-} from "../utils/expenses-rollup";
 
 export interface ExpensesMobileDialogsProps {
   cycleLabel: string;
   filterDialogOpen: boolean;
   onCloseFilterDialog: () => void;
-  ownershipFilter: ExpenseOwnershipFilter;
-  statusFilter: ExpenseStatusFilter;
-  sortBy: ExpenseSortOption;
+  ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
+  statusFilter: NonNullable<ListExpensesRequest["status"]>;
+  sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
   onOwnershipChange: (nextOwnership: string) => void;
   onStatusChange: (nextStatus: string) => void;
   onSortChange: (nextSort: string) => void;

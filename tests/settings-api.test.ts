@@ -1,6 +1,6 @@
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NotificationPrefs } from "@/types";
+import type { NotificationPrefsRequest } from "@/dto/user-settings";
 
 const getUserMock = vi.fn();
 const updateUserAuthMock = vi.fn();
@@ -15,7 +15,7 @@ interface InMemoryUserRow {
   display_currency: string;
   personal_share_cap_cents: number | null;
   auto_include_in_expenses: boolean;
-  notification_prefs: NotificationPrefs;
+  notification_prefs: NotificationPrefsRequest;
   created_at: string;
 }
 

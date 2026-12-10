@@ -12,16 +12,16 @@ import {
   ModalGuideReplayButton,
   ModalSpotlightOverlay,
 } from "@/components/onboarding/ModalInlineGuide";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { ShellGroupResource } from "@/dto/shell";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 import {
   CURRENCY_OPTIONS,
   SPLIT_METHOD_OPTIONS,
-} from "./create-group-helpers";
+} from "./utils/create-group-helpers";
 import { CreateGroupCategoryPicker } from "./CreateGroupCategoryPicker";
 import { CreateGroupMembersSection } from "./CreateGroupMembersSection";
-import { useCreateGroupState } from "./useCreateGroupState";
+import { useCreateGroupState } from "./hooks/useCreateGroupState";
 
 export interface CreateGroupModalProps {
   open: boolean;
@@ -34,11 +34,11 @@ export interface CreateGroupModalProps {
   defaultCurrency?: string;
   onCreated?: (result: {
     group: GroupResource;
-    shellGroup: ShellGroupSummary;
+    shellGroup: ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
   }) => void;
   onUpdated?: (result: {
     group: GroupResource;
-    shellGroup: ShellGroupSummary;
+    shellGroup: ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
     invitedEmails: string[];
     removedMemberIds: string[];
   }) => void;

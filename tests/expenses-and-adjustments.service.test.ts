@@ -18,9 +18,9 @@ vi.mock("@/services/session.service", () => ({
 
 import {
   computeEqualSplit,
-  computeExactSplit,
   computePercentageSplit,
   computeSharesSplit,
+  resolveSplitBreakdown,
 } from "@/lib/expense-splits";
 import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
 import { expenseRevisionsService } from "@/services/expense-revisions.service";
@@ -146,11 +146,13 @@ describe("expensesService split-math penny-rounding", () => {
     expect(shares.map((s) => s.share_cents)).toEqual([333, 667]);
 
     expect(() =>
-      computeExactSplit({
+      resolveSplitBreakdown({
         amountCents: 1000,
-        participants: [
-          { userId: USER_1_ID, shareCents: 500 },
-          { userId: USER_2_ID, shareCents: 400 },
+        splitMethod: SPLIT_METHOD.EXACT,
+        activeMemberIds: [USER_1_ID, USER_2_ID],
+        splitBreakdown: [
+          { user_id: USER_1_ID, share_cents: 500 },
+          { user_id: USER_2_ID, share_cents: 400 },
         ],
       }),
     ).toThrow(ValidationDomainError);

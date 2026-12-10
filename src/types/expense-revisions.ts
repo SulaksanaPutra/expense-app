@@ -1,11 +1,9 @@
-import type { Json } from "./common";
-
 export interface ExpenseRevision {
   id: string;
   expense_id: string;
   updated_by: string;
-  old_snapshot: Json;
-  new_snapshot: Json;
+  old_snapshot: Record<string, unknown> | unknown[] | string | number | boolean | null;
+  new_snapshot: Record<string, unknown> | unknown[] | string | number | boolean | null;
   is_latest: boolean;
   created_at: string;
 }

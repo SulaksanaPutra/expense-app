@@ -1,10 +1,6 @@
-import type { SearchParamsLike, ShellQueryState } from "@/types/utils";
 import {
   ALL_GROUPS_VALUE,
-  formatCycleLabel,
-  formatCycleSlug,
   getCurrentCycleSlug,
-  getCyclePickerOptions,
   isValidCycleSlug,
   parseCycleParam,
   stepCycleSlug,
@@ -12,10 +8,7 @@ import {
 
 export {
   ALL_GROUPS_VALUE,
-  formatCycleLabel,
-  formatCycleSlug,
   getCurrentCycleSlug,
-  getCyclePickerOptions,
   isValidCycleSlug,
   parseCycleParam,
   stepCycleSlug,
@@ -23,17 +16,21 @@ export {
 
 export const DEFAULT_AUTH_REDIRECT = "/dashboard";
 
-export const PROTECTED_ROUTE_PREFIXES = [
-  "/dashboard",
-  "/expenses",
-  "/split-groups",
-  "/settings",
-] as const;
+export function formatCycleLabel(
+  cycle: string,
+  monthFormat: "long" | "short" = "long",
+): string {
+  const safe = parseCycleParam(cycle);
+  const [yearStr, monthStr] = safe.split("-");
+  const year = Number.parseInt(yearStr, 10);
+  const monthIdx = Number.parseInt(monthStr, 10) - 1;
+  const date = new Date(Date.UTC(year, monthIdx, 1));
 
-export function isProtectedRoute(pathname: string): boolean {
-  return PROTECTED_ROUTE_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  return new Intl.DateTimeFormat("en-US", {
+    month: monthFormat,
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
 }
 
 export function sanitizeRedirectPath(
@@ -73,59 +70,9 @@ export function sanitizeRedirectPath(
   }
 }
 
-function readParam(params: SearchParamsLike, key: string): string | null {
-  if (typeof (params as { get?: unknown }).get === "function") {
-    return (params as { get(name: string): string | null }).get(key);
-  }
-  const value = (params as Record<string, string | string[] | undefined>)[key];
-  if (typeof value === "string") {
-    return value;
-  }
-  if (Array.isArray(value) && typeof value[0] === "string") {
-    return value[0];
-  }
-  return null;
-}
-
-export function resolveRedirectParam(
-  params: SearchParamsLike,
-  fallback: string = DEFAULT_AUTH_REDIRECT,
-): string {
-  const raw = readParam(params, "next") ?? readParam(params, "redirect");
-  return sanitizeRedirectPath(raw, fallback);
-}
-
-export function buildLoginRedirectUrl(
-  requestUrl: string | URL,
-  pathname: string,
-  search: string = "",
-): URL {
-  const loginUrl = new URL("/login", requestUrl);
-  const fullTarget = `${pathname}${search}`;
-  const safeTarget = sanitizeRedirectPath(fullTarget, "");
-  if (safeTarget) {
-    loginUrl.searchParams.set("next", safeTarget);
-  }
-  return loginUrl;
-}
-
-export function parseGroupParam(
-  raw: string | null | undefined,
-  availableGroupIds?: string[],
-): string {
-  const trimmed = raw?.trim();
-  if (!trimmed || trimmed === ALL_GROUPS_VALUE) {
-    return ALL_GROUPS_VALUE;
-  }
-  if (availableGroupIds) {
-    return availableGroupIds.includes(trimmed) ? trimmed : ALL_GROUPS_VALUE;
-  }
-  return trimmed;
-}
-
 export function buildShellHref(
   pathname: string,
-  state: ShellQueryState,
+  state: { group?: string | null; cycle?: string | null },
   extraParams?: Record<string, string | null | undefined>,
 ): string {
   const params = new URLSearchParams();
@@ -144,37 +91,6 @@ export function buildShellHref(
       } else {
         params.set(key, value);
       }
-    }
-  }
-
-  const qs = params.toString();
-  return qs ? `${pathname}?${qs}` : pathname;
-}
-
-export function mergeShellSearchParams(
-  pathname: string,
-  currentSearchParams: URLSearchParams | string,
-  updates: ShellQueryState,
-): string {
-  const params = new URLSearchParams(
-    typeof currentSearchParams === "string"
-      ? currentSearchParams
-      : currentSearchParams.toString(),
-  );
-
-  if (updates.group !== undefined) {
-    if (updates.group) {
-      params.set("group", updates.group);
-    } else {
-      params.delete("group");
-    }
-  }
-
-  if (updates.cycle !== undefined) {
-    if (updates.cycle && isValidCycleSlug(updates.cycle)) {
-      params.set("cycle", updates.cycle);
-    } else {
-      params.delete("cycle");
     }
   }
 

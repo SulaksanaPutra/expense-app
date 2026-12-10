@@ -1,22 +1,13 @@
 import { assertPresentKey, createTransformer } from "@/lib/transform";
-import type {
-  ExpenseAdjustment,
-  SplitBreakdownItem,
-  SplitMethod,
-} from "@/types";
-import type {
-  ApiResponse,
-  CurrencyCode,
-  IsoDateString,
-  Uuid,
-} from "./common";
-import type { ExpenseSplitItemRequest } from "./expenses";
+import type { ExpenseAdjustment, SplitMethod } from "@/types";
+import type { ApiResponse } from "./common";
+import type { ExpenseSplitItemRequest, SplitBreakdownOutput } from "./expenses";
 import type { UserResource } from "./users";
 
 export interface CreateExpenseAdjustmentRequest {
-  groupId: Uuid;
-  expenseId: Uuid;
-  paidBy?: Uuid;
+  groupId: string;
+  expenseId: string;
+  paidBy?: string;
   reason: string;
   deltaCents: number;
   splitMethod?: SplitMethod;
@@ -24,12 +15,12 @@ export interface CreateExpenseAdjustmentRequest {
 }
 
 interface ExpenseAdjustmentSplitItemResource {
-  userId: Uuid;
+  userId: string;
   shareCents: number;
 }
 
 const ExpenseAdjustmentSplitItemResource = createTransformer<
-  SplitBreakdownItem,
+  SplitBreakdownOutput,
   ExpenseAdjustmentSplitItemResource
 >("ExpenseAdjustmentSplitItemResource", {
   userId: "user_id",
@@ -37,18 +28,18 @@ const ExpenseAdjustmentSplitItemResource = createTransformer<
 });
 
 export interface ExpenseAdjustmentResource {
-  id: Uuid;
-  groupId: Uuid;
-  expenseId: Uuid;
-  createdBy: Uuid;
-  paidBy: Uuid;
+  id: string;
+  groupId: string;
+  expenseId: string;
+  createdBy: string;
+  paidBy: string;
   payer: UserResource;
   reason: string;
   deltaCents: number;
-  currency: CurrencyCode;
+  currency: string;
   splitMethod: SplitMethod;
   splitBreakdown: ExpenseAdjustmentSplitItemResource[];
-  adjustedAt: IsoDateString;
+  adjustedAt: string;
 }
 
 export const ExpenseAdjustmentResource = createTransformer<
@@ -74,7 +65,7 @@ export const ExpenseAdjustmentResource = createTransformer<
 
 export type ListExpenseAdjustmentsResponse = ApiResponse<
   ExpenseAdjustmentResource[],
-  { groupId?: Uuid; totalCount?: number }
+  { groupId?: string; totalCount?: number }
 >;
 
 export type CreateExpenseAdjustmentResponse =

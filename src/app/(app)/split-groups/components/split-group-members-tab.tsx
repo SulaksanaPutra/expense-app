@@ -1,4 +1,6 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { UserMinus } from "lucide-react";
@@ -13,30 +15,24 @@ import {
   formatCooldownLabel,
   getReminderCooldownKey,
 } from "../utils/group-ui-helpers";
-import {
-  SimplifiedTransfersSection,
-  type SimplifiedTransfer,
-} from "./simplified-transfers-section";
-import type { SplitGroupMemberView, SplitGroupViewModel } from "../utils/types";
-
-export type { SimplifiedTransfer };
+import { SimplifiedTransfersSection } from "./simplified-transfers-section";
 
 export interface SplitGroupMembersTabProps {
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
   currentUserId?: string;
-  simplifiedTransfers: SimplifiedTransfer[];
+  simplifiedTransfers: { payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; amountCents: number }[];
   sendingReminderKeys: Record<string, boolean>;
   getActiveCooldown: (
     groupId: string,
     debtorId: string,
   ) => ReminderCooldownResource | null;
   onSendReminder: (
-    group: SplitGroupViewModel,
-    member: SplitGroupMemberView,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onRemoveMember: (
-    group: SplitGroupViewModel,
-    member: SplitGroupMemberView,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onOpenSettlementModal: (debtKey: string) => void;
 }

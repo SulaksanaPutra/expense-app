@@ -1,18 +1,14 @@
 import { assertPresentKey, createTransformer } from "@/lib/transform";
-import type {
-  Expense,
-  ExpenseSplitMethod,
-  SplitBreakdownItem,
-} from "@/types";
-import type {
-  ApiResponse,
-  CurrencyCode,
-  IsoDateString,
-  PaginationMeta,
-  PaginationRequest,
-  Uuid,
-} from "./common";
+import type { Expense, SplitMethod } from "@/types";
+import type { ApiResponse, PaginationRequest, PaginationResponse } from "./common";
 import type { UserResource } from "./users";
+
+export interface SplitBreakdownOutput {
+  user_id: string;
+  share_cents: number;
+  percentage?: number;
+  shares?: number;
+}
 
 export interface ListExpensesRequest extends PaginationRequest {
   groupId?: string;
@@ -30,7 +26,7 @@ export interface ListExpensesRequest extends PaginationRequest {
 }
 
 export interface ExpenseSplitItemRequest {
-  userId: Uuid;
+  userId: string;
   shareCents: number;
   percentage?: number;
   shares?: number;
@@ -41,38 +37,38 @@ export interface ResolveLedgerSplitRequest {
   actorId: string;
   paidBy?: string;
   amountCents: number;
-  splitMethod?: ExpenseSplitMethod;
+  splitMethod?: SplitMethod;
   splitBreakdown?: readonly ExpenseSplitItemRequest[];
   allowNegative?: boolean;
 }
 
 export interface ResolveLedgerSplitOutput {
   paidBy: string;
-  splitMethod: ExpenseSplitMethod;
-  breakdown: SplitBreakdownItem[];
+  splitMethod: SplitMethod;
+  breakdown: SplitBreakdownOutput[];
 }
 
 export interface CreateExpenseRequest {
-  groupId: Uuid;
-  paidBy?: Uuid;
+  groupId: string;
+  paidBy?: string;
   description: string;
   category: string;
   amountCents: number;
   expenseDate?: string;
-  splitMethod?: ExpenseSplitMethod;
+  splitMethod?: SplitMethod;
   splitBreakdown?: ExpenseSplitItemRequest[];
   receiptUrl?: string | null;
 }
 
 export interface UpdateExpenseRequest {
-  groupId: Uuid;
-  expenseId: Uuid;
-  paidBy?: Uuid;
+  groupId: string;
+  expenseId: string;
+  paidBy?: string;
   description?: string;
   category?: string;
   amountCents?: number;
   expenseDate?: string;
-  splitMethod?: ExpenseSplitMethod;
+  splitMethod?: SplitMethod;
   splitBreakdown?: ExpenseSplitItemRequest[];
   receiptUrl?: string | null;
 }
@@ -83,14 +79,14 @@ export interface ListExpensesOutput {
 }
 
 export interface ExpenseSplitItemResource {
-  userId: Uuid;
+  userId: string;
   shareCents: number;
   percentage?: number;
   shares?: number;
 }
 
 const ExpenseSplitItemResource = createTransformer<
-  SplitBreakdownItem,
+  SplitBreakdownOutput,
   ExpenseSplitItemResource
 >("ExpenseSplitItemResource", {
   userId: "user_id",
@@ -98,30 +94,30 @@ const ExpenseSplitItemResource = createTransformer<
 });
 
 export interface ExpenseResource {
-  id: Uuid;
-  groupId: Uuid;
+  id: string;
+  groupId: string;
   groupName: string;
-  groupBaseCurrency: CurrencyCode;
-  createdBy: Uuid;
-  paidBy: Uuid;
+  groupBaseCurrency: string;
+  createdBy: string;
+  paidBy: string;
   payer: UserResource;
   description: string;
   category: string;
-  expenseDate: IsoDateString;
+  expenseDate: string;
   amountCents: number;
-  currency: CurrencyCode;
-  splitMethod: ExpenseSplitMethod;
+  currency: string;
+  splitMethod: SplitMethod;
   splitBreakdown: ExpenseSplitItemResource[];
   receiptUrl: string | null;
   isLocked: boolean;
-  createdAt: IsoDateString;
-  updatedAt: IsoDateString;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export const ExpenseResource = createTransformer<
   Expense & {
     groupName: string;
-    groupBaseCurrency: CurrencyCode;
+    groupBaseCurrency: string;
     payer: UserResource;
   },
   ExpenseResource
@@ -152,9 +148,9 @@ export const ExpenseResource = createTransformer<
 export type ListExpensesResponse = ApiResponse<
   ExpenseResource[],
   {
-    pagination?: PaginationMeta;
+    pagination?: PaginationResponse;
     totalCount?: number;
-    groupId?: Uuid;
+    groupId?: string;
     cycleSlug?: string;
   }
 >;
@@ -164,6 +160,6 @@ export type CreateExpenseResponse = ApiResponse<ExpenseResource>;
 export type UpdateExpenseResponse = ApiResponse<ExpenseResource>;
 
 export type DeleteExpenseResponse = ApiResponse<{
-  expenseId: Uuid;
-  deletedAt: IsoDateString;
+  expenseId: string;
+  deletedAt: string;
 }>;

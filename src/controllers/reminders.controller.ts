@@ -10,22 +10,18 @@ import {
 } from "@/dto/reminders";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import {
+  AccessDeniedError,
   DomainConflictError,
+  DomainError,
   RateLimitExceededError,
   RecordNotFoundError,
-  isDomainError,
 } from "@/lib/errors";
 import { buildPaginationMeta } from "@/lib/pagination";
-import {
-  mapFailedTargets,
-  mapRateLimitedTargets,
-  partitionReminderBatchTargets,
-} from "@/lib/reminders";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { remindersService } from "@/services/reminders.service";
 import { sessionService } from "@/services/session.service";
-import { REMINDER_CHANNEL, type GroupMember } from "@/types";
+import { MEMBER_STATUS, REMINDER_CHANNEL } from "@/types";
 
 const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
@@ -229,43 +225,47 @@ async function sendBatch(
 
   const actorId = await sessionService.getUserId();
 
-  const uniqueGroupIds = Array.from(
-    new Set(request.targets.map((target) => target.groupId)),
-  );
-  let memberships: GroupMember[] = [];
+  const uniqueGroupIds = Array.from(new Set(request.targets.map((t) => t.groupId)));
+  let memberships: Awaited<ReturnType<typeof groupMembersService.listByUserAndGroups>> = [];
   if (uniqueGroupIds.length > 0) {
     try {
-      memberships = await groupMembersService.listByUserAndGroups(
-        actorId,
-        uniqueGroupIds,
-      );
+      memberships = await groupMembersService.listByUserAndGroups(actorId, uniqueGroupIds);
     } catch (err) {
-      if (!(err instanceof RecordNotFoundError)) {
-        throw err;
-      }
+      if (!(err instanceof RecordNotFoundError)) throw err;
     }
   }
-
-  const membershipByGroupId = new Map(
-    memberships.map((membership) => [membership.group_id, membership]),
-  );
-
+  const membershipByGroupId = new Map(memberships.map((m) => [m.group_id, m]));
   const sent: SendReminderResponse["data"][] = [];
   const rateLimited: SendBatchRemindersResponse["data"]["rateLimited"] = [];
-  const { eligibleTargets, failed } = partitionReminderBatchTargets(
-    request.targets,
-    actorId,
-    membershipByGroupId,
+  const { eligibleTargets, failed } = request.targets.reduce<{
+    eligibleTargets: Array<{ groupId: string; debtorId: string; channel: SendBatchRemindersResponse["data"]["sent"][number]["channel"] }>;
+    failed: SendBatchRemindersResponse["data"]["failed"];
+  }>(
+    (acc, target) => {
+      const membership = membershipByGroupId.get(target.groupId);
+      if (!membership) {
+        const err = new RecordNotFoundError();
+        acc.failed.push({ groupId: target.groupId, debtorId: target.debtorId, code: err.code, message: err.message });
+      } else if (membership.status !== MEMBER_STATUS.ACTIVE) {
+        const err = new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+        acc.failed.push({ groupId: target.groupId, debtorId: target.debtorId, code: err.code, message: err.message });
+      } else if (actorId === target.debtorId) {
+        const err = new DomainConflictError({ code: "SELF_REMINDER_NOT_ALLOWED" });
+        acc.failed.push({ groupId: target.groupId, debtorId: target.debtorId, code: err.code, message: err.message });
+      } else {
+        acc.eligibleTargets.push({ groupId: target.groupId, debtorId: target.debtorId, channel: target.channel ?? REMINDER_CHANNEL.PUSH });
+      }
+      return acc;
+    },
+    { eligibleTargets: [], failed: [] },
   );
 
   if (eligibleTargets.length > 0) {
-    const verifiedMembership = membershipByGroupId.get(
-      eligibleTargets[0].groupId,
-    );
-    if (verifiedMembership) {
+    const firstMembership = membershipByGroupId.get(eligibleTargets[0].groupId);
+    if (firstMembership) {
       await assertActiveGroupMember(
         () => Promise.resolve(actorId),
-        () => Promise.resolve(verifiedMembership),
+        () => Promise.resolve(firstMembership),
       );
     }
     try {
@@ -298,11 +298,20 @@ async function sendBatch(
     } catch (err) {
       if (err instanceof RateLimitExceededError) {
         rateLimited.push(
-          ...mapRateLimitedTargets(eligibleTargets, err.message),
+          ...eligibleTargets.map((target) => ({
+            groupId: target.groupId,
+            debtorId: target.debtorId,
+            message: err.message,
+          })),
         );
-      } else if (isDomainError(err)) {
+      } else if (err instanceof DomainError) {
         failed.push(
-          ...mapFailedTargets(eligibleTargets, err.code, err.message),
+          ...eligibleTargets.map((target) => ({
+            groupId: target.groupId,
+            debtorId: target.debtorId,
+            code: err.code,
+            message: err.message,
+          })),
         );
       } else {
         throw err;

@@ -1,23 +1,18 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { ShellGroupResource } from "@/dto/shell";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
-import type { PaginationMeta } from "@/dto/common";
-import type { ExpenseResource } from "@/dto/expenses";
+import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
+import type { ListExpensesRequest } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import {
-  computeExpensesKpiSummary,
-  type ExpenseOwnershipFilter,
-  type ExpenseSortOption,
-  type ExpenseStatusFilter,
-  type ExpensesKpiSummary,
-  type LedgerGroupSummary,
-} from "@/app/(app)/expenses/utils/expenses-rollup";
+import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import {
   useExpensesGroupMetricsFetch,
   useExpensesListFetch,
@@ -26,8 +21,8 @@ import { useExpensesRealtimeSync } from "./use-expenses-realtime";
 
 export function useExpensesLedgerState(params: {
   currentUserId: string;
-  initialGroups: LedgerGroupSummary[];
-  shellGroups?: ShellGroupSummary[];
+  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
+  shellGroups?: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
   initialExpenses: ExpenseResource[];
   initialBalances?: GroupBalanceResource[];
   initialDebts?: GroupDebtResource[];
@@ -36,16 +31,16 @@ export function useExpensesLedgerState(params: {
   initialSettlements: SettlementResource[];
   initialBillingCycles: BillingCycleResource[];
   initialFxRates?: Readonly<Record<string, number>>;
-  initialSummary?: ExpensesKpiSummary;
-  initialPagination?: PaginationMeta;
+  initialSummary?: ReturnType<typeof computeExpensesKpiSummary>;
+  initialPagination?: NonNullable<ListExpensesResponse["meta"]>["pagination"];
   personalShareCapCents?: number | null;
   activeGroupId: string;
   cycle: string;
   searchQuery: string;
-  ownershipFilter: ExpenseOwnershipFilter;
-  statusFilter: ExpenseStatusFilter;
+  ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
+  statusFilter: NonNullable<ListExpensesRequest["status"]>;
   selectedCategory: string;
-  sortBy: ExpenseSortOption;
+  sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
   currentPage: number;
   pageSize: number;
   effectiveUserBaseCurrency: string;
@@ -98,9 +93,9 @@ export function useExpensesLedgerState(params: {
     setRefreshTick((t) => t + 1);
   }, []);
 
-  const mergedGroups = React.useMemo<LedgerGroupSummary[]>(() => {
+  const mergedGroups = React.useMemo<{ id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[]>(() => {
     if (!shellGroups || shellGroups.length === 0) return initialGroups;
-    const byId = new Map<string, LedgerGroupSummary>();
+    const byId = new Map<string, { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }>();
     for (const g of initialGroups) byId.set(g.id, g);
     for (const sg of shellGroups) {
       if (!byId.has(sg.id)) {
@@ -247,7 +242,7 @@ export function useExpensesLedgerState(params: {
     serverExpenses,
   ]);
 
-  const kpi = React.useMemo<ExpensesKpiSummary>(() => {
+  const kpi = React.useMemo(() => {
     if (
       initialSummary &&
       serverCycleSummaries === null &&
@@ -323,12 +318,5 @@ export {
   parseSortParam,
   parseStatusParam,
   stepCycleSlugSafe,
-  type ExpenseOwnershipFilter,
-  type ExpenseSortOption,
-  type ExpenseStatusFilter,
-  type ExpensesCategoryTotal,
-  type ExpensesKpiSummary,
-  type LedgerGroupMemberSummary,
-  type LedgerGroupSummary,
 } from "../utils/expenses-rollup";
 export { useExpensesFilters } from "./use-expenses-filters";

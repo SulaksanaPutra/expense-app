@@ -1,6 +1,6 @@
 import { createTransformer } from "@/lib/transform";
 import type { BillingCycle, BillingCycleStatus } from "@/types";
-import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type { ApiResponse } from "./common";
 
 interface CloseBillingCycleOutput {
   billingCycle: BillingCycle;
@@ -8,13 +8,13 @@ interface CloseBillingCycleOutput {
 }
 
 export interface BillingCycleResource {
-  id: Uuid;
-  groupId: Uuid;
-  periodStart: IsoDateString;
-  periodEnd: IsoDateString;
+  id: string;
+  groupId: string;
+  periodStart: string;
+  periodEnd: string;
   status: BillingCycleStatus;
-  closedBy?: Uuid | null;
-  closedAt?: IsoDateString | null;
+  closedBy?: string | null;
+  closedAt?: string | null;
 }
 
 export const BillingCycleResource = createTransformer<

@@ -1,16 +1,36 @@
-import type { GetFxRateOutput, GetFxRateRequest } from "@/dto/fx";
-import { getFallbackFxRate, isValidCurrencyCode } from "@/lib/currency";
+import {
+  FX_RATE_SOURCE,
+  type FxRateCacheOutput,
+  type GetFxRateOutput,
+  type GetFxRateRequest,
+} from "@/dto/fx";
 import { ValidationDomainError } from "@/lib/errors";
-import { FX_RATE_SOURCE, type FxRate } from "@/types";
 
 const FX_CACHE_TTL_MS = 5 * 60 * 1000;
 const FX_FALLBACK_CACHE_TTL_MS = 20_000;
 const FX_CACHE_MAX_ENTRIES = 500;
 
-const fxCache = new Map<string, FxRate>();
+const DEFAULT_USD_PER_UNIT: Record<string, number> = {
+  USD: 1,
+  EUR: 1.085,
+  GBP: 1.27,
+  CAD: 0.725,
+  AUD: 0.655,
+  CHF: 1.135,
+  JPY: 0.006667,
+  IDR: 0.000063,
+  SGD: 0.745,
+  THB: 0.029,
+  MYR: 0.225,
+  KRW: 0.00072,
+  INR: 0.0119,
+  MXN: 0.05,
+};
+
+const fxCache = new Map<string, FxRateCacheOutput>();
 const fxInFlight = new Map<
   string,
-  Promise<Pick<FxRate, "rate" | "isFallback">>
+  Promise<Pick<FxRateCacheOutput, "rate" | "isFallback">>
 >();
 
 function clearCacheForTests(): void {
@@ -18,7 +38,7 @@ function clearCacheForTests(): void {
   fxInFlight.clear();
 }
 
-function setFxCache(key: string, entry: FxRate): void {
+function setFxCache(key: string, entry: FxRateCacheOutput): void {
   if (fxCache.size >= FX_CACHE_MAX_ENTRIES && !fxCache.has(key)) {
     const oldestKey = fxCache.keys().next().value;
     if (oldestKey !== undefined) {
@@ -32,7 +52,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
   const from = (request.from ?? "USD").trim().toUpperCase();
   const to = (request.to ?? "USD").trim().toUpperCase();
 
-  if (!isValidCurrencyCode(from) || !isValidCurrencyCode(to)) {
+  if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) {
     throw new ValidationDomainError({ code: "INVALID_CURRENCY" });
   }
 
@@ -63,7 +83,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
 
   let pending = fxInFlight.get(cacheKey);
   if (!pending) {
-    pending = (async (): Promise<Pick<FxRate, "rate" | "isFallback">> => {
+    pending = (async (): Promise<Pick<FxRateCacheOutput, "rate" | "isFallback">> => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 2000);
 
@@ -83,7 +103,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
             Number.isFinite(liveRate) &&
             liveRate > 0
           ) {
-            const result: Pick<FxRate, "rate" | "isFallback"> = {
+            const result: Pick<FxRateCacheOutput, "rate" | "isFallback"> = {
               rate: Number(liveRate.toFixed(6)),
               isFallback: false,
             };
@@ -117,8 +137,10 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
         clearTimeout(timer);
       }
 
-      const fallbackResult: Pick<FxRate, "rate" | "isFallback"> = {
-        rate: getFallbackFxRate(from, to),
+      const fallbackResult: Pick<FxRateCacheOutput, "rate" | "isFallback"> = {
+        rate: Number(
+          ((DEFAULT_USD_PER_UNIT[from] ?? 1) / (DEFAULT_USD_PER_UNIT[to] ?? 1)).toFixed(6),
+        ),
         isFallback: true,
       };
       setFxCache(cacheKey, {

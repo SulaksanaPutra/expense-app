@@ -39,13 +39,13 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
 import { SettingsClient } from "@/app/(app)/settings/components/settings-client";
-import type { SettingsProfileSummary } from "@/app/(app)/settings/utils/types";
 import type { AccountStatusResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource as SettlementHandleItem } from "@/dto/settlement-handles";
 import type { UserSettingResource } from "@/dto/user-settings";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { SettingsClientProps } from "@/app/(app)/settings/components/settings-client";
 
 const originalFetch = globalThis.fetch;
 const TS = "2026-11-01T10:00:00.000Z";
@@ -79,7 +79,7 @@ function stubFetch(...responses: Response[]) {
   return fn;
 }
 
-const PROFILE_SUMMARY: SettingsProfileSummary = {
+const PROFILE_SUMMARY: SettingsClientProps["profileSummary"] = {
   id: "u-jordan",
   fullName: "Jordan Doe",
   email: "jordan.davis@fastmail.com",
@@ -144,7 +144,7 @@ const INITIAL_HANDLES: SettlementHandleItem[] = [
   },
 ];
 
-const SHELL_GROUPS: ShellGroupSummary[] = [
+const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -158,7 +158,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const SHELL_USER: ShellUserSummary = {
+const SHELL_USER: ShellUserResource & { autoIncludeInExpenses?: boolean } = {
   id: "u-jordan",
   fullName: "Jordan Doe",
   email: "jordan.davis@fastmail.com",

@@ -7,16 +7,14 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOption } from "@/components/ui/SegmentedControl";
+import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
 import { cn } from "@/utils/cn";
 import { sanitizeRedirectPath } from "@/utils/url-state";
 import { useActiveGroup } from "./ActiveGroupContext";
-import { getNotificationTypeLabel } from "./notifications";
-import type { ShellNotificationItem } from "./types";
+import { getNotificationTypeLabel } from "./utils/notifications";
+import type { NotificationResource } from "@/dto/notifications";
 
-type NotificationFilter = "all" | "unread";
-
-function getNotificationAvatarLabel(item: ShellNotificationItem): string | null {
+function getNotificationAvatarLabel(item: Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>): string | null {
   if (item.type === "LEASE_ARCHIVE_PROMPT") return null;
   const source = `${item.title} ${item.description}`.trim();
   const match = source.match(/^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+/);
@@ -46,7 +44,7 @@ export function NotificationBell({
   } = useActiveGroup();
 
   const [bellSwingEpoch, setBellSwingEpoch] = React.useState(0);
-  const [notifFilter, setNotifFilter] = React.useState<NotificationFilter>("all");
+  const [notifFilter, setNotifFilter] = React.useState<"all" | "unread">("all");
   const containerRef = React.useRef<HTMLDivElement>(null);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   const popoverRef = React.useRef<HTMLDivElement>(null);
@@ -120,7 +118,7 @@ export function NotificationBell({
     };
   }, [onOpenChange, open]);
 
-  const filterOptions = React.useMemo<Array<SegmentedOption<NotificationFilter>>>(
+  const filterOptions = React.useMemo<Array<SegmentedOptionProps<"all" | "unread">>>(
     () => [
       { value: "all", label: "All" },
       { value: "unread", label: `Unread (${unreadNotificationCount})` },

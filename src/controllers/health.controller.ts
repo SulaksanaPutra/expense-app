@@ -1,18 +1,16 @@
 import { z } from "zod";
 import type { HealthResponse, ReadyResponse } from "@/dto/health";
-import { getHealthLiveness } from "@/lib/health";
 import { parseInput } from "@/lib/validation";
 import { healthService } from "@/services/health.service";
 
 async function getHealth(rawInput: unknown = {}): Promise<HealthResponse> {
   parseInput(z.object({}).optional().default({}), rawInput);
-  const liveness = await getHealthLiveness();
 
   return {
-    ok: liveness.alive,
+    ok: true,
     status: "ok",
-    timestamp: liveness.timestamp,
-    uptimeSeconds: liveness.uptimeSeconds,
+    timestamp: new Date().toISOString(),
+    uptimeSeconds: Math.floor(process.uptime()),
   };
 }
 

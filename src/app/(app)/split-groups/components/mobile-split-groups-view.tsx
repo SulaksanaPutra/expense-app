@@ -1,74 +1,68 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOption } from "@/components/ui/SegmentedControl";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
+import type { ShellGroupResource } from "@/dto/shell";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import { MobileArchivedList } from "./mobile-archived-list";
 import { MobileGroupDetail } from "./mobile-group-detail";
 import { MobileGroupList } from "./mobile-group-list";
-import type { SimplifiedTransfer } from "./split-group-members-tab";
-import type { SpotlightTab } from "./split-group-spotlight-header";
-import type {
-  GroupViewTab,
-  SplitGroupMemberView,
-  SplitGroupViewModel,
-  ToastPayload,
-} from "../utils/types";
 
 export interface MobileSplitGroupsViewProps {
-  viewTab: GroupViewTab;
-  viewOptions: Array<SegmentedOption<GroupViewTab>>;
-  onViewTabChange: (tab: GroupViewTab) => void;
-  activeGroups: SplitGroupViewModel[];
-  archivedGroups: SplitGroupViewModel[];
-  selectedGroup: SplitGroupViewModel | null;
-  spotlightTab: SpotlightTab;
-  onSpotlightTabChange: (tab: SpotlightTab) => void;
+  viewTab: "active" | "archived";
+  viewOptions: Array<SegmentedOptionProps<"active" | "archived">>;
+  onViewTabChange: (tab: "active" | "archived") => void;
+  activeGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
+  archivedGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
+  selectedGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  spotlightTab: "members" | "rules";
+  onSpotlightTabChange: (tab: "members" | "rules") => void;
   currentUserId?: string;
   loadError?: string | null;
   onRetry: () => void;
   onCreateGroup: () => void;
   onSelectGroup: (groupId: string) => void;
-  onEditGroup: (group: SplitGroupViewModel) => void;
-  onOpenSplitRules: (group: SplitGroupViewModel) => void;
-  onOpenAuditLog: (group: SplitGroupViewModel) => void;
-  onArchiveGroup: (group: SplitGroupViewModel) => void;
+  onEditGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onOpenSplitRules: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onOpenAuditLog: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onArchiveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
   onOpenEditRatios: () => void;
   inspectedArchivedId: string | null;
-  onViewFinalLedger: (group: SplitGroupViewModel) => void;
+  onViewFinalLedger: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
   onClearInspectedArchived: () => void;
   restoringGroupId: string | null;
-  onRestoreGroup: (group: SplitGroupViewModel) => void;
-  onDeleteGroup: (group: SplitGroupViewModel) => void;
-  simplifiedTransfers: SimplifiedTransfer[];
+  onRestoreGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onDeleteGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  simplifiedTransfers: { payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; amountCents: number }[];
   sendingReminderKeys: Record<string, boolean>;
   getActiveCooldown: (
     groupId: string,
     debtorId: string,
   ) => ReminderCooldownResource | null;
   onSendReminder: (
-    group: SplitGroupViewModel,
-    member: SplitGroupMemberView,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onRemoveMember: (
-    group: SplitGroupViewModel,
-    member: SplitGroupMemberView,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onOpenSettlementModal: (debtKey: string) => void;
   copiedGroupId: string | null;
   copyStatusText: string;
-  onCopyInviteLink: (group: SplitGroupViewModel) => void;
-  onLeaveGroup: (group: SplitGroupViewModel) => void;
+  onCopyInviteLink: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onLeaveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
   onRulesSaved: (
-    group: SplitGroupViewModel,
-    shellGroup: ShellGroupSummary,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
   ) => void;
-  onNotify: (toast: ToastPayload) => void;
+  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
 }
 
 export function MobileSplitGroupsView({

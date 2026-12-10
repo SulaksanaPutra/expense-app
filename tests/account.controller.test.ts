@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  DomainConflictError,
-  ValidationError,
-} from "@/lib/errors";
+import { DomainConflictError, ValidationError } from "@/lib/errors";
 import {
   GROUP_CATEGORY,
   GROUP_STATUS,

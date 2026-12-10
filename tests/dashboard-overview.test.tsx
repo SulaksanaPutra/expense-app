@@ -34,9 +34,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
-import type { LedgerGroupSummary } from "@/app/(app)/dashboard/hooks/use-dashboard-ledger";
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary } from "@/components/shell/types";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
@@ -44,6 +42,8 @@ import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import type { UserResource } from "@/dto/users";
+import type { ShellGroupResource } from "@/dto/shell";
+import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
 
 const USERS: Record<string, UserResource> = {
   "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
@@ -51,7 +51,7 @@ const USERS: Record<string, UserResource> = {
   "u-marcus": { id: "u-marcus", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
 };
 
-const SHELL_GROUPS: ShellGroupSummary[] = [
+const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -83,7 +83,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const INITIAL_GROUPS: LedgerGroupSummary[] = [
+const INITIAL_GROUPS: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -648,7 +648,7 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
   });
 
   it("rolls up All Groups KPIs & Category Breakdown into User.display_currency and keeps single-group strictly in Group.base_currency", async () => {
-    const eurShellGroups: ShellGroupSummary[] = [
+    const eurShellGroups: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
       SHELL_GROUPS[0],
       {
         ...SHELL_GROUPS[1],
@@ -658,7 +658,7 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         baseCurrency: "EUR",
       },
     ];
-    const eurGroups: LedgerGroupSummary[] = [
+    const eurGroups: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
       INITIAL_GROUPS[0],
       {
         ...INITIAL_GROUPS[1],
@@ -783,7 +783,7 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
   });
 
   it("styles over-budget progress bar danger (>100%), formats <1% for tiny non-zero categories, and truncates long PAID BY names", () => {
-    const overBudgetGroups: LedgerGroupSummary[] = [
+    const overBudgetGroups: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
       { ...INITIAL_GROUPS[0], operationalBudgetCents: 10000 },
     ];
     const longPayerName = "Alexandria-Maximilian-Supercalifragilistic-LongName";

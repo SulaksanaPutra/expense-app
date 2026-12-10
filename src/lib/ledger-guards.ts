@@ -2,14 +2,10 @@ import type {
   ExpenseSplitItemRequest,
   ResolveLedgerSplitOutput,
   ResolveLedgerSplitRequest,
+  SplitBreakdownOutput,
 } from "@/dto/expenses";
 import { RecordNotFoundError } from "@/lib/errors";
-import {
-  MEMBER_STATUS,
-  SPLIT_METHOD,
-  type ExpenseSplitMethod,
-  type SplitBreakdownItem,
-} from "@/types";
+import { MEMBER_STATUS, SPLIT_METHOD, type SplitMethod } from "@/types";
 
 export type {
   ResolveLedgerSplitOutput,
@@ -31,7 +27,7 @@ export async function requireGroup<T>(
 
 export function toSplitBreakdownItems(
   items: readonly ExpenseSplitItemRequest[],
-): SplitBreakdownItem[] {
+): SplitBreakdownOutput[] {
   return items.map((item) => ({
     user_id: item.userId,
     share_cents: Math.trunc(item.shareCents),
@@ -47,15 +43,15 @@ export function resolveLedgerSplit(
       amountCents: number;
       paidBy: string;
       participantIds: readonly string[];
-    }) => SplitBreakdownItem[];
+    }) => SplitBreakdownOutput[];
     resolveSplitBreakdown: (params: {
       amountCents: number;
-      splitMethod: ExpenseSplitMethod;
-      splitBreakdown: readonly SplitBreakdownItem[];
+      splitMethod: SplitMethod;
+      splitBreakdown: readonly SplitBreakdownOutput[];
       activeMemberIds: readonly string[];
       allowNegative?: boolean;
       paidBy?: string;
-    }) => SplitBreakdownItem[];
+    }) => SplitBreakdownOutput[];
   },
 ): ResolveLedgerSplitOutput {
   const activeMemberIds = params.members

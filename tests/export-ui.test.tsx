@@ -35,18 +35,17 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
-import type { LedgerGroupSummary } from "@/app/(app)/dashboard/hooks/use-dashboard-ledger";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
-import type { LedgerGroupSummary as ExpensesLedgerGroupSummary } from "@/app/(app)/expenses/hooks/use-expenses-ledger";
 import {
   SettingsClient,
   type SettingsClientProps,
 } from "@/app/(app)/settings/components/settings-client";
-import type { SettingsProfileSummary } from "@/app/(app)/settings/utils/types";
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { ShellGroupResource } from "@/dto/shell";
+import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
+import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
 
-const SHELL_GROUPS: ShellGroupSummary[] = [
+const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -60,7 +59,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const DASHBOARD_GROUPS: LedgerGroupSummary[] = [
+const DASHBOARD_GROUPS: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -83,7 +82,7 @@ const DASHBOARD_GROUPS: LedgerGroupSummary[] = [
   },
 ];
 
-const EXPENSE_GROUPS: ExpensesLedgerGroupSummary[] = [
+const EXPENSE_GROUPS: ExpensesClientProps["initialGroups"][number][] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -105,7 +104,7 @@ const EXPENSE_GROUPS: ExpensesLedgerGroupSummary[] = [
   },
 ];
 
-const SETTINGS_PROFILE: SettingsProfileSummary = {
+const SETTINGS_PROFILE: SettingsClientProps["profileSummary"] = {
   id: "u-alex",
   fullName: "Alex Rivera",
   email: "alex@example.com",

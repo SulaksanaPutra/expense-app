@@ -1,39 +1,15 @@
-import type {
-  BillingCycleResource,
-  ListBillingCyclesResponse,
-} from "@/dto/billing-cycles";
+import type { ListBillingCyclesResponse } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
-import type {
-  GroupBalanceResource,
-  ListGroupBalancesResponse,
-} from "@/dto/group-balances";
-import type {
-  GroupCycleSummaryResource,
-  ListGroupCycleSummariesResponse,
-} from "@/dto/group-cycle-summaries";
-import type { GroupDebtResource, ListGroupDebtsResponse } from "@/dto/group-debts";
+import type { ListGroupBalancesResponse } from "@/dto/group-balances";
+import type { ListGroupCycleSummariesResponse } from "@/dto/group-cycle-summaries";
+import type { ListGroupDebtsResponse } from "@/dto/group-debts";
 import type {
   ListRemindersResponse,
   ReminderCooldownResource,
 } from "@/dto/reminders";
-import type {
-  ListSettlementsResponse,
-  SettlementResource,
-} from "@/dto/settlements";
+import type { ListSettlementsResponse } from "@/dto/settlements";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { stepCycleSlugSafe } from "./dashboard-cycles";
-
-export interface DashboardFlatSnapshot {
-  expenses: ExpenseResource[];
-  totalExpenseCount: number;
-  balances: GroupBalanceResource[];
-  debts: GroupDebtResource[];
-  cycleSummaries: GroupCycleSummaryResource[];
-  prevCycleSummaries: GroupCycleSummaryResource[];
-  settlements: SettlementResource[];
-  billingCycles: BillingCycleResource[];
-  reminderCooldowns: ReminderCooldownResource[];
-}
 
 async function extractErrorMessage(res: Response): Promise<string> {
   const fallback = `Request failed (${res.status})`;
@@ -67,7 +43,7 @@ export async function fetchDashboardFlatSnapshot(params: {
   fallbackExpenses: ExpenseResource[];
   fallbackReminderCooldowns: ReminderCooldownResource[];
   signal: AbortSignal;
-}): Promise<DashboardFlatSnapshot> {
+}) {
   const {
     groupIds,
     activeGroupId,

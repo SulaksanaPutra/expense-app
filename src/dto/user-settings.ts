@@ -1,10 +1,26 @@
 import { createTransformer } from "@/lib/transform";
-import type {
-  NotificationPrefs,
-  SplitMethod,
-  UserSetting,
-} from "@/types";
-import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type { PaymentRail, SplitMethod, UserSetting } from "@/types";
+import type { ApiResponse } from "./common";
+
+export interface NotificationPrefsRequest {
+  new_expense_added?: boolean;
+  settlement_recorded?: boolean;
+  cycle_close_reminder?: boolean;
+  monthly_summary_digest?: boolean;
+  new_expense?: boolean;
+  settlement_confirmation?: boolean;
+  monthly_recap?: boolean;
+  sms_nudges_opt_in?: boolean;
+  auto_settlement_reminders?: boolean;
+  default_split_method?: SplitMethod;
+  payment_methods?: Array<{
+    id: string;
+    label: string;
+    rail: PaymentRail;
+    handle: string;
+    is_default?: boolean;
+  }>;
+}
 
 export interface UpdateUserSettingsRequest {
   autoIncludeInExpenses?: boolean;
@@ -22,7 +38,7 @@ export interface NotificationPrefsResource {
 }
 
 const NotificationPrefsResource = createTransformer<
-  NotificationPrefs,
+  NotificationPrefsRequest,
   NotificationPrefsResource
 >("NotificationPrefsResource", {
   newExpenseAdded: (src) =>
@@ -58,10 +74,10 @@ const NotificationPrefsResource = createTransformer<
 });
 
 export interface UserSettingResource {
-  userId: Uuid;
+  userId: string;
   autoIncludeInExpenses: boolean;
   notificationPrefs: NotificationPrefsResource;
-  updatedAt: IsoDateString;
+  updatedAt: string;
 }
 
 export const UserSettingResource = createTransformer<

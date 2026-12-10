@@ -10,7 +10,6 @@ import {
   type GroupAuditEventType,
   type GroupAuditLog,
   type GroupAuditLogInsert,
-  type Json,
 } from "@/types";
 
 const RULE_EVENT_TYPES: GroupAuditEventType[] = [
@@ -93,7 +92,7 @@ async function create(params: {
   actorId?: string | null;
   eventType: GroupAuditEventType;
   summary: string;
-  metadata?: Json;
+  metadata?: Record<string, unknown> | unknown[] | string | number | boolean | null;
   createdAt?: string;
   useAdminClient?: boolean;
 }): Promise<GroupAuditLog> {

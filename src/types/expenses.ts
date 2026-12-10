@@ -7,8 +7,6 @@ export const SPLIT_METHOD = {
 
 export type SplitMethod = (typeof SPLIT_METHOD)[keyof typeof SPLIT_METHOD];
 
-export type ExpenseSplitMethod = SplitMethod;
-
 export const EXPENSE_CATEGORY = {
   GROCERIES: "Groceries",
   HOUSING_UTILITIES: "Housing & Utilities",
@@ -22,13 +20,6 @@ export const EXPENSE_CATEGORY = {
 export type ExpenseCategory =
   (typeof EXPENSE_CATEGORY)[keyof typeof EXPENSE_CATEGORY];
 
-export interface SplitBreakdownItem {
-  user_id: string;
-  share_cents: number;
-  percentage?: number;
-  shares?: number;
-}
-
 export interface Expense {
   id: string;
   group_id: string;
@@ -40,7 +31,12 @@ export interface Expense {
   amount_cents: number;
   currency: string;
   split_method: SplitMethod;
-  split_breakdown: SplitBreakdownItem[];
+  split_breakdown: Array<{
+    user_id: string;
+    share_cents: number;
+    percentage?: number;
+    shares?: number;
+  }>;
   receipt_url: string | null;
   is_locked: boolean;
   deleted_at: string | null;

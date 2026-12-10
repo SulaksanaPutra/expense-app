@@ -9,9 +9,9 @@ import {
   findFirstEnabledIndex,
   findLastEnabledIndex,
   findNextEnabledIndex,
-} from "./select-utils";
+} from "./utils/select-utils";
 
-export interface DropdownItem {
+export interface DropdownItemProps {
   id: string;
   label?: string;
   icon?: React.ReactNode;
@@ -24,7 +24,7 @@ export interface DropdownItem {
 export interface DropdownProps {
   id?: string;
   "data-testid"?: string;
-  items: DropdownItem[];
+  items: DropdownItemProps[];
   trigger?: React.ReactNode;
   triggerAriaLabel?: string;
   variant?: "action-menu" | "button";

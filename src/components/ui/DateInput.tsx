@@ -4,7 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { computeFloatingMenuPosition } from "./select-utils";
+import { computeFloatingMenuPosition } from "./utils/select-utils";
 
 export interface DateInputProps
   extends Omit<

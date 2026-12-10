@@ -1,4 +1,6 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { ChevronLeft } from "lucide-react";
@@ -7,30 +9,23 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOption } from "@/components/ui/SegmentedControl";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
+import type { ShellGroupResource } from "@/dto/shell";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import { getNetAmountColorClass } from "./mobile-group-list";
 import { MobileGroupTransfers } from "./mobile-group-transfers";
-import type { SimplifiedTransfer } from "./split-group-members-tab";
-import type { SpotlightTab } from "./split-group-spotlight-header";
 import { SplitRulesInviteTab } from "./split-rules-invite-tab";
-import type {
-  SplitGroupMemberView,
-  SplitGroupViewModel,
-  ToastPayload,
-} from "../utils/types";
 import { buildInvitePath } from "../hooks/use-split-group-actions";
 
 export interface MobileGroupDetailProps {
   detailCardRef: React.RefObject<HTMLElement | null>;
-  group: SplitGroupViewModel;
-  spotlightTab: SpotlightTab;
-  onSpotlightTabChange: (tab: SpotlightTab) => void;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  spotlightTab: "members" | "rules";
+  onSpotlightTabChange: (tab: "members" | "rules") => void;
   currentUserId?: string;
-  simplifiedTransfers: SimplifiedTransfer[];
+  simplifiedTransfers: { payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; amountCents: number }[];
   sendingReminderKeys: Record<string, boolean>;
   getActiveCooldown: (
     groupId: string,
@@ -41,22 +36,22 @@ export interface MobileGroupDetailProps {
   onBackToAllGroups: () => void;
   onOpenEditRatios: () => void;
   onSendReminder: (
-    group: SplitGroupViewModel,
-    member: SplitGroupMemberView,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onRemoveMember: (
-    group: SplitGroupViewModel,
-    member: SplitGroupMemberView,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onOpenSettlementModal: (debtKey: string) => void;
-  onCopyInviteLink: (group: SplitGroupViewModel) => void;
-  onArchiveGroup: (group: SplitGroupViewModel) => void;
-  onLeaveGroup: (group: SplitGroupViewModel) => void;
+  onCopyInviteLink: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onArchiveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onLeaveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
   onRulesSaved: (
-    group: SplitGroupViewModel,
-    shellGroup: ShellGroupSummary,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
   ) => void;
-  onNotify: (toast: ToastPayload) => void;
+  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
 }
 
 export function MobileGroupDetail({
@@ -81,7 +76,7 @@ export function MobileGroupDetail({
   onRulesSaved,
   onNotify,
 }: MobileGroupDetailProps) {
-  const detailTabOptions = React.useMemo<Array<SegmentedOption<SpotlightTab>>>(
+  const detailTabOptions = React.useMemo<Array<SegmentedOptionProps<"members" | "rules">>>(
     () => [
       { value: "members", label: `Members (${group.members.length})` },
       { value: "rules", label: "Rules & Invite" },

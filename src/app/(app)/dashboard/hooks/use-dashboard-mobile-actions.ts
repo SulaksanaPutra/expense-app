@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import type {
   ReminderCooldownResource,
   SendReminderResource as SendReminderOutput,
 } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
+
 
 export const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -23,17 +24,6 @@ export function formatCooldownLabel(remainingHours: number): string {
   return `Reminded · ${safeHours}h left`;
 }
 
-export interface UseDashboardMobileActionsParams {
-  isDesktop: boolean;
-  alwaysRunTimer?: boolean;
-  currentUserId: string;
-  initialReminderCooldowns: ReminderCooldownResource[];
-  onSettlementConfirmed?: (settlementId: string) => void;
-  onSettlementDismissed?: (settlementId: string) => void;
-  onPushToast: (toast: Omit<ToastItem, "id">) => void;
-  onRefresh: () => void;
-}
-
 export function useDashboardMobileActions({
   isDesktop,
   alwaysRunTimer = false,
@@ -43,7 +33,16 @@ export function useDashboardMobileActions({
   onSettlementDismissed,
   onPushToast,
   onRefresh,
-}: UseDashboardMobileActionsParams) {
+}: {
+  isDesktop: boolean;
+  alwaysRunTimer?: boolean;
+  currentUserId: string;
+  initialReminderCooldowns: ReminderCooldownResource[];
+  onSettlementConfirmed?: (settlementId: string) => void;
+  onSettlementDismissed?: (settlementId: string) => void;
+  onPushToast: (toast: Omit<ToastItemProps, "id">) => void;
+  onRefresh: () => void;
+}) {
   const [cooldownOverrides, setCooldownOverrides] = React.useState<
     Record<string, ReminderCooldownResource>
   >({});

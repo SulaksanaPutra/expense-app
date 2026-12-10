@@ -1,17 +1,12 @@
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
-import type { GroupMemberResource } from "@/dto/group-members";
-import type { GroupResource } from "@/dto/groups";
 import { parseCycleParam } from "@/utils/cycles";
 import { convertMinorUnitsToCurrency } from "@/utils/money";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { getNextSettlementDate } from "./dashboard-cycles";
-
-type GroupStatus = GroupResource["status"];
-type SplitMode = GroupResource["splitMode"];
-type MemberRole = GroupMemberResource["role"];
-type MemberStatus = GroupMemberResource["status"];
 
 export {
   formatCycleRangePill,
@@ -23,78 +18,21 @@ export {
   stepCycleSlugSafe,
 } from "./dashboard-cycles";
 
-export interface LedgerGroupMemberSummary {
-  userId: string;
-  fullName: string;
-  status: MemberStatus;
-}
-
-export interface LedgerGroupSummary {
-  id: string;
-  name: string;
-  slug: string;
-  status: GroupStatus;
-  baseCurrency: string;
-  splitMode: SplitMode;
-  operationalBudgetCents: number | null;
-  billingCycleAnchorDay: number;
-  cycleResetDay: number;
-  autoSettleOnReset?: boolean;
-  currentUserRole?: MemberRole | null;
-  currentUserStatus?: MemberStatus | null;
-  members: LedgerGroupMemberSummary[];
-}
-
-export interface DashboardCategoryTotal {
-  category: string;
-  amountCents: number;
-  transactionCount: number;
-}
-
-export interface DashboardKpiSummary {
-  totalGroupExpensesCents: number;
-  previousCycleExpensesCents: number;
-  momDeltaPercent: number | null;
-  transactionCount: number;
-  activeMemberCount: number;
-  personalShareCents: number;
-  personalShareOfTotalPercent: number;
-  personalShareCapCents: number | null;
-  personalCapPercent: number | null;
-  unsettledTotalCents: number;
-  pendingItemsCount: number;
-  pendingPeerCount: number;
-  youOweCount: number;
-  youOwePeerCount: number;
-  youOweCents: number;
-  owedToYouCount: number;
-  owedToYouCents: number;
-  netSettlementCents: number;
-  operationalBudgetCents: number | null;
-  budgetUtilizationPercent: number | null;
-  displayCurrency: string;
-  hasMixedCurrencies: boolean;
-  isFxRolledUp: boolean;
-  nextSettlementDateIso: string;
-  nextSettlementDateLabel: string;
-  categoryTotals: DashboardCategoryTotal[];
-}
-
 export function createEmptyKpiSummary(
   displayCurrency = "USD",
   cycleSlug?: string,
-): DashboardKpiSummary {
+) {
   const next = getNextSettlementDate(parseCycleParam(cycleSlug), 1);
   return {
     totalGroupExpensesCents: 0,
     previousCycleExpensesCents: 0,
-    momDeltaPercent: null,
+    momDeltaPercent: null as number | null,
     transactionCount: 0,
     activeMemberCount: 0,
     personalShareCents: 0,
     personalShareOfTotalPercent: 0,
-    personalShareCapCents: null,
-    personalCapPercent: null,
+    personalShareCapCents: null as number | null,
+    personalCapPercent: null as number | null,
     unsettledTotalCents: 0,
     pendingItemsCount: 0,
     pendingPeerCount: 0,
@@ -104,19 +42,19 @@ export function createEmptyKpiSummary(
     owedToYouCount: 0,
     owedToYouCents: 0,
     netSettlementCents: 0,
-    operationalBudgetCents: null,
-    budgetUtilizationPercent: null,
+    operationalBudgetCents: null as number | null,
+    budgetUtilizationPercent: null as number | null,
     displayCurrency,
     hasMixedCurrencies: false,
     isFxRolledUp: false,
     nextSettlementDateIso: next.iso,
     nextSettlementDateLabel: next.label,
-    categoryTotals: [],
+    categoryTotals: [] as Array<{ category: string; amountCents: number; transactionCount: number }>,
   };
 }
 
 export function computeDashboardKpiSummary(params: {
-  scopedGroups: readonly LedgerGroupSummary[];
+  scopedGroups: readonly { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
   balances: readonly GroupBalanceResource[];
   debts: readonly GroupDebtResource[];
   cycleSummaries: readonly GroupCycleSummaryResource[];
@@ -127,7 +65,7 @@ export function computeDashboardKpiSummary(params: {
   effectiveDisplayCurrency: string;
   personalShareCapCents?: number | null;
   fxRatesToTarget?: Readonly<Record<string, number>>;
-}): DashboardKpiSummary {
+}) {
   const {
     scopedGroups,
     balances,
@@ -173,7 +111,7 @@ export function computeDashboardKpiSummary(params: {
   let totalGroupExpensesCents = 0;
   let transactionCount = 0;
   let personalShareCents = 0;
-  const categoryMap = new Map<string, DashboardCategoryTotal>();
+  const categoryMap = new Map<string, { category: string; amountCents: number; transactionCount: number }>();
 
   for (const summary of cycleSummaries) {
     if (!scopedGroupIds.has(summary.groupId)) continue;

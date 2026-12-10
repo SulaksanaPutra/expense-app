@@ -1,32 +1,30 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
 import { RecordSettlementModal } from "@/components/shared/RecordSettlementModal";
-import type { SettlementDebtItem } from "@/components/shared/record-settlement-helpers";
-import type {
-  ShellGroupSummary,
-  ShellUserSummary,
-} from "@/components/shell/types";
+import type { GroupDebtResource } from "@/dto/group-debts";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import { ToastContainer } from "@/components/ui/Toast";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { SettlementResource } from "@/dto/settlements";
 import { ExpensesDetailAndDeleteModals } from "./expenses-detail-and-delete-modals";
-import type { LedgerGroupSummary } from "../utils/expenses-rollup";
 
 export interface ExpensesClientModalsProps {
   currentUserId: string;
   activeGroupId: string;
   cycle: string;
   cycleLabel: string;
-  shellUser: ShellUserSummary | null;
-  modalGroups: ShellGroupSummary[];
-  initialGroups: LedgerGroupSummary[];
-  activeLedgerGroup: LedgerGroupSummary | null;
+  shellUser: ShellUserResource | null;
+  modalGroups: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
+  activeLedgerGroup: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> } | null;
   adminGroupIds: string[];
-  settleableDebts: SettlementDebtItem[];
+  settleableDebts: (GroupDebtResource & { groupName?: string })[];
   inspectExpense: ExpenseResource | null;
   inspectIsSettled: boolean;
   onCloseInspect: () => void;
@@ -58,7 +56,7 @@ export interface ExpensesClientModalsProps {
     notificationCount?: number;
   }) => void;
   onAdjustmentCreated: (adjustment: ExpenseAdjustmentResource) => void;
-  toasts: ToastItem[];
+  toasts: ToastItemProps[];
   onDismissToast: (id: string) => void;
 }
 
@@ -103,7 +101,7 @@ export function ExpensesClientModals({
   toasts,
   onDismissToast,
 }: ExpensesClientModalsProps) {
-  const modalUser: ShellUserSummary = shellUser ?? {
+  const modalUser: ShellUserResource = shellUser ?? {
     id: currentUserId,
     fullName: "Member",
     email: "",

@@ -24,7 +24,6 @@ import {
   UnauthorizedError,
   UnprocessableEntityError,
   ValidationDomainError,
-  isDomainError,
 } from "@/lib/errors";
 import { DOMAIN_ERROR_HTTP_MAP, mapDomainErrorToHttp } from "@/lib/errors/http";
 import { handleSsrError } from "@/lib/errors/ssr";
@@ -107,7 +106,6 @@ describe("Transport-Agnostic Domain Error Registry (src/lib/errors.ts)", () => {
       const bare = new Ctor();
       expect(bare).toBeInstanceOf(Error);
       expect(bare).toBeInstanceOf(DomainError);
-      expect(isDomainError(bare)).toBe(true);
       expect(bare.code).toBe(code);
       expect(bare.message).toBe(code);
       expect(bare.details).toBeUndefined();
@@ -132,11 +130,11 @@ describe("Transport-Agnostic Domain Error Registry (src/lib/errors.ts)", () => {
     expect("headers" in appErr).toBe(false);
   });
 
-  it("returns false from isDomainError for plain Errors and non-error values", () => {
-    expect(isDomainError(new Error("boom"))).toBe(false);
-    expect(isDomainError("UNAUTHENTICATED")).toBe(false);
-    expect(isDomainError(null)).toBe(false);
-    expect(isDomainError(undefined)).toBe(false);
+  it("does not treat plain Errors or non-error values as DomainError instances", () => {
+    expect(new Error("boom")).not.toBeInstanceOf(DomainError);
+    expect("UNAUTHENTICATED").not.toBeInstanceOf(DomainError);
+    expect(null).not.toBeInstanceOf(DomainError);
+    expect(undefined).not.toBeInstanceOf(DomainError);
   });
 });
 

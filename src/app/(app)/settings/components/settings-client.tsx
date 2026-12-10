@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { ToastContainer } from "@/components/ui/Toast";
-import { useIsDesktop } from "@/components/shell/useIsDesktop";
+import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
 import type { AccountStatusResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
@@ -11,10 +11,16 @@ import { useSettings } from "@/app/(app)/settings/hooks/use-settings";
 import { DesktopSettingsView } from "./desktop-settings-view";
 import { MobileSettingsView } from "./mobile-settings-view";
 import { SettlementHandleModal } from "./settlement-handle-modal";
-import type { SettingsProfileSummary } from "../utils/types";
 
 export interface SettingsClientProps {
-  profileSummary: SettingsProfileSummary;
+  profileSummary: {
+    id: string;
+    fullName: string;
+    email: string;
+    avatarUrl: string | null;
+    displayCurrency: string;
+    personalShareCapCents: number | null;
+  };
   initialUserSettings: UserSettingResource;
   initialSettlementHandles: SettlementHandleResource[];
   accountStatus: AccountStatusResource;

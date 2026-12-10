@@ -1,27 +1,20 @@
 import { assertPresentKey, createTransformer } from "@/lib/transform";
 import type { PaymentRail, Settlement, SettlementStatus } from "@/types";
-import type {
-  ApiResponse,
-  CurrencyCode,
-  IsoDateString,
-  PaginationMeta,
-  PaginationRequest,
-  Uuid,
-} from "./common";
+import type { ApiResponse, PaginationRequest, PaginationResponse } from "./common";
 import type { UserResource } from "./users";
 
 export interface ListSettlementsRequest extends PaginationRequest {
-  groupId: Uuid;
+  groupId: string;
   cycleSlug?: string;
 }
 
 export interface CreateSettlementRequest {
-  groupId: Uuid;
-  payerId: Uuid;
-  recipientId: Uuid;
+  groupId: string;
+  payerId: string;
+  recipientId: string;
   amountCents: number;
   paymentRail?: PaymentRail;
-  settlementHandleId?: Uuid | null;
+  settlementHandleId?: string | null;
 }
 
 export interface ListSettlementsOutput {
@@ -30,20 +23,20 @@ export interface ListSettlementsOutput {
 }
 
 export interface SettlementResource {
-  id: Uuid;
-  groupId: Uuid;
-  payerId: Uuid;
+  id: string;
+  groupId: string;
+  payerId: string;
   payer: UserResource;
-  recipientId: Uuid;
+  recipientId: string;
   recipient: UserResource;
   amountCents: number;
-  currency: CurrencyCode;
+  currency: string;
   paymentRail: PaymentRail;
-  settlementHandleId: Uuid | null;
+  settlementHandleId: string | null;
   status: SettlementStatus;
-  confirmedBy: Uuid | null;
-  confirmedAt: IsoDateString | null;
-  settledAt: IsoDateString;
+  confirmedBy: string | null;
+  confirmedAt: string | null;
+  settledAt: string;
 }
 
 export const SettlementResource = createTransformer<
@@ -74,7 +67,7 @@ export const SettlementResource = createTransformer<
 
 export type ListSettlementsResponse = ApiResponse<
   SettlementResource[],
-  { pagination?: PaginationMeta; groupId?: Uuid; totalCount?: number }
+  { pagination?: PaginationResponse; groupId?: string; totalCount?: number }
 >;
 
 export type CreateSettlementResponse = ApiResponse<SettlementResource>;
@@ -82,6 +75,6 @@ export type CreateSettlementResponse = ApiResponse<SettlementResource>;
 export type ConfirmSettlementResponse = ApiResponse<SettlementResource>;
 
 export type DeleteSettlementResponse = ApiResponse<{
-  settlementId: Uuid;
-  deletedAt: IsoDateString;
+  settlementId: string;
+  deletedAt: string;
 }>;

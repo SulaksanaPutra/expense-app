@@ -1,4 +1,7 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
+import type { computeDashboardKpiSummary } from "../utils/dashboard-rollup";
 
 import * as React from "react";
 import {
@@ -14,14 +17,10 @@ import { Card } from "@/components/ui/Card";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import type {
-  DashboardKpiSummary,
-  LedgerGroupSummary,
-} from "../utils/dashboard-rollup";
 
 export interface DashboardKpiRowProps {
-  kpi: DashboardKpiSummary;
-  activeLedgerGroup: LedgerGroupSummary | null;
+  kpi: ReturnType<typeof computeDashboardKpiSummary>;
+  activeLedgerGroup: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> } | null;
   scopedGroupsCount: number;
   shortCycleLabel: string;
   prevShortCycleLabel: string;

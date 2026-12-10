@@ -1,12 +1,4 @@
-import type {
-  PaginatedResult,
-  PaginationMeta,
-  PaginationRequest,
-} from "@/dto/common";
-import type { PaginationOptions, PaginationRange } from "@/types/lib";
-
-export type { PaginatedResult } from "@/dto/common";
-export type { PaginationOptions, PaginationRange } from "@/types/lib";
+import type { PaginationRequest } from "@/dto/common";
 
 export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
@@ -31,8 +23,8 @@ function normalizePositiveInt(
 
 export function getPaginationRange(
   request?: PaginationRequest,
-  options?: PaginationOptions,
-): PaginationRange {
+  options?: { defaultPageSize?: number; maxPageSize?: number },
+): { page: number; pageSize: number; from: number; to: number } {
   const defaultPageSize = normalizePositiveInt(
     options?.defaultPageSize,
     DEFAULT_PAGE_SIZE,
@@ -62,8 +54,15 @@ export function buildPaginationMeta(
   totalItems: number,
   requestedPage?: number,
   requestedPageSize?: number,
-  options?: PaginationOptions,
-): PaginationMeta {
+  options?: { defaultPageSize?: number; maxPageSize?: number },
+): {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+} {
   const safeTotalItems =
     typeof totalItems === "number" && Number.isFinite(totalItems)
       ? Math.max(0, Math.trunc(totalItems))
@@ -94,24 +93,5 @@ export function buildPaginationMeta(
     totalPages,
     hasNextPage: page < totalPages,
     hasPreviousPage: page > 1,
-  };
-}
-
-export function paginateItems<T>(
-  items: readonly T[],
-  request?: PaginationRequest,
-  options?: PaginationOptions,
-): PaginatedResult<T> {
-  const pagination = buildPaginationMeta(
-    items.length,
-    request?.page,
-    request?.pageSize,
-    options,
-  );
-  const offset = (pagination.page - 1) * pagination.pageSize;
-
-  return {
-    items: items.slice(offset, offset + pagination.pageSize),
-    pagination,
   };
 }

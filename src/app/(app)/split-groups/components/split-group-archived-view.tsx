@@ -1,4 +1,6 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Archive } from "lucide-react";
@@ -18,15 +20,14 @@ import {
 import { formatMinorUnits } from "@/utils/money";
 import { ArchivedGroupCard, formatArchivedDate } from "./archived-group-card";
 import { formatSplitRuleLabel } from "./split-group-card";
-import type { SplitGroupViewModel } from "../utils/types";
 
 export interface SplitGroupArchivedViewProps {
-  archivedGroups: SplitGroupViewModel[];
+  archivedGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
   restoringGroupId: string | null;
-  onViewFinalLedger: (group: SplitGroupViewModel) => void;
-  onOpenAuditLog: (group: SplitGroupViewModel) => void;
-  onRestoreGroup: (group: SplitGroupViewModel) => void;
-  onDeleteGroup: (group: SplitGroupViewModel) => void;
+  onViewFinalLedger: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onOpenAuditLog: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onRestoreGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onDeleteGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
 }
 
 export function SplitGroupArchivedView({

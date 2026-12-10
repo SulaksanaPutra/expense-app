@@ -1,13 +1,10 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { ReminderCooldownResource } from "@/dto/reminders";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/notifications";
-import type { RealtimeLedgerChangeDetail } from "@/components/shell/types";
-import type { SimplifiedTransfer } from "@/app/(app)/split-groups/components/split-group-members-tab";
-import type {
-  SplitGroupViewModel,
-  SplitGroupsPageData,
-} from "@/app/(app)/split-groups/utils/types";
+import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
 import { useGroupsData } from "./use-groups-data";
 
 export function useGroupsState({
@@ -17,18 +14,18 @@ export function useGroupsState({
   currentUserId,
   inspectedArchivedId,
 }: {
-  initialData: SplitGroupsPageData;
+  initialData: { activeGroups: Array<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>; archivedGroups: Array<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>; cycleSlug: string; reminderCooldowns: ReminderCooldownResource[]; defaultCurrency?: string; loadError: string | null };
   cycle: string;
   activeGroupId: string | null;
   currentUserId?: string;
   inspectedArchivedId: string | null;
 }) {
   const [createdGroups, setCreatedGroups] = React.useState<
-    SplitGroupViewModel[]
+    (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[]
   >([]);
   const [departedGroupIds, setDepartedGroupIds] = React.useState<string[]>([]);
   const [groupOverrides, setGroupOverrides] = React.useState<
-    Record<string, Partial<SplitGroupViewModel>>
+    Record<string, Partial<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>>
   >({});
 
   const { serverData, refreshError, reload } = useGroupsData({
@@ -39,7 +36,7 @@ export function useGroupsState({
 
   React.useEffect(() => {
     const handleRealtimeChange = (event: Event) => {
-      const detail = (event as CustomEvent<RealtimeLedgerChangeDetail>).detail;
+      const detail = (event as CustomEvent<{ table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }>).detail;
       if (!detail) return;
       if (detail.table === "groups" || detail.table === "group_members") {
         const groupId =
@@ -125,12 +122,12 @@ export function useGroupsState({
     return activeGroups[0];
   }, [activeGroupId, activeGroups, archivedGroups, inspectedArchivedId]);
 
-  const simplifiedTransfers = React.useMemo<SimplifiedTransfer[]>(() => {
+  const simplifiedTransfers = React.useMemo<{ payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; amountCents: number }[]>(() => {
     if (!selectedGroup) return [];
     const memberById = new Map(
       selectedGroup.members.map((m) => [m.userId, m]),
     );
-    const transfers: SimplifiedTransfer[] = [];
+    const transfers: { payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; amountCents: number }[] = [];
     for (const debt of selectedGroup.debts) {
       const payer = memberById.get(debt.payerId);
       const recipient = memberById.get(debt.recipientId);

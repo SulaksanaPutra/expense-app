@@ -1,10 +1,11 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
 
 import * as React from "react";
 import { ToastContainer } from "@/components/ui/Toast";
 import { useRetainedModalValue } from "@/components/ui/Dialog";
-import type { ToastItem } from "@/components/ui/Toast";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ShellGroupResource } from "@/dto/shell";
 import { CreateGroupModal } from "@/components/shared/CreateGroupModal";
 import { RecordSettlementModal } from "@/components/shared/RecordSettlementModal";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
@@ -14,7 +15,6 @@ import type { SettlementResource } from "@/dto/settlements";
 import { AuditLogDrawer } from "./audit-log-drawer";
 import { SplitGroupConfirmModals } from "./split-group-confirm-modals";
 import { SplitGroupEditRatiosModal } from "./split-group-edit-ratios-modal";
-import type { SplitGroupMemberView, SplitGroupViewModel } from "../utils/types";
 
 export interface SplitGroupsModalsProps {
   defaultCurrency: string;
@@ -22,21 +22,21 @@ export interface SplitGroupsModalsProps {
   currentUserId: string;
   currentUserName: string;
   currentUserEmail: string;
-  selectedGroup: SplitGroupViewModel | null;
+  selectedGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   settlementDebts: Array<GroupDebtResource & { groupName: string }>;
   groupModalState: {
     open: boolean;
     mode: "create" | "edit";
-    group: SplitGroupViewModel | null;
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   };
   onCloseGroupModal: () => void;
   onGroupCreated: (result: {
     group: GroupResource;
-    shellGroup: ShellGroupSummary;
+    shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
   }) => void;
   onGroupUpdated: (result: {
     group: GroupResource;
-    shellGroup: ShellGroupSummary;
+    shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
     invitedEmails: string[];
     removedMemberIds: string[];
   }) => void;
@@ -55,25 +55,25 @@ export interface SplitGroupsModalsProps {
   onCloseSettlementModal: () => void;
   onSettlementRecorded: (settlement: SettlementResource) => void;
   actionLoading: boolean;
-  archiveTargetGroup: SplitGroupViewModel | null;
+  archiveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   onCloseArchive: () => void;
   onConfirmArchive: () => void;
-  deleteTargetGroup: SplitGroupViewModel | null;
+  deleteTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
-  leaveTargetGroup: SplitGroupViewModel | null;
+  leaveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   onCloseLeave: () => void;
   onConfirmLeave: () => void;
   removeTarget: {
-    group: SplitGroupViewModel;
-    member: SplitGroupMemberView;
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
   } | null;
   onCloseRemove: () => void;
   onConfirmRemove: () => void;
-  closeCycleTargetGroup: SplitGroupViewModel | null;
+  closeCycleTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   onCloseCloseCycle: () => void;
   onConfirmCloseCycle: () => void;
-  toasts: ToastItem[];
+  toasts: ToastItemProps[];
   onDismissToast: (id: string) => void;
 }
 

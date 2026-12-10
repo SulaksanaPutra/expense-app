@@ -1,16 +1,17 @@
 "use client";
 
 import * as React from "react";
+import type { GroupDebtResource } from "@/dto/group-debts";
+import type { SettlementResource } from "@/dto/settlements";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import { formatMinorUnits } from "@/utils/money";
-import type { PaymentRail, SettlementDebtItem } from "./record-settlement-helpers";
 
 export interface RecordSettlementSummaryCardProps {
-  selectedDebt: SettlementDebtItem;
+  selectedDebt: GroupDebtResource & { groupName?: string; recipientSettlementHandles?: SettlementHandleResource[] };
   currentUserId: string;
   currency: string;
   parsedAmountCents: number | null;
@@ -86,7 +87,7 @@ export function RecordSettlementSummaryCard({
 }
 
 export interface SettlementLogAndLinkBoxProps {
-  effectivePaymentRail: PaymentRail;
+  effectivePaymentRail: NonNullable<SettlementResource["paymentRail"]>;
   activeProviderLabel: string;
   activeHandle: SettlementHandleResource | null;
   recipientDisplayTag: string | null;

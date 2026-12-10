@@ -9,7 +9,6 @@ import {
   MAX_PAGE_SIZE,
   buildPaginationMeta,
   getPaginationRange,
-  paginateItems,
 } from "@/lib/pagination";
 
 const { createWrappedClientMock, createWrappedAdminClientMock } = vi.hoisted(
@@ -253,7 +252,7 @@ describe("DB pagination helpers (src/lib/pagination.ts)", () => {
     });
   });
 
-  it("builds PaginationMeta accurately for empty, middle, last, and out-of-range pages", () => {
+  it("builds PaginationOutput accurately for empty, middle, last, and out-of-range pages", () => {
     expect(buildPaginationMeta(0)).toEqual({
       page: 1,
       pageSize: DEFAULT_PAGE_SIZE,
@@ -288,32 +287,6 @@ describe("DB pagination helpers (src/lib/pagination.ts)", () => {
       totalPages: 1,
       hasNextPage: false,
       hasPreviousPage: false,
-    });
-  });
-
-  it("slices in-memory arrays via paginateItems", () => {
-    const items = Array.from({ length: 25 }, (_, i) => `item-${i + 1}`);
-    const page2 = paginateItems(items, { page: 2, pageSize: 10 });
-
-    expect(page2.items).toEqual([
-      "item-11",
-      "item-12",
-      "item-13",
-      "item-14",
-      "item-15",
-      "item-16",
-      "item-17",
-      "item-18",
-      "item-19",
-      "item-20",
-    ]);
-    expect(page2.pagination).toEqual({
-      page: 2,
-      pageSize: 10,
-      totalItems: 25,
-      totalPages: 3,
-      hasNextPage: true,
-      hasPreviousPage: true,
     });
   });
 });

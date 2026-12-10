@@ -8,7 +8,6 @@ import type {
   BillingCycleInsert,
   BillingCycleUpdate,
 } from "./billing-cycles";
-import type { Json } from "./common";
 import type {
   ExpenseAdjustment,
   ExpenseAdjustmentInsert,
@@ -93,7 +92,13 @@ import type {
 } from "./user-settings";
 import type { User, UserInsert, UserUpdate } from "./users";
 
-export type { Json } from "./common";
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
 
 type AsRow<T> = { [K in keyof T]: T[K] };
 

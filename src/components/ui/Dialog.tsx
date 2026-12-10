@@ -4,8 +4,6 @@ import * as React from "react";
 import { X } from "lucide-react";
 import { cn } from "@/utils/cn";
 
-export type DialogSize = "sm" | "md" | "lg";
-
 export interface DialogProps {
   open: boolean;
   onClose: () => void;
@@ -16,7 +14,7 @@ export interface DialogProps {
   footer?: React.ReactNode;
   headerActions?: React.ReactNode;
   overlay?: React.ReactNode;
-  size?: DialogSize;
+  size?: "sm" | "md" | "lg";
   closeOnBackdropClick?: boolean;
   closeOnEscape?: boolean;
   showCloseButton?: boolean;
@@ -44,7 +42,7 @@ function unlockBackgroundScroll() {
   }
 }
 
-const SIZE_CLASSES: Record<DialogSize, string> = {
+const SIZE_CLASSES: Record<NonNullable<DialogProps["size"]>, string> = {
   sm: "max-w-md",
   md: "max-w-lg",
   lg: "max-w-2xl",

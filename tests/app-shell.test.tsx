@@ -32,23 +32,18 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell, type AppShellProps } from "@/components/shell/AppShell";
 import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/components/shell/ActiveGroupContext";
+import { mergeShellSearchParams } from "@/components/shell/hooks/useShellUrlState";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import {
   buildShellHref,
   formatCycleLabel,
-  mergeShellSearchParams,
   parseCycleParam,
-  parseGroupParam,
   stepCycleSlug,
 } from "@/utils/url-state";
-import type {
-  ShellGroupSummary,
-  ShellNotificationItem,
-  ShellUserSummary,
-} from "@/components/shell/types";
 
-const TEST_GROUPS: ShellGroupSummary[] = [
+const TEST_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt-4b",
     name: "Apt 4B Roommates",
@@ -88,14 +83,14 @@ const TEST_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const TEST_USER: ShellUserSummary = {
+const TEST_USER: ShellUserResource = {
   id: "usr-1",
   fullName: "Jordan Doe",
   email: "jordan.doe@ledgersplit.app",
   displayCurrency: "USD",
 };
 
-const TEST_NOTIFICATIONS: ShellNotificationItem[] = [
+const TEST_NOTIFICATIONS: NonNullable<AppShellProps["initialNotifications"]>[number][] = [
   {
     id: "notif-1",
     type: "NEW_EXPENSE",
@@ -151,10 +146,6 @@ describe("URL State Helpers", () => {
   });
 
   it("validates group and cycle params and builds preserved hrefs", () => {
-    expect(parseGroupParam("grp-apt-4b", ["grp-apt-4b", "grp-tahoe"])).toBe(
-      "grp-apt-4b",
-    );
-    expect(parseGroupParam("unknown", ["grp-apt-4b"])).toBe("all");
     expect(parseCycleParam("2026-11")).toBe("2026-11");
     expect(parseCycleParam("invalid", "2026-10")).toBe("2026-10");
 

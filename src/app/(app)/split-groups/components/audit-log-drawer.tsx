@@ -1,4 +1,6 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { ListGroupAuditLogsRequest } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Download, RefreshCw, ShieldCheck } from "lucide-react";
@@ -8,28 +10,22 @@ import { Card } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
 import { SearchInput } from "@/components/ui/Input";
 import { SegmentedControl, TabPanel } from "@/components/ui/SegmentedControl";
-import type { SegmentedOption } from "@/components/ui/SegmentedControl";
-import type {
-  GroupAuditLogResource,
-  ListGroupAuditLogsRequest,
-} from "@/dto/audit-logs";
+import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import { cn } from "@/utils/cn";
 import { AuditLogEntryRow } from "./audit-log-entry-row";
 import {
   buildAuditLogExportPayload,
   filterAuditLogEntries,
 } from "../utils/group-ui-helpers";
-import type { SplitGroupViewModel } from "../utils/types";
-
-type AuditLogUiFilter = NonNullable<ListGroupAuditLogsRequest["filter"]>;
 
 export interface AuditLogDrawerProps {
   open: boolean;
   onClose: () => void;
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
 }
 
-const FILTER_OPTIONS: Array<SegmentedOption<AuditLogUiFilter>> = [
+const FILTER_OPTIONS: Array<SegmentedOptionProps<NonNullable<ListGroupAuditLogsRequest["filter"]>>> = [
   { value: "ALL", label: "All Events", panelId: "audit-log-panel-ALL" },
   { value: "EXPENSES", label: "Expenses", panelId: "audit-log-panel-EXPENSES" },
   { value: "RULES", label: "Rules", panelId: "audit-log-panel-RULES" },
@@ -64,7 +60,7 @@ function mergeAuditEntries(
 }
 
 export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
-  const [filter, setFilter] = React.useState<AuditLogUiFilter>("ALL");
+  const [filter, setFilter] = React.useState<NonNullable<ListGroupAuditLogsRequest["filter"]>>("ALL");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [fetchedState, setFetchedState] = React.useState<{
     groupId: string;

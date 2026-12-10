@@ -1,4 +1,5 @@
 "use client";
+import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
 import { X } from "lucide-react";
@@ -8,10 +9,7 @@ import { Select } from "@/components/ui/Select";
 import type { ExpenseResource } from "@/dto/expenses";
 import { cn } from "@/utils/cn";
 import { ExpensesActiveFilterChips } from "./expenses-active-filter-chips";
-import {
-  ExpensesCategoryOverflowMenu,
-  type CategoryFilterPill,
-} from "./expenses-category-overflow-menu";
+import { ExpensesCategoryOverflowMenu } from "./expenses-category-overflow-menu";
 import {
   getExpenseCategoryVisual,
   OWNERSHIP_OPTIONS,
@@ -19,12 +17,7 @@ import {
   SORT_OPTIONS,
   STATUS_OPTIONS,
 } from "../utils/expenses-category-visuals";
-import {
-  matchesExpenseCategory,
-  type ExpenseOwnershipFilter,
-  type ExpenseSortOption,
-  type ExpenseStatusFilter,
-} from "../utils/expenses-rollup";
+import { matchesExpenseCategory } from "../utils/expenses-rollup";
 
 export { getExpenseCategoryVisual };
 
@@ -35,9 +28,9 @@ export interface ExpensesFilterBarProps {
   filteredCount: number;
   cycleScopedExpenses: ExpenseResource[];
   selectedCategory: string;
-  ownershipFilter: ExpenseOwnershipFilter;
-  statusFilter: ExpenseStatusFilter;
-  sortBy: ExpenseSortOption;
+  ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
+  statusFilter: NonNullable<ListExpensesRequest["status"]>;
+  sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
   searchQuery: string;
   onCategoryChange: (cat: string) => void;
   onOwnershipChange: (nextOwnership: string) => void;
@@ -72,7 +65,12 @@ export function ExpensesFilterBar({
     SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Date (Newest)";
 
   const categoryFilterPills = React.useMemo(() => {
-    const pills: CategoryFilterPill[] = [...QUICK_FILTER_CATEGORIES];
+    const pills: Array<{
+    value: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+    iconColor: string;
+  }> = [...QUICK_FILTER_CATEGORIES];
     const seenLower = new Set(pills.map((p) => p.value.toLowerCase()));
     for (const exp of cycleScopedExpenses) {
       const cat = exp.category.trim();

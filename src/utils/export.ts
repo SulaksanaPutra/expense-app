@@ -1,43 +1,18 @@
-import type { ExportFormat } from "@/dto/common";
 import type { ExpensesReportExportRequest } from "@/dto/expense-reports";
 import { formatMinorUnitsDecimal } from "./money";
 
 const FORMULA_INJECTION_RE = /^[=+\-@\t\r]/;
 
-export function neutralizeCsvFormula(value: unknown): string {
-  if (value === null || value === undefined) {
-    return "";
-  }
-  const str = String(value);
-  return FORMULA_INJECTION_RE.test(str) ? `'${str}` : str;
-}
-
-export function escapeCsvCell(value: unknown): string {
-  const neutralized = neutralizeCsvFormula(value);
+function escapeCsvCell(value: unknown): string {
+  const str = value === null || value === undefined ? "" : String(value);
+  const neutralized = FORMULA_INJECTION_RE.test(str) ? `'${str}` : str;
   if (/[",\n\r]/.test(neutralized)) {
     return `"${neutralized.replaceAll('"', '""')}"`;
   }
   return neutralized;
 }
 
-export function serializeCsv(
-  headers: readonly string[],
-  rows: ReadonlyArray<ReadonlyArray<unknown>>,
-): string {
-  const lines: string[] = [
-    headers.map((header) => escapeCsvCell(header)).join(","),
-  ];
-  for (const row of rows) {
-    lines.push(row.map((cell) => escapeCsvCell(cell)).join(","));
-  }
-  return `${lines.join("\n")}\n`;
-}
-
-export function serializeJson(data: unknown, pretty = true): string {
-  return JSON.stringify(data, null, pretty ? 2 : undefined);
-}
-
-export function triggerBlobDownload(
+function triggerBlobDownload(
   content: string | Blob,
   filename: string,
   mimeType: string,
@@ -85,10 +60,16 @@ export function serializeExpensesReportCsv(
     expense.splitMethod,
     expense.isLocked ? "Yes" : "No",
   ]);
-  return serializeCsv(headers, rows);
+  const lines: string[] = [
+    headers.map((header) => escapeCsvCell(header)).join(","),
+  ];
+  for (const row of rows) {
+    lines.push(row.map((cell) => escapeCsvCell(cell)).join(","));
+  }
+  return `${lines.join("\n")}\n`;
 }
 
-export function sanitizeExportFilenameSegment(raw: string): string {
+function sanitizeExportFilenameSegment(raw: string): string {
   const cleaned = raw
     .trim()
     .toLowerCase()
@@ -101,7 +82,7 @@ export function downloadExpensesReport(params: {
   scopeLabel: string;
   cycleSlug: string;
   expenses: readonly ExpensesReportExportRequest[];
-  format?: ExportFormat;
+  format?: "csv" | "json";
   filename?: string;
 }): void {
   const format = params.format ?? "csv";
@@ -111,11 +92,15 @@ export function downloadExpensesReport(params: {
     params.filename ?? `ledgersplit-${safeScope}-${safeCycle}.${format}`;
 
   if (format === "json") {
-    const json = serializeJson({
-      scopeLabel: params.scopeLabel,
-      cycleSlug: params.cycleSlug,
-      expenses: params.expenses,
-    });
+    const json = JSON.stringify(
+      {
+        scopeLabel: params.scopeLabel,
+        cycleSlug: params.cycleSlug,
+        expenses: params.expenses,
+      },
+      null,
+      2,
+    );
     triggerBlobDownload(json, filename, "application/json;charset=utf-8");
     return;
   }

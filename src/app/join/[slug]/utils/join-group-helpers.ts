@@ -1,29 +1,10 @@
-import type { BadgeTone } from "@/components/ui/Badge";
+import type { BadgeProps } from "@/components/ui/Badge";
 import type { GroupInvitePreviewResource } from "@/dto/group-invites";
-
-type GroupType = GroupInvitePreviewResource["groupType"];
-type SplitMode = GroupInvitePreviewResource["splitMode"];
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const PASSKEY_DISABLED_ONBOARDING_MESSAGE =
   "Passkey sign-in is not enabled on this server yet. Use Google or Magic Link instead.";
-
-export type JoinGroupPageState =
-  | {
-      status: "invalid";
-      code: string;
-      message: string;
-      slug: string;
-      isAuthenticated?: boolean;
-    }
-  | {
-      status: "valid";
-      invite: GroupInvitePreviewResource;
-      token: string;
-      isAuthenticated: boolean;
-      userEmail: string | null;
-    };
 
 export function buildInviteJoinPath(slug: string, token: string): string {
   return `/join/${encodeURIComponent(slug)}?token=${encodeURIComponent(token)}`;
@@ -50,17 +31,17 @@ export function isPasskeyDisabledError(error: unknown): boolean {
 }
 
 export const GROUP_TYPE_LABEL: Record<
-  GroupType,
-  { label: string; tone: BadgeTone }
+  GroupInvitePreviewResource["groupType"],
+  { label: string; tone: NonNullable<BadgeProps["tone"]> }
 > = {
   RESIDENTIAL: { label: "Primary Residence", tone: "info" },
   TRIP: { label: "Seasonal Trip", tone: "warning" },
   RECURRING: { label: "Recurring Flat", tone: "neutral" },
 };
 
-export function getSplitModeMeta(mode: SplitMode): {
+export function getSplitModeMeta(mode: GroupInvitePreviewResource["splitMode"]): {
   label: string;
-  tone: BadgeTone;
+  tone: NonNullable<BadgeProps["tone"]>;
   requiresRatioReview: boolean;
 } {
   switch (mode) {

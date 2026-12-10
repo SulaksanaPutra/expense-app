@@ -1,4 +1,5 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
 
 import * as React from "react";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
@@ -7,22 +8,18 @@ import {
   computeEqualSharePercentages,
   validateShareUnits,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import type { SplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
-
-type GroupStatus = GroupResource["status"];
-type SplitMode = GroupResource["splitMode"];
 
 export function useGroupsRatiosForm({
   group,
   onClose,
   onSaved,
 }: {
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
   onClose: () => void;
   onSaved: (result: {
     groupId: string;
-    groupStatus: GroupStatus;
-    splitMode: SplitMode;
+    groupStatus: GroupResource["status"];
+    splitMode: GroupResource["splitMode"];
     memberShares: Array<{ userId: string; sharePercentage: number }>;
     auditEntry?: GroupAuditLogResource;
   }) => void;
@@ -35,7 +32,7 @@ export function useGroupsRatiosForm({
     [group.members],
   );
 
-  const [splitMode, setSplitMode] = React.useState<SplitMode>(group.splitMode);
+  const [splitMode, setSplitMode] = React.useState<GroupResource["splitMode"]>(group.splitMode);
   const [ratioInputs, setRatioInputs] = React.useState<Record<string, string>>(
     () =>
       Object.fromEntries(

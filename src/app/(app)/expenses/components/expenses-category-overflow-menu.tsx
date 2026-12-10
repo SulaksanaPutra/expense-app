@@ -5,17 +5,21 @@ import { Check, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
 
-export interface CategoryFilterPill {
-  value: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
-  iconColor: string;
-}
 
 export interface ExpensesCategoryOverflowMenuProps {
-  overflowCategoryPills: CategoryFilterPill[];
+  overflowCategoryPills: Array<{
+    value: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+    iconColor: string;
+  }>;
   selectedCategory: string;
-  selectedOverflowCategory: CategoryFilterPill | null;
+  selectedOverflowCategory: ({
+    value: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+    iconColor: string;
+  }) | null;
   onCategoryChange: (cat: string) => void;
 }
 

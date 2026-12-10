@@ -1,18 +1,18 @@
 import { createTransformer } from "@/lib/transform";
 import type { User } from "@/types";
-import type { CurrencyCode, Uuid } from "./common";
+
 
 export interface UpdateUserProfileRequest {
   fullName?: string;
   phoneNumber?: string | null;
   avatarUrl?: string | null;
   timezone?: string;
-  displayCurrency?: CurrencyCode;
+  displayCurrency?: string;
   personalShareCapCents?: number | null;
 }
 
 export interface UserResource {
-  id: Uuid;
+  id: string;
   fullName: string;
   email: string;
   avatarUrl: string | null;

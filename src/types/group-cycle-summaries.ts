@@ -1,15 +1,3 @@
-export interface GroupCycleCategoryTotal {
-  category: string;
-  amount_cents: number;
-  transaction_count: number;
-}
-
-export interface GroupCycleMemberTotal {
-  user_id: string;
-  paid_cents: number;
-  share_cents: number;
-}
-
 export interface GroupCycleSummary {
   id: string;
   group_id: string;
@@ -19,8 +7,16 @@ export interface GroupCycleSummary {
   total_expenses_cents: number;
   total_settled_cents: number;
   transaction_count: number;
-  category_totals: GroupCycleCategoryTotal[];
-  member_totals: GroupCycleMemberTotal[];
+  category_totals: Array<{
+    category: string;
+    amount_cents: number;
+    transaction_count: number;
+  }>;
+  member_totals: Array<{
+    user_id: string;
+    paid_cents: number;
+    share_cents: number;
+  }>;
   updated_at: string;
 }
 

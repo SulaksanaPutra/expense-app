@@ -10,35 +10,32 @@ import {
   subscribeOnlineStatus,
   subscribeSidebarCollapsed,
   writeSidebarCollapsed,
-} from "./shell-storage";
-import type {
-  ShellGroupSummary,
-  ShellNotificationItem,
-  ShellUserSummary,
-} from "./types";
-import { useShellNotifications } from "./useShellNotifications";
-import { useShellRealtime } from "./useShellRealtime";
-import { useShellUrlState } from "./useShellUrlState";
+} from "./utils/shell-storage";
+import type { NotificationResource } from "@/dto/notifications";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import { useShellNotifications } from "./hooks/useShellNotifications";
+import { useShellRealtime } from "./hooks/useShellRealtime";
+import { useShellUrlState } from "./hooks/useShellUrlState";
 
 export { SIDEBAR_COLLAPSED_STORAGE_KEY };
 
-export interface ActiveGroupContextValue {
+const ActiveGroupContext = React.createContext<{
   pathname: string;
-  groups: ShellGroupSummary[];
+  groups: Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
   activeGroupCount: number;
   activeGroupId: string;
-  activeGroup: ShellGroupSummary | null;
+  activeGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
   cycle: string;
-  user: ShellUserSummary | null;
+  user: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null;
   updateReceiptStorageUsedBytes: (usedBytes: number) => void;
-  updateUserPreferences: (patch: Partial<ShellUserSummary>) => void;
-  updateGroupPreferences: (groupId: string, patch: Partial<ShellGroupSummary>) => void;
-  notifications: ShellNotificationItem[];
+  updateUserPreferences: (patch: Partial<ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }>) => void;
+  updateGroupPreferences: (groupId: string, patch: Partial<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>) => void;
+  notifications: Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>;
   unreadNotificationCount: number;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   setActiveGroup: (groupId: string) => void;
-  upsertGroup: (group: ShellGroupSummary, options?: { activate?: boolean }) => void;
+  upsertGroup: (group: ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }, options?: { activate?: boolean }) => void;
   setCycle: (cycle: string) => void;
   stepCycle: (deltaMonths: number) => void;
   buildNavHref: (
@@ -55,16 +52,14 @@ export interface ActiveGroupContextValue {
   addExpenseOpen: boolean;
   openAddExpense: () => void;
   closeAddExpense: () => void;
-}
-
-const ActiveGroupContext = React.createContext<ActiveGroupContextValue | null>(null);
+} | null>(null);
 
 export interface ActiveGroupProviderProps {
-  groups: ShellGroupSummary[];
-  user?: ShellUserSummary | null;
+  groups: Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  user?: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null;
   initialGroupId?: string;
   initialCycle?: string;
-  initialNotifications?: ShellNotificationItem[];
+  initialNotifications?: Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>;
   onAddExpense?: () => void;
   children: React.ReactNode;
 }
@@ -78,12 +73,12 @@ export function ActiveGroupProvider({
   onAddExpense,
   children,
 }: ActiveGroupProviderProps) {
-  const [localGroups, setLocalGroups] = React.useState<ShellGroupSummary[]>([]);
+  const [localGroups, setLocalGroups] = React.useState<Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>>([]);
   const [groupOverrides, setGroupOverrides] = React.useState<
-    Record<string, Partial<ShellGroupSummary>>
+    Record<string, Partial<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>>
   >({});
   const [splitCountState, setSplitCountState] = React.useState<{
-    forGroups: ShellGroupSummary[];
+    forGroups: Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
     deltas: Record<string, number>;
   }>({ forGroups: groups, deltas: {} });
 
@@ -113,7 +108,7 @@ export function ActiveGroupProvider({
 
   React.useEffect(() => {
     const handleGroupCreated = (event: Event) => {
-      const created = (event as CustomEvent<ShellGroupSummary>).detail;
+      const created = (event as CustomEvent<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>).detail;
       if (!created?.id) return;
       setLocalGroups((prev) =>
         prev.some((item) => item.id === created.id) ? prev : [...prev, created],
@@ -124,8 +119,8 @@ export function ActiveGroupProvider({
   }, []);
 
   const nonArchivedGroups = React.useMemo(() => {
-    const byId = new Map<string, ShellGroupSummary>();
-    const addGroup = (g: ShellGroupSummary) => {
+    const byId = new Map<string, ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>();
+    const addGroup = (g: ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) => {
       if (g.status === "ARCHIVED" || byId.has(g.id)) return;
       const override = groupOverrides[g.id];
       const delta = splitCountDeltas[g.id] ?? 0;
@@ -155,7 +150,7 @@ export function ActiveGroupProvider({
   );
 
   const upsertGroup = React.useCallback(
-    (group: ShellGroupSummary, options?: { activate?: boolean }) => {
+    (group: ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }, options?: { activate?: boolean }) => {
       setLocalGroups((prev) => {
         const idx = prev.findIndex((item) => item.id === group.id);
         if (idx === -1) return [...prev, group];
@@ -196,7 +191,7 @@ export function ActiveGroupProvider({
   } | null>(null);
   const [userPrefOverride, setUserPrefOverride] = React.useState<{
     userId: string;
-    patch: Partial<ShellUserSummary>;
+    patch: Partial<ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }>;
   } | null>(null);
 
   const notifState = useShellNotifications(initialNotifications);
@@ -209,7 +204,7 @@ export function ActiveGroupProvider({
     onNotificationsSynced: notifState.setRealtimeAddedNotifications,
   });
 
-  const effectiveUser = React.useMemo<ShellUserSummary | null>(() => {
+  const effectiveUser = React.useMemo<(ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null>(() => {
     if (!user) return null;
     let nextUser = user;
     if (userPrefOverride && userPrefOverride.userId === user.id) {
@@ -238,7 +233,7 @@ export function ActiveGroupProvider({
   );
 
   const updateUserPreferences = React.useCallback(
-    (patch: Partial<ShellUserSummary>) => {
+    (patch: Partial<ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }>) => {
       if (!user) return;
       setUserPrefOverride((prev) => ({
         userId: user.id,
@@ -249,7 +244,7 @@ export function ActiveGroupProvider({
   );
 
   const updateGroupPreferences = React.useCallback(
-    (groupId: string, patch: Partial<ShellGroupSummary>) => {
+    (groupId: string, patch: Partial<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>) => {
       if (!groupId) return;
       setGroupOverrides((prev) => ({ ...prev, [groupId]: { ...(prev[groupId] ?? {}), ...patch } }));
     },
@@ -265,7 +260,7 @@ export function ActiveGroupProvider({
   }, [onAddExpense]);
   const closeAddExpense = React.useCallback(() => setAddExpenseOpen(false), []);
 
-  const value = React.useMemo<ActiveGroupContextValue>(
+  const value = React.useMemo(
     () => ({
       pathname: urlState.pathname,
       groups: nonArchivedGroups,
@@ -313,7 +308,7 @@ export function ActiveGroupProvider({
   );
 }
 
-export function useActiveGroup(): ActiveGroupContextValue {
+export function useActiveGroup() {
   const ctx = React.useContext(ActiveGroupContext);
   if (!ctx) {
     throw new Error("useActiveGroup must be used within ActiveGroupProvider");

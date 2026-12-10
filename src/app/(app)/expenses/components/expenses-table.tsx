@@ -1,4 +1,7 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
+import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
 import { Plus } from "lucide-react";
@@ -11,7 +14,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/Table";
-import type { SortDirection } from "@/components/ui/Table";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -19,21 +21,17 @@ import {
   formatShortDate,
   formatSplitLabel,
 } from "../utils/expenses-category-visuals";
-import {
-  isGroupSettledForUser,
-  type ExpenseSortOption,
-  type LedgerGroupSummary,
-} from "../utils/expenses-rollup";
+import { isGroupSettledForUser } from "../utils/expenses-rollup";
 import { ExpensesTableRow } from "./expenses-table-row";
 
 export { formatShortDate, formatSplitLabel };
 
 export interface ExpensesTableProps {
   paginatedExpenses: ExpenseResource[];
-  initialGroups: LedgerGroupSummary[];
+  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
   balances: GroupBalanceResource[];
   currentUserId: string;
-  sortBy: ExpenseSortOption;
+  sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
   hasActiveFilters: boolean;
   cycleLabel: string;
   activeGroupName?: string | null;
@@ -73,7 +71,7 @@ export function ExpensesTable({
   onSettleDebtKey,
   onRequestDeleteExpense,
 }: ExpensesTableProps) {
-  const dateSortDir: SortDirection =
+  const dateSortDir: "asc" | "desc" | null =
     sortBy === "date-asc" ? "asc" : sortBy === "date-desc" ? "desc" : null;
 
   const groupById = React.useMemo(

@@ -6,21 +6,18 @@ import { TourSpotlightOverlay } from "@/components/onboarding/TourSpotlightOverl
 import { CurrentUserAvatarProvider } from "@/components/ui/Avatar";
 import { ActiveGroupProvider } from "./ActiveGroupContext";
 import { MobileBottomNav } from "./MobileBottomNav";
-import { useIsDesktop } from "./useIsDesktop";
+import { useIsDesktop } from "./hooks/useIsDesktop";
 import { MobileDrawer, Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
-import type {
-  ShellGroupSummary,
-  ShellNotificationItem,
-  ShellUserSummary,
-} from "./types";
+import type { NotificationResource } from "@/dto/notifications";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 
 export interface AppShellProps {
-  groups: ShellGroupSummary[];
-  user?: ShellUserSummary | null;
+  groups: Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  user?: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null;
   initialGroupId?: string;
   initialCycle?: string;
-  initialNotifications?: ShellNotificationItem[];
+  initialNotifications?: Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>;
   onAddExpense?: () => void;
   children: React.ReactNode;
 }

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import type {
   DeleteSettlementHandleResponse,
   SettlementHandleResource,
@@ -29,7 +29,7 @@ function mergeSavedHandle(
 
 export function useSettingsHandles(
   initialSettlementHandles: SettlementHandleResource[],
-  pushToast: (toast: Omit<ToastItem, "id">) => void,
+  pushToast: (toast: Omit<ToastItemProps, "id">) => void,
 ) {
   const router = useRouter();
   const [settlementHandles, setSettlementHandles] = React.useState<

@@ -8,19 +8,17 @@ import {
   PASSKEY_DISABLED_ONBOARDING_MESSAGE,
 } from "../utils/join-group-helpers";
 
-interface UseJoinGroupActionsParams {
-  slug: string;
-  token: string;
-  joinPath: string;
-  isAuthenticated: boolean;
-}
-
 export function useJoinGroupActions({
   slug,
   token,
   joinPath,
   isAuthenticated,
-}: UseJoinGroupActionsParams) {
+}: {
+  slug: string;
+  token: string;
+  joinPath: string;
+  isAuthenticated: boolean;
+}) {
   const router = useRouter();
   const emailInputRef = React.useRef<HTMLInputElement>(null);
   const isJoiningRef = React.useRef(false);

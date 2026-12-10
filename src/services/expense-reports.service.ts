@@ -2,10 +2,7 @@ import type {
   ListExpenseReportsOutput,
   ListExpenseReportsRequest,
 } from "@/dto/expense-reports";
-import {
-  sessionService,
-  type RequestAdminSupabaseClient,
-} from "@/services/session.service";
+import { sessionService } from "@/services/session.service";
 import type { ExpenseReport, ExpenseReportInsert } from "@/types";
 
 const DEFAULT_REPORT_LIMIT = 1000;
@@ -82,7 +79,7 @@ async function upsertProjection(rows: ExpenseReportInsert[]): Promise<void> {
 async function runByUniqueExpenseIds(
   expenseIds: string[],
   execute: (
-    admin: RequestAdminSupabaseClient,
+    admin: Awaited<ReturnType<typeof sessionService.getAdminClient>>,
     uniqueIds: string[],
   ) => Promise<void>,
 ): Promise<void> {
@@ -95,7 +92,7 @@ async function deleteByExpenseIds(expenseIds: string[]): Promise<void> {
   await runByUniqueExpenseIds(
     expenseIds,
     async (
-      admin: RequestAdminSupabaseClient,
+      admin: Awaited<ReturnType<typeof sessionService.getAdminClient>>,
       uniqueIds: string[],
     ): Promise<void> => {
       await admin
@@ -113,7 +110,7 @@ async function lockByExpenseIds(
   await runByUniqueExpenseIds(
     expenseIds,
     async (
-      admin: RequestAdminSupabaseClient,
+      admin: Awaited<ReturnType<typeof sessionService.getAdminClient>>,
       uniqueIds: string[],
     ): Promise<void> => {
       await admin

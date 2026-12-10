@@ -1,11 +1,6 @@
 import { createTransformer } from "@/lib/transform";
 import type { GroupStatus } from "@/types";
-import type {
-  ApiResponse,
-  CurrencyCode,
-  IsoDateString,
-  Uuid,
-} from "./common";
+import type { ApiResponse } from "./common";
 
 export interface SearchGroupMatchOutput {
   id: string;
@@ -33,10 +28,10 @@ interface SearchOutput {
 }
 
 interface SearchGroupMatchResource {
-  id: Uuid;
+  id: string;
   name: string;
   slug: string;
-  baseCurrency: CurrencyCode;
+  baseCurrency: string;
   status: GroupStatus;
 }
 
@@ -52,14 +47,14 @@ const SearchGroupMatchResource = createTransformer<
 });
 
 export interface SearchExpenseMatchResource {
-  id: Uuid;
-  groupId: Uuid;
+  id: string;
+  groupId: string;
   groupName: string;
   description: string;
   category: string;
   amountCents: number;
-  currency: CurrencyCode;
-  expenseDate: IsoDateString;
+  currency: string;
+  expenseDate: string;
   cycleSlug: string;
 }
 

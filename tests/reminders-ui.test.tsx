@@ -36,15 +36,15 @@ vi.mock("next/link", () => ({
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary } from "@/components/shell/types";
 import {
   SplitGroupsClient,
-  type SplitGroupsPageData,
 } from "@/app/(app)/split-groups/components/split-groups-client";
-import type { LedgerGroupSummary } from "@/app/(app)/dashboard/hooks/use-dashboard-ledger";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource as ReminderCooldownInfo } from "@/dto/reminders";
+import type { ShellGroupResource } from "@/dto/shell";
+import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
+import type { SplitGroupsClientProps } from "@/app/(app)/split-groups/components/split-groups-client";
 
 const originalFetch = globalThis.fetch;
 const TS = "2026-11-27T12:00:00.000Z";
@@ -103,7 +103,7 @@ function stubFetch(...responses: Response[]) {
   return fn;
 }
 
-const SHELL_GROUPS: ShellGroupSummary[] = [
+const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -134,7 +134,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const GROUPS: LedgerGroupSummary[] = [
+const GROUPS: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -506,7 +506,7 @@ describe("Reminder Pills & 24h Cooldown UI", () => {
       ),
     );
 
-    const pageData: SplitGroupsPageData = {
+    const pageData: SplitGroupsClientProps["initialData"] = {
       cycleSlug: "2026-11",
       loadError: null,
       archivedGroups: [],

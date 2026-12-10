@@ -4,7 +4,6 @@ import {
   ValidationDomainError,
 } from "@/lib/errors";
 import {
-  type SupabaseResponseLike,
   wrapSupabaseClient,
 } from "@/lib/supabase/wrapper";
 import { NOTIFICATION_TYPE, type Notification } from "@/types";
@@ -29,13 +28,13 @@ const BUILDER_METHODS = [
 ] as const;
 
 function createMockClient(
-  dbResults: SupabaseResponseLike[],
+  dbResults: { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null }[],
 ): {
   client: ReturnType<typeof wrapSupabaseClient>;
 } {
-  const next = (): SupabaseResponseLike =>
+  const next = (): { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null } =>
     dbResults.length > 0
-      ? (dbResults.shift() as SupabaseResponseLike)
+      ? (dbResults.shift() as { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null })
       : { data: null, error: null };
   const builder: Record<string, unknown> = Object.fromEntries(
     BUILDER_METHODS.map((m) => [m, vi.fn(() => builder)]),

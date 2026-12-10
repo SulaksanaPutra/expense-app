@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { useIsDesktop } from "@/components/shell/useIsDesktop";
+import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Button } from "@/components/ui/Button";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
-import type { PaginationMeta } from "@/dto/common";
-import type { ExpenseResource } from "@/dto/expenses";
+import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
+import type { computeExpensesKpiSummary } from "../utils/expenses-rollup";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -25,8 +27,6 @@ import {
   stepCycleSlugSafe,
   useExpensesFilters,
   useExpensesLedgerState,
-  type ExpensesKpiSummary,
-  type LedgerGroupSummary,
 } from "../hooks/use-expenses-ledger";
 
 const PAGE_SIZE = 8;
@@ -35,7 +35,26 @@ export interface ExpensesClientProps {
   currentUserId: string;
   userBaseCurrency: string;
   personalShareCapCents: number | null;
-  initialGroups: LedgerGroupSummary[];
+  initialGroups: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }>;
   initialExpenses: ExpenseResource[];
   initialBalances?: GroupBalanceResource[];
   initialDebts?: GroupDebtResource[];
@@ -44,8 +63,8 @@ export interface ExpensesClientProps {
   initialSettlements: SettlementResource[];
   initialBillingCycles: BillingCycleResource[];
   initialFxRates?: Readonly<Record<string, number>>;
-  initialSummary?: ExpensesKpiSummary;
-  initialPagination?: PaginationMeta;
+  initialSummary?: ReturnType<typeof computeExpensesKpiSummary>;
+  initialPagination?: NonNullable<ListExpensesResponse["meta"]>["pagination"];
   loadError?: string | null;
 }
 

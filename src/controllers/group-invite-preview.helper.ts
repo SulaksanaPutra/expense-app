@@ -11,9 +11,6 @@ import {
   GROUP_STATUS,
   MEMBER_STATUS,
   SPLIT_MODE,
-  type Group,
-  type GroupInvite,
-  type GroupMember,
 } from "@/types";
 
 export async function buildGroupInvitePreview(
@@ -35,7 +32,7 @@ export async function buildGroupInvitePreview(
   }
   const isAuthenticated = Boolean(userId);
 
-  let group: Group;
+  let group: Awaited<ReturnType<typeof groupsService.getBySlug>>;
   try {
     group = await groupsService.getBySlug(slug);
   } catch (err) {
@@ -82,7 +79,9 @@ export async function buildGroupInvitePreview(
     };
   }
 
-  let inviteRecord: GroupInvite | null = null;
+  let inviteRecord: Awaited<
+    ReturnType<typeof groupInvitesService.getByToken>
+  > | null = null;
   try {
     inviteRecord = await groupInvitesService.getByToken(token);
   } catch (err) {
@@ -102,7 +101,9 @@ export async function buildGroupInvitePreview(
     };
   }
 
-  let members: GroupMember[] = [];
+  let members: Awaited<
+    ReturnType<typeof groupMembersService.listByGroup>
+  >["members"] = [];
   try {
     const membersRes = await groupMembersService.listByGroup(group.id);
     members = membersRes.members;

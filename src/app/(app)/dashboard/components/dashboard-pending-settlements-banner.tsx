@@ -1,16 +1,17 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
-import type { LedgerGroupSummary } from "../utils/dashboard-rollup";
 
 export interface DashboardPendingSettlementsBannerProps {
   variant: "desktop" | "mobile";
   currentUserId: string;
-  scopedGroups: LedgerGroupSummary[];
+  scopedGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
   pendingSettlements: SettlementResource[];
   pendingActionIds: Record<string, boolean>;
   onAction: (

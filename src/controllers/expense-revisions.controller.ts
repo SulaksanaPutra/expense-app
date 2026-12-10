@@ -13,9 +13,9 @@ import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
-import { SPLIT_METHOD, type Json } from "@/types";
+import { SPLIT_METHOD } from "@/types";
 
-function resolveSnapshot(raw: Json): ExpenseRevisionSnapshotResource {
+function resolveSnapshot(raw: unknown): ExpenseRevisionSnapshotResource {
   const obj = (
     raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
   ) as Record<string, unknown>;

@@ -2,7 +2,6 @@ import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
-import type { WrappedSupabaseClient } from "@/types/lib";
 import { getSupabaseEnv } from "./env";
 import { wrapSupabaseClient } from "./wrapper";
 
@@ -29,7 +28,7 @@ export async function createClient(): Promise<SupabaseClient<Database>> {
 }
 
 export async function createWrappedClient(): Promise<
-  WrappedSupabaseClient<SupabaseClient<Database>>
+  ReturnType<typeof wrapSupabaseClient<SupabaseClient<Database>>>
 > {
   return wrapSupabaseClient(await createClient());
 }

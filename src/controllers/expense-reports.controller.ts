@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ExpenseReportResource,
+  type ExpensesReportExportRequest,
   type ListExpenseReportsResponse,
 } from "@/dto/expense-reports";
 import { UserResource } from "@/dto/users";
@@ -77,6 +78,10 @@ async function getReport(
     })),
   );
 
+  const exportPreview: ExpensesReportExportRequest | undefined = data[0]
+    ? { ...data[0], id: data[0].expenseId }
+    : undefined;
+  void exportPreview;
   return {
     data,
     meta: {

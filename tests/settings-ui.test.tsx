@@ -41,23 +41,21 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
 import { SettingsClient } from "@/app/(app)/settings/components/settings-client";
-import type { SettingsProfileSummary } from "@/app/(app)/settings/utils/types";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
-import type {
-  ExpensesKpiSummary,
-  LedgerGroupSummary,
-} from "@/app/(app)/expenses/hooks/use-expenses-ledger";
 import type { AccountStatusResource } from "@/dto/account";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { UserSettingResource } from "@/dto/user-settings";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
+import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
+import type { SettingsClientProps } from "@/app/(app)/settings/components/settings-client";
 
 const originalFetch = globalThis.fetch;
 const TS = "2026-11-28T10:00:00.000Z";
 
-const PROFILE_SUMMARY: SettingsProfileSummary = {
+const PROFILE_SUMMARY: SettingsClientProps["profileSummary"] = {
   id: "u-alex",
   fullName: "Jordan Doe",
   email: "jordan.davis@fastmail.com",
@@ -99,7 +97,7 @@ const DEFAULT_SECURITY: SecuritySessionsResource = {
   sessions: [],
 };
 
-const SHELL_GROUPS: ShellGroupSummary[] = [
+const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -116,7 +114,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const SHELL_USER: ShellUserSummary = {
+const SHELL_USER: ShellUserResource & { autoIncludeInExpenses?: boolean } = {
   id: "u-alex",
   fullName: "Jordan Doe",
   email: "jordan.davis@fastmail.com",
@@ -126,7 +124,7 @@ const SHELL_USER: ShellUserSummary = {
   autoIncludeInExpenses: true,
 };
 
-const EXPENSE_GROUPS: LedgerGroupSummary[] = [
+const EXPENSE_GROUPS: ExpensesClientProps["initialGroups"][number][] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -336,7 +334,7 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
           );
         }
         if (url.startsWith("/api/expenses")) {
-          const summary: ExpensesKpiSummary = {
+          const summary: ReturnType<typeof computeExpensesKpiSummary> = {
             totalGroupExpensesCents: 160_000,
             previousCycleExpensesCents: 0,
             momDeltaPercent: null,

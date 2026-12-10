@@ -4,29 +4,27 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { SelectMenu, type SelectOption } from "./SelectMenu";
+import { SelectMenu, type SelectOptionProps } from "./SelectMenu";
 import {
   computeFloatingMenuPosition,
   filterSelectOptions,
   findFirstEnabledIndex,
   findLastEnabledIndex,
   findNextEnabledIndex,
-} from "./select-utils";
+} from "./utils/select-utils";
 
 export { Dropdown } from "./Dropdown";
-export type { DropdownItem, DropdownProps } from "./Dropdown";
-export type { SelectOption };
-
-export type SelectVariant = "default" | "pill-select" | "searchable-select";
+export type { DropdownItemProps, DropdownProps } from "./Dropdown";
+export type { SelectOptionProps };
 
 export interface SelectProps {
-  options: SelectOption[];
+  options: SelectOptionProps[];
   value?: string;
   onChange: (value: string) => void;
   placeholder?: string;
   label?: string;
   error?: string;
-  variant?: SelectVariant;
+  variant?: "default" | "pill-select" | "searchable-select";
   menuPlacement?: "bottom" | "top";
   searchable?: boolean;
   searchPlaceholder?: string;
@@ -180,7 +178,7 @@ export function Select({
     }
   };
 
-  const commitOption = (option: SelectOption) => {
+  const commitOption = (option: SelectOptionProps) => {
     if (option.disabled) return;
     onChange(option.value);
     closeMenu(true);

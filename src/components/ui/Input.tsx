@@ -4,8 +4,6 @@ import * as React from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "@/utils/cn";
 
-export type InputShape = "default" | "pill";
-
 export interface InputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "prefix"> {
   label?: string;
@@ -13,7 +11,7 @@ export interface InputProps
   hint?: string;
   prefix?: React.ReactNode;
   suffix?: React.ReactNode;
-  shape?: InputShape;
+  shape?: "default" | "pill";
   containerClassName?: string;
 }
 
@@ -126,13 +124,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   },
 );
 
-export type SearchInputSize = "sm" | "md";
-
 export interface SearchInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "size"> {
   label?: string;
   shortcut?: string;
-  size?: SearchInputSize;
+  size?: "sm" | "md";
   onClear?: () => void;
   containerClassName?: string;
 }

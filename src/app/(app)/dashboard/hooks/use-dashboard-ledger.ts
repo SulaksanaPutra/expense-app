@@ -1,9 +1,10 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import { useDashboardFxRates } from "@/components/shared/useFxRates";
-import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/notifications";
-import type { RealtimeLedgerChangeDetail } from "@/components/shell/types";
+import { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
+import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
@@ -11,18 +12,11 @@ import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
-import {
-  fetchDashboardFlatSnapshot,
-  type DashboardFlatSnapshot,
-} from "../utils/dashboard-api";
-import {
-  computeDashboardKpiSummary,
-  type DashboardKpiSummary,
-  type LedgerGroupSummary,
-} from "../utils/dashboard-rollup";
+import { fetchDashboardFlatSnapshot } from "../utils/dashboard-api";
+import { computeDashboardKpiSummary } from "../utils/dashboard-rollup";
 
-export { useDashboardFxRates } from "@/components/shared/useFxRates";
-export { useIsDesktop } from "@/components/shell/useIsDesktop";
+export { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
+export { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
 export {
   computeDashboardKpiSummary,
   createEmptyKpiSummary,
@@ -33,13 +27,7 @@ export {
   getUserShareCents,
   isBillingCycleClosedForWindow,
   stepCycleSlugSafe,
-  type DashboardCategoryTotal,
-  type DashboardKpiSummary,
-  type LedgerGroupMemberSummary,
-  type LedgerGroupSummary,
 } from "../utils/dashboard-rollup";
-
-export type DashboardExpenseItem = ExpenseResource;
 
 export function useDashboardLedgerState(params: {
   initialExpenses: ExpenseResource[];
@@ -52,7 +40,7 @@ export function useDashboardLedgerState(params: {
   initialBillingCycles: BillingCycleResource[];
   initialReminderCooldowns?: ReminderCooldownResource[];
   initialFxRates?: Record<string, number>;
-  scopedGroups: LedgerGroupSummary[];
+  scopedGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
   currentUserId: string;
   personalShareCapCents?: number | null;
   activeGroupId: string;
@@ -83,7 +71,7 @@ export function useDashboardLedgerState(params: {
     Record<string, ExpenseResource>
   >({});
   const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>([]);
-  const [snapshot, setSnapshot] = React.useState<DashboardFlatSnapshot | null>(
+  const [snapshot, setSnapshot] = React.useState<Awaited<ReturnType<typeof fetchDashboardFlatSnapshot>> | null>(
     null,
   );
   const [syncError, setSyncError] = React.useState<string | null>(null);
@@ -192,7 +180,7 @@ export function useDashboardLedgerState(params: {
   const serverReminderCooldowns =
     snapshot?.reminderCooldowns ?? initialReminderCooldowns;
 
-  const kpi = React.useMemo<DashboardKpiSummary>(
+  const kpi = React.useMemo(
     () =>
       computeDashboardKpiSummary({
         scopedGroups,
@@ -243,7 +231,7 @@ export function useDashboardLedgerState(params: {
 
   React.useEffect(() => {
     const handleRealtimeChange = (event: Event) => {
-      const detail = (event as CustomEvent<RealtimeLedgerChangeDetail>).detail;
+      const detail = (event as CustomEvent<{ table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }>).detail;
       if (!detail) return;
       if (detail.table === "expenses") {
         const expId =

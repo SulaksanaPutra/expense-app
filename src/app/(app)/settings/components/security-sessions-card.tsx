@@ -7,7 +7,7 @@ import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import type {
   RevokeSessionsResponse,
   SecuritySessionDeviceResource,
@@ -57,7 +57,7 @@ function defaultPasskeyName(): string {
 
 export interface SecuritySessionsCardProps {
   initialData: SecuritySessionsResource;
-  onToast?: (toast: Omit<ToastItem, "id">) => void;
+  onToast?: (toast: Omit<ToastItemProps, "id">) => void;
 }
 
 export function SecuritySessionsCard({

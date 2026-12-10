@@ -10,18 +10,16 @@ import type {
   ListExpenseRevisionsResponse,
 } from "@/dto/expense-revisions";
 
-interface InspectMetaState {
-  expenseId: string | null;
-  revisions: ExpenseRevisionResource[];
-  adjustments: ExpenseAdjustmentResource[];
-  error: string | null;
-}
-
 export function useExpenseInspectMeta(
   inspectExpenseId: string | null,
   inspectGroupId: string | null,
 ) {
-  const [metaState, setMetaState] = React.useState<InspectMetaState>({
+  const [metaState, setMetaState] = React.useState<{
+    expenseId: string | null;
+    revisions: ExpenseRevisionResource[];
+    adjustments: ExpenseAdjustmentResource[];
+    error: string | null;
+  }>({
     expenseId: null,
     revisions: [],
     adjustments: [],

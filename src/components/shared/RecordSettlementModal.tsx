@@ -8,6 +8,8 @@ import { Dialog, useModalInstanceKey } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { InfoNote } from "@/components/ui/InfoNote";
+import type { GroupDebtResource } from "@/dto/group-debts";
+import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { SettlementResource } from "@/dto/settlements";
 import { getCurrencySymbol } from "@/utils/money";
 import {
@@ -16,25 +18,22 @@ import {
   MANUAL_HANDLE_VALUE,
   MANUAL_RAIL_OPTIONS,
   PAYMENT_RAIL_OPTIONS,
-  type PaymentRail,
-  type SettlementDebtItem,
-} from "./record-settlement-helpers";
+} from "./utils/record-settlement-helpers";
 import {
   RecordSettlementSummaryCard,
   SettlementLogAndLinkBox,
 } from "./RecordSettlementSummaryCard";
-import { useRecordSettlementState } from "./useRecordSettlementState";
+import { useRecordSettlementState } from "./hooks/useRecordSettlementState";
 
 export { getSettlementDebtKey };
-export type { SettlementDebtItem };
 
 export interface RecordSettlementModalProps {
   open: boolean;
   onClose: () => void;
-  debts: SettlementDebtItem[];
+  debts: Array<GroupDebtResource & { groupName?: string; recipientSettlementHandles?: SettlementHandleResource[] }>;
   currentUserId: string;
   initialDebtKey?: string | null;
-  defaultPaymentRail?: PaymentRail;
+  defaultPaymentRail?: NonNullable<SettlementResource["paymentRail"]>;
   currentUserInstantTag?: string | null;
   isGroupAdmin?: boolean;
   adminGroupIds?: readonly string[];
@@ -224,7 +223,7 @@ function RecordSettlementModalInner({
                         ? state.paymentRail
                         : "CASH"
                     }
-                    onChange={(val) => state.setPaymentRail(val as PaymentRail)}
+                    onChange={(val) => state.setPaymentRail(val as NonNullable<SettlementResource["paymentRail"]>)}
                   />
                 )}
               </>
@@ -235,7 +234,7 @@ function RecordSettlementModalInner({
                 aria-label="Payment Rail"
                 options={PAYMENT_RAIL_OPTIONS}
                 value={state.paymentRail}
-                onChange={(val) => state.setPaymentRail(val as PaymentRail)}
+                onChange={(val) => state.setPaymentRail(val as NonNullable<SettlementResource["paymentRail"]>)}
               />
             )}
 

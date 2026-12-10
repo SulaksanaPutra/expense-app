@@ -35,8 +35,8 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 
 const originalFetch = globalThis.fetch;
 
@@ -72,7 +72,7 @@ function getActionCalls(fn: ReturnType<typeof stubFetch>) {
   return fn.mock.calls.filter(([, init]) => (init?.method ?? "GET").toUpperCase() !== "GET");
 }
 
-const THREE_MEMBER_GROUPS: ShellGroupSummary[] = [
+const THREE_MEMBER_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt-4b",
     name: "Apartment 4B Shared",
@@ -130,7 +130,7 @@ const THREE_MEMBER_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const CURRENT_USER: ShellUserSummary = {
+const CURRENT_USER: ShellUserResource & { autoIncludeInExpenses?: boolean } = {
   id: "usr-alex",
   fullName: "Alex Rivera",
   email: "alex@example.com",

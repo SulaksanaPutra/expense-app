@@ -6,20 +6,32 @@ import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import type { GroupInvitePreviewResource } from "@/dto/group-invites";
 import { InvalidInviteCard } from "./invalid-invite-card";
 import { InviteSummaryCard } from "./invite-summary-card";
 import { UnauthenticatedJoinActions } from "./unauthenticated-join-actions";
 import {
   buildInviteJoinPath,
   GROUP_TYPE_LABEL,
-  type JoinGroupPageState,
 } from "../utils/join-group-helpers";
 import { useJoinGroupActions } from "../hooks/use-join-group-actions";
 
-export type { JoinGroupPageState };
-
 export interface JoinGroupClientProps {
-  state: JoinGroupPageState;
+  state:
+    | {
+        status: "invalid";
+        code: string;
+        message: string;
+        slug: string;
+        isAuthenticated?: boolean;
+      }
+    | {
+        status: "valid";
+        invite: GroupInvitePreviewResource;
+        token: string;
+        isAuthenticated: boolean;
+        userEmail: string | null;
+      };
 }
 
 export function JoinGroupClient({ state }: JoinGroupClientProps) {

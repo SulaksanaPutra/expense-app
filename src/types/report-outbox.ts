@@ -1,5 +1,3 @@
-import type { Json } from "./common";
-
 export const REPORT_OUTBOX_EVENT_TYPE = {
   EXPENSE_CREATED: "EXPENSE_CREATED",
   EXPENSE_UPDATED: "EXPENSE_UPDATED",
@@ -23,7 +21,7 @@ export type ReportOutboxStatus =
 export interface ReportOutboxEvent {
   id: number;
   event_type: ReportOutboxEventType;
-  payload: Json;
+  payload: Record<string, unknown> | unknown[] | string | number | boolean | null;
   status: ReportOutboxStatus;
   claimed_at: string | null;
   created_at: string;

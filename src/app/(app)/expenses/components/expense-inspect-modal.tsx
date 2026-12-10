@@ -1,4 +1,6 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { Paperclip, Pencil, RefreshCw, Trash2 } from "lucide-react";
@@ -11,15 +13,12 @@ import { useExpenseInspectMeta } from "@/app/(app)/expenses/hooks/use-expense-in
 import { formatMinorUnits } from "@/utils/money";
 import { ExpenseInspectActivitySections } from "./expense-inspect-activity-sections";
 import { formatShortDate } from "../utils/expenses-category-visuals";
-import {
-  getExpensePermissions,
-  type LedgerGroupSummary,
-} from "../utils/expenses-rollup";
+import { getExpensePermissions } from "../utils/expenses-rollup";
 
 export interface ExpenseInspectModalProps {
   inspectExpense: ExpenseResource | null;
   onCloseInspect: () => void;
-  initialGroups: LedgerGroupSummary[];
+  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
   currentUserId: string;
   isSettled: boolean;
   onEditExpense?: (exp: ExpenseResource) => void;

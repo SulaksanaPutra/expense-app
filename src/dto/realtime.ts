@@ -1,39 +1,34 @@
 import { createTransformer } from "@/lib/transform";
 import type { Notification } from "@/types";
-import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type { ApiResponse } from "./common";
 import { NotificationResource } from "./notifications";
 
-export interface PollRealtimeEventsRequest {
-  groupId?: Uuid;
-  since?: IsoDateString | null;
-}
-
 export interface PollRealtimeEventsOutput {
-  cursor: IsoDateString;
+  cursor: string;
   notifications: Notification[];
   unreadCount: number;
-  ledgerUpdatedAt: IsoDateString | null;
+  ledgerUpdatedAt: string | null;
   hasChanges: boolean;
-  serverTime: IsoDateString;
-  groupId?: Uuid;
+  serverTime: string;
+  groupId?: string;
 }
 
 export type RealtimeNotificationResource = NotificationResource;
 
 export interface RealtimeSyncResource {
-  cursor: IsoDateString;
+  cursor: string;
   notifications: RealtimeNotificationResource[];
   unreadCount: number;
-  ledgerUpdatedAt: IsoDateString | null;
+  ledgerUpdatedAt: string | null;
   hasChanges: boolean;
 }
 
 export const RealtimeSyncResource = createTransformer<
   {
-    cursor: IsoDateString;
+    cursor: string;
     notifications: Notification[];
     unreadCount: number;
-    ledgerUpdatedAt: IsoDateString | null;
+    ledgerUpdatedAt: string | null;
     hasChanges: boolean;
   },
   RealtimeSyncResource
@@ -46,13 +41,13 @@ export const RealtimeSyncResource = createTransformer<
 });
 
 export interface RealtimeEventsResource {
-  cursor: IsoDateString;
+  cursor: string;
   notifications: RealtimeNotificationResource[];
   unreadCount: number;
-  ledgerUpdatedAt: IsoDateString | null;
+  ledgerUpdatedAt: string | null;
   hasChanges: boolean;
-  serverTime: IsoDateString;
-  groupId?: Uuid | null;
+  serverTime: string;
+  groupId?: string | null;
 }
 
 export const RealtimeEventsResource = createTransformer<
@@ -70,5 +65,5 @@ export const RealtimeEventsResource = createTransformer<
 
 export type PollRealtimeEventsResponse = ApiResponse<
   RealtimeEventsResource,
-  { lastSyncedAt?: IsoDateString }
+  { lastSyncedAt?: string }
 >;

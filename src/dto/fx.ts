@@ -1,25 +1,39 @@
 import { createTransformer } from "@/lib/transform";
-import type { FxRateSource } from "@/types";
-import type { ApiResponse, CurrencyCode } from "./common";
+import type { ApiResponse } from "./common";
+
+export const FX_RATE_SOURCE = {
+  API: "API",
+  FALLBACK: "FALLBACK",
+  CACHE: "CACHE",
+} as const;
+
+export interface FxRateCacheOutput {
+  pair: string;
+  from: string;
+  to: string;
+  rate: number;
+  isFallback: boolean;
+  expiresAt: number;
+}
 
 export interface GetFxRateRequest {
-  from: CurrencyCode;
-  to: CurrencyCode;
+  from: string;
+  to: string;
 }
 
 export interface GetFxRateOutput {
-  from: CurrencyCode;
-  to: CurrencyCode;
+  from: string;
+  to: string;
   rate: number;
-  source: FxRateSource;
+  source: (typeof FX_RATE_SOURCE)[keyof typeof FX_RATE_SOURCE];
   isFallback: boolean;
 }
 
 export interface FxRateResource {
-  from: CurrencyCode;
-  to: CurrencyCode;
+  from: string;
+  to: string;
   rate: number;
-  source: FxRateSource;
+  source: (typeof FX_RATE_SOURCE)[keyof typeof FX_RATE_SOURCE];
   isFallback: boolean;
 }
 

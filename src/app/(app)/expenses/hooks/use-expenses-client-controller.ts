@@ -1,15 +1,15 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type {
-  ShellGroupSummary,
-  ShellUserSummary,
-} from "@/components/shell/types";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseResource } from "@/dto/expenses";
+import type { ListExpensesRequest } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
@@ -23,22 +23,18 @@ import {
   buildModalGroups,
   deriveExpensesGroupScope,
 } from "@/app/(app)/expenses/utils/expenses-group-scope";
-import type {
-  ExpenseOwnershipFilter,
-  LedgerGroupSummary,
-} from "@/app/(app)/expenses/utils/expenses-rollup";
 
 export function useExpensesClientController(params: {
   currentUserId: string;
   activeGroupId: string;
-  activeGroup: ShellGroupSummary | null;
+  activeGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }) | null;
   cycle: string;
-  initialGroups: LedgerGroupSummary[];
-  shellGroups: ShellGroupSummary[];
+  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
+  shellGroups: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
   debts: GroupDebtResource[];
   billingCycles: BillingCycleResource[];
   selectedCategory: string;
-  ownershipFilter: ExpenseOwnershipFilter;
+  ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
   searchQuery: string;
   refreshLedger: () => void;
   triggerExpenseHighlight: (id: string) => void;
@@ -52,7 +48,7 @@ export function useExpensesClientController(params: {
   setAddedBillingCycles: React.Dispatch<
     React.SetStateAction<BillingCycleResource[]>
   >;
-  shellUser: ShellUserSummary | null;
+  shellUser: ShellUserResource | null;
 }) {
   const {
     currentUserId,
@@ -75,9 +71,9 @@ export function useExpensesClientController(params: {
   } = params;
 
   const router = useRouter();
-  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+  const [toasts, setToasts] = React.useState<ToastItemProps[]>([]);
   const toastCounter = React.useRef(0);
-  const pushToast = React.useCallback((toast: Omit<ToastItem, "id">) => {
+  const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
     toastCounter.current += 1;
     setToasts((prev) => [
       ...prev,

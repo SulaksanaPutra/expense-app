@@ -2,27 +2,38 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { SegmentedOption } from "@/components/ui/SegmentedControl";
+import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { useIsDesktop } from "@/components/shell/useIsDesktop";
+import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
+import type { ReminderCooldownResource } from "@/dto/reminders";
+import type { composeSplitGroupViewModel } from "../utils/types";
 import { useGroupsState } from "@/app/(app)/split-groups/hooks/use-groups-state";
 import { formatCycleLabel } from "@/utils/url-state";
 import { DesktopSplitGroupsView } from "./desktop-split-groups-view";
 import { MobileSplitGroupsView } from "./mobile-split-groups-view";
 import { SplitGroupsModals } from "./split-groups-modals";
-import type { SpotlightTab } from "./split-group-spotlight-header";
-import type {
-  GroupViewTab,
-  SplitGroupMemberView,
-  SplitGroupViewModel,
-  SplitGroupsPageData,
-} from "../utils/types";
 import { useSplitGroupActions } from "../hooks/use-split-group-actions";
 
-export type { SplitGroupsPageData };
-
 export interface SplitGroupsClientProps {
-  initialData: SplitGroupsPageData;
+  initialData: {
+    activeGroups: Array<
+      ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      }
+    >;
+    archivedGroups: Array<
+      ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      }
+    >;
+    cycleSlug: string;
+    reminderCooldowns: ReminderCooldownResource[];
+    defaultCurrency?: string;
+    loadError: string | null;
+  };
   defaultCurrency?: string;
 }
 
@@ -40,9 +51,9 @@ export function SplitGroupsClient({
     upsertGroup,
   } = useActiveGroup();
 
-  const [viewTab, setViewTab] = React.useState<GroupViewTab>("active");
+  const [viewTab, setViewTab] = React.useState<"active" | "archived">("active");
   const [spotlightTab, setSpotlightTab] =
-    React.useState<SpotlightTab>("members");
+    React.useState<"members" | "rules">("members");
   const [inspectedArchivedId, setInspectedArchivedId] = React.useState<
     string | null
   >(null);
@@ -50,7 +61,7 @@ export function SplitGroupsClient({
   const [groupModalState, setGroupModalState] = React.useState<{
     open: boolean;
     mode: "create" | "edit";
-    group: SplitGroupViewModel | null;
+    group: SplitGroupsClientProps["initialData"]["activeGroups"][number] | null;
   }>({ open: false, mode: "create", group: null });
 
   const [editRatiosModalOpen, setEditRatiosModalOpen] = React.useState(false);
@@ -59,16 +70,16 @@ export function SplitGroupsClient({
     string | null
   >(null);
   const [leaveTargetGroup, setLeaveTargetGroup] =
-    React.useState<SplitGroupViewModel | null>(null);
+    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
   const [closeCycleTargetGroup, setCloseCycleTargetGroup] =
-    React.useState<SplitGroupViewModel | null>(null);
+    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
   const [archiveTargetGroup, setArchiveTargetGroup] =
-    React.useState<SplitGroupViewModel | null>(null);
+    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
   const [deleteTargetGroup, setDeleteTargetGroup] =
-    React.useState<SplitGroupViewModel | null>(null);
+    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
   const [removeTarget, setRemoveTarget] = React.useState<{
-    group: SplitGroupViewModel;
-    member: SplitGroupMemberView;
+    group: SplitGroupsClientProps["initialData"]["activeGroups"][number];
+    member: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number];
   } | null>(null);
 
   const state = useGroupsState({
@@ -117,7 +128,7 @@ export function SplitGroupsClient({
   }, []);
 
   const openEditModal = React.useCallback(
-    (group: SplitGroupViewModel) => {
+    (group: SplitGroupsClientProps["initialData"]["activeGroups"][number]) => {
       setInspectedArchivedId(null);
       setActiveGroup(group.id);
       setGroupModalState({ open: true, mode: "edit", group });
@@ -126,7 +137,7 @@ export function SplitGroupsClient({
   );
 
   const handleOpenSplitRules = React.useCallback(
-    (group: SplitGroupViewModel) => {
+    (group: SplitGroupsClientProps["initialData"]["activeGroups"][number]) => {
       setInspectedArchivedId(null);
       setActiveGroup(group.id);
       setSpotlightTab("rules");
@@ -135,7 +146,7 @@ export function SplitGroupsClient({
   );
 
   const handleOpenAuditLog = React.useCallback(
-    (group: SplitGroupViewModel) => {
+    (group: SplitGroupsClientProps["initialData"]["activeGroups"][number]) => {
       setInspectedArchivedId(null);
       setActiveGroup(group.id);
       setAuditDrawerOpen(true);
@@ -143,7 +154,7 @@ export function SplitGroupsClient({
     [setActiveGroup],
   );
 
-  const viewOptions = React.useMemo<Array<SegmentedOption<GroupViewTab>>>(
+  const viewOptions = React.useMemo<Array<SegmentedOptionProps<"active" | "archived">>>(
     () => [
       { value: "active", label: `Active (${state.activeGroups.length})` },
       { value: "archived", label: `Archived (${state.archivedGroups.length})` },
@@ -152,7 +163,7 @@ export function SplitGroupsClient({
   );
 
   const spotlightTabOptions = React.useMemo<
-    Array<SegmentedOption<SpotlightTab>>
+    Array<SegmentedOptionProps<"members" | "rules">>
   >(
     () => [
       { value: "members", label: "Members & Balances" },
@@ -161,7 +172,7 @@ export function SplitGroupsClient({
     [],
   );
 
-  const handleViewTabChange = (next: GroupViewTab) => {
+  const handleViewTabChange = (next: "active" | "archived") => {
     setViewTab(next);
     if (next === "active") setInspectedArchivedId(null);
   };
@@ -191,22 +202,22 @@ export function SplitGroupsClient({
     onArchiveGroup: setArchiveTargetGroup,
     onOpenEditRatios: () => setEditRatiosModalOpen(true),
     inspectedArchivedId,
-    onViewFinalLedger: (g: SplitGroupViewModel) => setInspectedArchivedId(g.id),
+    onViewFinalLedger: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number]) => setInspectedArchivedId(g.id),
     restoringGroupId: actions.restoringGroupId,
-    onRestoreGroup: (g: SplitGroupViewModel) =>
+    onRestoreGroup: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number]) =>
       void actions.handleRestoreGroup(g),
     onDeleteGroup: setDeleteTargetGroup,
     simplifiedTransfers: state.simplifiedTransfers,
     sendingReminderKeys: actions.sendingReminderKeys,
     getActiveCooldown: actions.getActiveCooldown,
-    onSendReminder: (g: SplitGroupViewModel, m: SplitGroupMemberView) =>
+    onSendReminder: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number], m: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number]) =>
       void actions.handleSendMemberReminder(g, m),
-    onRemoveMember: (g: SplitGroupViewModel, m: SplitGroupMemberView) =>
+    onRemoveMember: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number], m: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number]) =>
       setRemoveTarget({ group: g, member: m }),
     onOpenSettlementModal: setSettlementModalDebtKey,
     copiedGroupId: actions.copiedGroupId,
     copyStatusText: actions.copyStatusText,
-    onCopyInviteLink: (g: SplitGroupViewModel) =>
+    onCopyInviteLink: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number]) =>
       void actions.handleCopyInviteLink(g),
     onLeaveGroup: setLeaveTargetGroup,
     onRulesSaved: actions.handleRulesSaved,

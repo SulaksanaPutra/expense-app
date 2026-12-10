@@ -15,7 +15,6 @@ import { handleSsrError } from "@/lib/errors/ssr";
 import { GROUP_STATUS } from "@/types";
 import { getCurrentCycleSlug, stepCycleSlug } from "@/utils/cycles";
 import { DashboardClient } from "./components/dashboard-client";
-import type { LedgerGroupSummary } from "./utils/dashboard-rollup";
 
 async function loadOrEmptyList<T, M = undefined>(
   loader: () => Promise<{ data: T[]; meta?: M }>,
@@ -118,7 +117,7 @@ async function loadDashboardSsrData() {
         ]);
 
         const currentMember = membersRes.data.find((m) => m.isCurrentUser);
-        const ledgerGroup: LedgerGroupSummary = {
+        const ledgerGroup = {
           id: group.id,
           name: group.name,
           slug: group.slug,

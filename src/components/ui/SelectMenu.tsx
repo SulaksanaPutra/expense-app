@@ -3,8 +3,7 @@
 import * as React from "react";
 import { Check, Search } from "lucide-react";
 import { cn } from "@/utils/cn";
-
-export interface SelectOption {
+export interface SelectOptionProps {
   value: string;
   label: string;
   description?: string;
@@ -28,11 +27,11 @@ export interface SelectMenuProps {
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
   searchPlaceholder: string;
-  filteredOptions: SelectOption[];
+  filteredOptions: SelectOptionProps[];
   clampedActiveIndex: number;
   activeOptionId?: string;
   onActiveIndexChange: (idx: number) => void;
-  onCommitOption: (option: SelectOption) => void;
+  onCommitOption: (option: SelectOptionProps) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
 }
 

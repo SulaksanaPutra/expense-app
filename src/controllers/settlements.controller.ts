@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   SettlementResource,
   type ConfirmSettlementResponse,
+  type CreateSettlementRequest,
   type CreateSettlementResponse,
   type DeleteSettlementResponse,
   type ListSettlementsResponse,
@@ -69,7 +70,7 @@ async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
 }
 
 async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
-  const request = parseInput(
+  const request: CreateSettlementRequest = parseInput(
     z.object({
       groupId: z.string().min(1),
       payerId: z.string().min(1),

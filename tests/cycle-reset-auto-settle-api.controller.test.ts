@@ -93,6 +93,7 @@ vi.mock("@/services/expense-reports.service", () => ({
 vi.mock("@/services/report-outbox.service", () => ({
   reportOutboxService: {
     markProcessed: markProcessedMock,
+    markFailed: vi.fn(),
   },
 }));
 
