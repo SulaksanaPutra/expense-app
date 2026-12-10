@@ -5,10 +5,10 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
-import type { SelectOption } from "@/components/ui/Select";
+import type { SelectOptionProps } from "@/components/ui/Select";
 import { getCurrencySymbol } from "@/utils/money";
 
-const CURRENCY_OPTIONS: SelectOption[] = [
+const CURRENCY_OPTIONS: SelectOptionProps[] = [
   { value: "USD", label: "USD ($) — US Dollar" },
   { value: "EUR", label: "EUR (€) — Euro" },
   { value: "GBP", label: "GBP (£) — British Pound" },
@@ -26,7 +26,7 @@ export interface SplitRulesPoliciesSectionProps {
   currency: string;
   onCurrencyChange: (value: string) => void;
   cycleResetOption: string;
-  cycleResetOptions: SelectOption[];
+  cycleResetOptions: SelectOptionProps[];
   onCycleResetChange: (value: string) => void;
   allowAnyMemberAddExpense: boolean;
   onAllowAnyMemberAddExpenseChange: (value: boolean) => void;

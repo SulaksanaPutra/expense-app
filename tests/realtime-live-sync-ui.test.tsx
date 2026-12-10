@@ -39,16 +39,11 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
-import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/notifications";
-import type {
-  RealtimeLedgerChangeDetail,
-  ShellGroupSummary,
-  ShellNotificationItem,
-  ShellUserSummary,
-} from "@/components/shell/types";
+import { AppShell, type AppShellProps } from "@/components/shell/AppShell";
+import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 
-const GROUPS: ShellGroupSummary[] = [
+const GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt-4b",
     name: "Apt 4B Roommates",
@@ -64,7 +59,7 @@ const GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const USER: ShellUserSummary = {
+const USER: ShellUserResource = {
   id: "usr-elena",
   fullName: "Elena Rostova",
   email: "elena@example.com",
@@ -153,7 +148,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
           );
         });
 
-      const initialNotifications: ShellNotificationItem[] = [
+      const initialNotifications: NonNullable<AppShellProps["initialNotifications"]>[number][] = [
         {
           id: "notif-initial-1",
           type: "REMINDER_NUDGE",
@@ -276,9 +271,9 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
       expect(eventsCallCount).toBe(1);
     });
 
-    const receivedEvents: RealtimeLedgerChangeDetail[] = [];
+    const receivedEvents: { table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }[] = [];
     const listener = (e: Event) => {
-      receivedEvents.push((e as CustomEvent<RealtimeLedgerChangeDetail>).detail);
+      receivedEvents.push((e as CustomEvent<{ table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }>).detail);
     };
     window.addEventListener(REALTIME_LEDGER_CHANGE_EVENT, listener);
 

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
 import type {
   ExpenseReportResource,
@@ -20,10 +20,6 @@ import { downloadExpensesReport } from "@/utils/export";
 import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
 import { useSettingsHandles } from "./use-settings-handles";
 
-export interface UseSettingsOptions {
-  initialUserSettings: UserSettingResource;
-  initialSettlementHandles: SettlementHandleResource[];
-}
 
 function mapReportToExportRow(
   report: ExpenseReportResource,
@@ -45,7 +41,10 @@ function mapReportToExportRow(
 export function useSettings({
   initialUserSettings,
   initialSettlementHandles,
-}: UseSettingsOptions) {
+}: {
+  initialUserSettings: UserSettingResource;
+  initialSettlementHandles: SettlementHandleResource[];
+}) {
   const router = useRouter();
   const { updateUserPreferences } = useActiveGroup();
 
@@ -62,12 +61,12 @@ export function useSettings({
   const [isSaving, setIsSaving] = React.useState(false);
   const [isExporting, setIsExporting] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
-  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+  const [toasts, setToasts] = React.useState<ToastItemProps[]>([]);
   const toastCounterRef = React.useRef(0);
   const settingsHeadingRef = React.useRef<HTMLHeadingElement>(null);
   const isSavingRef = React.useRef(false);
 
-  const pushToast = React.useCallback((toast: Omit<ToastItem, "id">) => {
+  const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
     toastCounterRef.current += 1;
     setToasts((prev) => [
       ...prev,

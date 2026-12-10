@@ -13,7 +13,6 @@ import { RecordNotFoundError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { getCurrentCycleSlug, stepCycleSlug } from "@/utils/cycles";
 import { ExpensesClient } from "./components/expenses-client";
-import type { LedgerGroupSummary } from "./utils/expenses-rollup";
 
 async function loadOrEmptyList<T, M = undefined>(
   loader: () => Promise<{ data: T[]; meta?: M }>,
@@ -113,7 +112,7 @@ async function loadExpensesSsrData() {
         ]);
 
         const currentMember = membersRes.data.find((m) => m.isCurrentUser);
-        const ledgerGroup: LedgerGroupSummary = {
+        const ledgerGroup = {
           id: group.id,
           name: group.name,
           slug: group.slug,

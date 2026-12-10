@@ -12,7 +12,7 @@ import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
-import { MEMBER_ROLE, MEMBER_STATUS, type GroupMember } from "@/types";
+import { MEMBER_ROLE, MEMBER_STATUS } from "@/types";
 
 async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
   const request = parseInput(
@@ -25,7 +25,9 @@ async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
   );
 
   const currentUserId = await sessionService.getUserId();
-  let membership: GroupMember;
+  let membership: Awaited<
+    ReturnType<typeof groupMembersService.getByGroupAndUser>
+  >;
   try {
     membership = await groupMembersService.getByGroupAndUser(
       request.groupId,

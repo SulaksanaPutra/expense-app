@@ -3,6 +3,9 @@ import {
   RevokeSessionsResource,
   SecuritySessionsResource,
   type GetSecuritySessionsResponse,
+  type SecuritySessionDeviceResource,
+  type SecuritySessionPasskeyResource,
+  type SsoProviderStatusResource,
   type RevokeSessionsResponse,
 } from "@/dto/security-sessions";
 import { parseInput } from "@/lib/validation";
@@ -26,9 +29,12 @@ async function list(
 
   const userId = await sessionService.getUserId();
   const output = await securitySessionsService.listByUser(userId, meta);
-  return {
-    data: SecuritySessionsResource.from(output),
-  };
+  const data: GetSecuritySessionsResponse["data"] & {
+    sso: SsoProviderStatusResource;
+    passkeys: SecuritySessionPasskeyResource[];
+    sessions: SecuritySessionDeviceResource[];
+  } = SecuritySessionsResource.from(output);
+  return { data };
 }
 
 async function revoke(rawInput: unknown): Promise<RevokeSessionsResponse> {

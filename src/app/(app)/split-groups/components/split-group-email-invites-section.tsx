@@ -1,21 +1,22 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Check, Copy, Link2, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useGroupsInvites } from "@/app/(app)/split-groups/hooks/use-groups-invites";
-import type { SplitGroupViewModel, ToastPayload } from "../utils/types";
 
 export interface SplitGroupEmailInvitesSectionProps {
   idPrefix: string;
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
   inviteLinkUrl: string;
   canEdit: boolean;
   copiedGroupId: string | null;
   copyStatusText: string;
-  onCopyInviteLink: (group: SplitGroupViewModel) => void;
-  onNotify: (toast: ToastPayload) => void;
+  onCopyInviteLink: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
 }
 
 export function SplitGroupEmailInvitesSection({

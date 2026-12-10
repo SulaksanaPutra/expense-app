@@ -33,16 +33,15 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import {
   SplitGroupsClient,
-  type SplitGroupsPageData,
+  type SplitGroupsClientProps,
 } from "@/app/(app)/split-groups/components/split-groups-client";
-import type { SplitGroupViewModel as SplitGroupDetail } from "@/app/(app)/split-groups/utils/types";
 
 const TS = "2026-11-01T00:00:00.000Z";
 
-function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
+function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
   return {
     id: group.id,
     name: group.name,
@@ -108,13 +107,13 @@ function stubFetch(...responses: Response[]) {
   return fn;
 }
 
-const CURRENT_USER: ShellUserSummary = {
+const CURRENT_USER: ShellUserResource = {
   id: "usr-1",
   fullName: "Jordan Doe",
   email: "jordan@example.com",
 };
 
-const GROUPS_FIXTURE: SplitGroupDetail[] = [
+const GROUPS_FIXTURE: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = [
   {
     id: "grp-apt-4b",
     name: "Apartment 4B Shared",
@@ -251,8 +250,8 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
   },
 ];
 
-function renderSplitGroups(groups: SplitGroupDetail[] = GROUPS_FIXTURE) {
-  const pageData: SplitGroupsPageData = {
+function renderSplitGroups(groups: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE) {
+  const pageData: SplitGroupsClientProps["initialData"] = {
     activeGroups: groups,
     archivedGroups: [],
     cycleSlug: "2026-11",
@@ -281,7 +280,7 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
   it("validates 100% total in Percentage mode and saves Shares, policies, and currency for ADMIN", { timeout: 15000 }, async () => {
     const user = userEvent.setup({ delay: null });
 
-    const updatedGroup: SplitGroupDetail = {
+    const updatedGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] = {
       ...GROUPS_FIXTURE[0],
       baseCurrency: "EUR",
       splitMode: "SHARES",

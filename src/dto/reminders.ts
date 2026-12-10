@@ -1,48 +1,43 @@
 import { createTransformer } from "@/lib/transform";
 import type { ReminderChannel, ReminderLog } from "@/types";
-import type {
-  ApiResponse,
-  IsoDateString,
-  PaginationMeta,
-  Uuid,
-} from "./common";
+import type { ApiResponse, PaginationResponse } from "./common";
 
 interface SendReminderOutput {
-  reminderId: Uuid;
+  reminderId: string;
   channel: ReminderChannel;
   deliveryMode: "sms" | "sandbox_sms" | "push";
-  sentAt: IsoDateString;
+  sentAt: string;
 }
 
 interface SendBatchRemindersOutput {
   sent: SendReminderOutput[];
   rateLimited: Array<{
-    groupId: Uuid;
-    debtorId: Uuid;
+    groupId: string;
+    debtorId: string;
     message: string;
   }>;
   failed: Array<{
-    groupId: Uuid;
-    debtorId: Uuid;
+    groupId: string;
+    debtorId: string;
     code: string;
     message: string;
   }>;
 }
 
 export interface ReminderCooldownResource {
-  groupId: Uuid;
-  debtorId: Uuid;
-  creditorId: Uuid;
+  groupId: string;
+  debtorId: string;
+  creditorId: string;
   channel: ReminderChannel;
-  sentAt: IsoDateString;
-  nextAllowedAt: IsoDateString;
+  sentAt: string;
+  nextAllowedAt: string;
   remainingMs: number;
   remainingHours: number;
 }
 
 export const ReminderCooldownResource = createTransformer<
   ReminderLog & {
-    nextAllowedAt: IsoDateString;
+    nextAllowedAt: string;
     remainingMs: number;
     remainingHours: number;
   },
@@ -59,7 +54,7 @@ export const ReminderCooldownResource = createTransformer<
 });
 
 export interface SendReminderResource {
-  reminderId: Uuid;
+  reminderId: string;
   channel: ReminderChannel;
   deliveryMode: "sms" | "sandbox_sms" | "push";
   cooldown: ReminderCooldownResource;
@@ -78,13 +73,13 @@ export const SendReminderResource = createTransformer<
 export interface SendBatchRemindersResource {
   sent: SendReminderOutput[];
   rateLimited: Array<{
-    groupId: Uuid;
-    debtorId: Uuid;
+    groupId: string;
+    debtorId: string;
     message: string;
   }>;
   failed: Array<{
-    groupId: Uuid;
-    debtorId: Uuid;
+    groupId: string;
+    debtorId: string;
     code: string;
     message: string;
   }>;
@@ -101,7 +96,7 @@ export const SendBatchRemindersResource = createTransformer<
 
 export type ListRemindersResponse = ApiResponse<
   ReminderCooldownResource[],
-  { pagination?: PaginationMeta; groupId?: Uuid; totalCount?: number }
+  { pagination?: PaginationResponse; groupId?: string; totalCount?: number }
 >;
 
 export type SendReminderResponse = ApiResponse<SendReminderResource>;

@@ -10,7 +10,6 @@ import { RecordNotFoundError } from "@/lib/errors";
 import { handleSsrError } from "@/lib/errors/ssr";
 import { SPLIT_METHOD } from "@/types";
 import { SettingsClient } from "./components/settings-client";
-import type { SettingsProfileSummary } from "./utils/types";
 
 async function loadOrFallback<T>(
   loader: () => Promise<T>,
@@ -87,7 +86,7 @@ export default async function SettingsPage(): Promise<ReactNode> {
   }
 
   const shellUser = shellResponse.data.user;
-  const profileSummary: SettingsProfileSummary = {
+  const profileSummary = {
     id: shellUser?.id ?? userSettings?.userId ?? "",
     fullName: shellUser?.fullName ?? "LedgerSplit User",
     email: shellUser?.email ?? securityResponse.data.sso.email ?? "",

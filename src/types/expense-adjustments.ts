@@ -1,4 +1,4 @@
-import type { SplitBreakdownItem, SplitMethod } from "./expenses";
+import type { SplitMethod } from "./expenses";
 
 export interface ExpenseAdjustment {
   id: string;
@@ -10,7 +10,12 @@ export interface ExpenseAdjustment {
   delta_cents: number;
   currency: string;
   split_method: SplitMethod;
-  split_breakdown: SplitBreakdownItem[];
+  split_breakdown: Array<{
+    user_id: string;
+    share_cents: number;
+    percentage?: number;
+    shares?: number;
+  }>;
   adjusted_at: string;
 }
 

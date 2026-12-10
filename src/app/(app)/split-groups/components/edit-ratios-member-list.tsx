@@ -1,18 +1,16 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
-import type { GroupResource } from "@/dto/groups";
-import type { SplitGroupMemberView } from "../utils/types";
-
-type SplitMode = GroupResource["splitMode"];
 
 export interface EditRatiosMemberListProps {
-  activeMembers: SplitGroupMemberView[];
-  splitMode: SplitMode;
+  activeMembers: ReturnType<typeof composeSplitGroupViewModel>["members"][number][];
+  splitMode: GroupResource["splitMode"];
   isAdmin: boolean;
   equalShares: Map<string, number>;
   ratioInputs: Record<string, string>;

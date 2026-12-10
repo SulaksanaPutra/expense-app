@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/notifications";
-import type { RealtimeLedgerChangeDetail } from "@/components/shell/types";
+import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
 import type { ExpenseResource } from "@/dto/expenses";
 
 export function useExpensesRealtimeSync(params: {
@@ -41,7 +40,7 @@ export function useExpensesRealtimeSync(params: {
 
   React.useEffect(() => {
     const handleRealtimeChange = (event: Event) => {
-      const detail = (event as CustomEvent<RealtimeLedgerChangeDetail>).detail;
+      const detail = (event as CustomEvent<{ table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }>).detail;
       if (!detail) return;
       if (detail.table === "expenses") {
         const expId =

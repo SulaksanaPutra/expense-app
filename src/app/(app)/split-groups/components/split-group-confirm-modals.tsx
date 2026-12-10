@@ -1,37 +1,38 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { formatMinorUnits } from "@/utils/money";
-import type { SplitGroupMemberView, SplitGroupViewModel } from "../utils/types";
 
 export interface SplitGroupConfirmModalsProps {
   actionLoading: boolean;
   cycleLabel: string;
-  archiveTargetGroup: SplitGroupViewModel | null;
-  retainedArchiveGroup: SplitGroupViewModel | null;
+  archiveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  retainedArchiveGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   onCloseArchive: () => void;
   onConfirmArchive: () => void;
-  deleteTargetGroup: SplitGroupViewModel | null;
-  retainedDeleteGroup: SplitGroupViewModel | null;
+  deleteTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  retainedDeleteGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
-  leaveTargetGroup: SplitGroupViewModel | null;
-  retainedLeaveGroup: SplitGroupViewModel | null;
+  leaveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  retainedLeaveGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   onCloseLeave: () => void;
   onConfirmLeave: () => void;
   removeTarget: {
-    group: SplitGroupViewModel;
-    member: SplitGroupMemberView;
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
   } | null;
   retainedRemoveTarget: {
-    group: SplitGroupViewModel;
-    member: SplitGroupMemberView;
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
   } | null;
   onCloseRemove: () => void;
   onConfirmRemove: () => void;
-  closeCycleTargetGroup: SplitGroupViewModel | null;
-  retainedCloseCycleGroup: SplitGroupViewModel | null;
+  closeCycleTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  retainedCloseCycleGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
   onCloseCloseCycle: () => void;
   onConfirmCloseCycle: () => void;
 }

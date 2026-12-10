@@ -4,27 +4,17 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/utils/cn";
 
-export type ButtonVariant =
-  | "primary"
-  | "secondary"
-  | "danger-soft"
-  | "danger"
-  | "ghost"
-  | "icon-circle";
-
-export type ButtonSize = "sm" | "md" | "lg";
-
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariant;
-  size?: ButtonSize;
+  variant?: "primary" | "secondary" | "danger-soft" | "danger" | "ghost" | "icon-circle";
+  size?: "sm" | "md" | "lg";
   loading?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
   fullWidth?: boolean;
 }
 
-const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+const VARIANT_CLASSES: Record<NonNullable<ButtonProps["variant"]>, string> = {
   primary:
     "rounded-pill bg-primary text-on-primary hover:bg-primary-focus border border-transparent shadow-xs",
   secondary:
@@ -39,13 +29,13 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "rounded-full bg-canvas text-on-surface border border-hairline hover:bg-surface-container-low p-0",
 };
 
-const SIZE_CLASSES: Record<ButtonSize, string> = {
+const SIZE_CLASSES: Record<NonNullable<ButtonProps["size"]>, string> = {
   sm: "h-8 px-3.5 text-body-sm gap-1.5",
   md: "h-10 px-5 text-sm gap-2",
   lg: "h-11 px-6 text-headline-sm gap-2",
 };
 
-const ICON_CIRCLE_SIZE_CLASSES: Record<ButtonSize, string> = {
+const ICON_CIRCLE_SIZE_CLASSES: Record<NonNullable<ButtonProps["size"]>, string> = {
   sm: "h-9 w-9",
   md: "h-10 w-10",
   lg: "h-11 w-11",

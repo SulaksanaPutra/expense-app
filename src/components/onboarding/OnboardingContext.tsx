@@ -2,37 +2,11 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import {
-  PAGE_TOURS,
-  getRouteTourScope,
-  type PageTourScope,
-  type TourScope,
-} from "./tour-steps";
-
-export interface OnboardingContextValue {
-  isTourOpen: boolean;
-  activeScope: PageTourScope | null;
-  activeStepIndex: number;
-  startTour: (scope?: PageTourScope) => void;
-  closeTour: (markSeen?: boolean) => void;
-  nextStep: () => void;
-  prevStep: () => void;
-  goToStep: (idx: number) => void;
-  hasSeenScope: (scope: TourScope) => boolean;
-  markScopeSeen: (scope: TourScope) => void;
-  resetScope: (scope: TourScope) => void;
-  hydrated: boolean;
-}
+import { MODAL_GUIDES, PAGE_TOURS, getRouteTourScope } from "./utils/tour-steps";
 
 export interface OnboardingProviderProps {
   userId?: string | null;
   children: React.ReactNode;
-}
-
-type SeenScopesMap = Partial<Record<TourScope, true>>;
-
-interface PersistedOnboardingState {
-  seenScopes: SeenScopesMap;
 }
 
 const STORAGE_KEY_PREFIX = "ledgersplit:onboarding:v2:";
@@ -43,38 +17,51 @@ export function getOnboardingStorageKey(userId?: string | null): string {
   return `${STORAGE_KEY_PREFIX}${normalized}`;
 }
 
-const DEFAULT_CONTEXT_VALUE: OnboardingContextValue = {
+const DEFAULT_CONTEXT_VALUE = {
   isTourOpen: false,
-  activeScope: null,
+  activeScope: null as keyof typeof PAGE_TOURS | null,
   activeStepIndex: 0,
-  startTour: () => {},
-  closeTour: () => {},
+  startTour: (_scope?: keyof typeof PAGE_TOURS) => {
+    void _scope;
+  },
+  closeTour: (_markSeen?: boolean) => {
+    void _markSeen;
+  },
   nextStep: () => {},
   prevStep: () => {},
-  goToStep: () => {},
-  hasSeenScope: () => false,
-  markScopeSeen: () => {},
-  resetScope: () => {},
+  goToStep: (_idx: number) => {
+    void _idx;
+  },
+  hasSeenScope: (_scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
+    void _scope;
+    return false;
+  },
+  markScopeSeen: (_scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
+    void _scope;
+  },
+  resetScope: (_scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
+    void _scope;
+  },
   hydrated: false,
 };
 
-const OnboardingContext = React.createContext<OnboardingContextValue>(DEFAULT_CONTEXT_VALUE);
+const OnboardingContext = React.createContext(DEFAULT_CONTEXT_VALUE);
 
 function subscribeNoop(): () => void {
   return () => {};
 }
 
-function parsePersistedSeenScopes(raw: string | null): SeenScopesMap {
+function parsePersistedSeenScopes(raw: string | null): Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> {
   if (!raw) {
     return {};
   }
   try {
-    const parsed = JSON.parse(raw) as Partial<PersistedOnboardingState>;
-    const seenScopes: SeenScopesMap = {};
+    const parsed = JSON.parse(raw) as Partial<{ seenScopes: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> }>;
+    const seenScopes: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = {};
     if (parsed.seenScopes && typeof parsed.seenScopes === "object") {
       for (const [key, val] of Object.entries(parsed.seenScopes)) {
         if (val === true) {
-          seenScopes[key as TourScope] = true;
+          seenScopes[key as (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)] = true;
         }
       }
     }
@@ -84,7 +71,7 @@ function parsePersistedSeenScopes(raw: string | null): SeenScopesMap {
   }
 }
 
-function writePersistedState(storageKey: string, state: PersistedOnboardingState): void {
+function writePersistedState(storageKey: string, state: { seenScopes: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> }): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(storageKey, JSON.stringify(state));
@@ -98,9 +85,9 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   const storageKey = React.useMemo(() => getOnboardingStorageKey(userId), [userId]);
 
   const [isTourOpen, setIsTourOpen] = React.useState(false);
-  const [activeScope, setActiveScope] = React.useState<PageTourScope | null>(null);
+  const [activeScope, setActiveScope] = React.useState<keyof typeof PAGE_TOURS | null>(null);
   const [activeStepIndex, setActiveStepIndex] = React.useState(0);
-  const [inMemorySeenByKey, setInMemorySeenByKey] = React.useState<Record<string, SeenScopesMap>>({});
+  const [inMemorySeenByKey, setInMemorySeenByKey] = React.useState<Record<string, Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>>>>({});
 
   const hydrated = React.useSyncExternalStore(
     subscribeNoop,
@@ -144,7 +131,7 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
     () => null,
   );
 
-  const seenScopes = React.useMemo<SeenScopesMap>(
+  const seenScopes = React.useMemo<Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>>>(
     () => ({
       ...parsePersistedSeenScopes(rawPersisted),
       ...(inMemorySeenByKey[storageKey] ?? {}),
@@ -153,7 +140,7 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   );
 
   const markScopeSeen = React.useCallback(
-    (scope: TourScope) => {
+    (scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
       setInMemorySeenByKey((prev) => {
         const currentForKey = prev[storageKey];
         if (currentForKey?.[scope]) return prev;
@@ -164,7 +151,7 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
       });
       const current = parsePersistedSeenScopes(getOnboardingSnapshot());
       if (current[scope]) return;
-      const next: SeenScopesMap = { ...current, [scope]: true };
+      const next: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = { ...current, [scope]: true };
       writePersistedState(storageKey, { seenScopes: next });
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event(ONBOARDING_STORAGE_EVENT));
@@ -174,17 +161,17 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   );
 
   const resetScope = React.useCallback(
-    (scope: TourScope) => {
+    (scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => {
       setInMemorySeenByKey((prev) => {
         const currentForKey = prev[storageKey];
         if (!currentForKey?.[scope]) return prev;
-        const nextForKey: SeenScopesMap = { ...currentForKey };
+        const nextForKey: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = { ...currentForKey };
         delete nextForKey[scope];
         return { ...prev, [storageKey]: nextForKey };
       });
       const current = parsePersistedSeenScopes(getOnboardingSnapshot());
       if (!current[scope]) return;
-      const next: SeenScopesMap = { ...current };
+      const next: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = { ...current };
       delete next[scope];
       writePersistedState(storageKey, { seenScopes: next });
       if (typeof window !== "undefined") {
@@ -195,12 +182,12 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   );
 
   const hasSeenScope = React.useCallback(
-    (scope: TourScope) => Boolean(seenScopes[scope]),
+    (scope: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES)) => Boolean(seenScopes[scope]),
     [seenScopes]
   );
 
   const startTour = React.useCallback(
-    (scope?: PageTourScope) => {
+    (scope?: keyof typeof PAGE_TOURS) => {
       const resolvedScope =
         scope ?? getRouteTourScope(pathname ?? "") ?? "dashboard";
       setActiveScope(resolvedScope);
@@ -238,7 +225,7 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
     [maxStepIndex]
   );
 
-  const value = React.useMemo<OnboardingContextValue>(
+  const value = React.useMemo(
     () => ({
       isTourOpen,
       activeScope,
@@ -272,6 +259,6 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
   return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;
 }
 
-export function useOnboarding(): OnboardingContextValue {
+export function useOnboarding() {
   return React.useContext(OnboardingContext);
 }

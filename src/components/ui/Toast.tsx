@@ -9,24 +9,21 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
-
-export type ToastTone = "info" | "warning" | "error" | "success";
-
-export interface ToastItem {
+export interface ToastItemProps {
   id: string;
-  tone?: ToastTone;
+  tone?: "info" | "warning" | "error" | "success";
   title: string;
   description?: string;
   duration?: number;
   dismissible?: boolean;
 }
 
-export interface ToastProps extends ToastItem {
+export interface ToastProps extends ToastItemProps {
   onDismiss: (id: string) => void;
 }
 
 const TONE_MAP: Record<
-  ToastTone,
+  NonNullable<ToastItemProps["tone"]>,
   { accent: string; Icon: React.ComponentType<{ className?: string }> }
 > = {
   info: { accent: "text-primary", Icon: Info },
@@ -127,7 +124,7 @@ export function Toast({
 }
 
 export interface ToastContainerProps {
-  toasts: ToastItem[];
+  toasts: ToastItemProps[];
   onDismiss: (id: string) => void;
   className?: string;
 }
@@ -154,23 +151,21 @@ export function ToastContainer({
   );
 }
 
-interface ToastContextValue {
-  toasts: ToastItem[];
-  pushToast: (toast: Omit<ToastItem, "id">) => string;
+const ToastContext = React.createContext<{
+  toasts: ToastItemProps[];
+  pushToast: (toast: Omit<ToastItemProps, "id">) => string;
   dismissToast: (id: string) => void;
-}
-
-const ToastContext = React.createContext<ToastContextValue | null>(null);
+} | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toasts, setToasts] = React.useState<ToastItem[]>([]);
+  const [toasts, setToasts] = React.useState<ToastItemProps[]>([]);
   const counterRef = React.useRef(0);
 
   const dismissToast = React.useCallback((id: string) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  const pushToast = React.useCallback((toast: Omit<ToastItem, "id">) => {
+  const pushToast = React.useCallback((toast: Omit<ToastItemProps, "id">) => {
     counterRef.current += 1;
     const id = `toast-${counterRef.current}`;
     setToasts((prev) => [...prev, { ...toast, id }]);
@@ -185,7 +180,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function useToast(): ToastContextValue {
+export function useToast() {
   const ctx = React.useContext(ToastContext);
   if (!ctx) {
     throw new Error("useToast must be used within a ToastProvider");

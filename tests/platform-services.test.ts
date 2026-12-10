@@ -1,23 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { accountService } from "@/services/account.service";
 import { ValidationDomainError } from "@/lib/errors";
 import { resetInMemoryRateLimitsForTests } from "@/lib/security/rate-limit";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { buildAccountStatus } from "@/lib/account";
 import { auditLogsService } from "@/services/audit-logs.service";
 import { authService } from "@/services/auth.service";
 import { fxService } from "@/services/fx.service";
 import { notificationsService } from "@/services/notifications.service";
-import { pollRealtimeEvents } from "@/lib/realtime";
 import { receiptsService } from "@/services/receipts.service";
 import { remindersService } from "@/services/reminders.service";
-import { filterSearchGroups } from "@/lib/search";
 import { securitySessionsService } from "@/services/security-sessions.service";
 import { settlementHandlesService } from "@/services/settlement-handles.service";
-import {
-  buildShellGroups,
-  resolveDefaultPaymentRail,
-  resolveDefaultSplitMethod,
-} from "@/lib/shell";
 import { transactionsService } from "@/services/transactions.service";
 import { userSettingsService } from "@/services/user-settings.service";
 import {
@@ -26,8 +19,6 @@ import {
   GROUP_TYPE,
   MEMBER_ROLE,
   MEMBER_STATUS,
-  PAYMENT_RAIL,
-  SPLIT_METHOD,
   SPLIT_MODE,
   type Group,
   type GroupMember,
@@ -475,21 +466,17 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
       const deletedHandle = await settlementHandlesService.remove("h1", USER_ID);
       expect(deletedHandle.id).toBe("h1");
 
-      const status = buildAccountStatus({
-        memberships: [makeMembership()],
-        groups: [makeGroup()],
-        groupBalances: [
-          {
-            group_id: GROUP_ID,
-            user_id: USER_ID,
-            currency: "USD",
-            balance_cents: -1000,
-            unsettled_expense_count: 1,
-            updated_at: TS,
+      mockSession.adminClient = createTableMock(
+        {},
+        {
+          auth: {
+            admin: {
+              deleteUser: vi.fn(async () => ({ error: null })),
+            },
           },
-        ],
-      });
-      expect(status.canDelete).toBe(false);
+        },
+      );
+      await expect(accountService.remove(USER_ID)).resolves.toBeUndefined();
     });
   });
 
@@ -548,27 +535,28 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
 
     it("executes searchService, fxService, realtimeService, shellService, and securitySessionsService", async () => {
       const group = makeGroup();
-      const filteredGroups = filterSearchGroups([group], "Apt");
-      expect(filteredGroups).toHaveLength(1);
-
+      mockSession.supabase = createTableMock({
+        group_members: () => ({ data: [makeMembership()], error: null }),
+        groups: () => ({ data: [group], error: null }),
+        expenses: () => ({
+          data: [
+            {
+              id: "e1",
+              group_id: GROUP_ID,
+              description: "Apt Rent",
+              category: "Housing",
+              amount_cents: 10000,
+              currency: "USD",
+              expense_date: "2026-12-05",
+              created_at: "2026-12-05T12:00:00.000Z",
+            },
+          ],
+          count: 1,
+          error: null,
+        }),
+      });
       const fxSame = await fxService.getRate({ from: "USD", to: "USD" });
       expect(fxSame.rate).toBe(1);
-
-      const rtRes = await pollRealtimeEvents(
-        USER_ID,
-        { groupId: GROUP_ID, since: "2026-12-01T00:00:00.000Z" },
-        { latestExpenseAt: "2026-12-05T12:00:00.000Z" },
-      );
-      expect(rtRes.hasChanges).toBe(true);
-
-      const shellGroups = buildShellGroups([group], [makeMembership()]);
-      expect(shellGroups).toHaveLength(1);
-      expect(
-        resolveDefaultSplitMethod(makeProfile(), null),
-      ).toBe(SPLIT_METHOD.EQUAL);
-      expect(
-        resolveDefaultPaymentRail(makeProfile(), null),
-      ).toBe(PAYMENT_RAIL.VENMO);
 
       const sessions = await securitySessionsService.listByUser(USER_ID, {});
       expect(Array.isArray(sessions.sessions)).toBe(true);

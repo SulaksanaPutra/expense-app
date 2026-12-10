@@ -2,29 +2,18 @@
 
 import * as React from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import type { ListExpensesRequest } from "@/dto/expenses";
 import {
   parseCategoryParam,
   parseOwnershipParam,
   parsePageParam,
   parseSortParam,
   parseStatusParam,
-  type ExpenseOwnershipFilter,
-  type ExpenseSortOption,
-  type ExpenseStatusFilter,
 } from "@/app/(app)/expenses/utils/expenses-rollup";
-
-interface ExpensesFilterState {
-  q: string;
-  ownership: ExpenseOwnershipFilter;
-  status: ExpenseStatusFilter;
-  cat: string;
-  sort: ExpenseSortOption;
-  page: number;
-}
 
 function parseFiltersFromSearchParams(
   params: Pick<URLSearchParams, "get">,
-): ExpensesFilterState {
+) {
   return {
     q: params.get("q") ?? "",
     ownership: parseOwnershipParam(params.get("ownership")),
@@ -42,7 +31,7 @@ export function useExpensesFilters() {
 
   const [filterOverride, setFilterOverride] = React.useState<{
     forSearchKey: string;
-    filters: ExpensesFilterState;
+    filters: ReturnType<typeof parseFiltersFromSearchParams>;
   } | null>(null);
   const hasSyncedUrlRef = React.useRef(false);
 
@@ -88,10 +77,10 @@ export function useExpensesFilters() {
   const syncQueryParams = React.useCallback(
     (updates: {
       q?: string;
-      ownership?: ExpenseOwnershipFilter;
-      status?: ExpenseStatusFilter;
+      ownership?: NonNullable<ListExpensesRequest["ownership"]>;
+      status?: NonNullable<ListExpensesRequest["status"]>;
       cat?: string;
-      sort?: ExpenseSortOption;
+      sort?: NonNullable<ListExpensesRequest["sortBy"]>;
       page?: number;
     }) => {
       const baseSearch =
@@ -100,7 +89,7 @@ export function useExpensesFilters() {
           ? window.location.search
           : searchParams.toString();
       const nextParams = new URLSearchParams(baseSearch);
-      const nextStatePatch: Partial<ExpensesFilterState> = {};
+      const nextStatePatch: Partial<ReturnType<typeof parseFiltersFromSearchParams>> = {};
 
       if (updates.q !== undefined) {
         const trimmed = updates.q.trim();

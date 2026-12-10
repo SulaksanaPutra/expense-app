@@ -7,7 +7,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import type { AccountGroupBalanceResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
@@ -20,11 +20,17 @@ import {
   MobileSettlementHandlesSection,
 } from "./mobile-settings-sections";
 import { SecuritySessionsCard } from "./security-sessions-card";
-import type { SettingsProfileSummary } from "../utils/types";
 
 export interface MobileSettingsViewProps {
   headingRef?: React.RefObject<HTMLHeadingElement | null>;
-  profileSummary: SettingsProfileSummary;
+  profileSummary: {
+    id: string;
+    fullName: string;
+    email: string;
+    avatarUrl: string | null;
+    displayCurrency: string;
+    personalShareCapCents: number | null;
+  };
   autoIncludeInExpenses: boolean;
   onAutoIncludeInExpensesChange: (value: boolean) => void;
   notificationPrefs: NotificationPrefsResource;
@@ -47,7 +53,7 @@ export interface MobileSettingsViewProps {
   balances: AccountGroupBalanceResource[];
   groupCount: number;
   onExport: (format: "csv" | "json") => void;
-  onToast: (toast: Omit<ToastItem, "id">) => void;
+  onToast: (toast: Omit<ToastItemProps, "id">) => void;
 }
 
 export function MobileSettingsView({

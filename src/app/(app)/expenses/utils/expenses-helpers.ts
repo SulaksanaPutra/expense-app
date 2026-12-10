@@ -1,39 +1,11 @@
-import type { BillingCycleResource } from "@/dto/billing-cycles";
-import type { ExpenseResource, ListExpensesRequest } from "@/dto/expenses";
-import type { GroupBalanceResource } from "@/dto/group-balances";
-import type { GroupDebtResource } from "@/dto/group-debts";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
+import type { BillingCycleResource } from "@/dto/billing-cycles";
+import type { ExpenseResource } from "@/dto/expenses";
+import type { ListExpensesRequest } from "@/dto/expenses";
+import type { GroupBalanceResource } from "@/dto/group-balances";
+import type { GroupDebtResource } from "@/dto/group-debts";
 import { parseCycleParam } from "@/utils/cycles";
-
-export type ExpenseOwnershipFilter = NonNullable<
-  ListExpensesRequest["ownership"]
->;
-export type ExpenseStatusFilter = NonNullable<ListExpensesRequest["status"]>;
-export type ExpenseSortOption = NonNullable<ListExpensesRequest["sortBy"]>;
-
-export interface LedgerGroupMemberSummary {
-  userId: string;
-  fullName: string;
-  avatarUrl?: string | null;
-  status: GroupMemberResource["status"];
-}
-
-export interface LedgerGroupSummary {
-  id: string;
-  name: string;
-  slug: string;
-  status: GroupResource["status"];
-  baseCurrency: string;
-  splitMode: GroupResource["splitMode"];
-  operationalBudgetCents: number | null;
-  billingCycleAnchorDay: number;
-  cycleResetDay?: number;
-  autoSettleOnReset?: boolean;
-  currentUserRole?: GroupResource["currentUserRole"];
-  currentUserStatus?: GroupMemberResource["status"] | null;
-  members: LedgerGroupMemberSummary[];
-}
 
 export function getUserShareCents(
   expense: Pick<ExpenseResource, "splitBreakdown">,
@@ -68,7 +40,7 @@ export function matchesExpenseCategory(
 
 export function getExpensePermissions(params: {
   expense: ExpenseResource;
-  group?: LedgerGroupSummary | null;
+  group?: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> } | null;
   currentUserId: string;
 }): {
   canEdit: boolean;
@@ -165,17 +137,17 @@ export function isBillingCycleClosedForWindow(
   });
 }
 
-export function parseOwnershipParam(raw: string | null): ExpenseOwnershipFilter {
+export function parseOwnershipParam(raw: string | null): NonNullable<ListExpensesRequest["ownership"]> {
   if (raw === "paid-by-me" || raw === "split-with-me") return raw;
   return "all";
 }
 
-export function parseStatusParam(raw: string | null): ExpenseStatusFilter {
+export function parseStatusParam(raw: string | null): NonNullable<ListExpensesRequest["status"]> {
   if (raw === "settled" || raw === "pending") return raw;
   return "all";
 }
 
-export function parseSortParam(raw: string | null): ExpenseSortOption {
+export function parseSortParam(raw: string | null): NonNullable<ListExpensesRequest["sortBy"]> {
   if (
     raw === "date-desc" ||
     raw === "date-asc" ||

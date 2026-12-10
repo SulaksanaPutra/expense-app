@@ -100,12 +100,10 @@ export function TableRow({
   );
 }
 
-export type SortDirection = "asc" | "desc" | null;
-
 export interface TableHeadProps
   extends React.ThHTMLAttributes<HTMLTableCellElement> {
   sortable?: boolean;
-  sortDirection?: SortDirection;
+  sortDirection?: "asc" | "desc" | null;
   onSort?: () => void;
 }
 

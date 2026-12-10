@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FX_RATE_SOURCE } from "@/dto/fx";
 import {
   DatabaseOperationError,
   RecordNotFoundError,
 } from "@/lib/errors";
 import {
-  FX_RATE_SOURCE,
   GROUP_CATEGORY,
   GROUP_STATUS,
   GROUP_TYPE,

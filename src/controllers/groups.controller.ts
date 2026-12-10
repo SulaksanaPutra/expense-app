@@ -5,9 +5,11 @@ import {
   ArchiveGroupResource,
   GroupResource,
   type ArchiveGroupResponse,
+  type CreateGroupRequest,
   type CreateGroupResponse,
   type ListGroupsResponse,
   type RestoreGroupResponse,
+  type UpdateGroupRequest,
   type UpdateGroupResponse,
 } from "@/dto/groups";
 import { assertActiveGroupAdmin } from "@/lib/auth/guards";
@@ -25,7 +27,6 @@ import {
   MEMBER_ROLE,
   MEMBER_STATUS,
   SPLIT_MODE,
-  type GroupMember,
   type GroupType,
   type MemberRole,
 } from "@/types";
@@ -61,7 +62,7 @@ async function getById(rawInput: unknown): Promise<ApiResponse<GroupResource>> {
   const request = parseInput(z.object({ groupId: z.uuid() }), rawInput);
   const userId = await sessionService.getUserId();
 
-  let membership: GroupMember;
+  let membership: Awaited<ReturnType<typeof groupMembersService.getByGroupAndUser>>;
   try {
     membership = await groupMembersService.getByGroupAndUser(request.groupId, userId);
   } catch (err) {
@@ -80,7 +81,7 @@ async function getById(rawInput: unknown): Promise<ApiResponse<GroupResource>> {
 }
 
 async function create(rawInput: unknown): Promise<CreateGroupResponse> {
-  const request = parseInput(
+  const request: CreateGroupRequest = parseInput(
     z.object({
       name: z.string().trim().min(1).max(120),
       category: z.enum([GROUP_CATEGORY.HOME, GROUP_CATEGORY.TRIP, GROUP_CATEGORY.DINING, GROUP_CATEGORY.UTILITIES, GROUP_CATEGORY.OTHER]),
@@ -125,7 +126,7 @@ async function create(rawInput: unknown): Promise<CreateGroupResponse> {
 }
 
 async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
-  const request = parseInput(
+  const request: UpdateGroupRequest = parseInput(
     z.object({
       groupId: z.uuid(),
       name: z.string().trim().min(1).max(120).optional(),

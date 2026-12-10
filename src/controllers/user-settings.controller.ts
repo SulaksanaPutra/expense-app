@@ -2,21 +2,23 @@ import { z } from "zod";
 import {
   UserSettingResource,
   type GetUserSettingsResponse,
+  type NotificationPrefsResource,
   type UpdateUserSettingsResponse,
 } from "@/dto/user-settings";
 import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { sessionService } from "@/services/session.service";
 import { userSettingsService } from "@/services/user-settings.service";
-import { SPLIT_METHOD, type NotificationPrefs } from "@/types";
+import { SPLIT_METHOD } from "@/types";
 
 async function get(): Promise<GetUserSettingsResponse> {
   const userId = await sessionService.getUserId();
   const setting = await userSettingsService.getByUserId(userId);
 
-  return {
-    data: UserSettingResource.from(setting),
-  };
+  const data: GetUserSettingsResponse["data"] & {
+    notificationPrefs: NotificationPrefsResource;
+  } = UserSettingResource.from(setting);
+  return { data };
 }
 
 async function update(rawInput: unknown): Promise<UpdateUserSettingsResponse> {
@@ -47,7 +49,7 @@ async function update(rawInput: unknown): Promise<UpdateUserSettingsResponse> {
 
   const userId = await sessionService.getUserId();
 
-  let existingPrefs: NotificationPrefs | undefined;
+  let existingPrefs: Parameters<typeof userSettingsService.upsert>[2];
   if (request.notificationPrefs !== undefined) {
     try {
       const existing = await userSettingsService.getByUserId(userId);

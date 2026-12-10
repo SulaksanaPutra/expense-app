@@ -9,7 +9,7 @@ import {
   Utensils,
   Zap,
 } from "lucide-react";
-import type { SelectOption } from "@/components/ui/Select";
+import type { SelectOptionProps } from "@/components/ui/Select";
 import type {
   ExpenseResource,
   ExpenseSplitItemResource,
@@ -42,19 +42,19 @@ export const QUICK_FILTER_CATEGORIES = [
   },
 ] as const;
 
-export const OWNERSHIP_OPTIONS: SelectOption[] = [
+export const OWNERSHIP_OPTIONS: SelectOptionProps[] = [
   { value: "all", label: "All Expenses" },
   { value: "paid-by-me", label: "Paid by Me" },
   { value: "split-with-me", label: "Split with Me" },
 ];
 
-export const STATUS_OPTIONS: SelectOption[] = [
+export const STATUS_OPTIONS: SelectOptionProps[] = [
   { value: "all", label: "All" },
   { value: "settled", label: "Settled" },
   { value: "pending", label: "Pending" },
 ];
 
-export const SORT_OPTIONS: SelectOption[] = [
+export const SORT_OPTIONS: SelectOptionProps[] = [
   { value: "date-desc", label: "Date (Newest)" },
   { value: "date-asc", label: "Date (Oldest)" },
   { value: "amount-desc", label: "Amount (Highest)" },

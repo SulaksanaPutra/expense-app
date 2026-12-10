@@ -1,9 +1,6 @@
+import type { SplitBreakdownOutput } from "@/dto/expenses";
 import { ValidationDomainError } from "@/lib/errors";
-import {
-  SPLIT_METHOD,
-  type ExpenseSplitMethod,
-  type SplitBreakdownItem,
-} from "@/types";
+import { SPLIT_METHOD, type SplitMethod } from "@/types";
 
 function assertValidSplitAmount(
   amountCents: number,
@@ -84,7 +81,7 @@ export function computeEqualSplit(params: {
   amountCents: number;
   paidBy: string;
   participantIds: readonly string[];
-}): SplitBreakdownItem[] {
+}): SplitBreakdownOutput[] {
   const safeAmount = Math.trunc(params.amountCents);
   if (!Number.isSafeInteger(safeAmount)) return [];
 
@@ -122,7 +119,7 @@ export function computePercentageSplit(params: {
   paidBy: string;
   participants: readonly { userId: string; percentage: number }[];
   allowNegative?: boolean;
-}): SplitBreakdownItem[] {
+}): SplitBreakdownOutput[] {
   const bpsList: number[] = [];
   const cleanParticipants: { userId: string; percentage: number }[] = [];
   let totalBps = 0;
@@ -182,7 +179,7 @@ export function computeSharesSplit(params: {
   paidBy: string;
   participants: readonly { userId: string; shares: number }[];
   allowNegative?: boolean;
-}): SplitBreakdownItem[] {
+}): SplitBreakdownOutput[] {
   const SHARE_SCALE = 10_000;
   const scaledWeights: bigint[] = [];
   const cleanParticipants: { userId: string; shares: number }[] = [];
@@ -247,41 +244,14 @@ export function computeSharesSplit(params: {
   }));
 }
 
-export function computeExactSplit(params: {
-  amountCents: number;
-  participants: readonly { userId: string; shareCents: number }[];
-  allowNegative?: boolean;
-}): SplitBreakdownItem[] {
-  const breakdown: SplitBreakdownItem[] = [];
-  let sumCents = 0;
-
-  const safeAmount = runValidatedSplit(params, (entry, amount): void => {
-    const shareCents = entry.shareCents;
-    if (
-      !Number.isSafeInteger(shareCents) ||
-      (amount > 0 && shareCents < 0) ||
-      (amount < 0 && shareCents > 0)
-    ) {
-      throw new ValidationDomainError({ code: "INVALID_SHARE" });
-    }
-    sumCents += shareCents;
-    breakdown.push({ user_id: entry.userId, share_cents: shareCents });
-  });
-
-  if (sumCents !== safeAmount) {
-    throw new ValidationDomainError({ code: "SPLIT_SUM_MISMATCH" });
-  }
-  return breakdown;
-}
-
 export function resolveSplitBreakdown(params: {
   amountCents: number;
-  splitMethod: ExpenseSplitMethod;
-  splitBreakdown: readonly SplitBreakdownItem[];
+  splitMethod: SplitMethod;
+  splitBreakdown: readonly SplitBreakdownOutput[];
   activeMemberIds: readonly string[];
   allowNegative?: boolean;
   paidBy?: string;
-}): SplitBreakdownItem[] {
+}): SplitBreakdownOutput[] {
   const safeAmount = assertValidSplitAmount(
     params.amountCents,
     params.allowNegative,
@@ -303,7 +273,7 @@ export function resolveSplitBreakdown(params: {
 
   const activeSet = new Set(params.activeMemberIds);
   const seen = new Set<string>();
-  const resolved: SplitBreakdownItem[] = [];
+  const resolved: SplitBreakdownOutput[] = [];
   let sumCents = 0;
 
   for (const item of params.splitBreakdown) {

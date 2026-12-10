@@ -35,16 +35,15 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import {
   SplitGroupsClient,
-  type SplitGroupsPageData,
+  type SplitGroupsClientProps,
 } from "@/app/(app)/split-groups/components/split-groups-client";
-import type { SplitGroupViewModel as SplitGroupDetail } from "@/app/(app)/split-groups/utils/types";
 
 const TS = "2026-11-01T00:00:00.000Z";
 
-function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
+function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
   return {
     id: group.id,
     name: group.name,
@@ -106,13 +105,13 @@ function stubFetch(...responses: Response[]) {
   return fn;
 }
 
-const CURRENT_USER: ShellUserSummary = {
+const CURRENT_USER: ShellUserResource = {
   id: "usr-1",
   fullName: "Jordan Doe",
   email: "jordan@example.com",
 };
 
-const INITIAL_ACTIVE_GROUPS: SplitGroupDetail[] = [
+const INITIAL_ACTIVE_GROUPS: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = [
   {
     id: "grp-apt-4b",
     name: "Apartment 4B Shared",
@@ -332,10 +331,10 @@ const INITIAL_ACTIVE_GROUPS: SplitGroupDetail[] = [
 ];
 
 function renderSplitGroupsPage(
-  dataOverrides?: Partial<SplitGroupsPageData>,
-  shellGroups?: ShellGroupSummary[],
+  dataOverrides?: Partial<SplitGroupsClientProps["initialData"]>,
+  shellGroups?: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[],
 ) {
-  const pageData: SplitGroupsPageData = {
+  const pageData: SplitGroupsClientProps["initialData"] = {
     activeGroups: INITIAL_ACTIVE_GROUPS,
     archivedGroups: [],
     cycleSlug: "2026-11",
@@ -406,7 +405,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
 
   it("formats huge >= $1M Cycle Spend and Your Net in compact notation with full title and shows Owed by group for other positive members", async () => {
     const user = userEvent.setup({ delay: null });
-    const hugeGroup: SplitGroupDetail = {
+    const hugeGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] = {
       ...INITIAL_ACTIVE_GROUPS[0],
       id: "grp-huge",
       name: "Mega Venture",
@@ -509,7 +508,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
 
   it("creates a new group and edits an existing group via Create / Edit Group modal with v2 categories", async () => {
     const user = userEvent.setup({ delay: null });
-    const createdGroup: SplitGroupDetail = {
+    const createdGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] = {
       id: "grp-utilities",
       name: "Shared Utilities",
       slug: "shared-utilities-abc123",
@@ -562,7 +561,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       ],
     };
 
-    const updatedGroup: SplitGroupDetail = {
+    const updatedGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] = {
       ...createdGroup,
       name: "Utilities & Fiber",
       category: "OTHER",

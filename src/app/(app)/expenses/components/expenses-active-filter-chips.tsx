@@ -1,19 +1,16 @@
 "use client";
+import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import type {
-  ExpenseOwnershipFilter,
-  ExpenseStatusFilter,
-} from "../utils/expenses-rollup";
 
 export interface ExpensesActiveFilterChipsProps {
   transactionCount: number;
   filteredCount: number;
   selectedCategory: string;
-  ownershipFilter: ExpenseOwnershipFilter;
-  statusFilter: ExpenseStatusFilter;
+  ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
+  statusFilter: NonNullable<ListExpensesRequest["status"]>;
   ownershipLabel: string;
   statusLabel: string;
   searchQuery: string;

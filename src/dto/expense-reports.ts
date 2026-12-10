@@ -1,11 +1,6 @@
 import { createTransformer } from "@/lib/transform";
 import type { ExpenseReport, SplitMethod } from "@/types";
-import type {
-  ApiResponse,
-  CurrencyCode,
-  IsoDateString,
-  Uuid,
-} from "./common";
+import type { ApiResponse } from "./common";
 import type { UserResource } from "./users";
 
 export interface ExpensesReportExportRequest {
@@ -23,10 +18,10 @@ export interface ExpensesReportExportRequest {
 }
 
 export interface ListExpenseReportsRequest {
-  groupId?: Uuid;
+  groupId?: string;
   cycleSlug?: string;
   category?: string;
-  paidBy?: Uuid;
+  paidBy?: string;
   searchQuery?: string;
   limit?: number;
 }
@@ -36,24 +31,24 @@ export interface ListExpenseReportsOutput {
   totalCount: number;
   truncated: boolean;
   limit: number;
-  lastSyncedAt: IsoDateString | null;
+  lastSyncedAt: string | null;
 }
 
 export interface ExpenseReportResource {
-  expenseId: Uuid;
-  groupId: Uuid;
+  expenseId: string;
+  groupId: string;
   groupName: string;
   cycleSlug: string;
-  expenseDate: IsoDateString;
+  expenseDate: string;
   description: string;
   category: string;
-  paidBy: Uuid;
+  paidBy: string;
   payer: UserResource;
   amountCents: number;
-  currency: CurrencyCode;
+  currency: string;
   splitMethod: SplitMethod;
   isLocked: boolean;
-  syncedAt: IsoDateString;
+  syncedAt: string;
 }
 
 export const ExpenseReportResource = createTransformer<
@@ -82,8 +77,8 @@ export type ListExpenseReportsResponse = ApiResponse<
     truncated: boolean;
     totalCount: number;
     limit: number;
-    groupId?: Uuid;
+    groupId?: string;
     cycleSlug?: string;
-    lastSyncedAt: IsoDateString | null;
+    lastSyncedAt: string | null;
   }
 >;

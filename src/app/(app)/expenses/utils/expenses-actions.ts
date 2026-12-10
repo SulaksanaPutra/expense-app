@@ -8,9 +8,9 @@ import type {
   ListExpenseReportsResponse,
 } from "@/dto/expense-reports";
 import type { DeleteExpenseResponse } from "@/dto/expenses";
+import type { ListExpensesRequest } from "@/dto/expenses";
 import { downloadExpensesReport } from "@/utils/export";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import type { ExpenseOwnershipFilter } from "./expenses-rollup";
 
 async function parseJsonResponse<T>(res: Response): Promise<T | null> {
   const raw = await res.text();
@@ -111,7 +111,7 @@ export async function exportExpensesReportCsv(params: {
   scopeLabel: string;
   cycle: string;
   selectedCategory: string;
-  ownershipFilter: ExpenseOwnershipFilter;
+  ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
   currentUserId: string;
   searchQuery: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {

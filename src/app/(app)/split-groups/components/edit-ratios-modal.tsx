@@ -1,4 +1,6 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { AlertBanner } from "@/components/ui/AlertBanner";
@@ -6,22 +8,17 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
-import type { GroupResource } from "@/dto/groups";
 import { useGroupsRatiosForm } from "@/app/(app)/split-groups/hooks/use-groups-ratios-form";
 import { EditRatiosMemberList } from "./edit-ratios-member-list";
-import type { SplitGroupViewModel } from "../utils/types";
-
-type GroupStatus = GroupResource["status"];
-type SplitMode = GroupResource["splitMode"];
 
 export interface EditRatiosModalProps {
   open: boolean;
   onClose: () => void;
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
   onSaved: (result: {
     groupId: string;
-    groupStatus: GroupStatus;
-    splitMode: SplitMode;
+    groupStatus: GroupResource["status"];
+    splitMode: GroupResource["splitMode"];
     memberShares: Array<{ userId: string; sharePercentage: number }>;
     auditEntry?: GroupAuditLogResource;
   }) => void;
@@ -44,7 +41,7 @@ export function EditRatiosModal({
           { value: "PERCENTAGE", label: "Percentage" },
           { value: "CUSTOM", label: "Exact" },
           { value: "SHARES", label: "Shares" },
-        ] as Array<{ value: SplitMode; label: string }>
+        ] as Array<{ value: GroupResource["splitMode"]; label: string }>
       ).map((option) => ({ ...option, disabled: !form.isAdmin })),
     [form.isAdmin],
   );

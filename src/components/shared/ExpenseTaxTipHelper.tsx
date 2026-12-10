@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { computeTaxTipExactAllocation } from "./expense-split-eval";
+import { computeTaxTipExactAllocation } from "./utils/expense-split-eval";
 
 export interface ExpenseTaxTipHelperProps {
   selectedMemberIds: readonly string[];

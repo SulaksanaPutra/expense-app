@@ -1,33 +1,30 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { SplitGroupEmailInvitesSection } from "./split-group-email-invites-section";
-import type {
-  SplitGroupMemberView,
-  SplitGroupViewModel,
-  ToastPayload,
-} from "../utils/types";
 
 export interface SplitInviteAccessColumnProps {
   idPrefix: string;
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
   inviteLinkUrl: string;
   isAdmin: boolean;
   isArchived: boolean;
   canEdit: boolean;
   copiedGroupId: string | null;
   copyStatusText: string;
-  onCopyInviteLink: (group: SplitGroupViewModel) => void;
-  onArchiveGroup: (group: SplitGroupViewModel) => void;
-  onLeaveGroup: (group: SplitGroupViewModel) => void;
+  onCopyInviteLink: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onArchiveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onLeaveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
   onRemoveMember: (
-    group: SplitGroupViewModel,
-    member: SplitGroupMemberView,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
-  onNotify: (toast: ToastPayload) => void;
+  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
 }
 
 export function SplitInviteAccessColumn({

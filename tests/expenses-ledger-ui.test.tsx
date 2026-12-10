@@ -42,16 +42,10 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import {
   computeExpensesKpiSummary,
   matchesExpenseCategory,
-  type ExpenseOwnershipFilter,
-  type ExpenseSortOption,
-  type ExpenseStatusFilter,
-  type ExpensesKpiSummary,
-  type LedgerGroupSummary,
 } from "@/app/(app)/expenses/hooks/use-expenses-ledger";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
@@ -61,6 +55,9 @@ import type { SettlementResource } from "@/dto/settlements";
 import type { UserResource } from "@/dto/users";
 import { ValidationDomainError } from "@/lib/errors";
 import { resolveSplitBreakdown } from "@/lib/expense-splits";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
+import type { ListExpensesRequest } from "@/dto/expenses";
 
 const originalFetch = globalThis.fetch;
 const originalAnchorClick = HTMLAnchorElement.prototype.click;
@@ -70,7 +67,7 @@ const USERS: Record<string, UserResource> = {
   "u-elena": { id: "u-elena", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
 };
 
-const SHELL_GROUPS: ShellGroupSummary[] = [
+const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -87,7 +84,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-const EXPENSE_GROUPS: LedgerGroupSummary[] = [
+const EXPENSE_GROUPS: ExpensesClientProps["initialGroups"][number][] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -106,7 +103,7 @@ const EXPENSE_GROUPS: LedgerGroupSummary[] = [
   },
 ];
 
-const SHELL_USER: ShellUserSummary = {
+const SHELL_USER: ShellUserResource = {
   id: "u-alex",
   fullName: "Alex Rivera",
   email: "alex@example.com",
@@ -150,11 +147,11 @@ function filterAndSortResourceExpenses(params: {
   expenses: ExpenseResource[];
   activeGroupId: string;
   currentUserId: string;
-  ownership: ExpenseOwnershipFilter;
-  status: ExpenseStatusFilter;
+  ownership: NonNullable<ListExpensesRequest["ownership"]>;
+  status: NonNullable<ListExpensesRequest["status"]>;
   searchQuery: string;
   category: string;
-  sortBy: ExpenseSortOption;
+  sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
 }): ExpenseResource[] {
   const { expenses, activeGroupId, currentUserId, ownership, status, searchQuery, category, sortBy } = params;
   const q = searchQuery.trim().toLowerCase();
@@ -201,10 +198,10 @@ function buildExpensesPagePayload(params: {
   activeGroupId?: string;
   cycleSlug?: string;
   cat?: string;
-  ownership?: ExpenseOwnershipFilter;
-  status?: ExpenseStatusFilter;
+  ownership?: NonNullable<ListExpensesRequest["ownership"]>;
+  status?: NonNullable<ListExpensesRequest["status"]>;
   q?: string;
-  sort?: ExpenseSortOption;
+  sort?: NonNullable<ListExpensesRequest["sortBy"]>;
   page?: number;
   pageSize?: number;
   personalShareCapCents?: number | null;
@@ -281,7 +278,7 @@ function buildExpensesPagePayload(params: {
     },
   ];
 
-  const summary: ExpensesKpiSummary = computeExpensesKpiSummary({
+  const summary: ReturnType<typeof computeExpensesKpiSummary> = computeExpensesKpiSummary({
     scopedGroups: EXPENSE_GROUPS,
     balances,
     debts,
@@ -363,10 +360,10 @@ function mockExpensesFetch(params: {
         activeGroupId: qs.get("groupId") || "grp-apt4b",
         cycleSlug: qs.get("cycleSlug") || "2026-11",
         cat: qs.get("category") || "all",
-        ownership: (qs.get("ownership") as ExpenseOwnershipFilter) || "all",
-        status: (qs.get("status") as ExpenseStatusFilter) || "all",
+        ownership: (qs.get("ownership") as NonNullable<ListExpensesRequest["ownership"]>) || "all",
+        status: (qs.get("status") as NonNullable<ListExpensesRequest["status"]>) || "all",
         q: qs.get("searchQuery") || "",
-        sort: (qs.get("sortBy") as ExpenseSortOption) || "date-desc",
+        sort: (qs.get("sortBy") as NonNullable<ListExpensesRequest["sortBy"]>) || "date-desc",
         page: Number.parseInt(qs.get("page") || "1", 10) || 1,
         pageSize: Number.parseInt(qs.get("pageSize") || "8", 10) || 8,
         personalShareCapCents: params.personalShareCapCents ?? 100000,

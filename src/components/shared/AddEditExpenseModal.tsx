@@ -8,22 +8,19 @@ import {
   ModalGuideReplayButton,
   ModalSpotlightOverlay,
 } from "@/components/onboarding/ModalInlineGuide";
-import type {
-  ShellGroupSummary,
-  ShellUserSummary,
-} from "@/components/shell/types";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseResource } from "@/dto/expenses";
 import { formatMinorUnits, getCurrencySymbol } from "@/utils/money";
 import { CreateGroupModal } from "./CreateGroupModal";
-import { SPLIT_METHOD_OPTIONS } from "./expense-modal-helpers";
+import { SPLIT_METHOD_OPTIONS } from "./utils/expense-modal-helpers";
 import { ExpenseBasicsFields } from "./ExpenseBasicsFields";
 import {
   ExpenseModalFooter,
   RequiredReceiptCard,
 } from "./ExpenseReceiptSection";
 import { ExpenseSplitAllocationCard } from "./ExpenseSplitAllocationCard";
-import { useExpenseModalState } from "./useExpenseModalState";
+import { useExpenseModalState } from "./hooks/useExpenseModalState";
 
 export interface AddEditExpenseModalProps {
   open: boolean;
@@ -31,9 +28,9 @@ export interface AddEditExpenseModalProps {
   mode?: "create" | "edit" | "adjustment";
   expense?: ExpenseResource | null;
   onSwitchToAdjustment?: () => void;
-  groups: ShellGroupSummary[];
+  groups: Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
   activeGroupId: string;
-  currentUser: ShellUserSummary | null;
+  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null;
   cycle?: string;
   onReceiptStorageUsedBytesChange?: (usedBytes: number) => void;
   onCreated?: (expense: ExpenseResource) => void;

@@ -6,10 +6,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
-import type { LedgerGroupSummary } from "@/app/(app)/expenses/hooks/use-expenses-ledger";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { UserResource } from "@/dto/users";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
 
 const pushMock = vi.fn();
 const replaceMock = vi.fn();
@@ -35,13 +35,13 @@ const USERS: Record<string, UserResource> = {
   [charlieId]: { id: charlieId, fullName: "Charlie Member", email: "charlie@test.local", avatarUrl: null },
 };
 
-const currentUser: ShellUserSummary = {
+const currentUser: ShellUserResource = {
   id: aliceId,
   fullName: "Alice Admin",
   email: "alice@test.local",
 };
 
-const shellGroups: ShellGroupSummary[] = [
+const shellGroups: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-1",
     name: "Apt 4B",
@@ -97,7 +97,7 @@ const lockedExpense: ExpenseResource = {
   updatedAt: "2026-11-10T12:00:00.000Z",
 };
 
-const ledgerGroups: LedgerGroupSummary[] = [
+const ledgerGroups: ExpensesClientProps["initialGroups"][number][] = [
   {
     id: "grp-1",
     name: "Apt 4B",

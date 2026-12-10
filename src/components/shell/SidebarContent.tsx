@@ -11,21 +11,14 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import type { AvatarStackMember } from "@/components/ui/Avatar";
-import type { SelectOption } from "@/components/ui/Select";
+import type { AvatarStackMemberProps } from "@/components/ui/Avatar";
+import type { SelectOptionProps } from "@/components/ui/Select";
 import { cn } from "@/utils/cn";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { useActiveGroup } from "./ActiveGroupContext";
 import { SidebarActiveGroupCard } from "./SidebarActiveGroupCard";
 
-interface NavItemConfig {
-  id: "dashboard" | "expenses" | "split-groups" | "settings";
-  label: string;
-  path: string;
-  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
-}
-
-const NAV_ITEMS: NavItemConfig[] = [
+const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", path: "/dashboard", icon: LayoutGrid },
   { id: "expenses", label: "Expenses", path: "/expenses", icon: ReceiptText },
   { id: "split-groups", label: "Split Groups", path: "/split-groups", icon: Users },
@@ -75,8 +68,8 @@ export function SidebarContent({
     setSidebarCollapsed,
   } = useActiveGroup();
 
-  const groupOptions = React.useMemo<SelectOption[]>(() => {
-    const allOption: SelectOption = {
+  const groupOptions = React.useMemo<SelectOptionProps[]>(() => {
+    const allOption: SelectOptionProps = {
       value: ALL_GROUPS_VALUE,
       label: "All Groups",
       description: `${groups.length} active ${groups.length === 1 ? "group" : "groups"}`,
@@ -91,11 +84,11 @@ export function SidebarContent({
     ];
   }, [groups]);
 
-  const displayMembers = React.useMemo<AvatarStackMember[]>(() => {
+  const displayMembers = React.useMemo<AvatarStackMemberProps[]>(() => {
     const sourceMembers = activeGroup
       ? (activeGroup.members ?? [])
       : groups.flatMap((group) => group.members ?? []);
-    const unique = new Map<string, AvatarStackMember>();
+    const unique = new Map<string, AvatarStackMemberProps>();
     for (const member of sourceMembers) {
       if (!unique.has(member.id)) {
         unique.set(member.id, {

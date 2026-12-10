@@ -28,10 +28,7 @@ import {
   MODAL_GUIDES,
   PAGE_TOURS,
   getRouteTourScope,
-  type ModalGuideScope,
-  type PageTourScope,
-  type TourScope,
-} from "@/components/onboarding/tour-steps";
+} from "@/components/onboarding/utils/tour-steps";
 import {
   ModalGuideReplayButton,
   ModalInlineGuide,
@@ -58,7 +55,7 @@ function mockElementRect(
   el.getBoundingClientRect = () => fullRect;
 }
 
-function ContextProbe({ checkScope = "dashboard" }: { checkScope?: TourScope }) {
+function ContextProbe({ checkScope = "dashboard" }: { checkScope?: (keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES) }) {
   const ctx = useOnboarding();
   return (
     <div>
@@ -257,7 +254,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       ],
       zeroSizeTargets = [] as string[],
       targetRects = {} as Record<string, Partial<DOMRect> & { width: number; height: number }>,
-      checkScope = "dashboard" as PageTourScope,
+      checkScope = "dashboard" as keyof typeof PAGE_TOURS,
       includeMobileNav = false,
       viewportHeight = 812,
       onAddExpense = vi.fn(),
@@ -267,7 +264,7 @@ describe("Contextual Onboarding & Product Tour Module", () => {
       mountedTargets?: string[];
       zeroSizeTargets?: string[];
       targetRects?: Record<string, Partial<DOMRect> & { width: number; height: number }>;
-      checkScope?: PageTourScope;
+      checkScope?: keyof typeof PAGE_TOURS;
       includeMobileNav?: boolean;
       viewportHeight?: number;
       onAddExpense?: () => void;
@@ -798,12 +795,12 @@ describe("Contextual Onboarding & Product Tour Module", () => {
 
   describe("ModalInlineGuide (Floating Top-Layer Spotlight Overlay)", () => {
     function ModalGuideHarness({
-      scope = "add-expense" as ModalGuideScope,
+      scope = "add-expense" as keyof typeof MODAL_GUIDES,
       initialOpen = true,
       visibleTargets = true,
       onModalClose = vi.fn(),
     }: {
-      scope?: ModalGuideScope;
+      scope?: keyof typeof MODAL_GUIDES;
       initialOpen?: boolean;
       visibleTargets?: boolean;
       onModalClose?: () => void;

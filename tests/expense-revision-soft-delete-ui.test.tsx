@@ -34,19 +34,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
-import type {
-  ShellGroupSummary,
-  ShellNotificationItem,
-  ShellUserSummary,
-} from "@/components/shell/types";
+import { AppShell, type AppShellProps } from "@/components/shell/AppShell";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
-import type {
-  ExpensesKpiSummary,
-  LedgerGroupSummary,
-} from "@/app/(app)/expenses/hooks/use-expenses-ledger";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { UserResource } from "@/dto/users";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
+import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 const USERS: Record<string, UserResource> = {
   "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
@@ -55,7 +49,7 @@ const USERS: Record<string, UserResource> = {
 
 function makeEmptyKpiSummary(
   displayCurrency: string,
-): ExpensesKpiSummary {
+): ReturnType<typeof computeExpensesKpiSummary> {
   return {
     totalGroupExpensesCents: 0,
     previousCycleExpensesCents: 0,
@@ -86,7 +80,7 @@ function makeEmptyKpiSummary(
   };
 }
 
-const SHELL_GROUPS: ShellGroupSummary[] = [
+const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -103,7 +97,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-function makeExpenseGroup(role: "ADMIN" | "MEMBER"): LedgerGroupSummary[] {
+function makeExpenseGroup(role: "ADMIN" | "MEMBER"): ExpensesClientProps["initialGroups"][number][] {
   return [
     {
       id: "grp-apt4b",
@@ -204,7 +198,7 @@ const SAMPLE_EXPENSES: ExpenseResource[] = [
   },
 ];
 
-const SHELL_USER: ShellUserSummary = {
+const SHELL_USER: ShellUserResource = {
   id: "u-alex",
   fullName: "Alex Rivera",
   email: "alex@example.com",
@@ -514,7 +508,7 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         }),
       );
 
-      const initialNotifications: ShellNotificationItem[] = [
+      const initialNotifications: NonNullable<AppShellProps["initialNotifications"]>[number][] = [
         {
           id: "notif-rev-1",
           title: "Expense share updated",

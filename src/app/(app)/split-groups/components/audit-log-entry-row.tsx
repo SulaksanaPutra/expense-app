@@ -8,12 +8,12 @@ import {
   UserPlus,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import type { BadgeTone } from "@/components/ui/Badge";
+import type { BadgeProps } from "@/components/ui/Badge";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 function getEntryBadgeMeta(entry: GroupAuditLogResource): {
   label: string;
-  tone: BadgeTone;
+  tone: NonNullable<BadgeProps["tone"]>;
 } {
   switch (entry.eventType) {
     case "EXPENSE_ADDED":

@@ -1,34 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { cn } from "@/utils/cn";
 import {
-  ALL_GROUPS_VALUE,
-  formatCycleLabel,
-  formatCycleSlug,
   getCurrentCycleSlug,
-  getCyclePickerOptions,
   isValidCycleSlug,
   parseCycleParam,
   stepCycleSlug,
 } from "@/utils/cycles";
 import {
-  formatCompactMinorUnits,
   formatMinorUnits,
   formatMinorUnitsDecimal,
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
 } from "@/utils/money";
-import {
-  computeSplitPreview,
-  previewEqualSplit,
-  previewExactSplit,
-  previewPercentageSplit,
-  previewSharesSplit,
-} from "@/utils/split-preview";
-import {
-  buildShellHref,
-  mergeShellSearchParams,
-  parseGroupParam,
-} from "@/utils/url-state";
+import { computeSplitPreview } from "@/utils/split-preview";
+import { buildShellHref, formatCycleLabel } from "@/utils/url-state";
 
 describe("cn helper", () => {
   it("merges truthy class names and skips falsy values", () => {
@@ -45,7 +30,6 @@ describe("money formatting and parsing", () => {
     expect(formatMinorUnits(500, "USD", { showPlus: true })).toBe("+$5.00");
     expect(formatMinorUnits(1500, "JPY")).toBe("¥1,500");
     expect(formatMinorUnitsDecimal(18250, "USD")).toBe("182.50");
-    expect(formatCompactMinorUnits(125_000_000, "USD")).toBe("$1.3M");
   });
 
   it("parses unsigned and signed currency strings without float drift", () => {
@@ -63,7 +47,6 @@ describe("cycles helpers", () => {
     expect(isValidCycleSlug("26-12")).toBe(false);
 
     const sampleDate = new Date(Date.UTC(2026, 11, 7));
-    expect(formatCycleSlug(sampleDate)).toBe("2026-12");
     expect(getCurrentCycleSlug(sampleDate)).toBe("2026-12");
 
     expect(parseCycleParam("2026-05", "2026-01")).toBe("2026-05");
@@ -72,19 +55,11 @@ describe("cycles helpers", () => {
     expect(stepCycleSlug("2026-01", -1)).toBe("2025-12");
     expect(stepCycleSlug("2026-12", 1)).toBe("2027-01");
     expect(formatCycleLabel("2026-12", "short")).toBe("Dec 2026");
-
-    const options = getCyclePickerOptions("2026-12", 2, 1);
-    expect(options.some((opt) => opt.value === "2026-12")).toBe(true);
   });
 });
 
 describe("url-state helpers", () => {
-  it("parses group params and builds/merges shell hrefs", () => {
-    expect(parseGroupParam(undefined)).toBe(ALL_GROUPS_VALUE);
-    expect(parseGroupParam("  ")).toBe(ALL_GROUPS_VALUE);
-    expect(parseGroupParam("grp-2", ["grp-1", "grp-2"])).toBe("grp-2");
-    expect(parseGroupParam("grp-9", ["grp-1", "grp-2"])).toBe(ALL_GROUPS_VALUE);
-
+  it("builds shell hrefs with merged query params", () => {
     expect(
       buildShellHref(
         "/expenses",
@@ -92,19 +67,17 @@ describe("url-state helpers", () => {
         { category: "Dining", empty: null },
       ),
     ).toBe("/expenses?group=grp-1&cycle=2026-12&category=Dining");
-
-    expect(
-      mergeShellSearchParams("/dashboard", "group=grp-1&tab=overview", {
-        cycle: "2026-11",
-        group: null,
-      }),
-    ).toBe("/dashboard?tab=overview&cycle=2026-11");
   });
 });
 
 describe("non-authoritative split preview helpers", () => {
   it("computes EQUAL split preview with deterministic payer-first penny rounding", () => {
-    const result = previewEqualSplit(10000, ["u1", "u2", "u3"], "u2");
+    const result = computeSplitPreview({
+      method: "EQUAL",
+      amountCents: 10000,
+      paidBy: "u2",
+      participants: [{ userId: "u1" }, { userId: "u2" }, { userId: "u3" }],
+    });
     expect(result.isBalanced).toBe(true);
     expect(result.allocatedCents).toBe(10000);
     expect(result.remainingCents).toBe(0);
@@ -116,23 +89,28 @@ describe("non-authoritative split preview helpers", () => {
   });
 
   it("computes PERCENTAGE split preview for balanced and partial typing states", () => {
-    const balanced = previewPercentageSplit(
-      10001,
-      [
+    const balanced = computeSplitPreview({
+      method: "PERCENTAGE",
+      amountCents: 10001,
+      paidBy: "u1",
+      participants: [
         { userId: "u1", percentage: 50 },
         { userId: "u2", percentage: 50 },
       ],
-      "u1",
-    );
+    });
     expect(balanced.isBalanced).toBe(true);
     expect(balanced.allocatedCents).toBe(10001);
     expect(balanced.lines[0].shareCents).toBe(5001);
     expect(balanced.lines[1].shareCents).toBe(5000);
 
-    const partial = previewPercentageSplit(10000, [
-      { userId: "u1", percentage: 40 },
-      { userId: "u2", percentage: 30 },
-    ]);
+    const partial = computeSplitPreview({
+      method: "PERCENTAGE",
+      amountCents: 10000,
+      participants: [
+        { userId: "u1", percentage: 40 },
+        { userId: "u2", percentage: 30 },
+      ],
+    });
     expect(partial.isBalanced).toBe(false);
     expect(partial.totalPercentage).toBe(70);
     expect(partial.allocatedCents).toBe(7000);
@@ -140,14 +118,15 @@ describe("non-authoritative split preview helpers", () => {
   });
 
   it("computes SHARES split preview proportionally with residual cent conservation", () => {
-    const result = previewSharesSplit(
-      10000,
-      [
+    const result = computeSplitPreview({
+      method: "SHARES",
+      amountCents: 10000,
+      paidBy: "u2",
+      participants: [
         { userId: "u1", shares: 2 },
         { userId: "u2", shares: 1 },
       ],
-      "u2",
-    );
+    });
     expect(result.isBalanced).toBe(true);
     expect(result.totalShares).toBe(3);
     expect(result.allocatedCents).toBe(10000);
@@ -158,10 +137,14 @@ describe("non-authoritative split preview helpers", () => {
   });
 
   it("computes EXACT split preview and reports remaining cents while typing", () => {
-    const unbalanced = previewExactSplit(5000, [
-      { userId: "u1", exactCents: 2000 },
-      { userId: "u2", exactCents: 2500 },
-    ]);
+    const unbalanced = computeSplitPreview({
+      method: "EXACT",
+      amountCents: 5000,
+      participants: [
+        { userId: "u1", exactCents: 2000 },
+        { userId: "u2", exactCents: 2500 },
+      ],
+    });
     expect(unbalanced.isBalanced).toBe(false);
     expect(unbalanced.allocatedCents).toBe(4500);
     expect(unbalanced.remainingCents).toBe(500);
@@ -194,7 +177,11 @@ describe("edge cases for split preview helpers", () => {
       expect(empty.isBalanced).toBe(false);
     }
 
-    const zeroEqual = previewEqualSplit(0, ["u1", "u2"]);
+    const zeroEqual = computeSplitPreview({
+      method: "EQUAL",
+      amountCents: 0,
+      participants: [{ userId: "u1" }, { userId: "u2" }],
+    });
     expect(zeroEqual.isBalanced).toBe(false);
     expect(zeroEqual.allocatedCents).toBe(0);
     expect(zeroEqual.lines).toEqual([
@@ -202,32 +189,48 @@ describe("edge cases for split preview helpers", () => {
       { userId: "u2", shareCents: 0, percentage: 50 },
     ]);
 
-    const nanEqual = previewEqualSplit(Number.NaN, ["u1"]);
+    const nanEqual = computeSplitPreview({
+      method: "EQUAL",
+      amountCents: Number.NaN,
+      participants: [{ userId: "u1" }],
+    });
     expect(nanEqual.totalCents).toBe(0);
     expect(nanEqual.isBalanced).toBe(false);
 
-    const invalidPct = previewPercentageSplit(10000, [
-      { userId: "u1", percentage: -10 },
-      { userId: "u2", percentage: Number.NaN },
-      { userId: "u3", percentage: Number.POSITIVE_INFINITY },
-    ]);
+    const invalidPct = computeSplitPreview({
+      method: "PERCENTAGE",
+      amountCents: 10000,
+      participants: [
+        { userId: "u1", percentage: -10 },
+        { userId: "u2", percentage: Number.NaN },
+        { userId: "u3", percentage: Number.POSITIVE_INFINITY },
+      ],
+    });
     expect(invalidPct.isBalanced).toBe(false);
     expect(invalidPct.allocatedCents).toBe(0);
     expect(invalidPct.remainingCents).toBe(10000);
 
-    const zeroShares = previewSharesSplit(10000, [
-      { userId: "u1", shares: 0 },
-      { userId: "u2", shares: -2 },
-    ]);
+    const zeroShares = computeSplitPreview({
+      method: "SHARES",
+      amountCents: 10000,
+      participants: [
+        { userId: "u1", shares: 0 },
+        { userId: "u2", shares: -2 },
+      ],
+    });
     expect(zeroShares.isBalanced).toBe(false);
     expect(zeroShares.allocatedCents).toBe(0);
     expect(zeroShares.remainingCents).toBe(10000);
 
     // Regression test for [QA-001]: tiny positive share weights (< 0.00005) must not divide by BigInt(0)
-    const tinyShares = previewSharesSplit(10000, [
-      { userId: "u1", shares: 0.00001 },
-      { userId: "u2", shares: 0.00001 },
-    ]);
+    const tinyShares = computeSplitPreview({
+      method: "SHARES",
+      amountCents: 10000,
+      participants: [
+        { userId: "u1", shares: 0.00001 },
+        { userId: "u2", shares: 0.00001 },
+      ],
+    });
     expect(tinyShares.isBalanced).toBe(false);
     expect(tinyShares.allocatedCents).toBe(0);
     expect(tinyShares.remainingCents).toBe(10000);
@@ -236,10 +239,14 @@ describe("edge cases for split preview helpers", () => {
       { userId: "u2", shareCents: 0, percentage: 0 },
     ]);
 
-    const nanExact = previewExactSplit(0, [
-      { userId: "u1", exactCents: Number.NaN },
-      { userId: "u2", exactCents: Number.POSITIVE_INFINITY },
-    ]);
+    const nanExact = computeSplitPreview({
+      method: "EXACT",
+      amountCents: 0,
+      participants: [
+        { userId: "u1", exactCents: Number.NaN },
+        { userId: "u2", exactCents: Number.POSITIVE_INFINITY },
+      ],
+    });
     expect(nanExact.isBalanced).toBe(false);
     expect(nanExact.allocatedCents).toBe(0);
     expect(nanExact.remainingCents).toBe(0);

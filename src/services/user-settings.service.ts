@@ -1,11 +1,14 @@
-import type { UpdateUserSettingsRequest } from "@/dto/user-settings";
+import type {
+  NotificationPrefsRequest,
+  UpdateUserSettingsRequest,
+} from "@/dto/user-settings";
 import { sessionService } from "@/services/session.service";
-import type { NotificationPrefs, UserSetting, UserSettingInsert, UserSettingUpdate } from "@/types";
+import type { UserSetting, UserSettingInsert, UserSettingUpdate } from "@/types";
 
 function buildNotificationPrefs(
   input: NonNullable<UpdateUserSettingsRequest["notificationPrefs"]>,
-  existingPrefs?: NotificationPrefs,
-): NotificationPrefs {
+  existingPrefs?: NotificationPrefsRequest,
+): NotificationPrefsRequest {
   return {
     ...(existingPrefs ?? {}),
     ...(input.newExpenseAdded !== undefined ? { new_expense_added: input.newExpenseAdded } : {}),
@@ -30,7 +33,7 @@ async function getByUserId(userId: string): Promise<UserSetting> {
 async function upsert(
   userId: string,
   request: UpdateUserSettingsRequest,
-  existingPrefs?: NotificationPrefs,
+  existingPrefs?: NotificationPrefsRequest,
 ): Promise<UserSetting> {
   const supabase = await sessionService.getClient();
   const payload: UserSettingInsert = {
@@ -54,7 +57,7 @@ async function upsert(
 async function update(
   userId: string,
   request: UpdateUserSettingsRequest,
-  existingPrefs?: NotificationPrefs,
+  existingPrefs?: NotificationPrefsRequest,
 ): Promise<UserSetting> {
   const supabase = await sessionService.getClient();
   const payload: UserSettingUpdate = {

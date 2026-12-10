@@ -1,4 +1,6 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
@@ -11,18 +13,13 @@ import {
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import type {
-  SplitGroupMemberView,
-  SplitGroupViewModel,
-  ToastPayload,
-} from "@/app/(app)/split-groups/utils/types";
 
 export function useGroupsReminders({
   initialReminderCooldowns,
   pushToast,
 }: {
   initialReminderCooldowns?: ReminderCooldownResource[];
-  pushToast: (toast: ToastPayload) => void;
+  pushToast: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
 }) {
   const router = useRouter();
   const [cooldownOverrides, setCooldownOverrides] = React.useState<
@@ -81,7 +78,7 @@ export function useGroupsReminders({
   );
 
   const handleSendMemberReminder = React.useCallback(
-    async (group: SplitGroupViewModel, member: SplitGroupMemberView) => {
+    async (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }), member: ReturnType<typeof composeSplitGroupViewModel>["members"][number]) => {
       const key = getReminderCooldownKey(group.id, member.userId);
       if (inFlightReminderKeysRef.current.has(key) || sendingReminderKeys[key]) {
         return;

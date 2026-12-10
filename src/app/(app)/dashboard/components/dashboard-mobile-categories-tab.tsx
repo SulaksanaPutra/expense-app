@@ -1,4 +1,5 @@
 "use client";
+import type { computeDashboardKpiSummary } from "../utils/dashboard-rollup";
 
 import * as React from "react";
 import Link from "next/link";
@@ -6,12 +7,11 @@ import { Badge } from "@/components/ui/Badge";
 import { TabPanel } from "@/components/ui/SegmentedControl";
 import { formatMinorUnits } from "@/utils/money";
 import { getCategoryColor } from "../utils/dashboard-formatters";
-import type { DashboardKpiSummary } from "../utils/dashboard-rollup";
 
 export interface DashboardMobileCategoriesTabProps {
   active: boolean;
   isDesktop: boolean;
-  kpi: DashboardKpiSummary;
+  kpi: ReturnType<typeof computeDashboardKpiSummary>;
   cycleLabel: string;
   cycleRangePill: string;
   buildNavHref: (path: string) => string;

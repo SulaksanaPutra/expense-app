@@ -19,7 +19,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Dropdown } from "@/components/ui/Select";
-import type { DropdownItem } from "@/components/ui/Select";
+import type { DropdownItemProps } from "@/components/ui/Select";
 import { InfoNote } from "@/components/ui/InfoNote";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import { cn } from "@/utils/cn";
@@ -140,7 +140,7 @@ export function SettlementHandlesCard({
             const providerLabel = PROVIDER_LABELS[item.provider];
             const isRowBusy = busyHandleId === item.id;
 
-            const menuItems: DropdownItem[] = [
+            const menuItems: DropdownItemProps[] = [
               {
                 id: "set-default",
                 label: "Set as Default",

@@ -1,32 +1,120 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AccessDeniedError,
   DatabaseOperationError,
   DomainConflictError,
   type DomainError,
-  type DomainErrorDetails,
   DuplicateRecordError,
   RecordNotFoundError,
   ReferenceConflictError,
 } from "@/lib/errors";
-import type {
-  PostgresErrorLike,
-  QueryExecutionState,
-  SupabaseClientLike,
-  SupabaseResponseLike,
-  WrappedSupabaseClient,
-} from "@/types/lib";
+import type { Database } from "@/types/database";
 
-export type {
-  PostgresErrorLike,
-  SupabaseClientLike,
-  SupabaseResponseLike,
-  UnwrapSupabaseData,
-  WrappedQueryBuilder,
-  WrappedSupabaseClient,
-} from "@/types/lib";
 
-function buildErrorDetails(error: PostgresErrorLike): DomainErrorDetails {
-  const details: DomainErrorDetails = {};
+declare class WrappedFilterBuilder<
+  TRow,
+  TResult = TRow[],
+  THasCount extends boolean = false,
+> {
+  eq(column: string, value: unknown): this;
+  neq(column: string, value: unknown): this;
+  gt(column: string, value: unknown): this;
+  gte(column: string, value: unknown): this;
+  lt(column: string, value: unknown): this;
+  lte(column: string, value: unknown): this;
+  like(column: string, pattern: string): this;
+  ilike(column: string, pattern: string): this;
+  is(column: string, value: unknown): this;
+  in(column: string, values: readonly unknown[]): this;
+  contains(column: string, value: unknown): this;
+  or(filters: string, options?: Record<string, unknown>): this;
+  not(column: string, operator: string, value: unknown): this;
+  match(query: Record<string, unknown>): this;
+  filter(column: string, operator: string, value: unknown): this;
+  order(
+    column: string,
+    options?: {
+      ascending?: boolean;
+      nullsFirst?: boolean;
+      referencedTable?: string;
+    },
+  ): this;
+  limit(count: number, options?: { referencedTable?: string }): this;
+  range(
+    from: number,
+    to: number,
+    options?: { referencedTable?: string },
+  ): this;
+  select<
+    Opts extends
+      | {
+          count?: "exact" | "planned" | "estimated";
+          head?: boolean;
+        }
+      | undefined = undefined,
+  >(
+    columns?: string,
+    options?: Opts,
+  ): WrappedFilterBuilder<
+    TRow,
+    Opts extends { head: true } ? null : TRow[],
+    Opts extends { count: "exact" | "planned" | "estimated" } ? true : THasCount
+  >;
+  single(): WrappedFilterBuilder<
+    TRow,
+    TResult extends readonly (infer U)[] ? U : TResult,
+    THasCount
+  >;
+  maybeSingle(): WrappedFilterBuilder<
+    TRow,
+    (TResult extends readonly (infer U)[] ? U : TResult) | null,
+    THasCount
+  >;
+  csv(): WrappedFilterBuilder<TRow, string, THasCount>;
+  then: PromiseLike<
+    THasCount extends true ? { data: TResult; count: number | null } : TResult
+  >["then"];
+  catch: Promise<
+    THasCount extends true ? { data: TResult; count: number | null } : TResult
+  >["catch"];
+  finally: Promise<
+    THasCount extends true ? { data: TResult; count: number | null } : TResult
+  >["finally"];
+}
+
+declare class WrappedTableBuilder<TRow, TInsert, TUpdate> {
+  select<
+    Opts extends
+      | {
+          count?: "exact" | "planned" | "estimated";
+          head?: boolean;
+        }
+      | undefined = undefined,
+  >(
+    columns?: string,
+    options?: Opts,
+  ): WrappedFilterBuilder<
+    TRow,
+    Opts extends { head: true } ? null : TRow[],
+    Opts extends { count: "exact" | "planned" | "estimated" } ? true : false
+  >;
+  insert(
+    values: TInsert | readonly TInsert[],
+    options?: Record<string, unknown>,
+  ): WrappedFilterBuilder<TRow, null, false>;
+  upsert(
+    values: TInsert | readonly TInsert[],
+    options?: Record<string, unknown>,
+  ): WrappedFilterBuilder<TRow, null, false>;
+  update(
+    values: TUpdate,
+    options?: Record<string, unknown>,
+  ): WrappedFilterBuilder<TRow, null, false>;
+  delete(options?: Record<string, unknown>): WrappedFilterBuilder<TRow, null, false>;
+}
+
+export function translatePostgresError(error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null }): DomainError {
+  const details: Record<string, unknown> = {};
   if (error.code) {
     details.code = error.code;
   }
@@ -39,11 +127,6 @@ function buildErrorDetails(error: PostgresErrorLike): DomainErrorDetails {
   if (error.message) {
     details.supabaseMessage = error.message;
   }
-  return details;
-}
-
-export function translatePostgresError(error: PostgresErrorLike): DomainError {
-  const details = buildErrorDetails(error);
   const code = error.code ?? undefined;
 
   switch (code) {
@@ -65,13 +148,13 @@ export function translatePostgresError(error: PostgresErrorLike): DomainError {
 
 function unwrapSupabaseResult(
   result: unknown,
-  state: QueryExecutionState,
+  state: { expectsData: boolean; hasCountOption: boolean; isRpc: boolean },
 ): unknown {
   if (!result || typeof result !== "object") {
     return result;
   }
 
-  const response = result as SupabaseResponseLike;
+  const response = result as { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null };
   if (response.error) {
     throw translatePostgresError(response.error);
   }
@@ -122,7 +205,7 @@ function unwrapSupabaseResult(
 
 function wrapQueryBuilder<T extends object>(
   builder: T,
-  state: QueryExecutionState,
+  state: { expectsData: boolean; hasCountOption: boolean; isRpc: boolean },
 ): T {
   return new Proxy(builder, {
     get(target, prop): unknown {
@@ -162,7 +245,7 @@ function wrapQueryBuilder<T extends object>(
             | undefined;
           const isHead = Boolean(options && options.head === true);
           const hasCount = Boolean(options && options.count !== undefined);
-          const nextState: QueryExecutionState = {
+          const nextState: { expectsData: boolean; hasCountOption: boolean; isRpc: boolean } = {
             ...state,
             expectsData: isHead ? false : true,
             hasCountOption: state.hasCountOption || hasCount,
@@ -176,7 +259,7 @@ function wrapQueryBuilder<T extends object>(
 
       if (prop === "single" || prop === "maybeSingle" || prop === "csv") {
         return (...args: unknown[]) => {
-          const nextState: QueryExecutionState = {
+          const nextState: { expectsData: boolean; hasCountOption: boolean; isRpc: boolean } = {
             ...state,
             expectsData: true,
           };
@@ -206,9 +289,59 @@ function wrapQueryBuilder<T extends object>(
   });
 }
 
-export function wrapSupabaseClient<TClient extends SupabaseClientLike>(
+export function wrapSupabaseClient<
+  TClient extends {
+    from: (...args: never[]) => unknown;
+    rpc: (...args: never[]) => unknown;
+  },
+>(
   client: TClient,
-): WrappedSupabaseClient<TClient> {
+): Omit<TClient, "from" | "rpc"> &
+  (TClient extends SupabaseClient<Database>
+    ? {
+        from<
+          TName extends
+            | keyof Database["public"]["Tables"]
+            | keyof Database["public"]["Views"],
+        >(
+          relation: TName,
+        ): TName extends keyof Database["public"]["Tables"]
+          ? WrappedTableBuilder<
+              Database["public"]["Tables"][TName]["Row"],
+              Database["public"]["Tables"][TName]["Insert"],
+              Database["public"]["Tables"][TName]["Update"]
+            >
+          : TName extends keyof Database["public"]["Views"]
+            ? WrappedTableBuilder<
+                Database["public"]["Views"][TName]["Row"],
+                never,
+                never
+              >
+            : never;
+        rpc<TFn extends keyof Database["public"]["Functions"]>(
+          fn: TFn,
+          args?: Database["public"]["Functions"][TFn]["Args"],
+          options?: { count?: "exact" | "planned" | "estimated"; head?: boolean },
+        ): WrappedFilterBuilder<
+          Database["public"]["Functions"][TFn]["Returns"],
+          Database["public"]["Functions"][TFn]["Returns"],
+          false
+        >;
+      }
+    : {
+        from(
+          relation: string,
+        ): WrappedTableBuilder<
+          Record<string, unknown>,
+          Record<string, unknown>,
+          Record<string, unknown>
+        >;
+        rpc(
+          fn: string,
+          args?: Record<string, unknown>,
+          options?: { count?: "exact" | "planned" | "estimated"; head?: boolean },
+        ): WrappedFilterBuilder<unknown, unknown, false>;
+      }) {
   return new Proxy(client, {
     get(target, prop): unknown {
       if (prop === "from") {
@@ -241,5 +374,56 @@ export function wrapSupabaseClient<TClient extends SupabaseClientLike>(
       }
       return value;
     },
-  }) as unknown as WrappedSupabaseClient<TClient>;
+  }) as unknown as Omit<TClient, "from" | "rpc"> &
+    (TClient extends SupabaseClient<Database>
+      ? {
+          from<
+            TName extends
+              | keyof Database["public"]["Tables"]
+              | keyof Database["public"]["Views"],
+          >(
+            relation: TName,
+          ): TName extends keyof Database["public"]["Tables"]
+            ? WrappedTableBuilder<
+                Database["public"]["Tables"][TName]["Row"],
+                Database["public"]["Tables"][TName]["Insert"],
+                Database["public"]["Tables"][TName]["Update"]
+              >
+            : TName extends keyof Database["public"]["Views"]
+              ? WrappedTableBuilder<
+                  Database["public"]["Views"][TName]["Row"],
+                  never,
+                  never
+                >
+              : never;
+          rpc<TFn extends keyof Database["public"]["Functions"]>(
+            fn: TFn,
+            args?: Database["public"]["Functions"][TFn]["Args"],
+            options?: {
+              count?: "exact" | "planned" | "estimated";
+              head?: boolean;
+            },
+          ): WrappedFilterBuilder<
+            Database["public"]["Functions"][TFn]["Returns"],
+            Database["public"]["Functions"][TFn]["Returns"],
+            false
+          >;
+        }
+      : {
+          from(
+            relation: string,
+          ): WrappedTableBuilder<
+            Record<string, unknown>,
+            Record<string, unknown>,
+            Record<string, unknown>
+          >;
+          rpc(
+            fn: string,
+            args?: Record<string, unknown>,
+            options?: {
+              count?: "exact" | "planned" | "estimated";
+              head?: boolean;
+            },
+          ): WrappedFilterBuilder<unknown, unknown, false>;
+        });
 }

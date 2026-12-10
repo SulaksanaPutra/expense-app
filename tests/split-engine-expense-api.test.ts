@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   computeEqualSplit,
-  computeExactSplit,
   computePercentageSplit,
   computeSharesSplit,
   resolveSplitBreakdown,
@@ -217,11 +216,13 @@ describe("BIGINT Minor-Unit Split Engine (expensesService)", () => {
     });
     expect(sharesRes.reduce((s, b) => s + b.share_cents, 0)).toBe(1000);
 
-    const exactRes = computeExactSplit({
+    const exactRes = resolveSplitBreakdown({
       amountCents: 500,
-      participants: [
-        { userId: "u-alex", shareCents: 300 },
-        { userId: "u-elena", shareCents: 200 },
+      splitMethod: "EXACT",
+      activeMemberIds: ["u-alex", "u-elena"],
+      splitBreakdown: [
+        { user_id: "u-alex", share_cents: 300 },
+        { user_id: "u-elena", share_cents: 200 },
       ],
     });
     expect(exactRes).toEqual([

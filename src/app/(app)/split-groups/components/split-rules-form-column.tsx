@@ -1,4 +1,7 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { HelpCircle } from "lucide-react";
@@ -7,17 +10,13 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOption } from "@/components/ui/SegmentedControl";
-import type { SelectOption } from "@/components/ui/Select";
+import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
+import type { SelectOptionProps } from "@/components/ui/Select";
 import { InfoNote } from "@/components/ui/InfoNote";
-import type { GroupResource } from "@/dto/groups";
 import { cn } from "@/utils/cn";
 import { SplitRulesPoliciesSection } from "./split-rules-policies-section";
-import type { SplitGroupMemberView, SplitGroupViewModel } from "../utils/types";
 
-type SplitMode = GroupResource["splitMode"];
-
-const SPLIT_METHOD_OPTIONS: Array<SegmentedOption<SplitMode>> = [
+const SPLIT_METHOD_OPTIONS: Array<SegmentedOptionProps<GroupResource["splitMode"]>> = [
   { value: "EQUAL", label: "Equal" },
   { value: "PERCENTAGE", label: "Percentage" },
   { value: "CUSTOM", label: "Exact" },
@@ -26,13 +25,13 @@ const SPLIT_METHOD_OPTIONS: Array<SegmentedOption<SplitMode>> = [
 
 export interface SplitRulesFormColumnProps {
   idPrefix: string;
-  group: SplitGroupViewModel;
-  activeMembers: SplitGroupMemberView[];
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  activeMembers: ReturnType<typeof composeSplitGroupViewModel>["members"][number][];
   canEdit: boolean;
   saving: boolean;
   validationError: string | null;
-  splitMethod: SplitMode;
-  onSplitMethodChange: (mode: SplitMode) => void;
+  splitMethod: GroupResource["splitMode"];
+  onSplitMethodChange: (mode: GroupResource["splitMode"]) => void;
   equalShareMap: Map<string, number>;
   percentagesByUser: Record<string, string>;
   onPercentageChange: (userId: string, value: string) => void;
@@ -46,7 +45,7 @@ export interface SplitRulesFormColumnProps {
   currency: string;
   onCurrencyChange: (value: string) => void;
   cycleResetOption: string;
-  cycleResetOptions: SelectOption[];
+  cycleResetOptions: SelectOptionProps[];
   onCycleResetChange: (value: string) => void;
   allowAnyMemberAddExpense: boolean;
   onAllowAnyMemberAddExpenseChange: (value: boolean) => void;

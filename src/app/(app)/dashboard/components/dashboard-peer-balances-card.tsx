@@ -1,18 +1,19 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import type { ToastItem } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/Toast";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import type { LedgerGroupSummary } from "../utils/dashboard-rollup";
 import { DashboardPendingSettlementsBanner } from "./dashboard-pending-settlements-banner";
 import {
   formatCooldownLabel,
@@ -23,9 +24,9 @@ import {
 export interface DashboardPeerBalancesCardProps {
   isDesktop?: boolean;
   currentUserId: string;
-  scopedGroups: LedgerGroupSummary[];
-  activeLedgerGroup: LedgerGroupSummary | null;
-  debtsByGroup: Array<{ group: LedgerGroupSummary; edges: GroupDebtResource[] }>;
+  scopedGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
+  activeLedgerGroup: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> } | null;
+  debtsByGroup: Array<{ group: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }; edges: GroupDebtResource[] }>;
   netSettlementCents: number;
   displayCurrency: string;
   initialReminderCooldowns: ReminderCooldownResource[];
@@ -33,7 +34,7 @@ export interface DashboardPeerBalancesCardProps {
   onSettlementConfirmed?: (settlementId: string) => void;
   onSettlementDismissed?: (settlementId: string) => void;
   onSettleEdge: (edge: GroupDebtResource) => void;
-  onPushToast: (toast: Omit<ToastItem, "id">) => void;
+  onPushToast: (toast: Omit<ToastItemProps, "id">) => void;
   onRefresh: () => void;
 }
 
@@ -70,7 +71,7 @@ export function DashboardPeerBalancesCard({
     onRefresh,
   });
 
-  const renderEdgeRow = (edge: GroupDebtResource, group: LedgerGroupSummary) => {
+  const renderEdgeRow = (edge: GroupDebtResource, group: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }) => {
     const isYouOwe = edge.payerId === currentUserId;
     const isOwedToYou = edge.recipientId === currentUserId;
     const member = group.members.find((m) => m.userId === currentUserId);

@@ -1,4 +1,6 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { Paperclip, Pencil, RefreshCw, Trash2 } from "lucide-react";
@@ -9,7 +11,6 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import type { ExpenseResource } from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
-import type { LedgerGroupSummary } from "../utils/dashboard-rollup";
 
 function formatShortDate(isoDate: string): string {
   const parsed = new Date(isoDate);
@@ -27,7 +28,7 @@ function formatShortDate(isoDate: string): string {
 export interface DashboardExpenseDetailModalProps {
   inspectExpense: ExpenseResource | null;
   onCloseInspect: () => void;
-  effectiveGroups: LedgerGroupSummary[];
+  effectiveGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
   currentUserId: string;
   onEditExpense: (exp: ExpenseResource) => void;
   onRequestDeleteExpense: (exp: ExpenseResource) => void;

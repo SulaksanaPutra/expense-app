@@ -1,38 +1,14 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { ShellGroupResource } from "@/dto/shell";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { GroupResource } from "@/dto/groups";
 import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
 import { buildOptimisticGroupViewModel } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import type {
-  GroupViewTab,
-  SplitGroupViewModel,
-  ToastPayload,
-} from "@/app/(app)/split-groups/utils/types";
-
-type GroupStatus = GroupResource["status"];
-type SplitMode = GroupResource["splitMode"];
-
-export interface UseGroupsMutationsParams {
-  allGroups: SplitGroupViewModel[];
-  activeGroups: SplitGroupViewModel[];
-  currentUserId?: string;
-  setInspectedArchivedId: React.Dispatch<React.SetStateAction<string | null>>;
-  setViewTab: React.Dispatch<React.SetStateAction<GroupViewTab>>;
-  setCreatedGroups: React.Dispatch<React.SetStateAction<SplitGroupViewModel[]>>;
-  setGroupOverrides: React.Dispatch<
-    React.SetStateAction<Record<string, Partial<SplitGroupViewModel>>>
-  >;
-  upsertGroup: (
-    group: ShellGroupSummary,
-    options?: { activate?: boolean },
-  ) => void;
-  pushToast: (toast: ToastPayload) => void;
-}
 
 export function useGroupsMutations({
   allGroups,
@@ -44,14 +20,29 @@ export function useGroupsMutations({
   setGroupOverrides,
   upsertGroup,
   pushToast,
-}: UseGroupsMutationsParams) {
+}: {
+  allGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
+  activeGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];
+  currentUserId?: string;
+  setInspectedArchivedId: React.Dispatch<React.SetStateAction<string | null>>;
+  setViewTab: React.Dispatch<React.SetStateAction<"active" | "archived">>;
+  setCreatedGroups: React.Dispatch<React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[]>>;
+  setGroupOverrides: React.Dispatch<
+    React.SetStateAction<Record<string, Partial<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>>>
+  >;
+  upsertGroup: (
+    group: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    options?: { activate?: boolean },
+  ) => void;
+  pushToast: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+}) {
   const router = useRouter();
 
   const handleRatiosSaved = React.useCallback(
     (result: {
       groupId: string;
-      groupStatus: GroupStatus;
-      splitMode: SplitMode;
+      groupStatus: GroupResource["status"];
+      splitMode: GroupResource["splitMode"];
       memberShares: Array<{ userId: string; sharePercentage: number }>;
       auditEntry?: GroupAuditLogResource;
     }) => {
@@ -98,7 +89,7 @@ export function useGroupsMutations({
   );
 
   const handleRulesSaved = React.useCallback(
-    (updatedGroup: SplitGroupViewModel, shellGroup: ShellGroupSummary) => {
+    (updatedGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }), shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })) => {
       setGroupOverrides((prev) => ({
         ...prev,
         [updatedGroup.id]: {
@@ -133,7 +124,7 @@ export function useGroupsMutations({
       shellGroup,
     }: {
       group: GroupResource;
-      shellGroup: ShellGroupSummary;
+      shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
     }) => {
       const optimistic = buildOptimisticGroupViewModel(
         group,
@@ -174,7 +165,7 @@ export function useGroupsMutations({
       removedMemberIds,
     }: {
       group: GroupResource;
-      shellGroup: ShellGroupSummary;
+      shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
       invitedEmails: string[];
       removedMemberIds: string[];
     }) => {

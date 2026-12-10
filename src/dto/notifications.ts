@@ -1,6 +1,6 @@
 import { createTransformer } from "@/lib/transform";
 import type { Notification, NotificationType } from "@/types";
-import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type { ApiResponse } from "./common";
 
 export interface ListNotificationsRequest {
   limit?: number;
@@ -8,7 +8,7 @@ export interface ListNotificationsRequest {
 }
 
 export interface MarkNotificationsReadRequest {
-  ids?: Uuid[];
+  ids?: string[];
 }
 
 export interface ListNotificationsOutput {
@@ -21,7 +21,7 @@ export interface MarkNotificationsReadOutput {
 }
 
 export interface NotificationResource {
-  id: Uuid;
+  id: string;
   type: NotificationType;
   title: string;
   description: string;
@@ -30,12 +30,12 @@ export interface NotificationResource {
   href: string | null;
   isRead: boolean;
   unread: boolean;
-  timestamp: IsoDateString;
-  createdAt: IsoDateString;
-  groupId?: Uuid | null;
-  actorId?: Uuid | null;
-  expenseId?: Uuid | null;
-  revisionId?: Uuid | null;
+  timestamp: string;
+  createdAt: string;
+  groupId?: string | null;
+  actorId?: string | null;
+  expenseId?: string | null;
+  revisionId?: string | null;
 }
 
 export const NotificationResource = createTransformer<

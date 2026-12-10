@@ -1,5 +1,5 @@
 import { createTransformer } from "@/lib/transform";
-import type { ApiResponse, IsoDateString } from "./common";
+import type { ApiResponse } from "./common";
 
 export interface RevokeSessionsRequest {
   scope?: "others" | "local";
@@ -18,8 +18,8 @@ interface EnrolledPasskeyOutput {
   id: string;
   credentialId: string;
   name: string;
-  createdAt: IsoDateString;
-  lastUsedAt: IsoDateString | null;
+  createdAt: string;
+  lastUsedAt: string | null;
   provider: "supabase";
 }
 
@@ -31,8 +31,8 @@ export interface ActiveDeviceSessionOutput {
   deviceType: "desktop" | "mobile";
   location: string;
   ipAddress: string;
-  createdAt: IsoDateString;
-  lastActiveAt: IsoDateString;
+  createdAt: string;
+  lastActiveAt: string;
   isCurrent: boolean;
 }
 
@@ -71,8 +71,8 @@ export interface SecuritySessionPasskeyResource {
   id: string;
   credentialId: string;
   name: string;
-  createdAt: IsoDateString;
-  lastUsedAt: IsoDateString | null;
+  createdAt: string;
+  lastUsedAt: string | null;
   provider: "supabase";
 }
 
@@ -96,8 +96,8 @@ export interface SecuritySessionDeviceResource {
   deviceType: "desktop" | "mobile";
   location: string;
   ipAddress: string;
-  createdAt: IsoDateString;
-  lastActiveAt: IsoDateString;
+  createdAt: string;
+  lastActiveAt: string;
   isCurrent: boolean;
 }
 

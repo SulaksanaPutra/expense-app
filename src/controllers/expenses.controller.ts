@@ -1,11 +1,5 @@
 import { z } from "zod";
-import {
-  ExpenseResource,
-  type CreateExpenseResponse,
-  type DeleteExpenseResponse,
-  type ListExpensesResponse,
-  type UpdateExpenseResponse,
-} from "@/dto/expenses";
+import { ExpenseResource, type CreateExpenseRequest, type CreateExpenseResponse, type DeleteExpenseResponse, type ExpenseSplitItemRequest, type ExpenseSplitItemResource, type ListExpensesResponse, type UpdateExpenseRequest, type UpdateExpenseResponse } from "@/dto/expenses";
 import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { RecordNotFoundError } from "@/lib/errors";
@@ -24,12 +18,7 @@ import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
-import {
-  MEMBER_STATUS,
-  SPLIT_METHOD,
-  type Group,
-  type Json,
-} from "@/types";
+import { MEMBER_STATUS, SPLIT_METHOD } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
 async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
@@ -75,7 +64,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
     ),
     groupsService.list(),
   ]);
-  const groupById = new Map<string, Group>(
+  const groupById = new Map(
     groupsRes.groups.map((group) => [group.id, group]),
   );
 
@@ -109,7 +98,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
 }
 
 async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
-  const request = parseInput(
+  const request: CreateExpenseRequest = parseInput(
     z.object({
       groupId: z.uuid(),
       paidBy: z.uuid().optional(),
@@ -158,7 +147,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
       paidBy: request.paidBy,
       amountCents: request.amountCents,
       splitMethod: request.splitMethod,
-      splitBreakdown: request.splitBreakdown,
+      splitBreakdown: request.splitBreakdown as ExpenseSplitItemRequest[] | undefined,
     },
     {
       computeEqualSplit,
@@ -177,7 +166,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
     p_amount_cents: Math.trunc(request.amountCents),
     p_currency: group.base_currency,
     p_split_method: splitMethod,
-    p_split_breakdown: breakdown as unknown as Json,
+    p_split_breakdown: breakdown as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null,
     p_receipt_url: request.receiptUrl ?? null,
   });
 
@@ -186,20 +175,19 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
     (ids) => usersService.listByIds(ids),
     (rows) => UserResource.fromMany(rows),
   );
-  return {
-    data: ExpenseResource.from({
+  const data: CreateExpenseResponse["data"] & { splitBreakdown: ExpenseSplitItemResource[] } = ExpenseResource.from({
       ...expense,
       groupName: group.name,
       groupBaseCurrency: group.base_currency,
       payer:
         userById.get(expense.paid_by) ??
         buildFallbackUserResource(expense.paid_by),
-    }),
-  };
+    });
+  return { data };
 }
 
 async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
-  const request = parseInput(
+  const request: UpdateExpenseRequest = parseInput(
     z.object({
       groupId: z.uuid(),
       expenseId: z.uuid(),
@@ -242,10 +230,14 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
     groupMembersService.listByGroup(request.groupId),
     groupsService
       .getById(request.groupId)
-      .catch((err: unknown): Group | null => {
-        if (err instanceof RecordNotFoundError) return null;
-        throw err;
-      }),
+      .catch(
+        (
+          err: unknown,
+        ): Awaited<ReturnType<typeof groupsService.getById>> | null => {
+          if (err instanceof RecordNotFoundError) return null;
+          throw err;
+        },
+      ),
   ]);
 
   const activeMemberIds = membersRes.members
@@ -294,7 +286,7 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
     p_currency: null,
     p_split_method: request.splitMethod ?? null,
     p_split_breakdown: resolvedBreakdown
-      ? (resolvedBreakdown as unknown as Json)
+      ? (resolvedBreakdown as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null)
       : null,
     p_receipt_url:
       request.receiptUrl !== undefined ? request.receiptUrl : null,

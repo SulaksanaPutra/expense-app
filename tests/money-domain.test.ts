@@ -1,27 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type {
-  CurrencyOption,
-  FormatMinorUnitsOptions,
-} from "@/types/utils";
 import {
-  DEFAULT_USD_PER_UNIT,
   SUPPORTED_CURRENCIES,
   convertMinorUnitsToCurrency,
-  formatCompactMinorUnits,
   formatMinorUnits,
   formatMinorUnitsDecimal,
   getCurrencyMinorDigits,
   getCurrencySymbol,
-  getFallbackFxRate,
   isValidCurrencyCode,
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
 } from "@/utils/money";
 
 describe("money domain module", () => {
-  describe("SUPPORTED_CURRENCIES and DEFAULT_USD_PER_UNIT", () => {
+  describe("SUPPORTED_CURRENCIES", () => {
     it("defines every supported currency with exact code, non-empty label, symbol, and minorDigits", () => {
-      const expected: CurrencyOption[] = [
+      const expected = [
         { code: "USD", label: "USD — US Dollar ($)", symbol: "$", minorDigits: 2 },
         { code: "EUR", label: "EUR — Euro (€)", symbol: "€", minorDigits: 2 },
         { code: "GBP", label: "GBP — British Pound (£)", symbol: "£", minorDigits: 2 },
@@ -46,25 +39,6 @@ describe("money domain module", () => {
         expect(option.symbol.trim().length).toBeGreaterThan(0);
         expect(isValidCurrencyCode(option.code)).toBe(true);
       }
-    });
-
-    it("defines exact deterministic USD-per-unit fallback FX rates for all supported currencies", () => {
-      expect(DEFAULT_USD_PER_UNIT).toEqual({
-        USD: 1,
-        EUR: 1.085,
-        GBP: 1.27,
-        CAD: 0.725,
-        AUD: 0.655,
-        CHF: 1.135,
-        JPY: 0.006667,
-        IDR: 0.000063,
-        SGD: 0.745,
-        THB: 0.029,
-        MYR: 0.225,
-        KRW: 0.00072,
-        INR: 0.0119,
-        MXN: 0.05,
-      });
     });
   });
 
@@ -131,25 +105,6 @@ describe("money domain module", () => {
     });
   });
 
-  describe("getFallbackFxRate", () => {
-    it("returns 1 for identical currencies regardless of case or whitespace", () => {
-      expect(getFallbackFxRate("USD", "USD")).toBe(1);
-      expect(getFallbackFxRate(" eur ", "EUR")).toBe(1);
-      expect(getFallbackFxRate("jpy", " JPY ")).toBe(1);
-    });
-
-    it("computes deterministic 6-decimal cross rates and falls back to 1 for unknown currencies", () => {
-      expect(getFallbackFxRate("EUR", "USD")).toBe(1.085);
-      expect(getFallbackFxRate("USD", "EUR")).toBe(0.921659);
-      expect(getFallbackFxRate("GBP", "EUR")).toBe(1.170507);
-      expect(getFallbackFxRate("JPY", "USD")).toBe(0.006667);
-      expect(getFallbackFxRate("ZZZ", "USD")).toBe(1);
-      expect(getFallbackFxRate("USD", "ZZZ")).toBe(1);
-      expect(getFallbackFxRate("EUR", "ZZZ")).toBe(1.085);
-      expect(getFallbackFxRate("ZZZ", "EUR")).toBe(0.921659);
-    });
-  });
-
   describe("convertMinorUnitsToCurrency", () => {
     it("handles non-finite, zero, fractional truncation, and identity currency conversions", () => {
       expect(convertMinorUnitsToCurrency(Number.NaN, "EUR", "USD")).toBe(0);
@@ -202,7 +157,7 @@ describe("money domain module", () => {
     });
 
     it("supports showPlus, absolute, bigint, non-finite, float truncation, and invalid currency fallback", () => {
-      const plusOpts: FormatMinorUnitsOptions = { showPlus: true };
+      const plusOpts = { showPlus: true };
       expect(formatMinorUnitsDecimal(18250, "USD", plusOpts)).toBe("+182.50");
       expect(formatMinorUnitsDecimal(0, "USD", plusOpts)).toBe("0.00");
       expect(formatMinorUnitsDecimal(-18250, "USD", plusOpts)).toBe("-182.50");
@@ -247,40 +202,6 @@ describe("money domain module", () => {
       expect(formatMinorUnits(BigInt(500), "USD")).toBe("$5.00");
       expect(formatMinorUnits(Number.NaN, "USD")).toBe("$0.00");
       expect(formatMinorUnits(500, "NOPE")).toBe("$5.00");
-    });
-  });
-
-  describe("formatCompactMinorUnits", () => {
-    it("delegates to formatMinorUnits below 1,000,000 major units", () => {
-      expect(formatCompactMinorUnits(99_999_999, "USD")).toBe("$999,999.99");
-      expect(formatCompactMinorUnits(999_999, "JPY")).toBe("¥999,999");
-      expect(formatCompactMinorUnits(-99_999_999, "USD")).toBe("-$999,999.99");
-    });
-
-    it("formats M, B, and T tiers at and above 1,000,000 major units including tier rollovers", () => {
-      expect(formatCompactMinorUnits(100_000_000, "USD")).toBe("$1.0M");
-      expect(formatCompactMinorUnits(1_000_000, "JPY")).toBe("¥1.0M");
-      expect(formatCompactMinorUnits(11_240_000_000, "USD")).toBe("$112.4M");
-      expect(formatCompactMinorUnits(99_994_000_000, "USD")).toBe("$999.9M");
-      expect(formatCompactMinorUnits(99_995_000_000, "USD")).toBe("$1.0B");
-      expect(formatCompactMinorUnits(1_000_000_000, "JPY")).toBe("¥1.0B");
-      expect(formatCompactMinorUnits(250_000_000_000, "USD")).toBe("$2.5B");
-      expect(formatCompactMinorUnits(BigInt("99994000000000"), "USD")).toBe("$999.9B");
-      expect(formatCompactMinorUnits(BigInt("99995000000000"), "USD")).toBe("$1.0T");
-      expect(formatCompactMinorUnits(BigInt("150000000000000"), "USD")).toBe("$1.5T");
-    });
-
-    it("applies sign options and handles huge non-finite major values", () => {
-      expect(formatCompactMinorUnits(-100_000_000, "USD")).toBe("-$1.0M");
-      expect(formatCompactMinorUnits(-100_000_000, "USD", { absolute: true })).toBe("$1.0M");
-      expect(formatCompactMinorUnits(100_000_000, "USD", { showPlus: true })).toBe("+$1.0M");
-      expect(formatCompactMinorUnits(-100_000_000, "USD", { showPlus: true })).toBe("-$1.0M");
-      expect(formatCompactMinorUnits(100_000_000, "NOPE")).toBe("$1.0M");
-
-      const huge = BigInt(`1${"0".repeat(312)}`);
-      const hugeFormatted = formatCompactMinorUnits(huge, "USD");
-      expect(hugeFormatted.startsWith("$10")).toBe(true);
-      expect(hugeFormatted.endsWith("T")).toBe(false);
     });
   });
 

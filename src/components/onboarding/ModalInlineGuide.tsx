@@ -5,27 +5,15 @@ import { ArrowLeft, ArrowRight, Check, HelpCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
 import { useOnboarding } from "./OnboardingContext";
-import { MODAL_GUIDES, type ModalGuideScope } from "./tour-steps";
+import { MODAL_GUIDES } from "./utils/tour-steps";
 
 export interface ModalInlineGuideProps {
-  scope: ModalGuideScope;
+  scope: keyof typeof MODAL_GUIDES;
   open: boolean;
   activeSection?: string | null;
   onActiveSectionChange?: (sectionId: string | null) => void;
   replayEpoch?: number;
   className?: string;
-}
-
-interface SpotlightRect {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-interface PopoverPosition {
-  top: number;
-  left: number;
 }
 
 const SPOTLIGHT_PADDING = 6;
@@ -77,10 +65,10 @@ function isElementVisible(el: HTMLElement | null): el is HTMLElement {
 }
 
 function computePopoverPosition(
-  rect: SpotlightRect,
+  rect: { top: number; left: number; width: number; height: number },
   vw: number,
   vh: number
-): PopoverPosition {
+): { top: number; left: number } {
   const cardWidth = Math.min(POPOVER_MAX_WIDTH, vw - VIEWPORT_MARGIN * 2);
   const gap = 12;
 
@@ -92,7 +80,7 @@ function computePopoverPosition(
       Math.min(y, vh - POPOVER_EST_HEIGHT - VIEWPORT_MARGIN)
     );
 
-  const candidates: Array<{ fits: boolean; pos: PopoverPosition }> = [
+  const candidates: Array<{ fits: boolean; pos: { top: number; left: number } }> = [
     {
       fits: rect.top + rect.height + gap + POPOVER_EST_HEIGHT + VIEWPORT_MARGIN <= vh,
       pos: {
@@ -142,7 +130,7 @@ export function ModalInlineGuide({
 
   const [isGuideOpen, setIsGuideOpen] = React.useState(false);
   const [stepIndex, setStepIndex] = React.useState(0);
-  const [spotlightRect, setSpotlightRect] = React.useState<SpotlightRect | null>(
+  const [spotlightRect, setSpotlightRect] = React.useState<{ top: number; left: number; width: number; height: number } | null>(
     null
   );
   const [viewport, setViewport] = React.useState({ width: 1280, height: 800 });
@@ -270,7 +258,7 @@ export function ModalInlineGuide({
       return;
     }
 
-    const nextRect: SpotlightRect = {
+    const nextRect: { top: number; left: number; width: number; height: number } = {
       top: Math.max(4, r.top - SPOTLIGHT_PADDING),
       left: Math.max(4, r.left - SPOTLIGHT_PADDING),
       width: r.width + SPOTLIGHT_PADDING * 2,
@@ -606,7 +594,7 @@ export const ModalSpotlightOverlay = ModalInlineGuide;
 
 export interface ModalGuideReplayButtonProps {
   onClick: () => void;
-  scope?: ModalGuideScope;
+  scope?: keyof typeof MODAL_GUIDES;
   id?: string;
   label?: string;
   className?: string;

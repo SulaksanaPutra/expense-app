@@ -1,40 +1,12 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ShellGroupSummary } from "@/components/shell/types";
 import type { ArchiveGroupResource, GroupResource } from "@/dto/groups";
+import type { ShellGroupResource } from "@/dto/shell";
 import { toShellGroupSummary } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import type {
-  GroupViewTab,
-  SplitGroupViewModel,
-  ToastPayload,
-} from "@/app/(app)/split-groups/utils/types";
-
-type GroupStatus = GroupResource["status"];
-
-export interface UseGroupsLifecycleParams {
-  inspectedArchivedId: string | null;
-  setInspectedArchivedId: React.Dispatch<React.SetStateAction<string | null>>;
-  setViewTab: React.Dispatch<React.SetStateAction<GroupViewTab>>;
-  setDepartedGroupIds: React.Dispatch<React.SetStateAction<string[]>>;
-  setGroupOverrides: React.Dispatch<
-    React.SetStateAction<Record<string, Partial<SplitGroupViewModel>>>
-  >;
-  archiveTargetGroup: SplitGroupViewModel | null;
-  setArchiveTargetGroup: React.Dispatch<
-    React.SetStateAction<SplitGroupViewModel | null>
-  >;
-  deleteTargetGroup: SplitGroupViewModel | null;
-  setDeleteTargetGroup: React.Dispatch<
-    React.SetStateAction<SplitGroupViewModel | null>
-  >;
-  upsertGroup: (
-    group: ShellGroupSummary,
-    options?: { activate?: boolean },
-  ) => void;
-  pushToast: (toast: ToastPayload) => void;
-}
 
 export function useGroupsLifecycle({
   inspectedArchivedId,
@@ -48,7 +20,28 @@ export function useGroupsLifecycle({
   setDeleteTargetGroup,
   upsertGroup,
   pushToast,
-}: UseGroupsLifecycleParams) {
+}: {
+  inspectedArchivedId: string | null;
+  setInspectedArchivedId: React.Dispatch<React.SetStateAction<string | null>>;
+  setViewTab: React.Dispatch<React.SetStateAction<"active" | "archived">>;
+  setDepartedGroupIds: React.Dispatch<React.SetStateAction<string[]>>;
+  setGroupOverrides: React.Dispatch<
+    React.SetStateAction<Record<string, Partial<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>>>
+  >;
+  archiveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  setArchiveTargetGroup: React.Dispatch<
+    React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null>
+  >;
+  deleteTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  setDeleteTargetGroup: React.Dispatch<
+    React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null>
+  >;
+  upsertGroup: (
+    group: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    options?: { activate?: boolean },
+  ) => void;
+  pushToast: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+}) {
   const router = useRouter();
   const [lifecycleLoading, setLifecycleLoading] = React.useState(false);
   const [restoringGroupId, setRestoringGroupId] = React.useState<string | null>(
@@ -133,7 +126,7 @@ export function useGroupsLifecycle({
   ]);
 
   const handleRestoreGroup = React.useCallback(
-    async (group: SplitGroupViewModel) => {
+    async (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => {
       if (restoringLockRef.current) return;
       restoringLockRef.current = true;
       setRestoringGroupId(group.id);
@@ -155,7 +148,7 @@ export function useGroupsLifecycle({
           return;
         }
 
-        const nextStatus: GroupStatus = payload.data.status ?? "ACTIVE";
+        const nextStatus: GroupResource["status"] = payload.data.status ?? "ACTIVE";
         setGroupOverrides((prev) => ({
           ...prev,
           [group.id]: {

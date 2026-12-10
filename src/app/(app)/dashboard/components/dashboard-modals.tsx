@@ -1,18 +1,16 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
 import { RecordSettlementModal } from "@/components/shared/RecordSettlementModal";
-import type {
-  ShellGroupSummary,
-  ShellUserSummary,
-} from "@/components/shell/types";
-import { ToastContainer, type ToastItem } from "@/components/ui/Toast";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import { ToastContainer, type ToastItemProps } from "@/components/ui/Toast";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { DashboardExpenseDetailModal } from "./dashboard-expense-detail-modal";
-import type { LedgerGroupSummary } from "../utils/dashboard-rollup";
 
 export interface DashboardModalsProps {
   settlementModalOpen: boolean;
@@ -21,11 +19,11 @@ export interface DashboardModalsProps {
   currentUserId: string;
   adminGroupIds: string[];
   selectedDebtKey: string | null;
-  shellUser: ShellUserSummary | null;
+  shellUser: ShellUserResource | null;
   onSettled: (settlement: SettlementResource) => void;
   inspectExpense: ExpenseResource | null;
   onCloseInspect: () => void;
-  effectiveGroups: LedgerGroupSummary[];
+  effectiveGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
   editingExpense: ExpenseResource | null;
   onCloseEditing: () => void;
   onEditExpense: (exp: ExpenseResource) => void;
@@ -38,7 +36,7 @@ export interface DashboardModalsProps {
   onRequestDeleteExpense: (exp: ExpenseResource) => void;
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
-  modalGroups: ShellGroupSummary[];
+  modalGroups: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
   activeGroupId: string;
   cycle: string;
   onReceiptStorageUsedBytesChange: (bytes: number) => void;
@@ -48,7 +46,7 @@ export interface DashboardModalsProps {
     notificationCount?: number;
   }) => void;
   onAdjustmentCreated: (created: ExpenseResource) => void;
-  toasts: ToastItem[];
+  toasts: ToastItemProps[];
   onDismissToast: (id: string) => void;
 }
 
@@ -85,7 +83,7 @@ export function DashboardModals({
   toasts,
   onDismissToast,
 }: DashboardModalsProps) {
-  const fallbackUser: ShellUserSummary = shellUser ?? {
+  const fallbackUser: ShellUserResource = shellUser ?? {
     id: currentUserId,
     fullName: "Member",
     email: "",

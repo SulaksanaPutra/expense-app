@@ -3,6 +3,7 @@ import type { ApiResponse } from "@/dto/common";
 import {
   EmailInviteResource,
   JoinGroupResource,
+  type GroupInvitePreviewResource,
   type GroupInvitePreviewStatusResource,
   type JoinGroupResponse,
   type SendGroupInviteResponse,
@@ -16,7 +17,6 @@ import {
   RecordNotFoundError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { buildInvitePath } from "@/lib/group-invites";
 import { parseInput } from "@/lib/validation";
 import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -28,12 +28,14 @@ import {
   GROUP_STATUS,
   MEMBER_ROLE,
   MEMBER_STATUS,
-  type GroupInvite,
-  type GroupMember,
 } from "@/types";
 import { buildGroupInvitePreview } from "./group-invite-preview.helper";
 
 const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+function buildInvitePath(slug: string, token: string): string {
+  return `/join/${encodeURIComponent(slug)}?token=${encodeURIComponent(token)}`;
+}
 
 async function preview(
   rawInput: unknown,
@@ -52,7 +54,8 @@ async function preview(
     request.token,
     INVITE_TOKEN_TTL_MS,
   );
-  return { data };
+  const invitePreview: GroupInvitePreviewResource | undefined = data.invite;
+  return { data: invitePreview ? { ...data, invite: invitePreview } : data };
 }
 
 async function list(
@@ -198,7 +201,7 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
     throw new ValidationDomainError({ code: verification.code });
   }
 
-  let invite: GroupInvite | null;
+  let invite: Awaited<ReturnType<typeof groupInvitesService.getByToken>> | null;
   try {
     invite = await groupInvitesService.getByToken(request.token);
   } catch (err) {
@@ -213,7 +216,9 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
     throw new DomainConflictError({ code: "INVITE_NOT_PENDING" });
   }
 
-  let member: GroupMember;
+  let member: Awaited<
+    ReturnType<typeof groupMembersService.getByGroupAndUser>
+  >;
   try {
     member = await groupMembersService.getByGroupAndUser(group.id, userId);
   } catch (err) {

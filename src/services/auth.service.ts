@@ -9,7 +9,6 @@ import type {
   SignOutRequest,
 } from "@/dto/auth";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
-import { resolveSafeOAuthError } from "@/lib/auth/oauth-errors";
 import {
   DEFAULT_AUTH_REDIRECT,
   sanitizeRedirectPath,
@@ -22,6 +21,19 @@ import {
 import { sessionService } from "@/services/session.service";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const SAFE_OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: "Sign-in was cancelled or denied. Please try again.",
+  otp_expired:
+    "Your sign-in link is invalid or has expired. Please request a new one.",
+  server_error:
+    "Authentication service is temporarily unavailable. Please try again.",
+  temporarily_unavailable:
+    "Authentication service is temporarily unavailable. Please try again.",
+};
+
+const GENERIC_AUTH_ERROR_MESSAGE =
+  "Authentication failed. Please try signing in again.";
 
 async function prepareAuthRedirect(
   redirectTo: string | undefined,
@@ -106,7 +118,11 @@ async function handleCallback(
 
   if (request.oauthError || !request.code) {
     const loginUrl = new URL("/login", request.origin);
-    loginUrl.searchParams.set("error", resolveSafeOAuthError(request.oauthError));
+    const oauthCode = (request.oauthError ?? "").trim().toLowerCase();
+    const safeError = Object.hasOwn(SAFE_OAUTH_ERROR_MESSAGES, oauthCode)
+      ? (SAFE_OAUTH_ERROR_MESSAGES[oauthCode] ?? GENERIC_AUTH_ERROR_MESSAGE)
+      : GENERIC_AUTH_ERROR_MESSAGE;
+    loginUrl.searchParams.set("error", safeError);
     if (nextPath !== DEFAULT_AUTH_REDIRECT) {
       loginUrl.searchParams.set("next", nextPath);
     }

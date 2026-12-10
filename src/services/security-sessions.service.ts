@@ -5,7 +5,6 @@ import type {
   RevokeSessionsOutput,
   RevokeSessionsRequest,
 } from "@/dto/security-sessions";
-import { parseUserAgentToDevice } from "@/lib/auth/user-agent";
 import {
   AccessDeniedError,
   DatabaseOperationError,
@@ -59,16 +58,64 @@ function buildCurrentDeviceSession(
 ): ActiveDeviceSessionOutput {
   const id = currentSessionId?.trim() || `session-current-${userId.slice(0, 8)}`;
   const nowIso = new Date().toISOString();
-  const parsed = parseUserAgentToDevice(meta.userAgent);
+  const ua = (meta.userAgent ?? "").trim();
+
+  let deviceLabel = "Web Browser · Current Session";
+  let browser = "Browser";
+  let os = "Unknown OS";
+  let deviceType: "desktop" | "mobile" = "desktop";
+
+  if (ua) {
+    os = "Desktop";
+    let hardware = "Desktop";
+    if (/iPhone/i.test(ua)) {
+      os = "iOS";
+      hardware = "iPhone";
+      deviceType = "mobile";
+    } else if (/iPad/i.test(ua)) {
+      os = "iPadOS";
+      hardware = "iPad";
+      deviceType = "mobile";
+    } else if (/Android/i.test(ua)) {
+      os = "Android";
+      hardware = "Android Device";
+      deviceType = "mobile";
+    } else if (/Macintosh|Mac OS X/i.test(ua)) {
+      os = "macOS";
+      hardware = "Mac";
+    } else if (/Windows/i.test(ua)) {
+      os = "Windows";
+      hardware = "Windows PC";
+    } else if (/Linux/i.test(ua)) {
+      os = "Linux";
+      hardware = "Linux Workstation";
+    }
+
+    if (/Edg\//i.test(ua)) {
+      browser = "Edge";
+    } else if (/Firefox\//i.test(ua)) {
+      browser = "Firefox";
+    } else if (/Chrome\//i.test(ua) || /CriOS\//i.test(ua)) {
+      browser = "Chrome";
+    } else if (/Safari\//i.test(ua)) {
+      browser = deviceType === "mobile" ? "Safari Mobile" : "Safari";
+    }
+
+    deviceLabel =
+      deviceType === "mobile"
+        ? `${hardware} · ${browser}`
+        : `${hardware} · ${browser} (${os})`;
+  }
+
   const cleanIp = meta.ipAddress?.split(",")[0]?.trim() || "127.0.0.1";
   const cleanLocation = meta.location?.trim() || "Current session";
 
   return {
     id,
-    deviceLabel: parsed.deviceLabel,
-    browser: parsed.browser,
-    os: parsed.os,
-    deviceType: parsed.deviceType,
+    deviceLabel,
+    browser,
+    os,
+    deviceType,
     location: cleanLocation,
     ipAddress: cleanIp,
     createdAt: nowIso,

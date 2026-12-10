@@ -3,23 +3,28 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
 
-export type AvatarSize = "sm" | "md" | "lg";
-
-export interface CurrentUserAvatarIdentity {
+export interface CurrentUserAvatarProps {
   id?: string | null;
   name?: string | null;
   email?: string | null;
   avatarUrl?: string | null;
 }
 
+export interface AvatarStackMemberProps {
+  id: string;
+  name: string;
+  src?: string | null;
+  initials?: string;
+}
+
 const CurrentUserAvatarContext =
-  React.createContext<CurrentUserAvatarIdentity | null>(null);
+  React.createContext<CurrentUserAvatarProps | null>(null);
 
 export function CurrentUserAvatarProvider({
   user,
   children,
 }: {
-  user: CurrentUserAvatarIdentity | null;
+  user: CurrentUserAvatarProps | null;
   children: React.ReactNode;
 }) {
   return (
@@ -30,7 +35,7 @@ export function CurrentUserAvatarProvider({
 }
 
 function matchesCurrentUser(
-  currentUser: CurrentUserAvatarIdentity | null,
+  currentUser: CurrentUserAvatarProps | null,
   name: string,
   userId?: string,
 ): boolean {
@@ -56,11 +61,11 @@ export interface AvatarProps extends React.HTMLAttributes<HTMLSpanElement> {
   userId?: string;
   src?: string | null;
   initials?: string;
-  size?: AvatarSize;
+  size?: "sm" | "md" | "lg";
   toneClassName?: string;
 }
 
-const SIZE_CLASSES: Record<AvatarSize, string> = {
+const SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
   sm: "h-6 w-6 text-label-sm leading-none tracking-tighter",
   md: "h-8 w-8 text-xs leading-none tracking-tight",
   lg: "h-12 w-12 text-base leading-none",
@@ -166,17 +171,10 @@ export function Avatar({
   );
 }
 
-export interface AvatarStackMember {
-  id: string;
-  name: string;
-  src?: string | null;
-  initials?: string;
-}
-
 export interface AvatarStackProps extends React.HTMLAttributes<HTMLDivElement> {
-  members: AvatarStackMember[];
+  members: AvatarStackMemberProps[];
   max?: number;
-  size?: AvatarSize;
+  size?: "sm" | "md" | "lg";
 }
 
 export function AvatarStack({

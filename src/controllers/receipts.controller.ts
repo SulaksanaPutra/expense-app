@@ -21,8 +21,6 @@ import {
   GROUP_STATUS,
   MEMBER_ROLE,
   MEMBER_STATUS,
-  type GroupMember,
-  type GroupSetting,
 } from "@/types";
 
 const UUID_REGEX =
@@ -67,7 +65,9 @@ async function getSignedUrl(
       throw new AccessDeniedError({ code: "FORBIDDEN" });
     }
 
-    let membership: GroupMember | null = null;
+    let membership: Awaited<
+      ReturnType<typeof groupMembersService.getByGroupAndUser>
+    > | null = null;
     try {
       membership = await groupMembersService.getByGroupAndUser(groupId, userId);
     } catch (err) {
@@ -117,7 +117,9 @@ async function upload(
       });
     }
 
-    let membership: GroupMember;
+    let membership: Awaited<
+      ReturnType<typeof groupMembersService.getByGroupAndUser>
+    >;
     try {
       membership = await groupMembersService.getByGroupAndUser(
         parsed.groupId,
@@ -134,7 +136,9 @@ async function upload(
       throw new AccessDeniedError({ code: "FORBIDDEN" });
     }
 
-    let settings: GroupSetting | null = null;
+    let settings: Awaited<
+      ReturnType<typeof groupSettingsService.getByGroup>
+    > | null = null;
     try {
       settings = await groupSettingsService.getByGroup(parsed.groupId);
     } catch (err) {

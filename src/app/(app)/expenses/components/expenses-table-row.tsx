@@ -1,4 +1,6 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import {
@@ -14,7 +16,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Dropdown } from "@/components/ui/Select";
 import { TableCell, TableRow } from "@/components/ui/Table";
-import type { DropdownItem } from "@/components/ui/Select";
+import type { DropdownItemProps } from "@/components/ui/Select";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import { formatMinorUnits } from "@/utils/money";
@@ -26,12 +28,11 @@ import {
 import {
   getExpensePermissions,
   getUserShareCents,
-  type LedgerGroupSummary,
 } from "../utils/expenses-rollup";
 
 export interface ExpensesTableRowProps {
   expense: ExpenseResource;
-  group?: LedgerGroupSummary;
+  group?: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> };
   currentUserId: string;
   isSettled: boolean;
   isHighlighted: boolean;
@@ -78,7 +79,7 @@ export function ExpensesTableRow({
         ) ?? groupSettleableDebts[0])
       : null;
 
-  const rowMenuItems: DropdownItem[] = [
+  const rowMenuItems: DropdownItemProps[] = [
     {
       id: "inspect",
       label: "View Split Details",

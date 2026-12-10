@@ -1,10 +1,18 @@
 import type {
+  ClaimReportOutboxBatchRequest,
   CloseBillingCycleAtomicOutput,
   CloseBillingCycleAtomicRequest,
+  ConfirmSettlementAtomicRequest,
+  CreateExpenseAdjustmentAtomicRequest,
+  CreateExpenseAtomicRequest,
   CreateGroupAtomicOutput,
   CreateGroupAtomicRequest,
+  CreateSettlementAtomicRequest,
+  DeleteExpenseAtomicRequest,
+  DeleteSettlementAtomicRequest,
   SetDefaultSettlementHandleAtomicOutput,
   SetDefaultSettlementHandleAtomicRequest,
+  UpdateExpenseAtomicRequest,
 } from "@/dto/transactions";
 import {
   DatabaseOperationError,
@@ -12,43 +20,34 @@ import {
 } from "@/lib/errors";
 import { sessionService } from "@/services/session.service";
 import type {
-  ClaimReportOutboxBatchArgs,
-  ConfirmSettlementAtomicArgs,
-  CreateExpenseAdjustmentAtomicArgs,
-  CreateExpenseAtomicArgs,
-  CreateSettlementAtomicArgs,
-  DeleteExpenseAtomicArgs,
-  DeleteSettlementAtomicArgs,
   Expense,
   ExpenseAdjustment,
   ReportOutboxEvent,
   Settlement,
-  UpdateExpenseAtomicArgs,
 } from "@/types";
-import type { Json } from "@/types/common";
 
 async function createExpenseAtomic(
-  args: CreateExpenseAtomicArgs,
+  args: CreateExpenseAtomicRequest,
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
     "create_expense_atomic",
-    args,
+    args as never,
   )) as unknown as Expense;
 }
 
 async function updateExpenseAtomic(
-  args: UpdateExpenseAtomicArgs,
+  args: UpdateExpenseAtomicRequest,
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
     "update_expense_atomic",
-    args,
+    args as never,
   )) as unknown as Expense;
 }
 
 async function deleteExpenseAtomic(
-  args: DeleteExpenseAtomicArgs,
+  args: DeleteExpenseAtomicRequest,
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
@@ -58,17 +57,17 @@ async function deleteExpenseAtomic(
 }
 
 async function createExpenseAdjustmentAtomic(
-  args: CreateExpenseAdjustmentAtomicArgs,
+  args: CreateExpenseAdjustmentAtomicRequest,
 ): Promise<ExpenseAdjustment> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
     "create_expense_adjustment_atomic",
-    args,
+    args as never,
   )) as unknown as ExpenseAdjustment;
 }
 
 async function createSettlementAtomic(
-  args: CreateSettlementAtomicArgs,
+  args: CreateSettlementAtomicRequest,
 ): Promise<Settlement> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
@@ -78,7 +77,7 @@ async function createSettlementAtomic(
 }
 
 async function confirmSettlementAtomic(
-  args: ConfirmSettlementAtomicArgs,
+  args: ConfirmSettlementAtomicRequest,
 ): Promise<Settlement> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
@@ -88,7 +87,7 @@ async function confirmSettlementAtomic(
 }
 
 async function deleteSettlementAtomic(
-  args: DeleteSettlementAtomicArgs,
+  args: DeleteSettlementAtomicRequest,
 ): Promise<Settlement> {
   const supabase = await sessionService.getClient();
   return (await supabase.rpc(
@@ -107,7 +106,7 @@ async function closeBillingCycleAtomic(
     p_period_start: request.periodStart,
     p_period_end: request.periodEnd,
     p_closed_by: userId,
-    p_auto_settlements: (request.autoSettlements ?? []) as unknown as Json,
+    p_auto_settlements: (request.autoSettlements ?? []) as never,
   })) as {
     billing_cycle_id?: string;
     auto_settlements_created?: number;
@@ -171,7 +170,7 @@ async function setDefaultSettlementHandle(
 }
 
 async function claimReportOutboxBatch(
-  args: ClaimReportOutboxBatchArgs = {},
+  args: ClaimReportOutboxBatchRequest = {},
 ): Promise<ReportOutboxEvent[]> {
   const adminSupabase = await sessionService.getAdminClient();
   try {
@@ -187,12 +186,12 @@ async function claimReportOutboxBatch(
   }
 }
 
-async function deleteAccountAtomic(userId?: string): Promise<Json> {
+async function deleteAccountAtomic(userId?: string): Promise<Record<string, unknown> | unknown[] | string | number | boolean | null> {
   const supabase = await sessionService.getClient();
   const resolvedUserId = userId ?? (await sessionService.getUserId());
   return (await supabase.rpc("delete_account_atomic", {
     p_user_id: resolvedUserId,
-  })) as unknown as Json;
+  })) as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null;
 }
 
 export const transactionsService = {

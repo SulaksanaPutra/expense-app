@@ -3,9 +3,6 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
 
-export type SwitchTone = "success" | "primary";
-export type SwitchSize = "sm" | "md";
-
 export interface SwitchProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
@@ -13,8 +10,8 @@ export interface SwitchProps {
   description?: string;
   disabled?: boolean;
   disabledReason?: string;
-  tone?: SwitchTone;
-  size?: SwitchSize;
+  tone?: "success" | "primary";
+  size?: "sm" | "md";
   id?: string;
   name?: string;
   className?: string;

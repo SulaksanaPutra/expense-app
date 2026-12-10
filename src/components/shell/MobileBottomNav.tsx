@@ -13,18 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
 import { useActiveGroup } from "./ActiveGroupContext";
 
-interface MobileNavItem {
-  id: "dashboard" | "expenses" | "split-groups" | "settings";
-  label: string;
-  path: string;
-  icon: React.ComponentType<{
-    className?: string;
-    strokeWidth?: number;
-    "aria-hidden"?: boolean;
-  }>;
-}
-
-const LEFT_NAV_ITEMS: MobileNavItem[] = [
+const LEFT_NAV_ITEMS = [
   {
     id: "dashboard",
     label: "Home",
@@ -39,7 +28,7 @@ const LEFT_NAV_ITEMS: MobileNavItem[] = [
   },
 ];
 
-const RIGHT_NAV_ITEMS: MobileNavItem[] = [
+const RIGHT_NAV_ITEMS = [
   {
     id: "split-groups",
     label: "Groups",
@@ -57,7 +46,7 @@ const RIGHT_NAV_ITEMS: MobileNavItem[] = [
 export function MobileBottomNav() {
   const { pathname, buildNavHref, openAddExpense } = useActiveGroup();
 
-  const renderNavLink = (item: MobileNavItem) => {
+  const renderNavLink = (item: (typeof LEFT_NAV_ITEMS)[number]) => {
     const Icon = item.icon;
     const isActive =
       pathname === item.path || pathname.startsWith(`${item.path}/`);

@@ -2,11 +2,17 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
 import {
-  buildLoginRedirectUrl,
   DEFAULT_AUTH_REDIRECT,
-  isProtectedRoute,
   resolveRedirectParam,
+  sanitizeRedirectPath,
 } from "@/lib/auth/redirects";
+
+const PROTECTED_ROUTE_PREFIXES = [
+  "/dashboard",
+  "/expenses",
+  "/split-groups",
+  "/settings",
+] as const;
 
 function applyResponseCookies(
   source: NextResponse,
@@ -33,11 +39,18 @@ export async function updateSession(
     return supabaseResponse;
   }
 
+  const isProtected = PROTECTED_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+
   if (!supabaseUrl || !supabaseAnonKey) {
-    if (isProtectedRoute(pathname)) {
-      return NextResponse.redirect(
-        buildLoginRedirectUrl(request.url, pathname, search),
-      );
+    if (isProtected) {
+      const loginUrl = new URL("/login", request.url);
+      const safeTarget = sanitizeRedirectPath(`${pathname}${search}`, "");
+      if (safeTarget) {
+        loginUrl.searchParams.set("next", safeTarget);
+      }
+      return NextResponse.redirect(loginUrl);
     }
     return supabaseResponse;
   }
@@ -70,10 +83,13 @@ export async function updateSession(
     user = null;
   }
 
-  if (!user && isProtectedRoute(pathname)) {
-    const loginRedirect = NextResponse.redirect(
-      buildLoginRedirectUrl(request.url, pathname, search),
-    );
+  if (!user && isProtected) {
+    const loginUrl = new URL("/login", request.url);
+    const safeTarget = sanitizeRedirectPath(`${pathname}${search}`, "");
+    if (safeTarget) {
+      loginUrl.searchParams.set("next", safeTarget);
+    }
+    const loginRedirect = NextResponse.redirect(loginUrl);
     return applyResponseCookies(supabaseResponse, loginRedirect);
   }
 

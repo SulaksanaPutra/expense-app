@@ -1,18 +1,13 @@
 import { assertPresentKey, createTransformer } from "@/lib/transform";
 import type { GroupCycleSummary } from "@/types";
-import type {
-  ApiResponse,
-  CurrencyCode,
-  IsoDateString,
-  Uuid,
-} from "./common";
+import type { ApiResponse } from "./common";
 
 export interface GroupCycleSummaryResource {
-  id: Uuid;
-  groupId: Uuid;
-  billingCycleId: Uuid | null;
+  id: string;
+  groupId: string;
+  billingCycleId: string | null;
   cycleSlug: string;
-  currency: CurrencyCode;
+  currency: string;
   totalExpensesCents: number;
   totalSettledCents: number;
   transactionCount: number;
@@ -22,11 +17,11 @@ export interface GroupCycleSummaryResource {
     transactionCount: number;
   }>;
   memberTotals: Array<{
-    userId: Uuid;
+    userId: string;
     paidCents: number;
     shareCents: number;
   }>;
-  updatedAt: IsoDateString;
+  updatedAt: string;
 }
 
 export const GroupCycleSummaryResource = createTransformer<
@@ -62,5 +57,5 @@ export const GroupCycleSummaryResource = createTransformer<
 
 export type ListGroupCycleSummariesResponse = ApiResponse<
   GroupCycleSummaryResource[],
-  { groupId?: Uuid; cycleSlug?: string; totalCount?: number }
+  { groupId?: string; cycleSlug?: string; totalCount?: number }
 >;

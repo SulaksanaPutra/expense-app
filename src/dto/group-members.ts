@@ -4,18 +4,18 @@ import type {
   MemberRole,
   MemberStatus,
 } from "@/types";
-import type { ApiResponse, IsoDateString, Uuid } from "./common";
+import type { ApiResponse } from "./common";
 import type { UserResource } from "./users";
 
 export interface GroupMemberResource {
-  groupId: Uuid;
-  userId: Uuid;
+  groupId: string;
+  userId: string;
   user: UserResource;
   role: MemberRole;
   status: MemberStatus;
   sharePercentage: number;
   shareUnits: number;
-  joinedAt: IsoDateString;
+  joinedAt: string;
   isCurrentUser: boolean;
   isGuest: boolean;
 }
@@ -42,5 +42,5 @@ export const GroupMemberResource = createTransformer<
 
 export type ListGroupMembersResponse = ApiResponse<
   GroupMemberResource[],
-  { groupId?: Uuid; totalCount?: number }
+  { groupId?: string; totalCount?: number }
 >;

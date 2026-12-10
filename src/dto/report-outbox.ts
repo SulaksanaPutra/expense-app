@@ -1,15 +1,5 @@
 import { createTransformer } from "@/lib/transform";
-import type { ExpenseReportInsert } from "@/types";
-import type { ApiResponse, IsoDateString } from "./common";
-
-export interface ReportOutboxBatchOutput {
-  upsertRows: ExpenseReportInsert[];
-  deleteIds: string[];
-  lockIds: string[];
-  succeededIds: number[];
-  failedIds: number[];
-  failedMessages: string[];
-}
+import type { ApiResponse } from "./common";
 
 interface RunReportOutboxCronOutput {
   claimedCount: number;
@@ -18,7 +8,7 @@ interface RunReportOutboxCronOutput {
   upsertedCount: number;
   deletedCount: number;
   lockedCount: number;
-  lastSyncedAt: IsoDateString | null;
+  lastSyncedAt: string | null;
 }
 
 export interface ReportOutboxRunResource {
@@ -28,7 +18,7 @@ export interface ReportOutboxRunResource {
   upsertedCount: number;
   deletedCount: number;
   lockedCount: number;
-  lastSyncedAt: IsoDateString | null;
+  lastSyncedAt: string | null;
 }
 
 export const ReportOutboxRunResource = createTransformer<

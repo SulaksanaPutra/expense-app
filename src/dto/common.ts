@@ -1,16 +1,10 @@
-export type Uuid = string;
-export type IsoDateString = string;
-export type CurrencyCode = string;
-export type SortDirection = "asc" | "desc";
-export type ExportFormat = "csv" | "json";
-
 export interface PaginationRequest {
   page?: number;
   pageSize?: number;
   cursor?: string;
 }
 
-export interface PaginationMeta {
+export interface PaginationResponse {
   page: number;
   pageSize: number;
   totalItems: number;
@@ -19,22 +13,18 @@ export interface PaginationMeta {
   hasPreviousPage: boolean;
 }
 
-export interface PaginatedResult<T> {
-  items: T[];
-  pagination: PaginationMeta;
-}
-
-export interface ApiMeta {
-  pagination?: PaginationMeta;
-  truncated?: boolean;
-  totalCount?: number;
-  limit?: number;
-  groupId?: Uuid;
-  cycleSlug?: string;
-  lastSyncedAt?: IsoDateString | null;
-}
-
-export interface ApiResponse<T, M = ApiMeta> {
+export interface ApiResponse<
+  T,
+  M = {
+    pagination?: PaginationResponse;
+    truncated?: boolean;
+    totalCount?: number;
+    limit?: number;
+    groupId?: string;
+    cycleSlug?: string;
+    lastSyncedAt?: string | null;
+  },
+> {
   data: T;
   meta?: M;
 }

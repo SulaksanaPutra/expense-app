@@ -1,21 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
 import { UnauthenticatedError } from "@/lib/errors";
-import {
-  createWrappedAdminClient,
-  type AdminSupabaseClient,
-} from "@/lib/supabase/admin";
+import { createWrappedAdminClient } from "@/lib/supabase/admin";
 import { createWrappedClient } from "@/lib/supabase/server";
 
-export type RequestAdminSupabaseClient = AdminSupabaseClient;
-
-interface RequestSessionStore {
+const requestSessionStorage = new AsyncLocalStorage<{
   supabaseClientPromise?: ReturnType<typeof createWrappedClient>;
-  adminClientPromise?: Promise<RequestAdminSupabaseClient>;
+  adminClientPromise?: Promise<ReturnType<typeof createWrappedAdminClient>>;
   userIdPromise?: Promise<string | null>;
-}
-
-const requestSessionStorage = new AsyncLocalStorage<RequestSessionStore>();
+}>();
 
 function runWithRequestSessionCache<T>(fn: () => Promise<T>): Promise<T> {
   return requestSessionStorage.run({}, fn);
@@ -36,20 +29,24 @@ const getClient = cache(async (): ReturnType<typeof createWrappedClient> => {
   return resolveClientUncached();
 });
 
-async function resolveAdminClientUncached(): Promise<RequestAdminSupabaseClient> {
+async function resolveAdminClientUncached(): Promise<
+  ReturnType<typeof createWrappedAdminClient>
+> {
   return createWrappedAdminClient();
 }
 
-const getAdminClient = cache(async (): Promise<RequestAdminSupabaseClient> => {
-  const store = requestSessionStorage.getStore();
-  if (store) {
-    if (!store.adminClientPromise) {
-      store.adminClientPromise = resolveAdminClientUncached();
+const getAdminClient = cache(
+  async (): Promise<ReturnType<typeof createWrappedAdminClient>> => {
+    const store = requestSessionStorage.getStore();
+    if (store) {
+      if (!store.adminClientPromise) {
+        store.adminClientPromise = resolveAdminClientUncached();
+      }
+      return store.adminClientPromise;
     }
-    return store.adminClientPromise;
-  }
-  return resolveAdminClientUncached();
-});
+    return resolveAdminClientUncached();
+  },
+);
 
 async function resolveOptionalUserIdUncached(): Promise<string | null> {
   const supabase = await getClient();

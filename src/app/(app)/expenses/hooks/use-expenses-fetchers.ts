@@ -5,8 +5,7 @@ import type {
   BillingCycleResource,
   ListBillingCyclesResponse,
 } from "@/dto/billing-cycles";
-import type { PaginationMeta } from "@/dto/common";
-import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
+import type { ExpenseResource, ListExpensesRequest, ListExpensesResponse } from "@/dto/expenses";
 import type {
   GroupBalanceResource,
   ListGroupBalancesResponse,
@@ -20,12 +19,7 @@ import type {
   ListGroupDebtsResponse,
 } from "@/dto/group-debts";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import {
-  stepCycleSlugSafe,
-  type ExpenseOwnershipFilter,
-  type ExpenseSortOption,
-  type ExpenseStatusFilter,
-} from "@/app/(app)/expenses/utils/expenses-rollup";
+import { stepCycleSlugSafe } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal });
@@ -62,10 +56,10 @@ export function useExpensesListFetch(params: {
   activeGroupId: string;
   cycle: string;
   selectedCategory: string;
-  ownershipFilter: ExpenseOwnershipFilter;
-  statusFilter: ExpenseStatusFilter;
+  ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
+  statusFilter: NonNullable<ListExpensesRequest["status"]>;
   searchQuery: string;
-  sortBy: ExpenseSortOption;
+  sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
   currentPage: number;
   pageSize: number;
   refreshTick: number;
@@ -87,7 +81,7 @@ export function useExpensesListFetch(params: {
     ExpenseResource[] | null
   >(null);
   const [serverPagination, setServerPagination] =
-    React.useState<PaginationMeta | null>(null);
+    React.useState<NonNullable<ListExpensesResponse["meta"]>["pagination"] | null>(null);
   const [listError, setListError] = React.useState<string | null>(null);
 
   React.useEffect(() => {

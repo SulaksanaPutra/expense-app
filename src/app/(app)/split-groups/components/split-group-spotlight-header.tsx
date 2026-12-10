@@ -1,24 +1,23 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOption } from "@/components/ui/SegmentedControl";
+import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
 import { formatMinorUnits } from "@/utils/money";
 import { formatSplitRuleLabel } from "./split-group-card";
-import type { SplitGroupViewModel } from "../utils/types";
-
-export type SpotlightTab = "members" | "rules";
 
 export interface SplitGroupSpotlightHeaderProps {
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
   perMemberCents: number;
-  spotlightTab: SpotlightTab;
-  spotlightTabOptions: Array<SegmentedOption<SpotlightTab>>;
-  onSpotlightTabChange: (tab: SpotlightTab) => void;
+  spotlightTab: "members" | "rules";
+  spotlightTabOptions: Array<SegmentedOptionProps<"members" | "rules">>;
+  onSpotlightTabChange: (tab: "members" | "rules") => void;
   onOpenAuditLog: () => void;
-  onEditGroup: (group: SplitGroupViewModel) => void;
+  onEditGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
 }
 
 export function SplitGroupSpotlightHeader({

@@ -9,16 +9,47 @@ import {
   RecordNotFoundError,
   ValidationDomainError,
 } from "@/lib/errors";
-import {
-  hasValidReceiptMagicBytes,
-  isAllowedReceiptMetadata,
-} from "@/lib/receipts";
 import { sessionService } from "@/services/session.service";
 
 const MAX_SINGLE_RECEIPT_BYTES = 25 * 1024 * 1024;
 const MAX_USER_RECEIPT_STORAGE_BYTES = 250 * 1024 * 1024;
 const RECEIPT_SIGNED_URL_TTL_SECONDS = 60;
 const RECEIPTS_BUCKET = "receipts";
+
+const ALLOWED_RECEIPT_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/heic",
+  "image/heif",
+  "application/pdf",
+]);
+
+const ALLOWED_RECEIPT_EXTENSIONS = new Set([
+  "jpg",
+  "jpeg",
+  "png",
+  "webp",
+  "gif",
+  "heic",
+  "heif",
+  "pdf",
+]);
+
+const HEIF_BRANDS = new Set([
+  "heic",
+  "heix",
+  "heif",
+  "hevc",
+  "hevx",
+  "heim",
+  "heis",
+  "hevm",
+  "hevs",
+  "mif1",
+  "msf1",
+]);
 
 function sumEntrySizes(
   entries: ReadonlyArray<{ metadata?: { size?: unknown } | null }>,
@@ -63,7 +94,17 @@ async function upload(
     throw new ValidationDomainError({ code: "INVALID_RECEIPT_FILE" });
   }
 
-  if (!isAllowedReceiptMetadata(request.fileName, request.mimeType)) {
+  const mime = request.mimeType.trim().toLowerCase();
+  const trimmedName = request.fileName.trim();
+  const dotIndex = trimmedName.lastIndexOf(".");
+  const hasExtension = dotIndex !== -1;
+  const ext = hasExtension ? trimmedName.slice(dotIndex + 1).toLowerCase() : "";
+  const isAllowedMetadata =
+    !(hasExtension && !ALLOWED_RECEIPT_EXTENSIONS.has(ext)) &&
+    (mime
+      ? ALLOWED_RECEIPT_MIME_TYPES.has(mime)
+      : hasExtension && ALLOWED_RECEIPT_EXTENSIONS.has(ext));
+  if (!isAllowedMetadata) {
     throw new ValidationDomainError({ code: "INVALID_RECEIPT_TYPE" });
   }
 
@@ -71,7 +112,56 @@ async function upload(
     throw new ValidationDomainError({ code: "RECEIPT_TOO_LARGE" });
   }
 
-  if (!hasValidReceiptMagicBytes(fileBytes.slice(0, 16))) {
+  const magic = fileBytes.slice(0, 16);
+  const isPdf =
+    magic.length >= 5 &&
+    magic[0] === 0x25 &&
+    magic[1] === 0x50 &&
+    magic[2] === 0x44 &&
+    magic[3] === 0x46 &&
+    magic[4] === 0x2d;
+  const isPng =
+    magic.length >= 8 &&
+    magic[0] === 0x89 &&
+    magic[1] === 0x50 &&
+    magic[2] === 0x4e &&
+    magic[3] === 0x47 &&
+    magic[4] === 0x0d &&
+    magic[5] === 0x0a &&
+    magic[6] === 0x1a &&
+    magic[7] === 0x0a;
+  const isJpeg =
+    magic.length >= 3 &&
+    magic[0] === 0xff &&
+    magic[1] === 0xd8 &&
+    magic[2] === 0xff;
+  const isGif =
+    magic.length >= 6 &&
+    magic[0] === 0x47 &&
+    magic[1] === 0x49 &&
+    magic[2] === 0x46 &&
+    magic[3] === 0x38 &&
+    (magic[4] === 0x37 || magic[4] === 0x39) &&
+    magic[5] === 0x61;
+  const isWebp =
+    magic.length >= 12 &&
+    magic[0] === 0x52 &&
+    magic[1] === 0x49 &&
+    magic[2] === 0x46 &&
+    magic[3] === 0x46 &&
+    magic[8] === 0x57 &&
+    magic[9] === 0x45 &&
+    magic[10] === 0x42 &&
+    magic[11] === 0x50;
+  const isHeif =
+    magic.length >= 12 &&
+    magic[4] === 0x66 &&
+    magic[5] === 0x74 &&
+    magic[6] === 0x79 &&
+    magic[7] === 0x70 &&
+    HEIF_BRANDS.has(String.fromCharCode(magic[8], magic[9], magic[10], magic[11]));
+
+  if (!isPdf && !isPng && !isJpeg && !isGif && !isWebp && !isHeif) {
     throw new ValidationDomainError({ code: "INVALID_RECEIPT_MAGIC_BYTES" });
   }
 

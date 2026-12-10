@@ -1,6 +1,5 @@
 import { createTransformer } from "@/lib/transform";
 import type {
-  ExpenseSplitMethod,
   GroupCategory,
   GroupStatus,
   GroupType,
@@ -8,20 +7,21 @@ import type {
   MemberStatus,
   Notification,
   PaymentRail,
+  SplitMethod,
   SplitMode,
   User,
 } from "@/types";
-import type { ApiResponse, CurrencyCode, Uuid } from "./common";
+import type { ApiResponse } from "./common";
 import { NotificationResource } from "./notifications";
 
 export interface ShellGroupResource {
-  id: Uuid;
+  id: string;
   name: string;
   slug?: string;
   status: GroupStatus;
   groupType: GroupType;
   category?: GroupCategory;
-  baseCurrency: CurrencyCode;
+  baseCurrency: string;
   splitMode?: SplitMode;
   currentUserRole?: MemberRole | null;
   currentUserStatus?: MemberStatus | null;
@@ -46,21 +46,21 @@ const ShellGroupResource = createTransformer<
 });
 
 export interface ShellUserResource {
-  id: Uuid;
+  id: string;
   fullName: string;
   email: string;
   avatarUrl?: string | null;
-  displayCurrency?: CurrencyCode;
-  baseCurrency?: CurrencyCode;
+  displayCurrency?: string;
+  baseCurrency?: string;
   personalShareCapCents?: number | null;
-  defaultSplitMethod?: ExpenseSplitMethod;
+  defaultSplitMethod?: SplitMethod;
   defaultPaymentRail?: PaymentRail;
 }
 
 const ShellUserResource = createTransformer<
   User & {
     avatarUrl?: string | null;
-    defaultSplitMethod?: ExpenseSplitMethod;
+    defaultSplitMethod?: SplitMethod;
     defaultPaymentRail?: PaymentRail;
   },
   ShellUserResource
@@ -88,7 +88,7 @@ export const ShellContextResource = createTransformer<
   {
     user: (User & {
       avatarUrl?: string | null;
-      defaultSplitMethod?: ExpenseSplitMethod;
+      defaultSplitMethod?: SplitMethod;
       defaultPaymentRail?: PaymentRail;
     }) | null;
     groups: ShellGroupResource[];

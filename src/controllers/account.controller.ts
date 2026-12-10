@@ -1,10 +1,10 @@
 import { z } from "zod";
 import {
   AccountStatusResource,
+  type AccountGroupBalanceResource,
   type DeleteAccountResponse,
   type GetAccountStatusResponse,
 } from "@/dto/account";
-import { buildAccountStatus } from "@/lib/account";
 import { parseInput } from "@/lib/validation";
 import { accountService } from "@/services/account.service";
 import { groupBalancesService } from "@/services/group-balances.service";
@@ -12,6 +12,7 @@ import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
+import { GROUP_STATUS } from "@/types";
 
 async function getStatus(): Promise<GetAccountStatusResponse> {
   const userId = await sessionService.getUserId();
@@ -24,14 +25,33 @@ async function getStatus(): Promise<GetAccountStatusResponse> {
   const groups =
     groupIds.length > 0 ? await groupsService.listByIds(groupIds) : [];
 
-  const status = buildAccountStatus({
-    memberships,
-    groups,
-    groupBalances,
-  });
+  const groupsById = new Map(groups.map((group) => [group.id, group]));
+  const balanceByGroup = groupBalances.reduce((acc, row) => {
+    const current = acc.get(row.group_id) ?? 0;
+    acc.set(row.group_id, current + Math.trunc(Number(row.balance_cents)));
+    return acc;
+  }, new Map<string, number>());
+
+  const balances: AccountGroupBalanceResource[] = memberships.map(
+    (membership) => {
+      const group = groupsById.get(membership.group_id);
+      return {
+        groupId: membership.group_id,
+        groupName: group?.name ?? "Split Group",
+        groupStatus: group?.status ?? GROUP_STATUS.ACTIVE,
+        baseCurrency: group?.base_currency ?? "USD",
+        memberStatus: membership.status,
+        role: membership.role,
+        balanceCents: balanceByGroup.get(membership.group_id) ?? 0,
+      };
+    },
+  );
 
   return {
-    data: AccountStatusResource.from(status),
+    data: AccountStatusResource.from({
+      canDelete: balances.every((balance) => balance.balanceCents === 0),
+      balances,
+    }),
   };
 }
 

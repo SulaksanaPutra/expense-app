@@ -1,4 +1,5 @@
 "use client";
+import type { computeExpensesKpiSummary } from "../utils/expenses-rollup";
 
 import * as React from "react";
 import {
@@ -14,10 +15,9 @@ import { Card } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/Progress";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { formatMinorUnits } from "@/utils/money";
-import type { ExpensesKpiSummary } from "../utils/expenses-rollup";
 
 export interface ExpensesKpiRowProps {
-  kpi: ExpensesKpiSummary;
+  kpi: ReturnType<typeof computeExpensesKpiSummary>;
   filteredCount: number;
   cycleShortLabel: string;
   prevCycleShort: string;

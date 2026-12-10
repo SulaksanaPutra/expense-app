@@ -35,16 +35,14 @@ vi.mock("next/link", () => ({
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
 import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/dashboard-mobile-insights-card";
-import type {
-  DashboardKpiSummary,
-  LedgerGroupSummary,
-} from "@/app/(app)/dashboard/hooks/use-dashboard-ledger";
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary } from "@/components/shell/types";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import type { UserResource } from "@/dto/users";
+import type { ShellGroupResource } from "@/dto/shell";
+import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
+import type { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
 const USERS: Record<string, UserResource> = {
   "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
@@ -54,7 +52,7 @@ const USERS: Record<string, UserResource> = {
   "u-max": { id: "u-max", fullName: "Maximilian Von Longname", email: "max@example.com", avatarUrl: null },
 };
 
-const SHELL_GROUPS: ShellGroupSummary[] = [
+const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -87,7 +85,7 @@ const SHELL_GROUPS: ShellGroupSummary[] = [
   },
 ];
 
-function makeInitialGroups(roleForApt4b: "ADMIN" | "MEMBER" = "ADMIN"): LedgerGroupSummary[] {
+function makeInitialGroups(roleForApt4b: "ADMIN" | "MEMBER" = "ADMIN"): NonNullable<DashboardClientProps["initialGroups"]>[number][] {
   return [
     {
       id: "grp-apt4b",
@@ -397,7 +395,7 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
 
   it("renders third-party peer transfers with arrow and min-w-0 truncate on both sides", () => {
     mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
-    const thirdPartyGroups: LedgerGroupSummary[] = [
+    const thirdPartyGroups: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
       {
         ...makeInitialGroups("ADMIN")[0],
         members: [
@@ -518,7 +516,7 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     Object.defineProperty(window, "innerHeight", { writable: true, configurable: true, value: 812 });
 
     const groups = makeInitialGroups("ADMIN");
-    const kpi: DashboardKpiSummary = {
+    const kpi: ReturnType<typeof computeDashboardKpiSummary> = {
       totalGroupExpensesCents: 19000,
       previousCycleExpensesCents: 0,
       momDeltaPercent: null,

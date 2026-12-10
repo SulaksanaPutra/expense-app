@@ -1,23 +1,18 @@
 import { createTransformer } from "@/lib/transform";
 import type { GroupDebt } from "@/types";
-import type {
-  ApiResponse,
-  CurrencyCode,
-  IsoDateString,
-  Uuid,
-} from "./common";
+import type { ApiResponse } from "./common";
 import type { UserResource } from "./users";
 
 export interface GroupDebtResource {
-  id: Uuid;
-  groupId: Uuid;
-  payerId: Uuid;
+  id: string;
+  groupId: string;
+  payerId: string;
   payer: UserResource;
-  recipientId: Uuid;
+  recipientId: string;
   recipient: UserResource;
   amountCents: number;
-  currency: CurrencyCode;
-  updatedAt: IsoDateString;
+  currency: string;
+  updatedAt: string;
 }
 
 export const GroupDebtResource = createTransformer<
@@ -40,5 +35,5 @@ export const GroupDebtResource = createTransformer<
 
 export type ListGroupDebtsResponse = ApiResponse<
   GroupDebtResource[],
-  { groupId?: Uuid; totalCount?: number }
+  { groupId?: string; totalCount?: number }
 >;

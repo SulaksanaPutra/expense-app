@@ -5,8 +5,6 @@ import { AlertBanner } from "./AlertBanner";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 
-export type ConfirmDialogVariant = "default" | "danger";
-
 export interface ConfirmDialogProps {
   open: boolean;
   onClose: () => void;
@@ -16,7 +14,7 @@ export interface ConfirmDialogProps {
   children?: React.ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
-  variant?: ConfirmDialogVariant;
+  variant?: "default" | "danger";
   loading?: boolean;
   disabled?: boolean;
   blockedReason?: string;

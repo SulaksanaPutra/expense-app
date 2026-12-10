@@ -10,10 +10,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 
-export type AlertTone = "info" | "warning" | "error" | "success";
-
 export interface AlertBannerProps extends React.HTMLAttributes<HTMLDivElement> {
-  tone?: AlertTone;
+  tone?: "info" | "warning" | "error" | "success";
   title?: string;
   description?: React.ReactNode;
   action?: React.ReactNode;
@@ -21,7 +19,7 @@ export interface AlertBannerProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const TONE_STYLES: Record<
-  AlertTone,
+  NonNullable<AlertBannerProps["tone"]>,
   { container: string; iconColor: string; Icon: React.ComponentType<{ className?: string }> }
 > = {
   info: {

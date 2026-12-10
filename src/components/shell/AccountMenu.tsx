@@ -13,14 +13,14 @@ import {
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import type { ToastItem } from "@/components/ui/Toast";
-import { getRouteTourScope } from "@/components/onboarding/tour-steps";
+import type { ToastItemProps } from "@/components/ui/Toast";
+import { getRouteTourScope } from "@/components/onboarding/utils/tour-steps";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
 import {
   exportMonthlyLedger,
   formatCurrencyBadge,
   signOutAccount,
-} from "./account-menu-helpers";
+} from "./utils/account-menu-helpers";
 import { useActiveGroup } from "./ActiveGroupContext";
 
 export interface AccountMenuProps {
@@ -28,7 +28,7 @@ export interface AccountMenuProps {
   onOpenChange: (open: boolean) => void;
   onBeforeOpen?: () => void;
   routeTourScope: ReturnType<typeof getRouteTourScope>;
-  onPushToast: (toast: Omit<ToastItem, "id">) => void;
+  onPushToast: (toast: Omit<ToastItemProps, "id">) => void;
 }
 
 export function AccountMenu({

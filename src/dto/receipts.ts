@@ -1,8 +1,8 @@
 import { createTransformer } from "@/lib/transform";
-import type { ApiResponse, Uuid } from "./common";
+import type { ApiResponse } from "./common";
 
 export interface UploadReceiptRequest {
-  groupId?: Uuid;
+  groupId?: string;
   fileName: string;
   mimeType: string;
   sizeBytes: number;

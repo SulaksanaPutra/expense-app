@@ -1,9 +1,8 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
+import { DESIGN_TOKENS } from "@/utils/design-tokens";
 
-export type ProgressTone = "primary" | "success" | "warning" | "danger" | "auto";
-
-export interface ProgressSegment {
+export interface ProgressSegmentProps {
   id: string;
   label: string;
   value: number;
@@ -17,13 +16,13 @@ export interface ProgressBarProps {
   label?: string;
   valueText?: string;
   showPercentage?: boolean;
-  tone?: ProgressTone;
+  tone?: "primary" | "success" | "warning" | "danger" | "auto";
   size?: "sm" | "md" | "lg";
-  segments?: ProgressSegment[];
+  segments?: ProgressSegmentProps[];
   className?: string;
 }
 
-function resolveToneColor(tone: ProgressTone, percent: number): string {
+function resolveToneColor(tone: NonNullable<ProgressBarProps["tone"]>, percent: number): string {
   if (tone === "auto") {
     if (percent >= 90) return "bg-danger";
     if (percent >= 75) return "bg-warning";
@@ -128,26 +127,26 @@ export interface ProgressRingProps {
   label?: string;
   valueText?: string;
   centerLabel?: React.ReactNode;
-  tone?: ProgressTone;
+  tone?: "primary" | "success" | "warning" | "danger" | "auto";
   className?: string;
 }
 
-function resolveRingStroke(tone: ProgressTone, percent: number): string {
+function resolveRingStroke(tone: NonNullable<ProgressBarProps["tone"]>, percent: number): string {
   if (tone === "auto") {
-    if (percent >= 90) return "#dc2626";
-    if (percent >= 75) return "#f59e0b";
-    return "#0066cc";
+    if (percent >= 90) return DESIGN_TOKENS.colors.danger;
+    if (percent >= 75) return DESIGN_TOKENS.colors.warning;
+    return DESIGN_TOKENS.colors.primary;
   }
   switch (tone) {
     case "success":
-      return "#22c55e";
+      return DESIGN_TOKENS.colors.success;
     case "warning":
-      return "#f59e0b";
+      return DESIGN_TOKENS.colors.warning;
     case "danger":
-      return "#dc2626";
+      return DESIGN_TOKENS.colors.danger;
     case "primary":
     default:
-      return "#0066cc";
+      return DESIGN_TOKENS.colors.primary;
   }
 }
 

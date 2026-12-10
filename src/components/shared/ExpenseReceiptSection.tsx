@@ -11,7 +11,7 @@ import { formatMinorUnits } from "@/utils/money";
 import {
   formatFileSize,
   RECEIPT_POLICY_THRESHOLD_CENTS,
-} from "./expense-modal-helpers";
+} from "./utils/expense-modal-helpers";
 
 export interface RequiredReceiptCardProps {
   baseCurrency: string;

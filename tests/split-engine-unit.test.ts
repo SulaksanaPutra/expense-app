@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { SplitBreakdownOutput } from "@/dto/expenses";
 import { ValidationDomainError } from "@/lib/errors";
 import {
   computeEqualSplit,
-  computeExactSplit,
   computePercentageSplit,
   computeSharesSplit,
   resolveSplitBreakdown,
 } from "@/lib/expense-splits";
-import { EXPENSE_CATEGORY, type ExpenseSplitMethod, type SplitBreakdownItem } from "@/types";
+import { EXPENSE_CATEGORY, type SplitMethod } from "@/types";
 
 function expectValidationCode(fn: () => unknown, code: string) {
   try {
@@ -636,106 +636,6 @@ describe("expensesService.computeSharesSplit", () => {
   });
 });
 
-describe("expensesService.computeExactSplit", () => {
-  it("accepts exact splits summing to amountCents including 0-cent participants", () => {
-    const result = computeExactSplit({
-      amountCents: 1000,
-      participants: [
-        { userId: "u1", shareCents: 750 },
-        { userId: "u2", shareCents: 0 },
-        { userId: "u3", shareCents: 250 },
-      ],
-    });
-
-    expect(result).toEqual([
-      { user_id: "u1", share_cents: 750 },
-      { user_id: "u2", share_cents: 0 },
-      { user_id: "u3", share_cents: 250 },
-    ]);
-  });
-
-  it("supports negative adjustments with zero or negative shares when allowNegative is true", () => {
-    const result = computeExactSplit({
-      amountCents: -500,
-      allowNegative: true,
-      participants: [
-        { userId: "u1", shareCents: -500 },
-        { userId: "u2", shareCents: 0 },
-      ],
-    });
-
-    expect(result).toEqual([
-      { user_id: "u1", share_cents: -500 },
-      { user_id: "u2", share_cents: 0 },
-    ]);
-  });
-
-  it("rejects invalid amounts, empty/invalid/duplicate participants, invalid shares, and sum mismatches", () => {
-    expectValidationCode(
-      () =>
-        computeExactSplit({
-          amountCents: 0,
-          participants: [{ userId: "u1", shareCents: 0 }],
-        }),
-      "INVALID_AMOUNT",
-    );
-
-    expectValidationCode(
-      () =>
-        computeExactSplit({
-          amountCents: 100,
-          participants: [],
-        }),
-      "NO_PARTICIPANTS",
-    );
-
-    expectValidationCode(
-      () =>
-        computeExactSplit({
-          amountCents: 100,
-          participants: [{ userId: "", shareCents: 100 }],
-        }),
-      "INVALID_PARTICIPANT",
-    );
-
-    expectValidationCode(
-      () =>
-        computeExactSplit({
-          amountCents: 100,
-          participants: [
-            { userId: "u1", shareCents: 50 },
-            { userId: "u1", shareCents: 50 },
-          ],
-        }),
-      "DUPLICATE_PARTICIPANT",
-    );
-
-    expectValidationCode(
-      () =>
-        computeExactSplit({
-          amountCents: 100,
-          participants: [
-            { userId: "u1", shareCents: 50.5 },
-            { userId: "u2", shareCents: 50 },
-          ],
-        }),
-      "INVALID_SHARE",
-    );
-
-    expectValidationCode(
-      () =>
-        computeExactSplit({
-          amountCents: 100,
-          participants: [
-            { userId: "u1", shareCents: 60 },
-            { userId: "u2", shareCents: 39 },
-          ],
-        }),
-      "SPLIT_SUM_MISMATCH",
-    );
-  });
-});
-
 describe("expensesService.resolveSplitBreakdown", () => {
   const activeMembers = ["u1", "u2", "u3"];
 
@@ -785,7 +685,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
       () =>
         resolveSplitBreakdown({
           amountCents: 100,
-          splitMethod: "CUSTOM" as ExpenseSplitMethod,
+          splitMethod: "CUSTOM" as SplitMethod,
           activeMemberIds: activeMembers,
           splitBreakdown: [{ user_id: "u1", share_cents: 100 }],
         }),
@@ -853,7 +753,7 @@ describe("expensesService.resolveSplitBreakdown", () => {
       splitBreakdown: [
         { user_id: "u1", share_cents: 60 },
         { user_id: "u2", share_cents: 40 },
-      ] as SplitBreakdownItem[],
+      ] as SplitBreakdownOutput[],
     });
     expect(fallbackShares).toEqual([
       { user_id: "u1", share_cents: 60 },

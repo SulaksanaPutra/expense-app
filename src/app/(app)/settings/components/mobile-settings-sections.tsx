@@ -4,7 +4,7 @@ import * as React from "react";
 import { CheckCircle2, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Dropdown, type DropdownItem } from "@/components/ui/Select";
+import { Dropdown, type DropdownItemProps } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { NotificationPrefsResource } from "@/dto/user-settings";
@@ -42,7 +42,7 @@ export function MobileSettlementHandlesSection({
             const providerLabel = PROVIDER_LABELS[item.provider];
             const isRowBusy = busyHandleId === item.id;
 
-            const menuItems: DropdownItem[] = [
+            const menuItems: DropdownItemProps[] = [
               {
                 id: "set-default",
                 label: "Set as Default",

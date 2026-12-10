@@ -3,10 +3,7 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
 
-export type SegmentedControlVariant = "pill-tabs" | "split-method";
-export type SegmentedControlRole = "tablist" | "radiogroup";
-
-export interface SegmentedOption<T extends string = string> {
+export interface SegmentedOptionProps<T extends string = string> {
   value: T;
   label: string;
   icon?: React.ReactNode;
@@ -17,11 +14,11 @@ export interface SegmentedOption<T extends string = string> {
 }
 
 export interface SegmentedControlProps<T extends string = string> {
-  options: Array<SegmentedOption<T>>;
+  options: Array<SegmentedOptionProps<T>>;
   value: T;
   onChange: (value: T) => void;
-  variant?: SegmentedControlVariant;
-  role?: SegmentedControlRole;
+  variant?: "pill-tabs" | "split-method";
+  role?: "tablist" | "radiogroup";
   ariaLabel?: string;
   fullWidth?: boolean;
   id?: string;

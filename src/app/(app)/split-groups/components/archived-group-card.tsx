@@ -1,4 +1,6 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Clock, Eye, RotateCcw, Trash2 } from "lucide-react";
@@ -7,11 +9,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Dropdown } from "@/components/ui/Select";
-import type { DropdownItem } from "@/components/ui/Select";
+import type { DropdownItemProps } from "@/components/ui/Select";
 import { formatMinorUnits } from "@/utils/money";
 import { resolveGroupCategory } from "../utils/group-ui-helpers";
 import { formatSplitRuleLabel, GROUP_CATEGORY_LABELS } from "./split-group-card";
-import type { SplitGroupViewModel } from "../utils/types";
 
 export function formatArchivedDate(
   iso: string | null | undefined,
@@ -28,13 +29,13 @@ export function formatArchivedDate(
 }
 
 export interface ArchivedGroupCardProps {
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
   isRestoring: boolean;
   disableRestore: boolean;
-  onViewFinalLedger: (group: SplitGroupViewModel) => void;
-  onOpenAuditLog: (group: SplitGroupViewModel) => void;
-  onRestoreGroup: (group: SplitGroupViewModel) => void;
-  onDeleteGroup: (group: SplitGroupViewModel) => void;
+  onViewFinalLedger: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onOpenAuditLog: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onRestoreGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onDeleteGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
 }
 
 export function ArchivedGroupCard({
@@ -55,8 +56,8 @@ export function ArchivedGroupCard({
   ).length;
   const isSettled = group.isFullySettled && unsettledMembersCount === 0;
 
-  const menuItems = React.useMemo<DropdownItem[]>(() => {
-    const items: DropdownItem[] = [
+  const menuItems = React.useMemo<DropdownItemProps[]>(() => {
+    const items: DropdownItemProps[] = [
       {
         id: "view-final-ledger",
         label: "View Ledger",

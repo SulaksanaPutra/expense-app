@@ -20,34 +20,3 @@ export type ReminderLogInsert = Omit<ReminderLog, "id" | "sent_at"> &
   Partial<Pick<ReminderLog, "id" | "sent_at">>;
 
 export type ReminderLogUpdate = Partial<ReminderLog>;
-
-export interface ReminderBatchTarget {
-  groupId: string;
-  debtorId: string;
-  channel?: ReminderChannel;
-  amountCents?: number | null;
-}
-
-export interface EligibleReminderTarget {
-  groupId: string;
-  debtorId: string;
-  channel: ReminderChannel;
-}
-
-export interface BatchReminderRateLimitedItem {
-  groupId: string;
-  debtorId: string;
-  message: string;
-}
-
-export interface BatchReminderFailedItem {
-  groupId: string;
-  debtorId: string;
-  code: string;
-  message: string;
-}
-
-export interface PartitionedReminderBatch {
-  eligibleTargets: EligibleReminderTarget[];
-  failed: BatchReminderFailedItem[];
-}

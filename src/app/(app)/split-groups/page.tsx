@@ -1,3 +1,4 @@
+import type { SplitGroupsClientProps } from "./components/split-groups-client";
 import { redirect } from "next/navigation";
 import { groupBalancesController } from "@/controllers/group-balances.controller";
 import { groupCycleSummariesController } from "@/controllers/group-cycle-summaries.controller";
@@ -12,10 +13,7 @@ import { handleSsrError } from "@/lib/errors/ssr";
 import { GROUP_STATUS } from "@/types";
 import { parseCycleParam } from "@/utils/url-state";
 import { SplitGroupsClient } from "./components/split-groups-client";
-import {
-  composeSplitGroupViewModel,
-  type SplitGroupsPageData,
-} from "./utils/types";
+import { composeSplitGroupViewModel } from "./utils/types";
 
 interface SplitGroupsPageProps {
   searchParams?: Promise<{
@@ -53,7 +51,7 @@ async function loadOrEmptyList<T, M = undefined>(
 
 async function loadSplitGroupsSsrData(
   cycleSlug: string,
-): Promise<SplitGroupsPageData> {
+): Promise<SplitGroupsClientProps["initialData"]> {
   const [shellRes, groupsRes, remindersRes] = await Promise.all([
     shellController.getContext({ includeNotifications: false }),
     loadOrEmptyList(() => groupsController.list({})),
@@ -132,7 +130,7 @@ export default async function SplitGroupsPage({
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const cycleSlug = parseCycleParam(resolvedSearchParams.cycle);
 
-  let pageData: SplitGroupsPageData;
+  let pageData: SplitGroupsClientProps["initialData"];
   try {
     pageData = await loadSplitGroupsSsrData(cycleSlug);
   } catch (err) {

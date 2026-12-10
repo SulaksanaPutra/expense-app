@@ -1,4 +1,5 @@
 "use client";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import type { GroupBalanceResource } from "@/dto/group-balances";
@@ -8,17 +9,7 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupSettingResource } from "@/dto/group-settings";
 import type { GroupResource } from "@/dto/groups";
 import type { ReminderCooldownResource } from "@/dto/reminders";
-import {
-  composeSplitGroupViewModel,
-  type SplitGroupViewModel,
-} from "@/app/(app)/split-groups/utils/types";
-
-export interface HydratedGroupsState {
-  cycleSlug: string;
-  activeGroups: SplitGroupViewModel[];
-  archivedGroups: SplitGroupViewModel[];
-  reminderCooldowns: ReminderCooldownResource[];
-}
+import { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 
 async function parseJsonSafe<T>(res: Response, url: string): Promise<T | null> {
   try {
@@ -56,7 +47,7 @@ export function useGroupsData({
   currentUserId?: string | null;
 }) {
   const [serverData, setServerData] =
-    React.useState<HydratedGroupsState | null>(null);
+    React.useState<{ cycleSlug: string; activeGroups: Array<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>; archivedGroups: Array<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>; reminderCooldowns: ReminderCooldownResource[] } | null>(null);
   const [refreshError, setRefreshError] = React.useState<string | null>(null);
   const [reloadTick, setReloadTick] = React.useState(0);
 

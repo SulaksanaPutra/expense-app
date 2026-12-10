@@ -35,17 +35,16 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
 import {
   SplitGroupsClient,
-  type SplitGroupsPageData,
 } from "@/app/(app)/split-groups/components/split-groups-client";
-import type { SplitGroupViewModel as SplitGroupDetail } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource as GroupAuditLogEntry } from "@/dto/audit-logs";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { SplitGroupsClientProps } from "@/app/(app)/split-groups/components/split-groups-client";
 
 const TS = "2026-11-01T00:00:00.000Z";
 
-function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
+function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
   return {
     id: group.id,
     name: group.name,
@@ -70,7 +69,7 @@ function toShellGroupSummary(group: SplitGroupDetail): ShellGroupSummary {
   };
 }
 
-const CURRENT_USER: ShellUserSummary = {
+const CURRENT_USER: ShellUserResource = {
   id: "usr-1",
   fullName: "Alex Rivera",
   email: "alex@example.com",
@@ -118,7 +117,7 @@ const INITIAL_AUDIT_LOGS: GroupAuditLogEntry[] = [
   },
 ];
 
-const GROUPS_FIXTURE: SplitGroupDetail[] = [
+const GROUPS_FIXTURE: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = [
   {
     id: "grp-apt-4b",
     name: "Apt 4B Roommates",
@@ -301,8 +300,8 @@ const GROUPS_FIXTURE: SplitGroupDetail[] = [
   },
 ];
 
-function renderSplitGroups(groups: SplitGroupDetail[] = GROUPS_FIXTURE) {
-  const pageData: SplitGroupsPageData = {
+function renderSplitGroups(groups: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE) {
+  const pageData: SplitGroupsClientProps["initialData"] = {
     activeGroups: groups,
     archivedGroups: [],
     cycleSlug: "2026-11",
@@ -640,7 +639,7 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
       ...INITIAL_AUDIT_LOGS,
     ];
 
-    const groupsWithMixedLogs: SplitGroupDetail[] = GROUPS_FIXTURE.map((g, i) =>
+    const groupsWithMixedLogs: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE.map((g, i) =>
       i === 0 ? { ...g, auditLogs: mixedAuditLogs } : g,
     );
 

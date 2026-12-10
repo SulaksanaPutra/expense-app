@@ -4,6 +4,8 @@ import * as React from "react";
 import { getSettlementDebtKey } from "@/components/shared/RecordSettlementModal";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
@@ -32,11 +34,8 @@ import {
   stepCycleSlugSafe,
   useDashboardLedgerState,
   useIsDesktop,
-  type DashboardExpenseItem,
-  type LedgerGroupSummary,
 } from "../hooks/use-dashboard-ledger";
 
-export type { DashboardExpenseItem };
 
 export interface DashboardClientProps {
   initialExpenses: ExpenseResource[];
@@ -44,7 +43,25 @@ export interface DashboardClientProps {
   currentUserId: string;
   userBaseCurrency?: string;
   personalShareCapCents?: number | null;
-  initialGroups?: LedgerGroupSummary[];
+  initialGroups?: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupMemberResource["role"] | null;
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      status: GroupMemberResource["status"];
+    }>;
+  }>;
   initialBalances?: GroupBalanceResource[];
   initialDebts?: GroupDebtResource[];
   initialCycleSummaries?: GroupCycleSummaryResource[];

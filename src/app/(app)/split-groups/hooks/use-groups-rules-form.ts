@@ -1,8 +1,10 @@
 "use client";
+import type { composeSplitGroupViewModel } from "../utils/types";
+import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import type { SelectOption } from "@/components/ui/Select";
-import type { ShellGroupSummary } from "@/components/shell/types";
+import type { SelectOptionProps } from "@/components/ui/Select";
+import type { ShellGroupResource } from "@/dto/shell";
 import type { GroupSettingResource } from "@/dto/group-settings";
 import type { GroupResource } from "@/dto/groups";
 import {
@@ -11,12 +13,6 @@ import {
   validateCustomRatios,
   validateShareUnits,
 } from "@/app/(app)/split-groups/utils/group-ui-helpers";
-import type {
-  SplitGroupViewModel,
-  ToastPayload,
-} from "@/app/(app)/split-groups/utils/types";
-
-type SplitMode = GroupResource["splitMode"];
 
 const BASE_CYCLE_RESET_OPTIONS: Array<{
   value: string;
@@ -61,21 +57,21 @@ export function useGroupsRulesForm({
   onSavingChange,
   onNotify,
 }: {
-  group: SplitGroupViewModel;
+  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
   canEdit: boolean;
   onRulesSaved: (
-    group: SplitGroupViewModel,
-    shellGroup: ShellGroupSummary,
+    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
   ) => void;
   onSavingChange?: (saving: boolean) => void;
-  onNotify: (toast: ToastPayload) => void;
+  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
 }) {
   const activeMembers = React.useMemo(
     () => group.members.filter((m) => m.status === "ACTIVE"),
     [group.members],
   );
 
-  const [splitMethod, setSplitMethod] = React.useState<SplitMode>(
+  const [splitMethod, setSplitMethod] = React.useState<GroupResource["splitMode"]>(
     group.splitMode,
   );
   const [percentagesByUser, setPercentagesByUser] = React.useState<
@@ -111,8 +107,8 @@ export function useGroupsRulesForm({
   const [saving, setSaving] = React.useState(false);
   const savingRef = React.useRef(false);
 
-  const cycleResetOptions = React.useMemo<SelectOption[]>(() => {
-    const opts: SelectOption[] = BASE_CYCLE_RESET_OPTIONS.map((o) => ({
+  const cycleResetOptions = React.useMemo<SelectOptionProps[]>(() => {
+    const opts: SelectOptionProps[] = BASE_CYCLE_RESET_OPTIONS.map((o) => ({
       value: o.value,
       label: o.label,
     }));
@@ -273,7 +269,7 @@ export function useGroupsRulesForm({
         return;
       }
 
-      const nextGroup: SplitGroupViewModel = {
+      const nextGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) = {
         ...group,
         ...groupPayload.data,
         autoSettleOnReset: settingsPayload.data.autoSettleOnReset,

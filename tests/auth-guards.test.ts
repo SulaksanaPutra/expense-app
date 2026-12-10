@@ -12,7 +12,6 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 import {
-  isProtectedRoute,
   resolveRedirectParam,
   sanitizeRedirectPath,
 } from "@/lib/auth/redirects";
@@ -20,22 +19,6 @@ import { updateSession } from "@/lib/supabase/middleware";
 import { proxy } from "@/proxy";
 
 describe("Auth Redirect Sanitization & Protected Route Matching", () => {
-  it("matches protected route prefixes and their sub-paths", () => {
-    expect(isProtectedRoute("/dashboard")).toBe(true);
-    expect(isProtectedRoute("/dashboard/overview")).toBe(true);
-    expect(isProtectedRoute("/expenses")).toBe(true);
-    expect(isProtectedRoute("/expenses/exp-123")).toBe(true);
-    expect(isProtectedRoute("/split-groups")).toBe(true);
-    expect(isProtectedRoute("/split-groups/apt-4b")).toBe(true);
-    expect(isProtectedRoute("/settings")).toBe(true);
-    expect(isProtectedRoute("/settings/profile")).toBe(true);
-
-    expect(isProtectedRoute("/")).toBe(false);
-    expect(isProtectedRoute("/login")).toBe(false);
-    expect(isProtectedRoute("/join/apt-4b")).toBe(false);
-    expect(isProtectedRoute("/dashboard-public")).toBe(false);
-  });
-
   it("preserves safe relative redirect paths and blocks open redirects or auth loops", () => {
     expect(sanitizeRedirectPath("/expenses?cycle=2026-11")).toBe(
       "/expenses?cycle=2026-11",

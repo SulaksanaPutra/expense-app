@@ -1,4 +1,8 @@
 "use client";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
+import type { computeExpensesKpiSummary } from "../utils/expenses-rollup";
+import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
 import { Pagination } from "@/components/ui/Pagination";
@@ -14,11 +18,6 @@ import {
   getExpensePermissions,
   isGroupSettledForUser,
   matchesExpenseCategory,
-  type ExpenseOwnershipFilter,
-  type ExpenseSortOption,
-  type ExpenseStatusFilter,
-  type ExpensesKpiSummary,
-  type LedgerGroupSummary,
 } from "../utils/expenses-rollup";
 
 const MOBILE_QUICK_CATEGORIES = [
@@ -29,20 +28,20 @@ const MOBILE_QUICK_CATEGORIES = [
 ] as const;
 
 export interface ExpensesMobileListProps {
-  kpi: ExpensesKpiSummary;
+  kpi: ReturnType<typeof computeExpensesKpiSummary>;
   cycleShortLabel: string;
   cycleLabel: string;
   activeGroupName?: string | null;
   loadError?: string | null;
   cycleScopedExpenses: ExpenseResource[];
   paginatedExpenses: ExpenseResource[];
-  initialGroups: LedgerGroupSummary[];
+  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
   balances: GroupBalanceResource[];
   currentUserId: string;
   selectedCategory: string;
-  ownershipFilter: ExpenseOwnershipFilter;
-  statusFilter: ExpenseStatusFilter;
-  sortBy: ExpenseSortOption;
+  ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
+  statusFilter: NonNullable<ListExpensesRequest["status"]>;
+  sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
   searchQuery: string;
   hasActiveFilters: boolean;
   highlightedExpenseId: string | null;

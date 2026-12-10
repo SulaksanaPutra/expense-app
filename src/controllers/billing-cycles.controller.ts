@@ -16,7 +16,7 @@ import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
-import { computeCycleDateRange, parseCycleParam } from "@/utils/cycles";
+import { parseCycleParam } from "@/utils/cycles";
 
 async function list(rawInput: unknown): Promise<ListBillingCyclesResponse> {
   const request = parseInput(
@@ -57,10 +57,23 @@ async function close(rawInput: unknown): Promise<CloseBillingCycleResponse> {
   );
 
   const cycleSlug = parseCycleParam(request.cycleSlug);
-  const { periodStart, periodEnd } = computeCycleDateRange(
-    cycleSlug,
-    group.billing_cycle_anchor_day ?? 1,
+  const [yearStr, monthStr] = cycleSlug.split("-");
+  const year = Number.parseInt(yearStr, 10);
+  const monthIdx = Number.parseInt(monthStr, 10) - 1;
+  const clampedAnchor = Math.min(
+    Math.max(Math.trunc(group.billing_cycle_anchor_day ?? 1), 1),
+    28,
   );
+  const periodStart = new Date(
+    Date.UTC(year, monthIdx, clampedAnchor, 0, 0, 0, 0),
+  )
+    .toISOString()
+    .slice(0, 10);
+  const periodEnd = new Date(
+    Date.UTC(year, monthIdx + 1, clampedAnchor - 1, 0, 0, 0, 0),
+  )
+    .toISOString()
+    .slice(0, 10);
 
   const atomicResult = await transactionsService.closeBillingCycleAtomic({
     groupId: request.groupId,

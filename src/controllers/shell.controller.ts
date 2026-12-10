@@ -1,15 +1,12 @@
 import { z } from "zod";
 import {
   type GetShellContextResponse,
+  type ShellGroupResource,
+  type ShellUserResource,
   ShellContextResource,
 } from "@/dto/shell";
 import { UserResource } from "@/dto/users";
 import { RecordNotFoundError } from "@/lib/errors";
-import {
-  buildShellGroups,
-  resolveDefaultPaymentRail,
-  resolveDefaultSplitMethod,
-} from "@/lib/shell";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
@@ -19,17 +16,14 @@ import { userSettingsService } from "@/services/user-settings.service";
 import { usersService } from "@/services/users.service";
 import {
   GROUP_STATUS,
-  type Group,
-  type GroupMember,
-  type Notification,
-  type User,
-  type UserSetting,
+  PAYMENT_RAIL,
+  SPLIT_METHOD,
 } from "@/types";
 
-async function loadOptionalRecord<T>(
+async function loadOptionalRecord<T, F = T>(
   loader: () => Promise<T>,
-  fallback: T,
-): Promise<T> {
+  fallback: F,
+): Promise<T | F> {
   try {
     return await loader();
   } catch (err) {
@@ -68,24 +62,23 @@ async function getContext(
 
   const [user, userSettings, memberships, notificationsResult] =
     await Promise.all([
-      loadOptionalRecord<User | null>(
-        () => usersService.getById(userId),
-        null,
-      ),
-      loadOptionalRecord<UserSetting | null>(
-        () => userSettingsService.getByUserId(userId),
-        null,
-      ),
-      loadOptionalRecord<GroupMember[]>(
-        () => groupMembersService.listByUser(userId),
-        [],
-      ),
+      loadOptionalRecord(() => usersService.getById(userId), null),
+      loadOptionalRecord(() => userSettingsService.getByUserId(userId), null),
+      loadOptionalRecord(() => groupMembersService.listByUser(userId), []),
       includeNotifications
-        ? loadOptionalRecord<{ notifications: Notification[] }>(
+        ? loadOptionalRecord(
             () => notificationsService.list(userId, { pageSize: 25 }),
-            { notifications: [] },
+            {
+              notifications: [] as Awaited<
+                ReturnType<typeof notificationsService.list>
+              >["notifications"],
+            },
           )
-        : Promise.resolve({ notifications: [] as Notification[] }),
+        : Promise.resolve({
+            notifications: [] as Awaited<
+              ReturnType<typeof notificationsService.list>
+            >["notifications"],
+          }),
     ]);
 
   if (!user) {
@@ -101,10 +94,7 @@ async function getContext(
   const groupIds = memberships.map((membership) => membership.group_id);
   const groups =
     groupIds.length > 0
-      ? await loadOptionalRecord<Group[]>(
-          () => groupsService.listByIds(groupIds),
-          [],
-        )
+      ? await loadOptionalRecord(() => groupsService.listByIds(groupIds), [])
       : [];
 
   const activeGroups = groups.filter(
@@ -115,17 +105,43 @@ async function getContext(
   const enrichedUser = {
     ...user,
     avatarUrl: baseUser.avatarUrl,
-    defaultSplitMethod: resolveDefaultSplitMethod(user, userSettings),
-    defaultPaymentRail: resolveDefaultPaymentRail(user, userSettings),
+    defaultSplitMethod:
+      userSettings?.notification_prefs?.default_split_method ??
+      SPLIT_METHOD.EQUAL,
+    defaultPaymentRail:
+      userSettings?.notification_prefs?.payment_methods?.[0]?.rail ??
+      PAYMENT_RAIL.VENMO,
   };
 
-  return {
-    data: ShellContextResource.from({
+  const membershipByGroupId = new Map(
+    memberships.map((membership) => [membership.group_id, membership]),
+  );
+  const shellGroups = activeGroups.map((group) => {
+    const selfMembership = membershipByGroupId.get(group.id);
+    return {
+      id: group.id,
+      name: group.name,
+      slug: group.slug,
+      status: group.status,
+      groupType: group.group_type,
+      category: group.category,
+      baseCurrency: group.base_currency,
+      splitMode: group.split_mode,
+      currentUserRole: selfMembership?.role ?? null,
+      currentUserStatus: selfMembership?.status ?? null,
+      activeSplitCount: 0,
+    };
+  });
+
+  const data: GetShellContextResponse["data"] & {
+    user: ShellUserResource | null;
+    groups: ShellGroupResource[];
+  } = ShellContextResource.from({
       user: enrichedUser,
-      groups: buildShellGroups(activeGroups, memberships),
+      groups: shellGroups,
       notifications: notificationsResult.notifications,
-    }),
-  };
+    });
+  return { data };
 }
 
 export const shellController = {

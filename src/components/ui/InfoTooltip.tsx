@@ -12,8 +12,6 @@ export interface InfoTooltipProps {
   className?: string;
 }
 
-type OpenReason = "hover" | "focus" | "click" | null;
-
 const VIEWPORT_PADDING = 10;
 const TRIGGER_GAP = 8;
 const HOVER_CLOSE_DELAY_MS = 90;
@@ -32,7 +30,7 @@ export function InfoTooltip({
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   const tooltipRef = React.useRef<HTMLDivElement>(null);
   const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const openReasonRef = React.useRef<OpenReason>(null);
+  const openReasonRef = React.useRef<"hover" | "focus" | "click" | null>(null);
 
   const clearCloseTimer = React.useCallback(() => {
     if (closeTimerRef.current !== null) {

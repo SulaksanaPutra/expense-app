@@ -7,12 +7,7 @@ import type {
   MemberRole,
   SplitMode,
 } from "@/types";
-import type {
-  ApiResponse,
-  CurrencyCode,
-  IsoDateString,
-  Uuid,
-} from "./common";
+import type { ApiResponse } from "./common";
 
 export interface ListGroupsRequest {
   status?: GroupStatus;
@@ -23,7 +18,7 @@ export interface CreateGroupRequest {
   name: string;
   category: GroupCategory;
   groupType?: GroupType;
-  baseCurrency: CurrencyCode;
+  baseCurrency: string;
   splitMode: SplitMode;
   operationalBudgetCents?: number | null;
   billingCycleAnchorDay: number;
@@ -32,10 +27,10 @@ export interface CreateGroupRequest {
 }
 
 export interface UpdateGroupRequest {
-  groupId: Uuid;
+  groupId: string;
   name?: string;
   category?: GroupCategory;
-  baseCurrency?: CurrencyCode;
+  baseCurrency?: string;
   splitMode?: SplitMode;
   cycleResetDay?: number;
 }
@@ -45,23 +40,23 @@ export interface ListGroupsOutput {
 }
 
 interface ArchiveGroupOutput {
-  groupId: Uuid;
+  groupId: string;
   status: GroupStatus;
   tripAutoArchiveEnabled: boolean;
   tripAutoArchiveDays: number;
   residentialLeasePromptEnabled: boolean;
-  leasePromptSnoozedUntil: IsoDateString | null;
-  archivedAt: IsoDateString | null;
+  leasePromptSnoozedUntil: string | null;
+  archivedAt: string | null;
 }
 
 export interface GroupResource {
-  id: Uuid;
+  id: string;
   name: string;
   slug: string;
   groupType: GroupType;
   category: GroupCategory;
   status: GroupStatus;
-  baseCurrency: CurrencyCode;
+  baseCurrency: string;
   splitMode: SplitMode;
   operationalBudgetCents: number | null;
   billingCycleAnchorDay: number;
@@ -69,16 +64,16 @@ export interface GroupResource {
   tripAutoArchiveEnabled: boolean;
   tripAutoArchiveDays: number;
   residentialLeasePromptEnabled: boolean;
-  zeroBalanceSince: IsoDateString | null;
-  leasePromptSnoozedUntil: IsoDateString | null;
-  archivedAt: IsoDateString | null;
-  archivedBy: Uuid | null;
+  zeroBalanceSince: string | null;
+  leasePromptSnoozedUntil: string | null;
+  archivedAt: string | null;
+  archivedBy: string | null;
   inviteToken: string;
   inviteTokenVersion: number;
-  createdBy: Uuid | null;
+  createdBy: string | null;
   currentUserRole: MemberRole | null;
-  createdAt: IsoDateString;
-  updatedAt: IsoDateString;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export const GroupResource = createTransformer<
@@ -112,13 +107,13 @@ export const GroupResource = createTransformer<
 });
 
 export interface ArchiveGroupResource {
-  groupId: Uuid;
+  groupId: string;
   status: GroupStatus;
   tripAutoArchiveEnabled: boolean;
   tripAutoArchiveDays: number;
   residentialLeasePromptEnabled: boolean;
-  leasePromptSnoozedUntil: IsoDateString | null;
-  archivedAt: IsoDateString | null;
+  leasePromptSnoozedUntil: string | null;
+  archivedAt: string | null;
 }
 
 export const ArchiveGroupResource = createTransformer<

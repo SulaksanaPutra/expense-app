@@ -1,9 +1,7 @@
-import type { SelectOption } from "@/components/ui/Select";
+import type { SelectOptionProps } from "@/components/ui/Select";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 
-type SettlementHandleProvider = SettlementHandleResource["provider"];
-
-export const PROVIDER_LABELS: Record<SettlementHandleProvider, string> = {
+export const PROVIDER_LABELS: Record<SettlementHandleResource["provider"], string> = {
   VENMO: "Venmo",
   ZELLE: "Zelle",
   CASH_APP: "Cash App",
@@ -14,7 +12,7 @@ export const PROVIDER_LABELS: Record<SettlementHandleProvider, string> = {
   CUSTOM: "Custom",
 };
 
-export const PROVIDER_OPTIONS: SelectOption[] = [
+export const PROVIDER_OPTIONS: SelectOptionProps[] = [
   { value: "VENMO", label: "Venmo" },
   { value: "ZELLE", label: "Zelle" },
   { value: "CASH_APP", label: "Cash App" },
@@ -25,7 +23,7 @@ export const PROVIDER_OPTIONS: SelectOption[] = [
   { value: "CUSTOM", label: "Custom (QRIS / Local / Other)" },
 ];
 
-export const HANDLE_PLACEHOLDERS: Record<SettlementHandleProvider, string> = {
+export const HANDLE_PLACEHOLDERS: Record<SettlementHandleResource["provider"], string> = {
   VENMO: "@jordan-davis",
   ZELLE: "+1 (415) 890-3412",
   CASH_APP: "$jordandavis",
@@ -36,7 +34,7 @@ export const HANDLE_PLACEHOLDERS: Record<SettlementHandleProvider, string> = {
   CUSTOM: "e.g., GoPay +62 812... or QRIS ID",
 };
 
-export const NOTE_PLACEHOLDERS: Record<SettlementHandleProvider, string> = {
+export const NOTE_PLACEHOLDERS: Record<SettlementHandleResource["provider"], string> = {
   VENMO: "e.g., Personal Venmo",
   ZELLE: "e.g., Chase Zelle",
   CASH_APP: "e.g., Main Cash App",
@@ -47,7 +45,7 @@ export const NOTE_PLACEHOLDERS: Record<SettlementHandleProvider, string> = {
   CUSTOM: "e.g., QRIS / GoPay / PromptPay",
 };
 
-export const SPLIT_METHOD_OPTIONS: SelectOption[] = [
+export const SPLIT_METHOD_OPTIONS: SelectOptionProps[] = [
   { value: "EQUAL", label: "Equal Split" },
   { value: "PERCENTAGE", label: "Percentage Split" },
   { value: "EXACT", label: "Exact Amounts" },

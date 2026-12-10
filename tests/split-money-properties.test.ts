@@ -2,7 +2,6 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   computeEqualSplit,
-  computeExactSplit,
   computePercentageSplit,
   computeSharesSplit,
   resolveSplitBreakdown,
@@ -163,7 +162,15 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
         return { userId, shareCents: share };
       });
 
-      const breakdown = computeExactSplit({ amountCents, participants });
+      const breakdown = resolveSplitBreakdown({
+        amountCents,
+        splitMethod: "EXACT",
+        activeMemberIds: participantIds,
+        splitBreakdown: participants.map((participant) => ({
+          user_id: participant.userId,
+          share_cents: participant.shareCents,
+        })),
+      });
       const sum = breakdown.reduce((acc, item) => acc + item.share_cents, 0);
       expect(sum).toBe(amountCents);
       for (const item of breakdown) {

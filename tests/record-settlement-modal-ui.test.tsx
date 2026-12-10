@@ -41,20 +41,17 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/AppShell";
-import type { ShellGroupSummary, ShellUserSummary } from "@/components/shell/types";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
-import type {
-  ExpensesKpiSummary,
-  LedgerGroupSummary,
-} from "@/app/(app)/expenses/hooks/use-expenses-ledger";
-import { RecordSettlementModal } from "@/components/shared/RecordSettlementModal";
-import type { SettlementDebtItem } from "@/components/shared/RecordSettlementModal";
+import { RecordSettlementModal, type RecordSettlementModalProps } from "@/components/shared/RecordSettlementModal";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { SettlementResource } from "@/dto/settlements";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
+import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 const TS = "2026-11-27T12:00:00.000Z";
 
-const DEBTS: SettlementDebtItem[] = [
+const DEBTS: RecordSettlementModalProps["debts"][number][] = [
   {
     id: "debt-marcus-alex",
     groupId: "grp-apt4b",
@@ -307,7 +304,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
     async () => {
       const user = userEvent.setup();
 
-      const shellGroups: ShellGroupSummary[] = [
+      const shellGroups: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
         {
           id: "grp-apt4b",
           name: "Apt 4B Roommates",
@@ -325,7 +322,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         },
       ];
 
-      const expenseGroups: LedgerGroupSummary[] = [
+      const expenseGroups: ExpensesClientProps["initialGroups"][number][] = [
         {
           id: "grp-apt4b",
           name: "Apt 4B Roommates",
@@ -389,7 +386,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         },
       ];
 
-      const initialSummary: ExpensesKpiSummary = {
+      const initialSummary: ReturnType<typeof computeExpensesKpiSummary> = {
         totalGroupExpensesCents: 30000,
         previousCycleExpensesCents: 0,
         momDeltaPercent: null,
@@ -420,7 +417,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         ],
       };
 
-      const initialDebts: SettlementDebtItem[] = [
+      const initialDebts: RecordSettlementModalProps["debts"][number][] = [
         {
           id: "debt-marcus-alex",
           groupId: "grp-apt4b",
@@ -457,7 +454,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         },
       ];
 
-      const shellUser: ShellUserSummary = {
+      const shellUser: ShellUserResource = {
         id: "u-marcus",
         fullName: "Marcus Vance",
         email: "marcus@example.com",
@@ -632,7 +629,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
 
       // Creditor / ADMIN Alex records the $40.00 partial settlement on /expenses
       cleanup();
-      const adminGroups: LedgerGroupSummary[] = [
+      const adminGroups: ExpensesClientProps["initialGroups"][number][] = [
         {
           ...expenseGroups[0],
           currentUserRole: "ADMIN",
@@ -708,7 +705,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       const onSettled = vi.fn();
       const onClose = vi.fn();
 
-      const multiHandleDebts: SettlementDebtItem[] = [
+      const multiHandleDebts: RecordSettlementModalProps["debts"][number][] = [
         {
           id: "debt-jordan-sarah",
           groupId: "grp-cabin",
@@ -877,7 +874,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
   );
 
   it("truncates long group name badge with max-w-50 so payer and recipient names do not collapse", () => {
-    const longGroupDebt: SettlementDebtItem[] = [
+    const longGroupDebt: RecordSettlementModalProps["debts"][number][] = [
       {
         id: "debt-sarah-max",
         groupId: "grp-long",

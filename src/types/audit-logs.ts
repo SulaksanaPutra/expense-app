@@ -1,5 +1,3 @@
-import type { Json } from "./common";
-
 export const GROUP_AUDIT_EVENT_TYPE = {
   GROUP_CREATED: "GROUP_CREATED",
   RATIOS_UPDATED: "RATIOS_UPDATED",
@@ -28,7 +26,7 @@ export interface GroupAuditLog {
   actor_id: string | null;
   event_type: GroupAuditEventType;
   summary: string;
-  metadata: Json;
+  metadata: Record<string, unknown> | unknown[] | string | number | boolean | null;
   created_at: string;
 }
 
