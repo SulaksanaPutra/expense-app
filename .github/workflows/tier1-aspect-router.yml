@@ -85,8 +85,7 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.database == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    continue-on-error: false
     services:
       postgres-dev:
         image: postgres:17-alpine
@@ -128,6 +127,11 @@ jobs:
 
       - name: Run LedgerSplit deterministic migration safety checks
         run: node _trusted_verifications/verifications/tier1/db/check-migrations.mjs
+
+      - name: Run LedgerSplit schema contract and SQL-to-TS drift checks
+        run: |
+          npm ci --ignore-scripts
+          node _trusted_verifications/verifications/tier1/db/check-schema-contracts.mjs
 
       - name: Run Squawk PostgreSQL 17 lock-safety linter
         run: |
@@ -188,8 +192,7 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.backend_api == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -216,6 +219,9 @@ jobs:
 
       - name: Run deterministic OpenAPI contract check
         run: node _trusted_verifications/verifications/tier1/api/openapi-contract-check.mjs
+
+      - name: Run deterministic controller auth & tenant guard audit
+        run: node _trusted_verifications/verifications/tier1/api/verify-controller-auth-guards.mjs
 
       - name: Start ephemeral Next.js server for Schemathesis v4
         if: ${{ vars.ENABLE_SCHEMATHESIS_LIVE == 'true' }}
@@ -262,8 +268,7 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.business_logic == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -357,8 +362,7 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.ui_ux == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -389,6 +393,9 @@ jobs:
 
       - name: Audit arbitrary Tailwind utility classes
         run: node _trusted_verifications/scripts/audit-arbitrary-classes.mjs --fail-on-match
+
+      - name: Audit design token parity across TS, Tailwind, and globals.css
+        run: node _trusted_verifications/verifications/tier1/a11y/check-design-tokens.mjs
 
       - run: npm run build
 
@@ -427,8 +434,7 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.security == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    continue-on-error: false
     permissions:
       contents: read
       security-events: write
@@ -450,7 +456,13 @@ jobs:
           path: _trusted_verifications
           sparse-checkout: |
             verifications/tier1/semgrep
+            verifications/tier1/api
           persist-credentials: false
+
+      - run: npm ci --ignore-scripts
+
+      - name: Run deterministic controller auth & tenant guard audit
+        run: node _trusted_verifications/verifications/tier1/api/verify-controller-auth-guards.mjs
 
       - name: Check test suites for over-mocking and assertion tampering
         run: node _trusted_verifications/verifications/tier1/semgrep/check-anti-mocking.mjs
@@ -474,8 +486,7 @@ jobs:
     needs: route-aspects
     if: needs.route-aspects.outputs.verifications_touched == 'true'
     runs-on: ubuntu-latest
-    # Shadow mode during Step 1–4 proposal review; remove after owner graduation sign-off
-    continue-on-error: true
+    continue-on-error: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -488,8 +499,15 @@ jobs:
 
       - run: npm ci --ignore-scripts
 
-      - name: Run verification system self-test suite
-        run: npm run test -- tests/verification-system.test.ts
+      - name: Syntax-check all Tier 1 verifier modules and validate CLI registry
+        run: |
+          for f in $(find verifications/tier1 -name '*.mjs' | sort); do
+            node --check "$f"
+          done
+          node verifications/tier1/run-tier1-local.mjs --list --json > /dev/null
+          if [ -f tests/verification-system.test.ts ]; then
+            npm run test -- tests/verification-system.test.ts
+          fi
 
   # Single required status check registered in Repository Rulesets
   verification-gate-summary:

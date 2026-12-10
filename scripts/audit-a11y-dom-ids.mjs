@@ -164,6 +164,27 @@ for (const absPath of files) {
   const source = fs.readFileSync(absPath, "utf8");
   const tags = findJsxOpeningTags(source);
 
+  const staticIdLines = new Map();
+  const staticIdRe = /\bid="([a-zA-Z0-9_-]+)"/g;
+  let idMatch;
+  while ((idMatch = staticIdRe.exec(source)) !== null) {
+    const idVal = idMatch[1];
+    const idLine = source.slice(0, idMatch.index).split("\n").length;
+    const lines = staticIdLines.get(idVal) ?? [];
+    lines.push(idLine);
+    staticIdLines.set(idVal, lines);
+  }
+  for (const [idVal, lines] of staticIdLines.entries()) {
+    if (lines.length > 1) {
+      violations.push({
+        file: relPath,
+        line: lines[1],
+        tag: "duplicate-id",
+        missing: [`duplicate static id="${idVal}" (lines ${lines.join(", ")})`],
+      });
+    }
+  }
+
   for (const tag of tags) {
     // Skip hidden file inputs (sr-only) only for visible text, still require id + aria-label
     totalInteractive += 1;

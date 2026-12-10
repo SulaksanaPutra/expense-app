@@ -262,6 +262,52 @@ function collectExportedControllerMethods(sourceFile, localFunctions) {
   return methods;
 }
 
+function isGroupGuardCall(node) {
+  if (!ts.isCallExpression(node)) return false;
+  const expr = node.expression;
+  if (ts.isIdentifier(expr)) {
+    return (
+      expr.text === "assertActiveGroupMember" ||
+      expr.text === "assertActiveGroupAdmin"
+    );
+  }
+  if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression)) {
+    return (
+      expr.expression.text === "groupMembersService" &&
+      (expr.name.text === "getByGroupAndUser" ||
+        expr.name.text === "listByUser" ||
+        expr.name.text === "listByUserAndGroups")
+    );
+  }
+  return false;
+}
+
+function isSyntheticMembershipGuardCall(node) {
+  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) {
+    return false;
+  }
+  if (
+    node.expression.text !== "assertActiveGroupMember" &&
+    node.expression.text !== "assertActiveGroupAdmin"
+  ) {
+    return false;
+  }
+  const secondArg = node.arguments[1];
+  if (!secondArg) return false;
+  return /\bPromise\.resolve\s*\(/.test(secondArg.getText());
+}
+
+function subtreeHasGroupGuard(node) {
+  if (!node) return false;
+  let found = false;
+  walkAst(node, (n) => {
+    if (isGroupGuardCall(n) && !isSyntheticMembershipGuardCall(n)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
 function analyzeFunctionTree(
   fnNode,
   localFunctions,
@@ -272,6 +318,8 @@ function analyzeFunctionTree(
     hasSessionAuth: false,
     hasCronSecretCheck: false,
     hasGroupGuard: false,
+    hasUnconditionalGroupGuard: false,
+    hasSyntheticGroupGuard: false,
     hasAdminGuard: false,
     hasGroupIdInInput: false,
     hasUserIdInInput: false,
@@ -279,6 +327,7 @@ function analyzeFunctionTree(
     hasInviteTokenOrSlugInInput: false,
     calledGroupServices: new Set(),
     calledGroupServiceMethods: new Set(),
+    hasUnconditionalGroupServiceCall: false,
     hasVerifiedUserScopedServiceCall: false,
     hasUnverifiedGroupServiceCall: false,
     comparesUserIdToSession: false,
@@ -301,7 +350,21 @@ function analyzeFunctionTree(
     }
   });
 
-  walkAst(fnNode, (node) => {
+  function visit(node, branchDepth) {
+    if (!node) return;
+
+    // An if/else where BOTH branches contain a real group guard counts as unconditional
+    if (
+      branchDepth === 0 &&
+      ts.isIfStatement(node) &&
+      node.elseStatement &&
+      subtreeHasGroupGuard(node.thenStatement) &&
+      subtreeHasGroupGuard(node.elseStatement)
+    ) {
+      summary.hasGroupGuard = true;
+      summary.hasUnconditionalGroupGuard = true;
+    }
+
     if (ts.isCallExpression(node)) {
       const expr = node.expression;
 
@@ -318,9 +381,14 @@ function analyzeFunctionTree(
 
         if (
           objName === "groupMembersService" &&
-          (propName === "getByGroupAndUser" || propName === "listByUser")
+          (propName === "getByGroupAndUser" ||
+            propName === "listByUser" ||
+            propName === "listByUserAndGroups")
         ) {
           summary.hasGroupGuard = true;
+          if (branchDepth === 0) {
+            summary.hasUnconditionalGroupGuard = true;
+          }
         }
 
         if (serviceMeta.groupScopedServices.has(objName)) {
@@ -337,6 +405,9 @@ function analyzeFunctionTree(
             summary.hasVerifiedUserScopedServiceCall = true;
           } else {
             summary.hasUnverifiedGroupServiceCall = true;
+            if (branchDepth === 0) {
+              summary.hasUnconditionalGroupServiceCall = true;
+            }
           }
         }
       }
@@ -349,12 +420,26 @@ function analyzeFunctionTree(
         }
 
         if (fnName === "assertActiveGroupMember") {
-          summary.hasGroupGuard = true;
+          if (isSyntheticMembershipGuardCall(node)) {
+            summary.hasSyntheticGroupGuard = true;
+          } else {
+            summary.hasGroupGuard = true;
+            if (branchDepth === 0) {
+              summary.hasUnconditionalGroupGuard = true;
+            }
+          }
         }
 
         if (fnName === "assertActiveGroupAdmin") {
-          summary.hasGroupGuard = true;
-          summary.hasAdminGuard = true;
+          if (isSyntheticMembershipGuardCall(node)) {
+            summary.hasSyntheticGroupGuard = true;
+          } else {
+            summary.hasGroupGuard = true;
+            summary.hasAdminGuard = true;
+            if (branchDepth === 0) {
+              summary.hasUnconditionalGroupGuard = true;
+            }
+          }
         }
 
         if (fnName === "parseInput" && node.arguments.length > 0) {
@@ -402,6 +487,10 @@ function analyzeFunctionTree(
           summary.hasSessionAuth ||= nested.hasSessionAuth;
           summary.hasCronSecretCheck ||= nested.hasCronSecretCheck;
           summary.hasGroupGuard ||= nested.hasGroupGuard;
+          if (branchDepth === 0 && nested.hasUnconditionalGroupGuard) {
+            summary.hasUnconditionalGroupGuard = true;
+          }
+          summary.hasSyntheticGroupGuard ||= nested.hasSyntheticGroupGuard;
           summary.hasAdminGuard ||= nested.hasAdminGuard;
           summary.hasGroupIdInInput ||= nested.hasGroupIdInInput;
           summary.hasUserIdInInput ||= nested.hasUserIdInInput;
@@ -412,6 +501,9 @@ function analyzeFunctionTree(
             nested.hasVerifiedUserScopedServiceCall;
           summary.hasUnverifiedGroupServiceCall ||=
             nested.hasUnverifiedGroupServiceCall;
+          if (branchDepth === 0 && nested.hasUnconditionalGroupServiceCall) {
+            summary.hasUnconditionalGroupServiceCall = true;
+          }
           summary.comparesUserIdToSession ||= nested.comparesUserIdToSession;
           for (const s of nested.calledGroupServices) {
             summary.calledGroupServices.add(s);
@@ -433,7 +525,33 @@ function analyzeFunctionTree(
         summary.comparesUserIdToSession = true;
       }
     }
-  });
+
+    if (ts.isIfStatement(node)) {
+      visit(node.expression, branchDepth);
+      visit(node.thenStatement, branchDepth + 1);
+      if (node.elseStatement) {
+        visit(node.elseStatement, branchDepth + 1);
+      }
+      return;
+    }
+
+    if (ts.isConditionalExpression(node)) {
+      visit(node.condition, branchDepth);
+      visit(node.whenTrue, branchDepth + 1);
+      visit(node.whenFalse, branchDepth + 1);
+      return;
+    }
+
+    if (ts.isSwitchStatement(node)) {
+      visit(node.expression, branchDepth);
+      visit(node.caseBlock, branchDepth + 1);
+      return;
+    }
+
+    ts.forEachChild(node, (child) => visit(child, branchDepth));
+  }
+
+  visit(fnNode, 0);
 
   return summary;
 }
@@ -512,6 +630,16 @@ export function auditControllerAuthGuards(rootDir) {
         isRootGroupCreate ||
         isPureUserScoped;
 
+      if (summary.hasSyntheticGroupGuard) {
+        violations.push({
+          ruleId: "controller-synthetic-group-guard",
+          file: relPath,
+          line,
+          method: exportName,
+          message: `Controller method "${exportName}" passes a synthetic Promise.resolve(...) membership loader to assertActiveGroupMember/assertActiveGroupAdmin; query membership directly via groupMembersService.`,
+        });
+      }
+
       if (
         !isExemptGroupBootstrap &&
         (summary.hasGroupIdInInput || callsGroupService) &&
@@ -523,6 +651,19 @@ export function auditControllerAuthGuards(rootDir) {
           line,
           method: exportName,
           message: `Controller method "${exportName}" accesses group-scoped data without an explicit controller-level membership/admin guard (assertActiveGroupMember, assertActiveGroupAdmin, or groupMembersService.getByGroupAndUser).`,
+        });
+      } else if (
+        !isExemptGroupBootstrap &&
+        summary.hasUnconditionalGroupServiceCall &&
+        summary.hasGroupGuard &&
+        !summary.hasUnconditionalGroupGuard
+      ) {
+        violations.push({
+          ruleId: "controller-conditional-group-guard",
+          file: relPath,
+          line,
+          method: exportName,
+          message: `Controller method "${exportName}" only calls a group membership/admin guard inside a conditional branch before an unconditional group-scoped service call; enforce membership on every execution path.`,
         });
       }
 
@@ -544,8 +685,7 @@ export function auditControllerAuthGuards(rootDir) {
         summary.hasChildIdInInput &&
         callsGroupService &&
         !summary.hasGroupIdInInput &&
-        !summary.hasGroupGuard &&
-        !isPureUserScoped
+        !summary.hasGroupGuard
       ) {
         violations.push({
           ruleId: "controller-child-resource-guard",

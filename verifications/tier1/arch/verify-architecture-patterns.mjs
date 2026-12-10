@@ -34,7 +34,9 @@ const NEXT_APP_RESERVED_FILES = new Set([
   "default.tsx",
   "route.ts",
 ]);
-const ALLOWED_DTO_SUFFIX_RE = /(?:Input|Output|Request|Resource|Response)$/;
+const ALLOWED_DTO_SUFFIX_RE = /(?:Output|Request|Resource|Response)$/;
+const FORBIDDEN_LOCAL_HELPER_TYPE_SUFFIX_RE =
+  /(?:Request|Response|Resource|Output|Dto|DTO|Entity|Row)$/;
 const KEBAB_FILENAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:ts|tsx)$/;
 const SHARED_CROSS_CUTTING_SERVICES = new Set([
   "session",
@@ -48,6 +50,44 @@ const SERVER_UI_FORMATTER_MODULES = new Set([
 ]);
 
 const HTTP_MIDDLEWARE_ONLY_MODULES = new Set(["@/lib/security/rate-limit"]);
+
+function isBackendDtoConsumer(rel) {
+  return (
+    rel.startsWith("src/controllers/") ||
+    rel.startsWith("src/services/") ||
+    rel.startsWith("src/app/api/")
+  );
+}
+
+function isClientDtoConsumer(rel) {
+  return (
+    (rel.startsWith("src/app/") && !rel.startsWith("src/app/api/")) ||
+    rel.startsWith("src/components/")
+  );
+}
+
+function isForbiddenDtoImport(specifier, resolvedRel) {
+  if (
+    specifier === "react" ||
+    specifier.startsWith("react/") ||
+    specifier === "react-dom" ||
+    specifier.startsWith("react-dom/") ||
+    specifier === "next" ||
+    specifier.startsWith("next/") ||
+    specifier === "lucide-react"
+  ) {
+    return true;
+  }
+  if (resolvedRel) {
+    if (
+      resolvedRel.startsWith("src/components/") ||
+      (resolvedRel.startsWith("src/app/") && !resolvedRel.startsWith("src/app/api/"))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function walkTsFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -109,7 +149,8 @@ function functionTouchesDbOrIo(sf, fnDecl, localFnMap, visited = new Set()) {
   }
   const text = fnDecl.body.getText(sf);
   if (
-    /\b(?:sessionService|supabase)\b|\.from\s*\(|\.rpc\s*\(|\bfetch\s*\(/.test(
+    /\b(?:sessionService|supabase)\b|\.rpc\s*\(|\bfetch\s*\(/.test(text) ||
+    /(?<!\b(?:Buffer|Array|Uint8Array|Int8Array|Uint16Array|Uint32Array|Float32Array|Float64Array|BigInt64Array|BigUint64Array|Set|Map|Object))\.from\s*\(/.test(
       text,
     )
   ) {
@@ -303,24 +344,32 @@ function scanComments(sourceFile) {
   const seen = new Map();
   const text = sourceFile.getFullText();
 
+  const recordRange = (pos, end) => {
+    if (seen.has(pos)) return;
+    const { line } = sourceFile.getLineAndCharacterOfPosition(pos);
+    const preview = text.slice(pos, end).replace(/\s+/g, " ").slice(0, 60);
+    seen.set(pos, { line: line + 1, preview });
+  };
+
   const recordRanges = (ranges) => {
     if (!ranges) return;
     for (const r of ranges) {
-      if (seen.has(r.pos)) continue;
-      const { line } = sourceFile.getLineAndCharacterOfPosition(r.pos);
-      const preview = text.slice(r.pos, r.end).replace(/\s+/g, " ").slice(0, 60);
-      seen.set(r.pos, { line: line + 1, preview });
+      recordRange(r.pos, r.end);
     }
   };
 
   function walk(node) {
     recordRanges(ts.getLeadingCommentRanges(text, node.pos));
     recordRanges(ts.getTrailingCommentRanges(text, node.end));
-    // Also check inside empty blocks (e.g., catch { // comment })
     if (ts.isBlock(node) && node.statements.length === 0) {
       const openBracePos = node.getStart(sourceFile);
       recordRanges(ts.getLeadingCommentRanges(text, openBracePos + 1));
       recordRanges(ts.getTrailingCommentRanges(text, openBracePos + 1));
+    }
+    if (ts.isJsxExpression(node) && !node.expression) {
+      const innerStart = node.getStart(sourceFile) + 1;
+      recordRanges(ts.getLeadingCommentRanges(text, innerStart));
+      recordRanges(ts.getTrailingCommentRanges(text, innerStart));
     }
     ts.forEachChild(node, walk);
   }
@@ -331,6 +380,73 @@ function scanComments(sourceFile) {
   }
 
   return Array.from(seen.values()).sort((a, b) => a.line - b.line);
+}
+
+function walkCssFiles(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (
+      entry.name === "node_modules" ||
+      entry.name === ".next" ||
+      entry.name === "out" ||
+      entry.name === "build" ||
+      entry.name === "coverage"
+    ) {
+      continue;
+    }
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkCssFiles(full, out);
+    } else if (entry.isFile() && entry.name.endsWith(".css")) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function scanCssComments(cssText) {
+  const comments = [];
+  let i = 0;
+  let line = 1;
+  while (i < cssText.length) {
+    const ch = cssText[i];
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      i += 1;
+      while (i < cssText.length) {
+        if (cssText[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (cssText[i] === "\n") line += 1;
+        if (cssText[i] === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && cssText[i + 1] === "*") {
+      const start = i;
+      const startLine = line;
+      i += 2;
+      while (i < cssText.length) {
+        if (cssText[i] === "\n") line += 1;
+        if (cssText[i] === "*" && cssText[i + 1] === "/") {
+          i += 2;
+          break;
+        }
+        i += 1;
+      }
+      const preview = cssText.slice(start, i).replace(/\s+/g, " ").slice(0, 60);
+      comments.push({ line: startLine, preview });
+      continue;
+    }
+    if (ch === "\n") line += 1;
+    i += 1;
+  }
+  return comments;
 }
 
 function getLine(sourceFile, node) {
@@ -568,6 +684,46 @@ function isSessionCachePlumbingType(node, alsTypeNames) {
   return false;
 }
 
+function unwrapParens(expr) {
+  let cur = expr;
+  while (cur && ts.isParenthesizedExpression(cur)) {
+    cur = cur.expression;
+  }
+  return cur;
+}
+
+function isSilentFallbackExpr(expr) {
+  const unwrapped = unwrapParens(expr);
+  if (!unwrapped) return true;
+  if (
+    unwrapped.kind === ts.SyntaxKind.NullKeyword ||
+    unwrapped.kind === ts.SyntaxKind.FalseKeyword ||
+    unwrapped.kind === ts.SyntaxKind.UndefinedKeyword
+  ) {
+    return true;
+  }
+  if (
+    ts.isObjectLiteralExpression(unwrapped) &&
+    unwrapped.properties.length === 0
+  ) {
+    return true;
+  }
+  if (
+    ts.isArrayLiteralExpression(unwrapped) &&
+    unwrapped.elements.length === 0
+  ) {
+    return true;
+  }
+  if (ts.isConditionalExpression(unwrapped)) {
+    const leftText = unwrapped.whenTrue.getText().trim();
+    const rightText = unwrapped.whenFalse.getText().trim();
+    if (leftText === rightText) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isSilentCatchBlock(block) {
   if (!block || !ts.isBlock(block)) return false;
   if (hasRecordNotFoundRethrow(block)) return false;
@@ -575,12 +731,17 @@ function isSilentCatchBlock(block) {
   if (block.statements.length === 1) {
     const stmt = block.statements[0];
     if (ts.isReturnStatement(stmt)) {
-      const expr = stmt.expression;
-      if (!expr) return true;
+      return isSilentFallbackExpr(stmt.expression);
+    }
+    if (ts.isExpressionStatement(stmt)) {
+      const expr = unwrapParens(stmt.expression);
+      if (ts.isVoidExpression(expr) && ts.isIdentifier(unwrapParens(expr.expression))) {
+        return true;
+      }
       if (
-        expr.kind === ts.SyntaxKind.NullKeyword ||
-        expr.kind === ts.SyntaxKind.FalseKeyword ||
-        expr.kind === ts.SyntaxKind.UndefinedKeyword
+        ts.isBinaryExpression(expr) &&
+        expr.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        isSilentFallbackExpr(expr.right)
       ) {
         return true;
       }
@@ -595,14 +756,7 @@ function isSilentCatchCallback(fnNode) {
     if (ts.isBlock(fnNode.body)) {
       return isSilentCatchBlock(fnNode.body);
     }
-    const expr = fnNode.body;
-    if (
-      expr.kind === ts.SyntaxKind.NullKeyword ||
-      expr.kind === ts.SyntaxKind.FalseKeyword ||
-      expr.kind === ts.SyntaxKind.UndefinedKeyword
-    ) {
-      return true;
-    }
+    return isSilentFallbackExpr(fnNode.body);
   }
   return false;
 }
@@ -683,7 +837,6 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
   const controllersDir = path.join(srcDir, "controllers");
   const servicesDir = path.join(srcDir, "services");
   const dtoDir = path.join(srcDir, "dto");
-  const routesDir = path.join(srcDir, "routes");
 
   // Rule 14a: Forbidden paths (src/controllers/pagination.ts & src/services/engines/)
   const paginationFile = path.join(controllersDir, "pagination.ts");
@@ -706,16 +859,113 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
     );
   }
 
-  // Collect all DTO interfaces first for cross-interface depth checks
+  // Collect all DTO interfaces and declarations first for cross-interface depth & server-anchoring checks
   const dtoInterfaceMap = new Map();
   const dtoSourceFiles = [];
+  const dtoFileSet = new Set();
+  const dtoDeclsByKey = new Map(); // "rel::name" -> { rel, name, line, nodes: Node[], fileImports: Map, isExported: boolean, isTypeDecl: boolean }
+  const dtoExportedSymbolsByFile = new Map(); // rel -> Set<name>
+  const dtoReexports = []; // { fromRel, exportName, targetRel, origName }
+  const dtoStarReexports = []; // { fromRel, targetRel }
+  const dtoFileImports = new Map(); // rel -> Set<targetDtoRel>
+
   for (const fullPath of walkTsFiles(dtoDir)) {
     const sf = parseSourceFile(fullPath);
     const rel = toPosixRel(rootDir, fullPath);
-    dtoSourceFiles.push({ sf, rel });
+    dtoSourceFiles.push({ sf, rel, fullPath });
+    dtoFileSet.add(rel);
+    const exportedSyms = new Set();
+    dtoExportedSymbolsByFile.set(rel, exportedSyms);
+    const fileImports = new Map(); // localName -> { targetRel, origName }
+    const targetDtoFiles = new Set();
+    dtoFileImports.set(rel, targetDtoFiles);
+
     for (const stmt of sf.statements) {
+      if (
+        (ts.isImportDeclaration(stmt) || ts.isExportDeclaration(stmt)) &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier)
+      ) {
+        const spec = stmt.moduleSpecifier.text;
+        const resolved = resolveLocalImportRel(rootDir, srcDir, fullPath, spec);
+        if (isForbiddenDtoImport(spec, resolved)) {
+          add(
+            "dto-naming-and-purity",
+            rel,
+            getLine(sf, stmt),
+            `DTO module "${rel}" imports UI/framework dependency "${spec}"; DTOs in src/dto/ must stay pure server-anchored data contracts.`,
+          );
+        }
+        if (resolved && resolved.startsWith("src/dto/")) {
+          targetDtoFiles.add(resolved);
+          if (
+            ts.isImportDeclaration(stmt) &&
+            stmt.importClause?.namedBindings &&
+            ts.isNamedImports(stmt.importClause.namedBindings)
+          ) {
+            for (const elem of stmt.importClause.namedBindings.elements) {
+              const origName = elem.propertyName?.text ?? elem.name.text;
+              fileImports.set(elem.name.text, { targetRel: resolved, origName });
+            }
+          } else if (ts.isExportDeclaration(stmt)) {
+            if (!stmt.exportClause) {
+              dtoStarReexports.push({ fromRel: rel, targetRel: resolved });
+            } else if (ts.isNamedExports(stmt.exportClause)) {
+              for (const elem of stmt.exportClause.elements) {
+                const origName = elem.propertyName?.text ?? elem.name.text;
+                const exportName = elem.name.text;
+                exportedSyms.add(exportName);
+                dtoReexports.push({ fromRel: rel, exportName, targetRel: resolved, origName });
+              }
+            }
+          }
+        }
+      }
+
       if (ts.isInterfaceDeclaration(stmt)) {
         dtoInterfaceMap.set(stmt.name.text, stmt);
+      }
+
+      const recordDecl = (name, node, isExported, isTypeDecl) => {
+        const key = `${rel}::${name}`;
+        let entry = dtoDeclsByKey.get(key);
+        if (!entry) {
+          entry = {
+            rel,
+            name,
+            line: getLine(sf, node),
+            nodes: [],
+            fileImports,
+            isExported: false,
+            isTypeDecl: false,
+          };
+          dtoDeclsByKey.set(key, entry);
+        }
+        entry.nodes.push(node);
+        if (isExported) {
+          entry.isExported = true;
+          exportedSyms.add(name);
+        }
+        if (isTypeDecl) {
+          entry.isTypeDecl = true;
+          entry.line = getLine(sf, node);
+        }
+      };
+
+      if (
+        (ts.isInterfaceDeclaration(stmt) ||
+          ts.isTypeAliasDeclaration(stmt) ||
+          ts.isEnumDeclaration(stmt)) &&
+        stmt.name
+      ) {
+        recordDecl(stmt.name.text, stmt, hasExportModifier(stmt), true);
+      } else if (ts.isVariableStatement(stmt)) {
+        const exported = hasExportModifier(stmt);
+        for (const decl of stmt.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name)) {
+            recordDecl(decl.name.text, decl, exported, false);
+          }
+        }
       }
     }
   }
@@ -736,7 +986,7 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
             "dto-naming-and-purity",
             rel,
             getLine(sf, stmt),
-            `DTO "${dtoName}" must end with Input, Output, Request, Resource, or Response (inline sub-objects/arrays directly on the parent interface instead of separate Item/Params/Data types).`,
+            `DTO "${dtoName}" must end with Request, Output, Resource, or Response (inline sub-objects/arrays directly on the parent interface instead of separate Item/Params/Data types).`,
           );
         }
         if (ts.isInterfaceDeclaration(stmt)) {
@@ -751,6 +1001,28 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
                 rel,
                 getLine(sf, member),
                 `DTO property "${dtoName}.${member.name.getText(sf)}" uses a function/callback type; DTOs must be pure data contracts.`,
+              );
+            } else if (ts.isMethodSignature(member) || ts.isCallSignatureDeclaration(member)) {
+              add(
+                "dto-naming-and-purity",
+                rel,
+                getLine(sf, member),
+                `DTO "${dtoName}" declares a method/call signature; DTOs must be pure data contracts.`,
+              );
+            }
+          }
+        } else if (ts.isTypeAliasDeclaration(stmt) && ts.isTypeLiteralNode(stmt.type)) {
+          for (const member of stmt.type.members) {
+            if (
+              (ts.isPropertySignature(member) && member.type && ts.isFunctionTypeNode(member.type)) ||
+              ts.isMethodSignature(member) ||
+              ts.isCallSignatureDeclaration(member)
+            ) {
+              add(
+                "dto-naming-and-purity",
+                rel,
+                getLine(sf, member),
+                `DTO "${dtoName}" uses a function/method signature; DTOs must be pure data contracts.`,
               );
             }
           }
@@ -816,6 +1088,65 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         }
       }
 
+      // Rule 8b: Verify createTransformer<TSource, TTarget>(name, spec) maps every declared property of TTarget
+      function checkTransformers(node) {
+        if (
+          ts.isCallExpression(node) &&
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === "createTransformer" &&
+          node.typeArguments &&
+          node.typeArguments.length === 2 &&
+          node.arguments.length >= 2 &&
+          ts.isObjectLiteralExpression(node.arguments[1])
+        ) {
+          const targetTypeNode = node.typeArguments[1];
+          const targetName = ts.isTypeReferenceNode(targetTypeNode)
+            ? targetTypeNode.typeName.getText(sf)
+            : null;
+          const targetDecl = targetName ? dtoInterfaceMap.get(targetName) : null;
+          if (targetDecl) {
+            const specObj = node.arguments[1];
+            const hasSpread = specObj.properties.some((p) =>
+              ts.isSpreadAssignment(p),
+            );
+            if (!hasSpread) {
+              const mappedKeys = new Set();
+              for (const prop of specObj.properties) {
+                if (
+                  (ts.isPropertyAssignment(prop) ||
+                    ts.isShorthandPropertyAssignment(prop) ||
+                    ts.isMethodDeclaration(prop)) &&
+                  prop.name
+                ) {
+                  const key =
+                    ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)
+                      ? prop.name.text
+                      : prop.name.getText(sf);
+                  mappedKeys.add(key);
+                }
+              }
+              for (const member of targetDecl.members) {
+                if (!ts.isPropertySignature(member) || !member.name) continue;
+                const key =
+                  ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
+                    ? member.name.text
+                    : member.name.getText(sf);
+                if (!mappedKeys.has(key)) {
+                  add(
+                    "transformer-incomplete-mapping",
+                    rel,
+                    getLine(sf, specObj),
+                    `createTransformer for "${targetName}" omits declared property "${key}" from its mapping spec, causing silent data loss at runtime.`,
+                  );
+                }
+              }
+            }
+          }
+        }
+        ts.forEachChild(node, checkTransformers);
+      }
+      checkTransformers(stmt);
+
       // Rule 12a: Lightweight meta on ApiResponse<T, M> (structural: no arrays, *Resource types, or deep objects)
       if (ts.isTypeAliasDeclaration(stmt) && ts.isTypeReferenceNode(stmt.type)) {
         const refName = stmt.type.typeName.getText(sf);
@@ -877,6 +1208,7 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
   const importedByFiles = new Map();
   const importedSymbolsByTarget = new Map();
   const namespaceImportedTargets = new Set();
+  const backendNamespaceImportedTargets = new Set();
   const libExportedFunctions = [];
   const typeImportRecords = []; // { file, line, resolvedTarget, symbolName }
   const typeSymbolKindByTarget = new Map(); // resolvedRel -> Map<symbolName, "const_or_enum" | "entity">
@@ -938,6 +1270,9 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       const nb = importStmt.importClause.namedBindings;
       if (ts.isNamespaceImport(nb)) {
         namespaceImportedTargets.add(targetRel);
+        if (isBackendDtoConsumer(importerRel)) {
+          backendNamespaceImportedTargets.add(targetRel);
+        }
       } else if (ts.isNamedImports(nb)) {
         let symMap = importedSymbolsByTarget.get(targetRel);
         if (!symMap) {
@@ -1057,7 +1392,6 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       !rel.startsWith("src/services/engines/") &&
       rel.endsWith(".service.ts");
     const isAnyServiceFile = rel.startsWith("src/services/");
-    const isRouteFile = rel.startsWith("src/routes/");
     const isUtilsFile = rel.startsWith("src/utils/");
     const isLibFile = rel.startsWith("src/lib/");
 
@@ -1359,6 +1693,44 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       }
     }
 
+    // Collect local controller helpers that catch RecordNotFoundError and return a fallback parameter
+    const controllerNotFoundFallbackHelpers = new Set();
+    if (isAnyControllerFile) {
+      for (const stmt of sf.statements) {
+        if (ts.isFunctionDeclaration(stmt) && stmt.name && stmt.body) {
+          const paramNames = new Set(
+            stmt.parameters
+              .filter((p) => ts.isIdentifier(p.name))
+              .map((p) => p.name.text),
+          );
+          if (paramNames.size === 0) continue;
+          let returnsParamOnNotFound = false;
+          function scanFallbackCatch(n) {
+            if (returnsParamOnNotFound) return;
+            if (ts.isCatchClause(n) && hasRecordNotFoundRethrow(n.block)) {
+              function scanReturn(rn) {
+                if (
+                  ts.isReturnStatement(rn) &&
+                  rn.expression &&
+                  ts.isIdentifier(rn.expression) &&
+                  paramNames.has(rn.expression.text)
+                ) {
+                  returnsParamOnNotFound = true;
+                }
+                ts.forEachChild(rn, scanReturn);
+              }
+              scanReturn(n.block);
+            }
+            ts.forEachChild(n, scanFallbackCatch);
+          }
+          scanFallbackCatch(stmt.body);
+          if (returnsParamOnNotFound) {
+            controllerNotFoundFallbackHelpers.add(stmt.name.text);
+          }
+        }
+      }
+    }
+
     // AST walk for all remaining rules
     function visit(node, loopDepth, inAnyMapOrLoop = false) {
       // Rule 11: No silent catch across all src/**
@@ -1371,59 +1743,131 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
         );
       }
       if (
-        isController &&
+        isAnyControllerFile &&
         ts.isCatchClause(node) &&
-        hasRecordNotFoundRethrow(node.block) &&
-        /(?:return\s*\[\s*\]|:\s*\[\s*\]|=\s*\[\s*\])/.test(
-          node.block.getText(sf),
-        )
+        hasRecordNotFoundRethrow(node.block)
       ) {
-        add(
-          "no-empty-fallback-return",
-          rel,
-          getLine(sf, node),
-          "Catching RecordNotFoundError to return an empty-array fallback in controller is forbidden; let RecordNotFoundError (404) propagate to the frontend.",
+        const blockText = node.block.getText(sf);
+        const returnsEmptyArray = /(?:return\s*\[\s*\]|:\s*\[\s*\]|=\s*\[\s*\])/.test(
+          blockText,
         );
+        const swallowsListNotFound =
+          ts.isTryStatement(node.parent) &&
+          /\.list[A-Za-z0-9_]*\s*\(/.test(node.parent.tryBlock.getText(sf)) &&
+          !/\bthrow\s+new\s+[A-Z][A-Za-z0-9_]*Error\b/.test(blockText);
+        if (returnsEmptyArray || swallowsListNotFound) {
+          add(
+            "no-empty-fallback-return",
+            rel,
+            getLine(sf, node),
+            "Catching RecordNotFoundError to return or fall through to an empty-array fallback in controller is forbidden; let RecordNotFoundError (404) propagate to the frontend.",
+          );
+        }
+      }
+      if (
+        isAnyControllerFile &&
+        controllerNotFoundFallbackHelpers.size > 0 &&
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        controllerNotFoundFallbackHelpers.has(node.expression.text)
+      ) {
+        const argsText = node.arguments.map((a) => a.getText(sf)).join(" ");
+        if (/\[\s*\]/.test(argsText) || /\.list[A-Za-z0-9_]*\s*\(/.test(argsText)) {
+          add(
+            "no-empty-fallback-return",
+            rel,
+            getLine(sf, node),
+            `Helper "${node.expression.text}(...)" swallows RecordNotFoundError into an empty-array fallback in controller; let RecordNotFoundError (404) propagate to the frontend.`,
+          );
+        }
       }
       if (
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
         node.expression.name.text === "catch" &&
-        node.arguments.length >= 1 &&
-        isSilentCatchCallback(node.arguments[0])
+        node.arguments.length >= 1
       ) {
+        if (isSilentCatchCallback(node.arguments[0])) {
+          add(
+            "no-silent-catch",
+            rel,
+            getLine(sf, node),
+            "Silent .catch(() => ... ) handler is forbidden (ADR-0011 #12).",
+          );
+        } else if (
+          isController &&
+          (ts.isArrowFunction(node.arguments[0]) ||
+            ts.isFunctionExpression(node.arguments[0])) &&
+          ts.isBlock(node.arguments[0].body) &&
+          hasRecordNotFoundRethrow(node.arguments[0].body) &&
+          /(?:return\s*\[\s*\]|:\s*\[\s*\]|=\s*\[\s*\])/.test(
+            node.arguments[0].body.getText(sf),
+          )
+        ) {
+          add(
+            "no-empty-fallback-return",
+            rel,
+            getLine(sf, node),
+            "Catching RecordNotFoundError in .catch(...) to return an empty-array fallback in controller is forbidden; let RecordNotFoundError (404) propagate to the frontend.",
+          );
+        }
+      }
+
+      // Anti-evasion: forbid `void <identifier>;` dead-code discards in controllers & services
+      if (
+        (isAnyControllerFile || isAnyServiceFile) &&
+        ts.isExpressionStatement(node) &&
+        ts.isVoidExpression(node.expression) &&
+        ts.isIdentifier(unwrapParens(node.expression.expression))
+      ) {
+        const discardedName = unwrapParens(node.expression.expression).text;
         add(
-          "no-silent-catch",
+          "no-void-discard-evasion",
           rel,
           getLine(sf, node),
-          "Silent .catch(() => ... ) handler is forbidden (ADR-0011 #12).",
+          `Discarding variable "${discardedName}" via "void ${discardedName};" is forbidden in controllers/services (indicates dead DTO anchoring or ignored validated input).`,
         );
       }
 
-      // Rule 15: No mutant types/interfaces outside src/types/ and src/dto/ (allow AsyncLocalStorage/client plumbing and *Props in .tsx)
+      // Rule 15: No mutant types/interfaces outside src/types/ and src/dto/
+      // - src/services/** & src/controllers/**: strictly forbidden (except AsyncLocalStorage / *Client plumbing)
+      // - src/utils/** & src/lib/**: allow local utility/infra helper types (so ESLint explicit-module-boundary-types
+      //   doesn't deadlock with dto-server-anchored), but forbid DTO/entity-shaped names (*Request/*Response/*Resource/*Output/*Dto/*Entity/*Row)
+      // - src/components/** & src/app/**: allow *Props and *ContextValue interfaces in .tsx only
       const isClientOrAppFile =
         rel.startsWith("src/components/") || rel.startsWith("src/app/");
-      const isReactPropsType =
+      const isReactPropsOrContextType =
         isClientOrAppFile &&
         rel.endsWith(".tsx") &&
         ts.isInterfaceDeclaration(node) &&
-        node.name.text.endsWith("Props");
+        (node.name.text.endsWith("Props") ||
+          node.name.text.endsWith("ContextValue"));
+      const isAllowedUtilOrLibHelperType =
+        (isUtilsFile || isLibFile) &&
+        (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) &&
+        !FORBIDDEN_LOCAL_HELPER_TYPE_SUFFIX_RE.test(node.name.text);
       if (
         (isAnyServiceFile ||
           isAnyControllerFile ||
-          isRouteFile ||
           isUtilsFile ||
           isLibFile ||
           isClientOrAppFile) &&
         (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) &&
         !isSessionCachePlumbingType(node, alsTypeNames) &&
-        !isReactPropsType
+        !isReactPropsOrContextType &&
+        !isAllowedUtilOrLibHelperType
       ) {
+        const hint =
+          isUtilsFile || isLibFile
+            ? "DTO/entity-named types belong in src/dto/ or src/types/ (ADR-0011 #18)."
+            : isClientOrAppFile
+              ? "reuse server-anchored DTOs from src/dto/, primitives, inline parameter types, or *Props/*ContextValue interfaces in .tsx (ADR-0011 #18)."
+              : "is forbidden outside src/types/ and src/dto/ (ADR-0011 #18).";
         add(
           "no-mutant-types",
           rel,
           getLine(sf, node),
-          `Local ${ts.isInterfaceDeclaration(node) ? "interface" : "type"} "${node.name.text}" is forbidden outside src/types/ and src/dto/ (ADR-0011 #18).`,
+          `Local ${ts.isInterfaceDeclaration(node) ? "interface" : "type"} "${node.name.text}" — ${hint}`,
         );
       }
 
@@ -1769,7 +2213,7 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
               "no-pure-utils-in-service",
               rel,
               getLine(sf, fnDecl),
-              `Exported service method "${fnName}" does not touch the database or external I/O; move pure logic to src/utils/ or src/lib/.`,
+              `Exported service method "${fnName}" does not touch the database or external I/O; move shared pure logic to src/utils/ or src/lib/ (if used by 2+ modules) or inline single-caller logic at its call site.`,
             );
           }
         }
@@ -1881,7 +2325,46 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       }
     }
 
+    if (rel.startsWith("src/app/") || rel.startsWith("src/components/")) {
+      for (const stmt of sf.statements) {
+        if (
+          ts.isFunctionDeclaration(stmt) &&
+          stmt.name &&
+          stmt.body &&
+          !hasExportModifier(stmt) &&
+          /^[a-z]/.test(stmt.name.text)
+        ) {
+          const startLine = getLine(sf, stmt);
+          const endLine =
+            sf.getLineAndCharacterOfPosition(stmt.getEnd()).line + 1;
+          internalHelpers.push({
+            file: rel,
+            line: startLine,
+            lineSpan: endLine - startLine + 1,
+            externalRefs: countExternalIdentifierRefs(sf, stmt, stmt.name.text),
+            name: stmt.name.text,
+            normalizedBody: normalizeFunctionBody(sf, stmt),
+            skipSingleUseCheck: true,
+          });
+        }
+      }
+    }
+
     visit(sf, 0);
+  }
+
+  // Rule 18 (CSS): No comments in src/**/*.css
+  for (const cssFullPath of walkCssFiles(srcDir)) {
+    const cssRel = toPosixRel(rootDir, cssFullPath);
+    const cssText = fs.readFileSync(cssFullPath, "utf8");
+    for (const comment of scanCssComments(cssText)) {
+      add(
+        "no-comments",
+        cssRel,
+        comment.line,
+        `Comment is forbidden in src/** (ADR-0011 #24): ${comment.preview}`,
+      );
+    }
   }
 
   // Rule 21: Detect duplicated internal helper functions across controllers & services
@@ -2291,17 +2774,180 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
   for (const imp of typeImportRecords) {
     const kind = typeSymbolKindByTarget.get(imp.resolvedTarget)?.get(imp.symbolName);
     if (kind === "entity") {
+      const guidance = isClientDtoConsumer(imp.file)
+        ? `client modules must not import from src/types/; use server-anchored DTO types from @/dto/* (or indexed properties like ExpenseResource["splitMethod"]) instead.`
+        : `use DTO types (*Request/*Output/*Resource/*Response) or as-const enums/constants instead.`;
       add(
         "no-entity-outside-service-or-dto",
         imp.file,
         imp.line,
-        `Entity type "${imp.symbolName}" from "${imp.resolvedTarget}" may only be imported in src/services/ or src/dto/; use DTO types (*Request/*Input/*Output/*Resource/*Response) or as-const enums/constants instead.`,
+        `Entity type "${imp.symbolName}" from "${imp.resolvedTarget}" may only be imported in src/services/ or src/dto/; ${guidance}`,
+      );
+    }
+  }
+
+  // Rule 29: Ensure every DTO file and every client-imported DTO symbol in src/dto/ is server-anchored
+  // (used directly by src/controllers/, src/services/, or src/app/api/, or transitively referenced by one that is).
+  const dtoRefsFrom = new Map(); // "rel::name" -> Set<"rel::name">
+  for (const [key, decl] of dtoDeclsByKey.entries()) {
+    const out = new Set();
+    dtoRefsFrom.set(key, out);
+    function collectDtoRefs(node) {
+      if (ts.isIdentifier(node)) {
+        const sameKey = `${decl.rel}::${node.text}`;
+        if (sameKey !== key && dtoDeclsByKey.has(sameKey)) {
+          out.add(sameKey);
+        } else if (decl.fileImports.has(node.text)) {
+          const imp = decl.fileImports.get(node.text);
+          const impKey = `${imp.targetRel}::${imp.origName}`;
+          if (dtoDeclsByKey.has(impKey)) {
+            out.add(impKey);
+          }
+        }
+      }
+      ts.forEachChild(node, collectDtoRefs);
+    }
+    for (const declNode of decl.nodes) {
+      collectDtoRefs(declNode);
+    }
+  }
+  for (const reexp of dtoReexports) {
+    const fromKey = `${reexp.fromRel}::${reexp.exportName}`;
+    const toKey = `${reexp.targetRel}::${reexp.origName}`;
+    let out = dtoRefsFrom.get(fromKey);
+    if (!out) {
+      out = new Set();
+      dtoRefsFrom.set(fromKey, out);
+    }
+    out.add(toKey);
+  }
+  for (const star of dtoStarReexports) {
+    for (const sym of dtoExportedSymbolsByFile.get(star.targetRel) ?? []) {
+      const fromKey = `${star.fromRel}::${sym}`;
+      const toKey = `${star.targetRel}::${sym}`;
+      let out = dtoRefsFrom.get(fromKey);
+      if (!out) {
+        out = new Set();
+        dtoRefsFrom.set(fromKey, out);
+      }
+      out.add(toKey);
+    }
+  }
+
+  const serverAnchoredDtoFiles = new Set();
+  const serverAnchoredDtoSymbols = new Set();
+  const dtoSymbolQueue = [];
+  const dtoFileQueue = [];
+
+  for (const dtoRel of dtoFileSet) {
+    const callers = importedByFiles.get(dtoRel);
+    if (!callers) continue;
+    const backendCallers = [...callers].filter(isBackendDtoConsumer);
+    if (backendCallers.length === 0) continue;
+
+    if (!serverAnchoredDtoFiles.has(dtoRel)) {
+      serverAnchoredDtoFiles.add(dtoRel);
+      dtoFileQueue.push(dtoRel);
+    }
+
+    const symMap = importedSymbolsByTarget.get(dtoRel);
+    if (symMap) {
+      for (const [symName, symCallers] of symMap.entries()) {
+        if ([...symCallers].some(isBackendDtoConsumer)) {
+          const k = `${dtoRel}::${symName}`;
+          if (!serverAnchoredDtoSymbols.has(k)) {
+            serverAnchoredDtoSymbols.add(k);
+            dtoSymbolQueue.push(k);
+          }
+        }
+      }
+    }
+
+    if (backendNamespaceImportedTargets.has(dtoRel)) {
+      for (const symName of dtoExportedSymbolsByFile.get(dtoRel) ?? []) {
+        const k = `${dtoRel}::${symName}`;
+        if (!serverAnchoredDtoSymbols.has(k)) {
+          serverAnchoredDtoSymbols.add(k);
+          dtoSymbolQueue.push(k);
+        }
+      }
+    }
+  }
+
+  // Propagate file-level anchoring across src/dto/ -> src/dto/ imports
+  while (dtoFileQueue.length > 0) {
+    const curFile = dtoFileQueue.shift();
+    for (const depFile of dtoFileImports.get(curFile) ?? []) {
+      if (!serverAnchoredDtoFiles.has(depFile)) {
+        serverAnchoredDtoFiles.add(depFile);
+        dtoFileQueue.push(depFile);
+      }
+    }
+  }
+
+  // Propagate symbol-level anchoring across DTO type/re-export references
+  while (dtoSymbolQueue.length > 0) {
+    const curKey = dtoSymbolQueue.shift();
+    const sepIdx = curKey.indexOf("::");
+    if (sepIdx !== -1) {
+      const curRel = curKey.slice(0, sepIdx);
+      if (!serverAnchoredDtoFiles.has(curRel)) {
+        serverAnchoredDtoFiles.add(curRel);
+      }
+    }
+    for (const nextKey of dtoRefsFrom.get(curKey) ?? []) {
+      if (!serverAnchoredDtoSymbols.has(nextKey)) {
+        serverAnchoredDtoSymbols.add(nextKey);
+        dtoSymbolQueue.push(nextKey);
+      }
+    }
+  }
+
+  for (const { rel } of dtoSourceFiles) {
+    if (path.basename(rel, ".ts") === "index") continue;
+
+    // File-level guard: a DTO file must be used on the server (directly or via another server DTO)
+    if (!serverAnchoredDtoFiles.has(rel)) {
+      const clientCallers = [...(importedByFiles.get(rel) ?? [])]
+        .filter(isClientDtoConsumer)
+        .sort();
+      const callerNote =
+        clientCallers.length > 0
+          ? ` (imported only by client files such as ${clientCallers.slice(0, 2).join(", ")}${clientCallers.length > 2 ? `, +${clientCallers.length - 2} more` : ""})`
+          : "";
+      add(
+        "dto-server-anchored",
+        rel,
+        1,
+        `DTO module "${rel}" is never used on the server (src/controllers/, src/services/, or src/app/api/)${callerNote}; src/dto/ is strictly for server-anchored API/domain contracts — delete client/UI DTO files and reuse existing server DTOs, primitives, inline parameter types, or component *Props instead.`,
+      );
+      continue;
+    }
+
+    // Symbol-level guard: even inside a valid server DTO file, every client-imported DTO symbol must be server-anchored
+    const symMap = importedSymbolsByTarget.get(rel);
+    if (!symMap) continue;
+    for (const [symName, callers] of symMap.entries()) {
+      const clientCallers = [...callers].filter(isClientDtoConsumer).sort();
+      if (clientCallers.length === 0) continue;
+      const key = `${rel}::${symName}`;
+      if (serverAnchoredDtoSymbols.has(key)) continue;
+      const decl = dtoDeclsByKey.get(key);
+      if (decl && !decl.isTypeDecl) continue;
+      const line = decl?.line ?? 1;
+      const callerSample = `${clientCallers.slice(0, 2).join(", ")}${clientCallers.length > 2 ? ` (+${clientCallers.length - 2} more)` : ""}`;
+      add(
+        "dto-server-anchored",
+        rel,
+        line,
+        `DTO "${symName}" is imported by client code (${callerSample}) but is never used on the server (src/controllers/, src/services/, or src/app/api/); do not place client-only UI/composite state types in src/dto/ (even under *Request/*Response/*Resource names) — bind the contract on the server or reuse existing server DTOs directly.`,
       );
     }
   }
 
   // Rule 22: Flag single-use internal helper functions (unnecessary boilerplate)
   for (const helper of internalHelpers) {
+    if (helper.skipSingleUseCheck) continue;
     const key = `${helper.file}:${helper.line}:${helper.name}`;
     if (reportedHelperKeys.has(key)) continue;
     if (helper.externalRefs <= 1) {
