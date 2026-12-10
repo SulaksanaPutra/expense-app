@@ -4,7 +4,12 @@ import type {
   GetFxRateRequest,
 } from "@/dto/fx";
 import { ValidationDomainError } from "@/lib/errors";
-import { FX_RATE_SOURCE } from "@/types/fx";
+import {
+  FX_CONSTANTS,
+  FX_ERROR_CODES,
+  FX_LOG_EVENTS,
+  FX_RATE_SOURCE,
+} from "@/types/fx";
 
 const FX_CACHE_TTL_MS = 5 * 60 * 1000;
 const FX_FALLBACK_CACHE_TTL_MS = 20_000;
@@ -49,11 +54,13 @@ function setFxCache(key: string, entry: FxRateCacheOutput): void {
 }
 
 async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
-  const from = (request.from ?? "USD").trim().toUpperCase();
-  const to = (request.to ?? "USD").trim().toUpperCase();
+  const from = (request.from ?? FX_CONSTANTS.DEFAULT_CURRENCY)
+    .trim()
+    .toUpperCase();
+  const to = (request.to ?? FX_CONSTANTS.DEFAULT_CURRENCY).trim().toUpperCase();
 
   if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) {
-    throw new ValidationDomainError({ code: "INVALID_CURRENCY" });
+    throw new ValidationDomainError({ code: FX_ERROR_CODES.INVALID_CURRENCY });
   }
 
   if (from === to) {
@@ -89,7 +96,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
 
       try {
         const response = await fetch(
-          `https://api.frankfurter.app/latest?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+          `${FX_CONSTANTS.FRANKFURTER_LATEST_URL}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
           { signal: controller.signal },
         );
 
@@ -121,7 +128,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
             await response.body.cancel();
           } catch (cancelErr) {
             console.warn(
-              "fxService.cancelBodyFailed",
+              FX_LOG_EVENTS.CANCEL_BODY_FAILED,
               cancelErr instanceof Error
                 ? cancelErr.message
                 : String(cancelErr),
@@ -130,7 +137,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
         }
       } catch (err) {
         console.warn(
-          "fxService.fetchFailed",
+          FX_LOG_EVENTS.FETCH_FAILED,
           err instanceof Error ? err.message : String(err),
         );
       } finally {

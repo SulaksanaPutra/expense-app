@@ -49,3 +49,100 @@ export const SESSION_REVOKE_SCOPE = {
 
 export type SessionRevokeScope =
   (typeof SESSION_REVOKE_SCOPE)[keyof typeof SESSION_REVOKE_SCOPE];
+
+export const COMMON_DEFAULT = {
+  GROUP_NAME: "Split Group",
+  CURRENCY: "USD",
+  USER_FULL_NAME: "LedgerSplit User",
+} as const;
+
+export const COMMON_CHAR = {
+  SPACE: " ",
+  ZERO: "0",
+  AT: "@",
+  DOT: ".",
+  COMMA: ",",
+} as const;
+
+export const COMMON_ENCODING = {
+  BASE64URL: "base64url",
+  UTF8: "utf8",
+} as const;
+
+export const COMMON_HTTP_METHOD = {
+  GET: "GET",
+  HEAD: "HEAD",
+} as const;
+
+export const COMMON_FETCH_CACHE = {
+  NO_STORE: "no-store",
+} as const;
+
+export const COMMON_DB_SELECT = {
+  ALL: "*",
+} as const;
+
+export const COMMON_DB_COUNT = {
+  EXACT: "exact",
+} as const;
+
+export const COMMON_AUTH_ROUTE = {
+  CALLBACK: "/auth/callback",
+  LOGIN: "/login",
+  DASHBOARD: "/dashboard",
+} as const;
+
+export const COMMON_AUTH_QUERY_PARAM = {
+  NEXT: "next",
+  ERROR: "error",
+} as const;
+
+export const COMMON_HEALTH_LOG_EVENT = {
+  CANCEL_BODY_FAILED: "healthService.cancelBodyFailed",
+  PROBE_FAILED: "healthService.probeFailed",
+} as const;
+
+export const COMMON_SESSION_DEVICE_LABEL = {
+  DEFAULT_CURRENT: "Web Browser · Current Session",
+  CURRENT_LOCATION: "Current session",
+  LOCALHOST_IP: "127.0.0.1",
+} as const;
+
+export const COMMON_SESSION_BROWSER = {
+  DEFAULT: "Browser",
+  EDGE: "Edge",
+  FIREFOX: "Firefox",
+  CHROME: "Chrome",
+  SAFARI: "Safari",
+  SAFARI_MOBILE: "Safari Mobile",
+} as const;
+
+export const COMMON_SESSION_OS = {
+  UNKNOWN: "Unknown OS",
+  DESKTOP: "Desktop",
+  IOS: "iOS",
+  IPADOS: "iPadOS",
+  ANDROID: "Android",
+  MACOS: "macOS",
+  WINDOWS: "Windows",
+  LINUX: "Linux",
+} as const;
+
+export const COMMON_SESSION_HARDWARE = {
+  DESKTOP: "Desktop",
+  IPHONE: "iPhone",
+  IPAD: "iPad",
+  ANDROID_DEVICE: "Android Device",
+  MAC: "Mac",
+  WINDOWS_PC: "Windows PC",
+  LINUX_WORKSTATION: "Linux Workstation",
+} as const;
+
+export const COMMON_SSO_LABEL = {
+  GOOGLE_WORKSPACE: "Google Workspace SSO",
+} as const;
+
+export const COMMON_SSO_STATUS_LABEL = {
+  ACTIVE: "Active",
+  AVAILABLE: "Available",
+} as const;

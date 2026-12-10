@@ -1,8 +1,17 @@
 import {
+  BadRequestError,
+  ConflictError,
   DOMAIN_ERROR_CODES,
   DomainError,
+  ForbiddenError,
+  NotFoundError,
   RateLimitError,
   RateLimitExceededError,
+  ServiceUnavailableError,
+  TooManyRequestsError,
+  UnauthorizedError,
+  UnprocessableEntityError,
+  ValidationError,
   isAppError,
 } from "@/lib/errors";
 
@@ -118,6 +127,18 @@ export const LEGACY_ERROR_HTTP_MAP: Record<string, { status: number; code: strin
   },
 };
 
+const STATUS_ERROR_MESSAGE_MAP: Record<number, string> = {
+  400: "Bad request.",
+  401: "Authentication required.",
+  403: "Access denied.",
+  404: "Record not found.",
+  409: "Operation conflicts with current state.",
+  422: "Unprocessable entity.",
+  429: "Too many requests.",
+  500: "An unexpected error occurred.",
+  503: "Service is unavailable.",
+};
+
 const FALLBACK_HTTP_ERROR: { status: number; code: string; message: string } = {
   status: 500,
   code: "INTERNAL_ERROR",
@@ -128,6 +149,7 @@ function isRateLimitError(err: DomainError): boolean {
   return (
     err instanceof RateLimitExceededError ||
     err instanceof RateLimitError ||
+    err instanceof TooManyRequestsError ||
     err.code === DOMAIN_ERROR_CODES.RATE_LIMIT_EXCEEDED ||
     err.code === "RATE_LIMITED" ||
     err.code === "TOO_MANY_REQUESTS"
@@ -168,13 +190,48 @@ export function mapDomainErrorToHttp(err: unknown): { status: number; code: stri
       const entry = LEGACY_ERROR_HTTP_MAP[err.code];
       const isServerError = entry.status >= 500;
       const headers = isRateLimitError(err) ? buildRateLimitHeaders(err) : undefined;
-      const message =
-        !isServerError && isAppError(err) && err.message && err.message !== err.code
-          ? err.message
-          : entry.message;
       return {
         status: entry.status,
         code: entry.code,
+        message: entry.message,
+        ...(headers ? { headers } : {}),
+        ...(!isServerError && err.details !== undefined
+          ? { details: err.details }
+          : {}),
+      };
+    }
+
+    const legacySubclassStatus =
+      err instanceof ValidationError || err instanceof BadRequestError
+        ? 400
+        : err instanceof UnauthorizedError
+          ? 401
+          : err instanceof ForbiddenError
+            ? 403
+            : err instanceof NotFoundError
+              ? 404
+              : err instanceof ConflictError
+                ? 409
+                : err instanceof UnprocessableEntityError
+                  ? 422
+                  : err instanceof RateLimitError || err instanceof TooManyRequestsError
+                    ? 429
+                    : err instanceof ServiceUnavailableError
+                      ? 503
+                      : undefined;
+
+    if (legacySubclassStatus !== undefined) {
+      const isServerError = legacySubclassStatus >= 500;
+      const headers = isRateLimitError(err) ? buildRateLimitHeaders(err) : undefined;
+      const message = Object.prototype.hasOwnProperty.call(
+        STATUS_ERROR_MESSAGE_MAP,
+        legacySubclassStatus,
+      )
+        ? STATUS_ERROR_MESSAGE_MAP[legacySubclassStatus]
+        : FALLBACK_HTTP_ERROR.message;
+      return {
+        status: legacySubclassStatus,
+        code: isServerError ? FALLBACK_HTTP_ERROR.code : err.code,
         message,
         ...(headers ? { headers } : {}),
         ...(!isServerError && err.details !== undefined
@@ -183,15 +240,25 @@ export function mapDomainErrorToHttp(err: unknown): { status: number; code: stri
       };
     }
 
-    if (isAppError(err) && err.status !== undefined) {
+    if (
+      isAppError(err) &&
+      err.status !== undefined &&
+      typeof err.status === "number" &&
+      Number.isInteger(err.status) &&
+      err.status >= 100 &&
+      err.status <= 599
+    ) {
       const isServerError = err.status >= 500;
       const headers = isRateLimitError(err) ? buildRateLimitHeaders(err) : undefined;
+      const message = isServerError
+        ? FALLBACK_HTTP_ERROR.message
+        : Object.prototype.hasOwnProperty.call(STATUS_ERROR_MESSAGE_MAP, err.status)
+          ? STATUS_ERROR_MESSAGE_MAP[err.status]
+          : FALLBACK_HTTP_ERROR.message;
       return {
         status: err.status,
-        code: err.code,
-        message: isServerError
-          ? FALLBACK_HTTP_ERROR.message
-          : err.message || FALLBACK_HTTP_ERROR.message,
+        code: isServerError ? FALLBACK_HTTP_ERROR.code : err.code,
+        message,
         ...(headers ? { headers } : {}),
         ...(!isServerError && err.details !== undefined
           ? { details: err.details }

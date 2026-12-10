@@ -12,6 +12,36 @@ export const DOMAIN_ERROR_CODES = {
   RATE_LIMIT_EXCEEDED: "RATE_LIMIT_EXCEEDED",
 } as const;
 
+export const AUTH_ERROR_CODES = {
+  ACCESS_DENIED: "access_denied",
+  OTP_EXPIRED: "otp_expired",
+  INVALID_CODE: "invalid_code",
+  SERVER_ERROR: "server_error",
+  TEMPORARILY_UNAVAILABLE: "temporarily_unavailable",
+  AUTH_FAILED: "auth_failed",
+} as const;
+
+export type AuthErrorCode =
+  (typeof AUTH_ERROR_CODES)[keyof typeof AUTH_ERROR_CODES];
+
+export const ERROR_DETAIL_CODES = {
+  AUTH_USER_DELETE_FAILED: "AUTH_USER_DELETE_FAILED",
+  PASSKEY_UNSUPPORTED: "PASSKEY_UNSUPPORTED",
+  NOT_IMPLEMENTED: "NOT_IMPLEMENTED",
+  SUPABASE_UNCONFIGURED: "SUPABASE_UNCONFIGURED",
+  INVALID_EMAIL: "INVALID_EMAIL",
+  MAGIC_LINK_FAILED: "MAGIC_LINK_FAILED",
+  OAUTH_FAILED: "OAUTH_FAILED",
+  FORBIDDEN: "FORBIDDEN",
+  SELF_REMINDER_NOT_ALLOWED: "SELF_REMINDER_NOT_ALLOWED",
+  GROUP_MEMBER_REQUIRED: "GROUP_MEMBER_REQUIRED",
+  SESSION_ACCESS_DENIED: "SESSION_ACCESS_DENIED",
+  SESSION_REVOKE_FAILED: "SESSION_REVOKE_FAILED",
+} as const;
+
+export type ErrorDetailCode =
+  (typeof ERROR_DETAIL_CODES)[keyof typeof ERROR_DETAIL_CODES];
+
 export class DomainError extends Error {
   readonly code: string;
   readonly details?: Record<string, unknown>;

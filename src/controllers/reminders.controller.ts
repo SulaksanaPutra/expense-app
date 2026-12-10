@@ -13,6 +13,7 @@ import {
   AccessDeniedError,
   DomainConflictError,
   DomainError,
+  ERROR_DETAIL_CODES,
   RateLimitExceededError,
   RecordNotFoundError,
 } from "@/lib/errors";
@@ -21,7 +22,12 @@ import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { remindersService } from "@/services/reminders.service";
 import { sessionService } from "@/services/session.service";
-import { MEMBER_STATUS, REMINDER_CHANNEL, type ReminderLog } from "@/types";
+import {
+  MEMBER_STATUS,
+  REMINDER_CHANNEL,
+  REMINDER_DELIVERY_MODE,
+  type ReminderLog,
+} from "@/types";
 
 const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
@@ -121,7 +127,9 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
   if (creditorId === request.debtorId) {
-    throw new DomainConflictError({ code: "SELF_REMINDER_NOT_ALLOWED" });
+    throw new DomainConflictError({
+      code: ERROR_DETAIL_CODES.SELF_REMINDER_NOT_ALLOWED,
+    });
   }
 
   const channel = request.channel ?? REMINDER_CHANNEL.PUSH;
@@ -136,7 +144,10 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
     data: SendReminderResource.from({
       reminderId: created.id,
       channel: created.channel,
-      deliveryMode: created.channel === REMINDER_CHANNEL.SMS ? "sms" : "push",
+      deliveryMode:
+        created.channel === REMINDER_CHANNEL.SMS
+          ? REMINDER_DELIVERY_MODE.SMS
+          : REMINDER_DELIVERY_MODE.PUSH,
       sentAt: created.sent_at,
       cooldown: ReminderCooldownResource.from({
         ...created,
@@ -228,10 +239,14 @@ async function sendBatch(
         const err = new RecordNotFoundError();
         acc.failed.push({ groupId: target.groupId, debtorId: target.debtorId, code: err.code, message: err.message });
       } else if (membership.status !== MEMBER_STATUS.ACTIVE) {
-        const err = new AccessDeniedError({ code: "GROUP_MEMBER_REQUIRED" });
+        const err = new AccessDeniedError({
+          code: ERROR_DETAIL_CODES.GROUP_MEMBER_REQUIRED,
+        });
         acc.failed.push({ groupId: target.groupId, debtorId: target.debtorId, code: err.code, message: err.message });
       } else if (actorId === target.debtorId) {
-        const err = new DomainConflictError({ code: "SELF_REMINDER_NOT_ALLOWED" });
+        const err = new DomainConflictError({
+          code: ERROR_DETAIL_CODES.SELF_REMINDER_NOT_ALLOWED,
+        });
         acc.failed.push({ groupId: target.groupId, debtorId: target.debtorId, code: err.code, message: err.message });
       } else {
         acc.eligibleTargets.push({
@@ -268,7 +283,10 @@ async function sendBatch(
           createdLogs.map((created, index) => ({
             reminderId: created.id,
             channel: created.channel,
-            deliveryMode: created.channel === REMINDER_CHANNEL.SMS ? "sms" : "push",
+            deliveryMode:
+              created.channel === REMINDER_CHANNEL.SMS
+                ? REMINDER_DELIVERY_MODE.SMS
+                : REMINDER_DELIVERY_MODE.PUSH,
             sentAt: created.sent_at,
             cooldown: cooldowns[index],
           })),

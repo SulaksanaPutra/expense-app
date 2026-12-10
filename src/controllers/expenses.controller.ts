@@ -14,7 +14,14 @@ import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
-import { MEMBER_STATUS, SPLIT_METHOD } from "@/types";
+import {
+  EXPENSE_DEFAULTS,
+  EXPENSE_OWNERSHIP_FILTER,
+  EXPENSE_SORT_BY,
+  EXPENSE_STATUS_FILTER,
+  MEMBER_STATUS,
+  SPLIT_METHOD,
+} from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
 async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
@@ -23,10 +30,30 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
       groupId: z.string().optional(),
       cycleSlug: z.string().optional(),
       category: z.string().optional(),
-      ownership: z.enum(["all", "paid-by-me", "split-with-me"]).optional(),
-      status: z.enum(["all", "settled", "pending"]).optional(),
+      ownership: z
+        .enum([
+          EXPENSE_OWNERSHIP_FILTER.ALL,
+          EXPENSE_OWNERSHIP_FILTER.PAID_BY_ME,
+          EXPENSE_OWNERSHIP_FILTER.SPLIT_WITH_ME,
+        ])
+        .optional(),
+      status: z
+        .enum([
+          EXPENSE_STATUS_FILTER.ALL,
+          EXPENSE_STATUS_FILTER.SETTLED,
+          EXPENSE_STATUS_FILTER.PENDING,
+        ])
+        .optional(),
       searchQuery: z.string().optional(),
-      sortBy: z.enum(["date-desc", "date-asc", "amount-desc", "amount-asc", "share-desc"]).optional(),
+      sortBy: z
+        .enum([
+          EXPENSE_SORT_BY.DATE_DESC,
+          EXPENSE_SORT_BY.DATE_ASC,
+          EXPENSE_SORT_BY.AMOUNT_DESC,
+          EXPENSE_SORT_BY.AMOUNT_ASC,
+          EXPENSE_SORT_BY.SHARE_DESC,
+        ])
+        .optional(),
       page: z.coerce.number().int().positive().optional(),
       pageSize: z.coerce.number().int().positive().optional(),
     }),
@@ -76,7 +103,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
       const group = groupById.get(expense.group_id);
       return {
         ...expense,
-        groupName: group?.name ?? "Group",
+        groupName: group?.name ?? EXPENSE_DEFAULTS.FALLBACK_GROUP_NAME,
         groupBaseCurrency: group?.base_currency ?? expense.currency,
         payer: userById.get(expense.paid_by) ?? buildFallbackUserResource(expense.paid_by),
       };
@@ -275,7 +302,7 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
   return {
     data: ExpenseResource.from({
       ...updated,
-      groupName: group?.name ?? "Group",
+      groupName: group?.name ?? EXPENSE_DEFAULTS.FALLBACK_GROUP_NAME,
       groupBaseCurrency: group?.base_currency ?? updated.currency,
       payer: userById.get(updated.paid_by) ?? buildFallbackUserResource(updated.paid_by),
     }),

@@ -7,7 +7,7 @@ import {
   type SendMagicLinkResponse,
   SignOutResource,
 } from "@/dto/auth";
-import { DomainConflictError } from "@/lib/errors";
+import { DomainConflictError, ERROR_DETAIL_CODES } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { authService } from "@/services/auth.service";
 import { usersService } from "@/services/users.service";
@@ -99,12 +99,12 @@ async function handlePasskeyProxy(rawInput: unknown = {}): Promise<never> {
       .default({}),
     rawInput,
   );
-  throw new DomainConflictError({ code: "PASSKEY_UNSUPPORTED" });
+  throw new DomainConflictError({ code: ERROR_DETAIL_CODES.PASSKEY_UNSUPPORTED });
 }
 
 async function devDemoLogin(rawInput: unknown = {}): Promise<never> {
   parseInput(z.object({}).optional().default({}), rawInput);
-  throw new DomainConflictError({ code: "NOT_IMPLEMENTED" });
+  throw new DomainConflictError({ code: ERROR_DETAIL_CODES.NOT_IMPLEMENTED });
 }
 
 export const authController = {

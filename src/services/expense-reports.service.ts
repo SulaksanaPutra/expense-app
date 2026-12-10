@@ -3,7 +3,12 @@ import type {
   ListExpenseReportsRequest,
 } from "@/dto/expense-reports";
 import { sessionService } from "@/services/session.service";
-import type { ExpenseReport, ExpenseReportInsert } from "@/types";
+import {
+  EXPENSE_REPORT_FILTER,
+  EXPENSE_REPORT_TABLE,
+  type ExpenseReport,
+  type ExpenseReportInsert,
+} from "@/types";
 
 const DEFAULT_REPORT_LIMIT = 1000;
 const MAX_REPORT_LIMIT = 5000;
@@ -18,7 +23,7 @@ async function list(
       : DEFAULT_REPORT_LIMIT;
 
   let query = supabase
-    .from("expense_reports")
+    .from(EXPENSE_REPORT_TABLE.EXPENSE_REPORTS)
     .select("*", { count: "exact" })
     .order("expense_date", { ascending: false });
 
@@ -28,7 +33,7 @@ async function list(
   if (request.cycleSlug) {
     query = query.eq("cycle_slug", request.cycleSlug);
   }
-  if (request.category && request.category !== "all") {
+  if (request.category && request.category !== EXPENSE_REPORT_FILTER.ALL) {
     query = query.eq("category", request.category);
   }
   if (request.paidBy) {
@@ -58,7 +63,7 @@ async function list(
 async function getByExpenseId(expenseId: string): Promise<ExpenseReport> {
   const supabase = await sessionService.getClient();
   return supabase
-    .from("expense_reports")
+    .from(EXPENSE_REPORT_TABLE.EXPENSE_REPORTS)
     .select("*")
     .eq("expense_id", expenseId)
     .single();
@@ -72,7 +77,7 @@ async function upsertProjection(rows: ExpenseReportInsert[]): Promise<void> {
   const deduplicatedRows = Array.from(deduplicatedByExpenseId.values());
   const admin = await sessionService.getAdminClient();
   await admin
-    .from("expense_reports")
+    .from(EXPENSE_REPORT_TABLE.EXPENSE_REPORTS)
     .upsert(deduplicatedRows, { onConflict: "expense_id" });
 }
 
@@ -96,7 +101,7 @@ async function deleteByExpenseIds(expenseIds: string[]): Promise<void> {
       uniqueIds: string[],
     ): Promise<void> => {
       await admin
-        .from("expense_reports")
+        .from(EXPENSE_REPORT_TABLE.EXPENSE_REPORTS)
         .delete()
         .in("expense_id", uniqueIds);
     },
@@ -114,7 +119,7 @@ async function lockByExpenseIds(
       uniqueIds: string[],
     ): Promise<void> => {
       await admin
-        .from("expense_reports")
+        .from(EXPENSE_REPORT_TABLE.EXPENSE_REPORTS)
         .update({
           is_locked: true,
           synced_at: syncedAt,

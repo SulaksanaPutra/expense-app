@@ -39,7 +39,7 @@ function resolveSafeLoginError(
     return undefined;
   }
 
-  if (SAFE_LOGIN_ERRORS[candidate]) {
+  if (Object.hasOwn(SAFE_LOGIN_ERRORS, candidate)) {
     return SAFE_LOGIN_ERRORS[candidate];
   }
 

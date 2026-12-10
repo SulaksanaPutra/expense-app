@@ -5,13 +5,18 @@ import {
   RealtimeEventsResource,
 } from "@/dto/realtime";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
+import {
+  AccessDeniedError,
+  ERROR_DETAIL_CODES,
+  RecordNotFoundError,
+} from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { notificationsService } from "@/services/notifications.service";
 import { sessionService } from "@/services/session.service";
 import { settlementsService } from "@/services/settlements.service";
+import { BOOLEAN_STRING } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
 function maxIsoTimestamp(
@@ -41,7 +46,9 @@ async function poll(
         stream: z
           .union([
             z.boolean(),
-            z.enum(["true", "false"]).transform((v) => v === "true"),
+            z
+              .enum([BOOLEAN_STRING.TRUE, BOOLEAN_STRING.FALSE])
+              .transform((v) => v === BOOLEAN_STRING.TRUE),
           ])
           .optional(),
       })
@@ -66,11 +73,11 @@ async function poll(
       await assertActiveGroupMember(
         async () => userId,
         (uid) => groupMembersService.getByGroupAndUser(groupId, uid),
-        "FORBIDDEN",
+        ERROR_DETAIL_CODES.FORBIDDEN,
       );
     } catch (err) {
       if (err instanceof RecordNotFoundError) {
-        throw new AccessDeniedError({ code: "FORBIDDEN" });
+        throw new AccessDeniedError({ code: ERROR_DETAIL_CODES.FORBIDDEN });
       }
       throw err;
     }

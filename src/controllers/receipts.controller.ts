@@ -21,6 +21,9 @@ import {
   GROUP_STATUS,
   MEMBER_ROLE,
   MEMBER_STATUS,
+  RECEIPT_CONSTANTS,
+  RECEIPT_ERROR_CODES,
+  RESPONSE_FORMAT,
 } from "@/types";
 
 const UUID_REGEX =
@@ -36,8 +39,8 @@ async function getSignedUrl(
         .trim()
         .min(1)
         .transform((rawPath) => {
-          const withoutScheme = rawPath.startsWith("receipts://")
-            ? rawPath.slice("receipts://".length)
+          const withoutScheme = rawPath.startsWith(RECEIPT_CONSTANTS.URL_SCHEME)
+            ? rawPath.slice(RECEIPT_CONSTANTS.URL_SCHEME.length)
             : rawPath;
           return withoutScheme.replace(/^\/+/, "");
         })
@@ -47,9 +50,11 @@ async function getSignedUrl(
             !normalized.includes("..") &&
             !normalized.includes("\\") &&
             normalized.split("/").length >= 3,
-          { message: "INVALID_RECEIPT_PATH" },
+          { message: RECEIPT_ERROR_CODES.INVALID_RECEIPT_PATH },
         ),
-      format: z.enum(["json", "redirect"]).optional(),
+      format: z
+        .enum([RESPONSE_FORMAT.JSON, RESPONSE_FORMAT.REDIRECT])
+        .optional(),
     }),
     rawInput,
   );
@@ -60,7 +65,7 @@ async function getSignedUrl(
   const [ownerId, groupId] = storagePath.split("/");
   if (ownerId !== userId) {
     if (!groupId || !UUID_REGEX.test(groupId)) {
-      throw new AccessDeniedError({ code: "FORBIDDEN" });
+      throw new AccessDeniedError({ code: RECEIPT_ERROR_CODES.FORBIDDEN });
     }
 
     let membership: Awaited<
@@ -79,7 +84,7 @@ async function getSignedUrl(
       (membership.status !== MEMBER_STATUS.ACTIVE &&
         membership.status !== MEMBER_STATUS.FORMER_MEMBER)
     ) {
-      throw new AccessDeniedError({ code: "FORBIDDEN" });
+      throw new AccessDeniedError({ code: RECEIPT_ERROR_CODES.FORBIDDEN });
     }
   }
 
@@ -97,8 +102,11 @@ async function upload(
   const parsed = parseInput(
     z.object({
       groupId: z.uuid().optional(),
-      fileName: z.string().min(1, "Invalid receipt upload payload."),
-      mimeType: z.string().optional().default("application/octet-stream"),
+      fileName: z.string().min(1),
+      mimeType: z
+        .string()
+        .optional()
+        .default(RECEIPT_CONSTANTS.DEFAULT_MIME_TYPE),
       sizeBytes: z.coerce.number().int().min(0).optional().default(0),
       fileBytes: z.instanceof(Uint8Array).optional(),
     }),
@@ -125,13 +133,13 @@ async function upload(
       );
     } catch (err) {
       if (err instanceof RecordNotFoundError) {
-        throw new AccessDeniedError({ code: "FORBIDDEN" });
+        throw new AccessDeniedError({ code: RECEIPT_ERROR_CODES.FORBIDDEN });
       }
       throw err;
     }
 
     if (membership.status !== MEMBER_STATUS.ACTIVE) {
-      throw new AccessDeniedError({ code: "FORBIDDEN" });
+      throw new AccessDeniedError({ code: RECEIPT_ERROR_CODES.FORBIDDEN });
     }
 
     let settings: Awaited<
@@ -150,7 +158,9 @@ async function upload(
       settings.allow_any_member_add_expense === false &&
       membership.role !== MEMBER_ROLE.ADMIN
     ) {
-      throw new AccessDeniedError({ code: "EXPENSE_CREATION_RESTRICTED" });
+      throw new AccessDeniedError({
+        code: RECEIPT_ERROR_CODES.EXPENSE_CREATION_RESTRICTED,
+      });
     }
   }
 

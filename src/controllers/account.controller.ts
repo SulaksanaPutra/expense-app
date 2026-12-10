@@ -12,7 +12,7 @@ import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
-import { GROUP_STATUS } from "@/types";
+import { COMMON_DEFAULT, GROUP_STATUS } from "@/types";
 
 async function getStatus(): Promise<GetAccountStatusResponse> {
   const userId = await sessionService.getUserId();
@@ -37,9 +37,9 @@ async function getStatus(): Promise<GetAccountStatusResponse> {
       const group = groupsById.get(membership.group_id);
       return {
         groupId: membership.group_id,
-        groupName: group?.name ?? "Split Group",
+        groupName: group?.name ?? COMMON_DEFAULT.GROUP_NAME,
         groupStatus: group?.status ?? GROUP_STATUS.ACTIVE,
-        baseCurrency: group?.base_currency ?? "USD",
+        baseCurrency: group?.base_currency ?? COMMON_DEFAULT.CURRENCY,
         memberStatus: membership.status,
         role: membership.role,
         balanceCents: balanceByGroup.get(membership.group_id) ?? 0,

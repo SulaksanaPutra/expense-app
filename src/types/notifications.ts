@@ -10,6 +10,22 @@ export const NOTIFICATION_TYPE = {
 export type NotificationType =
   (typeof NOTIFICATION_TYPE)[keyof typeof NOTIFICATION_TYPE];
 
+export const NOTIFICATIONS_TABLE = {
+  NOTIFICATIONS: "notifications",
+} as const;
+
+export const NOTIFICATIONS_COLUMN = {
+  ID: "id",
+  USER_ID: "user_id",
+  IS_READ: "is_read",
+  CREATED_AT: "created_at",
+} as const;
+
+export const NOTIFICATIONS_SELECT = {
+  LIST: "id, user_id, group_id, actor_id, expense_id, revision_id, type, title, description, delta_cents, currency, href, is_read, created_at",
+  ID: "id",
+} as const;
+
 export interface Notification {
   id: string;
   user_id: string;

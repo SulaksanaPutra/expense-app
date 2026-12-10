@@ -6,6 +6,7 @@ import type { PaginationRequest } from "@/dto/common";
 import { getPaginationRange } from "@/lib/pagination";
 import { sessionService } from "@/services/session.service";
 import {
+  AUDIT_LOG_FILTERS,
   GROUP_AUDIT_EVENT_TYPE,
   type GroupAuditEventType,
   type GroupAuditLog,
@@ -49,11 +50,11 @@ async function list(
     .eq("group_id", request.groupId)
     .order("created_at", { ascending: false });
 
-  if (request.filter === "SETTLEMENTS") {
+  if (request.filter === AUDIT_LOG_FILTERS.SETTLEMENTS) {
     query = query.in("event_type", SETTLEMENT_EVENT_TYPES);
-  } else if (request.filter === "RULES") {
+  } else if (request.filter === AUDIT_LOG_FILTERS.RULES) {
     query = query.in("event_type", RULE_EVENT_TYPES);
-  } else if (request.filter === "EXPENSES") {
+  } else if (request.filter === AUDIT_LOG_FILTERS.EXPENSES) {
     query = query.in("event_type", GOVERNANCE_EVENT_TYPES);
   }
 

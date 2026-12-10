@@ -1,5 +1,9 @@
 import type { SplitMethod } from "./expenses";
 
+export const EXPENSE_ADJUSTMENT_TABLE = {
+  EXPENSE_ADJUSTMENTS: "expense_adjustments",
+} as const;
+
 export interface ExpenseAdjustment {
   id: string;
   group_id: string;

@@ -1,5 +1,5 @@
 import { sessionService } from "@/services/session.service";
-import type { ExpenseAdjustment } from "@/types";
+import { EXPENSE_ADJUSTMENT_TABLE, type ExpenseAdjustment } from "@/types";
 
 async function list(
   groupId: string,
@@ -7,7 +7,7 @@ async function list(
 ): Promise<ExpenseAdjustment[]> {
   const supabase = await sessionService.getClient();
   let query = supabase
-    .from("expense_adjustments")
+    .from(EXPENSE_ADJUSTMENT_TABLE.EXPENSE_ADJUSTMENTS)
     .select("*")
     .eq("group_id", groupId);
 
@@ -21,7 +21,7 @@ async function list(
 async function getById(adjustmentId: string): Promise<ExpenseAdjustment> {
   const supabase = await sessionService.getClient();
   return supabase
-    .from("expense_adjustments")
+    .from(EXPENSE_ADJUSTMENT_TABLE.EXPENSE_ADJUSTMENTS)
     .select("*")
     .eq("id", adjustmentId)
     .single();

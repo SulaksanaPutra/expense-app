@@ -3,7 +3,14 @@ import type {
   UpdateUserSettingsRequest,
 } from "@/dto/user-settings";
 import { sessionService } from "@/services/session.service";
-import type { UserSetting, UserSettingInsert, UserSettingUpdate } from "@/types";
+import {
+  COMMON_DB_SELECT,
+  USER_SETTINGS_COLUMN,
+  USER_SETTINGS_TABLE,
+  type UserSetting,
+  type UserSettingInsert,
+  type UserSettingUpdate,
+} from "@/types";
 
 function buildNotificationPrefs(
   input: NonNullable<UpdateUserSettingsRequest["notificationPrefs"]>,
@@ -24,9 +31,9 @@ function buildNotificationPrefs(
 async function getByUserId(userId: string): Promise<UserSetting> {
   const supabase = await sessionService.getClient();
   return supabase
-    .from("user_settings")
-    .select("*")
-    .eq("user_id", userId)
+    .from(USER_SETTINGS_TABLE.USER_SETTINGS)
+    .select(COMMON_DB_SELECT.ALL)
+    .eq(USER_SETTINGS_COLUMN.USER_ID, userId)
     .single();
 }
 
@@ -48,9 +55,9 @@ async function upsert(
   };
 
   return supabase
-    .from("user_settings")
-    .upsert(payload, { onConflict: "user_id" })
-    .select("*")
+    .from(USER_SETTINGS_TABLE.USER_SETTINGS)
+    .upsert(payload, { onConflict: USER_SETTINGS_COLUMN.USER_ID })
+    .select(COMMON_DB_SELECT.ALL)
     .single();
 }
 
@@ -71,10 +78,10 @@ async function update(
   };
 
   return supabase
-    .from("user_settings")
+    .from(USER_SETTINGS_TABLE.USER_SETTINGS)
     .update(payload)
-    .eq("user_id", userId)
-    .select("*")
+    .eq(USER_SETTINGS_COLUMN.USER_ID, userId)
+    .select(COMMON_DB_SELECT.ALL)
     .single();
 }
 

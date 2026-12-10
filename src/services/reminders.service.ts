@@ -1,9 +1,13 @@
 import { getPaginationRange } from "@/lib/pagination";
 import { sessionService } from "@/services/session.service";
-import type {
-  ReminderLog,
-  ReminderLogInsert,
-  ReminderLogUpdate,
+import {
+  COMMON_DB_COUNT,
+  COMMON_DB_SELECT,
+  REMINDERS_COLUMN,
+  REMINDERS_TABLE,
+  type ReminderLog,
+  type ReminderLogInsert,
+  type ReminderLogUpdate,
 } from "@/types";
 
 async function list(
@@ -20,18 +24,18 @@ async function list(
   const { from, to } = getPaginationRange(request);
 
   let query = supabase
-    .from("reminder_logs")
-    .select("*", { count: "exact" })
-    .order("sent_at", { ascending: false });
+    .from(REMINDERS_TABLE.REMINDER_LOGS)
+    .select(COMMON_DB_SELECT.ALL, { count: COMMON_DB_COUNT.EXACT })
+    .order(REMINDERS_COLUMN.SENT_AT, { ascending: false });
 
   if (request.groupId) {
-    query = query.eq("group_id", request.groupId);
+    query = query.eq(REMINDERS_COLUMN.GROUP_ID, request.groupId);
   }
   if (request.creditorId) {
-    query = query.eq("creditor_id", request.creditorId);
+    query = query.eq(REMINDERS_COLUMN.CREDITOR_ID, request.creditorId);
   }
   if (request.sentAfterIso) {
-    query = query.gte("sent_at", request.sentAfterIso);
+    query = query.gte(REMINDERS_COLUMN.SENT_AT, request.sentAfterIso);
   }
 
   const { data, count } = await query.range(from, to);
@@ -44,9 +48,9 @@ async function list(
 async function getById(reminderId: string): Promise<ReminderLog> {
   const supabase = await sessionService.getClient();
   return supabase
-    .from("reminder_logs")
-    .select("*")
-    .eq("id", reminderId)
+    .from(REMINDERS_TABLE.REMINDER_LOGS)
+    .select(COMMON_DB_SELECT.ALL)
+    .eq(REMINDERS_COLUMN.ID, reminderId)
     .single();
 }
 
@@ -59,9 +63,9 @@ async function create(payload: ReminderLogInsert): Promise<ReminderLog> {
   };
 
   return supabase
-    .from("reminder_logs")
+    .from(REMINDERS_TABLE.REMINDER_LOGS)
     .insert(record)
-    .select("*")
+    .select(COMMON_DB_SELECT.ALL)
     .single();
 }
 
@@ -75,7 +79,10 @@ async function createBatch(
     sent_at: payload.sent_at ?? new Date().toISOString(),
   }));
 
-  return supabase.from("reminder_logs").insert(records).select("*");
+  return supabase
+    .from(REMINDERS_TABLE.REMINDER_LOGS)
+    .insert(records)
+    .select(COMMON_DB_SELECT.ALL);
 }
 
 async function update(
@@ -85,11 +92,11 @@ async function update(
 ): Promise<ReminderLog> {
   const supabase = await sessionService.getClient();
   return supabase
-    .from("reminder_logs")
+    .from(REMINDERS_TABLE.REMINDER_LOGS)
     .update(payload)
-    .eq("id", reminderId)
-    .eq("creditor_id", creditorId)
-    .select("*")
+    .eq(REMINDERS_COLUMN.ID, reminderId)
+    .eq(REMINDERS_COLUMN.CREDITOR_ID, creditorId)
+    .select(COMMON_DB_SELECT.ALL)
     .single();
 }
 
@@ -99,11 +106,11 @@ async function remove(
 ): Promise<ReminderLog> {
   const supabase = await sessionService.getClient();
   return supabase
-    .from("reminder_logs")
+    .from(REMINDERS_TABLE.REMINDER_LOGS)
     .delete()
-    .eq("id", reminderId)
-    .eq("creditor_id", creditorId)
-    .select("*")
+    .eq(REMINDERS_COLUMN.ID, reminderId)
+    .eq(REMINDERS_COLUMN.CREDITOR_ID, creditorId)
+    .select(COMMON_DB_SELECT.ALL)
     .single();
 }
 

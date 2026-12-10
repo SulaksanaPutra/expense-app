@@ -34,6 +34,10 @@ export const SPLIT_MODE = {
 
 export type SplitMode = (typeof SPLIT_MODE)[keyof typeof SPLIT_MODE];
 
+export const GROUP_DEFAULTS = {
+  DEFAULT_SLUG_PREFIX: "group",
+} as const;
+
 export interface Group {
   id: string;
   name: string;

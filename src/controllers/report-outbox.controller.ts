@@ -10,7 +10,9 @@ import { expenseReportsService } from "@/services/expense-reports.service";
 import { reportOutboxService } from "@/services/report-outbox.service";
 import { transactionsService } from "@/services/transactions.service";
 import {
+  REPORT_OUTBOX_ERROR_CODES,
   REPORT_OUTBOX_EVENT_TYPE,
+  REPORT_OUTBOX_PAYLOAD_FIELD,
   SPLIT_METHOD,
   type ExpenseReportInsert,
   type SplitMethod,
@@ -18,7 +20,9 @@ import {
 
 function asRecord(payload: unknown): Record<string, unknown> {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new ValidationDomainError({ code: "INVALID_OUTBOX_PAYLOAD" });
+    throw new ValidationDomainError({
+      code: REPORT_OUTBOX_ERROR_CODES.INVALID_OUTBOX_PAYLOAD,
+    });
   }
   return payload as Record<string, unknown>;
 }
@@ -27,7 +31,7 @@ function requireString(obj: Record<string, unknown>, key: string): string {
   const value = obj[key];
   if (typeof value !== "string" || value.trim().length === 0) {
     throw new ValidationDomainError({
-      code: "INVALID_OUTBOX_PAYLOAD",
+      code: REPORT_OUTBOX_ERROR_CODES.INVALID_OUTBOX_PAYLOAD,
       field: key,
     });
   }
@@ -58,7 +62,9 @@ async function runCron(
     !bearerToken ||
     !safeCompareSecret(bearerToken, cronSecret)
   ) {
-    throw new AccessDeniedError({ code: "INVALID_CRON_SECRET" });
+    throw new AccessDeniedError({
+      code: REPORT_OUTBOX_ERROR_CODES.INVALID_CRON_SECRET,
+    });
   }
 
   const events = await transactionsService.claimReportOutboxBatch({
@@ -107,29 +113,53 @@ async function runCron(
             const amountCents = Number(obj.amount_cents);
             if (!Number.isFinite(amountCents) || amountCents <= 0) {
               throw new ValidationDomainError({
-                code: "INVALID_OUTBOX_PAYLOAD",
-                field: "amount_cents",
+                code: REPORT_OUTBOX_ERROR_CODES.INVALID_OUTBOX_PAYLOAD,
+                field: REPORT_OUTBOX_PAYLOAD_FIELD.AMOUNT_CENTS,
               });
             }
 
-            const splitMethodRaw = requireString(obj, "split_method");
+            const splitMethodRaw = requireString(
+              obj,
+              REPORT_OUTBOX_PAYLOAD_FIELD.SPLIT_METHOD,
+            );
             if (!validSplitMethods.includes(splitMethodRaw)) {
               throw new ValidationDomainError({
-                code: "INVALID_OUTBOX_PAYLOAD",
-                field: "split_method",
+                code: REPORT_OUTBOX_ERROR_CODES.INVALID_OUTBOX_PAYLOAD,
+                field: REPORT_OUTBOX_PAYLOAD_FIELD.SPLIT_METHOD,
               });
             }
 
             const row: ExpenseReportInsert = {
-              expense_id: requireString(obj, "expense_id"),
-              group_id: requireString(obj, "group_id"),
-              cycle_slug: requireString(obj, "cycle_slug"),
-              expense_date: requireString(obj, "expense_date"),
-              description: requireString(obj, "description"),
-              category: requireString(obj, "category"),
-              paid_by: requireString(obj, "paid_by"),
+              expense_id: requireString(
+                obj,
+                REPORT_OUTBOX_PAYLOAD_FIELD.EXPENSE_ID,
+              ),
+              group_id: requireString(
+                obj,
+                REPORT_OUTBOX_PAYLOAD_FIELD.GROUP_ID,
+              ),
+              cycle_slug: requireString(
+                obj,
+                REPORT_OUTBOX_PAYLOAD_FIELD.CYCLE_SLUG,
+              ),
+              expense_date: requireString(
+                obj,
+                REPORT_OUTBOX_PAYLOAD_FIELD.EXPENSE_DATE,
+              ),
+              description: requireString(
+                obj,
+                REPORT_OUTBOX_PAYLOAD_FIELD.DESCRIPTION,
+              ),
+              category: requireString(
+                obj,
+                REPORT_OUTBOX_PAYLOAD_FIELD.CATEGORY,
+              ),
+              paid_by: requireString(obj, REPORT_OUTBOX_PAYLOAD_FIELD.PAID_BY),
               amount_cents: Math.trunc(amountCents),
-              currency: requireString(obj, "currency"),
+              currency: requireString(
+                obj,
+                REPORT_OUTBOX_PAYLOAD_FIELD.CURRENCY,
+              ),
               split_method: splitMethodRaw as SplitMethod,
               is_locked: Boolean(obj.is_locked),
               synced_at: syncedAt,
@@ -141,7 +171,7 @@ async function runCron(
           case REPORT_OUTBOX_EVENT_TYPE.EXPENSE_DELETED: {
             const expenseId = requireString(
               asRecord(event.payload),
-              "expense_id",
+              REPORT_OUTBOX_PAYLOAD_FIELD.EXPENSE_ID,
             );
             acc.deleteIdSet.add(expenseId);
             acc.succeededIds.push(event.id);
@@ -152,8 +182,8 @@ async function runCron(
             const rawIds = obj.expense_ids;
             if (!Array.isArray(rawIds)) {
               throw new ValidationDomainError({
-                code: "INVALID_OUTBOX_PAYLOAD",
-                field: "expense_ids",
+                code: REPORT_OUTBOX_ERROR_CODES.INVALID_OUTBOX_PAYLOAD,
+                field: REPORT_OUTBOX_PAYLOAD_FIELD.EXPENSE_IDS,
               });
             }
             rawIds
@@ -167,14 +197,14 @@ async function runCron(
           }
           default:
             throw new ValidationDomainError({
-              code: "UNSUPPORTED_OUTBOX_EVENT_TYPE",
+              code: REPORT_OUTBOX_ERROR_CODES.UNSUPPORTED_OUTBOX_EVENT_TYPE,
             });
         }
       } catch (err) {
         const message =
           err instanceof Error && err.message
             ? err.message
-            : "OUTBOX_PROCESSING_FAILED";
+            : REPORT_OUTBOX_ERROR_CODES.OUTBOX_PROCESSING_FAILED;
         acc.failedIds.push(event.id);
         acc.failedMessages.push(message);
       }

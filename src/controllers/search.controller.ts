@@ -11,7 +11,12 @@ import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
-import { GROUP_STATUS, MEMBER_STATUS } from "@/types";
+import {
+  COMMON_CHAR,
+  COMMON_DEFAULT,
+  GROUP_STATUS,
+  MEMBER_STATUS,
+} from "@/types";
 
 async function search(rawInput: unknown = {}): Promise<SearchResponse> {
   const request = parseInput(
@@ -27,7 +32,7 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
   const userId = await sessionService.getUserId();
 
   const rawQuery = (request.q ?? "").slice(0, 100);
-  const cleaned = rawQuery.replace(/[%_\\,()"]/g, " ").trim();
+  const cleaned = rawQuery.replace(/[%_\\,()"]/g, COMMON_CHAR.SPACE).trim();
   const memberships = await groupMembersService.listByUser(userId);
   const activeGroupIds = memberships
     .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
@@ -104,14 +109,17 @@ async function search(rawInput: unknown = {}): Promise<SearchResponse> {
           ? new Date(Date.UTC(year, month, 1))
           : new Date(Date.UTC(year, month - 1, 1));
       const y = effectiveDate.getUTCFullYear();
-      const m = String(effectiveDate.getUTCMonth() + 1).padStart(2, "0");
+      const m = String(effectiveDate.getUTCMonth() + 1).padStart(
+        2,
+        COMMON_CHAR.ZERO,
+      );
       cycleSlug = `${y}-${m}`;
     }
 
     return {
       id: e.id,
       groupId: e.group_id,
-      groupName: group?.name ?? "Split Group",
+      groupName: group?.name ?? COMMON_DEFAULT.GROUP_NAME,
       description: e.description,
       category: e.category,
       amountCents: Number(e.amount_cents),

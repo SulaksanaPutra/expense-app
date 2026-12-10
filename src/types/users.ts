@@ -1,3 +1,11 @@
+export const USERS_TABLE = {
+  USERS: "users",
+} as const;
+
+export const USERS_COLUMN = {
+  ID: "id",
+} as const;
+
 export interface User {
   id: string;
   full_name: string;
