@@ -225,7 +225,11 @@ export function SplitGroupsClient({
   };
 
   return (
-    <div className="flex flex-col gap-6 pb-12">
+    <div
+      id="split-groups-page"
+      data-testid="split-groups-page"
+      className="flex flex-col gap-6 pb-12"
+    >
       {!isDesktop ? (
         <MobileSplitGroupsView
           {...sharedViewProps}

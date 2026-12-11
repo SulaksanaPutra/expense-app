@@ -63,8 +63,8 @@ export function SegmentedControl<T extends string = string>({
         return;
       }
       setPillStyle({
-        left: activeEl.offsetLeft,
-        width: activeEl.offsetWidth,
+        left: Math.round(activeEl.offsetLeft),
+        width: Math.round(activeEl.offsetWidth),
       });
     };
 
@@ -157,7 +157,9 @@ export function SegmentedControl<T extends string = string>({
       aria-label={ariaLabel}
       className={cn(
         "relative inline-flex h-10 max-w-full flex-nowrap items-center gap-1",
-        fullWidth ? "w-full overflow-hidden" : "overflow-x-auto",
+        fullWidth
+          ? "w-full overflow-hidden"
+          : "overflow-x-auto overflow-y-hidden scrollbar-none",
         containerStyle,
         className,
       )}

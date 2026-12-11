@@ -42,33 +42,30 @@ export default async function JoinGroupPage({
     };
   }
 
-  if (preview.status === "invalid" || !preview.invite) {
-    return (
-      <main className="flex min-h-screen w-full items-center justify-center bg-canvas-parchment px-4 py-12">
-        <JoinGroupClient
-          state={{
-            status: "invalid",
-            code: preview.code ?? "INVALID_TOKEN",
-            message: preview.message ?? "This invite link is invalid.",
-            slug,
-            isAuthenticated: preview.isAuthenticated,
-          }}
-        />
-      </main>
-    );
-  }
-
-  return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-canvas-parchment px-4 py-12">
-      <JoinGroupClient
-        state={{
-          status: "valid",
+  const clientState =
+    preview.status === "invalid" || !preview.invite
+      ? {
+          status: "invalid" as const,
+          code: preview.code ?? "INVALID_TOKEN",
+          message: preview.message ?? "This invite link is invalid.",
+          slug,
+          isAuthenticated: preview.isAuthenticated,
+        }
+      : {
+          status: "valid" as const,
           invite: preview.invite,
           token,
           isAuthenticated: preview.isAuthenticated,
           userEmail: preview.userEmail,
-        }}
-      />
+        };
+
+  return (
+    <main
+      id="join-page"
+      data-testid="join-page"
+      className="flex min-h-screen w-full items-center justify-center bg-canvas-parchment px-4 py-12"
+    >
+      <JoinGroupClient state={clientState} />
     </main>
   );
 }

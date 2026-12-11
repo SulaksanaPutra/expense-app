@@ -250,6 +250,8 @@ export function ExpensesClient({
 
   return (
     <div
+      id="expenses-page"
+      data-testid="expenses-page"
       className="flex flex-col gap-6 pb-10"
       aria-busy={ledger.isLoading}
     >

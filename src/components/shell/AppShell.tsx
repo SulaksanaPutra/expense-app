@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { usePathname } from "next/navigation";
 import { OnboardingProvider } from "@/components/shared/onboarding/OnboardingContext";
 import { TourSpotlightOverlay } from "@/components/shared/onboarding/TourSpotlightOverlay";
 import { CurrentUserAvatarProvider } from "@/components/ui/Avatar";
@@ -33,6 +34,7 @@ export function AppShell({
 }: AppShellProps) {
   const mobileMenuButtonRef = React.useRef<HTMLButtonElement>(null);
   const isDesktop = useIsDesktop();
+  const pathname = usePathname();
 
   const avatarUser = React.useMemo(
     () =>
@@ -73,7 +75,9 @@ export function AppShell({
           <TopBar mobileMenuButtonRef={mobileMenuButtonRef} />
           <main id="main-content" className="w-full min-w-0 flex-1">
             <div className="mx-auto w-full max-w-7xl px-4 py-4 pb-24 lg:px-8 lg:py-8 lg:pb-8">
-              {children}
+              <div key={pathname} className="motion-route-enter">
+                {children}
+              </div>
             </div>
           </main>
         </div>

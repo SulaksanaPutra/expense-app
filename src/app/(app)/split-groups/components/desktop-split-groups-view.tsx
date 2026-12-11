@@ -126,6 +126,7 @@ export function DesktopSplitGroupsView({
         <div className="flex flex-wrap items-center gap-3">
           <SegmentedControl
             id="split-groups-view-tabs"
+            idPrefix="split-groups-view-tabs"
             variant="pill-tabs"
             ariaLabel="Group status view"
             options={viewOptions}

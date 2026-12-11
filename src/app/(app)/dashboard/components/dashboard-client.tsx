@@ -219,6 +219,8 @@ export function DashboardClient({
 
   return (
     <div
+      id="dashboard-page"
+      data-testid="dashboard-page"
       className="flex flex-col gap-4 pb-20 lg:gap-6 lg:pb-12"
       aria-busy={ledger.isLoading}
     >
