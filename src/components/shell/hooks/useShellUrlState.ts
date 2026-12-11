@@ -11,7 +11,6 @@ import {
   stepCycleSlug,
 } from "@/utils/url-state";
 
-
 export function mergeShellSearchParams(
   pathname: string,
   currentSearchParams: URLSearchParams | string,
@@ -22,6 +21,10 @@ export function mergeShellSearchParams(
       ? currentSearchParams
       : currentSearchParams.toString(),
   );
+
+  if (updates.group !== undefined || updates.cycle !== undefined) {
+    params.delete("page");
+  }
 
   if (updates.group !== undefined) {
     if (updates.group) {
@@ -55,7 +58,6 @@ export function useShellUrlState({
   const router = useRouter();
   const pathname = usePathname() || "/dashboard";
   const searchParams = useSearchParams();
-  const searchKey = searchParams.toString();
 
   const rawUrlGroup = searchParams.get("group");
   const rawUrlCycle = searchParams.get("cycle");
@@ -65,42 +67,52 @@ export function useShellUrlState({
   );
 
   const [optimistic, setOptimistic] = React.useState<{
-    forSearchKey: string;
     group?: string;
     cycle?: string;
-  }>({ forSearchKey: searchKey });
+  } | null>(null);
 
   React.useEffect(() => {
+    if (!optimistic) return;
+    const groupMatched =
+      optimistic.group === undefined || rawUrlGroup === optimistic.group;
+    const cycleMatched =
+      optimistic.cycle === undefined || rawUrlCycle === optimistic.cycle;
+    if (!groupMatched || !cycleMatched) return;
+
     let cancelled = false;
     queueMicrotask(() => {
       if (!cancelled) {
-        setOptimistic((prev) =>
-          prev.forSearchKey !== searchKey ? { forSearchKey: searchKey } : prev,
-        );
+        setOptimistic((prev) => {
+          if (!prev) return prev;
+          const prevGroupMatched =
+            prev.group === undefined || rawUrlGroup === prev.group;
+          const prevCycleMatched =
+            prev.cycle === undefined || rawUrlCycle === prev.cycle;
+          return prevGroupMatched && prevCycleMatched ? null : prev;
+        });
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [searchKey]);
+  }, [optimistic, rawUrlCycle, rawUrlGroup]);
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;
     const handlePopState = () => {
-      setOptimistic({
-        forSearchKey: new URLSearchParams(window.location.search).toString(),
-      });
+      setOptimistic(null);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  const isOptimisticActive = optimistic.forSearchKey === searchKey;
+  const optimisticGroup = optimistic?.group;
+  const optimisticCycle = optimistic?.cycle;
 
   const activeGroupId = React.useMemo(() => {
     const candidate =
-      isOptimisticActive && optimistic.group !== undefined
-        ? optimistic.group
+      optimisticGroup !== undefined
+        ? optimisticGroup
         : rawUrlGroup !== null
           ? rawUrlGroup
           : initialGroupId;
@@ -110,26 +122,26 @@ export function useShellUrlState({
       !availableIds.includes(trimmed)
       ? ALL_GROUPS_VALUE
       : trimmed;
-  }, [availableIds, initialGroupId, isOptimisticActive, optimistic.group, rawUrlGroup]);
+  }, [availableIds, initialGroupId, optimisticGroup, rawUrlGroup]);
 
   const cycle = React.useMemo(() => {
-    if (isOptimisticActive && optimistic.cycle !== undefined) {
-      return parseCycleParam(optimistic.cycle, defaultCycle);
+    if (optimisticCycle !== undefined) {
+      return parseCycleParam(optimisticCycle, defaultCycle);
     }
     if (rawUrlCycle !== null) {
       return parseCycleParam(rawUrlCycle, defaultCycle);
     }
     return defaultCycle;
-  }, [defaultCycle, isOptimisticActive, optimistic.cycle, rawUrlCycle]);
+  }, [defaultCycle, optimisticCycle, rawUrlCycle]);
 
   const hasGroupInNav =
     rawUrlGroup !== null ||
-    (isOptimisticActive && optimistic.group !== undefined) ||
+    optimisticGroup !== undefined ||
     activeGroupId !== ALL_GROUPS_VALUE;
 
   const hasCycleInNav =
     isValidCycleSlug(rawUrlCycle) ||
-    (isOptimisticActive && optimistic.cycle !== undefined) ||
+    optimisticCycle !== undefined ||
     isValidCycleSlug(initialCycle);
 
   const replaceUrlState = React.useCallback(
@@ -148,16 +160,15 @@ export function useShellUrlState({
     (groupId: string) => {
       const nextCycleParam = hasCycleInNav ? cycle : undefined;
       setOptimistic((prev) => ({
-        forSearchKey: searchKey,
         group: groupId,
-        cycle: prev.forSearchKey === searchKey ? (prev.cycle ?? nextCycleParam) : nextCycleParam,
+        cycle: prev?.cycle ?? nextCycleParam,
       }));
       replaceUrlState({
         group: groupId,
         ...(nextCycleParam ? { cycle: nextCycleParam } : {}),
       });
     },
-    [cycle, hasCycleInNav, replaceUrlState, searchKey],
+    [cycle, hasCycleInNav, replaceUrlState],
   );
 
   const setActiveGroup = React.useCallback(
@@ -179,8 +190,7 @@ export function useShellUrlState({
       const normalizedCycle = parseCycleParam(nextCycle, cycle);
       const nextGroupParam = hasGroupInNav ? activeGroupId : undefined;
       setOptimistic((prev) => ({
-        forSearchKey: searchKey,
-        group: prev.forSearchKey === searchKey ? (prev.group ?? nextGroupParam) : nextGroupParam,
+        group: prev?.group ?? nextGroupParam,
         cycle: normalizedCycle,
       }));
       replaceUrlState({
@@ -188,7 +198,7 @@ export function useShellUrlState({
         cycle: normalizedCycle,
       });
     },
-    [activeGroupId, cycle, hasGroupInNav, replaceUrlState, searchKey],
+    [activeGroupId, cycle, hasGroupInNav, replaceUrlState],
   );
 
   const stepCycle = React.useCallback(

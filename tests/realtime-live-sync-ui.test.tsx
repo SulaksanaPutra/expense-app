@@ -300,4 +300,150 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
 
     window.removeEventListener(REALTIME_LEDGER_CHANGE_EVENT, listener);
   });
+
+  it("clears stale synced notifications when GET /api/notifications returns 404", async () => {
+    let eventsCallCount = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/realtime/events")) {
+        eventsCallCount += 1;
+        return new Response(
+          JSON.stringify({
+            data: {
+              cursor: "2026-11-27T12:00:00.000Z",
+              notifications:
+                eventsCallCount === 1
+                  ? [
+                      {
+                        id: "notif-stale-1",
+                        type: "NEW_EXPENSE",
+                        title: "Stale Expense",
+                        description: "Alex added an expense.",
+                        isRead: false,
+                        unread: true,
+                        timestamp: "2026-11-27T12:00:00.000Z",
+                        createdAt: "2026-11-27T12:00:00.000Z",
+                      },
+                    ]
+                  : undefined,
+              ledgerUpdatedAt: "2026-11-27T12:00:00.000Z",
+              hasChanges: false,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({ error: "No notifications", code: "RECORD_NOT_FOUND" }),
+        { status: 404, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    render(
+      <AppShell groups={GROUPS} user={USER}>
+        <div>Dashboard body</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Notifications (1 unread)" }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("notification-unread-dot")).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Notifications" }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("notification-unread-dot"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("handles 404 from /api/realtime/events cleanly without logging errors or breaking subsequent sync", async () => {
+    let eventsCallCount = 0;
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/realtime/events")) {
+        eventsCallCount += 1;
+        if (eventsCallCount === 1) {
+          return new Response(
+            JSON.stringify({ error: "No events", code: "RECORD_NOT_FOUND" }),
+            { status: 404, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            data: {
+              cursor: "2026-11-27T12:15:00.000Z",
+              notifications: [
+                {
+                  id: "notif-after-404",
+                  type: "NEW_EXPENSE",
+                  title: "Recovered Notification",
+                  description: "Alex added a new expense.",
+                  isRead: false,
+                  unread: true,
+                  timestamp: "2026-11-27T12:15:00.000Z",
+                  createdAt: "2026-11-27T12:15:00.000Z",
+                },
+              ],
+              ledgerUpdatedAt: "2026-11-27T12:15:00.000Z",
+              hasChanges: false,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "notif-after-404",
+              type: "NEW_EXPENSE",
+              title: "Recovered Notification",
+              description: "Alex added a new expense.",
+              isRead: false,
+              unread: true,
+              timestamp: "2026-11-27T12:15:00.000Z",
+              createdAt: "2026-11-27T12:15:00.000Z",
+            },
+          ],
+          meta: { unreadCount: 1 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    render(
+      <AppShell groups={GROUPS} user={USER}>
+        <div>Dashboard body</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(eventsCallCount).toBe(1);
+    });
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(refreshMock).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    await waitFor(() => {
+      expect(eventsCallCount).toBe(2);
+      expect(
+        screen.getByRole("button", { name: "Notifications (1 unread)" }),
+      ).toBeInTheDocument();
+    });
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
 });

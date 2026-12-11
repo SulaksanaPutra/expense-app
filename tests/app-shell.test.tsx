@@ -244,7 +244,7 @@ describe("AppShell v2", () => {
     ).not.toBeInTheDocument();
 
     const hamburger = screen.getByRole("button", {
-      name: "Open navigation menu",
+      name: /Open navigation and group switcher/i,
     });
     expect(hamburger).toHaveAttribute("aria-expanded", "false");
 
@@ -298,7 +298,7 @@ describe("AppShell v2", () => {
       expect(header).not.toBeNull();
 
       const mobileGroupBtn = within(header!).getByRole("button", {
-        name: "Open navigation menu",
+        name: /Open navigation and group switcher/i,
       });
       expect(mobileGroupBtn).toHaveTextContent("All Groups");
       expect(mobileGroupBtn).toHaveClass("max-w-36", "shrink-0");

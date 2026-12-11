@@ -220,6 +220,10 @@ export function useGroupsLifecycle({
       setDepartedGroupIds((prev) =>
         prev.includes(deletedId) ? prev : [...prev, deletedId],
       );
+      upsertGroup({
+        ...toShellGroupSummary(deleteTargetGroup),
+        status: "ARCHIVED",
+      });
       if (inspectedArchivedId === deletedId) {
         setInspectedArchivedId(null);
       }
@@ -251,6 +255,7 @@ export function useGroupsLifecycle({
     setDeleteTargetGroup,
     setDepartedGroupIds,
     setInspectedArchivedId,
+    upsertGroup,
   ]);
 
   return {

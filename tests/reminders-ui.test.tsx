@@ -69,6 +69,19 @@ function stubFetch(...responses: Response[]) {
       );
     }
     if (method === "GET") {
+      const groupDebtsMatch = url.match(/^\/api\/groups\/([^/?]+)\/debts/);
+      if (groupDebtsMatch) {
+        const groupId = decodeURIComponent(groupDebtsMatch[1]);
+        return new Response(
+          JSON.stringify({
+            data: INITIAL_DEBTS.filter((d) => d.groupId === groupId),
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      }
       if (url.startsWith("/api/debts")) {
         return new Response(JSON.stringify({ data: INITIAL_DEBTS }), {
           status: 200,

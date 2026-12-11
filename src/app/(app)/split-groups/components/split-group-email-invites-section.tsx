@@ -187,7 +187,7 @@ export function SplitGroupEmailInvitesSection({
         )}
 
         {invites.invitesLoadError && (
-          <p className="pl-1 text-label-sm text-danger" role="status">
+          <p className="pl-1 text-label-sm text-danger" role="alert">
             {invites.invitesLoadError}
           </p>
         )}

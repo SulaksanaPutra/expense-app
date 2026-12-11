@@ -19,17 +19,50 @@ const RECENT_TX_PAGE_SIZE = 5;
 export function resolveLedgerGroups(
   initialGroups: readonly { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[],
   shellGroups: readonly (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[],
+  archivedGroupIds?: readonly string[],
 ): { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[] {
+  const archivedIdSet = new Set(archivedGroupIds ?? []);
   const shellById = new Map(shellGroups.map((sg) => [sg.id, sg]));
-  return initialGroups.length > 0
-    ? initialGroups.map((g) => {
-        const sg = shellById.get(g.id);
-        return {
-          ...g,
-          splitMode: sg?.splitMode ?? g.splitMode,
-        };
-      })
-    : shellGroups.map((sg) => ({
+  const mergedById = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      slug: string;
+      status: GroupResource["status"];
+      baseCurrency: string;
+      splitMode: GroupResource["splitMode"];
+      operationalBudgetCents: number | null;
+      billingCycleAnchorDay: number;
+      cycleResetDay: number;
+      autoSettleOnReset?: boolean;
+      currentUserRole?: GroupMemberResource["role"] | null;
+      currentUserStatus?: GroupMemberResource["status"] | null;
+      members: Array<{
+        userId: string;
+        fullName: string;
+        status: GroupMemberResource["status"];
+      }>;
+    }
+  >();
+
+  for (const g of initialGroups) {
+    const sg = shellById.get(g.id);
+    mergedById.set(g.id, {
+      ...g,
+      name: sg?.name ?? g.name,
+      slug: sg?.slug ?? g.slug,
+      status: sg?.status ?? g.status,
+      baseCurrency: sg?.baseCurrency ?? g.baseCurrency,
+      splitMode: sg?.splitMode ?? g.splitMode,
+      currentUserRole: sg?.currentUserRole ?? g.currentUserRole,
+      currentUserStatus: sg?.currentUserStatus ?? g.currentUserStatus,
+    });
+  }
+
+  for (const sg of shellGroups) {
+    if (!mergedById.has(sg.id)) {
+      mergedById.set(sg.id, {
         id: sg.id,
         name: sg.name,
         slug: sg.slug ?? sg.id,
@@ -47,7 +80,13 @@ export function resolveLedgerGroups(
           fullName: m.fullName,
           status: "ACTIVE" as const,
         })),
-      }));
+      });
+    }
+  }
+
+  return Array.from(mergedById.values()).filter(
+    (g) => g.status !== "ARCHIVED" && !archivedIdSet.has(g.id),
+  );
 }
 
 export function useDashboardDerivedState(params: {

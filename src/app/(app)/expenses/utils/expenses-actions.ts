@@ -5,6 +5,7 @@ import type {
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { DeleteExpenseResponse, ListExpensesRequest } from "@/dto/expenses";
 import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 async function parseJsonResponse<T>(res: Response): Promise<T | null> {
@@ -94,7 +95,7 @@ export async function exportExpensesReportCsv(params: {
   ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
   currentUserId: string;
   searchQuery: string;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<{ ok: true; empty?: boolean } | { ok: false; error: string }> {
   const query = new URLSearchParams({ cycleSlug: params.cycle });
   if (params.activeGroupId && params.activeGroupId !== ALL_GROUPS_VALUE) {
     query.set("groupId", params.activeGroupId);
@@ -110,16 +111,11 @@ export async function exportExpensesReportCsv(params: {
   }
 
   try {
-    const response = await fetch(`/api/expenses/report?${query.toString()}`);
-    const payload = await parseJsonResponse<
-      Partial<ListExpenseReportsResponse> & { error?: string }
-    >(response);
-
-    if (!response.ok || !Array.isArray(payload?.data)) {
-      return {
-        ok: false,
-        error: payload?.error || "Unable to download expense report.",
-      };
+    const payload = await fetchJsonOrEmptyList<ListExpenseReportsResponse>(
+      `/api/expenses/report?${query.toString()}`,
+    );
+    if (payload.data.length === 0) {
+      return { ok: true, empty: true };
     }
 
     const rows = payload.data.map(mapReportToExportRow);
@@ -130,9 +126,15 @@ export async function exportExpensesReportCsv(params: {
       format: "csv",
       filename: `ledgersplit-${params.scopeLabel}-${params.cycle}.csv`,
     });
-    return { ok: true };
+    return { ok: true, empty: false };
   } catch (err) {
     console.error("[expenses-actions] Export report request failed:", err);
-    return { ok: false, error: "Network error while exporting expense report." };
+    return {
+      ok: false,
+      error:
+        err instanceof Error && err.message
+          ? err.message
+          : "Network error while exporting expense report.",
+    };
   }
 }

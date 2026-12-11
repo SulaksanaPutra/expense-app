@@ -256,6 +256,14 @@ export function useExpensesClientController(params: {
       pushToast({ tone: "error", title: "Export failed", description: result.error });
       return;
     }
+    if (result.empty) {
+      pushToast({
+        tone: "info",
+        title: "Nothing to export",
+        description: "No matching expenses found for this period.",
+      });
+      return;
+    }
     pushToast({
       tone: "success",
       title: "CSV export started",

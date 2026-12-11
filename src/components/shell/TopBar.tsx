@@ -149,7 +149,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               type="button"
               variant="secondary"
               size="sm"
-              aria-label="Open navigation menu"
+              aria-label={`${activeGroup ? activeGroup.name : "All Groups"} — Open navigation and group switcher`}
               aria-expanded={mobileDrawerOpen}
               aria-controls="mobile-nav-drawer"
               onClick={() => setMobileDrawerOpen(true)}

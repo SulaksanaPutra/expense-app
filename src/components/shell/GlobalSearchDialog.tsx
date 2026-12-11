@@ -2,11 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { SearchInput } from "@/components/ui/Input";
 import type { SearchExpenseMatchResource, SearchResponse } from "@/dto/search";
+import { fetchJsonOrNull } from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import { buildShellHref } from "@/utils/url-state";
 import { useActiveGroup } from "./ActiveGroupContext";
@@ -19,6 +21,7 @@ export function GlobalSearchDialog() {
   const [searchExpenses, setSearchExpenses] = React.useState<
     SearchExpenseMatchResource[]
   >([]);
+  const [searchError, setSearchError] = React.useState<string | null>(null);
   const [isSearching, setIsSearching] = React.useState(false);
 
   const filteredGroups = React.useMemo(() => {
@@ -35,25 +38,25 @@ export function GlobalSearchDialog() {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setIsSearching(true);
+      setSearchError(null);
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          setSearchExpenses([]);
-          return;
-        }
-        const payload = (await res.json()) as Partial<SearchResponse>;
-        const expenses = payload.data?.expenses;
-        if (!controller.signal.aborted && Array.isArray(expenses)) {
-          setSearchExpenses(expenses);
-        }
+        const payload = await fetchJsonOrNull<Partial<SearchResponse>>(
+          `/api/search?q=${encodeURIComponent(q)}`,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        const expenses = payload?.data?.expenses;
+        setSearchExpenses(Array.isArray(expenses) ? expenses : []);
+        setSearchError(null);
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           console.error("[global-search] Search failed:", err);
         }
         if (!controller.signal.aborted) {
           setSearchExpenses([]);
+          setSearchError(
+            "Unable to search expenses right now. Please try again.",
+          );
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -71,6 +74,8 @@ export function GlobalSearchDialog() {
   const trimmedSearchQuery = searchQuery.trim();
   const visibleSearchExpenses =
     searchOpen && trimmedSearchQuery.length > 0 ? searchExpenses : [];
+  const visibleSearchError =
+    searchOpen && trimmedSearchQuery.length > 0 ? searchError : null;
   const visibleSearching =
     searchOpen && trimmedSearchQuery.length > 0 && isSearching;
 
@@ -80,6 +85,7 @@ export function GlobalSearchDialog() {
     setSearchOpen(false);
     setSearchQuery("");
     setSearchExpenses([]);
+    setSearchError(null);
     setIsSearching(false);
     router.push(
       buildNavHref("/expenses", trimmed ? { q: trimmed } : undefined),
@@ -92,6 +98,7 @@ export function GlobalSearchDialog() {
       onClose={() => {
         setSearchOpen(false);
         setSearchQuery("");
+        setSearchError(null);
       }}
       title="Quick Search"
       description="Jump to expenses or switch into an active split group."
@@ -104,7 +111,10 @@ export function GlobalSearchDialog() {
           autoFocus
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          onClear={() => setSearchQuery("")}
+          onClear={() => {
+            setSearchQuery("");
+            setSearchError(null);
+          }}
           placeholder="Search expenses, merchants, or split groups..."
           shortcut="Enter"
         />
@@ -133,10 +143,22 @@ export function GlobalSearchDialog() {
                 Matching Expenses
               </span>
               {visibleSearching && (
-                <span className="text-label-sm text-outline">Searching...</span>
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="text-label-sm text-outline"
+                >
+                  Searching...
+                </span>
               )}
             </div>
-            {visibleSearchExpenses.length === 0 ? (
+            {visibleSearchError ? (
+              <AlertBanner
+                id="topbar-quick-search-error"
+                tone="error"
+                description={visibleSearchError}
+              />
+            ) : visibleSearchExpenses.length === 0 ? (
               !visibleSearching && (
                 <p className="rounded-sm bg-surface-container-low px-3 py-2.5 text-xs text-outline">
                   No matching expense records found.
@@ -154,6 +176,7 @@ export function GlobalSearchDialog() {
                       onClick={() => {
                         setSearchOpen(false);
                         setSearchQuery("");
+                        setSearchError(null);
                         router.push(
                           buildShellHref(
                             "/expenses",
@@ -203,6 +226,7 @@ export function GlobalSearchDialog() {
                     onClick={() => {
                       setSearchOpen(false);
                       setSearchQuery("");
+                      setSearchError(null);
                       router.push(
                         buildNavHref("/split-groups", { group: group.id }),
                       );

@@ -154,6 +154,13 @@ src/
 - **Tailwind & Design Tokens:**
   - **Zero arbitrary Tailwind bracket classes** (`-[...]`, e.g. `text-[13px]`, `bg-[#...]`, `w-[248px]`) anywhere under `src/`.
   - Keep `src/utils/design-tokens.ts`, `tailwind.config.ts` (`extend.colors`, `extend.fontFamily`, `extend.borderRadius`, `extend.spacing["ds-*"]` without overriding built-in spacing keys), and `src/app/globals.css` (`@theme` block + `tabular-nums`) strictly in sync.
+- **404-for-Empty Backend Contract & Error Handling (Client & SSR):**
+  - **Backend contract:** The Supabase query wrapper (`src/lib/supabase/wrapper.ts`) throws `RecordNotFoundError` whenever a query returns zero rows, and controllers propagate it intentionally so empty collection/report/search endpoints return HTTP `404` with `code: "RECORD_NOT_FOUND"`.
+  - **Client list, report & search fetches:** All client collection, list, report, and search endpoints MUST use `fetchJsonOrEmptyList` from `@/utils/http` (which treats HTTP `404` as `{ data: [] }` when `code !== "NOT_FOUND"`) and render clean empty states (or a `tone="info"` toast for empty exports), never error banners or error toasts.
+  - **Optional singleton lookups:** Optional single-record endpoints (e.g. `/api/groups/:id/settings`) MUST use `fetchJsonOrNull` from `@/utils/http` — never `res.ok ? res.json() : null` or empty `catch` blocks that silently swallow `401`, `403`, or `500` errors.
+  - **Specific entity lookups & mutations:** Entity-by-ID lookups and write mutations (`POST`, `PATCH`, `DELETE`) MUST NOT treat `404` as empty; surface clear, accessible error feedback (`role="alert"`, `AlertBanner`, or error toast).
+  - **SSR loaders (`page.tsx`):** Server-side page loaders MUST use `loadOrEmptyList` / `loadOrFallback` from `@/lib/ssr-helpers.ts` to handle `RecordNotFoundError` without swallowing unexpected failures.
+  - **Multi-active-group state isolation:** Transitions across active groups or scopes MUST key fetched state by active scope, clear stale data on scope change, empty/`404` results, and errors, and never leak optimistic items from one group into another.
 
 ---
 

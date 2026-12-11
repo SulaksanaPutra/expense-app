@@ -28,6 +28,7 @@ const MOBILE_QUICK_CATEGORIES = [
 ] as const;
 
 export interface ExpensesMobileListProps {
+  isLoading?: boolean;
   kpi: ReturnType<typeof computeExpensesKpiSummary>;
   cycleShortLabel: string;
   cycleLabel: string;
@@ -68,6 +69,7 @@ export interface ExpensesMobileListProps {
 }
 
 export function ExpensesMobileList({
+  isLoading = false,
   kpi,
   cycleShortLabel,
   cycleLabel,
@@ -214,7 +216,39 @@ export function ExpensesMobileList({
         data-tour="expenses-table"
         className="motion-table-swap overflow-hidden rounded-panel border border-hairline bg-surface-container-lowest"
       >
-        {paginatedExpenses.length === 0 ? (
+        {isLoading ? (
+          <div
+            data-testid="expenses-mobile-loading"
+            role="status"
+            aria-label="Loading expenses"
+            className="divide-y divide-divider-soft"
+          >
+            {[0, 1, 2, 3].map((card) => (
+              <div key={card} className="flex flex-col gap-2.5 p-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <div className="h-7 w-7 shrink-0 animate-pulse rounded-full bg-hairline" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="h-3.5 w-32 max-w-full animate-pulse rounded-full bg-hairline" />
+                      <div className="h-3 w-24 max-w-full animate-pulse rounded-full bg-hairline/70" />
+                    </div>
+                  </div>
+                  <div className="shrink-0 space-y-1.5 text-right">
+                    <div className="ml-auto h-3.5 w-14 animate-pulse rounded-full bg-hairline" />
+                    <div className="ml-auto h-3 w-16 animate-pulse rounded-full bg-hairline/70" />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <div className="h-5 w-16 animate-pulse rounded-pill bg-surface-container-low" />
+                    <div className="h-5 w-14 animate-pulse rounded-pill bg-surface-container-low" />
+                  </div>
+                  <div className="h-4 w-12 animate-pulse rounded-full bg-hairline/70" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : paginatedExpenses.length === 0 ? (
           <ExpensesMobileEmptyState
             loadError={loadError}
             hasActiveFilters={hasActiveFilters}
