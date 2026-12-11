@@ -102,9 +102,21 @@ async function handlePasskeyProxy(rawInput: unknown = {}): Promise<never> {
   throw new DomainConflictError({ code: ERROR_DETAIL_CODES.PASSKEY_UNSUPPORTED });
 }
 
-async function devDemoLogin(rawInput: unknown = {}): Promise<never> {
-  parseInput(z.object({}).optional().default({}), rawInput);
-  throw new DomainConflictError({ code: ERROR_DETAIL_CODES.NOT_IMPLEMENTED });
+async function devDemoLogin(
+  rawInput: unknown,
+): Promise<AuthCallbackResource> {
+  const input = parseInput(
+    z.object({
+      next: z.string().nullable().optional(),
+      origin: z.string().min(1),
+    }),
+    rawInput,
+  );
+  const result = await authService.devDemoLogin(input);
+  if (result.userProfile) {
+    await usersService.ensureProfile(result.userProfile);
+  }
+  return AuthCallbackResource.from(result);
 }
 
 export const authController = {

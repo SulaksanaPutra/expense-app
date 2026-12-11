@@ -19,6 +19,10 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+const TIER1_DIR = path.dirname(fileURLToPath(import.meta.url));
+const VERIFICATIONS_DIR = path.resolve(TIER1_DIR, "..");
+const CANONICAL_REPO_DIR = path.resolve(VERIFICATIONS_DIR, "..");
+
 const ALL_ASPECTS = [
   "ui-ux",
   "database",
@@ -379,13 +383,16 @@ function buildGateRegistry(rootDir) {
   const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
   const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
   const nodeCmd = process.execPath;
-  const depcruiseBin = path.join(
-    rootDir,
-    "node_modules",
-    ".bin",
-    process.platform === "win32" ? "depcruise.cmd" : "depcruise",
-  );
-  const hasLocalDepcruise = fs.existsSync(depcruiseBin);
+  const binName = process.platform === "win32" ? "depcruise.cmd" : "depcruise";
+  const worktreeDepcruiseBin = path.join(rootDir, "node_modules", ".bin", binName);
+  const canonicalDepcruiseBin = path.join(CANONICAL_REPO_DIR, "node_modules", ".bin", binName);
+  const depcruiseBin = fs.existsSync(worktreeDepcruiseBin)
+    ? worktreeDepcruiseBin
+    : fs.existsSync(canonicalDepcruiseBin)
+      ? canonicalDepcruiseBin
+      : null;
+  const tier1Script = (...segments) => path.join(TIER1_DIR, ...segments);
+  const depcruiseConfig = tier1Script("arch", ".dependency-cruiser.mjs");
   const a11yDomIdsScript = path.join(
     rootDir,
     "scripts",
@@ -438,41 +445,41 @@ function buildGateRegistry(rootDir) {
       name: "verify-layer-boundaries",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/arch/verify-layer-boundaries.mjs"],
+      args: [tier1Script("arch", "verify-layer-boundaries.mjs")],
     },
     "verify-architecture-patterns": {
       name: "verify-architecture-patterns",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/arch/verify-architecture-patterns.mjs"],
+      args: [tier1Script("arch", "verify-architecture-patterns.mjs")],
     },
     "verify-error-contracts": {
       name: "verify-error-contracts",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/arch/verify-error-contracts.mjs"],
+      args: [tier1Script("arch", "verify-error-contracts.mjs")],
     },
     "verify-typed-constants": {
       name: "verify-typed-constants",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/arch/verify-typed-constants.mjs"],
+      args: [tier1Script("arch", "verify-typed-constants.mjs")],
     },
     "dependency-cruiser": {
       name: "dependency-cruiser",
       type: "command",
-      cmd: hasLocalDepcruise ? depcruiseBin : npxCmd,
-      args: hasLocalDepcruise
+      cmd: depcruiseBin ?? npxCmd,
+      args: depcruiseBin
         ? [
             "--config",
-            "verifications/tier1/arch/.dependency-cruiser.mjs",
+            depcruiseConfig,
             "src",
           ]
         : [
             "--no-install",
             "depcruise",
             "--config",
-            "verifications/tier1/arch/.dependency-cruiser.mjs",
+            depcruiseConfig,
             "src",
           ],
     },
@@ -480,37 +487,37 @@ function buildGateRegistry(rootDir) {
       name: "migration-audit",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/db/check-migrations.mjs"],
+      args: [tier1Script("db", "check-migrations.mjs")],
     },
     "schema-contracts": {
       name: "schema-contracts",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/db/check-schema-contracts.mjs"],
+      args: [tier1Script("db", "check-schema-contracts.mjs")],
     },
     "openapi-contract-audit": {
       name: "openapi-contract-audit",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/api/openapi-contract-check.mjs"],
+      args: [tier1Script("api", "openapi-contract-check.mjs")],
     },
     "controller-auth-guards": {
       name: "controller-auth-guards",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/api/verify-controller-auth-guards.mjs"],
+      args: [tier1Script("api", "verify-controller-auth-guards.mjs")],
     },
     "anti-mocking-audit": {
       name: "anti-mocking-audit",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/semgrep/check-anti-mocking.mjs"],
+      args: [tier1Script("semgrep", "check-anti-mocking.mjs")],
     },
     "design-tokens": {
       name: "design-tokens",
       type: "command",
       cmd: nodeCmd,
-      args: ["verifications/tier1/a11y/check-design-tokens.mjs"],
+      args: [tier1Script("a11y", "check-design-tokens.mjs")],
     },
     vitest: {
       name: "vitest",
@@ -549,7 +556,10 @@ function executeGate(gate, rootDir, dryRun) {
 
   const needsShell =
     process.platform === "win32" && /\.(?:cmd|bat)$/i.test(gate.cmd);
-  const proc = spawnSync(gate.cmd, gate.args, {
+  const spawnArgs = needsShell
+    ? gate.args.map((a) => (/\s/.test(a) ? `"${a}"` : a))
+    : gate.args;
+  const proc = spawnSync(gate.cmd, spawnArgs, {
     cwd: rootDir,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
@@ -607,7 +617,7 @@ function parseCliArgs(argv) {
 function main() {
   const args = parseCliArgs(process.argv.slice(2));
   const rootDir = path.resolve(args.root);
-  const checklistsDir = path.join(rootDir, "verifications", "checklists");
+  const checklistsDir = path.join(VERIFICATIONS_DIR, "checklists");
 
   if (args.list) {
     const options = {

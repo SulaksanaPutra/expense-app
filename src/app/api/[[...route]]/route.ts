@@ -202,7 +202,14 @@ app.get("/ready", async (c) => {
   return c.json(result, result.ok ? 200 : 503);
 });
 
-app.get("/dev/demo-login", dispatch(() => authController.devDemoLogin()));
+app.get("/dev/demo-login", async (c) => {
+  const rawInput = await extractRawInput(c);
+  const result = await authController.devDemoLogin({
+    ...rawInput,
+    origin: new URL(c.req.url).origin,
+  });
+  return c.redirect(result.redirectUrl);
+});
 
 app.post("/auth/magic-link", dispatchWithOrigin(authController.sendMagicLink));
 app.post("/auth/oauth/google", dispatchWithOrigin(authController.initiateGoogleOAuth));

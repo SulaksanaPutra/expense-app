@@ -126,7 +126,33 @@ describe("authController", () => {
     const out = await authController.signOut({ origin: "https://app.test" });
     expect(out.clearSupabaseCookies).toBe(false);
     await expect(authController.handlePasskeyProxy({})).rejects.toThrow(DomainConflictError);
-    await expect(authController.devDemoLogin({})).rejects.toThrow(DomainConflictError);
+    await expect(authController.devDemoLogin({ origin: "https://app.test" })).rejects.toThrow(DomainConflictError);
+  });
+
+  it("signs in demo user when LEDGERSPLIT_DEMO_MODE is enabled", async () => {
+    const prevDemoMode = process.env.LEDGERSPLIT_DEMO_MODE;
+    process.env.LEDGERSPLIT_DEMO_MODE = "true";
+    try {
+      const signInWithPassword = vi.fn().mockResolvedValue({
+        data: { user: { id: USER_ID, email: "demo@ledgersplit.test", user_metadata: { full_name: "Jordan Doe" } } },
+        error: null,
+      });
+      const { client, calls } = createMockClient([{ data: null, error: null }], {
+        auth: { signInWithPassword },
+      });
+      getClientMock.mockResolvedValue(client);
+
+      const res = await authController.devDemoLogin({ origin: "https://app.test" });
+      expect(res.redirectUrl).toBe("https://app.test/dashboard");
+      expect(signInWithPassword).toHaveBeenCalledOnce();
+      expect(calls.some((c) => c.method === "from" && c.args[0] === "users")).toBe(true);
+    } finally {
+      if (prevDemoMode === undefined) {
+        delete process.env.LEDGERSPLIT_DEMO_MODE;
+      } else {
+        process.env.LEDGERSPLIT_DEMO_MODE = prevDemoMode;
+      }
+    }
   });
 });
 
