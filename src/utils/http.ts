@@ -1,3 +1,19 @@
+export class HttpRequestError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(
+    message: string,
+    status: number,
+    options?: ErrorOptions & { code?: string },
+  ) {
+    super(message, options);
+    this.name = "HttpRequestError";
+    this.status = status;
+    this.code = options?.code;
+  }
+}
+
 export async function parseJsonSafe<T>(
   response: Response,
   fallback: T,
@@ -22,14 +38,29 @@ export async function fetchJson<T>(
         ? { signal: signalOrInit }
         : signalOrInit;
   const res = await fetch(url, init);
-  const raw = await res.text();
   let parsed: unknown = null;
-  if (raw) {
+  if (typeof res.text === "function") {
+    const raw = await res.text();
+    if (raw) {
+      try {
+        parsed = JSON.parse(raw) as unknown;
+      } catch (err) {
+        if (!res.ok) {
+          throw new HttpRequestError(`Request failed (${res.status})`, res.status, {
+            cause: err,
+          });
+        }
+        throw new Error("Invalid JSON response from server", { cause: err });
+      }
+    }
+  } else if (typeof res.json === "function") {
     try {
-      parsed = JSON.parse(raw) as unknown;
+      parsed = (await res.json()) as unknown;
     } catch (err) {
       if (!res.ok) {
-        throw new Error(`Request failed (${res.status})`, { cause: err });
+        throw new HttpRequestError(`Request failed (${res.status})`, res.status, {
+          cause: err,
+        });
       }
       throw new Error("Invalid JSON response from server", { cause: err });
     }
@@ -43,10 +74,58 @@ export async function fetchJson<T>(
       (parsed as { error: string }).error.trim().length > 0
         ? (parsed as { error: string }).error.trim()
         : `Request failed (${res.status})`;
-    throw new Error(errMsg);
+    const errCode =
+      parsed &&
+      typeof parsed === "object" &&
+      "code" in parsed &&
+      typeof (parsed as { code?: unknown }).code === "string" &&
+      (parsed as { code: string }).code.trim().length > 0
+        ? (parsed as { code: string }).code.trim()
+        : undefined;
+    throw new HttpRequestError(
+      errMsg,
+      res.status,
+      errCode ? { code: errCode } : undefined,
+    );
   }
   if (parsed === null) {
     throw new Error("Empty response from server");
   }
   return parsed as T;
+}
+
+export async function fetchJsonOrEmptyList<T extends { data: unknown[] }>(
+  url: string,
+  signalOrInit?: AbortSignal | RequestInit,
+): Promise<T> {
+  try {
+    return await fetchJson<T>(url, signalOrInit);
+  } catch (err) {
+    if (
+      err instanceof HttpRequestError &&
+      err.status === 404 &&
+      err.code !== "NOT_FOUND"
+    ) {
+      return { data: [] } as unknown as T;
+    }
+    throw err;
+  }
+}
+
+export async function fetchJsonOrNull<T>(
+  url: string,
+  signalOrInit?: AbortSignal | RequestInit,
+): Promise<T | null> {
+  try {
+    return await fetchJson<T>(url, signalOrInit);
+  } catch (err) {
+    if (
+      err instanceof HttpRequestError &&
+      err.status === 404 &&
+      err.code !== "NOT_FOUND"
+    ) {
+      return null;
+    }
+    throw err;
+  }
 }

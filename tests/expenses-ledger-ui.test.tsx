@@ -345,10 +345,32 @@ function mockExpensesFetch(params: {
       );
     }
     if (path === "/api/expenses/report") {
+      const reportRows = params.expenses.map((e) => ({
+        expenseId: e.id,
+        groupId: e.groupId,
+        groupName: e.groupName,
+        cycleSlug: "2026-11",
+        expenseDate: e.expenseDate,
+        description: e.description,
+        category: e.category,
+        paidBy: e.paidBy,
+        payer: e.payer,
+        amountCents: e.amountCents,
+        currency: e.currency,
+        splitMethod: e.splitMethod,
+        isLocked: e.isLocked,
+        syncedAt: e.updatedAt,
+      }));
       return new Response(
         JSON.stringify({
-          data: [],
-          meta: { truncated: false, totalCount: 0, limit: 1000, lastSyncedAt: null },
+          data: reportRows,
+          meta: {
+            truncated: false,
+            totalCount: reportRows.length,
+            limit: 1000,
+            cycleSlug: "2026-11",
+            lastSyncedAt: null,
+          },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
@@ -587,9 +609,12 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
 
       await user.click(screen.getByRole("button", { name: /Export CSV/i }));
       await waitFor(() => {
-        expect(fetchMock).toHaveBeenCalledWith(
-          "/api/expenses/report?cycleSlug=2026-11&groupId=grp-apt4b",
-        );
+        expect(
+          fetchMock.mock.calls.some(
+            ([input]) =>
+              String(input) === "/api/expenses/report?cycleSlug=2026-11&groupId=grp-apt4b",
+          ),
+        ).toBe(true);
       });
       await waitFor(() => {
         expect(clickedLinks).toEqual([
@@ -854,4 +879,331 @@ describe("ExpensesClient v2 & Global Cmd+K Search", () => {
       }),
     ).toThrow(ValidationDomainError);
   });
+
+  it(
+    "handles 404 empty responses on /api/expenses and multi-group metrics without error banners",
+    { timeout: 30_000 },
+    async () => {
+      mockSearchParams = new URLSearchParams("group=all&cycle=2026-11");
+      window.history.replaceState(null, "", "/expenses?group=all&cycle=2026-11");
+
+      const multiShellGroups: typeof SHELL_GROUPS = [
+        ...SHELL_GROUPS,
+        {
+          id: "grp-empty",
+          name: "New Empty Group",
+          slug: "new-empty",
+          groupType: "TRIP",
+          status: "ACTIVE",
+          baseCurrency: "USD",
+          splitMode: "EQUAL",
+          activeSplitCount: 0,
+          members: [{ id: "u-alex", fullName: "Alex Rivera", sharePercentage: 100 }],
+        },
+      ];
+      const multiInitialGroups: typeof EXPENSE_GROUPS = [
+        ...EXPENSE_GROUPS,
+        {
+          id: "grp-empty",
+          name: "New Empty Group",
+          slug: "new-empty",
+          status: "ACTIVE",
+          baseCurrency: "USD",
+          splitMode: "EQUAL",
+          operationalBudgetCents: null,
+          billingCycleAnchorDay: 1,
+          currentUserRole: "ADMIN",
+          currentUserStatus: "ACTIVE",
+          members: [{ userId: "u-alex", fullName: "Alex Rivera", status: "ACTIVE" }],
+        },
+      ];
+
+      const fetchMock = vi.fn<typeof fetch>(async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        const parsed = new URL(url, "http://localhost");
+        const path = parsed.pathname;
+
+        if (path === "/api/realtime/events") {
+          return new Response(
+            JSON.stringify({ data: { cursor: "2026-11-28T12:00:00.000Z", notifications: [], unreadCount: 0, ledgerUpdatedAt: null, hasChanges: false } }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (path === "/api/expenses") {
+          return new Response(JSON.stringify({ error: "No expenses found" }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (path === "/api/groups/grp-empty/debts") {
+          return new Response(JSON.stringify({ error: "No debts found" }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (path === "/api/billing-cycles" && parsed.searchParams.get("groupId") === "grp-empty") {
+          return new Response(JSON.stringify({ error: "No billing cycles found" }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (path === "/api/groups/grp-apt4b/balances") {
+          return new Response(
+            JSON.stringify({
+              data: [
+                {
+                  groupId: "grp-apt4b",
+                  userId: "u-alex",
+                  user: USERS["u-alex"],
+                  currency: "USD",
+                  balanceCents: -1000,
+                  unsettledExpenseCount: 1,
+                  updatedAt: "2026-11-28T12:00:00.000Z",
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (path === "/api/groups/grp-apt4b/debts") {
+          return new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "debt-apt-1",
+                  groupId: "grp-apt4b",
+                  payerId: "u-alex",
+                  payer: USERS["u-alex"],
+                  recipientId: "u-elena",
+                  recipient: USERS["u-elena"],
+                  amountCents: 1000,
+                  currency: "USD",
+                  updatedAt: "2026-11-28T12:00:00.000Z",
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      render(
+        <AppShell groups={multiShellGroups} user={SHELL_USER} initialCycle="2026-11">
+          <ExpensesClient
+            currentUserId="u-alex"
+            userBaseCurrency="USD"
+            personalShareCapCents={100000}
+            initialGroups={multiInitialGroups}
+            initialExpenses={makeExpenses(2)}
+            initialSettlements={[]}
+            initialBillingCycles={[]}
+          />
+        </AppShell>,
+      );
+
+      await waitFor(() => {
+        expect(screen.queryByText("Groceries Entry #1")).not.toBeInTheDocument();
+      });
+      expect(screen.queryByTestId("expenses-load-error-banner")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Unable to load complete ledger/i)).not.toBeInTheDocument();
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes("/api/groups/grp-empty/debts"),
+        ),
+      ).toBe(true);
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes("/api/billing-cycles?groupId=grp-empty"),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it(
+    "renders left-aligned menuitemradio buttons in the +N more category overflow menu",
+    { timeout: 30_000 },
+    async () => {
+      const user = userEvent.setup({ delay: null });
+      const overflowExpenses: ExpenseResource[] = [
+        { ...makeExpenses(1)[0], id: "exp-ent", description: "Cinema Tickets", category: "Entertainment" },
+        { ...makeExpenses(1)[0], id: "exp-sup", description: "Cleaning Supplies", category: "Supplies" },
+      ];
+
+      mockExpensesFetch({ expenses: overflowExpenses });
+      const init = buildExpensesPagePayload({ expenses: overflowExpenses });
+
+      render(
+        <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
+          <ExpensesClient
+            currentUserId="u-alex"
+            userBaseCurrency="USD"
+            personalShareCapCents={100000}
+            initialGroups={EXPENSE_GROUPS}
+            initialExpenses={init.initialExpenses}
+            initialBalances={init.initialBalances}
+            initialDebts={init.initialDebts}
+            initialCycleSummaries={init.initialCycleSummaries}
+            initialSettlements={[]}
+            initialBillingCycles={[]}
+            initialSummary={init.initialSummary}
+            initialPagination={init.initialPagination}
+          />
+        </AppShell>,
+      );
+
+      const categoryGroup = screen.getByRole("group", { name: "Filter by category" });
+      await user.click(within(categoryGroup).getByRole("button", { name: /\+2 more/i }));
+
+      const moreMenu = screen.getByRole("menu", { name: "More categories" });
+      const menuItems = within(moreMenu).getAllByRole("menuitemradio");
+      expect(menuItems).toHaveLength(2);
+      for (const item of menuItems) {
+        expect(item).toHaveClass("justify-between", "text-left", "rounded-sm");
+        expect(item).not.toHaveClass("justify-center");
+        expect(item).not.toHaveClass("rounded-pill");
+      }
+    },
+  );
+
+  it(
+    "shows loading skeleton instead of empty state while switching active group and renders rows once resolved",
+    { timeout: 30_000 },
+    async () => {
+      const user = userEvent.setup({ delay: null });
+
+      const multiShellGroups: typeof SHELL_GROUPS = [
+        ...SHELL_GROUPS,
+        {
+          id: "grp-trip",
+          name: "Tahoe Trip",
+          slug: "tahoe-trip",
+          groupType: "TRIP",
+          status: "ACTIVE",
+          baseCurrency: "USD",
+          splitMode: "EQUAL",
+          activeSplitCount: 1,
+          members: [
+            { id: "u-alex", fullName: "Alex Rivera", sharePercentage: 50 },
+            { id: "u-elena", fullName: "Elena Rostova", sharePercentage: 50 },
+          ],
+        },
+      ];
+      const multiInitialGroups: typeof EXPENSE_GROUPS = [
+        ...EXPENSE_GROUPS,
+        {
+          id: "grp-trip",
+          name: "Tahoe Trip",
+          slug: "tahoe-trip",
+          status: "ACTIVE",
+          baseCurrency: "USD",
+          splitMode: "EQUAL",
+          operationalBudgetCents: null,
+          billingCycleAnchorDay: 1,
+          currentUserRole: "ADMIN",
+          currentUserStatus: "ACTIVE",
+          members: [
+            { userId: "u-alex", fullName: "Alex Rivera", status: "ACTIVE" },
+            { userId: "u-elena", fullName: "Elena Rostova", status: "ACTIVE" },
+          ],
+        },
+      ];
+
+      const tripExpense: ExpenseResource = {
+        ...makeExpenses(1)[0],
+        id: "exp-trip-1",
+        groupId: "grp-trip",
+        groupName: "Tahoe Trip",
+        description: "Tahoe Lift Tickets",
+        category: "Travel",
+        amountCents: 18000,
+      };
+
+      const deferredTripExpenses: { resolve?: (value: Response) => void } = {};
+      const tripExpensesPending = new Promise<Response>((resolve) => {
+        deferredTripExpenses.resolve = resolve;
+      });
+
+      const fetchMock = vi.fn<typeof fetch>(async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        const parsed = new URL(url, "http://localhost");
+        const path = parsed.pathname;
+
+        if (path === "/api/realtime/events") {
+          return new Response(
+            JSON.stringify({ data: { cursor: "2026-11-28T12:00:00.000Z", notifications: [], unreadCount: 0, ledgerUpdatedAt: null, hasChanges: false } }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (path === "/api/expenses" && parsed.searchParams.get("groupId") === "grp-trip") {
+          return tripExpensesPending;
+        }
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      const aptExpenses = makeExpenses(2);
+      const init = buildExpensesPagePayload({ expenses: aptExpenses });
+
+      render(
+        <AppShell groups={multiShellGroups} user={SHELL_USER} initialCycle="2026-11">
+          <ExpensesClient
+            currentUserId="u-alex"
+            userBaseCurrency="USD"
+            personalShareCapCents={100000}
+            initialGroups={multiInitialGroups}
+            initialExpenses={init.initialExpenses}
+            initialBalances={init.initialBalances}
+            initialDebts={init.initialDebts}
+            initialCycleSummaries={init.initialCycleSummaries}
+            initialSettlements={[]}
+            initialBillingCycles={[]}
+            initialSummary={init.initialSummary}
+            initialPagination={init.initialPagination}
+          />
+        </AppShell>,
+      );
+
+      await user.click(screen.getByRole("button", { name: /Active Group/i }));
+      await user.click(screen.getByRole("option", { name: /Tahoe Trip/i }));
+
+      expect(await screen.findByTestId("expenses-table-loading")).toBeInTheDocument();
+      expect(screen.queryByText("No expenses in this cycle")).not.toBeInTheDocument();
+      expect(screen.getByText(/Loading expenses · Tahoe Trip/i)).toBeInTheDocument();
+
+      deferredTripExpenses.resolve?.(
+        new Response(
+          JSON.stringify({
+            data: [tripExpense],
+            meta: {
+              pagination: {
+                page: 1,
+                pageSize: 8,
+                totalItems: 1,
+                totalPages: 1,
+                hasNextPage: false,
+                hasPreviousPage: false,
+              },
+              totalCount: 1,
+              groupId: "grp-trip",
+              cycleSlug: "2026-11",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+      expect(await screen.findByText("Tahoe Lift Tickets")).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByTestId("expenses-table-loading")).not.toBeInTheDocument();
+      });
+    },
+  );
 });

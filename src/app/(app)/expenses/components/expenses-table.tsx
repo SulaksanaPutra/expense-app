@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import {
   Table,
   TableBody,
+  TableCell,
   TableEmpty,
   TableHead,
   TableHeader,
@@ -27,6 +28,7 @@ import { ExpensesTableRow } from "./expenses-table-row";
 export { formatShortDate, formatSplitLabel };
 
 export interface ExpensesTableProps {
+  isLoading?: boolean;
   paginatedExpenses: ExpenseResource[];
   initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
   balances: GroupBalanceResource[];
@@ -50,6 +52,7 @@ export interface ExpensesTableProps {
 }
 
 export function ExpensesTable({
+  isLoading = false,
   paginatedExpenses,
   initialGroups,
   balances,
@@ -110,7 +113,43 @@ export function ExpensesTable({
           </TableRow>
         </TableHeader>
         <TableBody className="motion-table-swap text-body-sm">
-          {paginatedExpenses.length === 0 ? (
+          {isLoading ? (
+            [0, 1, 2, 3, 4].map((idx) => (
+              <TableRow
+                key={idx}
+                data-testid={idx === 0 ? "expenses-table-loading" : undefined}
+                aria-hidden={idx > 0 ? true : undefined}
+              >
+                <TableCell className="py-3.5 pl-3.5 pr-2">
+                  <div className="h-4 w-16 animate-pulse rounded-full bg-hairline/70" />
+                </TableCell>
+                <TableCell className="px-2 py-3.5">
+                  <div className="space-y-1.5">
+                    <div className="h-4 w-36 animate-pulse rounded-full bg-hairline" />
+                    <div className="h-3 w-24 animate-pulse rounded-full bg-hairline/70" />
+                  </div>
+                </TableCell>
+                <TableCell className="px-2 py-3.5">
+                  <div className="h-6 w-20 animate-pulse rounded-full bg-surface-container-low" />
+                </TableCell>
+                <TableCell className="px-2 py-3.5">
+                  <div className="h-4 w-24 animate-pulse rounded-full bg-hairline/70" />
+                </TableCell>
+                <TableCell className="px-2 py-3.5">
+                  <div className="h-4 w-16 animate-pulse rounded-full bg-hairline/70" />
+                </TableCell>
+                <TableCell className="px-2 py-3.5 text-right">
+                  <div className="ml-auto h-4 w-16 animate-pulse rounded-full bg-hairline" />
+                </TableCell>
+                <TableCell className="px-2 py-3.5 text-center">
+                  <div className="mx-auto h-5 w-16 animate-pulse rounded-full bg-surface-container-low" />
+                </TableCell>
+                <TableCell className="py-3.5 pl-1.5 pr-3 text-center">
+                  <div className="mx-auto h-6 w-6 animate-pulse rounded-full bg-surface-container-low" />
+                </TableCell>
+              </TableRow>
+            ))
+          ) : paginatedExpenses.length === 0 ? (
             loadError ? (
               <TableEmpty
                 colSpan={8}

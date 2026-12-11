@@ -43,6 +43,7 @@ import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { SplitGroupsClientProps } from "@/app/(app)/split-groups/components/split-groups-client";
 
 const TS = "2026-11-01T00:00:00.000Z";
+const originalFetch = globalThis.fetch;
 
 function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
   return {
@@ -326,6 +327,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  globalThis.fetch = originalFetch;
 });
 
 describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () => {
@@ -704,6 +706,43 @@ describe("Spotlight Partition, ADMIN Edit Ratios Modal & Audit Log Drawer", () =
     ).toBeInTheDocument();
     expect(
       within(auditDrawer).queryByText('Alex Rivera added expense "Whole Foods Market"'),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders empty state instead of error banner when GET /api/audit-logs returns 404", async () => {
+    const user = userEvent.setup();
+    const groupsWithoutLogs = GROUPS_FIXTURE.map((g, i) =>
+      i === 0 ? { ...g, auditLogs: [] } : g,
+    );
+
+    globalThis.fetch = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/audit-logs?")) {
+        return new Response(
+          JSON.stringify({
+            error: "Record not found",
+            code: "RECORD_NOT_FOUND",
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({ data: { notifications: [], hasChanges: false } }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+
+    renderSplitGroups(groupsWithoutLogs);
+
+    const spotlight = screen.getByTestId("spotlight-partition");
+    await user.click(within(spotlight).getByRole("button", { name: "Audit Log" }));
+
+    const auditDrawer = screen.getByTestId("audit-log-drawer");
+    expect(
+      await within(auditDrawer).findByText("No matching audit events"),
+    ).toBeInTheDocument();
+    expect(
+      within(auditDrawer).queryByText("Could not load audit history"),
     ).not.toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ import type {
   ExpenseRevisionResource,
   ListExpenseRevisionsResponse,
 } from "@/dto/expense-revisions";
+import { fetchJsonOrEmptyList, HttpRequestError } from "@/utils/http";
 
 export function useExpenseInspectMeta(
   inspectExpenseId: string | null,
@@ -36,72 +37,58 @@ export function useExpenseInspectMeta(
     const encGroup = encodeURIComponent(inspectGroupId);
 
     void (async () => {
-      try {
-        const [revRes, adjRes] = await Promise.all([
-          fetch(`/api/expenses/${encId}/revisions`, {
-            signal: controller.signal,
-          }),
-          fetch(`/api/expenses/${encId}/adjustments?groupId=${encGroup}`, {
-            signal: controller.signal,
-          }),
-        ]);
+      const [revResult, adjResult] = await Promise.allSettled([
+        fetchJsonOrEmptyList<ListExpenseRevisionsResponse>(
+          `/api/expenses/${encId}/revisions`,
+          controller.signal,
+        ),
+        fetchJsonOrEmptyList<ListExpenseAdjustmentsResponse>(
+          `/api/expenses/${encId}/adjustments?groupId=${encGroup}`,
+          controller.signal,
+        ),
+      ]);
 
-        if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return;
 
-        const errors: string[] = [];
-        let nextRevisions: ExpenseRevisionResource[] = [];
-        let nextAdjustments: ExpenseAdjustmentResource[] = [];
+      const errors: string[] = [];
+      let nextRevisions: ExpenseRevisionResource[] = [];
+      let nextAdjustments: ExpenseAdjustmentResource[] = [];
 
-        if (revRes.ok) {
-          const revText = await revRes.text();
-          if (revText) {
-            const revPayload = JSON.parse(
-              revText,
-            ) as Partial<ListExpenseRevisionsResponse>;
-            nextRevisions = Array.isArray(revPayload.data)
-              ? revPayload.data
-              : [];
-          }
-        } else {
-          errors.push(`revisions (${revRes.status})`);
-        }
-
-        if (adjRes.ok) {
-          const adjText = await adjRes.text();
-          if (adjText) {
-            const adjPayload = JSON.parse(
-              adjText,
-            ) as Partial<ListExpenseAdjustmentsResponse>;
-            nextAdjustments = Array.isArray(adjPayload.data)
-              ? adjPayload.data
-              : [];
-          }
-        } else {
-          errors.push(`adjustments (${adjRes.status})`);
-        }
-
-        setMetaState({
-          expenseId: inspectExpenseId,
-          revisions: nextRevisions,
-          adjustments: nextAdjustments,
-          error:
-            errors.length > 0
-              ? `Unable to load ${errors.join(" and ")}.`
-              : null,
-        });
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setMetaState({
-            expenseId: inspectExpenseId,
-            revisions: [],
-            adjustments: [],
-            error:
-              err instanceof Error
-                ? err.message
-                : "Unable to load expense history and adjustments.",
-          });
-        }
+      if (revResult.status === "fulfilled") {
+        nextRevisions = Array.isArray(revResult.value.data)
+          ? revResult.value.data
+          : [];
+      } else {
+        const reason = revResult.reason;
+        errors.push(
+          reason instanceof HttpRequestError
+            ? `revisions (${reason.status})`
+            : "revisions",
+        );
       }
+
+      if (adjResult.status === "fulfilled") {
+        nextAdjustments = Array.isArray(adjResult.value.data)
+          ? adjResult.value.data
+          : [];
+      } else {
+        const reason = adjResult.reason;
+        errors.push(
+          reason instanceof HttpRequestError
+            ? `adjustments (${reason.status})`
+            : "adjustments",
+        );
+      }
+
+      setMetaState({
+        expenseId: inspectExpenseId,
+        revisions: nextRevisions,
+        adjustments: nextAdjustments,
+        error:
+          errors.length > 0
+            ? `Unable to load ${errors.join(" and ")}.`
+            : null,
+      });
     })();
 
     return () => {

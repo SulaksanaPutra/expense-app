@@ -8,6 +8,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementResource } from "@/dto/settlements";
 import { downloadExpensesReport } from "@/utils/export";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 
@@ -86,15 +87,14 @@ export function useDashboardActions({
       qs.set("groupId", activeGroupId);
     }
     try {
-      const response = await fetch(`/api/expenses/report?${qs.toString()}`);
-      const payload = (await response.json()) as
-        | (Partial<ListExpenseReportsResponse> & { error?: string })
-        | null;
-      if (!response.ok || !Array.isArray(payload?.data)) {
+      const payload = await fetchJsonOrEmptyList<ListExpenseReportsResponse>(
+        `/api/expenses/report?${qs.toString()}`,
+      );
+      if (payload.data.length === 0) {
         pushToast({
-          tone: "error",
-          title: "Export failed",
-          description: payload?.error || "Unable to download expense report.",
+          tone: "info",
+          title: "Nothing to export",
+          description: "No matching expenses found for this period.",
         });
         return;
       }

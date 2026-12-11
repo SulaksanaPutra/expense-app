@@ -41,6 +41,9 @@ export function SidebarActiveGroupCard({
 }: SidebarActiveGroupCardProps) {
   return (
     <div className="flex flex-col">
+      <span role="status" aria-live="polite" className="sr-only">
+        Active group: {activeGroup ? activeGroup.name : "All Groups"}
+      </span>
       {collapsed ? (
         <Button
           key="sidebar-group-collapsed"

@@ -4,8 +4,8 @@ import * as React from "react";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "../utils/notifications";
 import { normalizeRealtimeNotificationPayload } from "../utils/shell-storage";
 import type { NotificationResource } from "@/dto/notifications";
+import { fetchJsonOrEmptyList, fetchJsonOrNull } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
@@ -26,6 +26,7 @@ export function useShellRealtime({
 }): void {
   const needsCatchupRef = React.useRef(false);
   const pendingRefreshRef = React.useRef(false);
+  const prevActiveGroupIdRef = React.useRef(activeGroupId);
   const lastSyncCursorRef = React.useRef<string | null>(null);
   const lastLedgerUpdatedAtRef = React.useRef<string | null>(null);
   const onRefreshRef = React.useRef(onRefresh);
@@ -40,6 +41,12 @@ export function useShellRealtime({
   }, [onNotificationsSynced]);
 
   React.useEffect(() => {
+    if (prevActiveGroupIdRef.current !== activeGroupId) {
+      prevActiveGroupIdRef.current = activeGroupId;
+      lastSyncCursorRef.current = null;
+      lastLedgerUpdatedAtRef.current = null;
+    }
+
     if (!userId) {
       return;
     }
@@ -80,14 +87,12 @@ export function useShellRealtime({
       notifAbortController?.abort();
       notifAbortController = new AbortController();
       try {
-        const res = await fetch("/api/notifications", {
+        const payload = await fetchJsonOrEmptyList<{
+          data: Record<string, unknown>[];
+        }>("/api/notifications", {
           cache: "no-store",
           signal: notifAbortController.signal,
         });
-        if (!res.ok || !active) return;
-        const payload = (await res.json()) as {
-          data?: Record<string, unknown>[];
-        };
         if (!active || !Array.isArray(payload.data)) return;
         const mapped = payload.data
           .map(normalizeRealtimeNotificationPayload)
@@ -133,22 +138,19 @@ export function useShellRealtime({
         const url = query
           ? `/api/realtime/events?${query}`
           : "/api/realtime/events";
-        const res = await fetch(url, {
-          cache: "no-store",
-          signal: eventsAbortController.signal,
-        });
-        if (!res.ok || !active) return;
-
-        const payload = (await res.json()) as {
+        const payload = await fetchJsonOrNull<{
           data?: {
             cursor?: string;
             notifications?: Record<string, unknown>[];
             ledgerUpdatedAt?: string | null;
             hasChanges?: boolean;
           };
-        };
-        const syncData = payload?.data;
-        if (!syncData || !active) return;
+        }>(url, {
+          cache: "no-store",
+          signal: eventsAbortController.signal,
+        });
+        if (!active || !payload?.data) return;
+        const syncData = payload.data;
 
         if (Array.isArray(syncData.notifications)) {
           const mapped = syncData.notifications

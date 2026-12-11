@@ -12,6 +12,7 @@ import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
+import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { fetchDashboardFlatSnapshot } from "../utils/dashboard-api";
 import { computeDashboardKpiSummary } from "../utils/dashboard-rollup";
 
@@ -66,28 +67,6 @@ export function useDashboardLedgerState(params: {
     effectiveDisplayCurrency,
   } = params;
 
-  const [addedExpenses, setAddedExpenses] = React.useState<ExpenseResource[]>([]);
-  const [editedExpenses, setEditedExpenses] = React.useState<
-    Record<string, ExpenseResource>
-  >({});
-  const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>([]);
-  const [snapshot, setSnapshot] = React.useState<Awaited<ReturnType<typeof fetchDashboardFlatSnapshot>> | null>(
-    null,
-  );
-  const [syncError, setSyncError] = React.useState<string | null>(null);
-  const [refreshTick, setRefreshTick] = React.useState(0);
-
-  const initialExpenseIdsRef = React.useRef<Set<string>>(
-    new Set(initialExpenses.map((e) => e.id)),
-  );
-  React.useEffect(() => {
-    initialExpenseIdsRef.current = new Set(initialExpenses.map((e) => e.id));
-  }, [initialExpenses]);
-
-  const refreshSummary = React.useCallback(() => {
-    setRefreshTick((t) => t + 1);
-  }, []);
-
   const scopedGroupIdsKey = React.useMemo(
     () =>
       scopedGroups
@@ -96,6 +75,41 @@ export function useDashboardLedgerState(params: {
         .join(","),
     [scopedGroups],
   );
+  const scopeKey = `${activeGroupId}|${cycle}|${scopedGroupIdsKey}`;
+  const [initialScopeKey] = React.useState(() => scopeKey);
+
+  const [addedExpenses, setAddedExpenses] = React.useState<ExpenseResource[]>([]);
+  const [editedExpenses, setEditedExpenses] = React.useState<
+    Record<string, ExpenseResource>
+  >({});
+  const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>([]);
+  const [snapshot, setSnapshot] = React.useState<
+    (Awaited<ReturnType<typeof fetchDashboardFlatSnapshot>> & {
+      scopeKey: string;
+    }) | null
+  >(null);
+  const [syncErrorState, setSyncErrorState] = React.useState<{
+    scopeKey: string;
+    message: string | null;
+  }>({ scopeKey, message: null });
+  const [refreshTick, setRefreshTick] = React.useState(0);
+
+  const initialExpensesRef = React.useRef(initialExpenses);
+  const initialReminderCooldownsRef = React.useRef(initialReminderCooldowns);
+  const initialExpenseIdsRef = React.useRef<Set<string>>(
+    new Set(initialExpenses.map((e) => e.id)),
+  );
+  React.useEffect(() => {
+    initialExpensesRef.current = initialExpenses;
+    initialExpenseIdsRef.current = new Set(initialExpenses.map((e) => e.id));
+  }, [initialExpenses]);
+  React.useEffect(() => {
+    initialReminderCooldownsRef.current = initialReminderCooldowns;
+  }, [initialReminderCooldowns]);
+
+  const refreshSummary = React.useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
 
   const liveFxRates = useDashboardFxRates(
     activeGroupId,
@@ -109,8 +123,13 @@ export function useDashboardLedgerState(params: {
   }, [initialFxRates, liveFxRates]);
 
   React.useEffect(() => {
+    if (scopeKey === initialScopeKey && refreshTick === 0) {
+      return;
+    }
     const groupIds = scopedGroupIdsKey ? scopedGroupIdsKey.split(",") : [];
-    if (groupIds.length === 0 || typeof fetch !== "function") return;
+    if (groupIds.length === 0 || typeof fetch !== "function") {
+      return;
+    }
 
     const controller = new AbortController();
 
@@ -120,18 +139,22 @@ export function useDashboardLedgerState(params: {
           groupIds,
           activeGroupId,
           cycle,
-          fallbackExpenses: initialExpenses,
-          fallbackReminderCooldowns: initialReminderCooldowns,
+          fallbackExpenses: initialExpensesRef.current,
+          fallbackReminderCooldowns: initialReminderCooldownsRef.current,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        setSnapshot(nextSnapshot);
-        setSyncError(null);
+        setSnapshot({ ...nextSnapshot, scopeKey });
+        setSyncErrorState({ scopeKey, message: null });
       } catch (err) {
         if (controller.signal.aborted) return;
-        setSyncError(
-          err instanceof Error ? err.message : "Unable to refresh dashboard data.",
-        );
+        setSyncErrorState({
+          scopeKey,
+          message:
+            err instanceof Error
+              ? err.message
+              : "Unable to refresh dashboard data.",
+        });
       }
     })();
 
@@ -141,18 +164,42 @@ export function useDashboardLedgerState(params: {
   }, [
     activeGroupId,
     cycle,
-    initialExpenses,
-    initialReminderCooldowns,
+    initialScopeKey,
     refreshTick,
+    scopeKey,
     scopedGroupIdsKey,
   ]);
 
-  const baseExpenses = snapshot?.expenses ?? initialExpenses;
+  const hasScopedGroups = scopedGroupIdsKey.length > 0;
+  const activeSnapshot =
+    hasScopedGroups && snapshot && snapshot.scopeKey === scopeKey
+      ? snapshot
+      : null;
+  const canUseInitialProps =
+    hasScopedGroups && snapshot === null && scopeKey === initialScopeKey;
+  const syncError =
+    hasScopedGroups && syncErrorState.scopeKey === scopeKey
+      ? syncErrorState.message
+      : null;
+
+  const baseExpenses = React.useMemo(
+    () =>
+      !hasScopedGroups
+        ? []
+        : (activeSnapshot?.expenses ??
+          (canUseInitialProps ? initialExpenses : [])),
+    [activeSnapshot, canUseInitialProps, hasScopedGroups, initialExpenses],
+  );
   const ledgerExpenses = React.useMemo(() => {
     const deletedSet = new Set(deletedExpenseIds);
     const byId = new Map<string, ExpenseResource>();
     for (const item of addedExpenses) {
-      if (!deletedSet.has(item.id)) byId.set(item.id, item);
+      if (
+        !deletedSet.has(item.id) &&
+        (activeGroupId === ALL_GROUPS_VALUE || item.groupId === activeGroupId)
+      ) {
+        byId.set(item.id, item);
+      }
     }
     for (const item of baseExpenses) {
       if (!deletedSet.has(item.id) && !byId.has(item.id)) {
@@ -168,17 +215,84 @@ export function useDashboardLedgerState(params: {
           Date.parse(b.expenseDate) - Date.parse(a.expenseDate) ||
           b.id.localeCompare(a.id),
       );
-  }, [addedExpenses, baseExpenses, deletedExpenseIds, editedExpenses]);
+  }, [
+    activeGroupId,
+    addedExpenses,
+    baseExpenses,
+    deletedExpenseIds,
+    editedExpenses,
+  ]);
 
-  const serverBalances = snapshot?.balances ?? initialBalances;
-  const serverDebts = snapshot?.debts ?? initialDebts;
-  const serverCycleSummaries = snapshot?.cycleSummaries ?? initialCycleSummaries;
-  const serverPrevCycleSummaries =
-    snapshot?.prevCycleSummaries ?? initialPrevCycleSummaries;
-  const serverSettlements = snapshot?.settlements ?? initialSettlements;
-  const serverBillingCycles = snapshot?.billingCycles ?? initialBillingCycles;
-  const serverReminderCooldowns =
-    snapshot?.reminderCooldowns ?? initialReminderCooldowns;
+  const serverBalances = React.useMemo(
+    () =>
+      !hasScopedGroups
+        ? []
+        : (activeSnapshot?.balances ??
+          (canUseInitialProps ? initialBalances : [])),
+    [activeSnapshot, canUseInitialProps, hasScopedGroups, initialBalances],
+  );
+  const serverDebts = React.useMemo(
+    () =>
+      !hasScopedGroups
+        ? []
+        : (activeSnapshot?.debts ?? (canUseInitialProps ? initialDebts : [])),
+    [activeSnapshot, canUseInitialProps, hasScopedGroups, initialDebts],
+  );
+  const serverCycleSummaries = React.useMemo(
+    () =>
+      !hasScopedGroups
+        ? []
+        : (activeSnapshot?.cycleSummaries ??
+          (canUseInitialProps ? initialCycleSummaries : [])),
+    [
+      activeSnapshot,
+      canUseInitialProps,
+      hasScopedGroups,
+      initialCycleSummaries,
+    ],
+  );
+  const serverPrevCycleSummaries = React.useMemo(
+    () =>
+      !hasScopedGroups
+        ? []
+        : (activeSnapshot?.prevCycleSummaries ??
+          (canUseInitialProps ? initialPrevCycleSummaries : [])),
+    [
+      activeSnapshot,
+      canUseInitialProps,
+      hasScopedGroups,
+      initialPrevCycleSummaries,
+    ],
+  );
+  const serverSettlements = React.useMemo(
+    () =>
+      !hasScopedGroups
+        ? []
+        : (activeSnapshot?.settlements ??
+          (canUseInitialProps ? initialSettlements : [])),
+    [activeSnapshot, canUseInitialProps, hasScopedGroups, initialSettlements],
+  );
+  const serverBillingCycles = React.useMemo(
+    () =>
+      !hasScopedGroups
+        ? []
+        : (activeSnapshot?.billingCycles ??
+          (canUseInitialProps ? initialBillingCycles : [])),
+    [activeSnapshot, canUseInitialProps, hasScopedGroups, initialBillingCycles],
+  );
+  const serverReminderCooldowns = React.useMemo(
+    () =>
+      !hasScopedGroups
+        ? []
+        : (activeSnapshot?.reminderCooldowns ??
+          (canUseInitialProps ? initialReminderCooldowns : [])),
+    [
+      activeSnapshot,
+      canUseInitialProps,
+      hasScopedGroups,
+      initialReminderCooldowns,
+    ],
+  );
 
   const kpi = React.useMemo(
     () =>
@@ -210,10 +324,20 @@ export function useDashboardLedgerState(params: {
     ],
   );
 
-  const totalCycleExpensesCount =
-    snapshot?.totalExpenseCount ??
-    initialTotalExpenseCount ??
-    ledgerExpenses.length;
+  const totalCycleExpensesCount = !hasScopedGroups
+    ? 0
+    : activeSnapshot !== null
+      ? activeSnapshot.totalExpenseCount
+      : canUseInitialProps
+        ? (initialTotalExpenseCount ?? ledgerExpenses.length)
+        : ledgerExpenses.length;
+
+  const isLoading =
+    hasScopedGroups &&
+    typeof fetch === "function" &&
+    snapshot?.scopeKey !== scopeKey &&
+    !canUseInitialProps &&
+    syncError === null;
 
   React.useEffect(() => {
     const handleCreated = (event: Event) => {
@@ -238,31 +362,32 @@ export function useDashboardLedgerState(params: {
           (typeof detail.newRow?.id === "string" && detail.newRow.id) ||
           (typeof detail.oldRow?.id === "string" && detail.oldRow.id) ||
           null;
-        if (!expId) return;
-        const isSoftDeleted =
-          detail.eventType === "DELETE" ||
-          (detail.newRow?.deleted_at !== undefined &&
-            detail.newRow?.deleted_at !== null);
-        if (isSoftDeleted) {
-          setDeletedExpenseIds((prev) =>
-            prev.includes(expId) ? prev : [...prev, expId],
-          );
-          setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
-          setEditedExpenses((prev) => {
-            if (!(expId in prev)) return prev;
-            const next = { ...prev };
-            delete next[expId];
-            return next;
-          });
-        } else if (detail.eventType === "UPDATE") {
-          setEditedExpenses((prev) => {
-            if (!(expId in prev)) return prev;
-            const next = { ...prev };
-            delete next[expId];
-            return next;
-          });
-          if (initialExpenseIdsRef.current.has(expId)) {
+        if (expId) {
+          const isSoftDeleted =
+            detail.eventType === "DELETE" ||
+            (detail.newRow?.deleted_at !== undefined &&
+              detail.newRow?.deleted_at !== null);
+          if (isSoftDeleted) {
+            setDeletedExpenseIds((prev) =>
+              prev.includes(expId) ? prev : [...prev, expId],
+            );
             setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+            setEditedExpenses((prev) => {
+              if (!(expId in prev)) return prev;
+              const next = { ...prev };
+              delete next[expId];
+              return next;
+            });
+          } else if (detail.eventType === "UPDATE") {
+            setEditedExpenses((prev) => {
+              if (!(expId in prev)) return prev;
+              const next = { ...prev };
+              delete next[expId];
+              return next;
+            });
+            if (initialExpenseIdsRef.current.has(expId)) {
+              setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+            }
           }
         }
         refreshSummary();
@@ -290,6 +415,7 @@ export function useDashboardLedgerState(params: {
     kpi,
     groupDebts: serverDebts,
     totalCycleExpensesCount,
+    isLoading,
     syncError,
     refreshSummary,
     setAddedExpenses,

@@ -104,6 +104,28 @@ const EXPENSE_GROUPS: ExpensesClientProps["initialGroups"][number][] = [
   },
 ];
 
+const SAMPLE_EXPENSE_REPORT_ROW = {
+  expenseId: "exp-1",
+  groupId: "grp-apt4b",
+  groupName: "Apt 4B Roommates",
+  cycleSlug: "2026-11",
+  expenseDate: "2026-11-10",
+  description: "Groceries",
+  category: "GROCERIES",
+  paidBy: "u-alex",
+  payer: {
+    id: "u-alex",
+    fullName: "Alex Rivera",
+    email: "alex@example.com",
+    avatarUrl: null,
+  },
+  amountCents: 8450,
+  currency: "USD",
+  splitMethod: "EQUAL",
+  isLocked: false,
+  syncedAt: "2026-11-10T12:00:00.000Z",
+};
+
 const SETTINGS_PROFILE: SettingsClientProps["profileSummary"] = {
   id: "u-alex",
   fullName: "Alex Rivera",
@@ -183,8 +205,14 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       if (url.startsWith("/api/expenses/report")) {
         return new Response(
           JSON.stringify({
-            data: [],
-            meta: { truncated: false, totalCount: 0, limit: 1000, lastSyncedAt: null },
+            data: [
+              {
+                ...SAMPLE_EXPENSE_REPORT_ROW,
+                cycleSlug: "2026-10",
+                expenseDate: "2026-10-10",
+              },
+            ],
+            meta: { truncated: false, totalCount: 1, limit: 1000, lastSyncedAt: null },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -239,8 +267,8 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       if (url.startsWith("/api/expenses/report")) {
         return new Response(
           JSON.stringify({
-            data: [],
-            meta: { truncated: false, totalCount: 0, limit: 1000, lastSyncedAt: null },
+            data: [SAMPLE_EXPENSE_REPORT_ROW],
+            meta: { truncated: false, totalCount: 1, limit: 1000, lastSyncedAt: null },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -311,8 +339,8 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
       if (url === "/api/expenses/report") {
         return new Response(
           JSON.stringify({
-            data: [],
-            meta: { truncated: false, totalCount: 0, limit: 1000, lastSyncedAt: null },
+            data: [SAMPLE_EXPENSE_REPORT_ROW],
+            meta: { truncated: false, totalCount: 1, limit: 1000, lastSyncedAt: null },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
@@ -365,6 +393,55 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     expect(revokeObjectURLMock).toHaveBeenCalledWith(
       "blob:https://ledgersplit.local/json-2",
     );
+  });
+
+  it("shows a Nothing to export info toast instead of Export failed when /api/expenses/report returns 404", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/settings";
+
+    const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/realtime/events")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              cursor: "2026-11-27T00:00:00.000Z",
+              notifications: [],
+              unreadCount: 0,
+              ledgerUpdatedAt: null,
+              hasChanges: false,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          error: "Record not found",
+          code: "RECORD_NOT_FOUND",
+        }),
+        { status: 404, headers: { "content-type": "application/json" } },
+      );
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <AppShell
+        groups={SHELL_GROUPS}
+        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+      >
+        <SettingsClient {...SETTINGS_PROPS} />
+      </AppShell>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "CSV" }));
+
+    expect(await screen.findByText("Nothing to export")).toBeInTheDocument();
+    expect(
+      screen.getByText("No matching expenses found for this period."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Export failed")).not.toBeInTheDocument();
+    expect(clickedLinks).toEqual([]);
   });
 
   it("shows an error toast when /api/expenses/report returns 500", async () => {

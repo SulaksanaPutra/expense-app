@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -466,5 +472,77 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
     expect(
       within(spotlight).queryByRole("button", { name: /Remove/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("clears stale pending invites and shows no error when GET /api/group-invites returns 404", async () => {
+    const user = userEvent.setup({ delay: null });
+
+    globalThis.fetch = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/realtime/events")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              cursor: "2026-11-27T00:00:00.000Z",
+              notifications: [],
+              unreadCount: 0,
+              ledgerUpdatedAt: null,
+              hasChanges: false,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === "/api/group-invites?groupId=grp-apt-4b") {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: "inv-stale",
+                groupId: "grp-apt-4b",
+                invitedEmail: "stale.guest@example.com",
+                status: "PENDING",
+                expiresAt: "2026-12-13T00:00:00.000Z",
+                createdAt: "2026-11-29T00:00:00.000Z",
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === "/api/group-invites?groupId=grp-lunch") {
+        return new Response(
+          JSON.stringify({
+            error: "Record not found",
+            code: "RECORD_NOT_FOUND",
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    renderSplitGroups();
+
+    const spotlight = screen.getByTestId("spotlight-partition");
+    await user.click(
+      within(spotlight).getByRole("tab", { name: "Split Rules & Invite" }),
+    );
+
+    expect(
+      await within(spotlight).findByText("stale.guest@example.com"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("group-card-grp-lunch"));
+
+    await waitFor(() => {
+      expect(
+        within(spotlight).queryByText("stale.guest@example.com"),
+      ).not.toBeInTheDocument();
+    });
+    expect(within(spotlight).queryByRole("alert")).not.toBeInTheDocument();
   });
 });

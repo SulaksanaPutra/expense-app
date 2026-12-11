@@ -5,7 +5,6 @@ import { Check, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/utils/cn";
 
-
 export interface ExpensesCategoryOverflowMenuProps {
   overflowCategoryPills: Array<{
     value: string;
@@ -148,12 +147,10 @@ export function ExpensesCategoryOverflowMenu({
             const isSelected =
               selectedCategory.toLowerCase() === cat.value.toLowerCase();
             return (
-              <Button
+              <button
                 key={cat.value}
                 id={`expenses-category-filter-${cat.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
                 type="button"
-                variant="ghost"
-                size="sm"
                 role="menuitemradio"
                 aria-label={cat.label}
                 aria-checked={isSelected}
@@ -162,9 +159,9 @@ export function ExpensesCategoryOverflowMenu({
                   setMoreMenuOpen(false);
                 }}
                 className={cn(
-                  "h-auto w-full justify-between gap-2 rounded-sm px-2.5 py-2 text-left text-xs font-medium",
+                  "flex w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-left text-xs font-medium motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
                   isSelected
-                    ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
+                    ? "bg-primary/10 text-primary hover:bg-primary/15"
                     : "text-on-surface hover:bg-surface-pearl",
                 )}
               >
@@ -181,7 +178,7 @@ export function ExpensesCategoryOverflowMenu({
                     aria-hidden="true"
                   />
                 )}
-              </Button>
+              </button>
             );
           })}
         </div>

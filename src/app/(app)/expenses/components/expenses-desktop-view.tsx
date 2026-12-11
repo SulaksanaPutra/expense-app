@@ -17,6 +17,7 @@ import { ExpensesKpiRow } from "./expenses-kpi-row";
 import { ExpensesTable } from "./expenses-table";
 
 export interface ExpensesDesktopViewProps {
+  isLoading?: boolean;
   kpi: ReturnType<typeof computeExpensesKpiSummary>;
   cycleLabel: string;
   cycleShortLabel: string;
@@ -62,6 +63,7 @@ export interface ExpensesDesktopViewProps {
 }
 
 export function ExpensesDesktopView({
+  isLoading = false,
   kpi,
   cycleLabel,
   cycleShortLabel,
@@ -113,9 +115,17 @@ export function ExpensesDesktopView({
             Expenses Ledger
           </h1>
           <p className="mt-0.5 text-sm text-outline tabular-nums">
-            {kpi.transactionCount} shared{" "}
-            {kpi.transactionCount === 1 ? "expense" : "expenses"} ·{" "}
-            {activeGroupName} · {cycleLabel}
+            {isLoading ? (
+              <>
+                Loading expenses · {activeGroupName} · {cycleLabel}
+              </>
+            ) : (
+              <>
+                {kpi.transactionCount} shared{" "}
+                {kpi.transactionCount === 1 ? "expense" : "expenses"} ·{" "}
+                {activeGroupName} · {cycleLabel}
+              </>
+            )}
           </p>
         </div>
 
@@ -152,14 +162,16 @@ export function ExpensesDesktopView({
         </div>
       </section>
 
-      <ExpensesKpiRow
-        kpi={kpi}
-        filteredCount={totalFilteredItems}
-        cycleShortLabel={cycleShortLabel}
-        prevCycleShort={prevCycleShort}
-        hasSettleableDebts={settleableDebts.length > 0}
-        onSettleNow={onSettleNow}
-      />
+      <div className={isLoading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+        <ExpensesKpiRow
+          kpi={kpi}
+          filteredCount={totalFilteredItems}
+          cycleShortLabel={cycleShortLabel}
+          prevCycleShort={prevCycleShort}
+          hasSettleableDebts={settleableDebts.length > 0}
+          onSettleNow={onSettleNow}
+        />
+      </div>
 
       <div className="motion-page-reveal motion-stagger-1 flex flex-col gap-6">
         <ExpensesFilterBar
@@ -186,6 +198,7 @@ export function ExpensesDesktopView({
           className="overflow-hidden tabular-nums"
         >
           <ExpensesTable
+            isLoading={isLoading}
             paginatedExpenses={paginatedExpenses}
             initialGroups={initialGroups}
             balances={balances}

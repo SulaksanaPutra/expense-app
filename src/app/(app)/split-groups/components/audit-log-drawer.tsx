@@ -13,7 +13,7 @@ import { SegmentedControl, TabPanel } from "@/components/ui/SegmentedControl";
 import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import { cn } from "@/utils/cn";
-import { parseJsonSafe } from "@/utils/http";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import { AuditLogEntryRow } from "./audit-log-entry-row";
 import {
   buildAuditLogExportPayload,
@@ -73,35 +73,27 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
 
   React.useEffect(() => {
     if (!open) return;
-    let cancelled = false;
+    const controller = new AbortController();
 
     const load = async () => {
       setIsLoading(true);
       setLoadError(null);
 
       try {
-        const response = await fetch(
+        const payload = await fetchJsonOrEmptyList<{
+          data: GroupAuditLogResource[];
+        }>(
           `/api/audit-logs?groupId=${encodeURIComponent(group.id)}`,
+          controller.signal,
         );
-        if (!response.ok) {
-          const payload = await parseJsonSafe<{ error?: string }>(
-            response,
-            {},
-            "audit-log-drawer:load",
-          );
-          throw new Error(payload.error || "Unable to load audit log.");
-        }
-        const payload = (await response.json()) as {
-          data?: GroupAuditLogResource[];
-        };
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setFetchedState({
             groupId: group.id,
             entries: Array.isArray(payload.data) ? payload.data : [],
           });
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setLoadError(
             err instanceof Error
               ? err.message
@@ -109,7 +101,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
           );
         }
       } finally {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setIsLoading(false);
         }
       }
@@ -118,7 +110,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
     void load();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [group.id, open, refreshTick]);
 

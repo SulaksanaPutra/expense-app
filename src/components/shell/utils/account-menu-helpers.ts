@@ -2,6 +2,7 @@ import type { ToastItemProps } from "@/components/ui/Toast";
 import type { SignOutResource } from "@/dto/auth";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import { downloadExpensesReport } from "@/utils/export";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import {
   ALL_GROUPS_VALUE,
   formatCycleLabel,
@@ -94,19 +95,17 @@ export async function exportMonthlyLedger(params: {
     description: `Preparing ${formatCycleLabel(cycle, "long")} ledger CSV.`,
   });
   try {
-    const res = await fetch(reportUrl);
-    if (!res.ok) {
+    const payload =
+      await fetchJsonOrEmptyList<ListExpenseReportsResponse>(reportUrl);
+    if (!Array.isArray(payload.data) || payload.data.length === 0) {
       onPushToast({
-        tone: "error",
-        title: "Export failed",
-        description: "Unable to load ledger report right now.",
+        tone: "info",
+        title: "Nothing to export",
+        description: "No matching expenses found for this period.",
       });
       return;
     }
-    const payload = (await res.json()) as Partial<ListExpenseReportsResponse>;
-    const expenses = Array.isArray(payload.data)
-      ? payload.data.map((row) => ({ ...row, id: row.expenseId }))
-      : [];
+    const expenses = payload.data.map((row) => ({ ...row, id: row.expenseId }));
     downloadExpensesReport({
       scopeLabel: activeGroupName ?? "All Groups",
       cycleSlug: cycle,

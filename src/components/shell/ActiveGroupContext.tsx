@@ -22,6 +22,7 @@ export { SIDEBAR_COLLAPSED_STORAGE_KEY };
 const ActiveGroupContext = React.createContext<{
   pathname: string;
   groups: Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  archivedGroupIds: string[];
   activeGroupCount: number;
   activeGroupId: string;
   activeGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
@@ -118,23 +119,36 @@ export function ActiveGroupProvider({
     return () => window.removeEventListener("ledgersplit:group-created", handleGroupCreated);
   }, []);
 
+  const archivedGroupIds = React.useMemo(
+    () =>
+      localGroups
+        .filter((g) => g.status === "ARCHIVED")
+        .map((g) => g.id),
+    [localGroups],
+  );
+
   const nonArchivedGroups = React.useMemo(() => {
-    const byId = new Map<string, ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>();
-    const addGroup = (g: ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) => {
-      if (g.status === "ARCHIVED" || byId.has(g.id)) return;
-      const override = groupOverrides[g.id];
-      const delta = splitCountDeltas[g.id] ?? 0;
-      const merged = override ? { ...g, ...override } : g;
-      byId.set(
-        g.id,
+    const baseById = new Map<string, ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>();
+    for (const g of groups) {
+      baseById.set(g.id, g);
+    }
+    for (const g of localGroups) {
+      const existing = baseById.get(g.id);
+      baseById.set(g.id, existing ? { ...existing, ...g } : g);
+    }
+    const result: Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }> = [];
+    for (const base of baseById.values()) {
+      const override = groupOverrides[base.id];
+      const merged = override ? { ...base, ...override } : base;
+      if (merged.status === "ARCHIVED") continue;
+      const delta = splitCountDeltas[merged.id] ?? 0;
+      result.push(
         delta !== 0
           ? { ...merged, activeSplitCount: Math.max(0, merged.activeSplitCount + delta) }
           : merged,
       );
-    };
-    groups.forEach(addGroup);
-    localGroups.forEach(addGroup);
-    return Array.from(byId.values());
+    }
+    return result;
   }, [groupOverrides, groups, localGroups, splitCountDeltas]);
 
   const availableIds = React.useMemo(
@@ -264,6 +278,7 @@ export function ActiveGroupProvider({
     () => ({
       pathname: urlState.pathname,
       groups: nonArchivedGroups,
+      archivedGroupIds,
       activeGroupCount: nonArchivedGroups.length,
       activeGroupId: urlState.activeGroupId,
       activeGroup,
@@ -293,7 +308,7 @@ export function ActiveGroupProvider({
       closeAddExpense,
     }),
     [
-      activeGroup, addExpenseOpen, closeAddExpense, effectiveUser,
+      activeGroup, addExpenseOpen, archivedGroupIds, closeAddExpense, effectiveUser,
       mobileDrawerOpen, nonArchivedGroups, notifState, openAddExpense,
       searchOpen, setSidebarCollapsed, sidebarCollapsed, toggleSidebarCollapsed,
       updateGroupPreferences, updateReceiptStorageUsedBytes,

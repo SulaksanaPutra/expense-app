@@ -13,6 +13,7 @@ import type {
   UserSettingResource,
 } from "@/dto/user-settings";
 import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
 import { useSettingsHandles } from "./use-settings-handles";
 
@@ -169,20 +170,19 @@ export function useSettings({
       if (isExporting) return;
       setIsExporting(true);
       try {
-        const response = await fetch("/api/expenses/report", {
+        const payload = await fetchJsonOrEmptyList<
+          Partial<ListExpenseReportsResponse> & {
+            data: ListExpenseReportsResponse["data"];
+          }
+        >("/api/expenses/report", {
           method: "GET",
         });
-        const payload = await parseJsonResponse<
-          Partial<ListExpenseReportsResponse> & { error?: string }
-        >(response);
 
-        if (!response.ok || !Array.isArray(payload.data)) {
+        if (!Array.isArray(payload.data) || payload.data.length === 0) {
           pushToast({
-            tone: "error",
-            title: "Export failed",
-            description:
-              payload.error ||
-              `Unable to export ${format.toUpperCase()} ledger archive.`,
+            tone: "info",
+            title: "Nothing to export",
+            description: "No matching expenses found for this period.",
           });
           return;
         }

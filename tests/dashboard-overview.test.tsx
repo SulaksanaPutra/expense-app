@@ -34,6 +34,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
+import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
 import { AppShell } from "@/components/shell/AppShell";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
@@ -569,22 +570,29 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
       { scroll: false },
     );
 
+    await waitFor(() =>
+      expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$180.00"),
+    );
     expect(screen.getByTestId("settled-closed-period-badge")).toHaveTextContent(
       "Settled / Closed Period",
     );
 
-    await waitFor(() => expect(totalCard).toHaveTextContent("$180.00"));
-    expect(totalCard).toHaveTextContent("TOTAL SPENT (OCT 2026)");
-    expect(totalCard).toHaveTextContent("2 expenses");
-    expect(catCard).toHaveTextContent("$180.00 spent of $4,000.00 Oct 2026 target (4.5%)");
+    const octTotalCard = screen.getByTestId("kpi-total-spent");
+    const octCatCard = screen.getByTestId("category-breakdown-card");
+    const octTxTable = within(
+      screen.getByTestId("recent-shared-transactions-card"),
+    ).getByRole("table", { name: "Recent Shared Transactions" });
+    expect(octTotalCard).toHaveTextContent("TOTAL SPENT (OCT 2026)");
+    expect(octTotalCard).toHaveTextContent("2 expenses");
+    expect(octCatCard).toHaveTextContent("$180.00 spent of $4,000.00 Oct 2026 target (4.5%)");
     expect(screen.getByTestId("category-cycle-pill")).toHaveTextContent("Cycle: Oct 1-31");
-    expect(catCard).toHaveTextContent("Utilities");
-    expect(catCard).toHaveTextContent("Transit & Travel");
-    expect(catCard).not.toHaveTextContent("Groceries & Food");
+    expect(octCatCard).toHaveTextContent("Utilities");
+    expect(octCatCard).toHaveTextContent("Transit & Travel");
+    expect(octCatCard).not.toHaveTextContent("Groceries & Food");
 
-    expect(within(txTable).getByText("October ConEd Power")).toBeInTheDocument();
-    expect(within(txTable).getByText("October Rental Car")).toBeInTheDocument();
-    expect(within(txTable).queryByText("November Trader Joe's")).not.toBeInTheDocument();
+    expect(within(octTxTable).getByText("October ConEd Power")).toBeInTheDocument();
+    expect(within(octTxTable).getByText("October Rental Car")).toBeInTheDocument();
+    expect(within(octTxTable).queryByText("November Trader Joe's")).not.toBeInTheDocument();
 
     expect(screen.getByTestId("kpi-net-settlement-balance")).toHaveTextContent("+$40.00");
     expect(screen.getByTestId("kpi-you-owe")).toHaveTextContent("$50.00");
@@ -632,13 +640,17 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     await user.click(within(unlockedDialog).getByRole("button", { name: "Close" }));
 
     await user.click(screen.getByRole("button", { name: "Previous billing cycle" }));
-    expect(within(txCard).getByTestId("view-all-expenses-link")).toHaveAttribute(
-      "href",
-      "/expenses?group=all&cycle=2026-10",
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("recent-shared-transactions-card")).getByTestId(
+          "view-all-expenses-link",
+        ),
+      ).toHaveAttribute("href", "/expenses?group=all&cycle=2026-10"),
     );
 
-    await waitFor(() => expect(within(txCard).getByTestId("dashboard-tx-row-exp-oct-1")).toBeInTheDocument());
-    await user.click(within(txCard).getByTestId("dashboard-tx-row-exp-oct-1"));
+    const octTxCard = screen.getByTestId("recent-shared-transactions-card");
+    await waitFor(() => expect(within(octTxCard).getByTestId("dashboard-tx-row-exp-oct-1")).toBeInTheDocument());
+    await user.click(within(octTxCard).getByTestId("dashboard-tx-row-exp-oct-1"));
     const lockedDialog = screen.getByRole("dialog", { name: "October ConEd Power" });
     await waitFor(() => {
       expect(within(lockedDialog).getByRole("button", { name: "Log Adjustment" })).toBeInTheDocument();
@@ -860,5 +872,277 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     const payerCell = within(txTable).getByText(longPayerName);
     expect(payerCell).toHaveAttribute("title", longPayerName);
     expect(payerCell).toHaveClass("max-w-40", "truncate");
+  });
+
+  it("merges newly created active group from ActiveGroupContext and updates Dashboard without freezing on prior group data", async () => {
+    const user = userEvent.setup();
+    mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const parsed = new URL(url, "http://localhost");
+      const path = parsed.pathname;
+
+      if (path === "/api/realtime/events") {
+        return new Response(
+          JSON.stringify({ data: { cursor: "2026-11-16T12:00:00.000Z", notifications: [], unreadCount: 0, ledgerUpdatedAt: null, hasChanges: false } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (path === "/api/expenses") {
+        const groupId = parsed.searchParams.get("groupId");
+        if (groupId === "grp-new-active") {
+          return new Response(JSON.stringify({ error: "No expenses found" }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const filtered = EXPENSES.filter(
+          (e) => e.expenseDate.startsWith("2026-11") && e.groupId === "grp-apt4b",
+        );
+        return new Response(
+          JSON.stringify({ data: filtered, meta: { totalCount: filtered.length, cycleSlug: "2026-11" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (path === "/api/reminders") {
+        return new Response(JSON.stringify({ error: "Not found" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (path.includes("grp-new-active") || parsed.searchParams.get("groupId") === "grp-new-active") {
+        return new Response(JSON.stringify({ error: "Not found" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (path === "/api/groups/grp-apt4b/balances") {
+        return new Response(
+          JSON.stringify({ data: INITIAL_BALANCES.filter((b) => b.groupId === "grp-apt4b") }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (path === "/api/groups/grp-apt4b/debts") {
+        return new Response(
+          JSON.stringify({ data: INITIAL_DEBTS.filter((d) => d.groupId === "grp-apt4b") }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (path === "/api/groups/grp-apt4b/cycle-summaries") {
+        const cycleSlug = parsed.searchParams.get("cycleSlug") || "2026-11";
+        const source = cycleSlug === "2026-11" ? CYCLE_SUMMARIES_NOV : CYCLE_SUMMARIES_OCT;
+        return new Response(
+          JSON.stringify({ data: source.filter((s) => s.groupId === "grp-apt4b") }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    function AddGroupTrigger() {
+      const { upsertGroup } = useActiveGroup();
+      return (
+        <button
+          id="test-add-active-group-btn"
+          type="button"
+          onClick={() =>
+            upsertGroup(
+              {
+                id: "grp-new-active",
+                name: "Kyoto Trip",
+                slug: "kyoto-trip",
+                groupType: "TRIP",
+                status: "ACTIVE",
+                baseCurrency: "USD",
+                splitMode: "EQUAL",
+                activeSplitCount: 0,
+                currentUserRole: "ADMIN",
+                currentUserStatus: "ACTIVE",
+                members: [{ id: "u-alex", fullName: "Alex Rivera" }],
+              },
+              { activate: true },
+            )
+          }
+        >
+          Activate Kyoto Trip
+        </button>
+      );
+    }
+
+    const aptNovExpenses = EXPENSES.filter(
+      (e) => e.expenseDate.startsWith("2026-11") && e.groupId === "grp-apt4b",
+    );
+
+    render(
+      <AppShell
+        groups={[SHELL_GROUPS[0]]}
+        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+      >
+        <AddGroupTrigger />
+        <DashboardClient
+          initialExpenses={aptNovExpenses}
+          initialTotalExpenseCount={aptNovExpenses.length}
+          currentUserId="u-alex"
+          userBaseCurrency="USD"
+          initialGroups={[INITIAL_GROUPS[0]]}
+          initialBalances={INITIAL_BALANCES.filter((b) => b.groupId === "grp-apt4b")}
+          initialDebts={INITIAL_DEBTS.filter((d) => d.groupId === "grp-apt4b")}
+          initialCycleSummaries={[CYCLE_SUMMARIES_NOV[0]]}
+          initialPrevCycleSummaries={[CYCLE_SUMMARIES_OCT[0]]}
+          initialSettlements={[]}
+          initialBillingCycles={[BILLING_CYCLES[0]]}
+        />
+      </AppShell>,
+    );
+
+    expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$150.00");
+    expect(screen.getAllByText("November Trader Joe's").length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Activate Kyoto Trip" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$0.00");
+    });
+    expect(screen.queryByText("November Trader Joe's")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Unable to refresh dashboard data/i)).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).includes("/api/groups/grp-new-active/balances"),
+      ),
+    ).toBe(true);
+  });
+
+  it("renders dashboard-group-loading skeleton while switching active groups and displays new group data once resolved", async () => {
+    const user = userEvent.setup();
+    mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+
+    const tahoeDeferred: { resolve?: () => void } = {};
+    const tahoeGate = new Promise<void>((resolve) => {
+      tahoeDeferred.resolve = resolve;
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const parsed = new URL(url, "http://localhost");
+      const path = parsed.pathname;
+
+      if (path === "/api/realtime/events") {
+        return new Response(
+          JSON.stringify({ data: { cursor: "2026-11-16T12:00:00.000Z", notifications: [], unreadCount: 0, ledgerUpdatedAt: null, hasChanges: false } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (path.includes("grp-tahoe") || parsed.searchParams.get("groupId") === "grp-tahoe") {
+        await tahoeGate;
+      }
+
+      if (path === "/api/expenses") {
+        const groupId = parsed.searchParams.get("groupId");
+        const filtered = EXPENSES.filter(
+          (e) =>
+            e.expenseDate.startsWith("2026-11") &&
+            (!groupId || groupId === "all" || e.groupId === groupId),
+        );
+        return new Response(
+          JSON.stringify({ data: filtered, meta: { totalCount: filtered.length, cycleSlug: "2026-11" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (path === "/api/reminders") {
+        return new Response(JSON.stringify({ data: [], meta: { totalCount: 0 } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const groupMatch = /^\/api\/groups\/([^/]+)\/(balances|debts|cycle-summaries)$/.exec(path);
+      if (groupMatch) {
+        const [, gId, kind] = groupMatch;
+        if (kind === "balances") {
+          return new Response(
+            JSON.stringify({ data: INITIAL_BALANCES.filter((b) => b.groupId === gId) }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (kind === "debts") {
+          return new Response(
+            JSON.stringify({ data: INITIAL_DEBTS.filter((d) => d.groupId === gId) }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (kind === "cycle-summaries") {
+          const cycleSlug = parsed.searchParams.get("cycleSlug") || "2026-11";
+          const source = cycleSlug === "2026-11" ? CYCLE_SUMMARIES_NOV : CYCLE_SUMMARIES_OCT;
+          return new Response(
+            JSON.stringify({ data: source.filter((s) => s.groupId === gId) }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    function SwitchToTahoeTrigger() {
+      const { setActiveGroup } = useActiveGroup();
+      return (
+        <button
+          id="test-switch-tahoe-btn"
+          type="button"
+          onClick={() => setActiveGroup("grp-tahoe")}
+        >
+          Switch to Tahoe
+        </button>
+      );
+    }
+
+    const aptNovExpenses = EXPENSES.filter(
+      (e) => e.expenseDate.startsWith("2026-11") && e.groupId === "grp-apt4b",
+    );
+
+    render(
+      <AppShell
+        groups={SHELL_GROUPS}
+        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+      >
+        <SwitchToTahoeTrigger />
+        <DashboardClient
+          initialExpenses={aptNovExpenses}
+          initialTotalExpenseCount={aptNovExpenses.length}
+          currentUserId="u-alex"
+          userBaseCurrency="USD"
+          initialGroups={INITIAL_GROUPS}
+          initialBalances={INITIAL_BALANCES.filter((b) => b.groupId === "grp-apt4b")}
+          initialDebts={INITIAL_DEBTS.filter((d) => d.groupId === "grp-apt4b")}
+          initialCycleSummaries={[CYCLE_SUMMARIES_NOV[0]]}
+          initialPrevCycleSummaries={[CYCLE_SUMMARIES_OCT[0]]}
+          initialSettlements={[]}
+          initialBillingCycles={[BILLING_CYCLES[0]]}
+        />
+      </AppShell>,
+    );
+
+    expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$150.00");
+
+    await user.click(screen.getByRole("button", { name: "Switch to Tahoe" }));
+
+    const loadingRegion = screen.getByTestId("dashboard-group-loading");
+    expect(loadingRegion).toHaveAttribute("role", "status");
+    expect(screen.queryByText(/No recent transactions/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("kpi-total-spent")).not.toBeInTheDocument();
+
+    tahoeDeferred.resolve?.();
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("dashboard-group-loading")).not.toBeInTheDocument();
+      expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$40.00");
+    });
+    expect(screen.getAllByText("November Gondola Tickets").length).toBeGreaterThan(0);
   });
 });

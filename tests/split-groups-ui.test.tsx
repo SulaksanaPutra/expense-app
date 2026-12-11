@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -40,6 +47,7 @@ import {
   SplitGroupsClient,
   type SplitGroupsClientProps,
 } from "@/app/(app)/split-groups/components/split-groups-client";
+import { useGroupsData } from "@/app/(app)/split-groups/hooks/use-groups-data";
 
 const TS = "2026-11-01T00:00:00.000Z";
 
@@ -725,5 +733,67 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
 
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(refreshMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads groups cleanly in useGroupsData when reminders, debts, cycle summaries, and settings return 404", async () => {
+    const notFound = () =>
+      new Response(
+        JSON.stringify({
+          error: "Record not found",
+          code: "RECORD_NOT_FOUND",
+        }),
+        { status: 404, headers: { "Content-Type": "application/json" } },
+      );
+
+    globalThis.fetch = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url === "/api/groups") {
+        return new Response(
+          JSON.stringify({ data: [INITIAL_ACTIVE_GROUPS[0]] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === "/api/reminders") {
+        return notFound();
+      }
+      if (url === "/api/group-members?groupId=grp-apt-4b") {
+        return new Response(
+          JSON.stringify({ data: INITIAL_ACTIVE_GROUPS[0].members }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === "/api/groups/grp-apt-4b/balances") {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (
+        url === "/api/groups/grp-apt-4b/debts" ||
+        url === "/api/groups/grp-apt-4b/cycle-summaries?cycleSlug=2026-10" ||
+        url === "/api/groups/grp-apt-4b/settings"
+      ) {
+        return notFound();
+      }
+      throw new Error(`Unexpected fetch URL in useGroupsData test: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const { result } = renderHook(() =>
+      useGroupsData({
+        cycle: "2026-10",
+        initialCycleSlug: "2026-11",
+        currentUserId: "usr-1",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.serverData).not.toBeNull();
+    });
+
+    expect(result.current.refreshError).toBeNull();
+    expect(result.current.serverData?.cycleSlug).toBe("2026-10");
+    expect(result.current.serverData?.activeGroups).toHaveLength(1);
+    expect(result.current.serverData?.activeGroups[0]?.debts).toEqual([]);
+    expect(result.current.serverData?.reminderCooldowns).toEqual([]);
   });
 });

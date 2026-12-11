@@ -47,31 +47,32 @@ export function useExpensesRealtimeSync(params: {
           (typeof detail.newRow?.id === "string" && detail.newRow.id) ||
           (typeof detail.oldRow?.id === "string" && detail.oldRow.id) ||
           null;
-        if (!expId) return;
-        const isSoftDeleted =
-          detail.eventType === "DELETE" ||
-          (detail.newRow?.deleted_at !== undefined &&
-            detail.newRow?.deleted_at !== null);
-        if (isSoftDeleted) {
-          setDeletedExpenseIds((prev) =>
-            prev.includes(expId) ? prev : [...prev, expId],
-          );
-          setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
-          setEditedExpenses((prev) => {
-            if (!(expId in prev)) return prev;
-            const next = { ...prev };
-            delete next[expId];
-            return next;
-          });
-        } else if (detail.eventType === "UPDATE") {
-          setEditedExpenses((prev) => {
-            if (!(expId in prev)) return prev;
-            const next = { ...prev };
-            delete next[expId];
-            return next;
-          });
-          if (initialExpenseIdsRef.current?.has(expId)) {
+        if (expId) {
+          const isSoftDeleted =
+            detail.eventType === "DELETE" ||
+            (detail.newRow?.deleted_at !== undefined &&
+              detail.newRow?.deleted_at !== null);
+          if (isSoftDeleted) {
+            setDeletedExpenseIds((prev) =>
+              prev.includes(expId) ? prev : [...prev, expId],
+            );
             setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+            setEditedExpenses((prev) => {
+              if (!(expId in prev)) return prev;
+              const next = { ...prev };
+              delete next[expId];
+              return next;
+            });
+          } else if (detail.eventType === "UPDATE") {
+            setEditedExpenses((prev) => {
+              if (!(expId in prev)) return prev;
+              const next = { ...prev };
+              delete next[expId];
+              return next;
+            });
+            if (initialExpenseIdsRef.current?.has(expId)) {
+              setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+            }
           }
         }
         refreshLedger();

@@ -4,6 +4,7 @@ import * as React from "react";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { ListGroupMembersResponse } from "@/dto/group-members";
 import type { GetGroupSettingsResponse } from "@/dto/group-settings";
+import { fetchJsonOrEmptyList, fetchJsonOrNull } from "@/utils/http";
 
 export function useExpenseGroupData(
   open: boolean,
@@ -42,11 +43,11 @@ export function useExpenseGroupData(
 
     if (needMembers) {
       tasks.push(
-        fetch(`/api/group-members?groupId=${encodeURIComponent(groupId)}`, {
-          signal: controller.signal,
-        })
-          .then((res) => (res.ok ? res.json() : null))
-          .then((payload: Partial<ListGroupMembersResponse> | null) => {
+        fetchJsonOrEmptyList<ListGroupMembersResponse>(
+          `/api/group-members?groupId=${encodeURIComponent(groupId)}`,
+          controller.signal,
+        )
+          .then((payload) => {
             if (controller.signal.aborted || !Array.isArray(payload?.data)) return;
             const activeMembers: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> = payload.data
               .filter((m) => m.status === "ACTIVE")
@@ -70,18 +71,23 @@ export function useExpenseGroupData(
 
     if (needSettings) {
       tasks.push(
-        fetch(`/api/groups/${encodeURIComponent(groupId)}/settings`, {
-          signal: controller.signal,
-        })
-          .then((res) => (res.ok ? res.json() : null))
-          .then((payload: Partial<GetGroupSettingsResponse> | null) => {
-            if (controller.signal.aborted || !payload?.data) return;
+        fetchJsonOrNull<GetGroupSettingsResponse>(
+          `/api/groups/${encodeURIComponent(groupId)}/settings`,
+          controller.signal,
+        )
+          .then((payload) => {
+            if (controller.signal.aborted) return;
             setSettingsByGroupId((prev) => ({
               ...prev,
-              [groupId]: {
-                allowAnyMemberAddExpense: payload.data!.allowAnyMemberAddExpense,
-                requireReceiptOver100: payload.data!.requireReceiptOver100,
-              },
+              [groupId]: payload?.data
+                ? {
+                    allowAnyMemberAddExpense: payload.data.allowAnyMemberAddExpense,
+                    requireReceiptOver100: payload.data.requireReceiptOver100,
+                  }
+                : {
+                    allowAnyMemberAddExpense: true,
+                    requireReceiptOver100: false,
+                  },
             }));
           })
           .catch((err) => {

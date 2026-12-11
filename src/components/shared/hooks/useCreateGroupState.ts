@@ -7,6 +7,7 @@ import type {
 } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 import type { ShellGroupResource } from "@/dto/shell";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import {
   EMAIL_REGEX,
   generateIdempotencyKey,
@@ -48,7 +49,11 @@ export function useCreateGroupState({
     removedMemberIds: string[];
   }) => void;
 }) {
-  const [fetchedMembers, setFetchedMembers] = React.useState<GroupMemberResource[]>([]);
+  const groupId = group?.id ?? null;
+  const [fetchedMembersState, setFetchedMembersState] = React.useState<{
+    groupId: string | null;
+    members: GroupMemberResource[];
+  }>({ groupId: null, members: [] });
   const [name, setName] = React.useState(() => (isEdit && group ? group.name : ""));
   const [category, setCategory] = React.useState<GroupResource["category"]>(() =>
     isEdit && group ? resolveGroupCategory(group) : "HOME",
@@ -72,17 +77,17 @@ export function useCreateGroupState({
   const idempotencyKeyRef = React.useRef<string>(generateIdempotencyKey());
 
   React.useEffect(() => {
-    if (!open || !isEdit || !group || providedMembers || typeof fetch !== "function") {
+    if (!open || !isEdit || !groupId || providedMembers || typeof fetch !== "function") {
       return;
     }
     const controller = new AbortController();
-    void fetch(`/api/group-members?groupId=${encodeURIComponent(group.id)}`, {
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload: Partial<ListGroupMembersResponse> | null) => {
+    void fetchJsonOrEmptyList<ListGroupMembersResponse>(
+      `/api/group-members?groupId=${encodeURIComponent(groupId)}`,
+      controller.signal,
+    )
+      .then((payload) => {
         if (!controller.signal.aborted && Array.isArray(payload?.data)) {
-          setFetchedMembers(payload.data);
+          setFetchedMembersState({ groupId, members: payload.data });
         }
       })
       .catch((err) => {
@@ -91,8 +96,10 @@ export function useCreateGroupState({
         }
       });
     return () => controller.abort();
-  }, [group, isEdit, open, providedMembers]);
+  }, [groupId, isEdit, open, providedMembers]);
 
+  const fetchedMembers =
+    fetchedMembersState.groupId === groupId ? fetchedMembersState.members : [];
   const effectiveMembers = providedMembers ?? fetchedMembers;
 
   const existingActiveMembers = React.useMemo(() => {

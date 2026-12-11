@@ -88,6 +88,7 @@ export function ExpensesClient({
   const isDesktop = useIsDesktop();
   const {
     groups: shellGroups,
+    archivedGroupIds,
     activeGroupId,
     activeGroup,
     cycle,
@@ -113,6 +114,7 @@ export function ExpensesClient({
     currentUserId,
     initialGroups,
     shellGroups,
+    archivedGroupIds,
     initialExpenses,
     initialBalances,
     initialDebts,
@@ -141,7 +143,7 @@ export function ExpensesClient({
     activeGroupId,
     activeGroup,
     cycle,
-    initialGroups,
+    initialGroups: ledger.mergedGroups,
     shellGroups,
     debts: ledger.debts,
     billingCycles: ledger.billingCycles,
@@ -188,13 +190,14 @@ export function ExpensesClient({
   };
 
   const sharedViewProps = {
+    isLoading: ledger.isLoading,
     kpi: ledger.kpi,
     cycleShortLabel,
     cycleLabel,
     activeGroupName,
     loadError: effectiveError,
     paginatedExpenses,
-    initialGroups,
+    initialGroups: ledger.mergedGroups,
     balances: ledger.balances,
     currentUserId,
     selectedCategory,
@@ -246,7 +249,10 @@ export function ExpensesClient({
   };
 
   return (
-    <div className="flex flex-col gap-6 pb-10">
+    <div
+      className="flex flex-col gap-6 pb-10"
+      aria-busy={ledger.isLoading}
+    >
       {effectiveError && (
         <AlertBanner
           id="expenses-load-error-banner"
@@ -305,7 +311,7 @@ export function ExpensesClient({
         cycleLabel={cycleLabel}
         shellUser={shellUser}
         modalGroups={ctrl.modalGroups}
-        initialGroups={initialGroups}
+        initialGroups={ledger.mergedGroups}
         activeLedgerGroup={ctrl.activeLedgerGroup}
         adminGroupIds={ctrl.adminGroupIds}
         settleableDebts={ctrl.settleableDebts}

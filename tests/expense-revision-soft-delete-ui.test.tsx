@@ -552,4 +552,84 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
       ).toBeInTheDocument();
     },
   );
+
+  it(
+    "treats 404 responses on expense revisions and adjustments endpoints as clean empty states without metaError",
+    { timeout: 15000 },
+    async () => {
+      const user = userEvent.setup();
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (input) => {
+          const url = String(input);
+          if (
+            url.includes("/api/expenses/exp-alex-unlocked/revisions") ||
+            url.includes("/api/expenses/exp-alex-unlocked/adjustments")
+          ) {
+            return new Response(JSON.stringify({ error: "Not found" }), {
+              status: 404,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          if (url.startsWith("/api/expenses?")) {
+            return new Response(
+              JSON.stringify({
+                data: SAMPLE_EXPENSES,
+                meta: { totalCount: SAMPLE_EXPENSES.length },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({ data: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        });
+
+      render(
+        <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
+          <ExpensesClient
+            currentUserId="u-alex"
+            userBaseCurrency="USD"
+            personalShareCapCents={100000}
+            initialGroups={makeExpenseGroup("ADMIN")}
+            initialExpenses={SAMPLE_EXPENSES}
+            initialSettlements={[]}
+            initialBillingCycles={[]}
+          />
+        </AppShell>,
+      );
+
+      await user.click(
+        screen.getByRole("button", {
+          name: "Actions for Trader Joe's Groceries",
+        }),
+      );
+      await user.click(
+        within(screen.getByRole("menu")).getByRole("menuitem", {
+          name: "View Split Details",
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog", {
+        name: "Trader Joe's Groceries",
+      });
+      await waitFor(() => {
+        expect(
+          fetchMock.mock.calls.some(([input]) =>
+            String(input).includes("/api/expenses/exp-alex-unlocked/revisions"),
+          ),
+        ).toBe(true);
+        expect(
+          fetchMock.mock.calls.some(([input]) =>
+            String(input).includes("/api/expenses/exp-alex-unlocked/adjustments"),
+          ),
+        ).toBe(true);
+      });
+      await waitFor(() => {
+        expect(within(dialog).queryByText(/Loading/i)).not.toBeInTheDocument();
+      });
+      expect(within(dialog).queryByText(/Unable to load/i)).not.toBeInTheDocument();
+    },
+  );
 });
