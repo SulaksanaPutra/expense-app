@@ -11,12 +11,12 @@
  *   - routeChangedFilesToAspects(changedFiles, checklistsDir)
  *
  * CLI usage:
- *   node verifications/tier1/run-tier1-local.mjs [--aspect=all | ui-ux,database,...] [--gate=lint | gate1,gate2] [--list] [--errors-only] [--json] [--dry-run] [--root=.]
+ *   node verifications/tier1/run-tier1-local.mjs [--aspect=all | changed | ui-ux,database,...] [--gate=lint | gate1,gate2] [--concurrency=4] [--progress] [--list] [--errors-only] [--json] [--dry-run] [--root=.]
  */
 
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const TIER1_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -528,69 +528,167 @@ function buildGateRegistry(rootDir) {
   };
 }
 
-function executeGate(gate, rootDir, dryRun) {
+const HEAVY_GATES = new Set([
+  "typecheck",
+  "lint",
+  "dependency-cruiser",
+  "vitest",
+]);
+
+const DEFAULT_CONCURRENCY = 4;
+const MAX_CONCURRENCY = 16;
+const GATE_TIMEOUT_MS = 180_000;
+const MAX_GATE_OUTPUT_BYTES = 10 * 1024 * 1024;
+const PROGRESS_PREFIX = "__TIER1_PROGRESS__ ";
+
+function emitProgress(enabled, event) {
+  if (!enabled) return;
+  process.stderr.write(`${PROGRESS_PREFIX}${JSON.stringify(event)}\n`);
+}
+
+function executeGateAsync(gate, rootDir, dryRun) {
   const startedAt = Date.now();
 
   if (dryRun) {
-    return {
+    return Promise.resolve({
       gate: gate.name,
       status: "skipped",
       exitCode: 0,
       durationMs: 0,
       command:
         gate.type === "command" ? `${gate.cmd} ${gate.args.join(" ")}` : "inline",
-    };
+    });
   }
 
   if (gate.type === "inline") {
     const res = gate.run();
-    return {
+    return Promise.resolve({
       gate: gate.name,
       status: res.ok ? "passed" : "failed",
       exitCode: res.ok ? 0 : 1,
       durationMs: Date.now() - startedAt,
       summary: res.summary,
       details: res.details,
-    };
+    });
   }
 
-  const needsShell =
-    process.platform === "win32" && /\.(?:cmd|bat)$/i.test(gate.cmd);
-  const spawnArgs = needsShell
-    ? gate.args.map((a) => (/\s/.test(a) ? `"${a}"` : a))
-    : gate.args;
-  const proc = spawnSync(gate.cmd, spawnArgs, {
-    cwd: rootDir,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 180_000,
-    maxBuffer: 10 * 1024 * 1024,
-    ...(needsShell ? { shell: true } : {}),
+  return new Promise((resolve) => {
+    const needsShell =
+      process.platform === "win32" && /\.(?:cmd|bat)$/i.test(gate.cmd);
+    const spawnArgs = needsShell
+      ? gate.args.map((a) => (/\s/.test(a) ? `"${a}"` : a))
+      : gate.args;
+
+    const child = spawn(gate.cmd, spawnArgs, {
+      cwd: rootDir,
+      stdio: ["ignore", "pipe", "pipe"],
+      ...(needsShell ? { shell: true } : {}),
+    });
+
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let truncated = false;
+    let timedOut = false;
+    let settled = false;
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // Ignore
+      }
+      setTimeout(() => {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // Ignore
+        }
+      }, 5_000).unref();
+    }, GATE_TIMEOUT_MS);
+    timer.unref();
+
+    const finish = (exitCode, errorMessage = null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+      const stderr = Buffer.concat(stderrChunks).toString("utf8");
+      const note = timedOut
+        ? `Gate timed out after ${GATE_TIMEOUT_MS}ms`
+        : truncated
+          ? "[output truncated at 10MB limit]"
+          : null;
+      const combinedOutput = [errorMessage, note, stdout, stderr]
+        .filter(Boolean)
+        .join("\n")
+        .trim();
+
+      resolve({
+        gate: gate.name,
+        status: exitCode === 0 && !timedOut ? "passed" : "failed",
+        exitCode: timedOut ? 124 : exitCode,
+        durationMs: Date.now() - startedAt,
+        command: `${gate.cmd} ${gate.args.join(" ")}`,
+        ...(errorMessage ? { error: errorMessage } : timedOut ? { error: note } : {}),
+        output: combinedOutput,
+      });
+    };
+
+    child.stdout?.on("data", (chunk) => {
+      if (stdoutBytes + chunk.length <= MAX_GATE_OUTPUT_BYTES) {
+        stdoutChunks.push(chunk);
+        stdoutBytes += chunk.length;
+      } else {
+        truncated = true;
+      }
+    });
+
+    child.stderr?.on("data", (chunk) => {
+      if (stderrBytes + chunk.length <= MAX_GATE_OUTPUT_BYTES) {
+        stderrChunks.push(chunk);
+        stderrBytes += chunk.length;
+      } else {
+        truncated = true;
+      }
+    });
+
+    child.on("error", (err) => {
+      finish(1, err?.message ?? String(err));
+    });
+
+    child.on("close", (code) => {
+      finish(typeof code === "number" ? code : 1, null);
+    });
   });
+}
 
-  const exitCode = proc.error
-    ? 1
-    : typeof proc.status === "number"
-      ? proc.status
-      : 1;
-  const errorMessage = proc.error?.message ?? null;
-  const combinedOutput = [errorMessage, proc.stdout || "", proc.stderr || ""]
-    .filter(Boolean)
-    .join("\n")
-    .trim();
+async function runWithConcurrency(items, concurrency, worker) {
+  if (items.length === 0) return;
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  let nextIdx = 0;
 
-  return {
-    gate: gate.name,
-    status: exitCode === 0 ? "passed" : "failed",
-    exitCode,
-    durationMs: Date.now() - startedAt,
-    command: `${gate.cmd} ${gate.args.join(" ")}`,
-    ...(errorMessage ? { error: errorMessage } : {}),
-    output: combinedOutput,
-  };
+  async function runWorker() {
+    while (nextIdx < items.length) {
+      const idx = nextIdx;
+      nextIdx += 1;
+      await worker(items[idx], idx);
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, () => runWorker()));
 }
 
 function parseCliArgs(argv) {
+  const envConcurrency = Number(process.env.TIER1_CONCURRENCY);
+  const defaultConcurrency =
+    Number.isInteger(envConcurrency) && envConcurrency >= 1 && envConcurrency <= MAX_CONCURRENCY
+      ? envConcurrency
+      : DEFAULT_CONCURRENCY;
+
   const args = {
     aspect: null,
     gate: null,
@@ -598,6 +696,8 @@ function parseCliArgs(argv) {
     errorsOnly: false,
     json: false,
     dryRun: false,
+    progress: false,
+    concurrency: defaultConcurrency,
     root: process.cwd(),
   };
 
@@ -606,15 +706,22 @@ function parseCliArgs(argv) {
     else if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--list") args.list = true;
     else if (arg === "--errors-only") args.errorsOnly = true;
+    else if (arg === "--progress") args.progress = true;
     else if (arg.startsWith("--aspect=")) args.aspect = arg.slice("--aspect=".length);
     else if (arg.startsWith("--gate=")) args.gate = arg.slice("--gate=".length);
     else if (arg.startsWith("--root=")) args.root = arg.slice("--root=".length);
+    else if (arg.startsWith("--concurrency=")) {
+      const parsed = Number(arg.slice("--concurrency=".length));
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= MAX_CONCURRENCY) {
+        args.concurrency = parsed;
+      }
+    }
   }
 
   return args;
 }
 
-function main() {
+async function main() {
   const args = parseCliArgs(process.argv.slice(2));
   const rootDir = path.resolve(args.root);
   const checklistsDir = path.join(VERIFICATIONS_DIR, "checklists");
@@ -686,7 +793,7 @@ function main() {
     if (args.aspect === "all") {
       selectedAspects = [...ALL_ASPECTS];
       routingSource = "cli:--aspect=all";
-    } else if (args.aspect !== null) {
+    } else if (args.aspect !== null && args.aspect !== "changed") {
       const requested = args.aspect
         .split(",")
         .map((s) => s.trim())
@@ -737,9 +844,38 @@ function main() {
 
   const registry = buildGateRegistry(rootDir);
 
-  const results = orderedGates.map((gateName) =>
-    executeGate(registry[gateName], rootDir, args.dryRun),
-  );
+  const fastGates = orderedGates.filter((g) => !HEAVY_GATES.has(g));
+  const heavyGates = orderedGates.filter((g) => HEAVY_GATES.has(g));
+  const resultByGate = new Map();
+
+  emitProgress(args.progress, {
+    type: "plan",
+    gates: orderedGates,
+    total: orderedGates.length,
+    concurrency: args.concurrency,
+  });
+
+  const runStage = async (gateList, stage) => {
+    await runWithConcurrency(gateList, args.concurrency, async (gateName) => {
+      emitProgress(args.progress, { type: "gate_start", gate: gateName, stage });
+      const res = await executeGateAsync(registry[gateName], rootDir, args.dryRun);
+      resultByGate.set(gateName, res);
+      emitProgress(args.progress, {
+        type: "gate_done",
+        gate: gateName,
+        stage,
+        status: res.status,
+        exitCode: res.exitCode,
+        durationMs: res.durationMs,
+      });
+    });
+  };
+
+  // Stage 1: fast static checks first, then Stage 2: heavyweight gates in parallel
+  await runStage(fastGates, "fast");
+  await runStage(heavyGates, "heavy");
+
+  const results = orderedGates.map((gateName) => resultByGate.get(gateName));
   const passed = results.filter((r) => r.status === "passed");
   const failed = results.filter((r) => r.status === "failed");
   const skipped = results.filter((r) => r.status === "skipped");
@@ -790,5 +926,8 @@ const isDirectExecution =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectExecution) {
-  main();
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.stack || err.message : String(err));
+    process.exit(1);
+  });
 }
