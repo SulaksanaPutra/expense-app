@@ -7,6 +7,7 @@ Canonical TypeScript entity definitions live unsuffixed in `src/types/<domain>.t
 ```
 User (1) ────┬── (1) UserSetting
   │          ├──< SettlementHandle
+  │          ├──< ReportTemplate
   │          ├──< Current Session (Sign out other devices)
   │          └──< GroupMember >──────── (1) Group ──── (1) GroupSetting
   │                                       │
@@ -212,6 +213,23 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 - `processed_at`: timestamp (nullable)
 - `last_error`: string (nullable)
 
+### AI Reports & Semantic Layer Entities (ADR-0012)
+
+#### `ReportTemplate` (`report_templates`)
+- Per-user saved declarative report definition governed by strict owner RLS (`user_id = auth.uid()`). Stores a Zod-validated `ReportSpec` JSONB payload referencing strictly one registered dataset (`1 Template = 1 Dataset`) and immutable entity UUIDs (never mutable names and never raw SQL or Postgres `VIEW`s). Capped at `50` saved templates per user.
+- `id`: UUID (primary key)
+- `user_id`: UUID (references `User.id` on delete cascade; sole owner)
+- `name`: string (user-editable template title)
+- `description`: string (nullable, short human-readable summary)
+- `dataset`: `'EXPENSE_REPORTS'` (canonical dataset registry discriminator; extensible as new read-safe datasets are registered)
+- `schema_version`: integer (default `1`; governs `spec_json` compatibility and evolution)
+- `spec_json`: JSONB (strictly typed `ReportSpec` containing `groupBy` array of `0..3` allowlisted dimensions, `metrics`, `filters` with immutable UUIDs, `timeWindow`: `'SINGLE_CYCLE' | 'TRAILING_3_CYCLES' | 'TRAILING_6_CYCLES' | 'YEAR_TO_DATE'`, `sort`, and `kpiKeys`; never exposed as raw `Record<string, unknown>` in `*Resource` DTOs)
+- `is_pinned`: boolean (default `false`; surfaces template in the `Pinned` filter on `/reports`)
+- `last_run_at`: timestamp (nullable; updated only on explicit live run via `POST /api/report-templates/:id/run` or initial `Save & Build Report`, never on read-only `GET`/SSR/pagination)
+- `last_run_row_count`: integer (nullable; total row/bucket count from the latest explicit live execution)
+- `created_at`: timestamp
+- `updated_at`: timestamp
+
 ---
 
 ## 2. State Lifecycles
@@ -242,6 +260,11 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 - `ACTIVE` → Self-Leave **Blocked** if `balance_cents != 0` in the Group (and `Delete Account` in Settings is **Blocked** if any Group has `balance_cents != 0`).
 - `ACTIVE` → `FORMER_MEMBER`: Owner/Admin removes a member with `balance_cents != 0`. Excluded from future default splits; retains ability to record Settlements to clear remaining debt.
 
+### ReportTemplate & Ephemeral AI Chat Lifecycle (ADR-0012)
+- **Quick Report Chat (Ephemeral):** User opens the Quick Report Chat drawer and asks natural-language questions. Conversation turns remain ephemeral in browser session memory (at most `10` recent turns sent per API call; zero chat transcripts persisted in Postgres). Each resolved spec executes a live read-only preview (`<= 10` rows) and may be promoted via **Save as Template** (normalizing any ad-hoc group/month override to the global `Active Group` + anchor `timeWindow` contract), opened in the **AI Report Builder**, or exported to CSV client-side.
+- **AI Report Builder Draft → Saved (`ReportTemplate`):** In the side-by-side Builder modal (used for both **Create New** and **Edit with AI**), each chat turn updates `ReportSpec` and renders a deterministic **Sample Data Preview** (`isMock: true`, zero DB queries; `Export CSV` disabled while `isMock: true`). Clicking **Test with Live Data** executes a live read-only preview against the registered dataset; clicking **Save & Build Report** atomically enforces the per-user `50`-template quota, persists `report_templates`, and runs page 1 live (updating `last_run_at` and `last_run_row_count`).
+- **Saved Template Maintenance:** Owners may open `/reports/[id]` (strictly read-only `GET`/SSR with ephemeral local/URL inline filter overrides, `Reset` back to template defaults, and `Export CSV` exporting up to `10,000` filtered live rows), trigger an explicit live run (`POST /api/report-templates/:id/run` updating `last_run_at` and `last_run_row_count`), `Pin` / `Unpin`, `Rename`, `Duplicate` (subject to the atomic `50`-template cap), `Edit with AI`, or **Hard-Delete** (via `ConfirmDialog`). Deleting a template immediately removes the row from `report_templates` with zero DDL side effects.
+
 ---
 
 ## 3. Domain Invariants (Must Hold at All Times)
@@ -262,6 +285,10 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
     - For every member `u`, the net flow implied by `group_debts` (`SUM(received) - SUM(paid)`) equals `group_balances.balance_cents` for `u`.
     - `group_cycle_summaries` (linked to `billing_cycles.id`, including `category_totals` and per-member `member_totals`) matches the active (non-deleted) `expenses`, `expense_adjustments`, and confirmed `settlements` in that `(group_id, cycle_slug)`, all strictly in `Group.base_currency`.
 11. **Causally Ordered Async Expense Report Projection:** Every expense create/update/delete or lock mutation inserts a monotonic `BIGINT`-sequenced event (`event_type` + lean `payload`) into `report_outbox` inside the same Postgres transaction; the application worker (`POST /api/cron/reports`) atomically claims batches via `claim_report_outbox_batch` (`FOR UPDATE SKIP LOCKED` with lease timeout), folds events in strict `id ASC` causal order before flushing bulk upserts/updates/deletes to `expense_reports` (zero full-table re-scans, zero out-of-order overwrites), and `GET /api/expenses/report` hydrates `payer: UserResource` and group details via batch lookups without mutating state or replaying the ledger on read.
+12. **Personal Report Template Isolation, Atomic Quota & Read-Only `GET` (ADR-0012):** `report_templates` enforces strict owner-only RLS (`user_id = auth.uid()` for `SELECT`, `INSERT`, `UPDATE`, `DELETE`) and caps each user at `50` saved templates atomically in Postgres via a `BEFORE INSERT` advisory-locked trigger (`pg_advisory_xact_lock`). `GET`/SSR report loads, pagination, and ephemeral filter overrides never write to `report_templates`; `last_run_at` and `last_run_row_count` update only on explicit `POST` live runs. Deleting a template performs a hard delete; no per-user Postgres `VIEW`s or dynamic DDL are ever created.
+13. **Semantic Dataset Safety, Multi-Column Grouping & Immutable UUID Hydration (ADR-0012):** Every AI report binds strictly to one registered dataset (`1 Template = 1 Dataset`, zero AI-invented cross-table SQL joins and zero LLM-authored raw SQL). In v1, `EXPENSE_REPORTS` queries base `expense_reports` only (excluding post-lock `expense_adjustments`, surfacing async freshness via `meta.lastSyncedAt`) and supports `0..3` allowlisted `groupBy` dimensions (no `week` bucketing in v1). Queries run via `SECURITY INVOKER` Postgres RPCs (inheriting tenant RLS such as `is_group_member(group_id)`) with `statement_timeout = 5000ms`, `pageSize <= 100`, max `500` grouped rows, and `<= 10,000` filtered live CSV export rows (`Export CSV` disabled when `isMock: true`). Under `All Groups`, execution scopes strictly to `ACTIVE` memberships in `ACTIVE` groups; `ARCHIVED` or `FORMER_MEMBER` groups are queried only when explicitly selected as `Active Group`. Saved specs store immutable entity UUIDs only; controllers batch-hydrate display labels (`groupsService.listByIds`, `usersService.listByIds`) into flat depth-1 lookup payloads with safe fallback labels for missing/former entities.
+14. **Global Scope, Anchor-Cycle Window & Native Currency Conservation (ADR-0012):** Saved `ReportTemplate` runs inherit group scope from the global Sidebar `Active Group` and anchor month from the TopBar cycle (`YYYY-MM`) combined with `ReportSpec.timeWindow` (`SINGLE_CYCLE`, `TRAILING_3_CYCLES`, `TRAILING_6_CYCLES`, `YEAR_TO_DATE`), with no duplicate Group or Cycle inline dropdowns. Every monetary aggregation partitions strictly by ISO-4217 `currency` (`GROUP BY ..., currency`) and returns integer minor units with zero cross-currency summing and zero spot-FX drift on historical totals; monetary sorts order deterministically with `currency ASC` tie-breaking, leader KPIs group per currency (or annotate primary currency + other currency count), and grouped lock states compute deterministically as `ALL_LOCKED`, `PARTIAL`, or `OPEN`.
+15. **Server-Only AI Boundary, Bounded Tool Loop, Degraded Mode & Ephemeral Chat (ADR-0012):** Gemini (`@google/genai`, env-configurable model defaulting to `gemini-2.5-flash`) executes strictly server-side behind stacked hourly (`20`/hr) and daily (`100`/day) Hono middleware rate limits (`distributed_rate_limits`), resolves natural-language entity names on demand via RLS-scoped `resolve_entities` tool calls (`LIMIT 10`, max `3` tool rounds and `15s` timeout per turn, never dumping unbounded group/member lists into prompts), caps request history at `10` ephemeral chat turns, and persists zero chat transcripts in Postgres. When `GEMINI_API_KEY` is unset or Gemini is unavailable, AI chat fails fast with a canonical domain error (`503`) while saved templates, manual filtering, live execution, and CSV export remain fully functional.
 
 ---
 
@@ -280,3 +307,4 @@ All ledger read models below are persisted strictly in `Group.base_currency` and
 | Close Billing Cycle / Archive / Restore Group | Yes | No | No |
 | Permanently Delete Archived Group (zero net balance) | Yes | No | No |
 | Remove Member / Transition to `FORMER_MEMBER` | Yes | No | No |
+| Create / Edit / Run / Delete Own `ReportTemplate` (scoped to accessible groups via RLS) | Yes | Yes | Yes (historical groups where RLS grants read) |

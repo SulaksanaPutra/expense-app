@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LedgerSplit Reports</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              DEFAULT: '#0066cc',
+              focus: '#0071e3',
+              dark: '#0052a3',
+              light: '#e6f0fa',
+            },
+            surface: {
+              canvas: '#f5f5f7',
+              card: '#ffffff',
+              pearl: '#fafafc',
+              dim: '#d9dadc',
+            },
+            ink: {
+              DEFAULT: '#1d1d1f',
+              muted80: '#333333',
+              muted48: '#7a7a7a',
+            },
+            borderLine: {
+              hairline: '#e0e0e0',
+              divider: '#f0f0f0',
+            },
+            semantic: {
+              success: '#22c55e',
+              successBg: '#edfbf2',
+              warning: '#f59e0b',
+              warningBg: '#fef8ea',
+              danger: '#dc2626',
+              dangerBg: '#fef2f2',
+              info: '#0066cc',
+              infoBg: '#f0f7ff',
+            }
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', 'Inter', 'Helvetica Neue', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          borderRadius: {
+            'card': '18px',
+            'pill': '9999px',
+          },
+          boxShadow: {
+            'overlay': '0 16px 40px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f5f5f7;
+      color: #1d1d1f;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-surface-canvas font-sans antialiased text-ink">
+
+  <!-- Fixed Left Sidebar (248px) -->
+  <aside class="w-[248px] fixed inset-y-0 left-0 bg-white border-r border-borderLine-hairline flex flex-col justify-between p-4 select-none z-30">
+    <div class="flex flex-col gap-6">
+      <div class="flex items-center gap-2.5 px-2 py-1">
+        <div class="w-8 h-8 rounded-lg bg-brand text-white flex items-center justify-center shrink-0 shadow-none">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+        </div>
+        <span class="text-[17px] font-semibold tracking-tight text-ink">LedgerSplit</span>
+      </div>
+      <nav class="flex flex-col gap-1.5" aria-label="Primary Navigation">
+        <a class="h-10 px-3.5 rounded-pill text-[14px] flex items-center gap-3 transition-colors text-ink-muted80 hover:bg-surface-canvas hover:text-ink font-medium" data-path="dashboard" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+          <span>Dashboard</span>
+        </a>
+        <a class="h-10 px-3.5 rounded-pill text-[14px] flex items-center gap-3 transition-colors text-ink-muted80 hover:bg-surface-canvas hover:text-ink font-medium" data-path="expenses" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>
+          <span>Expenses</span>
+        </a>
+        <a class="h-10 px-3.5 rounded-pill text-[14px] flex items-center justify-between transition-colors text-ink-muted80 hover:bg-surface-canvas hover:text-ink font-medium" data-path="split-groups" href="#">
+          <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Split Groups</span>
+          </div>
+          <span class="px-2 py-0.5 text-[11px] font-semibold rounded-pill tabular-nums bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">4</span>
+        </a>
+        <a aria-current="page" class="h-10 px-3.5 rounded-pill text-[14px] flex items-center gap-3 transition-colors bg-brand text-white font-semibold shadow-none" data-path="reports" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+          <span>Reports</span>
+        </a>
+        <a class="h-10 px-3.5 rounded-pill text-[14px] flex items-center gap-3 transition-colors text-ink-muted80 hover:bg-surface-canvas hover:text-ink font-medium" data-path="settings" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Settings</span>
+        </a>
+      </nav>
+    </div>
+    <div class="flex flex-col gap-3">
+      <div class="bg-surface-canvas border border-borderLine-hairline rounded-[14px] p-3 flex flex-col gap-2">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted48">ACTIVE GROUP</div>
+        <div class="flex items-center justify-between">
+          <span class="text-[15px] font-semibold text-ink">All Groups</span>
+          <span class="px-2 py-0.5 rounded-pill bg-white border border-borderLine-hairline text-brand text-[11px] font-semibold tabular-nums">18 splits</span>
+        </div>
+        <div class="flex items-center -space-x-1.5 pt-0.5">
+          <div class="w-6 h-6 rounded-full bg-emerald-600 text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white">MK</div>
+          <div class="w-6 h-6 rounded-full bg-purple-600 text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white">AL</div>
+        </div>
+      </div>
+      <button type="button" class="w-full h-9 px-3.5 rounded-pill flex items-center justify-center gap-2 text-[13px] font-medium text-ink-muted48 hover:bg-surface-canvas hover:text-ink transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg>
+        <span>Collapse Sidebar</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Sticky TopBar -->
+  <header class="fixed top-0 left-[248px] right-0 h-16 bg-white/85 backdrop-blur-md border-b border-borderLine-hairline px-6 flex items-center justify-between z-20">
+    <div class="flex items-center">
+      <div class="h-9 px-2 rounded-pill border border-borderLine-hairline bg-white flex items-center gap-2 shadow-none">
+        <button type="button" aria-label="Previous month" class="w-6 h-6 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <span class="text-xs font-semibold text-ink tabular-nums select-none px-1">November 2026</span>
+        <button type="button" aria-label="Next month" class="w-6 h-6 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="relative flex items-center w-64">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-ink-muted48 absolute left-3 pointer-events-none"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" placeholder="Search transactions..." class="w-full h-9 rounded-pill border border-borderLine-hairline bg-surface-canvas pl-9 pr-11 text-xs text-ink placeholder:text-ink-muted48 focus:outline-none focus:border-brand focus:bg-white transition-all" />
+        <kbd class="absolute right-2.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-ink-muted48 bg-white border border-borderLine-hairline rounded shadow-none pointer-events-none">⌘K</kbd>
+      </div>
+      <button type="button" aria-label="Notifications" class="relative w-9 h-9 rounded-full bg-white border border-borderLine-hairline hover:bg-surface-pearl flex items-center justify-center text-ink-muted80 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-semantic-danger ring-2 ring-white"></span>
+      </button>
+      <button type="button" aria-label="Page Guide" title="Page Guide" class="h-9 w-9 rounded-full border border-borderLine-hairline bg-white hover:bg-surface-pearl text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+      </button>
+      <button type="button" class="h-10 px-4 rounded-pill bg-brand hover:bg-brand-focus text-white text-xs font-semibold shadow-none flex items-center gap-1.5 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        <span>Add Expense</span>
+      </button>
+      <div class="w-9 h-9 rounded-full bg-brand text-white text-xs font-semibold flex items-center justify-center shrink-0 cursor-pointer select-none" title="Jordan Doe">JD</div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="pl-[248px] pt-16 min-h-screen flex flex-col">
+    <div class="max-w-7xl mx-auto w-full p-8 space-y-6">
+
+      <!-- Page Header -->
+      <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex flex-col gap-0.5">
+          <h1 class="text-[30px] leading-tight font-semibold text-ink tracking-tight">Reports</h1>
+          <p class="text-[14px] text-ink-muted48">AI-generated custom reports and saved personal templates.</p>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button type="button" class="h-10 px-4 rounded-pill border border-borderLine-hairline bg-white text-ink hover:bg-surface-pearl text-[13px] font-medium flex items-center gap-2 whitespace-nowrap transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-brand shrink-0"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>
+            <span>Quick Chat</span>
+          </button>
+          <button type="button" class="h-10 px-5 rounded-pill bg-brand hover:bg-brand-focus text-white text-[13px] font-semibold flex items-center gap-2 whitespace-nowrap transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>Create New</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Filter Bar -->
+      <section class="bg-white rounded-card border border-borderLine-hairline p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+          <!-- Search Input -->
+          <div class="relative flex items-center min-w-[240px] flex-1 max-w-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-ink-muted48 absolute left-3.5 pointer-events-none"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="template-search" type="text" placeholder="Search saved templates..." class="w-full h-10 rounded-pill border border-borderLine-hairline bg-surface-pearl pl-10 pr-4 text-[13px] text-ink placeholder:text-ink-muted48 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus:border-brand focus:bg-white transition-colors" />
+          </div>
+
+          <!-- Segmented Tabs: All Templates | Pinned -->
+          <div class="inline-flex h-10 p-1 bg-surface-canvas rounded-pill border border-borderLine-hairline/80 items-center gap-1" role="tablist" aria-label="Template filter">
+            <button type="button" role="tab" aria-selected="true" data-filter="all" class="filter-tab h-full px-4 rounded-pill bg-brand text-white text-[13px] font-medium whitespace-nowrap transition-colors">
+              All Templates
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-filter="pinned" class="filter-tab h-full px-4 rounded-pill text-ink-muted80 hover:text-ink text-[13px] font-medium whitespace-nowrap transition-colors">
+              Pinned
+            </button>
+          </div>
+        </div>
+
+        <!-- Sort Dropdown -->
+        <div class="relative shrink-0">
+          <select id="template-sort" aria-label="Sort templates" class="appearance-none h-10 pl-4 pr-9 rounded-pill border border-borderLine-hairline bg-white hover:bg-surface-pearl text-[13px] font-medium text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus:border-brand cursor-pointer transition-colors">
+            <option value="recent">Sort: Recently Run</option>
+            <option value="name">Sort: Name (A–Z)</option>
+            <option value="rows">Sort: Most Rows</option>
+          </select>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-ink-muted48 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+      </section>
+
+      <!-- 3-Column Grid of Saved Report Template Cards -->
+      <section id="templates-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
+
+        <!-- Card 1: Monthly Settlement Summary (Pinned) -->
+        <article class="report-card bg-white rounded-card border border-borderLine-hairline p-6 flex flex-col justify-between gap-5 hover:border-brand/40 transition-colors h-full" data-pinned="true" data-title="Monthly Settlement Summary" data-keywords="net balances owed receivable all groups member usd">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="text-[15px] font-semibold text-ink leading-snug pt-0.5">Monthly Settlement Summary</h2>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-brand/10 text-brand border border-brand/20 whitespace-nowrap">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                  <span>Pinned</span>
+                </span>
+                <div class="relative shrink-0">
+                  <button type="button" class="card-menu-btn w-8 h-8 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors" aria-label="Template options" aria-expanded="false">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                  </button>
+                  <div class="card-menu hidden absolute right-0 top-9 w-48 bg-white rounded-[14px] border border-borderLine-hairline shadow-overlay p-1.5 z-20">
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-ink-muted48"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                      <span>Run</span>
+                    </button>
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-brand"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+                      <span>Edit in AI Builder</span>
+                    </button>
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-ink-muted48"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      <span>Duplicate</span>
+                    </button>
+                    <hr class="my-1 border-t border-borderLine-divider" />
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-semantic-danger hover:bg-semantic-dangerBg flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p class="text-[13px] text-ink-muted48 leading-relaxed">
+              Net balances owed and receivable across all active household and trip groups.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group: All Groups</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group by: Member</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Currency: USD</span>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-borderLine-divider flex items-center justify-between gap-2">
+            <span class="text-[12px] text-ink-muted48 tabular-nums whitespace-nowrap">Last run 2h ago · 48 rows</span>
+            <button type="button" class="h-8 px-3.5 rounded-pill bg-white border border-borderLine-hairline hover:bg-surface-pearl hover:border-brand/40 hover:text-brand text-ink text-[12px] font-medium whitespace-nowrap transition-colors">
+              Open Report
+            </button>
+          </div>
+        </article>
+
+        <!-- Card 2: Apt 4B Utilities & Rent Split (Pinned) -->
+        <article class="report-card bg-white rounded-card border border-borderLine-hairline p-6 flex flex-col justify-between gap-5 hover:border-brand/40 transition-colors h-full" data-pinned="true" data-title="Apt 4B Utilities &amp; Rent Split" data-keywords="recurring electricity fiber internet rent apt 4b shared category usd">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="text-[15px] font-semibold text-ink leading-snug pt-0.5">Apt 4B Utilities &amp; Rent Split</h2>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-brand/10 text-brand border border-brand/20 whitespace-nowrap">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                  <span>Pinned</span>
+                </span>
+                <div class="relative shrink-0">
+                  <button type="button" class="card-menu-btn w-8 h-8 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors" aria-label="Template options" aria-expanded="false">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                  </button>
+                  <div class="card-menu hidden absolute right-0 top-9 w-48 bg-white rounded-[14px] border border-borderLine-hairline shadow-overlay p-1.5 z-20">
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Run</span></button>
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Edit in AI Builder</span></button>
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Duplicate</span></button>
+                    <hr class="my-1 border-t border-borderLine-divider" />
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-semantic-danger hover:bg-semantic-dangerBg flex items-center gap-2"><span>Delete</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p class="text-[13px] text-ink-muted48 leading-relaxed">
+              Tracks recurring electricity, fiber internet, and 3-way equal rent allocations.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group: Apt 4B Shared</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group by: Category</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Currency: USD</span>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-borderLine-divider flex items-center justify-between gap-2">
+            <span class="text-[12px] text-ink-muted48 tabular-nums whitespace-nowrap">Last run 1d ago · 24 rows</span>
+            <button type="button" class="h-8 px-3.5 rounded-pill bg-white border border-borderLine-hairline hover:bg-surface-pearl hover:border-brand/40 hover:text-brand text-ink text-[12px] font-medium whitespace-nowrap transition-colors">
+              Open Report
+            </button>
+          </div>
+        </article>
+
+        <!-- Card 3: Dining & Social Burn Rate -->
+        <article class="report-card bg-white rounded-card border border-borderLine-hairline p-6 flex flex-col justify-between gap-5 hover:border-brand/40 transition-colors h-full" data-pinned="false" data-title="Dining &amp; Social Burn Rate" data-keywords="weekly restaurant dinner spend target all groups week usd">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="text-[15px] font-semibold text-ink leading-snug pt-0.5">Dining &amp; Social Burn Rate</h2>
+              <div class="relative shrink-0">
+                <button type="button" class="card-menu-btn w-8 h-8 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors" aria-label="Template options" aria-expanded="false">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                </button>
+                <div class="card-menu hidden absolute right-0 top-9 w-48 bg-white rounded-[14px] border border-borderLine-hairline shadow-overlay p-1.5 z-20">
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Run</span></button>
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Edit in AI Builder</span></button>
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Duplicate</span></button>
+                  <hr class="my-1 border-t border-borderLine-divider" />
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-semantic-danger hover:bg-semantic-dangerBg flex items-center gap-2"><span>Delete</span></button>
+                </div>
+              </div>
+            </div>
+
+            <p class="text-[13px] text-ink-muted48 leading-relaxed">
+              Weekly restaurant, bar, and group dinner spend compared against monthly target.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group: All Groups</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group by: Week</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Currency: USD</span>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-borderLine-divider flex items-center justify-between gap-2">
+            <span class="text-[12px] text-ink-muted48 tabular-nums whitespace-nowrap">Last run 3d ago · 36 rows</span>
+            <button type="button" class="h-8 px-3.5 rounded-pill bg-white border border-borderLine-hairline hover:bg-surface-pearl hover:border-brand/40 hover:text-brand text-ink text-[12px] font-medium whitespace-nowrap transition-colors">
+              Open Report
+            </button>
+          </div>
+        </article>
+
+        <!-- Card 4: Iceland Roadtrip Reconciliation -->
+        <article class="report-card bg-white rounded-card border border-borderLine-hairline p-6 flex flex-col justify-between gap-5 hover:border-brand/40 transition-colors h-full" data-pinned="false" data-title="Iceland Roadtrip Reconciliation" data-keywords="multi-currency fuel lodging excursion iceland roadtrip payer usd">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="text-[15px] font-semibold text-ink leading-snug pt-0.5">Iceland Roadtrip Reconciliation</h2>
+              <div class="relative shrink-0">
+                <button type="button" class="card-menu-btn w-8 h-8 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors" aria-label="Template options" aria-expanded="false">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                </button>
+                <div class="card-menu hidden absolute right-0 top-9 w-48 bg-white rounded-[14px] border border-borderLine-hairline shadow-overlay p-1.5 z-20">
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Run</span></button>
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Edit in AI Builder</span></button>
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Duplicate</span></button>
+                  <hr class="my-1 border-t border-borderLine-divider" />
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-semantic-danger hover:bg-semantic-dangerBg flex items-center gap-2"><span>Delete</span></button>
+                </div>
+              </div>
+            </div>
+
+            <p class="text-[13px] text-ink-muted48 leading-relaxed">
+              Multi-currency fuel, lodging, and excursion breakdown converted to base USD.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group: Iceland Roadtrip</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group by: Payer</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Currency: USD</span>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-borderLine-divider flex items-center justify-between gap-2">
+            <span class="text-[12px] text-ink-muted48 tabular-nums whitespace-nowrap">Last run 5d ago · 62 rows</span>
+            <button type="button" class="h-8 px-3.5 rounded-pill bg-white border border-borderLine-hairline hover:bg-surface-pearl hover:border-brand/40 hover:text-brand text-ink text-[12px] font-medium whitespace-nowrap transition-colors">
+              Open Report
+            </button>
+          </div>
+        </article>
+
+        <!-- Card 5: Unsettled Peer Balances Audit (Pinned) -->
+        <article class="report-card bg-white rounded-card border border-borderLine-hairline p-6 flex flex-col justify-between gap-5 hover:border-brand/40 transition-colors h-full" data-pinned="true" data-title="Unsettled Peer Balances Audit" data-keywords="pending reimbursements older 14 days reminder all groups status usd">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="text-[15px] font-semibold text-ink leading-snug pt-0.5">Unsettled Peer Balances Audit</h2>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-brand/10 text-brand border border-brand/20 whitespace-nowrap">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3 shrink-0"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                  <span>Pinned</span>
+                </span>
+                <div class="relative shrink-0">
+                  <button type="button" class="card-menu-btn w-8 h-8 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors" aria-label="Template options" aria-expanded="false">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                  </button>
+                  <div class="card-menu hidden absolute right-0 top-9 w-48 bg-white rounded-[14px] border border-borderLine-hairline shadow-overlay p-1.5 z-20">
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Run</span></button>
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Edit in AI Builder</span></button>
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Duplicate</span></button>
+                    <hr class="my-1 border-t border-borderLine-divider" />
+                    <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-semantic-danger hover:bg-semantic-dangerBg flex items-center gap-2"><span>Delete</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p class="text-[13px] text-ink-muted48 leading-relaxed">
+              Highlights pending reimbursements older than 14 days for reminder follow-ups.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group: All Groups</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Status: Pending</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Currency: USD</span>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-borderLine-divider flex items-center justify-between gap-2">
+            <span class="text-[12px] text-ink-muted48 tabular-nums whitespace-nowrap">Last run 6h ago · 12 rows</span>
+            <button type="button" class="h-8 px-3.5 rounded-pill bg-white border border-borderLine-hairline hover:bg-surface-pearl hover:border-brand/40 hover:text-brand text-ink text-[12px] font-medium whitespace-nowrap transition-colors">
+              Open Report
+            </button>
+          </div>
+        </article>
+
+        <!-- Card 6: Annual Category Tax & Receipt Export -->
+        <article class="report-card bg-white rounded-card border border-borderLine-hairline p-6 flex flex-col justify-between gap-5 hover:border-brand/40 transition-colors h-full" data-pinned="false" data-title="Annual Category Tax &amp; Receipt Export" data-keywords="itemized deductible supplies home-office receipt links apt 4b month usd">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="text-[15px] font-semibold text-ink leading-snug pt-0.5">Annual Category Tax &amp; Receipt Export</h2>
+              <div class="relative shrink-0">
+                <button type="button" class="card-menu-btn w-8 h-8 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors" aria-label="Template options" aria-expanded="false">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                </button>
+                <div class="card-menu hidden absolute right-0 top-9 w-48 bg-white rounded-[14px] border border-borderLine-hairline shadow-overlay p-1.5 z-20">
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Run</span></button>
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Edit in AI Builder</span></button>
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-surface-canvas flex items-center gap-2"><span>Duplicate</span></button>
+                  <hr class="my-1 border-t border-borderLine-divider" />
+                  <button type="button" class="w-full px-3 py-2 rounded-lg text-left text-[13px] font-medium text-semantic-danger hover:bg-semantic-dangerBg flex items-center gap-2"><span>Delete</span></button>
+                </div>
+              </div>
+            </div>
+
+            <p class="text-[13px] text-ink-muted48 leading-relaxed">
+              Itemized deductible supplies and shared home-office expenses with receipt links.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group: Apt 4B Shared</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Group by: Month</span>
+              <span class="px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">Currency: USD</span>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-borderLine-divider flex items-center justify-between gap-2">
+            <span class="text-[12px] text-ink-muted48 tabular-nums whitespace-nowrap">Last run 2w ago · 118 rows</span>
+            <button type="button" class="h-8 px-3.5 rounded-pill bg-white border border-borderLine-hairline hover:bg-surface-pearl hover:border-brand/40 hover:text-brand text-ink text-[12px] font-medium whitespace-nowrap transition-colors">
+              Open Report
+            </button>
+          </div>
+        </article>
+
+      </section>
+
+      <!-- Inline Bottom Pagination (matches Pagination.tsx) -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <p id="template-count-label" class="text-[13px] text-ink-muted48 tabular-nums">
+          Showing <span class="font-medium text-ink">1</span> to <span class="font-medium text-ink">6</span> of <span class="font-medium text-ink">14</span> saved templates
+        </p>
+        <nav aria-label="Pagination" class="flex items-center gap-1.5 select-none">
+          <button type="button" aria-label="Previous" disabled class="w-8 h-8 rounded-full border border-borderLine-hairline bg-white text-ink-muted48 opacity-45 cursor-not-allowed flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <div class="flex items-center gap-1">
+            <button type="button" aria-current="page" class="w-8 h-8 rounded-full bg-brand text-white text-[13px] font-medium flex items-center justify-center tabular-nums">1</button>
+            <button type="button" class="w-8 h-8 rounded-full border border-borderLine-hairline bg-white text-ink-muted80 hover:bg-surface-canvas text-[13px] font-medium flex items-center justify-center tabular-nums transition-colors">2</button>
+            <button type="button" class="w-8 h-8 rounded-full border border-borderLine-hairline bg-white text-ink-muted80 hover:bg-surface-canvas text-[13px] font-medium flex items-center justify-center tabular-nums transition-colors">3</button>
+          </div>
+          <button type="button" aria-label="Next" class="w-8 h-8 rounded-full border border-borderLine-hairline bg-white text-ink-muted48 hover:bg-surface-canvas hover:text-ink flex items-center justify-center transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </nav>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const tabs = document.querySelectorAll('.filter-tab');
+      const searchInput = document.getElementById('template-search');
+      const cards = Array.from(document.querySelectorAll('.report-card'));
+      const countLabel = document.getElementById('template-count-label');
+      let activeFilter = 'all';
+
+      function applyFilters() {
+        const query = (searchInput.value || '').trim().toLowerCase();
+        let visibleCount = 0;
+
+        cards.forEach((card) => {
+          const isPinned = card.dataset.pinned === 'true';
+          const title = (card.dataset.title || '').toLowerCase();
+          const keywords = (card.dataset.keywords || '').toLowerCase();
+          const matchesTab = activeFilter === 'all' || isPinned;
+          const matchesQuery = !query || title.includes(query) || keywords.includes(query);
+
+          if (matchesTab && matchesQuery) {
+            card.classList.remove('hidden');
+            visibleCount++;
+          } else {
+            card.classList.add('hidden');
+          }
+        });
+
+        if (activeFilter === 'all' && !query) {
+          countLabel.innerHTML = 'Showing <span class="font-medium text-ink">1</span> to <span class="font-medium text-ink">6</span> of <span class="font-medium text-ink">14</span> saved templates';
+        } else {
+          countLabel.innerHTML = 'Showing <span class="font-medium text-ink">' + visibleCount + '</span> matching ' + (visibleCount === 1 ? 'template' : 'templates');
+        }
+      }
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          activeFilter = tab.dataset.filter;
+          tabs.forEach((t) => {
+            const selected = t === tab;
+            t.setAttribute('aria-selected', selected ? 'true' : 'false');
+            t.classList.toggle('bg-brand', selected);
+            t.classList.toggle('text-white', selected);
+            t.classList.toggle('text-ink-muted80', !selected);
+            t.classList.toggle('hover:text-ink', !selected);
+          });
+          applyFilters();
+        });
+      });
+
+      searchInput.addEventListener('input', applyFilters);
+
+      function closeAllMenus() {
+        document.querySelectorAll('.card-menu').forEach((menu) => menu.classList.add('hidden'));
+        document.querySelectorAll('.card-menu-btn').forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+      }
+
+      document.querySelectorAll('.card-menu-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const menu = btn.nextElementSibling;
+          const isOpen = !menu.classList.contains('hidden');
+          closeAllMenus();
+          if (!isOpen) {
+            menu.classList.remove('hidden');
+            btn.setAttribute('aria-expanded', 'true');
+          }
+        });
+      });
+
+      document.addEventListener('click', closeAllMenus);
+    })();
+  </script>
+</body>
+</html>
