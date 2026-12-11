@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LedgerSplit Reports — Quick Report Chat Drawer (Standalone)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              DEFAULT: '#0066cc',
+              focus: '#0071e3',
+              dark: '#0052a3',
+              light: '#e6f0fa',
+            },
+            surface: {
+              canvas: '#f5f5f7',
+              card: '#ffffff',
+              pearl: '#fafafc',
+              dim: '#d9dadc',
+            },
+            ink: {
+              DEFAULT: '#1d1d1f',
+              muted80: '#333333',
+              muted48: '#7a7a7a',
+            },
+            borderLine: {
+              hairline: '#e0e0e0',
+              divider: '#f0f0f0',
+            },
+            semantic: {
+              success: '#22c55e',
+              successBg: '#edfbf2',
+              warning: '#f59e0b',
+              warningBg: '#fef8ea',
+              danger: '#dc2626',
+              dangerBg: '#fef2f2',
+              info: '#0066cc',
+              infoBg: '#f0f7ff',
+            }
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', 'Inter', 'Helvetica Neue', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          borderRadius: {
+            'card': '18px',
+            'pill': '9999px',
+          },
+          boxShadow: {
+            'overlay': '0 16px 40px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f5f5f7;
+      color: #1d1d1f;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-surface-canvas font-sans text-ink min-h-screen flex justify-end antialiased">
+
+  <!-- Slide-Over Right Drawer -->
+  <aside role="dialog" aria-modal="true" aria-label="Quick Report Chat" class="w-full max-w-[560px] min-h-screen bg-white border-l border-borderLine-hairline shadow-overlay flex flex-col justify-between">
+
+    <!-- Drawer Header -->
+    <header class="px-6 py-4 border-b border-borderLine-divider bg-white flex items-center justify-between gap-4 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-[17px] font-semibold text-ink tracking-tight leading-tight">Quick Report Chat</h1>
+          <p class="text-[12px] text-ink-muted48 mt-0.5">Ask a question about your expenses</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="clear-chat-btn" type="button" class="h-8 px-3.5 rounded-pill border border-borderLine-hairline bg-white hover:bg-surface-pearl text-ink-muted80 text-[12px] font-medium transition-colors">
+          Clear
+        </button>
+        <button type="button" aria-label="Close drawer" class="w-9 h-9 rounded-full bg-surface-canvas text-ink-muted48 hover:bg-surface-dim/50 hover:text-ink flex items-center justify-center transition-colors">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Conversation Area -->
+    <main id="drawer-thread" class="flex-1 bg-surface-pearl p-6 space-y-5 overflow-y-auto">
+
+      <!-- User Bubble -->
+      <div class="flex justify-end">
+        <div class="bg-brand text-white rounded-[14px] rounded-tr-sm px-4 py-2.5 text-[13px] leading-relaxed max-w-[85%]">
+          How much did I spend on Utilities across all groups last month?
+        </div>
+      </div>
+
+      <!-- AI Response Card -->
+      <div class="space-y-2.5">
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 rounded-full bg-brand text-white flex items-center justify-center shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+          </div>
+          <span class="text-[12px] font-semibold text-ink">LedgerSplit AI</span>
+          <span class="text-[11px] text-ink-muted48">· Just now</span>
+        </div>
+
+        <div class="bg-white border border-borderLine-hairline rounded-card overflow-hidden">
+          <!-- 1-Sentence Answer -->
+          <div class="p-4 border-b border-borderLine-divider">
+            <p class="text-[13px] text-ink leading-relaxed">
+              Across 2 groups in October 2026, your Utilities expenses totaled <span class="font-semibold tabular-nums">$312.40</span>.
+            </p>
+          </div>
+
+          <!-- Compact Embedded Result Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse tabular-nums">
+              <thead>
+                <tr class="bg-surface-pearl border-b border-borderLine-hairline text-[11px] font-semibold text-ink-muted48 uppercase tracking-wider select-none">
+                  <th class="py-2.5 px-4 font-semibold">GROUP</th>
+                  <th class="py-2.5 px-3 font-semibold text-right">TRANSACTIONS</th>
+                  <th class="py-2.5 px-3 font-semibold text-right">TOTAL</th>
+                  <th class="py-2.5 px-4 font-semibold text-center">STATUS</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-borderLine-divider text-[13px]">
+                <tr class="hover:bg-surface-pearl/70 transition-colors">
+                  <td class="py-3 px-4 font-medium text-ink whitespace-nowrap">Apartment 4B (2026)</td>
+                  <td class="py-3 px-3 text-right text-ink-muted80 whitespace-nowrap">4</td>
+                  <td class="py-3 px-3 text-right font-semibold text-ink whitespace-nowrap">$224.80</td>
+                  <td class="py-3 px-4 text-center whitespace-nowrap">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Settled</span>
+                  </td>
+                </tr>
+                <tr class="hover:bg-surface-pearl/70 transition-colors">
+                  <td class="py-3 px-4 font-medium text-ink whitespace-nowrap">Weekend Cabin Crew</td>
+                  <td class="py-3 px-3 text-right text-ink-muted80 whitespace-nowrap">2</td>
+                  <td class="py-3 px-3 text-right font-semibold text-ink whitespace-nowrap">$87.60</td>
+                  <td class="py-3 px-4 text-center whitespace-nowrap">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">Pending</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Action Row at Bottom of Card -->
+          <div class="px-4 py-3 bg-surface-pearl border-t border-borderLine-hairline flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <button type="button" class="h-8 px-3.5 rounded-pill bg-white border border-borderLine-hairline hover:bg-surface-canvas text-ink text-[12px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-brand"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/><line x1="12" x2="12" y1="7" y2="13"/><line x1="15" x2="9" y1="10" y2="10"/></svg>
+                <span>Save as Template</span>
+              </button>
+              <a href="#" class="text-[12px] font-semibold text-brand hover:underline flex items-center gap-1 px-1.5 whitespace-nowrap">
+                <span>Open in AI Builder</span>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </a>
+            </div>
+
+            <button type="button" class="h-8 px-3.5 rounded-pill bg-white border border-borderLine-hairline hover:bg-surface-canvas text-ink text-[12px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-ink-muted48"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Bottom Sticky Composer -->
+    <footer class="p-4 bg-white border-t border-borderLine-hairline space-y-3 shrink-0">
+      <!-- 2 Quick-Suggestion Chips -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="quick-chip px-3 py-1 rounded-pill bg-surface-canvas hover:bg-brand/10 border border-borderLine-hairline hover:border-brand/30 text-[12px] font-medium text-ink-muted80 hover:text-brand transition-colors">
+          My share this month
+        </button>
+        <button type="button" class="quick-chip px-3 py-1 rounded-pill bg-surface-canvas hover:bg-brand/10 border border-borderLine-hairline hover:border-brand/30 text-[12px] font-medium text-ink-muted80 hover:text-brand transition-colors">
+          Top 5 largest expenses
+        </button>
+      </div>
+
+      <!-- Chat Input -->
+      <form id="quick-chat-form" class="relative flex items-center">
+        <input id="quick-chat-input" type="text" placeholder="Ask anything about your expense reports..." class="w-full h-11 rounded-pill border border-borderLine-hairline bg-surface-pearl pl-4 pr-12 text-[13px] text-ink placeholder:text-ink-muted48 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus:border-brand focus:bg-white transition-colors" />
+        <button type="submit" aria-label="Send question" class="absolute right-1.5 w-8 h-8 rounded-full bg-brand hover:bg-brand-focus text-white flex items-center justify-center transition-colors">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+        </button>
+      </form>
+    </footer>
+
+  </aside>
+
+  <script>
+    (function () {
+      const input = document.getElementById('quick-chat-input');
+      document.querySelectorAll('.quick-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          input.value = chip.textContent.trim();
+          input.focus();
+        });
+      });
+
+      const clearBtn = document.getElementById('clear-chat-btn');
+      const thread = document.getElementById('drawer-thread');
+      clearBtn.addEventListener('click', () => {
+        thread.innerHTML = '<div class="h-full flex flex-col items-center justify-center text-center py-12 px-4"><div class="w-10 h-10 rounded-full bg-brand/10 text-brand flex items-center justify-center mb-3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg></div><p class="text-[14px] font-semibold text-ink">Conversation cleared</p><p class="text-[12px] text-ink-muted48 mt-1">Pick a suggestion below or ask any question about your expenses.</p></div>';
+      });
+    })();
+  </script>
+</body>
+</html>

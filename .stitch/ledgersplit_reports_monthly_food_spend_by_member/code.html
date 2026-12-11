@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LedgerSplit Reports — Monthly Food Spend by Member</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              DEFAULT: '#0066cc',
+              focus: '#0071e3',
+              dark: '#0052a3',
+              light: '#e6f0fa',
+            },
+            surface: {
+              canvas: '#f5f5f7',
+              card: '#ffffff',
+              pearl: '#fafafc',
+              dim: '#d9dadc',
+            },
+            ink: {
+              DEFAULT: '#1d1d1f',
+              muted80: '#333333',
+              muted48: '#7a7a7a',
+            },
+            borderLine: {
+              hairline: '#e0e0e0',
+              divider: '#f0f0f0',
+            },
+            semantic: {
+              success: '#22c55e',
+              successBg: '#edfbf2',
+              warning: '#f59e0b',
+              warningBg: '#fef8ea',
+              danger: '#dc2626',
+              dangerBg: '#fef2f2',
+              info: '#0066cc',
+              infoBg: '#f0f7ff',
+            }
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', 'Inter', 'Helvetica Neue', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          borderRadius: {
+            'card': '18px',
+            'pill': '9999px',
+          },
+          boxShadow: {
+            'overlay': '0 16px 40px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f5f5f7;
+      color: #1d1d1f;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-surface-canvas font-sans antialiased text-ink">
+
+  <!-- Fixed Left Sidebar (248px) -->
+  <aside class="w-[248px] fixed inset-y-0 left-0 bg-white border-r border-borderLine-hairline flex flex-col justify-between p-4 select-none z-30">
+    <div class="flex flex-col gap-6">
+      <div class="flex items-center gap-2.5 px-2 py-1">
+        <div class="w-8 h-8 rounded-lg bg-brand text-white flex items-center justify-center shrink-0 shadow-none">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+        </div>
+        <span class="text-[17px] font-semibold tracking-tight text-ink">LedgerSplit</span>
+      </div>
+      <nav class="flex flex-col gap-1.5" aria-label="Primary Navigation">
+        <a class="h-10 px-3.5 rounded-pill text-[14px] flex items-center gap-3 transition-colors text-ink-muted80 hover:bg-surface-canvas hover:text-ink font-medium" data-path="dashboard" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+          <span>Dashboard</span>
+        </a>
+        <a class="h-10 px-3.5 rounded-pill text-[14px] flex items-center gap-3 transition-colors text-ink-muted80 hover:bg-surface-canvas hover:text-ink font-medium" data-path="expenses" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>
+          <span>Expenses</span>
+        </a>
+        <a class="h-10 px-3.5 rounded-pill text-[14px] flex items-center justify-between transition-colors text-ink-muted80 hover:bg-surface-canvas hover:text-ink font-medium" data-path="split-groups" href="#">
+          <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Split Groups</span>
+          </div>
+          <span class="px-2 py-0.5 text-[11px] font-semibold rounded-pill tabular-nums bg-surface-canvas text-ink-muted80 border border-borderLine-hairline">4</span>
+        </a>
+        <a aria-current="page" class="h-10 px-3.5 rounded-pill text-[14px] flex items-center gap-3 transition-colors bg-brand text-white font-semibold shadow-none" data-path="reports" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+          <span>Reports</span>
+        </a>
+        <a class="h-10 px-3.5 rounded-pill text-[14px] flex items-center gap-3 transition-colors text-ink-muted80 hover:bg-surface-canvas hover:text-ink font-medium" data-path="settings" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Settings</span>
+        </a>
+      </nav>
+    </div>
+    <div class="flex flex-col gap-3">
+      <div class="bg-surface-canvas border border-borderLine-hairline rounded-[14px] p-3 flex flex-col gap-2">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted48">ACTIVE GROUP</div>
+        <div class="flex items-center justify-between">
+          <span class="text-[15px] font-semibold text-ink">All Groups</span>
+          <span class="px-2 py-0.5 rounded-pill bg-white border border-borderLine-hairline text-brand text-[11px] font-semibold tabular-nums">18 splits</span>
+        </div>
+        <div class="flex items-center -space-x-1.5 pt-0.5">
+          <div class="w-6 h-6 rounded-full bg-emerald-600 text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white">MK</div>
+          <div class="w-6 h-6 rounded-full bg-purple-600 text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white">AL</div>
+        </div>
+      </div>
+      <button type="button" class="w-full h-9 px-3.5 rounded-pill flex items-center justify-center gap-2 text-[13px] font-medium text-ink-muted48 hover:bg-surface-canvas hover:text-ink transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg>
+        <span>Collapse Sidebar</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Sticky TopBar -->
+  <header class="fixed top-0 left-[248px] right-0 h-16 bg-white/85 backdrop-blur-md border-b border-borderLine-hairline px-6 flex items-center justify-between z-20">
+    <div class="flex items-center">
+      <div class="h-9 px-2 rounded-pill border border-borderLine-hairline bg-white flex items-center gap-2 shadow-none">
+        <button type="button" aria-label="Previous month" class="w-6 h-6 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <span class="text-xs font-semibold text-ink tabular-nums select-none px-1">November 2026</span>
+        <button type="button" aria-label="Next month" class="w-6 h-6 rounded-full hover:bg-surface-canvas text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="relative flex items-center w-64">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-ink-muted48 absolute left-3 pointer-events-none"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" placeholder="Search transactions..." class="w-full h-9 rounded-pill border border-borderLine-hairline bg-surface-canvas pl-9 pr-11 text-xs text-ink placeholder:text-ink-muted48 focus:outline-none focus:border-brand focus:bg-white transition-all" />
+        <kbd class="absolute right-2.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-ink-muted48 bg-white border border-borderLine-hairline rounded shadow-none pointer-events-none">⌘K</kbd>
+      </div>
+      <button type="button" aria-label="Notifications" class="relative w-9 h-9 rounded-full bg-white border border-borderLine-hairline hover:bg-surface-pearl flex items-center justify-center text-ink-muted80 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-semantic-danger ring-2 ring-white"></span>
+      </button>
+      <button type="button" aria-label="Page Guide" title="Page Guide" class="h-9 w-9 rounded-full border border-borderLine-hairline bg-white hover:bg-surface-pearl text-ink-muted48 hover:text-ink flex items-center justify-center transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+      </button>
+      <button type="button" class="h-10 px-4 rounded-pill bg-brand hover:bg-brand-focus text-white text-xs font-semibold shadow-none flex items-center gap-1.5 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        <span>Add Expense</span>
+      </button>
+      <div class="w-9 h-9 rounded-full bg-brand text-white text-xs font-semibold flex items-center justify-center shrink-0 cursor-pointer select-none" title="Jordan Doe">JD</div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="pl-[248px] pt-16 min-h-screen flex flex-col">
+    <div class="max-w-7xl mx-auto w-full p-8 space-y-6">
+
+      <!-- Page Header -->
+      <section class="space-y-2">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-[13px]">
+          <a href="#" class="text-ink-muted48 hover:text-brand font-medium transition-colors">Reports</a>
+          <span class="text-ink-muted48">/</span>
+          <span class="text-ink font-medium">Monthly Food Spend by Member</span>
+        </nav>
+
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-0.5">
+            <h1 class="text-[30px] leading-tight font-semibold text-ink tracking-tight">Monthly Food Spend by Member</h1>
+            <p class="text-[14px] text-ink-muted48 tabular-nums">Grouped by member &amp; category · All Groups · November 2026</p>
+          </div>
+
+          <div class="flex items-center gap-2.5 shrink-0">
+            <button type="button" class="h-10 px-4 rounded-pill border border-borderLine-hairline bg-white text-ink hover:bg-surface-pearl text-[13px] font-medium flex items-center gap-2 whitespace-nowrap transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-brand shrink-0"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+              <span>Edit with AI</span>
+            </button>
+            <button type="button" class="h-10 px-4 rounded-pill border border-borderLine-hairline bg-white text-ink hover:bg-surface-pearl text-[13px] font-medium flex items-center gap-2 whitespace-nowrap transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-ink-muted48 shrink-0"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              <span>Export CSV</span>
+            </button>
+            <button type="button" aria-label="Refresh report" class="w-10 h-10 rounded-full border border-borderLine-hairline bg-white text-ink-muted80 hover:bg-surface-pearl flex items-center justify-center transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3-Card KPI Summary Strip (matches ExpensesKpiRow) -->
+      <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white rounded-card border border-borderLine-hairline p-5 flex flex-col gap-1">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted48">Total Food Spend</span>
+          <div class="flex items-baseline justify-between gap-2">
+            <span class="text-[24px] font-semibold tracking-tight text-ink tabular-nums">$1,492.40</span>
+            <span class="text-[12px] font-medium text-ink-muted48 tabular-nums">+ €298.50 EUR</span>
+          </div>
+          <span class="text-[12px] text-ink-muted48">Across 34 transactions in 3 groups</span>
+        </div>
+
+        <div class="bg-white rounded-card border border-borderLine-hairline p-5 flex flex-col gap-1">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted48">Top Spender</span>
+          <div class="flex items-baseline justify-between gap-2">
+            <span class="text-[24px] font-semibold tracking-tight text-ink">Budi Santoso</span>
+            <span class="text-[13px] font-semibold text-brand tabular-nums">$642.80</span>
+          </div>
+          <span class="text-[12px] text-ink-muted48 tabular-nums">14 Groceries entries · Apartment 4B (2026)</span>
+        </div>
+
+        <div class="bg-white rounded-card border border-borderLine-hairline p-5 flex flex-col gap-1">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted48">Cycle Lock Coverage</span>
+          <div class="flex items-baseline justify-between gap-2">
+            <span class="text-[24px] font-semibold tracking-tight text-ink tabular-nums">75%</span>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">18 of 24 locked</span>
+          </div>
+          <span class="text-[12px] text-ink-muted48">6 open entries pending cycle close</span>
+        </div>
+      </section>
+
+      <!-- Interactive Filter Bar -->
+      <section class="bg-white rounded-card border border-borderLine-hairline p-4 flex flex-wrap items-center gap-2.5">
+        <!-- Group Select -->
+        <div class="relative">
+          <select id="filter-group" aria-label="Filter by group" class="appearance-none h-9 py-0 pl-3.5 pr-8 rounded-pill border border-borderLine-hairline bg-surface-pearl hover:bg-surface-canvas text-[13px] font-medium text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand cursor-pointer">
+            <option value="all">Group: All Groups</option>
+            <option value="Apartment 4B (2026)">Group: Apartment 4B (2026)</option>
+            <option value="Weekend Cabin Crew">Group: Weekend Cabin Crew</option>
+            <option value="Iceland Roadtrip">Group: Iceland Roadtrip</option>
+          </select>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-ink-muted48 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+
+        <!-- Cycle / Month Range -->
+        <div class="relative">
+          <select id="filter-cycle" aria-label="Filter by cycle" class="appearance-none h-9 py-0 pl-3.5 pr-8 rounded-pill border border-borderLine-hairline bg-surface-pearl hover:bg-surface-canvas text-[13px] font-medium text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand cursor-pointer">
+            <option value="nov">Cycle: Nov 2026</option>
+            <option value="oct">Cycle: Oct 2026</option>
+            <option value="q4">Last 3 Cycles</option>
+          </select>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-ink-muted48 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+
+        <!-- Categories Multi-select Pill -->
+        <button type="button" class="h-9 px-3.5 rounded-pill border border-brand/25 bg-brand/10 text-brand text-[13px] font-medium flex items-center gap-1.5 whitespace-nowrap">
+          <span>Categories: Groceries, Dining</span>
+          <span class="px-1.5 py-0.5 rounded-pill bg-brand text-white text-[10px] font-semibold leading-none tabular-nums">2</span>
+        </button>
+
+        <!-- Locked Status Toggle (matches Switch.tsx) -->
+        <button type="button" id="filter-locked-toggle" role="switch" aria-checked="false" class="h-9 px-3 rounded-pill border border-borderLine-hairline bg-white hover:bg-surface-pearl flex items-center gap-2 text-[13px] font-medium text-ink-muted80 transition-colors">
+          <span id="filter-locked-track" class="w-9 h-5 rounded-full bg-[#d2d2d7] p-0.5 flex items-center transition-colors">
+            <span id="filter-locked-knob" class="w-4 h-4 rounded-full bg-white shadow-sm transition-transform"></span>
+          </span>
+          <span>Locked Only</span>
+        </button>
+
+        <!-- Description Search -->
+        <div class="relative flex items-center flex-1 min-w-[200px]">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-ink-muted48 absolute left-3 pointer-events-none"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="filter-search" type="text" placeholder="Search member or description..." class="w-full h-9 rounded-pill border border-borderLine-hairline bg-surface-pearl pl-9 pr-4 text-[13px] text-ink placeholder:text-ink-muted48 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus:border-brand focus:bg-white transition-colors" />
+        </div>
+
+        <!-- Reset -->
+        <button id="filter-reset" type="button" class="h-9 px-3 rounded-pill text-[13px] font-medium text-ink-muted48 hover:bg-surface-canvas hover:text-ink transition-colors">
+          Reset
+        </button>
+      </section>
+
+      <!-- Full-Width Sortable Data Table -->
+      <section class="bg-white rounded-card border border-borderLine-hairline overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse tabular-nums">
+            <thead>
+              <tr class="bg-surface-pearl border-b border-borderLine-hairline text-[11px] font-semibold text-ink-muted48 uppercase tracking-wider select-none">
+                <th class="py-3 px-4 font-semibold cursor-pointer hover:text-ink">
+                  <div class="inline-flex items-center gap-1.5">
+                    <span>PAID BY</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 opacity-60"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  </div>
+                </th>
+                <th class="py-3 px-3 font-semibold cursor-pointer hover:text-ink">
+                  <div class="inline-flex items-center gap-1.5">
+                    <span>CATEGORY</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 opacity-60"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  </div>
+                </th>
+                <th class="py-3 px-3 font-semibold cursor-pointer hover:text-ink">
+                  <div class="inline-flex items-center gap-1.5">
+                    <span>GROUP</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 opacity-60"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  </div>
+                </th>
+                <th class="py-3 px-3 font-semibold text-right cursor-pointer hover:text-ink">
+                  <div class="inline-flex items-center justify-end gap-1.5">
+                    <span>TRANSACTIONS</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 opacity-60"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  </div>
+                </th>
+                <th class="py-3 px-3 font-semibold text-right cursor-pointer hover:text-ink">
+                  <div class="inline-flex items-center justify-end gap-1.5">
+                    <span>TOTAL AMOUNT</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 text-brand"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+                  </div>
+                </th>
+                <th class="py-3 px-3 font-semibold cursor-pointer hover:text-ink">
+                  <div class="inline-flex items-center gap-1.5">
+                    <span>LAST EXPENSE</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 opacity-60"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  </div>
+                </th>
+                <th class="py-3 px-4 font-semibold text-center">LOCKED</th>
+              </tr>
+            </thead>
+            <tbody id="report-tbody" class="divide-y divide-borderLine-divider text-[13px]">
+              <tr class="report-row hover:bg-surface-pearl/70 transition-colors" data-group="Apartment 4B (2026)" data-locked="true" data-search="budi santoso groceries apartment 4b">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-brand text-white text-[11px] font-semibold flex items-center justify-center shrink-0">BS</span>
+                    <span class="font-medium text-ink">Budi Santoso</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-[12px] font-medium bg-surface-pearl text-ink-muted80 border border-borderLine-hairline">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span>Groceries</span>
+                  </span>
+                </td>
+                <td class="py-3.5 px-3 text-ink-muted80 whitespace-nowrap">Apartment 4B (2026)</td>
+                <td class="py-3.5 px-3 text-right font-medium text-ink whitespace-nowrap">14</td>
+                <td class="py-3.5 px-3 text-right font-semibold text-ink whitespace-nowrap">$642.80</td>
+                <td class="py-3.5 px-3 text-ink-muted48 whitespace-nowrap">Nov 26, 2026</td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Locked</span>
+                </td>
+              </tr>
+
+              <tr class="report-row hover:bg-surface-pearl/70 transition-colors" data-group="Weekend Cabin Crew" data-locked="false" data-search="sarah connor dining weekend cabin crew">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-amber-700 text-white text-[11px] font-semibold flex items-center justify-center shrink-0">SC</span>
+                    <span class="font-medium text-ink">Sarah Connor</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-[12px] font-medium bg-surface-pearl text-ink-muted80 border border-borderLine-hairline">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                    <span>Dining</span>
+                  </span>
+                </td>
+                <td class="py-3.5 px-3 text-ink-muted80 whitespace-nowrap">Weekend Cabin Crew</td>
+                <td class="py-3.5 px-3 text-right font-medium text-ink whitespace-nowrap">6</td>
+                <td class="py-3.5 px-3 text-right font-semibold text-ink whitespace-nowrap">$418.20</td>
+                <td class="py-3.5 px-3 text-ink-muted48 whitespace-nowrap">Nov 22, 2026</td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">Open</span>
+                </td>
+              </tr>
+
+              <tr class="report-row hover:bg-surface-pearl/70 transition-colors" data-group="Apartment 4B (2026)" data-locked="true" data-search="marcus king groceries apartment 4b">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-emerald-600 text-white text-[11px] font-semibold flex items-center justify-center shrink-0">MK</span>
+                    <span class="font-medium text-ink">Marcus King</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-[12px] font-medium bg-surface-pearl text-ink-muted80 border border-borderLine-hairline">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span>Groceries</span>
+                  </span>
+                </td>
+                <td class="py-3.5 px-3 text-ink-muted80 whitespace-nowrap">Apartment 4B (2026)</td>
+                <td class="py-3.5 px-3 text-right font-medium text-ink whitespace-nowrap">5</td>
+                <td class="py-3.5 px-3 text-right font-semibold text-ink whitespace-nowrap">$246.90</td>
+                <td class="py-3.5 px-3 text-ink-muted48 whitespace-nowrap">Nov 19, 2026</td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Locked</span>
+                </td>
+              </tr>
+
+              <tr class="report-row hover:bg-surface-pearl/70 transition-colors" data-group="Iceland Roadtrip" data-locked="true" data-search="alex lin dining iceland roadtrip eur">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-purple-600 text-white text-[11px] font-semibold flex items-center justify-center shrink-0">AL</span>
+                    <span class="font-medium text-ink">Alex Lin</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-[12px] font-medium bg-surface-pearl text-ink-muted80 border border-borderLine-hairline">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                    <span>Dining</span>
+                  </span>
+                </td>
+                <td class="py-3.5 px-3 text-ink-muted80 whitespace-nowrap">Iceland Roadtrip</td>
+                <td class="py-3.5 px-3 text-right font-medium text-ink whitespace-nowrap">4</td>
+                <td class="py-3.5 px-3 text-right font-semibold text-ink whitespace-nowrap">€194.50</td>
+                <td class="py-3.5 px-3 text-ink-muted48 whitespace-nowrap">Nov 14, 2026</td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Locked</span>
+                </td>
+              </tr>
+
+              <tr class="report-row hover:bg-surface-pearl/70 transition-colors" data-group="Apartment 4B (2026)" data-locked="true" data-search="jordan doe dining apartment 4b">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-brand text-white text-[11px] font-semibold flex items-center justify-center shrink-0">JD</span>
+                    <span class="font-medium text-ink">Jordan Doe (You)</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-[12px] font-medium bg-surface-pearl text-ink-muted80 border border-borderLine-hairline">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                    <span>Dining</span>
+                  </span>
+                </td>
+                <td class="py-3.5 px-3 text-ink-muted80 whitespace-nowrap">Apartment 4B (2026)</td>
+                <td class="py-3.5 px-3 text-right font-medium text-ink whitespace-nowrap">3</td>
+                <td class="py-3.5 px-3 text-right font-semibold text-ink whitespace-nowrap">$184.50</td>
+                <td class="py-3.5 px-3 text-ink-muted48 whitespace-nowrap">Nov 11, 2026</td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Locked</span>
+                </td>
+              </tr>
+
+              <tr class="report-row hover:bg-surface-pearl/70 transition-colors" data-group="Iceland Roadtrip" data-locked="false" data-search="budi santoso groceries iceland roadtrip eur">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-brand text-white text-[11px] font-semibold flex items-center justify-center shrink-0">BS</span>
+                    <span class="font-medium text-ink">Budi Santoso</span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-3 whitespace-nowrap">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-[12px] font-medium bg-surface-pearl text-ink-muted80 border border-borderLine-hairline">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span>Groceries</span>
+                  </span>
+                </td>
+                <td class="py-3.5 px-3 text-ink-muted80 whitespace-nowrap">Iceland Roadtrip</td>
+                <td class="py-3.5 px-3 text-right font-medium text-ink whitespace-nowrap">2</td>
+                <td class="py-3.5 px-3 text-right font-semibold text-ink whitespace-nowrap">€104.00</td>
+                <td class="py-3.5 px-3 text-ink-muted48 whitespace-nowrap">Nov 07, 2026</td>
+                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">Open</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table Footer Pagination -->
+        <div class="px-6 py-4 bg-white border-t border-borderLine-hairline flex flex-wrap items-center justify-between gap-4">
+          <p id="table-count-label" class="text-[13px] text-ink-muted48 tabular-nums">
+            Showing <span class="font-medium text-ink">1</span> to <span class="font-medium text-ink">6</span> of <span class="font-medium text-ink">24</span> grouped entries
+          </p>
+          <nav aria-label="Pagination" class="flex items-center gap-1.5 select-none">
+            <button type="button" aria-label="Previous" disabled class="w-8 h-8 rounded-full border border-borderLine-hairline bg-white text-ink-muted48 opacity-45 cursor-not-allowed flex items-center justify-center">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <div class="flex items-center gap-1">
+              <button type="button" aria-current="page" class="w-8 h-8 rounded-full bg-brand text-white text-[13px] font-medium flex items-center justify-center tabular-nums">1</button>
+              <button type="button" class="w-8 h-8 rounded-full border border-borderLine-hairline bg-white text-ink-muted80 hover:bg-surface-canvas text-[13px] font-medium flex items-center justify-center tabular-nums transition-colors">2</button>
+              <button type="button" class="w-8 h-8 rounded-full border border-borderLine-hairline bg-white text-ink-muted80 hover:bg-surface-canvas text-[13px] font-medium flex items-center justify-center tabular-nums transition-colors">3</button>
+              <button type="button" class="w-8 h-8 rounded-full border border-borderLine-hairline bg-white text-ink-muted80 hover:bg-surface-canvas text-[13px] font-medium flex items-center justify-center tabular-nums transition-colors">4</button>
+            </div>
+            <button type="button" aria-label="Next" class="w-8 h-8 rounded-full border border-borderLine-hairline bg-white text-ink-muted48 hover:bg-surface-canvas hover:text-ink flex items-center justify-center transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </nav>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const groupSelect = document.getElementById('filter-group');
+      const searchInput = document.getElementById('filter-search');
+      const lockedToggle = document.getElementById('filter-locked-toggle');
+      const lockedTrack = document.getElementById('filter-locked-track');
+      const lockedKnob = document.getElementById('filter-locked-knob');
+      const resetBtn = document.getElementById('filter-reset');
+      const rows = Array.from(document.querySelectorAll('.report-row'));
+      const countLabel = document.getElementById('table-count-label');
+      let lockedOnly = false;
+
+      function applyFilters() {
+        const group = groupSelect.value;
+        const query = (searchInput.value || '').trim().toLowerCase();
+        let visible = 0;
+
+        rows.forEach((row) => {
+          const matchesGroup = group === 'all' || row.dataset.group === group;
+          const matchesLocked = !lockedOnly || row.dataset.locked === 'true';
+          const matchesQuery = !query || (row.dataset.search || '').includes(query);
+
+          if (matchesGroup && matchesLocked && matchesQuery) {
+            row.classList.remove('hidden');
+            visible++;
+          } else {
+            row.classList.add('hidden');
+          }
+        });
+
+        if (group === 'all' && !lockedOnly && !query) {
+          countLabel.innerHTML = 'Showing <span class="font-medium text-ink">1</span> to <span class="font-medium text-ink">6</span> of <span class="font-medium text-ink">24</span> grouped entries';
+        } else {
+          countLabel.innerHTML = 'Showing <span class="font-medium text-ink">' + visible + '</span> matching ' + (visible === 1 ? 'entry' : 'entries');
+        }
+      }
+
+      groupSelect.addEventListener('change', applyFilters);
+      searchInput.addEventListener('input', applyFilters);
+
+      lockedToggle.addEventListener('click', () => {
+        lockedOnly = !lockedOnly;
+        lockedToggle.setAttribute('aria-checked', lockedOnly ? 'true' : 'false');
+        lockedTrack.classList.toggle('bg-semantic-success', lockedOnly);
+        lockedTrack.classList.toggle('bg-[#d2d2d7]', !lockedOnly);
+        lockedKnob.classList.toggle('translate-x-4', lockedOnly);
+        applyFilters();
+      });
+
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          groupSelect.value = 'all';
+          searchInput.value = '';
+          lockedOnly = false;
+          lockedToggle.setAttribute('aria-checked', 'false');
+          lockedTrack.classList.remove('bg-semantic-success');
+          lockedTrack.classList.add('bg-[#d2d2d7]');
+          lockedKnob.classList.remove('translate-x-4');
+          applyFilters();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

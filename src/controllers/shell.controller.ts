@@ -59,18 +59,16 @@ async function getContext(
 
   const includeNotifications = request.includeNotifications !== false;
 
-  const [user, userSettings, memberships, notificationsResult] =
+  const [user, userSettings, membershipsResult, notificationsResult] =
     await Promise.all([
       loadOptionalRecord(() => usersService.getById(userId)),
       loadOptionalRecord(() => userSettingsService.getByUserId(userId)),
-      groupMembersService.listByUser(userId),
+      loadOptionalRecord(() => groupMembersService.listByUser(userId)),
       includeNotifications
-        ? notificationsService.list(userId, { pageSize: 25 })
-        : Promise.resolve({
-            notifications: [] as Awaited<
-              ReturnType<typeof notificationsService.list>
-            >["notifications"],
-          }),
+        ? loadOptionalRecord(() =>
+            notificationsService.list(userId, { pageSize: 25 }),
+          )
+        : Promise.resolve(null),
     ]);
 
   if (!user) {
@@ -83,9 +81,15 @@ async function getContext(
     };
   }
 
+  const memberships = membershipsResult ?? [];
+  const notifications = notificationsResult?.notifications ?? [];
+
   const groupIds = memberships.map((membership) => membership.group_id);
   const groups =
-    groupIds.length > 0 ? await groupsService.listByIds(groupIds) : [];
+    groupIds.length > 0
+      ? ((await loadOptionalRecord(() => groupsService.listByIds(groupIds))) ??
+        [])
+      : [];
 
   const activeGroups = groups.filter(
     (group) => group.status !== GROUP_STATUS.ARCHIVED,
@@ -129,7 +133,7 @@ async function getContext(
   } = ShellContextResource.from({
       user: enrichedUser,
       groups: shellGroups,
-      notifications: notificationsResult.notifications,
+      notifications,
     });
   return { data };
 }
