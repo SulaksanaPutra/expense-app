@@ -1,0 +1,249 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LedgerSplit Floating Helper — Page Explanation (Standalone)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  content: [
+    "./screens/**/*.{html,js}",
+    "./components/**/*.{html,js}",
+    "./*.html",
+  ],
+  theme: {
+    extend: {
+      colors: {
+        primary: '#004e9f',
+        'primary-hover': '#005ab7',
+        'on-primary': '#ffffff',
+        secondary: '#075cb9',
+        neutral: '#f9f9fb',
+        accent: '#aac7ff',
+        surface: '#ffffff',
+        'on-surface': '#0f172a',
+        'on-surface-variant': '#475569',
+        'surface-dim': '#f8fafc',
+        'surface-container': '#f1f5f9',
+        background: '#ffffff',
+        'text-primary': '#0f172a',
+        'text-secondary': '#475569',
+        'text-muted': '#94a3b8',
+        border: '#e2e8f0',
+        outline: '#e2e8f0',
+        'border-subtle': '#f1f5f9',
+        error: '#ef4444',
+        success: '#10b981',
+      },
+      fontFamily: {
+        sans: ['"Inter"', 'sans-serif'],
+        display: ['"Inter"', 'sans-serif'],
+        headline: ['"Inter"', 'sans-serif'],
+        title: ['"Inter"', 'sans-serif'],
+        body: ['"Inter"', 'sans-serif'],
+        label: ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '1.2', fontWeight: '700' }],
+        'display-lg-mobile': ['36px', { lineHeight: '1.25', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '1.25', fontWeight: '700' }],
+        'headline-md': ['28px', { lineHeight: '1.25', fontWeight: '600' }],
+        'headline-sm': ['24px', { lineHeight: '1.3', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '1.3', fontWeight: '600' }],
+        'body-md': ['16px', { lineHeight: '1.5', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '1.5', fontWeight: '400' }],
+        'label-sm': ['12px', { lineHeight: '1.5', fontWeight: '500' }],
+      },
+      borderRadius: {
+        sm: '2px',
+        DEFAULT: '4px',
+        md: '6px',
+        lg: '8px',
+        xl: '12px',
+        full: '9999px',
+      },
+      spacing: {
+        xs: '4px',
+        sm: '8px',
+        md: '16px',
+        lg: '24px',
+        xl: '32px',
+      },
+      transitionDuration: {
+        fast: '150ms',
+        standard: '250ms',
+      },
+      transitionTimingFunction: {
+        fast: 'ease-out',
+        standard: 'ease-in-out',
+      },
+    },
+  },
+  plugins: [],
+};</script>
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    body {
+      background-color: #f5f5f7;
+      color: #1d1d1f;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+  </style>
+</head>
+<body class="bg-[#f5f5f7] text-[#1d1d1f] min-h-[884px] flex flex-col items-end justify-end p-6 antialiased" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <!-- Floating Helper Container -->
+  <div class="w-full max-w-[420px] flex flex-col items-end gap-3">
+
+    <!-- Floating Chat Window -->
+    <section role="dialog" aria-label="LedgerSplit Helper" class="w-full bg-white rounded-2xl border border-[#e0e0e0] shadow-[0_16px_40px_rgba(0,0,0,0.08),0_4px_12px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
+
+      <!-- Header -->
+      <header class="px-4 py-3.5 border-b border-[#e0e0e0] bg-white flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-[#f0f7ff] text-[#0066cc] flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[18px]">auto_awesome</span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center flex-wrap gap-x-2 gap-y-1 min-w-0">
+              <h1 class="text-[14px] font-semibold text-[#1d1d1f] leading-tight whitespace-nowrap">LedgerSplit Helper</h1>
+              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#f5f5f7] text-[#333333] border border-[#e0e0e0] whitespace-nowrap shrink-0">
+                On: Split Groups
+              </span>
+            </div>
+            <p class="text-[11.5px] text-[#636366] mt-0.5">Page guide &amp; quick actions</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" aria-label="Minimize helper" class="w-7 h-7 rounded-full hover:bg-[#f5f5f7] text-[#636366] hover:text-[#1d1d1f] flex items-center justify-center transition-colors">
+            <span class="material-symbols-outlined text-[16px]">remove</span>
+          </button>
+          <button type="button" aria-label="Close helper" class="w-7 h-7 rounded-full hover:bg-[#f5f5f7] text-[#636366] hover:text-[#1d1d1f] flex items-center justify-center transition-colors">
+            <span class="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Conversation Thread -->
+      <div class="p-4 bg-[#fafafc] space-y-4 max-h-[520px] overflow-y-auto">
+
+        <!-- User Question -->
+        <div class="flex justify-end">
+          <div class="bg-[#0066cc] text-white rounded-2xl rounded-tr-sm px-3.5 py-2 text-[13px] leading-relaxed max-w-[85%]">
+            What is this page for?
+          </div>
+        </div>
+
+        <!-- AI Page Explanation Response -->
+        <div class="space-y-2">
+          <div class="flex items-center gap-1.5">
+            <div class="w-5 h-5 rounded-full bg-[#0066cc] text-white flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[12px]">auto_awesome</span>
+            </div>
+            <span class="text-[11.5px] font-semibold text-[#1d1d1f]">LedgerSplit Helper</span>
+          </div>
+
+          <div class="bg-white border border-[#e0e0e0] rounded-2xl p-3.5 space-y-3 text-[13px] text-[#1d1d1f] leading-relaxed">
+            <p class="text-pretty">
+              You&#39;re on <span class="font-semibold">Split Groups</span> — your workspace for organizing shared expense groups, setting split ratios, and managing billing cycles.
+            </p>
+
+            <!-- Key Capabilities Box -->
+            <div class="bg-[#fafafc] border border-[#e0e0e0] rounded-xl p-3 space-y-2">
+              <div class="text-[10.5px] font-semibold uppercase tracking-wider text-[#636366]">What you can do here</div>
+              <ul class="space-y-1.5 text-[12px] text-[#333333]">
+                <li class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[15px] text-[#0066cc]">group_add</span>
+                  <span>Create a new group or invite members</span>
+                </li>
+                <li class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[15px] text-[#0066cc]">tune</span>
+                  <span>Edit equal or custom percentage split rules</span>
+                </li>
+                <li class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[15px] text-[#0066cc]">lock</span>
+                  <span>Close &amp; lock a cycle for final settlement</span>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Actionable Follow-up Chips -->
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-medium text-[#636366]">Try asking me to run an action:</div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" class="helper-chip px-3 py-1 rounded-full bg-[#f0f7ff] hover:bg-[#e0efff] border border-[#d0e5fc] text-[11.5px] font-medium text-[#0066cc] transition-colors">
+                  Create a new group
+                </button>
+                <button type="button" class="helper-chip px-3 py-1 rounded-full bg-[#f5f5f7] hover:bg-[#ebebef] border border-[#e0e0e0] text-[11.5px] font-medium text-[#333333] transition-colors">
+                  Explain split rules
+                </button>
+                <button type="button" class="helper-chip px-3 py-1 rounded-full bg-[#f5f5f7] hover:bg-[#ebebef] border border-[#e0e0e0] text-[11.5px] font-medium text-[#333333] transition-colors">
+                  Lock current cycle
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom Sticky Composer -->
+      <footer class="p-3.5 bg-white border-t border-[#e0e0e0] space-y-2.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" class="helper-chip px-2.5 py-1 rounded-full bg-[#f5f5f7] hover:bg-[#f0f7ff] border border-[#e0e0e0] hover:border-[#0066cc]/40 text-[11px] font-medium text-[#333333] hover:text-[#0066cc] transition-colors">
+            Explain this page
+          </button>
+          <button type="button" class="helper-chip px-2.5 py-1 rounded-full bg-[#f5f5f7] hover:bg-[#f0f7ff] border border-[#e0e0e0] hover:border-[#0066cc]/40 text-[11px] font-medium text-[#333333] hover:text-[#0066cc] transition-colors">
+            Create a group
+          </button>
+        </div>
+
+        <form class="relative flex items-center">
+          <input id="helper-input" type="text" placeholder="Ask about this page or type an action..." class="w-full h-10 rounded-full border border-[#e0e0e0] bg-[#fafafc] pl-4 pr-11 text-[12.5px] text-[#1d1d1f] placeholder:text-[#636366] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0066cc] focus:border-[#0066cc] focus:bg-white transition-colors">
+          <button type="submit" aria-label="Send message" class="absolute right-1.5 w-7 h-7 rounded-full bg-[#0066cc] hover:bg-[#0071e3] text-white flex items-center justify-center transition-colors">
+            <span class="material-symbols-outlined text-[15px]">arrow_upward</span>
+          </button>
+        </form>
+      </footer>
+
+    </section>
+
+    <!-- Floating Launcher Pill Button -->
+    <button type="button" aria-label="Toggle LedgerSplit Helper" class="h-11 px-4 rounded-full bg-[#0066cc] hover:bg-[#0071e3] text-white text-[13px] font-semibold shadow-[0_8px_20px_rgba(0,102,204,0.3)] flex items-center gap-2 transition-colors">
+      <span class="material-symbols-outlined text-[18px]">auto_awesome</span>
+      <span>Ask Helper</span>
+    </button>
+
+  </div>
+
+  <script>
+    (function () {
+      const input = document.getElementById('helper-input');
+      document.querySelectorAll('.helper-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          input.value = chip.textContent.trim();
+          input.focus();
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
