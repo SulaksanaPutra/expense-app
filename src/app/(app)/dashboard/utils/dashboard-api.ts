@@ -8,7 +8,7 @@ import type {
   ReminderCooldownResource,
 } from "@/dto/reminders";
 import type { ListSettlementsResponse } from "@/dto/settlements";
-import { fetchJson } from "@/utils/http";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { stepCycleSlugSafe } from "./dashboard-cycles";
 
@@ -46,11 +46,11 @@ export async function fetchDashboardFlatSnapshot(params: {
     : "/api/reminders";
 
   const [expensesRes, remindersRes, perGroupResults] = await Promise.all([
-    fetchJson<ListExpensesResponse>(
+    fetchJsonOrEmptyList<ListExpensesResponse>(
       `/api/expenses?${expensesQs.toString()}`,
       signal,
     ),
-    fetchJson<ListRemindersResponse>(remindersUrl, signal),
+    fetchJsonOrEmptyList<ListRemindersResponse>(remindersUrl, signal),
     Promise.all(
       groupIds.map(async (groupId) => {
         const encodedId = encodeURIComponent(groupId);
@@ -62,27 +62,27 @@ export async function fetchDashboardFlatSnapshot(params: {
           settlementsRes,
           billingCyclesRes,
         ] = await Promise.all([
-          fetchJson<ListGroupBalancesResponse>(
+          fetchJsonOrEmptyList<ListGroupBalancesResponse>(
             `/api/groups/${encodedId}/balances`,
             signal,
           ),
-          fetchJson<ListGroupDebtsResponse>(
+          fetchJsonOrEmptyList<ListGroupDebtsResponse>(
             `/api/groups/${encodedId}/debts`,
             signal,
           ),
-          fetchJson<ListGroupCycleSummariesResponse>(
+          fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
             `/api/groups/${encodedId}/cycle-summaries?cycleSlug=${encodeURIComponent(cycle)}`,
             signal,
           ),
-          fetchJson<ListGroupCycleSummariesResponse>(
+          fetchJsonOrEmptyList<ListGroupCycleSummariesResponse>(
             `/api/groups/${encodedId}/cycle-summaries?cycleSlug=${encodeURIComponent(prevCycle)}`,
             signal,
           ),
-          fetchJson<ListSettlementsResponse>(
+          fetchJsonOrEmptyList<ListSettlementsResponse>(
             `/api/settlements?groupId=${encodedId}&page=1&pageSize=50`,
             signal,
           ),
-          fetchJson<ListBillingCyclesResponse>(
+          fetchJsonOrEmptyList<ListBillingCyclesResponse>(
             `/api/billing-cycles?groupId=${encodedId}`,
             signal,
           ),

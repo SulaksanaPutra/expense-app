@@ -145,17 +145,45 @@ function currentMonthBounds() {
   };
 }
 
+async function withRetry(fn, { attempts = 3, delayMs = 750 } = {}) {
+  let lastError;
+  for (let i = 1; i <= attempts; i += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (i < attempts) {
+        await new Promise((r) => setTimeout(r, delayMs * i));
+      }
+    }
+  }
+  throw lastError;
+}
+
+function formatError(err) {
+  if (!err) return "Unknown error";
+  const msg = err.message ?? String(err);
+  const cause = err.cause?.code || err.cause?.message;
+  return cause ? `${msg} (${cause})` : msg;
+}
+
 async function listAllAuthUsers(supabase) {
   const users = [];
   let page = 1;
   const perPage = 200;
   while (true) {
-    const { data, error } = await supabase.auth.admin.listUsers({
-      page,
-      perPage,
+    const { data, error } = await withRetry(async () => {
+      const res = await supabase.auth.admin.listUsers({
+        page,
+        perPage,
+      });
+      if (res.error && /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(res.error.message)) {
+        throw res.error;
+      }
+      return res;
     });
     if (error) {
-      throw new Error(`Failed to list auth users: ${error.message}`);
+      throw new Error(`Failed to list auth users: ${formatError(error)}`);
     }
     const batch = data?.users ?? [];
     users.push(...batch);
