@@ -103,6 +103,8 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
   const routePathname = usePathname();
   const { startTour } = useOnboarding();
   const currentPath = routePathname ?? pathname ?? "";
+  const isSettingsRoute =
+    currentPath === "/settings" || currentPath.startsWith("/settings/");
   const routeTourScope = getRouteTourScope(currentPath);
 
   const [notifOpen, setNotifOpen] = React.useState(false);
@@ -172,7 +174,7 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               />
             </Button>
 
-            {!isDesktop && (
+            {!isDesktop && !isSettingsRoute && (
               <div
                 role="group"
                 aria-label="Billing cycle picker"
@@ -210,58 +212,57 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
             )}
           </div>
 
-          {isDesktop && (
-            <div className="hidden min-w-0 flex-none items-center gap-3 lg:flex">
-              <div
-                role="group"
-                aria-label="Billing cycle picker"
-                data-tour="billing-cycle-picker"
-                className={cn(
-                  "flex h-9 min-w-0 flex-none items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-lowest px-1 shadow-2xs",
-                  (pathname === "/settings" || pathname.startsWith("/settings/")) &&
-                    "opacity-45 transition-opacity hover:opacity-100 focus-within:opacity-100",
-                )}
-              >
-                <Button
-                  id="topbar-prev-cycle-button"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Previous billing cycle"
-                  onClick={() => stepCycle(-1)}
-                  className="!h-7 !w-7 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:-translate-x-0.5"
+          {isDesktop &&
+            (isSettingsRoute ? (
+              <div className="hidden lg:block" aria-hidden="true" />
+            ) : (
+              <div className="hidden min-w-0 flex-none items-center gap-3 lg:flex">
+                <div
+                  role="group"
+                  aria-label="Billing cycle picker"
+                  data-tour="billing-cycle-picker"
+                  className="flex h-9 min-w-0 flex-none items-center gap-0.5 rounded-full border border-outline-variant/60 bg-surface-container-lowest px-1 shadow-2xs"
                 >
-                  <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </Button>
-                <Select
-                  id="topbar-cycle-select"
-                  aria-label="Select billing cycle"
-                  variant="pill-select"
-                  options={cycleOptions}
-                  value={cycle}
-                  selectedLabel={
-                    <span key={cycle} className="motion-month-swap inline-flex items-center">
-                      <span>{formatCycleLabel(cycle, "long")}</span>
-                    </span>
-                  }
-                  onChange={setCycle}
-                  containerClassName="min-w-0 flex-none"
-                  className="!h-7 w-auto min-w-0 max-w-full border-transparent bg-transparent !gap-2 !px-2.5 text-body-sm font-semibold tracking-tight text-on-surface hover:bg-surface-container-low"
-                />
-                <Button
-                  id="topbar-next-cycle-button"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Next billing cycle"
-                  onClick={() => stepCycle(1)}
-                  className="!h-7 !w-7 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:translate-x-0.5"
-                >
-                  <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </Button>
+                  <Button
+                    id="topbar-prev-cycle-button"
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Previous billing cycle"
+                    onClick={() => stepCycle(-1)}
+                    className="!h-7 !w-7 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:-translate-x-0.5"
+                  >
+                    <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </Button>
+                  <Select
+                    id="topbar-cycle-select"
+                    aria-label="Select billing cycle"
+                    variant="pill-select"
+                    options={cycleOptions}
+                    value={cycle}
+                    selectedLabel={
+                      <span key={cycle} className="motion-month-swap inline-flex items-center">
+                        <span>{formatCycleLabel(cycle, "long")}</span>
+                      </span>
+                    }
+                    onChange={setCycle}
+                    containerClassName="min-w-0 flex-none"
+                    className="!h-7 w-auto min-w-0 max-w-full border-transparent bg-transparent !gap-2 !px-2.5 text-body-sm font-semibold tracking-tight text-on-surface hover:bg-surface-container-low"
+                  />
+                  <Button
+                    id="topbar-next-cycle-button"
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Next billing cycle"
+                    onClick={() => stepCycle(1)}
+                    className="!h-7 !w-7 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:translate-x-0.5"
+                  >
+                    <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
+            ))}
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-3">
             <Button

@@ -71,6 +71,8 @@ export function SettingsClient({
   return (
     <>
       <form
+        id="settings-page"
+        data-testid="settings-page"
         onSubmit={handleSaveChanges}
         noValidate
         className="flex flex-col gap-6 pb-8"

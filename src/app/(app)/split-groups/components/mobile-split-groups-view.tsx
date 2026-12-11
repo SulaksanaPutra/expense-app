@@ -174,6 +174,7 @@ export function MobileSplitGroupsView({
 
       <SegmentedControl
         id="mobile-split-groups-view-tabs"
+        idPrefix="mobile-split-groups-view-tabs"
         variant="pill-tabs"
         fullWidth
         ariaLabel="Group status view"

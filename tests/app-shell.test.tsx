@@ -304,15 +304,37 @@ describe("AppShell v2", () => {
       expect(mobileGroupBtn).toHaveClass("max-w-36", "shrink-0");
       expect(mobileGroupBtn).not.toHaveClass("max-w-24", "shrink");
 
-      expect(
-        within(header!).getByRole("group", { name: "Billing cycle picker" }),
-      ).toBeInTheDocument();
+      if (route === "/settings") {
+        expect(
+          within(header!).queryByRole("group", { name: "Billing cycle picker" }),
+        ).not.toBeInTheDocument();
+      } else {
+        expect(
+          within(header!).getByRole("group", { name: "Billing cycle picker" }),
+        ).toBeInTheDocument();
+      }
       expect(
         within(header!).getByRole("button", { name: "User profile menu" }),
       ).toBeInTheDocument();
 
       cleanup();
     }
+  });
+
+  it("omits the Billing cycle picker on /settings while rendering it on /dashboard", () => {
+    mockPathname = "/settings";
+    renderShell();
+    expect(
+      screen.queryByRole("group", { name: "Billing cycle picker" }),
+    ).not.toBeInTheDocument();
+
+    cleanup();
+
+    mockPathname = "/dashboard";
+    renderShell();
+    expect(
+      screen.getByRole("group", { name: "Billing cycle picker" }),
+    ).toBeInTheDocument();
   });
 
   it("updates ?group= and ?cycle= URL params and preserves them across nav links", async () => {
