@@ -3,12 +3,15 @@
 Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm run docs:api`.
 
 - **OpenAPI Spec:** [`docs/architecture/openapi.json`](./openapi.json)
-- **Total Endpoints:** 71 operations across 52 paths
+- **Total Endpoints:** 84 operations across 61 paths
 
 | Path | Method | Tag | Path Params | Status Codes | Summary | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | `/api/account` | `DELETE` | `account` | - | 200, 400, 401, 403, 404, 500 | DELETE /api/account | `src/app/api/[[...route]]/route.ts` |
 | `/api/account/status` | `GET` | `account` | - | 200, 400, 401, 403, 404, 500 | GET /api/account/status | `src/app/api/[[...route]]/route.ts` |
+| `/api/ai/reports/builder` | `POST` | `ai` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai/reports/builder | `src/app/api/[[...route]]/route.ts` |
+| `/api/ai/reports/preview` | `POST` | `ai` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai/reports/preview | `src/app/api/[[...route]]/route.ts` |
+| `/api/ai/reports/quick-chat` | `POST` | `ai` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai/reports/quick-chat | `src/app/api/[[...route]]/route.ts` |
 | `/api/audit-logs` | `GET` | `audit-logs` | - | 200, 400, 401, 403, 404, 500 | GET /api/audit-logs | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/callback` | `GET` | `auth` | - | 200, 400, 401, 403, 404, 500 | GET /api/auth/callback | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/magic-link` | `POST` | `auth` | - | 201, 400, 401, 403, 404, 500 | POST /api/auth/magic-link | `src/app/api/[[...route]]/route.ts` |
@@ -62,6 +65,16 @@ Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm ru
 | `/api/reminders/batch` | `POST` | `reminders` | - | 201, 400, 401, 403, 404, 500 | POST /api/reminders/batch | `src/app/api/[[...route]]/route.ts` |
 | `/api/reminders/{reminderId}` | `PATCH` | `reminders` | `reminderId` | 200, 400, 401, 403, 404, 500 | PATCH /api/reminders/{reminderId} | `src/app/api/[[...route]]/route.ts` |
 | `/api/reminders/{reminderId}` | `DELETE` | `reminders` | `reminderId` | 200, 400, 401, 403, 404, 500 | DELETE /api/reminders/{reminderId} | `src/app/api/[[...route]]/route.ts` |
+| `/api/report-templates` | `GET` | `report-templates` | - | 200, 400, 401, 403, 404, 500 | GET /api/report-templates | `src/app/api/[[...route]]/route.ts` |
+| `/api/report-templates` | `POST` | `report-templates` | - | 201, 400, 401, 403, 404, 500 | POST /api/report-templates | `src/app/api/[[...route]]/route.ts` |
+| `/api/report-templates/{templateId}` | `GET` | `report-templates` | `templateId` | 200, 400, 401, 403, 404, 500 | GET /api/report-templates/{templateId} | `src/app/api/[[...route]]/route.ts` |
+| `/api/report-templates/{templateId}` | `PATCH` | `report-templates` | `templateId` | 200, 400, 401, 403, 404, 500 | PATCH /api/report-templates/{templateId} | `src/app/api/[[...route]]/route.ts` |
+| `/api/report-templates/{templateId}` | `DELETE` | `report-templates` | `templateId` | 200, 400, 401, 403, 404, 500 | DELETE /api/report-templates/{templateId} | `src/app/api/[[...route]]/route.ts` |
+| `/api/report-templates/{templateId}/duplicate` | `POST` | `report-templates` | `templateId` | 201, 400, 401, 403, 404, 500 | POST /api/report-templates/{templateId}/duplicate | `src/app/api/[[...route]]/route.ts` |
+| `/api/report-templates/{templateId}/run` | `GET` | `report-templates` | `templateId` | 200, 400, 401, 403, 404, 500 | GET /api/report-templates/{templateId}/run | `src/app/api/[[...route]]/route.ts` |
+| `/api/report-templates/{templateId}/run` | `POST` | `report-templates` | `templateId` | 201, 400, 401, 403, 404, 500 | POST /api/report-templates/{templateId}/run | `src/app/api/[[...route]]/route.ts` |
+| `/api/reports/execute` | `POST` | `reports` | - | 201, 400, 401, 403, 404, 500 | POST /api/reports/execute | `src/app/api/[[...route]]/route.ts` |
+| `/api/reports/preview` | `POST` | `reports` | - | 201, 400, 401, 403, 404, 500 | POST /api/reports/preview | `src/app/api/[[...route]]/route.ts` |
 | `/api/search` | `GET` | `search` | - | 200, 400, 401, 403, 404, 500 | GET /api/search | `src/app/api/[[...route]]/route.ts` |
 | `/api/settings/handles` | `GET` | `settings` | - | 200, 400, 401, 403, 404, 500 | GET /api/settings/handles | `src/app/api/[[...route]]/route.ts` |
 | `/api/settings/handles` | `POST` | `settings` | - | 201, 400, 401, 403, 404, 500 | POST /api/settings/handles | `src/app/api/[[...route]]/route.ts` |

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AccessDeniedError,
   AdminServiceNotConfiguredError,
+  AiServiceUnavailableError,
   AppError,
   BadRequestError,
   ConflictError,
@@ -13,6 +14,7 @@ import {
   ForbiddenError,
   InternalServerError,
   NotFoundError,
+  QueryTimeoutError,
   RateLimitError,
   RateLimitExceededError,
   RecordNotFoundError,
@@ -55,6 +57,11 @@ describe("Transport-Agnostic Domain Error Registry (src/lib/errors.ts)", () => {
       expectedStatus: 503,
     },
     {
+      Ctor: AiServiceUnavailableError,
+      code: DOMAIN_ERROR_CODES.AI_SERVICE_UNAVAILABLE,
+      expectedStatus: 503,
+    },
+    {
       Ctor: UnauthenticatedError,
       code: DOMAIN_ERROR_CODES.UNAUTHENTICATED,
       expectedStatus: 401,
@@ -88,6 +95,11 @@ describe("Transport-Agnostic Domain Error Registry (src/lib/errors.ts)", () => {
       Ctor: DatabaseOperationError,
       code: DOMAIN_ERROR_CODES.DATABASE_OPERATION_ERROR,
       expectedStatus: 500,
+    },
+    {
+      Ctor: QueryTimeoutError,
+      code: DOMAIN_ERROR_CODES.QUERY_TIMEOUT,
+      expectedStatus: 504,
     },
     {
       Ctor: ValidationDomainError,
@@ -147,6 +159,11 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
         status: 503,
         code: "ADMIN_SERVICE_NOT_CONFIGURED",
       },
+      {
+        err: new AiServiceUnavailableError(),
+        status: 503,
+        code: "AI_SERVICE_UNAVAILABLE",
+      },
       { err: new UnauthenticatedError(), status: 401, code: "UNAUTHENTICATED" },
       { err: new RecordNotFoundError({ table: "groups" }), status: 404, code: "RECORD_NOT_FOUND" },
       { err: new DuplicateRecordError({ field: "email" }), status: 409, code: "DUPLICATE_RECORD" },
@@ -154,6 +171,7 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
       { err: new DomainConflictError({ reason: "locked" }), status: 409, code: "DOMAIN_CONFLICT" },
       { err: new AccessDeniedError(), status: 403, code: "ACCESS_DENIED" },
       { err: new DatabaseOperationError(), status: 500, code: "DATABASE_OPERATION_ERROR" },
+      { err: new QueryTimeoutError(), status: 504, code: "QUERY_TIMEOUT" },
       { err: new ValidationDomainError({ field: "amount" }), status: 400, code: "VALIDATION_ERROR" },
       { err: new RateLimitExceededError(), status: 429, code: "RATE_LIMIT_EXCEEDED" },
     ];
@@ -178,6 +196,16 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
     );
     expect(dbErr.status).toBe(500);
     expect(dbErr.details).toBeUndefined();
+
+    const timeoutErr = mapDomainErrorToHttp(
+      new QueryTimeoutError({ code: "57014", supabaseMessage: "canceling statement due to statement timeout" }),
+    );
+    expect(timeoutErr.status).toBe(504);
+    expect(timeoutErr.code).toBe(DOMAIN_ERROR_CODES.QUERY_TIMEOUT);
+    expect(timeoutErr.message).toBe(
+      "This report query timed out. Try narrowing your date range or filters.",
+    );
+    expect(timeoutErr.details).toBeUndefined();
 
     const svcErr = mapDomainErrorToHttp(
       new ServiceNotConfiguredError({ envVar: "SUPABASE_URL" }),

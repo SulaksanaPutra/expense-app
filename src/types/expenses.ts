@@ -127,6 +127,7 @@ export const TRANSACTION_RPC_NAME = {
   SET_DEFAULT_SETTLEMENT_HANDLE: "set_default_settlement_handle",
   CLAIM_REPORT_OUTBOX_BATCH: "claim_report_outbox_batch",
   DELETE_ACCOUNT_ATOMIC: "delete_account_atomic",
+  RUN_EXPENSE_REPORT_QUERY: "run_expense_report_query",
 } as const;
 
 export const TRANSACTION_ERROR_CODES = {

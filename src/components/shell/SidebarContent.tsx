@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  BarChart3,
   LayoutGrid,
   ReceiptText,
   Settings,
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", path: "/dashboard", icon: LayoutGrid },
   { id: "expenses", label: "Expenses", path: "/expenses", icon: ReceiptText },
   { id: "split-groups", label: "Split Groups", path: "/split-groups", icon: Users },
+  { id: "reports", label: "Reports", path: "/reports", icon: BarChart3 },
   { id: "settings", label: "Settings", path: "/settings", icon: Settings },
 ];
 
@@ -249,7 +251,10 @@ export function SidebarContent({
                   "group/nav relative z-10 flex h-10 items-center rounded-full motion-transition-interactive motion-press",
                   "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
                   isMobile && "motion-drawer-item",
-                  isMobile && MOBILE_DRAWER_DELAY_CLASSES[idx],
+                  isMobile &&
+                    MOBILE_DRAWER_DELAY_CLASSES[
+                      Math.min(idx, MOBILE_DRAWER_DELAY_CLASSES.length - 1)
+                    ],
                   collapsed ? "w-10 justify-center self-center px-0" : "justify-between px-3.5",
                   isActive
                     ? indicator !== null

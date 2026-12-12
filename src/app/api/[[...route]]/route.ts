@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { accountController } from "@/controllers/account.controller";
+import { aiReportsController } from "@/controllers/ai-reports.controller";
 import { auditLogsController } from "@/controllers/audit-logs.controller";
 import { authController } from "@/controllers/auth.controller";
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";
@@ -23,6 +24,8 @@ import { realtimeController } from "@/controllers/realtime.controller";
 import { receiptsController } from "@/controllers/receipts.controller";
 import { remindersController } from "@/controllers/reminders.controller";
 import { reportOutboxController } from "@/controllers/report-outbox.controller";
+import { reportTemplatesController } from "@/controllers/report-templates.controller";
+import { reportsController } from "@/controllers/reports.controller";
 import { searchController } from "@/controllers/search.controller";
 import { securitySessionsController } from "@/controllers/security-sessions.controller";
 import { settlementHandlesController } from "@/controllers/settlement-handles.controller";
@@ -116,6 +119,10 @@ app.use("/receipts", rateLimit("receipts", 30, 60));
 app.use("/account", rateLimit("account", 10, 60));
 app.use("/group-invites", rateLimit("invites", 30, 60));
 app.use("/group-invites/*", rateLimit("invites", 30, 60));
+app.use("/ai/reports/builder", rateLimit("ai-reports-daily", 100, 86400));
+app.use("/ai/reports/builder", rateLimit("ai-reports-hourly", 20, 3600));
+app.use("/ai/reports/quick-chat", rateLimit("ai-reports-daily", 100, 86400));
+app.use("/ai/reports/quick-chat", rateLimit("ai-reports-hourly", 20, 3600));
 
 async function parseJsonBody(c: Context): Promise<Record<string, unknown>> {
   const method = c.req.method.toUpperCase();
@@ -242,6 +249,22 @@ app.delete("/expenses/:expenseId", dispatch(expensesController.remove));
 app.get("/expenses/:expenseId/revisions", dispatch(expenseRevisionsController.list));
 app.get("/expenses/:expenseId/adjustments", dispatch(expenseAdjustmentsController.list));
 app.post("/expenses/:expenseId/adjustments", dispatch(expenseAdjustmentsController.create, 201));
+
+app.post("/reports/preview", dispatch(reportsController.preview));
+app.post("/reports/execute", dispatch(reportsController.executeUnsaved));
+
+app.post("/ai/reports/builder", dispatch(aiReportsController.createChatTurn));
+app.post("/ai/reports/preview", dispatch(aiReportsController.createLivePreview));
+app.post("/ai/reports/quick-chat", dispatch(aiReportsController.quickChat));
+
+app.get("/report-templates", dispatch(reportTemplatesController.list));
+app.get("/report-templates/:templateId", dispatch(reportTemplatesController.get));
+app.post("/report-templates", dispatch(reportTemplatesController.create, 201));
+app.patch("/report-templates/:templateId", dispatch(reportTemplatesController.update));
+app.post("/report-templates/:templateId/duplicate", dispatch(reportTemplatesController.duplicate, 201));
+app.delete("/report-templates/:templateId", dispatch(reportTemplatesController.remove));
+app.get("/report-templates/:templateId/run", dispatch(reportsController.runTemplateReadOnly));
+app.post("/report-templates/:templateId/run", dispatch(reportsController.runTemplateExplicit));
 
 app.get("/settlements", dispatch(settlementsController.list));
 app.post("/settlements", dispatch(settlementsController.create, 201));

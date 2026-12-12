@@ -1,5 +1,7 @@
 import { RecordNotFoundError } from "@/lib/errors";
 
+export const HYDRATION_BATCH_SIZE = 100;
+
 export async function hydrateMapById<
   T extends { id: string },
   R extends { id: string } = T,
@@ -13,16 +15,25 @@ export async function hydrateMapById<
     return new Map<string, R>();
   }
 
-  let items: T[];
-  try {
-    items = await loader(uniqueIds);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      items = [];
-    } else {
-      throw err;
-    }
+  const batches: string[][] = [];
+  for (let i = 0; i < uniqueIds.length; i += HYDRATION_BATCH_SIZE) {
+    batches.push(uniqueIds.slice(i, i + HYDRATION_BATCH_SIZE));
   }
+
+  const batchResults = await Promise.all(
+    batches.map(async (batch): Promise<T[]> => {
+      try {
+        return await loader(batch);
+      } catch (err) {
+        if (err instanceof RecordNotFoundError) {
+          return [];
+        }
+        throw err;
+      }
+    }),
+  );
+
+  const items = batchResults.flat();
 
   const transformed: R[] = transformMany
     ? transformMany(items)

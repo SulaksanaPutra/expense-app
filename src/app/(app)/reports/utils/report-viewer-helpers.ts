@@ -1,0 +1,266 @@
+import type { ApiErrorResponse } from "@/dto/common";
+import type {
+  ReportExecutionDataResource,
+  ReportExecutionResponse,
+} from "@/dto/reports";
+import { getDynamicReportCellValue } from "@/utils/export";
+import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+import {
+  REPORT_GROUP_BY_LABELS,
+  REPORT_TIME_WINDOW_LABELS,
+} from "./report-labels";
+
+export const FALLBACK_MEMBER_LABEL = "Former Member";
+export const FALLBACK_GROUP_LABEL = "Group";
+
+export const DEFAULT_REPORT_CATEGORIES = [
+  "Groceries",
+  "Housing & Utilities",
+  "Dining & Social",
+  "Travel & Fuel",
+  "Supplies & Misc",
+  "Entertainment",
+  "General",
+];
+
+const ROW_FIELD_TO_SORT_FIELD: Record<string, string> = {
+  expenseDate: "expense_date",
+  amountCents: "amount_cents",
+  category: "category",
+  description: "description",
+  cycleSlug: "cycle_slug",
+  splitMethod: "split_method",
+  isLocked: "is_locked",
+  lockState: "is_locked",
+  currency: "currency",
+  sumAmountCents: "SUM_AMOUNT",
+  count: "COUNT",
+  avgAmountCents: "AVG_AMOUNT",
+  maxExpenseDate: "MAX_EXPENSE_DATE",
+};
+
+export const getReportRowValue = getDynamicReportCellValue;
+
+export async function fetchReportTemplateRun(
+  templateId: string,
+  method: "GET" | "POST",
+  queryString: string,
+  signal?: AbortSignal,
+): Promise<ReportExecutionResponse> {
+  const encodedId = encodeURIComponent(templateId);
+  const response = await fetch(
+    `/api/report-templates/${encodedId}/run?${queryString}`,
+    { method, signal },
+  );
+  if (!response.ok) {
+    let message = `Report query failed (${response.status})`;
+    const rawText = await response.text();
+    if (rawText) {
+      try {
+        const payload = JSON.parse(rawText) as Partial<ApiErrorResponse>;
+        if (typeof payload.error === "string" && payload.error.trim()) {
+          message = payload.error;
+        }
+      } catch {
+        message = `Report query failed (${response.status})`;
+      }
+    }
+    throw new Error(message);
+  }
+  return (await response.json()) as ReportExecutionResponse;
+}
+
+export function indexReportEntities(
+  entities: ReportExecutionDataResource["entities"],
+): Map<string, ReportExecutionDataResource["entities"][number]> {
+  const map = new Map<string, ReportExecutionDataResource["entities"][number]>();
+  for (const entity of entities) {
+    map.set(`${entity.entityType}:${entity.id}`, entity);
+    if (!map.has(entity.id)) {
+      map.set(entity.id, entity);
+    }
+  }
+  return map;
+}
+
+export function resolveReportSortField(columnKey: string): string {
+  return ROW_FIELD_TO_SORT_FIELD[columnKey] ?? columnKey;
+}
+
+export function formatReportDateCell(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.trim()) return "—";
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(parsed);
+}
+
+export function formatReportNumberCell(raw: unknown): string {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return "—";
+  return new Intl.NumberFormat("en-US").format(raw);
+}
+
+export function getReportColumnAlignClass(
+  column: ReportExecutionDataResource["columns"][number],
+): string {
+  if (column.align === "RIGHT") return "text-right";
+  if (column.align === "CENTER") return "text-center";
+  if (column.align === "LEFT") return "text-left";
+  if (column.type === "MONEY" || column.type === "NUMBER") return "text-right";
+  if (column.type === "BADGE" || column.type === "BOOLEAN") return "text-center";
+  return "text-left";
+}
+
+export function formatGroupingSummary(groupBy: string[]): string {
+  if (groupBy.length === 0) return "Itemized expenses";
+  const labels = REPORT_GROUP_BY_LABELS as Record<string, string>;
+  return `Grouped by ${groupBy.map((g) => labels[g] ?? g).join(" & ")}`;
+}
+
+export function formatTimeWindowLabel(timeWindow: string): string {
+  const labels = REPORT_TIME_WINDOW_LABELS as Record<string, string>;
+  return labels[timeWindow] ?? timeWindow;
+}
+
+export function formatSyncedTimestamp(iso: string | null | undefined): string {
+  if (!iso) return "Sync pending";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "Sync pending";
+  const formatted = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(parsed);
+  return `Last synced ${formatted} UTC`;
+}
+
+export function areReportInlineFiltersEqual(
+  a: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+  b: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+): boolean {
+  const sameCategories =
+    a.categories.length === b.categories.length &&
+    a.categories.every((cat, idx) => cat === b.categories[idx]);
+  return (
+    sameCategories &&
+    a.paidById === b.paidById &&
+    a.splitMethod === b.splitMethod &&
+    a.isLocked === b.isLocked &&
+    a.searchQuery === b.searchQuery
+  );
+}
+
+export function parseReportUrlFilters(
+  search: string,
+  defaults: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+): { filters: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string }; hasUrlOverrides: boolean } {
+  const params = new URLSearchParams(search);
+  const categories = params.has("categories")
+    ? (params.get("categories") ?? "").split(",").map((s) => s.trim()).filter(Boolean)
+    : defaults.categories;
+  const paidById = params.has("paidById")
+    ? (params.get("paidById") ?? "").trim()
+    : defaults.paidById;
+  const splitMethod = params.has("splitMethod")
+    ? (params.get("splitMethod") ?? "").trim()
+    : defaults.splitMethod;
+
+  let isLocked = defaults.isLocked;
+  if (params.has("isLocked")) {
+    const rawLocked = (params.get("isLocked") ?? "").trim().toLowerCase();
+    if (rawLocked === "true") isLocked = true;
+    else if (rawLocked === "false") isLocked = false;
+    else if (rawLocked === "all" || rawLocked === "null" || rawLocked === "") isLocked = null;
+  }
+
+  const searchQuery = params.has("search")
+    ? (params.get("search") ?? "")
+    : defaults.searchQuery;
+
+  const filters = { categories, paidById, splitMethod, isLocked, searchQuery };
+  return { filters, hasUrlOverrides: !areReportInlineFiltersEqual(filters, defaults) };
+}
+
+export function buildReportFilterUrl(
+  currentHref: string,
+  filters: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+  defaults: { categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string },
+): string {
+  const url = new URL(currentHref, "http://localhost");
+  const params = url.searchParams;
+  const sameCategories =
+    filters.categories.length === defaults.categories.length &&
+    filters.categories.every((cat, idx) => cat === defaults.categories[idx]);
+
+  if (sameCategories) params.delete("categories");
+  else params.set("categories", filters.categories.join(","));
+
+  if (filters.paidById === defaults.paidById) params.delete("paidById");
+  else params.set("paidById", filters.paidById);
+
+  if (filters.splitMethod === defaults.splitMethod) params.delete("splitMethod");
+  else params.set("splitMethod", filters.splitMethod);
+
+  if (filters.isLocked === defaults.isLocked) params.delete("isLocked");
+  else params.set("isLocked", filters.isLocked === null ? "all" : String(filters.isLocked));
+
+  const trimmedSearch = filters.searchQuery.trim();
+  if (trimmedSearch === defaults.searchQuery.trim()) params.delete("search");
+  else params.set("search", trimmedSearch);
+
+  const qs = params.toString();
+  return `${url.pathname}${qs ? `?${qs}` : ""}${url.hash}`;
+}
+
+export function createReportRunQueryString(params: {
+  activeGroupId: string;
+  cycle: string;
+  categories: string[];
+  paidById: string;
+  splitMethod: string;
+  isLocked: boolean | null;
+  searchQuery: string;
+  sortField: string;
+  sortDirection: "ASC" | "DESC";
+  page: number;
+  pageSize: number;
+  exportAll?: boolean;
+  defaults?: Partial<{ categories: string[]; paidById: string; splitMethod: string; isLocked: boolean | null; searchQuery: string }>;
+}): string {
+  const qs = new URLSearchParams();
+  if (params.activeGroupId && params.activeGroupId !== ALL_GROUPS_VALUE) {
+    qs.set("groupId", params.activeGroupId);
+  }
+  if (params.cycle) qs.set("cycleSlug", params.cycle);
+  if (params.categories.length > 0) {
+    qs.set("categories", params.categories.join(","));
+  } else if (params.defaults?.categories && params.defaults.categories.length > 0) {
+    qs.set("categories", "");
+  }
+  if (params.paidById) qs.set("paidById", params.paidById);
+  else if (params.defaults?.paidById) qs.set("paidById", "");
+  if (params.splitMethod) qs.set("splitMethod", params.splitMethod);
+  else if (params.defaults?.splitMethod) qs.set("splitMethod", "");
+  if (params.isLocked === true) {
+    qs.set("isLocked", "true");
+  } else if (params.isLocked === false) {
+    qs.set("isLocked", "false");
+  } else if (params.defaults?.isLocked !== null && params.defaults?.isLocked !== undefined) {
+    qs.set("isLocked", "all");
+  }
+  const trimmedSearch = params.searchQuery.trim();
+  if (trimmedSearch) qs.set("search", trimmedSearch);
+  else if (params.defaults?.searchQuery?.trim()) qs.set("search", "");
+  qs.set("sortField", params.sortField);
+  qs.set("sortDirection", params.sortDirection);
+  qs.set("page", String(params.page));
+  qs.set("pageSize", String(params.pageSize));
+  if (params.exportAll) qs.set("export", "true");
+  return qs.toString();
+}

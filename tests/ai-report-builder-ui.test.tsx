@@ -1,0 +1,563 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
+import type { AiBuilderChatResponse } from "@/dto/ai-reports";
+import type {
+  ReportSpecRequest,
+  ReportTemplateResource,
+} from "@/dto/report-templates";
+import type { ReportExecutionResponse } from "@/dto/reports";
+
+const pushMock = vi.fn();
+const refreshMock = vi.fn();
+const downloadCsvMock = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock, refresh: refreshMock }),
+}));
+
+vi.mock("@/components/shell/ActiveGroupContext", () => ({
+  useActiveGroup: () => ({
+    activeGroupId: "grp-1",
+    activeGroup: { id: "grp-1", name: "Bali Villa", currency: "USD" },
+    cycle: "2026-08",
+    buildNavHref: (path: string) => `${path}?group=grp-1&cycle=2026-08`,
+  }),
+}));
+
+vi.mock("@/utils/export", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/utils/export")>();
+  return {
+    ...actual,
+    downloadDynamicReportCsv: (args: unknown) => downloadCsvMock(args),
+  };
+});
+
+const MOCK_TEMPLATE: ReportTemplateResource = {
+  id: "tpl-existing",
+  userId: "user-1",
+  name: "Food Spend by Member",
+  description: "Monthly food breakdown",
+  dataset: "EXPENSE_REPORTS",
+  schemaVersion: 1,
+  isPinned: true,
+  lastRunAt: "2026-08-10T10:00:00Z",
+  lastRunRowCount: 4,
+  createdAt: "2026-08-01T00:00:00Z",
+  updatedAt: "2026-08-10T10:00:00Z",
+  spec: {
+    schemaVersion: 1,
+    dataset: "EXPENSE_REPORTS",
+    timeWindow: "SINGLE_CYCLE",
+    groupBy: ["paid_by", "category"],
+    metrics: ["SUM_AMOUNT", "COUNT"],
+    filterCategories: ["Food"],
+    filterPaidByIds: ["usr-alice"],
+    filterSplitMethods: [],
+    filterIsLocked: null,
+    filterSearch: null,
+    sortField: "SUM_AMOUNT",
+    sortDirection: "DESC",
+    kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"],
+  },
+};
+
+const MOCK_AI_CHAT_RESPONSE: AiBuilderChatResponse = {
+  data: {
+    status: "READY",
+    assistantMessage: "Built a Food spend report grouped by payer.",
+    suggestedName: "Alice Food Breakdown",
+    suggestedDescription: "Food expenses paid by Alice",
+    spec: {
+      ...MOCK_TEMPLATE.spec,
+      filterIsLocked: false,
+      filterSplitMethods: ["EQUAL", "EXACT"],
+      filterSearch: "market",
+    },
+    resolvedEntities: [
+      {
+        entityType: "USER",
+        id: "usr-alice",
+        label: "Alice",
+      },
+    ],
+    clarificationCandidates: [
+      { entityType: "USER", id: "usr-bob", label: "Bob" },
+    ],
+    previewColumns: [
+      {
+        key: "paidById",
+        label: "Paid By",
+        type: "STRING",
+        entityType: "USER",
+        sortable: true,
+      },
+      { key: "sumAmountCents", label: "Total", type: "MONEY", sortable: true },
+    ],
+    previewRows: [
+      {
+        rowKey: "row-1",
+        paidById: "usr-alice",
+        currency: "USD",
+        sumAmountCents: 12500,
+      },
+    ],
+    previewFilters: [],
+    previewSummary: [
+      {
+        kpiKey: "TOTAL_SPEND",
+        label: "Total Spend",
+        currency: "USD",
+        amountCents: 12500,
+      },
+    ],
+    previewEntities: [
+      {
+        entityType: "USER",
+        id: "usr-alice",
+        label: "Alice",
+        secondaryLabel: null,
+        avatarUrl: null,
+      },
+    ],
+  },
+  meta: {
+    isMock: true,
+    truncated: false,
+    totalCount: 1,
+    limit: 25,
+    lastSyncedAt: null,
+  },
+};
+
+const MOCK_LIVE_PREVIEW_RESPONSE: ReportExecutionResponse = {
+  data: {
+    dataset: "EXPENSE_REPORTS",
+    columns: MOCK_AI_CHAT_RESPONSE.data.previewColumns,
+    rows: [
+      {
+        rowKey: "row-1",
+        paidById: "usr-alice",
+        currency: "USD",
+        sumAmountCents: 42000,
+      },
+    ],
+    filters: [],
+    summary: [
+      {
+        kpiKey: "TOTAL_SPEND",
+        label: "Total Spend",
+        currency: "USD",
+        amountCents: 42000,
+      },
+    ],
+    entities: [
+      {
+        entityType: "USER",
+        id: "usr-alice",
+        label: "Alice",
+        secondaryLabel: null,
+        avatarUrl: null,
+      },
+    ],
+  },
+  meta: {
+    isMock: false,
+    truncated: false,
+    totalCount: 1,
+    limit: 25,
+    cycleSlug: "2026-08",
+    lastSyncedAt: "2026-08-12T15:30:00Z",
+    pagination: {
+      page: 1,
+      pageSize: 25,
+      totalItems: 1,
+      totalPages: 1,
+      hasNextPage: false,
+      hasPreviousPage: false,
+    },
+  },
+};
+
+describe("AiReportBuilderModal", () => {
+  beforeEach(() => {
+    pushMock.mockReset();
+    refreshMock.mockReset();
+    downloadCsvMock.mockReset();
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("supports create mode chat, interpreted spec pills, Sample Data Preview disabling CSV, and Test with Live Data enabling CSV", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+          status: 200,
+        }),
+      );
+
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    expect(screen.getByText("New Report Template")).toBeTruthy();
+    expect(screen.getByTestId("ai-builder-sample-badge").textContent).toContain(
+      "Sample Data Preview",
+    );
+    expect(screen.queryByText("No preview rows yet")).toBeNull();
+    expect(
+      (screen.getByTestId("ai-builder-export-csv-btn") as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    expect(screen.queryByLabelText(/^Group$/i)).toBeNull();
+    expect(screen.queryByLabelText(/^Cycle$/i)).toBeNull();
+
+    fireEvent.click(screen.getByTestId("ai-builder-starter-0"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-interpreted-spec")).toBeTruthy();
+    });
+
+    const specCard = screen.getByTestId("ai-builder-interpreted-spec");
+    expect(specCard.textContent).toContain("Paid By: Alice");
+    expect(specCard.textContent).toContain("Categories: Food");
+    expect(specCard.textContent).toContain("Unlocked Only");
+    expect(specCard.textContent).toContain("Split: EQUAL, EXACT");
+    expect(specCard.textContent).toContain('Search: "market"');
+    expect(specCard.textContent).not.toContain("Currency:");
+    expect(
+      (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
+    ).toBe("Alice Food Breakdown");
+    expect(
+      (screen.getByTestId("ai-builder-export-csv-btn") as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByTestId("ai-builder-test-live-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-live-badge").textContent).toContain(
+        "Live Data",
+      );
+    });
+    expect(screen.getByTestId("ai-builder-last-synced")).toBeTruthy();
+
+    const previewCallBody = JSON.parse(
+      String(fetchMock.mock.calls[1]?.[1]?.body ?? "{}"),
+    );
+    expect(previewCallBody.groupId).toBe("grp-1");
+    expect(previewCallBody.cycleSlug).toBe("2026-08");
+
+    const exportBtn = screen.getByTestId(
+      "ai-builder-export-csv-btn",
+    ) as HTMLButtonElement;
+    expect(exportBtn.disabled).toBe(false);
+    fireEvent.click(exportBtn);
+    await waitFor(() => {
+      expect(downloadCsvMock).toHaveBeenCalledTimes(1);
+    });
+    const exportCallBody = JSON.parse(
+      String(fetchMock.mock.calls[2]?.[1]?.body ?? "{}"),
+    );
+    expect(exportCallBody.export).toBe(true);
+  });
+
+  it("toggles mobile AI Chat and Preview panes via SegmentedControl", () => {
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    const chatPane = screen.getByTestId("ai-builder-chat-pane");
+    const previewPane = screen.getByTestId("ai-builder-preview-pane");
+    expect(chatPane.className).toContain("flex");
+    expect(previewPane.className).toContain("hidden");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
+    expect(previewPane.className).toContain("flex");
+    expect(chatPane.className).toContain("hidden");
+  });
+
+  it("supports edit mode PATCH save, initial live run, and scope-preserving navigation", async () => {
+    const onClose = vi.fn();
+    const fetchMock = vi.mocked(fetch);
+    const editTemplate: ReportTemplateResource = {
+      ...MOCK_TEMPLATE,
+      spec: { ...MOCK_TEMPLATE.spec, filterCategories: ["Groceries"] },
+    };
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: editTemplate }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+          status: 200,
+        }),
+      );
+
+    render(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={editTemplate}
+        onClose={onClose}
+      />,
+    );
+
+    expect(screen.getByText("Edit Report Template")).toBeTruthy();
+    expect(
+      (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
+    ).toBe("Food Spend by Member");
+    expect(screen.getByTestId("ai-builder-sample-badge").textContent).toContain(
+      "Sample Data Preview",
+    );
+    expect(screen.queryByText("No preview rows yet")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("ai-builder-save-btn"));
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith(
+        "/reports/tpl-existing?group=grp-1&cycle=2026-08",
+      );
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/report-templates/tpl-existing",
+      expect.objectContaining({ method: "PATCH" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/report-templates/tpl-existing/run?groupId=grp-1&cycleSlug=2026-08",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces 409 quota AlertBanner on save without closing modal", async () => {
+    const onClose = vi.fn();
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: "Maximum of 50 saved report templates reached.",
+        }),
+        { status: 409 },
+      ),
+    );
+
+    const handoffSpec: ReportSpecRequest = {
+      schemaVersion: 1,
+      dataset: "EXPENSE_REPORTS",
+      timeWindow: "TRAILING_3_CYCLES",
+      groupBy: ["category"],
+      metrics: ["SUM_AMOUNT"],
+      filters: {},
+      sort: { field: "SUM_AMOUNT", direction: "DESC" },
+      kpis: ["TOTAL_SPEND"],
+    };
+
+    render(
+      <AiReportBuilderModal
+        open
+        mode="handoff"
+        initialSpec={handoffSpec}
+        initialName="Quarterly Categories"
+        onClose={onClose}
+      />,
+    );
+
+    expect(screen.getByTestId("ai-builder-preview-pane").className).toContain(
+      "flex",
+    );
+
+    fireEvent.click(screen.getByTestId("ai-builder-save-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-save-error").textContent).toContain(
+        "Maximum of 50 saved report templates reached.",
+      );
+    });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("handles 503 degraded AI gracefully while keeping manual title edit, Test with Live Data, and Save usable", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ error: "Gemini API temporarily unavailable." }),
+          { status: 503 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: MOCK_TEMPLATE }), { status: 201 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(MOCK_LIVE_PREVIEW_RESPONSE), {
+          status: 200,
+        }),
+      );
+
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+      target: { value: "Show my dining totals" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-chat-error").textContent).toContain(
+        "Gemini API temporarily unavailable.",
+      );
+    });
+
+    fireEvent.change(screen.getByTestId("ai-builder-title-input"), {
+      target: { value: "Manual Dining Report" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-test-live-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-live-badge").textContent).toContain(
+        "Live Data",
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("ai-builder-save-btn"));
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith(
+        "/reports/tpl-existing?group=grp-1&cycle=2026-08",
+      );
+    });
+  });
+
+  it("distinguishes 429 rate limit vs 503 error titles and rolls back failed user messages", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Slow down please." }), {
+          status: 429,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Provider offline." }), {
+          status: 503,
+        }),
+      );
+
+    render(<AiReportBuilderModal open mode="create" onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+      target: { value: "Rate limited prompt" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      const errorBanner = screen.getByTestId("ai-builder-chat-error");
+      expect(errorBanner.textContent).toContain("AI rate limit reached");
+      expect(errorBanner.textContent).toContain("Slow down please.");
+    });
+    expect(screen.queryByText("Rate limited prompt")).toBeNull();
+
+    fireEvent.change(screen.getByTestId("ai-builder-chat-input"), {
+      target: { value: "Degraded prompt" },
+    });
+    fireEvent.click(screen.getByTestId("ai-builder-chat-send-btn"));
+
+    await waitFor(() => {
+      const errorBanner = screen.getByTestId("ai-builder-chat-error");
+      expect(errorBanner.textContent).toContain("AI assistant unavailable");
+      expect(errorBanner.textContent).toContain("Provider offline.");
+    });
+    expect(screen.queryByText("Degraded prompt")).toBeNull();
+  });
+
+  it("closes immediately when no AI messages exist, and guards unsaved AI drafts with Keep Editing vs Discard Draft", async () => {
+    const onCloseEmpty = vi.fn();
+    render(<AiReportBuilderModal open mode="create" onClose={onCloseEmpty} />);
+    fireEvent.click(screen.getByTestId("ai-builder-cancel-btn"));
+    expect(onCloseEmpty).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("ai-builder-discard-guard")).toBeNull();
+    cleanup();
+
+    const onCloseWithDraft = vi.fn();
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(MOCK_AI_CHAT_RESPONSE), { status: 200 }),
+    );
+
+    render(
+      <AiReportBuilderModal open mode="create" onClose={onCloseWithDraft} />,
+    );
+
+    fireEvent.click(screen.getByTestId("ai-builder-starter-0"));
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-builder-interpreted-spec")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByLabelText("Close dialog"));
+    expect(onCloseWithDraft).not.toHaveBeenCalled();
+    expect(screen.getByTestId("ai-builder-discard-guard").textContent).toContain(
+      "Discard unsaved AI draft?",
+    );
+
+    fireEvent.click(screen.getByTestId("ai-builder-keep-editing-btn"));
+    expect(screen.queryByTestId("ai-builder-discard-guard")).toBeNull();
+    expect(onCloseWithDraft).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(screen.getByTestId("ai-report-builder-modal"), {
+      key: "Escape",
+    });
+    expect(screen.getByTestId("ai-builder-discard-guard")).toBeTruthy();
+    expect(onCloseWithDraft).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("ai-builder-discard-draft-btn"));
+    expect(onCloseWithDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets modal state cleanly across mode switches without stale title or messages", () => {
+    const { rerender } = render(
+      <AiReportBuilderModal open mode="create" onClose={vi.fn()} />,
+    );
+
+    const titleInput = screen.getByTestId(
+      "ai-builder-title-input",
+    ) as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "Draft Title" } });
+    expect(titleInput.value).toBe("Draft Title");
+
+    rerender(
+      <AiReportBuilderModal
+        open
+        mode="edit"
+        initialTemplate={MOCK_TEMPLATE}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(
+      (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
+    ).toBe("Food Spend by Member");
+  });
+});

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { X } from "lucide-react";
 import { cn } from "@/utils/cn";
+import { getFocusableElements } from "@/utils/focus";
 
 export interface DialogProps {
   open: boolean;
@@ -14,11 +15,14 @@ export interface DialogProps {
   footer?: React.ReactNode;
   headerActions?: React.ReactNode;
   overlay?: React.ReactNode;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl" | "wide";
   closeOnBackdropClick?: boolean;
   closeOnEscape?: boolean;
   showCloseButton?: boolean;
+  id?: string;
   className?: string;
+  bodyClassName?: string;
+  "data-testid"?: string;
 }
 
 let openDialogCount = 0;
@@ -46,45 +50,9 @@ const SIZE_CLASSES: Record<NonNullable<DialogProps["size"]>, string> = {
   sm: "max-w-md",
   md: "max-w-lg",
   lg: "max-w-2xl",
+  xl: "max-w-300",
+  wide: "max-w-300",
 };
-
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  const selector = [
-    "a[href]",
-    "button:not([disabled])",
-    "input:not([disabled])",
-    "select:not([disabled])",
-    "textarea:not([disabled])",
-    '[tabindex]:not([tabindex="-1"])',
-  ].join(",");
-
-  return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
-    (el) => {
-      if (
-        el.hasAttribute("hidden") ||
-        el.closest("[hidden]") !== null ||
-        el.getAttribute("aria-hidden") === "true" ||
-        el.closest('[aria-hidden="true"]') !== null
-      ) {
-        return false;
-      }
-      if (
-        typeof window !== "undefined" &&
-        typeof window.getComputedStyle === "function"
-      ) {
-        let current: HTMLElement | null = el;
-        while (current && current !== container) {
-          const style = window.getComputedStyle(current);
-          if (style.display === "none" || style.visibility === "hidden") {
-            return false;
-          }
-          current = current.parentElement;
-        }
-      }
-      return true;
-    },
-  );
-}
 
 export function Dialog({
   open,
@@ -100,7 +68,10 @@ export function Dialog({
   closeOnBackdropClick = true,
   closeOnEscape = true,
   showCloseButton = true,
+  id,
   className,
+  bodyClassName,
+  "data-testid": dataTestId,
 }: DialogProps) {
   const dialogRef = React.useRef<HTMLDialogElement>(null);
   const pointerDownTargetRef = React.useRef<EventTarget | null>(null);
@@ -254,6 +225,8 @@ export function Dialog({
   return (
     <dialog
       ref={dialogRef}
+      id={id}
+      data-testid={dataTestId}
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={ariaDescribedBy ?? (description ? descriptionId : undefined)}
@@ -312,7 +285,12 @@ export function Dialog({
             )}
           </div>
 
-          <div className="dialog-body-scroll flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
+          <div
+            className={cn(
+              "dialog-body-scroll flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4",
+              bodyClassName,
+            )}
+          >
             {children}
           </div>
 

@@ -200,6 +200,20 @@ erDiagram
         timestamptz processed_at
         text status
     }
+    report_templates {
+        uuid id PK
+        timestamptz created_at
+        text dataset
+        text description
+        boolean is_pinned
+        timestamptz last_run_at
+        integer last_run_row_count
+        text name
+        integer schema_version
+        jsonb spec_json
+        timestamptz updated_at
+        uuid user_id FK
+    }
     settlement_handles {
         uuid id PK
         timestamptz created_at
@@ -286,6 +300,7 @@ erDiagram
     users ||--o{ notifications : "user_id"
     users ||--o{ reminder_logs : "creditor_id"
     users ||--o{ reminder_logs : "debtor_id"
+    users ||--o{ report_templates : "user_id"
     users ||--o{ settlement_handles : "user_id"
     users |o--o{ settlements : "confirmed_by"
     users ||--o{ settlements : "payer_id"
@@ -315,6 +330,7 @@ erDiagram
 | `notifications` | `public` | 15 | `id` | `actor_id`, `expense_id`, `group_id`, `revision_id`, `user_id` |
 | `reminder_logs` | `public` | 6 | `id` | `creditor_id`, `debtor_id`, `group_id` |
 | `report_outbox` | `public` | 8 | `id` | - |
+| `report_templates` | `public` | 12 | `id` | `user_id` |
 | `settlement_handles` | `public` | 8 | `id` | `user_id` |
 | `settlements` | `public` | 12 | `id` | `confirmed_by`, `group_id`, `payer_id`, `recipient_id`, `settlement_handle_id` |
 | `user_settings` | `public` | 4 | `user_id` | `user_id` |

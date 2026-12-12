@@ -1,0 +1,258 @@
+"use client";
+
+import * as React from "react";
+import { BookmarkPlus, Check, Download, Sparkles } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/Table";
+import type { AiQuickChatDataResource } from "@/dto/ai-reports";
+import type { ReportSpecResource } from "@/dto/report-templates";
+import { cn } from "@/utils/cn";
+import { downloadDynamicReportCsv } from "@/utils/export";
+import { formatMinorUnits } from "@/utils/money";
+import {
+  getReportColumnAlignClass,
+  indexReportEntities,
+} from "../utils/report-viewer-helpers";
+import { ReportCellRenderer } from "./report-cell-renderer";
+
+export interface QuickReportAnswerCardProps {
+  turnId: string;
+  data: AiQuickChatDataResource;
+  meta?: {
+    truncated?: boolean;
+    totalCount?: number;
+    cycleSlug?: string;
+    lastSyncedAt?: string | null;
+  } | null;
+  cycleSlug?: string;
+  isSaving?: boolean;
+  isSaved?: boolean;
+  onSelectCandidate: (label: string) => void;
+  onSaveTemplate: () => void;
+  onOpenInBuilder: (spec: ReportSpecResource, suggestedTitle?: string) => void;
+}
+
+export function QuickReportAnswerCard({
+  turnId,
+  data,
+  meta = null,
+  cycleSlug,
+  isSaving = false,
+  isSaved = false,
+  onSelectCandidate,
+  onSaveTemplate,
+  onOpenInBuilder,
+}: QuickReportAnswerCardProps) {
+  const entityMap = React.useMemo(
+    () => indexReportEntities(data.entities),
+    [data.entities],
+  );
+  const previewRows = React.useMemo(() => data.rows.slice(0, 10), [data.rows]);
+
+  if (data.status === "UNSUPPORTED") {
+    return (
+      <AlertBanner
+        id={`quick-chat-unsupported-${turnId}`}
+        data-testid={`quick-chat-unsupported-${turnId}`}
+        tone="info"
+        title="Unsupported in v1"
+        description={data.assistantMessage}
+      />
+    );
+  }
+
+  if (data.status === "CLARIFY") {
+    return (
+      <div
+        data-testid={`quick-chat-clarify-${turnId}`}
+        className="flex flex-col gap-3 rounded-card border border-hairline bg-canvas p-4"
+      >
+        <p className="text-body-sm leading-relaxed text-on-surface">
+          {data.assistantMessage}
+        </p>
+        {data.clarificationCandidates.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {data.clarificationCandidates.map((candidate) => (
+              <Button
+                key={`${candidate.entityType}-${candidate.id}`}
+                id={`quick-chat-candidate-${turnId}-${candidate.id}`}
+                data-testid={`quick-chat-candidate-${candidate.id}`}
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => onSelectCandidate(candidate.label)}
+              >
+                {candidate.label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const totalKpis = data.summary.filter(
+    (kpi) =>
+      kpi.kpiKey === "TOTAL_SPEND" &&
+      typeof kpi.amountCents === "number" &&
+      Boolean(kpi.currency),
+  );
+  const totalRowCount =
+    typeof meta?.totalCount === "number" ? meta.totalCount : data.rows.length;
+  const isTruncated =
+    Boolean(meta?.truncated) || totalRowCount > previewRows.length;
+  const effectiveCycleSlug =
+    data.scopeOverride?.cycleSlug ?? meta?.cycleSlug ?? cycleSlug;
+
+  return (
+    <div
+      data-testid={`quick-chat-answer-card-${turnId}`}
+      className="overflow-hidden rounded-card border border-hairline bg-canvas"
+    >
+      <div className="flex flex-col gap-2 border-b border-divider-soft p-4">
+        <p className="text-body-sm leading-relaxed text-on-surface">
+          {data.assistantMessage}
+        </p>
+        {(totalKpis.length > 0 || isTruncated) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {totalKpis.map((kpi, idx) => (
+              <Badge
+                key={`${kpi.kpiKey}-${kpi.currency ?? idx}`}
+                tone="info"
+                size="sm"
+                className="tabular-nums"
+              >
+                {formatMinorUnits(kpi.amountCents ?? 0, kpi.currency ?? "USD")}
+              </Badge>
+            ))}
+            {isTruncated && (
+              <Badge
+                tone="warning"
+                size="sm"
+                data-testid={`quick-chat-truncation-${turnId}`}
+                className="tabular-nums"
+              >
+                {totalRowCount > previewRows.length
+                  ? `Showing ${previewRows.length} of ${totalRowCount} rows`
+                  : "Results truncated"}
+              </Badge>
+            )}
+          </div>
+        )}
+      </div>
+
+      {data.columns.length > 0 && previewRows.length > 0 && (
+        <div className="overflow-x-auto">
+          <Table aria-label={data.suggestedName ?? "Quick report results"}>
+            <TableHeader>
+              <TableRow>
+                {data.columns.map((column) => (
+                  <TableHead
+                    key={column.key}
+                    className={cn(
+                      "whitespace-nowrap text-label-sm uppercase tracking-wider",
+                      getReportColumnAlignClass(column),
+                    )}
+                  >
+                    {column.label}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {previewRows.map((row) => (
+                <TableRow key={row.rowKey}>
+                  {data.columns.map((column) => (
+                    <TableCell
+                      key={`${row.rowKey}-${column.key}`}
+                      className={cn(
+                        "whitespace-nowrap text-body-sm",
+                        getReportColumnAlignClass(column),
+                      )}
+                    >
+                      <ReportCellRenderer
+                        column={column}
+                        row={row}
+                        entityMap={entityMap}
+                      />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-divider-soft bg-surface-pearl px-4 py-3">
+        {data.spec && (
+          <Button
+            id={`quick-chat-save-btn-${turnId}`}
+            data-testid={`quick-chat-save-btn-${turnId}`}
+            type="button"
+            variant="secondary"
+            size="sm"
+            loading={isSaving}
+            disabled={isSaving || isSaved}
+            leftIcon={
+              isSaved ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              )
+            }
+            onClick={onSaveTemplate}
+          >
+            {isSaved ? "Saved" : "Save as Template"}
+          </Button>
+        )}
+        {data.spec && (
+          <Button
+            id={`quick-chat-builder-btn-${turnId}`}
+            data-testid={`quick-chat-builder-btn-${turnId}`}
+            type="button"
+            variant="secondary"
+            size="sm"
+            leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() =>
+              data.spec &&
+              onOpenInBuilder(data.spec, data.suggestedName ?? undefined)
+            }
+          >
+            Open in AI Builder
+          </Button>
+        )}
+        {data.columns.length > 0 && previewRows.length > 0 && (
+          <Button
+            id={`quick-chat-export-btn-${turnId}`}
+            data-testid={`quick-chat-export-btn-${turnId}`}
+            type="button"
+            variant="ghost"
+            size="sm"
+            leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() =>
+              downloadDynamicReportCsv({
+                templateName: data.suggestedName ?? "quick-report-chat",
+                cycleSlug: effectiveCycleSlug,
+                columns: data.columns,
+                rows: previewRows,
+                entities: data.entities,
+              })
+            }
+          >
+            Export CSV
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

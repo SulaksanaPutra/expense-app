@@ -1,0 +1,357 @@
+// @vitest-environment jsdom
+import * as React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import type { AiQuickChatDataResource } from "@/dto/ai-reports";
+import * as exportUtils from "@/utils/export";
+import { QuickReportChatDrawer } from "@/app/(app)/reports/components/quick-report-chat-drawer";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function makeReadyData(
+  overrides: Partial<AiQuickChatDataResource> = {},
+): AiQuickChatDataResource {
+  return {
+    status: "READY",
+    assistantMessage:
+      "Across 2 groups in April 2026, your Utilities expenses totaled $312.40.",
+    suggestedName: "Monthly Utilities by Group",
+    suggestedDescription: "Utilities spend grouped by group and lock status.",
+    spec: {
+      schemaVersion: 1,
+      dataset: "EXPENSE_REPORTS",
+      timeWindow: "SINGLE_CYCLE",
+      groupBy: ["group_id"],
+      metrics: ["SUM_AMOUNT", "COUNT"],
+      filterCategories: ["Utilities"],
+      filterPaidByIds: [],
+      filterSplitMethods: [],
+      filterIsLocked: null,
+      filterSearch: null,
+      sortField: "SUM_AMOUNT",
+      sortDirection: "DESC",
+      kpis: ["TOTAL_SPEND"],
+    },
+    scopeOverride: {
+      groupId: "33333333-3333-4333-8333-333333333333",
+      cycleSlug: "2026-03",
+    },
+    resolvedEntities: [],
+    clarificationCandidates: [],
+    columns: [
+      {
+        key: "groupId",
+        label: "Group",
+        type: "STRING",
+        sortable: false,
+        entityType: "GROUP",
+      },
+      {
+        key: "count",
+        label: "Transactions",
+        type: "NUMBER",
+        align: "RIGHT",
+        sortable: true,
+      },
+      {
+        key: "sumAmountCents",
+        label: "Total Spend",
+        type: "MONEY",
+        currencyKey: "currency",
+        align: "RIGHT",
+        sortable: true,
+      },
+      {
+        key: "lockState",
+        label: "Lock Status",
+        type: "BADGE",
+        align: "CENTER",
+        sortable: false,
+      },
+    ],
+    rows: [
+      {
+        rowKey: "r1",
+        groupId: "grp-1",
+        count: 4,
+        currency: "USD",
+        sumAmountCents: 22480,
+        lockState: "ALL_LOCKED",
+      },
+      {
+        rowKey: "r2",
+        groupId: "grp-2",
+        count: 2,
+        currency: "USD",
+        sumAmountCents: 8760,
+        lockState: "PARTIAL",
+      },
+      {
+        rowKey: "r3",
+        groupId: "grp-missing",
+        count: 1,
+        currency: "EUR",
+        sumAmountCents: 4500,
+        lockState: "OPEN",
+      },
+    ],
+    filters: [],
+    summary: [
+      {
+        kpiKey: "TOTAL_SPEND",
+        label: "Total Spend",
+        currency: "USD",
+        amountCents: 31240,
+      },
+    ],
+    entities: [
+      {
+        entityType: "GROUP",
+        id: "grp-1",
+        label: "Apartment 4B",
+        secondaryLabel: null,
+        avatarUrl: null,
+      },
+      {
+        entityType: "GROUP",
+        id: "grp-2",
+        label: "Weekend Cabin Crew",
+        secondaryLabel: null,
+        avatarUrl: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+describe("QuickReportChatDrawer (#246)", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("opens/closes the Drawer and shows 2 EXPENSE_REPORTS quick-suggestion chips without split-share prompts", () => {
+    const onClose = vi.fn();
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={onClose}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+      />,
+    );
+
+    expect(screen.getByTestId("quick-report-chat-drawer")).toBeTruthy();
+    const chipsContainer = screen.getByTestId("quick-chat-suggestion-chips");
+    expect(chipsContainer.textContent).toContain(
+      "Top food spend by member this month",
+    );
+    expect(chipsContainer.textContent).toContain(
+      "Locked vs open expenses last 3 months",
+    );
+    expect(chipsContainer.textContent).not.toContain("My share this month");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders live <=10-row answer card with Locked/Partial/Open badges, unified fallback labels, native currency, Export CSV, Save as Template, and Open in AI Builder handoff", async () => {
+    const downloadSpy = vi
+      .spyOn(exportUtils, "downloadDynamicReportCsv")
+      .mockReturnValue("csv");
+    const onClose = vi.fn();
+    const onSavedTemplate = vi.fn();
+    const onOpenInBuilder = vi.fn();
+    const readyData = makeReadyData();
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: readyData }));
+
+    render(
+      <QuickReportChatDrawer
+        open
+        onClose={onClose}
+        groupId="grp-1"
+        cycleSlug="2026-04"
+        onSavedTemplate={onSavedTemplate}
+        onOpenInBuilder={onOpenInBuilder}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("quick-chat-suggestion-0"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Apartment 4B")).toBeTruthy();
+      expect(screen.getAllByText("Group").length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText("Locked")).toBeTruthy();
+      expect(screen.getByText("Partial")).toBeTruthy();
+      expect(screen.getByText("Open")).toBeTruthy();
+      expect(screen.getByText("$224.80")).toBeTruthy();
+      expect(screen.getByText("€45.00")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(downloadSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        templateName: "Monthly Utilities by Group",
+        cycleSlug: "2026-03",
+      }),
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ data: { id: "tpl-new" } }, 201),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as Template" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/report-templates",
+        expect.objectContaining({ method: "POST" }),
+      );
+      expect(onSavedTemplate).toHaveBeenCalledTimes(1);
+    });
+
+    const saveCallBody = JSON.parse(
+      (fetchMock.mock.calls[1]?.[1] as { body: string }).body,
+    );
+    expect(saveCallBody.name).toBe("Monthly Utilities by Group");
+    expect(saveCallBody.spec.dataset).toBe("EXPENSE_REPORTS");
+    expect(saveCallBody.scopeOverride).toBeUndefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open in AI Builder" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onOpenInBuilder).toHaveBeenCalledWith(
+      readyData.spec,
+      "Monthly Utilities by Group",
+    );
+
+    fireEvent.click(screen.getByTestId("quick-chat-clear-btn"));
+    expect(screen.getByTestId("quick-chat-empty-state")).toBeTruthy();
+  });
+
+  it("handles 409 quota on Save as Template, UNSUPPORTED, 429, 503, and 10-turn history cap", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: makeReadyData() }));
+
+    render(<QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />);
+
+    fireEvent.click(screen.getByTestId("quick-chat-suggestion-0"));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Save as Template" }),
+      ).toBeTruthy();
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        { error: "Maximum of 50 saved report templates reached." },
+        409,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as Template" }));
+    await waitFor(() => {
+      const banner = screen.getByTestId("quick-chat-banner");
+      expect(banner.textContent).toContain("Template limit reached (50/50)");
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        data: makeReadyData({
+          status: "UNSUPPORTED",
+          assistantMessage: "Net balances are not supported in v1.",
+          spec: null,
+          rows: [],
+          columns: [],
+        }),
+      }),
+    );
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Who owes me money?" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      expect(screen.getByText("Unsupported in v1")).toBeTruthy();
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: "Rate limit exceeded." }, 429),
+    );
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Rate limited query" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("quick-chat-banner").textContent).toContain(
+        "AI rate limit reached",
+      );
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: "AI service unavailable." }, 503),
+    );
+    fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+      target: { value: "Unavailable query" },
+    });
+    fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("quick-chat-banner").textContent).toContain(
+        "AI assistant temporarily unavailable",
+      );
+    });
+
+    fetchMock.mockReset();
+    for (let i = 0; i < 6; i++) {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({
+          data: makeReadyData({ assistantMessage: `Reply ${i}` }),
+        }),
+      );
+      fireEvent.change(screen.getByTestId("quick-chat-composer-input"), {
+        target: { value: `Turn ${i}` },
+      });
+      fireEvent.click(screen.getByTestId("quick-chat-send-btn"));
+      await waitFor(() => {
+        expect(screen.getByText(`Reply ${i}`)).toBeTruthy();
+      });
+    }
+
+    const lastCallBody = JSON.parse(
+      (fetchMock.mock.calls.at(-1)?.[1] as { body: string }).body,
+    );
+    expect(lastCallBody.messages.length).toBeLessThanOrEqual(10);
+  });
+
+  it("displays a truncation notice badge when Quick Chat returns truncated meta or more total rows", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        data: makeReadyData(),
+        meta: { truncated: true, totalCount: 42, cycleSlug: "2026-03" },
+      }),
+    );
+
+    render(<QuickReportChatDrawer open onClose={vi.fn()} cycleSlug="2026-04" />);
+
+    fireEvent.click(screen.getByTestId("quick-chat-suggestion-0"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Showing 3 of 42 rows")).toBeTruthy();
+    });
+  });
+});
