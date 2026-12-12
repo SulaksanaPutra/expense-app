@@ -1,0 +1,46 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Next.js App Router plugin (resolves src/app/**/{page,layout,route,...}, src/proxy.ts, next.config.ts)
+  "next": {
+    "config": ["next.config.ts"]
+  },
+  // Playwright plugin covering both E2E specs and Tier 1 a11y/mobile-geometry specs
+  "playwright": {
+    "config": [
+      "playwright.config.ts",
+      "verifications/tier1/a11y/playwright.a11y.config.ts"
+    ]
+  },
+  // Standalone verification configs & Tier 3 CLI scripts invoked by CI / Tier 1 runner rather than static imports
+  "entry": [
+    "verifications/tier1/arch/.dependency-cruiser.mjs",
+    "verifications/tier3/evaluator-harness.mjs",
+    "verifications/tier3/graduate-ratchet.mjs"
+  ],
+  // Documented ignore entries — every entry carries an explicit reason
+  "ignoreDependencies": [
+    // Dynamically loaded via import(pkgName) in verifications/tier1/a11y/a11y.spec.ts (required in CI, optional offline)
+    "@axe-core/playwright",
+    // Transitive JSDoc @type-only import shipped inside @stryker-mutator/core (verifications/tier1/business-logic/stryker.config.mjs)
+    "@stryker-mutator/api"
+  ],
+  // Locked category ratchet (ADR-0015 Section 2.4):
+  // Cleaned categories are locked to "error" (0 allowed — prevents --max-issues net-zero swaps).
+  // Remaining uncleaned export/type categories stay "warn" until cleaned in cascade order.
+  "rules": {
+    "files": "error",
+    "dependencies": "error",
+    "devDependencies": "error",
+    "optionalPeerDependencies": "error",
+    "unlisted": "error",
+    "binaries": "error",
+    "unresolved": "error",
+    "exports": "warn",
+    "types": "warn",
+    "nsExports": "warn",
+    "nsTypes": "warn",
+    "enumMembers": "warn",
+    "namespaceMembers": "warn",
+    "duplicates": "warn"
+  }
+}

@@ -59,6 +59,7 @@ jobs:
               - 'src/proxy.ts'
               - 'tsconfig.json'
               - 'eslint.config.mjs'
+              - 'knip.json'
               - 'next.config.*'
               - 'package.json'
               - 'package-lock.json'
@@ -348,6 +349,8 @@ jobs:
 
       - run: npm run typecheck
       - run: npx --no-install eslint --max-warnings=0 .
+      - name: Run Knip dead-code and unused-dependency gate
+        run: npx --no-install knip
       - run: npm run build
 
       - name: Run dependency-cruiser architecture boundary rules
