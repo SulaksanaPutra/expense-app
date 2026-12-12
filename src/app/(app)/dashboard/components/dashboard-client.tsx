@@ -3,7 +3,9 @@
 import * as React from "react";
 import { getSettlementDebtKey } from "@/components/shared/RecordSettlementModal";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
 import { Card } from "@/components/ui/Card";
+import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
@@ -13,6 +15,7 @@ import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
+import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 import { DashboardCategoryBreakdownCard } from "./dashboard-category-breakdown-card";
 import {
@@ -206,6 +209,91 @@ export function DashboardClient({
   const handleSettlementDismissed = React.useCallback((id: string) => {
     setDismissedSettlementIds((prev) => new Set(prev).add(id));
   }, []);
+
+  const normalizedActiveGroupId =
+    !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
+  const snapshotGroupName =
+    activeGroup?.name ?? derived.activeLedgerGroup?.name ?? null;
+  const snapshotGroupStatus =
+    activeGroup?.status ?? derived.activeLedgerGroup?.status ?? null;
+  const snapshotUserRole =
+    activeGroup?.currentUserRole ?? derived.activeLedgerGroup?.currentUserRole ?? null;
+  const dashboardSnapshot = React.useMemo<HelperPageSnapshotRequest>(
+    () => ({
+      pageId: "dashboard",
+      pathname: "/dashboard",
+      activeGroupId: normalizedActiveGroupId,
+      activeGroupName: snapshotGroupName,
+      activeGroupStatus: snapshotGroupStatus,
+      currentUserRole: snapshotUserRole,
+      cycleSlug: cycle,
+      currency: ledger.kpi.displayCurrency,
+      isCycleLocked: derived.isPeriodClosed,
+      visibleKpis: [
+        {
+          label: "Net Position",
+          value: formatMinorUnits(
+            ledger.kpi.netSettlementCents,
+            ledger.kpi.displayCurrency,
+            { showPlus: true },
+          ),
+        },
+        {
+          label: "Total Spent",
+          value: formatMinorUnits(
+            ledger.kpi.totalGroupExpensesCents,
+            ledger.kpi.displayCurrency,
+          ),
+        },
+        {
+          label: "Your Share",
+          value: formatMinorUnits(
+            ledger.kpi.personalShareCents,
+            ledger.kpi.displayCurrency,
+          ),
+        },
+        {
+          label: "You Owe",
+          value: formatMinorUnits(
+            ledger.kpi.youOweCents,
+            ledger.kpi.displayCurrency,
+          ),
+        },
+        {
+          label: "Owed to You",
+          value: formatMinorUnits(
+            ledger.kpi.owedToYouCents,
+            ledger.kpi.displayCurrency,
+          ),
+        },
+        {
+          label: "Transactions",
+          value: String(ledger.totalCycleExpensesCount),
+        },
+      ],
+      activeFilterSummary:
+        normalizedActiveGroupId === null
+          ? `All active groups (${derived.scopedGroups.length})`
+          : null,
+    }),
+    [
+      cycle,
+      derived.isPeriodClosed,
+      derived.scopedGroups.length,
+      ledger.kpi.displayCurrency,
+      ledger.kpi.netSettlementCents,
+      ledger.kpi.owedToYouCents,
+      ledger.kpi.personalShareCents,
+      ledger.kpi.totalGroupExpensesCents,
+      ledger.kpi.youOweCents,
+      ledger.totalCycleExpensesCount,
+      normalizedActiveGroupId,
+      snapshotGroupName,
+      snapshotGroupStatus,
+      snapshotUserRole,
+    ],
+  );
+  usePublishPageSnapshot(dashboardSnapshot);
 
   const cycleLabel = formatCycleLabel(cycle);
   const shortCycleLabel = formatShortCycleLabel(cycle);

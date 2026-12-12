@@ -3,12 +3,13 @@
 Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm run docs:api`.
 
 - **OpenAPI Spec:** [`docs/architecture/openapi.json`](./openapi.json)
-- **Total Endpoints:** 84 operations across 61 paths
+- **Total Endpoints:** 85 operations across 62 paths
 
 | Path | Method | Tag | Path Params | Status Codes | Summary | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | `/api/account` | `DELETE` | `account` | - | 200, 400, 401, 403, 404, 500 | DELETE /api/account | `src/app/api/[[...route]]/route.ts` |
 | `/api/account/status` | `GET` | `account` | - | 200, 400, 401, 403, 404, 500 | GET /api/account/status | `src/app/api/[[...route]]/route.ts` |
+| `/api/ai-helper/chat` | `POST` | `ai-helper` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai-helper/chat | `src/app/api/[[...route]]/route.ts` |
 | `/api/ai/reports/builder` | `POST` | `ai` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai/reports/builder | `src/app/api/[[...route]]/route.ts` |
 | `/api/ai/reports/preview` | `POST` | `ai` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai/reports/preview | `src/app/api/[[...route]]/route.ts` |
 | `/api/ai/reports/quick-chat` | `POST` | `ai` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai/reports/quick-chat | `src/app/api/[[...route]]/route.ts` |

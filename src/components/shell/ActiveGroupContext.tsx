@@ -330,3 +330,7 @@ export function useActiveGroup() {
   }
   return ctx;
 }
+
+export function useOptionalActiveGroup() {
+  return React.useContext(ActiveGroupContext);
+}

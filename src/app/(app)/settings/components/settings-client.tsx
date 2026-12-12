@@ -2,12 +2,17 @@
 
 import * as React from "react";
 import { ToastContainer } from "@/components/ui/Toast";
+import { useOptionalActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
 import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
+import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { AccountStatusResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { UserSettingResource } from "@/dto/user-settings";
 import { useSettings } from "@/app/(app)/settings/hooks/use-settings";
+import { formatMinorUnits } from "@/utils/money";
+import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { DesktopSettingsView } from "./desktop-settings-view";
 import { MobileSettingsView } from "./mobile-settings-view";
 import { SettlementHandleModal } from "./settlement-handle-modal";
@@ -37,6 +42,7 @@ export function SettingsClient({
   groupCount,
 }: SettingsClientProps) {
   const isDesktop = useIsDesktop();
+  const shell = useOptionalActiveGroup();
   const {
     settingsHeadingRef,
     autoIncludeInExpenses,
@@ -67,6 +73,67 @@ export function SettingsClient({
     initialUserSettings,
     initialSettlementHandles,
   });
+
+  const normalizedActiveGroupId =
+    !shell?.activeGroupId || shell.activeGroupId === ALL_GROUPS_VALUE
+      ? null
+      : shell.activeGroupId;
+  const settingsSnapshot = React.useMemo<HelperPageSnapshotRequest>(
+    () => ({
+      pageId: "settings",
+      pathname: "/settings",
+      activeGroupId: normalizedActiveGroupId,
+      activeGroupName: shell?.activeGroup?.name ?? null,
+      activeGroupStatus: shell?.activeGroup?.status ?? null,
+      currentUserRole: shell?.activeGroup?.currentUserRole ?? null,
+      cycleSlug: shell?.cycle ?? null,
+      currency: profileSummary.displayCurrency,
+      isCycleLocked: false,
+      visibleKpis: [
+        {
+          label: "Personal Share Cap",
+          value:
+            profileSummary.personalShareCapCents !== null
+              ? formatMinorUnits(
+                  profileSummary.personalShareCapCents,
+                  profileSummary.displayCurrency,
+                )
+              : "Not set",
+        },
+        {
+          label: "Settlement Handles",
+          value: String(settlementHandles.length),
+        },
+        {
+          label: "Active Groups",
+          value: String(groupCount),
+        },
+        {
+          label: "Auto-Include in Expenses",
+          value: autoIncludeInExpenses ? "Enabled" : "Disabled",
+        },
+        {
+          label: "Unsaved Changes",
+          value: isDirty ? "Yes" : "No",
+        },
+      ],
+      activeFilterSummary: isDirty ? "Unsaved settings changes" : null,
+    }),
+    [
+      autoIncludeInExpenses,
+      groupCount,
+      isDirty,
+      normalizedActiveGroupId,
+      profileSummary.displayCurrency,
+      profileSummary.personalShareCapCents,
+      settlementHandles.length,
+      shell?.activeGroup?.currentUserRole,
+      shell?.activeGroup?.name,
+      shell?.activeGroup?.status,
+      shell?.cycle,
+    ],
+  );
+  usePublishPageSnapshot(settingsSnapshot);
 
   return (
     <>

@@ -2,9 +2,11 @@
 
 import * as React from "react";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
 import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Button } from "@/components/ui/Button";
+import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { GroupMemberResource } from "@/dto/group-members";
@@ -15,7 +17,8 @@ import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { useExpensesClientController } from "@/app/(app)/expenses/hooks/use-expenses-client-controller";
-import { formatCycleLabel } from "@/utils/url-state";
+import { formatMinorUnits } from "@/utils/money";
+import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 import { ExpensesClientModals } from "./expenses-client-modals";
 import { ExpensesDesktopView } from "./expenses-desktop-view";
 import { ExpensesMobileList } from "./expenses-mobile-list";
@@ -170,6 +173,95 @@ export function ExpensesClient({
     const start = (safePage - 1) * PAGE_SIZE;
     return ledger.expenses.slice(start, start + PAGE_SIZE);
   }, [ledger.expenses, ledger.pagination, safePage]);
+
+  const normalizedActiveGroupId =
+    !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
+  const snapshotGroupName =
+    activeGroup?.name ?? ctrl.activeLedgerGroup?.name ?? null;
+  const snapshotGroupStatus =
+    activeGroup?.status ?? ctrl.activeLedgerGroup?.status ?? null;
+  const snapshotUserRole =
+    activeGroup?.currentUserRole ?? ctrl.activeLedgerGroup?.currentUserRole ?? null;
+  const expensesFilterSummary = React.useMemo(() => {
+    const parts: string[] = [];
+    if (selectedCategory !== "all") {
+      parts.push(`Category: ${selectedCategory}`);
+    }
+    if (ownershipFilter !== "all") {
+      parts.push(`Ownership: ${ownershipFilter}`);
+    }
+    if (statusFilter !== "all") {
+      parts.push(`Status: ${statusFilter}`);
+    }
+    if (searchQuery.trim()) {
+      parts.push(`Search: ${searchQuery.trim()}`);
+    }
+    if (sortBy !== "date-desc") {
+      parts.push(`Sort: ${sortBy}`);
+    }
+    return parts.length > 0 ? parts.join(" · ") : null;
+  }, [ownershipFilter, searchQuery, selectedCategory, sortBy, statusFilter]);
+  const expensesSnapshot = React.useMemo<HelperPageSnapshotRequest>(
+    () => ({
+      pageId: "expenses",
+      pathname: "/expenses",
+      activeGroupId: normalizedActiveGroupId,
+      activeGroupName: snapshotGroupName,
+      activeGroupStatus: snapshotGroupStatus,
+      currentUserRole: snapshotUserRole,
+      cycleSlug: cycle,
+      currency: ledger.kpi.displayCurrency,
+      isCycleLocked: ctrl.cycleClosed,
+      visibleKpis: [
+        {
+          label: "Total Spent",
+          value: formatMinorUnits(
+            ledger.kpi.totalGroupExpensesCents,
+            ledger.kpi.displayCurrency,
+          ),
+        },
+        {
+          label: "Your Share",
+          value: formatMinorUnits(
+            ledger.kpi.personalShareCents,
+            ledger.kpi.displayCurrency,
+          ),
+        },
+        {
+          label: "Unsettled",
+          value: formatMinorUnits(
+            ledger.kpi.unsettledTotalCents,
+            ledger.kpi.displayCurrency,
+          ),
+        },
+        {
+          label: "Pending Items",
+          value: String(ledger.kpi.pendingItemsCount),
+        },
+        {
+          label: "Matching Expenses",
+          value: String(totalFilteredItems),
+        },
+      ],
+      activeFilterSummary: expensesFilterSummary,
+    }),
+    [
+      ctrl.cycleClosed,
+      cycle,
+      expensesFilterSummary,
+      ledger.kpi.displayCurrency,
+      ledger.kpi.pendingItemsCount,
+      ledger.kpi.personalShareCents,
+      ledger.kpi.totalGroupExpensesCents,
+      ledger.kpi.unsettledTotalCents,
+      normalizedActiveGroupId,
+      snapshotGroupName,
+      snapshotGroupStatus,
+      snapshotUserRole,
+      totalFilteredItems,
+    ],
+  );
+  usePublishPageSnapshot(expensesSnapshot);
 
   const cycleLabel = formatCycleLabel(cycle);
   const cycleShortLabel = formatCycleLabel(cycle, "short");

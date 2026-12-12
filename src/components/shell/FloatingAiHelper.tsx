@@ -1,0 +1,334 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Send, Sparkles } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { FLOATING_PANEL_ANCHOR_CLASS, FloatingPanel } from "@/components/ui/FloatingPanel";
+import { Input } from "@/components/ui/Input";
+import type {
+  HelperChatResource,
+  HelperChatResponse,
+  HelperChatTurnRequest,
+  HelperPageSnapshotRequest,
+} from "@/dto/ai-helper";
+import type { ApiErrorResponse } from "@/dto/common";
+import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+import { ActionPreviewCard } from "./ActionPreviewCard";
+import { useActiveGroup } from "./ActiveGroupContext";
+import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
+import { usePageSnapshot } from "./PageSnapshotContext";
+
+const MAX_HISTORY_TURNS = 10;
+
+export function FloatingAiHelper() {
+  const router = useRouter();
+  const { pathname, activeGroupId, activeGroup, cycle, user } = useActiveGroup();
+  const { snapshot } = usePageSnapshot();
+
+  const pageConfig = resolveAiHelperPageConfig(pathname);
+  const contextKey = `${pathname}|${activeGroupId}|${cycle}`;
+
+  const [isOpen, setIsOpen] = React.useState(false);
+  const [trackedContextKey, setTrackedContextKey] = React.useState(contextKey);
+  const [messages, setMessages] = React.useState<Array<{ id: string; role: "user"; content: string } | { id: string; role: "assistant"; resource: HelperChatResource }>>([]);
+  const [draft, setDraft] = React.useState("");
+  const [isSending, setIsSending] = React.useState(false);
+  const [errorBanner, setErrorBanner] = React.useState<{ tone: "warning" | "error"; title: string; description: string } | null>(null);
+  const requestSequenceRef = React.useRef(0);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
+  if (trackedContextKey !== contextKey) {
+    setTrackedContextKey(contextKey);
+    setMessages([]);
+    setErrorBanner(null);
+    setDraft("");
+    setIsSending(false);
+  }
+
+  React.useEffect(() => {
+    requestSequenceRef.current += 1;
+  }, [contextKey]);
+
+  const effectiveSnapshot = React.useMemo<HelperPageSnapshotRequest | null>(() => {
+    if (!pageConfig) return null;
+    if (snapshot && snapshot.pageId === pageConfig.pageId && snapshot.pathname === pageConfig.pathname) {
+      return snapshot;
+    }
+    const normalizedGroupId =
+      !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
+    return {
+      pageId: pageConfig.pageId,
+      pathname: pageConfig.pathname,
+      activeGroupId: normalizedGroupId,
+      activeGroupName: activeGroup?.name ?? null,
+      activeGroupStatus: activeGroup?.status ?? null,
+      currentUserRole: activeGroup?.currentUserRole ?? null,
+      cycleSlug: cycle || null,
+      currency: activeGroup?.baseCurrency ?? user?.displayCurrency ?? user?.baseCurrency ?? null,
+      isCycleLocked: false,
+      visibleKpis: [],
+      activeFilterSummary: null,
+    };
+  }, [activeGroup, activeGroupId, cycle, pageConfig, snapshot, user]);
+
+  const handleEditProposal = React.useCallback((proposal: { title: string }) => {
+    setDraft(`Update details for ${proposal.title}: `);
+    inputRef.current?.focus();
+  }, []);
+
+  const handleClose = React.useCallback(() => {
+    requestSequenceRef.current += 1;
+    setIsOpen(false);
+    setMessages([]);
+    setErrorBanner(null);
+    setDraft("");
+    setIsSending(false);
+  }, []);
+
+  const sendMessage = React.useCallback(
+    async (rawText: string) => {
+      const trimmed = rawText.trim();
+      if (!trimmed || isSending || !effectiveSnapshot) return;
+
+      const reqSeq = ++requestSequenceRef.current;
+      const history: HelperChatTurnRequest[] = messages
+        .map<HelperChatTurnRequest>((entry) =>
+          entry.role === "user"
+            ? { role: "user", content: entry.content }
+            : { role: "assistant", content: entry.resource.message },
+        )
+        .slice(-MAX_HISTORY_TURNS);
+
+      setMessages((prev) => [...prev, { id: `user-${reqSeq}`, role: "user", content: trimmed }]);
+      setDraft("");
+      setErrorBanner(null);
+      setIsSending(true);
+
+      try {
+        const response = await fetch("/api/ai-helper/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: trimmed, pageSnapshot: effectiveSnapshot, history }),
+        });
+
+        if (reqSeq !== requestSequenceRef.current) return;
+
+        let rawPayload: (Partial<HelperChatResponse> & Partial<ApiErrorResponse>) | null = null;
+        try {
+          rawPayload = (await response.json()) as Partial<HelperChatResponse> & Partial<ApiErrorResponse>;
+        } catch (parseError) {
+          console.warn("[FloatingAiHelper] Non-JSON response:", parseError);
+          rawPayload = null;
+        }
+
+        const errorCode = typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
+        const errorMessage = typeof rawPayload?.error === "string" ? rawPayload.error : undefined;
+
+        if (response.status === 429 || errorCode === "RATE_LIMIT_EXCEEDED") {
+          setErrorBanner({ tone: "warning", title: "Helper rate limit reached", description: errorMessage || "You have sent too many helper requests. Please wait a moment and try again." });
+          return;
+        }
+        if (response.status === 503 || errorCode === "AI_SERVICE_UNAVAILABLE") {
+          setErrorBanner({ tone: "warning", title: "Helper temporarily unavailable", description: errorMessage || "The AI helper is currently unavailable. You can keep using this page normally." });
+          return;
+        }
+        if (!response.ok || !rawPayload?.data) {
+          setErrorBanner({ tone: "error", title: "Unable to get a response", description: errorMessage || "Something went wrong while contacting LedgerSplit Helper." });
+          return;
+        }
+
+        const assistantResource = rawPayload.data;
+        setMessages((prev) => [
+          ...prev,
+          { id: `assistant-${reqSeq}`, role: "assistant", resource: assistantResource },
+        ]);
+      } catch (fetchError) {
+        console.warn("[FloatingAiHelper] Chat request failed:", fetchError);
+        if (reqSeq !== requestSequenceRef.current) return;
+        setErrorBanner({ tone: "error", title: "Connection error", description: "Could not reach LedgerSplit Helper. Check your connection and try again." });
+      } finally {
+        if (reqSeq === requestSequenceRef.current) {
+          setIsSending(false);
+        }
+      }
+    },
+    [effectiveSnapshot, isSending, messages],
+  );
+
+  if (!pageConfig) return null;
+
+  const composerFooter = (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap gap-1.5">
+        {pageConfig.quickChips.map((chip, index) => (
+          <Button
+            key={chip}
+            id={`floating-ai-helper-quick-chip-${index}`}
+            data-testid={`floating-ai-helper-quick-chip-${index}`}
+            variant="secondary"
+            size="sm"
+            disabled={isSending}
+            onClick={() => void sendMessage(chip)}
+          >
+            {chip}
+          </Button>
+        ))}
+      </div>
+
+      <form
+        id="floating-ai-helper-form"
+        data-testid="floating-ai-helper-form"
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void sendMessage(draft);
+        }}
+      >
+        <Input
+          ref={inputRef}
+          id="floating-ai-helper-input"
+          data-testid="floating-ai-helper-input"
+          aria-label="Ask LedgerSplit Helper"
+          placeholder="Ask about this page or type an action..."
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          disabled={isSending}
+          containerClassName="min-w-0 flex-1"
+        />
+        <Button
+          id="floating-ai-helper-send"
+          data-testid="floating-ai-helper-send"
+          type="submit"
+          variant="primary"
+          size="md"
+          aria-label="Send message"
+          loading={isSending}
+          disabled={isSending || !draft.trim()}
+          className="h-11 w-11 shrink-0 rounded-full px-0"
+        >
+          {!isSending ? <Send className="h-4 w-4" aria-hidden="true" /> : null}
+        </Button>
+      </form>
+    </div>
+  );
+
+  return (
+    <div className={FLOATING_PANEL_ANCHOR_CLASS}>
+      <FloatingPanel
+        open={isOpen}
+        onMinimize={() => setIsOpen(false)}
+        onClose={handleClose}
+        title="LedgerSplit Helper"
+        subtitle="Page guide & quick actions"
+        headerBadge={<Badge tone="neutral" size="sm">On: {pageConfig.displayName}</Badge>}
+        headerIcon={
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          </span>
+        }
+        footer={composerFooter}
+        id="floating-ai-helper-panel"
+        testId="floating-ai-helper-panel"
+      >
+        <div data-testid="floating-ai-helper-thread" className="flex flex-col gap-3 p-4">
+          {messages.length === 0 ? (
+            <div data-testid="floating-ai-helper-welcome" className="rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface-variant">
+              Ask LedgerSplit Helper to explain what you see or prepare quick actions on {pageConfig.displayName}.
+            </div>
+          ) : null}
+
+          {messages.map((entry) =>
+            entry.role === "user" ? (
+              <div key={entry.id} data-testid="floating-ai-helper-user-msg" className="flex justify-end">
+                <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-white">
+                  {entry.content}
+                </div>
+              </div>
+            ) : (
+              <div key={entry.id} data-testid="floating-ai-helper-assistant-msg" className="flex flex-col gap-1.5">
+                <span className="text-xs font-semibold text-on-surface-variant">LedgerSplit Helper</span>
+                <div className="space-y-3 rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface">
+                  <p className="leading-relaxed">{entry.resource.message}</p>
+
+                  {entry.resource.capabilities.length > 0 ? (
+                    <div data-testid="floating-ai-helper-capabilities" className="space-y-2 rounded-panel border border-hairline bg-surface-container-low p-3">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                        WHAT YOU CAN DO HERE
+                      </p>
+                      <ul className="list-disc space-y-1 pl-4 text-xs text-on-surface">
+                        {entry.resource.capabilities.map((capability) => (
+                          <li key={capability}>{capability}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {entry.resource.kind === "ACTION_PROPOSAL" && entry.resource.actionProposal ? (
+                    <ActionPreviewCard
+                      id={`floating-ai-helper-action-${entry.id}`}
+                      proposal={{ ...entry.resource.actionProposal, previewFields: entry.resource.actionPreviewFields }}
+                      onEditDetails={handleEditProposal}
+                      onExecuted={() => router.refresh()}
+                    />
+                  ) : null}
+
+                  {entry.resource.redirectProposal ? (
+                    <div data-testid="floating-ai-helper-redirect-card" className="space-y-2.5 rounded-panel border border-hairline bg-surface-container-low p-3">
+                      <p className="text-xs text-on-surface-variant">{entry.resource.redirectProposal.reason}</p>
+                      <Link
+                        id={`floating-ai-helper-redirect-${entry.id}`}
+                        data-testid="floating-ai-helper-redirect-link"
+                        href={entry.resource.redirectProposal.targetPath}
+                        className="inline-flex items-center gap-1.5 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-pearl motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
+                      >
+                        <span>{entry.resource.redirectProposal.label}</span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ) : null}
+
+                  {entry.resource.followUpChips.length > 0 ? (
+                    <div data-testid="floating-ai-helper-followups" className="flex flex-wrap gap-1.5">
+                      {entry.resource.followUpChips.map((chip, chipIndex) => (
+                        <Button
+                          key={chip}
+                          id={`floating-ai-helper-followup-${entry.id}-${chipIndex}`}
+                          data-testid="floating-ai-helper-followup-chip"
+                          variant="secondary"
+                          size="sm"
+                          disabled={isSending}
+                          onClick={() => void sendMessage(chip)}
+                        >
+                          {chip}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ),
+          )}
+
+          {errorBanner ? (
+            <AlertBanner
+              id="floating-ai-helper-error-banner"
+              data-testid="floating-ai-helper-error-banner"
+              tone={errorBanner.tone}
+              title={errorBanner.title}
+              description={errorBanner.description}
+              onDismiss={() => setErrorBanner(null)}
+            />
+          ) : null}
+        </div>
+      </FloatingPanel>
+
+      <Button id="floating-ai-helper-launcher" data-testid="floating-ai-helper-launcher" variant="primary" size="md" aria-label="Toggle LedgerSplit Helper" aria-expanded={isOpen} aria-controls="floating-ai-helper-panel" leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />} onClick={() => setIsOpen((prev) => !prev)} className="floating-panel-shadow">
+        Ask Helper
+      </Button>
+    </div>
+  );
+}

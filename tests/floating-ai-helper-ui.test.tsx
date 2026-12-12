@@ -1,0 +1,342 @@
+// @vitest-environment jsdom
+import * as React from "react";
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const pushMock = vi.fn();
+const replaceMock = vi.fn();
+let mockPathname = "/split-groups";
+let mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock, replace: replaceMock, refresh: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => mockPathname,
+  useSearchParams: () => mockSearchParams,
+}));
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+import { ActiveGroupProvider } from "@/components/shell/ActiveGroupContext";
+import { FloatingAiHelper } from "@/components/shell/FloatingAiHelper";
+import { PageSnapshotProvider, usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
+import type { HelperChatResponse, HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+
+const TEST_GROUPS: ShellGroupResource[] = [
+  {
+    id: "grp-apt4b",
+    name: "Apt 4B Roommates",
+    slug: "apt-4b-roommates",
+    groupType: "RESIDENTIAL",
+    status: "ACTIVE",
+    baseCurrency: "USD",
+    currentUserRole: "ADMIN",
+    activeSplitCount: 3,
+  },
+  {
+    id: "grp-tahoe",
+    name: "Tahoe Ski Trip",
+    slug: "tahoe-ski-trip",
+    groupType: "TRIP",
+    status: "ACTIVE",
+    baseCurrency: "USD",
+    currentUserRole: "MEMBER",
+    activeSplitCount: 1,
+  },
+];
+
+const TEST_USER: ShellUserResource = {
+  id: "usr-1",
+  fullName: "Jordan Doe",
+  email: "jordan@ledgersplit.app",
+  displayCurrency: "USD",
+};
+
+const originalFetch = globalThis.fetch;
+
+function installChatFetchMock(
+  responses: Array<{ status: number; body: unknown }>,
+) {
+  let chatIndex = 0;
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (!url.includes("/api/ai-helper/chat")) {
+      return new Response(JSON.stringify({ data: { events: [] } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const next = responses[Math.min(chatIndex, responses.length - 1)];
+    chatIndex += 1;
+    return new Response(JSON.stringify(next.body), {
+      status: next.status,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+  return fetchMock;
+}
+
+function SnapshotSeed({ snapshot }: { snapshot: HelperPageSnapshotRequest | null }) {
+  usePublishPageSnapshot(snapshot);
+  return null;
+}
+
+function renderHelper(options?: {
+  initialGroupId?: string;
+  initialCycle?: string;
+  snapshot?: HelperPageSnapshotRequest | null;
+}) {
+  return render(
+    <ActiveGroupProvider
+      groups={TEST_GROUPS}
+      user={TEST_USER}
+      initialGroupId={options?.initialGroupId ?? "grp-apt4b"}
+      initialCycle={options?.initialCycle ?? "2026-11"}
+    >
+      <PageSnapshotProvider>
+        {options?.snapshot ? <SnapshotSeed snapshot={options.snapshot} /> : null}
+        <FloatingAiHelper />
+      </PageSnapshotProvider>
+    </ActiveGroupProvider>,
+  );
+}
+
+describe("FloatingAiHelper", () => {
+  beforeEach(() => {
+    mockPathname = "/split-groups";
+    mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
+    pushMock.mockReset();
+    replaceMock.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it.each(["/dashboard", "/expenses", "/split-groups", "/settings"])(
+    "renders launcher pill on operational route %s",
+    (route) => {
+      mockPathname = route;
+      renderHelper();
+      expect(screen.getByTestId("floating-ai-helper-launcher")).toHaveTextContent("Ask Helper");
+    },
+  );
+
+  it.each(["/reports", "/reports/rep-1", "/", "/login", "/join/abc"])(
+    "does not render on non-operational route %s",
+    (route) => {
+      mockPathname = route;
+      renderHelper();
+      expect(screen.queryByTestId("floating-ai-helper-launcher")).not.toBeInTheDocument();
+    },
+  );
+
+  it("opens panel with header metadata and 2 strictly same-page quick chips on Split Groups", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/split-groups";
+    renderHelper();
+
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+
+    expect(screen.getByRole("dialog", { name: "LedgerSplit Helper" })).toBeInTheDocument();
+    expect(screen.getByText("LedgerSplit Helper")).toBeInTheDocument();
+    expect(screen.getByText("On: Split Groups")).toBeInTheDocument();
+    expect(screen.getByText("Page guide & quick actions")).toBeInTheDocument();
+    expect(screen.getByTestId("floating-ai-helper-quick-chip-0")).toHaveTextContent("Explain this page");
+    expect(screen.getByTestId("floating-ai-helper-quick-chip-1")).toHaveTextContent("Create a split group");
+  });
+
+  it("submits prompt to /api/ai-helper/chat and renders verdict, capabilities, and follow-up chips", async () => {
+    const user = userEvent.setup();
+    const fetchMock = installChatFetchMock([
+      {
+        status: 200,
+        body: {
+          data: {
+            kind: "EXPLANATION",
+            message: "Split Groups shows your active groups, member balances, and simplified transfers.",
+            capabilities: ["Create or edit a split group", "Adjust split ratios and invite members"],
+            followUpChips: ["Create a split group", "Explain simplified transfers"],
+            actionProposal: null,
+            actionPreviewFields: [],
+            redirectProposal: null,
+          },
+        } satisfies HelperChatResponse,
+      },
+    ]);
+
+    const snapshot: HelperPageSnapshotRequest = {
+      pageId: "split-groups",
+      pathname: "/split-groups",
+      activeGroupId: "grp-apt4b",
+      activeGroupName: "Apt 4B Roommates",
+      activeGroupStatus: "ACTIVE",
+      currentUserRole: "ADMIN",
+      cycleSlug: "2026-11",
+      currency: "USD",
+      isCycleLocked: false,
+      visibleKpis: [{ label: "Active Groups", value: "2" }],
+      activeFilterSummary: "View: Active · Tab: Members & Balances",
+    };
+
+    renderHelper({ snapshot });
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.type(screen.getByTestId("floating-ai-helper-input"), "What does this page do?");
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+
+    await waitFor(() => {
+      const chatCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/api/ai-helper/chat"));
+      expect(chatCalls).toHaveLength(1);
+    });
+
+    const chatCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/api/ai-helper/chat"));
+    const [url, init] = chatCalls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/ai-helper/chat");
+    expect(init.method).toBe("POST");
+    const parsedBody = JSON.parse(String(init.body));
+    expect(parsedBody.message).toBe("What does this page do?");
+    expect(parsedBody.pageSnapshot.pageId).toBe("split-groups");
+    expect(parsedBody.pageSnapshot.visibleKpis).toEqual([{ label: "Active Groups", value: "2" }]);
+
+    expect(
+      await screen.findByText("Split Groups shows your active groups, member balances, and simplified transfers."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("WHAT YOU CAN DO HERE")).toBeInTheDocument();
+    expect(screen.getByText("Create or edit a split group")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Explain simplified transfers" })).toBeInTheDocument();
+  });
+
+  it("renders explicit RedirectProposal link preserving query params without auto-navigating", async () => {
+    const user = userEvent.setup();
+    installChatFetchMock([
+      {
+        status: 200,
+        body: {
+          data: {
+            kind: "REDIRECT_PROPOSAL",
+            message: "Logging an expense happens on the Expenses page.",
+            capabilities: [],
+            followUpChips: [],
+            actionProposal: null,
+            actionPreviewFields: [],
+            redirectProposal: {
+              targetPageId: "expenses",
+              targetPath: "/expenses?group=grp-apt4b&cycle=2026-11",
+              label: "Go to Expenses",
+              reason: "Open Expenses to add or edit group transactions.",
+            },
+          },
+        } satisfies HelperChatResponse,
+      },
+    ]);
+
+    renderHelper();
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.type(screen.getByTestId("floating-ai-helper-input"), "Add an expense for groceries");
+    await user.click(screen.getByTestId("floating-ai-helper-send"));
+
+    const link = await screen.findByTestId("floating-ai-helper-redirect-link");
+    expect(link).toHaveTextContent("Go to Expenses");
+    expect(link).toHaveAttribute("href", "/expenses?group=grp-apt4b&cycle=2026-11");
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it("renders accessible AlertBanner on 429 and 503 responses", async () => {
+    const user = userEvent.setup();
+    installChatFetchMock([
+      { status: 429, body: { code: "RATE_LIMIT_EXCEEDED", error: "Too many helper requests right now." } },
+      { status: 503, body: { code: "AI_SERVICE_UNAVAILABLE", error: "AI helper is temporarily offline." } },
+    ]);
+
+    renderHelper();
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+
+    expect(await screen.findByTestId("floating-ai-helper-error-banner")).toHaveTextContent(
+      "Too many helper requests right now.",
+    );
+
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-1"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("floating-ai-helper-error-banner")).toHaveTextContent(
+        "AI helper is temporarily offline.",
+      );
+    });
+  });
+
+  it("resets ephemeral thread immediately when pathname, group, or cycle changes with zero storage writes", async () => {
+    const user = userEvent.setup();
+    const localSetSpy = vi.spyOn(Storage.prototype, "setItem");
+
+    installChatFetchMock([
+      {
+        status: 200,
+        body: {
+          data: {
+            kind: "EXPLANATION",
+            message: "Initial ephemeral reply.",
+            capabilities: [],
+            followUpChips: [],
+            actionProposal: null,
+            actionPreviewFields: [],
+            redirectProposal: null,
+          },
+        } satisfies HelperChatResponse,
+      },
+    ]);
+
+    const { rerender } = render(
+      <ActiveGroupProvider groups={TEST_GROUPS} user={TEST_USER} initialGroupId="grp-apt4b" initialCycle="2026-11">
+        <PageSnapshotProvider>
+          <FloatingAiHelper />
+        </PageSnapshotProvider>
+      </ActiveGroupProvider>,
+    );
+
+    await user.click(screen.getByTestId("floating-ai-helper-launcher"));
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+    expect(await screen.findByText("Initial ephemeral reply.")).toBeInTheDocument();
+
+    mockSearchParams = new URLSearchParams("group=grp-tahoe&cycle=2026-11");
+    rerender(
+      <ActiveGroupProvider groups={TEST_GROUPS} user={TEST_USER} initialGroupId="grp-tahoe" initialCycle="2026-11">
+        <PageSnapshotProvider>
+          <FloatingAiHelper />
+        </PageSnapshotProvider>
+      </ActiveGroupProvider>,
+    );
+
+    expect(screen.queryByText("Initial ephemeral reply.")).not.toBeInTheDocument();
+    expect(screen.getByTestId("floating-ai-helper-welcome")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("floating-ai-helper-quick-chip-0"));
+    expect(await screen.findByText("Initial ephemeral reply.")).toBeInTheDocument();
+
+    mockPathname = "/expenses";
+    mockSearchParams = new URLSearchParams("group=grp-tahoe&cycle=2026-12");
+    rerender(
+      <ActiveGroupProvider groups={TEST_GROUPS} user={TEST_USER} initialGroupId="grp-tahoe" initialCycle="2026-12">
+        <PageSnapshotProvider>
+          <FloatingAiHelper />
+        </PageSnapshotProvider>
+      </ActiveGroupProvider>,
+    );
+
+    expect(screen.queryByText("Initial ephemeral reply.")).not.toBeInTheDocument();
+    expect(screen.getByText("On: Expenses")).toBeInTheDocument();
+    expect(localSetSpy).not.toHaveBeenCalled();
+  });
+});

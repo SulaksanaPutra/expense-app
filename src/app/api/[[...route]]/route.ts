@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { accountController } from "@/controllers/account.controller";
+import { aiHelperController } from "@/controllers/ai-helper.controller";
 import { aiReportsController } from "@/controllers/ai-reports.controller";
 import { auditLogsController } from "@/controllers/audit-logs.controller";
 import { authController } from "@/controllers/auth.controller";
@@ -123,6 +124,8 @@ app.use("/ai/reports/builder", rateLimit("ai-reports-daily", 100, 86400));
 app.use("/ai/reports/builder", rateLimit("ai-reports-hourly", 20, 3600));
 app.use("/ai/reports/quick-chat", rateLimit("ai-reports-daily", 100, 86400));
 app.use("/ai/reports/quick-chat", rateLimit("ai-reports-hourly", 20, 3600));
+app.use("/ai-helper/chat", rateLimit("ai_helper_hourly", 40, 3600));
+app.use("/ai-helper/chat", rateLimit("ai_helper_daily", 200, 86400));
 
 async function parseJsonBody(c: Context): Promise<Record<string, unknown>> {
   const method = c.req.method.toUpperCase();
@@ -363,6 +366,7 @@ app.get("/realtime/events", async (c) => {
 
 app.get("/fx", dispatch(fxController.getRate));
 app.get("/search", dispatch(searchController.search));
+app.post("/ai-helper/chat", dispatch(aiHelperController.chat));
 
 app.post("/cron/reports", async (c) => {
   const rawInput = await extractRawInput(c);
