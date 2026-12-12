@@ -32,6 +32,11 @@ const DROP_COLUMN_RE =
 const TRUNCATE_RE = /\bTRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
 const ENABLE_RLS_RE =
   /(?:^|;)\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/gi;
+const CREATE_FUNCTION_RE =
+  /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*\(/gi;
+const REVOKE_FUNCTION_RE =
+  /\bREVOKE\s+(?:EXECUTE|ALL(?:\s+PRIVILEGES)?)\s+ON\s+FUNCTION\s+([^;]+?)\s+FROM\s+([^;]+)/gi;
+const REQUIRED_REVOKE_GRANTEES = ["public", "anon", "authenticated"];
 
 const DOLLAR_QUOTE_TAG_RE = /^\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$/;
 
@@ -158,6 +163,75 @@ function normalizeTableKey(schema, table) {
   if (!table) return "";
   const s = (schema || "public").toLowerCase();
   return `${s}.${table.toLowerCase()}`;
+}
+
+/**
+ * Splits a SQL clause by top-level commas (ignoring commas inside parentheses).
+ * @param {string} text
+ * @returns {string[]}
+ */
+function splitTopLevelCommas(text) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === "(") depth += 1;
+    else if (text[i] === ")") depth = Math.max(0, depth - 1);
+    else if (text[i] === "," && depth === 0) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (start < text.length) {
+    parts.push(text.slice(start));
+  }
+  return parts;
+}
+
+/**
+ * Collects revoked grantees per normalized "schema.function" key from comment-stripped SQL.
+ * @param {string} strippedSql
+ * @returns {Map<string, Set<string>>}
+ */
+function collectRevokedFunctionGrantees(strippedSql) {
+  const revokedByFn = new Map();
+  REVOKE_FUNCTION_RE.lastIndex = 0;
+  let match;
+  while ((match = REVOKE_FUNCTION_RE.exec(strippedSql)) !== null) {
+    const targetsRaw = match[1];
+    const granteesRaw = match[2].replace(/\s+(?:CASCADE|RESTRICT)\s*$/i, "");
+
+    const grantees = granteesRaw
+      .split(",")
+      .map((g) =>
+        g
+          .trim()
+          .replace(/^(?:GROUP|ROLE)\s+/i, "")
+          .replace(/^"|"$/g, "")
+          .toLowerCase(),
+      )
+      .filter(Boolean);
+
+    if (grantees.length === 0) continue;
+
+    for (const target of splitTopLevelCommas(targetsRaw)) {
+      const fnMatch = target.match(
+        /^\s*(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/,
+      );
+      if (!fnMatch) continue;
+      const fnKey = normalizeTableKey(fnMatch[1], fnMatch[2]);
+      if (!fnKey) continue;
+      let set = revokedByFn.get(fnKey);
+      if (!set) {
+        set = new Set();
+        revokedByFn.set(fnKey, set);
+      }
+      for (const grantee of grantees) {
+        set.add(grantee);
+      }
+    }
+  }
+  return revokedByFn;
 }
 
 /**
@@ -332,6 +406,54 @@ export function auditMigrationSql(filename, sql, options = {}) {
     }
   }
 
+  // 6. SECURITY DEFINER function hardening (SET search_path = '' + REVOKE EXECUTE FROM PUBLIC, anon, authenticated)
+  const revokedByFn = collectRevokedFunctionGrantees(stripped);
+  CREATE_FUNCTION_RE.lastIndex = 0;
+  let fnMatch;
+  while ((fnMatch = CREATE_FUNCTION_RE.exec(stripped)) !== null) {
+    const fnKey = normalizeTableKey(fnMatch[1], fnMatch[2]);
+    const fnLine = lineNumberAt(stripped, fnMatch.index);
+    const semiIdx = stripped.indexOf(";", fnMatch.index);
+    const fnStmt =
+      semiIdx === -1
+        ? stripped.slice(fnMatch.index)
+        : stripped.slice(fnMatch.index, semiIdx);
+
+    if (!/\bSECURITY\s+DEFINER\b/i.test(fnStmt)) {
+      continue;
+    }
+
+    const hasEmptySearchPath = /\bSET\s+search_path\s*(?:=|TO)\s*''(?=\s|$|;|,|\$)/i.test(
+      fnStmt,
+    );
+    if (!hasEmptySearchPath) {
+      const hasAnySearchPath = /\bSET\s+search_path\b/i.test(fnStmt);
+      findings.push({
+        file: filename,
+        line: fnLine,
+        rule: "security-definer-search-path",
+        severity: advisorySeverity,
+        message: hasAnySearchPath
+          ? `SECURITY DEFINER function "${fnKey}" must set "SET search_path = ''" (empty search_path) instead of a non-empty search_path.`
+          : `SECURITY DEFINER function "${fnKey}" is missing "SET search_path = ''".`,
+      });
+    }
+
+    const revoked = revokedByFn.get(fnKey) || new Set();
+    const missingGrantees = REQUIRED_REVOKE_GRANTEES.filter(
+      (grantee) => !revoked.has(grantee),
+    );
+    if (missingGrantees.length > 0) {
+      findings.push({
+        file: filename,
+        line: fnLine,
+        rule: "security-definer-revoke-execute",
+        severity: advisorySeverity,
+        message: `SECURITY DEFINER function "${fnKey}" is missing REVOKE EXECUTE ON FUNCTION ... FROM ${missingGrantees.join(", ")} (required grantees: PUBLIC, anon, authenticated).`,
+      });
+    }
+  }
+
   return {
     file: filename,
     findings,
@@ -341,14 +463,32 @@ export function auditMigrationSql(filename, sql, options = {}) {
 }
 
 /**
- * Returns changed and untracked SQL migration basenames when --changed-only is active.
+ * Returns changed and untracked SQL migration basenames relative to git HEAD (and optional baseRef).
  * @param {string} dirPath
+ * @param {string | null} [baseRef]
  * @returns {Set<string> | null}
  */
-function getChangedMigrationFiles(dirPath) {
+function getChangedMigrationFiles(dirPath, baseRef = null) {
   try {
     const relDir = path.relative(process.cwd(), dirPath).replace(/\\/g, "/");
+    if (relDir.startsWith("..") || path.isAbsolute(relDir)) {
+      return null;
+    }
     const files = new Set();
+
+    if (baseRef) {
+      const baseDiffOutput = execFileSync(
+        "git",
+        ["diff", "--name-only", "--diff-filter=AM", `${baseRef}...HEAD`, "--", relDir],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+      );
+      for (const line of baseDiffOutput.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (trimmed.endsWith(".sql")) {
+          files.add(path.basename(trimmed));
+        }
+      }
+    }
 
     const diffOutput = execFileSync(
       "git",
@@ -384,7 +524,7 @@ function getChangedMigrationFiles(dirPath) {
  * Audits all `.sql` migration files in a directory.
  *
  * @param {string} dirPath
- * @param {{ strict?: boolean, changedOnly?: boolean }} [options]
+ * @param {{ strict?: boolean, changedOnly?: boolean, baseRef?: string | null }} [options]
  */
 export function runMigrationAudit(dirPath, options = {}) {
   const resolvedDir = path.resolve(dirPath);
@@ -436,10 +576,10 @@ export function runMigrationAudit(dirPath, options = {}) {
     }
   }
 
-  const changedSet = options.changedOnly ? getChangedMigrationFiles(resolvedDir) : null;
+  const changedSet = getChangedMigrationFiles(resolvedDir, options.baseRef || null);
 
   for (const name of sorted) {
-    if (changedSet && !changedSet.has(name)) {
+    if (options.changedOnly && changedSet && !changedSet.has(name)) {
       continue;
     }
     const fullPath = path.join(resolvedDir, name);
@@ -467,6 +607,7 @@ function parseCliArgs(argv) {
   const args = {
     dir: path.join(process.cwd(), "supabase", "migrations"),
     file: null,
+    baseRef: null,
     json: false,
     strict: false,
     changedOnly: false,
@@ -480,6 +621,7 @@ function parseCliArgs(argv) {
     else if (arg === "--fail-on-violation") args.failOnViolation = true;
     else if (arg.startsWith("--dir=")) args.dir = arg.slice("--dir=".length);
     else if (arg.startsWith("--file=")) args.file = arg.slice("--file=".length);
+    else if (arg.startsWith("--base=")) args.baseRef = arg.slice("--base=".length);
   }
 
   return args;
@@ -507,6 +649,7 @@ function main() {
     report = runMigrationAudit(args.dir, {
       strict: args.strict,
       changedOnly: args.changedOnly,
+      baseRef: args.baseRef,
     });
   }
 

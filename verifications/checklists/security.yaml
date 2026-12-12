@@ -47,3 +47,19 @@ criteria:
     question: "Are non-trivial authorization, invite-token, RLS, or financial business-logic diffs triaged with call-graph evidence into TRUE_POSITIVE, FALSE_POSITIVE, or UNKNOWN, routing non-false findings to AppSec?"
     evidence_required: "reports/tier2-security/security-triage-report.json"
     anti_gaming_note: "Advisory only; grounds every finding in concrete diff hunks and call-graph paths without blocking PR merges."
+
+  - id: SEC-06
+    constraint: must_have
+    tier: 1
+    verifier: suppression-gate
+    question: "Are all code files free of unbaselined linter, TypeScript, Semgrep, Stryker, and coverage ignore suppression directives, with shrink-only allowlist enforcement?"
+    evidence_required: "Exit code 0 from verifications/tier1/semgrep/check-suppressions.mjs"
+    anti_gaming_note: "Blocks eslint-disable, @ts-expect-error, @ts-ignore, @ts-nocheck, nosemgrep, Stryker disable, and v8/c8/istanbul ignore directives unless explicitly baselined in a shrink-only allowlist."
+
+  - id: SEC-07
+    constraint: must_have
+    tier: 1
+    verifier: production-stub-scan
+    question: "Is production code under src/ free of half-baked stub markers, production mocks/stubs, unresolved TODOs, and non-JSX server-side or comment placeholder markers?"
+    evidence_required: "Exit code 0 from verifications/tier1/semgrep/check-production-stubs.mjs"
+    anti_gaming_note: "Scopes placeholder strictly to comments and non-JSX server files so React input placeholder attributes never false-positive."

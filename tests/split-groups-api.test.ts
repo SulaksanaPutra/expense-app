@@ -33,8 +33,6 @@ vi.mock("@/lib/auth/guards", () => ({
 
 import { app } from "@/app/api/[[...route]]/route";
 
-const GRP_1 = "11111111-1111-4111-8111-111111111101";
-
 describe("Money Utilities (Minor Units)", () => {
   it("parses currency inputs without floating-point drift", () => {
     expect(parseCurrencyInputToMinorUnits("19.99", "USD")).toBe(1999);

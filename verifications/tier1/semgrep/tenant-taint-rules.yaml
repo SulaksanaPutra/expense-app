@@ -21,10 +21,12 @@ rules:
       - pattern: DOMPurify.sanitize(...)
       - pattern: escapeHtml(...)
     pattern-sinks:
-      - pattern: dangerouslySetInnerHTML={{ __html: $SINK }}
-        focus-metavariable: $SINK
-      - pattern: $EL.innerHTML = $SINK
-        focus-metavariable: $SINK
+      - patterns:
+          - pattern: dangerouslySetInnerHTML={{ __html: $SINK }}
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $EL.innerHTML = $SINK
+          - focus-metavariable: $SINK
 
   - id: ledgersplit-postgrest-filter-injection
     mode: taint
@@ -45,10 +47,12 @@ rules:
       - pattern: escapePostgrestValue(...)
       - pattern: isValidUuid(...)
     pattern-sinks:
-      - pattern: $QUERY.or($SINK)
-        focus-metavariable: $SINK
-      - pattern: $QUERY.filter($COL, $OP, $SINK)
-        focus-metavariable: $SINK
+      - patterns:
+          - pattern: $QUERY.or($SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $QUERY.filter($COL, $OP, $SINK)
+          - focus-metavariable: $SINK
 
   - id: ledgersplit-service-role-client-leak
     languages: [typescript, javascript]
@@ -94,11 +98,15 @@ rules:
       - pattern: sanitizeRedirectPath(...)
       - pattern: resolveRedirectParam(...)
     pattern-sinks:
-      - pattern: redirect($SINK)
-        focus-metavariable: $SINK
-      - pattern: NextResponse.redirect($SINK)
-        focus-metavariable: $SINK
-      - pattern: window.location.assign($SINK)
-        focus-metavariable: $SINK
-      - pattern: window.location.href = $SINK
-        focus-metavariable: $SINK
+      - patterns:
+          - pattern: redirect($SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: NextResponse.redirect($SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: window.location.assign($SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: window.location.href = $SINK
+          - focus-metavariable: $SINK

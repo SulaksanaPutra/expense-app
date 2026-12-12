@@ -22,7 +22,6 @@ import {
   SPLIT_MODE,
   type Group,
   type GroupMember,
-  type User,
   type UserSetting,
 } from "@/types";
 
@@ -64,25 +63,6 @@ const USER_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
 const GROUP_ID = "33333333-3333-4333-8333-333333333333";
 const TS = "2026-01-01T00:00:00.000Z";
-
-function makeProfile(overrides: Partial<User> = {}): User {
-  return {
-    id: USER_ID,
-    full_name: "Alex Rivera",
-    email: "alex@example.com",
-    phone_number: "+14155550100",
-    phone_verified: true,
-    timezone: "America/Los_Angeles",
-    base_currency: "USD",
-    display_currency: "USD",
-    personal_share_cap_cents: 50000,
-    is_guest: false,
-    guest_created_by: null,
-    created_at: TS,
-    updated_at: TS,
-    ...overrides,
-  };
-}
 
 function makeMembership(overrides: Partial<GroupMember> = {}): GroupMember {
   return {
