@@ -60,6 +60,8 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "verifications/tier1/arch/verify-architecture-patterns.mjs",
     "verifications/tier1/arch/verify-error-contracts.mjs",
     "verifications/tier1/arch/verify-typed-constants.mjs",
+    "verifications/tier1/arch/verify-ledger-atomicity.mjs",
+    "verifications/tier1/arch/ledger-atomicity-allowlist.json",
   ],
   security: [
     "src/app/api/**",
@@ -342,7 +344,7 @@ function runInlineArbitraryClassCheck(rootDir) {
 const ASPECT_GATE_MAP = {
   "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "design-tokens", "vitest"],
   database: ["migration-audit", "schema-contracts"],
-  "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "verify-error-contracts", "verify-typed-constants", "vitest"],
+  "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "verify-error-contracts", "verify-typed-constants", "verify-ledger-atomicity", "vitest"],
   "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest"],
   architecture: [
     "typecheck",
@@ -352,6 +354,7 @@ const ASPECT_GATE_MAP = {
     "verify-architecture-patterns",
     "verify-error-contracts",
     "verify-typed-constants",
+    "verify-ledger-atomicity",
     "suppression-gate",
     "production-stub-scan",
   ],
@@ -377,6 +380,7 @@ const GATE_ORDER = [
   "verify-architecture-patterns",
   "verify-error-contracts",
   "verify-typed-constants",
+  "verify-ledger-atomicity",
   "migration-audit",
   "schema-contracts",
   "openapi-contract-audit",
@@ -469,6 +473,12 @@ function buildGateRegistry(rootDir) {
       type: "command",
       cmd: nodeCmd,
       args: ["verifications/tier1/arch/verify-typed-constants.mjs"],
+    },
+    "verify-ledger-atomicity": {
+      name: "verify-ledger-atomicity",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/arch/verify-ledger-atomicity.mjs"],
     },
     "dependency-cruiser": {
       name: "dependency-cruiser",

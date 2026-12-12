@@ -12,6 +12,8 @@ path_triggers:
   - "verifications/tier1/arch/verify-architecture-patterns.mjs"
   - "verifications/tier1/arch/verify-error-contracts.mjs"
   - "verifications/tier1/arch/verify-typed-constants.mjs"
+  - "verifications/tier1/arch/verify-ledger-atomicity.mjs"
+  - "verifications/tier1/arch/ledger-atomicity-allowlist.json"
 
 criteria:
   - id: ARCH-01
@@ -70,3 +72,10 @@ criteria:
     verifier: verify-typed-constants
     question: "Do controllers and services avoid direct string literals in favor of typed enums or as-const constants from src/types/<domain>.ts or src/types/common.ts?"
     evidence_required: "Exit code 0 from node verifications/tier1/arch/verify-typed-constants.mjs"
+
+  - id: ARCH-09
+    constraint: must_have
+    tier: 1
+    verifier: verify-ledger-atomicity
+    question: "Do exported service methods and controller actions avoid introducing new non-atomic multi-mutation write sequences across their local helper call graphs?"
+    evidence_required: "Exit code 0 from node verifications/tier1/arch/verify-ledger-atomicity.mjs"
