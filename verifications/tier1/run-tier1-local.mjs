@@ -55,6 +55,9 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "src/**",
     "tsconfig.json",
     "eslint.config.mjs",
+    "knip.json",
+    "package.json",
+    "package-lock.json",
     "verifications/tier1/arch/.dependency-cruiser.mjs",
     "verifications/tier1/arch/verify-layer-boundaries.mjs",
     "verifications/tier1/arch/verify-architecture-patterns.mjs",
@@ -349,6 +352,7 @@ const ASPECT_GATE_MAP = {
   architecture: [
     "typecheck",
     "lint",
+    "knip",
     "dependency-cruiser",
     "verify-layer-boundaries",
     "verify-architecture-patterns",
@@ -372,6 +376,7 @@ const ASPECT_GATE_MAP = {
 const GATE_ORDER = [
   "typecheck",
   "lint",
+  "knip",
   "a11y-dom-ids",
   "arbitrary-classes",
   "design-tokens",
@@ -403,6 +408,13 @@ function buildGateRegistry(rootDir) {
     process.platform === "win32" ? "depcruise.cmd" : "depcruise",
   );
   const hasLocalDepcruise = fs.existsSync(depcruiseBin);
+  const knipBin = path.join(
+    rootDir,
+    "node_modules",
+    ".bin",
+    process.platform === "win32" ? "knip.cmd" : "knip",
+  );
+  const hasLocalKnip = fs.existsSync(knipBin);
   const supabaseBin = path.join(
     rootDir,
     "node_modules",
@@ -433,6 +445,12 @@ function buildGateRegistry(rootDir) {
       type: "command",
       cmd: npmCmd,
       args: ["run", "lint"],
+    },
+    knip: {
+      name: "knip",
+      type: "command",
+      cmd: hasLocalKnip ? knipBin : npxCmd,
+      args: hasLocalKnip ? [] : ["--no-install", "knip"],
     },
     "a11y-dom-ids": fs.existsSync(a11yDomIdsScript)
       ? {

@@ -39,6 +39,7 @@ next-env.d.ts
 # opencode scratch & verification artifacts
 .opencode/
 .verification/
+_trusted_verifications/
 playwright-report/
 test-results/
 reports/
