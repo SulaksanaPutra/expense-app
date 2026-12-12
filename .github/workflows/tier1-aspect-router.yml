@@ -473,6 +473,12 @@ jobs:
       - name: Check test suites for over-mocking and assertion tampering
         run: node _trusted_verifications/verifications/tier1/semgrep/check-anti-mocking.mjs
 
+      - name: Check for unapproved suppression escape hatches
+        run: node _trusted_verifications/verifications/tier1/semgrep/check-suppressions.mjs --baseline-allowlist=_trusted_verifications/verifications/tier1/semgrep/suppression-allowlist.json
+
+      - name: Scan production code for half-baked stubs and placeholders
+        run: node _trusted_verifications/verifications/tier1/semgrep/check-production-stubs.mjs
+
       - name: Run Semgrep taint rules (diff-aware against base SHA)
         run: |
           docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
