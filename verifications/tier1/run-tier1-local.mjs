@@ -37,7 +37,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "src/app/globals.css",
     "public/**",
   ],
-  database: ["supabase/migrations/**", "supabase/seed.sql"],
+  database: ["supabase/migrations/**", "supabase/seed.sql", "supabase/config.jsonc"],
   "backend-api": [
     "src/app/api/**",
     "src/controllers/**",
@@ -343,7 +343,7 @@ function runInlineArbitraryClassCheck(rootDir) {
 
 const ASPECT_GATE_MAP = {
   "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "design-tokens", "vitest"],
-  database: ["migration-audit", "schema-contracts"],
+  database: ["supabase-config-validate", "migration-audit", "schema-contracts"],
   "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "verify-error-contracts", "verify-typed-constants", "verify-ledger-atomicity", "vitest"],
   "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest"],
   architecture: [
@@ -381,6 +381,7 @@ const GATE_ORDER = [
   "verify-error-contracts",
   "verify-typed-constants",
   "verify-ledger-atomicity",
+  "supabase-config-validate",
   "migration-audit",
   "schema-contracts",
   "openapi-contract-audit",
@@ -402,6 +403,13 @@ function buildGateRegistry(rootDir) {
     process.platform === "win32" ? "depcruise.cmd" : "depcruise",
   );
   const hasLocalDepcruise = fs.existsSync(depcruiseBin);
+  const supabaseBin = path.join(
+    rootDir,
+    "node_modules",
+    ".bin",
+    process.platform === "win32" ? "supabase.cmd" : "supabase",
+  );
+  const hasLocalSupabase = fs.existsSync(supabaseBin);
   const a11yDomIdsScript = path.join(
     rootDir,
     "scripts",
@@ -497,6 +505,14 @@ function buildGateRegistry(rootDir) {
             "verifications/tier1/arch/.dependency-cruiser.mjs",
             "src",
           ],
+    },
+    "supabase-config-validate": {
+      name: "supabase-config-validate",
+      type: "command",
+      cmd: hasLocalSupabase ? supabaseBin : npxCmd,
+      args: hasLocalSupabase
+        ? ["config", "validate"]
+        : ["--no-install", "supabase", "config", "validate"],
     },
     "migration-audit": {
       name: "migration-audit",
