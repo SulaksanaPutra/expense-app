@@ -9,16 +9,20 @@ const config = {
     configFile: "vitest.config.ts",
     related: true,
   },
-  // Focus mutation budget on compact, high-value pure domain money, split, and cycle modules
+  // Focus mutation budget on compact, high-value pure domain + HTTP/error contract modules
   mutate: [
     "src/utils/money.ts",
     "src/lib/expenses/split-engine.ts",
     "src/lib/expenses/debt-simplification.ts",
     "src/utils/cycles.ts",
+    "src/utils/http.ts",
+    "src/lib/errors/http.ts",
+    "src/lib/supabase/wrapper.ts",
   ],
   incremental: true,
   incrementalFile: "reports/stryker-incremental.json",
   cleanTempDir: "always",
+  ignorePatterns: [".stitch", "reports", ".next", "e2e", "docs"],
   reporters: ["progress", "clear-text", "json", "html"],
   thresholds: {
     high: 85,
