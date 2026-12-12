@@ -52,6 +52,10 @@ jobs:
               - 'src/dto/**'
               - 'src/utils/**'
               - 'src/types/**'
+              - 'src/lib/errors/**'
+              - 'src/lib/supabase/**'
+              - 'tests/**'
+              - 'e2e/**'
               - 'package.json'
               - 'package-lock.json'
             architecture:
@@ -68,12 +72,15 @@ jobs:
               - 'src/app/join/**'
               - 'src/components/**'
               - 'src/app/globals.css'
+              - 'e2e/**'
             security:
               - 'src/**'
               - 'src/proxy.ts'
               - 'supabase/migrations/**'
               - 'supabase/config.jsonc'
               - 'scripts/**'
+              - 'tests/**'
+              - 'e2e/**'
               - 'package.json'
               - 'package-lock.json'
             verifications_touched:
@@ -361,6 +368,9 @@ jobs:
       - name: Run deterministic error-contract boundary audit
         run: node _trusted_verifications/verifications/tier1/arch/verify-error-contracts.mjs
 
+      - name: Run deterministic client HTTP 404-for-empty contract audit
+        run: node _trusted_verifications/verifications/tier1/arch/verify-client-http-contracts.mjs
+
       - name: Run deterministic typed-constants & common-types audit
         run: node _trusted_verifications/verifications/tier1/arch/verify-typed-constants.mjs
 
@@ -388,11 +398,19 @@ jobs:
           path: _trusted_verifications
           sparse-checkout: |
             verifications/tier1/a11y
+            verifications/tier1/arch
+            verifications/tier1/semgrep
             scripts
           persist-credentials: false
 
       - run: npm run typecheck
       - run: npm run lint
+
+      - name: Audit client HTTP 404-for-empty contracts
+        run: node _trusted_verifications/verifications/tier1/arch/verify-client-http-contracts.mjs
+
+      - name: Check test & E2E suites for anti-mocking and error-guard compliance
+        run: node _trusted_verifications/verifications/tier1/semgrep/check-anti-mocking.mjs
 
       - name: Audit deterministic DOM IDs for accessibility
         run: node _trusted_verifications/scripts/audit-a11y-dom-ids.mjs --fail-on-violation

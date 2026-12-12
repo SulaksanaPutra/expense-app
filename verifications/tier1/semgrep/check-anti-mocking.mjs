@@ -28,6 +28,15 @@ const SKIPPED_TEST_RE = /\b(?:describe|it|test)\.skip\s*\(/g;
 const TEST_BLOCK_RE = /\b(?:it|test)\s*\(/g;
 const ASSERTION_CALL_RE = /\b(?:expect|assert|expectTypeOf)\w*\s*\(/;
 const MOCK_CALL_RE = /\bvi\.(?:mock|doMock|spyOn|stubGlobal)\s*\(/g;
+const FETCH_MOCK_RE =
+  /\bvi\.(?:spyOn\s*\(\s*(?:globalThis|window)\s*,\s*["']fetch["']|stubGlobal\s*\(\s*["']fetch["'])|\b(?:globalThis|window)\.fetch\s*=/;
+const STATUS_200_RE = /\bstatus\s*:\s*200\b/;
+const COLLECTION_URL_IN_TEST_RE =
+  /\/api\/(?:expenses|reports\/expenses|settlements|reminders|notifications|search|groups|realtime\/events|fx)|\/(?:members|balances|debts|audit-logs|billing-cycles|cycle-summaries|invites|summary|revisions|adjustments|settings)\b/;
+const HANDLES_404_CONTRACT_RE =
+  /\bRECORD_NOT_FOUND\b|\bstatus\s*:\s*404\b|\bemptyCollectionResponse\b/;
+const E2E_ERROR_GUARD_IMPORT_RE =
+  /from\s+["'](?:\.\/|\.\.\/)+helpers\/error-guard(?:\.ts)?["']/;
 const TAUTOLOGY_RE =
   /\bexpect\s*\(\s*(true|false|null|undefined|-?\d+(?:\.\d+)?)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/g;
 const DISABLED_VERIFICATION_RE =
@@ -295,6 +304,39 @@ export function analyzeTestFile(filePath, content) {
     });
   }
 
+  // 6. Hard violation: E2E specs must import the shared error-guard fixture
+  const normalizedPath = String(filePath).replace(/\\/g, "/");
+  const isE2ESpec =
+    normalizedPath.startsWith("e2e/") && /\.spec\.ts$/.test(normalizedPath);
+  if (isE2ESpec && !E2E_ERROR_GUARD_IMPORT_RE.test(raw)) {
+    violations.push({
+      file: filePath,
+      line: 1,
+      rule: "e2e-must-use-error-guard",
+      severity: "error",
+      message: `E2E spec must import test/expect from "./helpers/error-guard" so uncaught pageerror, console.error, unexpected >=400 API responses, and error banners fail tests automatically.`,
+    });
+  }
+
+  // 7. Hard violation: UI tests mocking fetch with `status: 200` on 404-for-empty
+  //    collection/report/search/singleton endpoints without testing `404 RECORD_NOT_FOUND`
+  const isUiTest = /\.test\.tsx$/.test(normalizedPath);
+  if (
+    isUiTest &&
+    FETCH_MOCK_RE.test(raw) &&
+    COLLECTION_URL_IN_TEST_RE.test(raw) &&
+    STATUS_200_RE.test(raw) &&
+    !HANDLES_404_CONTRACT_RE.test(raw)
+  ) {
+    violations.push({
+      file: filePath,
+      line: 1,
+      rule: "no-stale-empty-200-fetch-mock",
+      severity: "error",
+      message: `UI test mocks 404-for-empty API fetch with status 200 without testing the backend 404 RECORD_NOT_FOUND contract; add 404 RECORD_NOT_FOUND coverage or use an empty-404 response helper.`,
+    });
+  }
+
   return {
     file: filePath,
     testCount: testBlocks.length,
@@ -306,7 +348,7 @@ export function analyzeTestFile(filePath, content) {
   };
 }
 
-function collectTestFiles(dir) {
+function collectTestFiles(dir, pattern = /\.test\.(?:ts|tsx)$/) {
   const results = [];
   if (!fs.existsSync(dir)) return results;
 
@@ -316,8 +358,8 @@ function collectTestFiles(dir) {
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      results.push(...collectTestFiles(fullPath));
-    } else if (entry.isFile() && /\.test\.(?:ts|tsx)$/.test(entry.name)) {
+      results.push(...collectTestFiles(fullPath, pattern));
+    } else if (entry.isFile() && pattern.test(entry.name)) {
       results.push(fullPath);
     }
   }
@@ -325,14 +367,18 @@ function collectTestFiles(dir) {
 }
 
 /**
- * Audits all `tests/**\/*.test.{ts,tsx}` files under `rootDir`.
+ * Audits all `tests/**\/*.test.{ts,tsx}` and `e2e/**\/*.spec.ts` files under `rootDir`.
  *
  * @param {string} [rootDir]
  */
 export function auditTestSuite(rootDir = process.cwd()) {
   const root = path.resolve(rootDir);
   const testsDir = path.join(root, "tests");
-  const testFiles = collectTestFiles(testsDir);
+  const e2eDir = path.join(root, "e2e");
+  const testFiles = [
+    ...collectTestFiles(testsDir, /\.test\.(?:ts|tsx)$/),
+    ...collectTestFiles(e2eDir, /\.spec\.ts$/),
+  ];
 
   const fileReports = [];
   const allViolations = [];

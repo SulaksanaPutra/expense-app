@@ -40,11 +40,14 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "src/app/**/layout.tsx",
     "src/app/globals.css",
     "public/**",
+    "e2e/**",
   ],
   database: ["supabase/migrations/**", "supabase/seed.sql"],
   "backend-api": [
     "src/app/api/**",
     "src/controllers/**",
+    "src/lib/errors/**",
+    "src/lib/supabase/**",
     "docs/architecture/openapi.json",
   ],
   "business-logic": [
@@ -53,7 +56,10 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "src/controllers/**",
     "src/dto/**",
     "src/types/**",
+    "src/lib/errors/**",
+    "src/lib/supabase/**",
     "tests/**",
+    "e2e/**",
   ],
   architecture: [
     "src/**",
@@ -63,6 +69,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "verifications/tier1/arch/verify-layer-boundaries.mjs",
     "verifications/tier1/arch/verify-architecture-patterns.mjs",
     "verifications/tier1/arch/verify-error-contracts.mjs",
+    "verifications/tier1/arch/verify-client-http-contracts.mjs",
     "verifications/tier1/arch/verify-typed-constants.mjs",
   ],
   security: [
@@ -344,10 +351,10 @@ function runInlineArbitraryClassCheck(rootDir) {
 }
 
 const ASPECT_GATE_MAP = {
-  "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "design-tokens", "vitest"],
+  "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "design-tokens", "verify-client-http-contracts", "anti-mocking-audit", "vitest"],
   database: ["migration-audit", "schema-contracts"],
-  "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "verify-error-contracts", "verify-typed-constants", "vitest"],
-  "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest"],
+  "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "verify-error-contracts", "verify-typed-constants", "vitest", "stryker"],
+  "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest", "stryker"],
   architecture: [
     "typecheck",
     "lint",
@@ -355,6 +362,7 @@ const ASPECT_GATE_MAP = {
     "verify-layer-boundaries",
     "verify-architecture-patterns",
     "verify-error-contracts",
+    "verify-client-http-contracts",
     "verify-typed-constants",
   ],
   security: ["typecheck", "lint", "anti-mocking-audit", "controller-auth-guards", "vitest"],
@@ -370,6 +378,7 @@ const GATE_ORDER = [
   "verify-layer-boundaries",
   "verify-architecture-patterns",
   "verify-error-contracts",
+  "verify-client-http-contracts",
   "verify-typed-constants",
   "migration-audit",
   "schema-contracts",
@@ -377,6 +386,7 @@ const GATE_ORDER = [
   "controller-auth-guards",
   "anti-mocking-audit",
   "vitest",
+  "stryker",
 ];
 
 function buildGateRegistry(rootDir) {
@@ -391,8 +401,17 @@ function buildGateRegistry(rootDir) {
     : fs.existsSync(canonicalDepcruiseBin)
       ? canonicalDepcruiseBin
       : null;
+  const strykerBinName = process.platform === "win32" ? "stryker.cmd" : "stryker";
+  const worktreeStrykerBin = path.join(rootDir, "node_modules", ".bin", strykerBinName);
+  const canonicalStrykerBin = path.join(CANONICAL_REPO_DIR, "node_modules", ".bin", strykerBinName);
+  const strykerBin = fs.existsSync(worktreeStrykerBin)
+    ? worktreeStrykerBin
+    : fs.existsSync(canonicalStrykerBin)
+      ? canonicalStrykerBin
+      : null;
   const tier1Script = (...segments) => path.join(TIER1_DIR, ...segments);
   const depcruiseConfig = tier1Script("arch", ".dependency-cruiser.mjs");
+  const strykerConfig = tier1Script("business-logic", "stryker.config.mjs");
   const a11yDomIdsScript = path.join(
     rootDir,
     "scripts",
@@ -458,6 +477,12 @@ function buildGateRegistry(rootDir) {
       type: "command",
       cmd: nodeCmd,
       args: [tier1Script("arch", "verify-error-contracts.mjs")],
+    },
+    "verify-client-http-contracts": {
+      name: "verify-client-http-contracts",
+      type: "command",
+      cmd: nodeCmd,
+      args: [tier1Script("arch", "verify-client-http-contracts.mjs")],
     },
     "verify-typed-constants": {
       name: "verify-typed-constants",
@@ -525,6 +550,15 @@ function buildGateRegistry(rootDir) {
       cmd: npmCmd,
       args: ["test"],
     },
+    stryker: {
+      name: "stryker",
+      type: "command",
+      cmd: strykerBin ?? npxCmd,
+      args: strykerBin
+        ? ["run", strykerConfig, "--incremental"]
+        : ["--no-install", "stryker", "run", strykerConfig, "--incremental"],
+      timeoutMs: 300_000,
+    },
   };
 }
 
@@ -533,6 +567,7 @@ const HEAVY_GATES = new Set([
   "lint",
   "dependency-cruiser",
   "vitest",
+  "stryker",
 ]);
 
 const DEFAULT_CONCURRENCY = 4;
@@ -593,6 +628,10 @@ function executeGateAsync(gate, rootDir, dryRun) {
     let timedOut = false;
     let settled = false;
 
+    const gateTimeoutMs =
+      typeof gate.timeoutMs === "number" && gate.timeoutMs > 0
+        ? gate.timeoutMs
+        : GATE_TIMEOUT_MS;
     const timer = setTimeout(() => {
       timedOut = true;
       try {
@@ -607,7 +646,7 @@ function executeGateAsync(gate, rootDir, dryRun) {
           // Ignore
         }
       }, 5_000).unref();
-    }, GATE_TIMEOUT_MS);
+    }, gateTimeoutMs);
     timer.unref();
 
     const finish = (exitCode, errorMessage = null) => {
@@ -618,7 +657,7 @@ function executeGateAsync(gate, rootDir, dryRun) {
       const stdout = Buffer.concat(stdoutChunks).toString("utf8");
       const stderr = Buffer.concat(stderrChunks).toString("utf8");
       const note = timedOut
-        ? `Gate timed out after ${GATE_TIMEOUT_MS}ms`
+        ? `Gate timed out after ${gateTimeoutMs}ms`
         : truncated
           ? "[output truncated at 10MB limit]"
           : null;

@@ -9,8 +9,13 @@ path_triggers:
   - "src/lib/expenses/**"
   - "src/lib/groups/**"
   - "src/lib/settings/**"
+  - "src/lib/errors/**"
+  - "src/lib/supabase/**"
   - "src/lib/*.ts"
+  - "src/utils/**"
   - "src/types/**"
+  - "tests/**"
+  - "e2e/**"
 
 criteria:
   - id: BL-01
