@@ -343,7 +343,7 @@ jobs:
           persist-credentials: false
 
       - run: npm run typecheck
-      - run: npm run lint
+      - run: npx --no-install eslint --max-warnings=0 .
       - run: npm run build
 
       - name: Run dependency-cruiser architecture boundary rules
@@ -392,7 +392,7 @@ jobs:
           persist-credentials: false
 
       - run: npm run typecheck
-      - run: npm run lint
+      - run: npx --no-install eslint --max-warnings=0 .
 
       - name: Audit deterministic DOM IDs for accessibility
         run: node _trusted_verifications/scripts/audit-a11y-dom-ids.mjs --fail-on-violation
