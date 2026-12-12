@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "description": "Shrink-only baseline allowlist of audited legacy multi-mutation controller flows (ADR-0014 / Issue #259). Adding entries or increasing counts exits non-zero.",
+  "maxTotalCount": 5,
+  "entries": [
+    {
+      "id": "groupInvitesController.accept",
+      "file": "src/controllers/group-invites.controller.ts",
+      "layer": "controller",
+      "mutationCount": 2,
+      "reason": "Audited legacy flow (ADR-0014): inserts group_members row then marks group_invites accepted; pending atomic RPC migration."
+    },
+    {
+      "id": "groupSettingsController.update",
+      "file": "src/controllers/group-settings.controller.ts",
+      "layer": "controller",
+      "mutationCount": 2,
+      "reason": "Audited legacy flow (ADR-0014): sets default settlement handle RPC then upserts group_settings; pending atomic RPC migration."
+    },
+    {
+      "id": "reportOutboxController.runCron",
+      "file": "src/controllers/report-outbox.controller.ts",
+      "layer": "controller",
+      "mutationCount": 6,
+      "reason": "Audited legacy flow (ADR-0014): claims report_outbox batch RPC, flushes expense_reports projections, and marks outbox rows processed/failed; pending atomic RPC migration."
+    },
+    {
+      "id": "settlementHandlesController.create",
+      "file": "src/controllers/settlement-handles.controller.ts",
+      "layer": "controller",
+      "mutationCount": 2,
+      "reason": "Audited legacy flow (ADR-0014): inserts settlement_handles row then optionally invokes setDefaultSettlementHandle RPC; pending atomic RPC migration."
+    },
+    {
+      "id": "settlementHandlesController.update",
+      "file": "src/controllers/settlement-handles.controller.ts",
+      "layer": "controller",
+      "mutationCount": 2,
+      "reason": "Audited legacy flow (ADR-0014): updates settlement_handles row then optionally invokes setDefaultSettlementHandle RPC; pending atomic RPC migration."
+    }
+  ]
+}

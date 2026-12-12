@@ -2,24 +2,44 @@
 /**
  * verifications/tier1/run-tier1-local.mjs
  *
- * Aspect-routed deterministic Tier 1 local verification orchestrator for LedgerSplit.
+ * Aspect-routed deterministic Tier 1 two-speed local verification orchestrator for LedgerSplit.
  * Uses ONLY Node 22 built-ins so it runs with zero extra installs.
  *
+ * Two-speed model:
+ *   - Fast inner loop (default local `npm run verify:tier1`, `--aspect=changed`, or subset `--aspect=...`):
+ *       * Runs fast static gates in parallel alongside incremental `tsc --noEmit --incremental`.
+ *       * Runs changed-files-only `eslint --max-warnings=0 --cache --cache-strategy content`
+ *         (LOCAL-ONLY HEURISTIC — never cached in CI or `--aspect=all`).
+ *       * Runs `vitest related <changed-files> --run --passWithNoTests`, automatically falling back
+ *         to full `vitest run` whenever `vitest.config.*`, `tsconfig.json`, `package.json`,
+ *         test fixtures, or `supabase/migrations/**` change.
+ *       * Excludes `stryker` from default local runs (kept in CI, `--aspect=all`, and `--gate=stryker`).
+ *   - Full uncached matrix (`--aspect=all`, `--full`, `CI=true`, or explicit `--gate=...`):
+ *       * Runs strictly uncached `eslint --max-warnings=0 .`, full `vitest run`, `knip`,
+ *         `dependency-cruiser`, and `stryker` (when business-logic / all / `--gate=stryker`).
+ *
  * Exports:
+ *   - ALL_ASPECTS, ASPECT_GATE_MAP, GATE_ORDER, FAST_STATIC_GATES, FAST_LOOP_EXCLUDED_GATES
+ *   - VITEST_FULL_FALLBACK_PATTERNS, ESLINT_FULL_FALLBACK_PATTERNS
  *   - parseChecklistTriggers(yamlText)
  *   - matchGlob(filePath, pattern)
  *   - routeChangedFilesToAspects(changedFiles, checklistsDir)
+ *   - shouldFallbackToFullVitest(changedFiles)
+ *   - shouldFallbackToFullEslint(changedFiles)
+ *   - filterLintableFiles(files)
+ *   - resolveExecutionPlan(options)
  *
  * CLI usage:
- *   node verifications/tier1/run-tier1-local.mjs [--aspect=all | ui-ux,database,...] [--gate=lint | gate1,gate2] [--list] [--errors-only] [--json] [--dry-run] [--root=.]
+ *   node verifications/tier1/run-tier1-local.mjs [--aspect=all | changed | ui-ux,database,...] [--gate=lint | stryker | gate1,gate2] [--full] [--list] [--errors-only] [--json] [--dry-run] [--root=.]
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const ALL_ASPECTS = [
+export const ALL_ASPECTS = [
   "ui-ux",
   "database",
   "backend-api",
@@ -37,7 +57,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "src/app/globals.css",
     "public/**",
   ],
-  database: ["supabase/migrations/**", "supabase/seed.sql"],
+  database: ["supabase/migrations/**", "supabase/seed.sql", "supabase/config.jsonc"],
   "backend-api": [
     "src/app/api/**",
     "src/controllers/**",
@@ -55,11 +75,16 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "src/**",
     "tsconfig.json",
     "eslint.config.mjs",
+    "knip.json",
+    "package.json",
+    "package-lock.json",
     "verifications/tier1/arch/.dependency-cruiser.mjs",
     "verifications/tier1/arch/verify-layer-boundaries.mjs",
     "verifications/tier1/arch/verify-architecture-patterns.mjs",
     "verifications/tier1/arch/verify-error-contracts.mjs",
     "verifications/tier1/arch/verify-typed-constants.mjs",
+    "verifications/tier1/arch/verify-ledger-atomicity.mjs",
+    "verifications/tier1/arch/ledger-atomicity-allowlist.json",
   ],
   security: [
     "src/app/api/**",
@@ -71,6 +96,161 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "supabase/migrations/**",
   ],
 };
+
+export const ASPECT_GATE_MAP = {
+  "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "design-tokens", "vitest"],
+  database: ["supabase-config-validate", "migration-audit", "schema-contracts"],
+  "backend-api": [
+    "typecheck",
+    "lint",
+    "openapi-contract-audit",
+    "controller-auth-guards",
+    "verify-error-contracts",
+    "verify-typed-constants",
+    "verify-ledger-atomicity",
+    "vitest",
+  ],
+  "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest", "stryker"],
+  architecture: [
+    "typecheck",
+    "lint",
+    "knip",
+    "dependency-cruiser",
+    "verify-layer-boundaries",
+    "verify-architecture-patterns",
+    "verify-error-contracts",
+    "verify-typed-constants",
+    "verify-ledger-atomicity",
+    "suppression-gate",
+    "production-stub-scan",
+  ],
+  security: [
+    "typecheck",
+    "lint",
+    "anti-mocking-audit",
+    "suppression-gate",
+    "production-stub-scan",
+    "controller-auth-guards",
+    "vitest",
+  ],
+};
+
+export const GATE_ORDER = [
+  "typecheck",
+  "lint",
+  "knip",
+  "a11y-dom-ids",
+  "arbitrary-classes",
+  "design-tokens",
+  "dependency-cruiser",
+  "verify-layer-boundaries",
+  "verify-architecture-patterns",
+  "verify-error-contracts",
+  "verify-typed-constants",
+  "verify-ledger-atomicity",
+  "supabase-config-validate",
+  "migration-audit",
+  "schema-contracts",
+  "openapi-contract-audit",
+  "controller-auth-guards",
+  "anti-mocking-audit",
+  "suppression-gate",
+  "production-stub-scan",
+  "vitest",
+  "stryker",
+];
+
+/** Fast static gates safe to fan out in parallel (~3-5s wall-clock). */
+export const FAST_STATIC_GATES = new Set([
+  "a11y-dom-ids",
+  "arbitrary-classes",
+  "design-tokens",
+  "verify-layer-boundaries",
+  "verify-architecture-patterns",
+  "verify-error-contracts",
+  "verify-typed-constants",
+  "verify-ledger-atomicity",
+  "supabase-config-validate",
+  "migration-audit",
+  "schema-contracts",
+  "openapi-contract-audit",
+  "controller-auth-guards",
+  "anti-mocking-audit",
+  "suppression-gate",
+  "production-stub-scan",
+]);
+
+/** Heavy full-graph / mutation gates excluded from default local fast runs (kept in CI, --aspect=all, and --gate=<name>). */
+export const FAST_LOOP_EXCLUDED_GATES = new Set([
+  "knip",
+  "dependency-cruiser",
+  "stryker",
+]);
+
+/** File patterns that force `vitest related` to fall back to full `vitest run`. */
+export const VITEST_FULL_FALLBACK_PATTERNS = [
+  "vitest.config.*",
+  "tsconfig.json",
+  "tsconfig.*.json",
+  "package.json",
+  "package-lock.json",
+  "tests/fixtures/**",
+  "**/fixtures/**",
+  "**/__fixtures__/**",
+  "tests/helpers/**",
+  "tests/setup*",
+  "supabase/migrations/**",
+];
+
+/** File patterns that force local cached ESLint to scan the whole repo instead of only changed files. */
+export const ESLINT_FULL_FALLBACK_PATTERNS = [
+  "eslint.config.*",
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  "tsconfig.*.json",
+];
+
+const ESLINT_LOCAL_CACHE_LOCATION = "node_modules/.cache/eslint/.eslintcache";
+const MAX_CLI_ARG_LIST_CHARS = 8_000;
+
+function exceedsCliArgBudget(files) {
+  let total = 0;
+  for (const file of files) {
+    total += file.length + 1;
+    if (total > MAX_CLI_ARG_LIST_CHARS) return true;
+  }
+  return false;
+}
+
+const LINTABLE_EXTENSIONS = new Set([
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+]);
+
+const ESLINT_IGNORED_PATTERNS = [
+  ".next/**",
+  "out/**",
+  "build/**",
+  "coverage/**",
+  ".opencode/**",
+  ".hook/**",
+  ".verification/**",
+  "_trusted_verifications/**",
+  ".stitch/**",
+  "reports/**",
+  "playwright-report/**",
+  "test-results/**",
+  "next-env.d.ts",
+  "node_modules/**",
+  ".stryker-tmp/**",
+];
 
 /**
  * Parses `aspect` and `path_triggers` from a checklist YAML file without external dependencies.
@@ -101,7 +281,6 @@ export function parseChecklistTriggers(yamlText) {
     }
 
     if (inTriggers) {
-      // Stop reading triggers once another top-level YAML key starts
       if (/^[a-zA-Z0-9_-]+\s*:/.test(rawLine)) {
         inTriggers = false;
         continue;
@@ -140,17 +319,14 @@ export function matchGlob(filePath, pattern) {
     if (ch === "*") {
       if (normalizedPattern[i + 1] === "*") {
         if (normalizedPattern[i + 2] === "/") {
-          // "**/" matches zero or more path segments
           regexStr += "(?:.+/)?";
           i += 3;
           continue;
         }
-        // "**" matches across path separators
         regexStr += ".*";
         i += 2;
         continue;
       }
-      // Single "*" matches within a single path segment
       regexStr += "[^/]*";
       i += 1;
       continue;
@@ -160,7 +336,6 @@ export function matchGlob(filePath, pattern) {
       i += 1;
       continue;
     }
-    // Escape regex metacharacters
     regexStr += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
     i += 1;
   }
@@ -220,6 +395,101 @@ export function routeChangedFilesToAspects(changedFiles, checklistsDir) {
     aspects: Object.keys(matchedByAspect),
     matchedByAspect,
   };
+}
+
+/**
+ * Determines whether `vitest related` must fall back to full `vitest run`.
+ *
+ * @param {string[]} changedFiles
+ * @returns {{ fallback: boolean, matchedTriggers: string[], reason: string | null }}
+ */
+export function shouldFallbackToFullVitest(changedFiles) {
+  const normalized = (changedFiles || [])
+    .map((f) => String(f).replace(/\\/g, "/").replace(/^\.\//, ""))
+    .filter(Boolean);
+
+  if (normalized.length === 0) {
+    return {
+      fallback: true,
+      matchedTriggers: [],
+      reason: "no-changed-files",
+    };
+  }
+
+  const matchedTriggers = normalized.filter((file) =>
+    VITEST_FULL_FALLBACK_PATTERNS.some((pattern) => matchGlob(file, pattern)),
+  );
+
+  if (matchedTriggers.length > 0) {
+    return {
+      fallback: true,
+      matchedTriggers,
+      reason: `fallback-trigger:${matchedTriggers.join(",")}`,
+    };
+  }
+
+  return {
+    fallback: false,
+    matchedTriggers: [],
+    reason: null,
+  };
+}
+
+/**
+ * Determines whether local fast-loop ESLint should scan the full repo instead of changed files only.
+ *
+ * @param {string[]} changedFiles
+ * @returns {{ fallback: boolean, matchedTriggers: string[], reason: string | null }}
+ */
+export function shouldFallbackToFullEslint(changedFiles) {
+  const normalized = (changedFiles || [])
+    .map((f) => String(f).replace(/\\/g, "/").replace(/^\.\//, ""))
+    .filter(Boolean);
+
+  if (normalized.length === 0) {
+    return {
+      fallback: true,
+      matchedTriggers: [],
+      reason: "no-changed-files",
+    };
+  }
+
+  const matchedTriggers = normalized.filter((file) =>
+    ESLINT_FULL_FALLBACK_PATTERNS.some((pattern) => matchGlob(file, pattern)),
+  );
+
+  if (matchedTriggers.length > 0) {
+    return {
+      fallback: true,
+      matchedTriggers,
+      reason: `eslint-config-or-deps-changed:${matchedTriggers.join(",")}`,
+    };
+  }
+
+  return {
+    fallback: false,
+    matchedTriggers: [],
+    reason: null,
+  };
+}
+
+/**
+ * Filters a list of relative file paths to those that ESLint should inspect.
+ *
+ * @param {string[]} files
+ * @returns {string[]}
+ */
+export function filterLintableFiles(files) {
+  return (files || [])
+    .map((f) => String(f).replace(/\\/g, "/").replace(/^\.\//, ""))
+    .filter((file) => {
+      if (!file) return false;
+      if (ESLINT_IGNORED_PATTERNS.some((pat) => matchGlob(file, pat))) {
+        return false;
+      }
+      const ext = path.posix.extname(file).toLowerCase();
+      return LINTABLE_EXTENSIONS.has(ext);
+    });
 }
 
 /**
@@ -291,7 +561,9 @@ function runInlineA11yDomIdCheck(rootDir) {
         }
         for (const [id, count] of seen.entries()) {
           if (count > 1) {
-            duplicates.push(`${path.relative(rootDir, full).replace(/\\/g, "/")}: duplicate id="${id}" (${count}x)`);
+            duplicates.push(
+              `${path.relative(rootDir, full).replace(/\\/g, "/")}: duplicate id="${id}" (${count}x)`,
+            );
           }
         }
       }
@@ -339,251 +611,664 @@ function runInlineArbitraryClassCheck(rootDir) {
   };
 }
 
-const ASPECT_GATE_MAP = {
-  "ui-ux": ["typecheck", "lint", "a11y-dom-ids", "arbitrary-classes", "design-tokens", "vitest"],
-  database: ["migration-audit", "schema-contracts"],
-  "backend-api": ["typecheck", "lint", "openapi-contract-audit", "controller-auth-guards", "verify-error-contracts", "verify-typed-constants", "vitest"],
-  "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest"],
-  architecture: [
-    "typecheck",
-    "lint",
-    "dependency-cruiser",
-    "verify-layer-boundaries",
-    "verify-architecture-patterns",
-    "verify-error-contracts",
-    "verify-typed-constants",
-  ],
-  security: ["typecheck", "lint", "anti-mocking-audit", "controller-auth-guards", "vitest"],
-};
-
-const GATE_ORDER = [
-  "typecheck",
-  "lint",
-  "a11y-dom-ids",
-  "arbitrary-classes",
-  "design-tokens",
-  "dependency-cruiser",
-  "verify-layer-boundaries",
-  "verify-architecture-patterns",
-  "verify-error-contracts",
-  "verify-typed-constants",
-  "migration-audit",
-  "schema-contracts",
-  "openapi-contract-audit",
-  "controller-auth-guards",
-  "anti-mocking-audit",
-  "vitest",
-];
-
-function buildGateRegistry(rootDir) {
-  const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
-  const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
+/**
+ * Resolves a Node-based local binary to avoid Windows cmd.exe shell quoting issues
+ * (e.g. Next.js route groups like `src/app/(app)/...`) and eliminate wrapper latency.
+ */
+function resolveNodeBin(rootDir, relJsEntry, binName, args) {
   const nodeCmd = process.execPath;
-  const depcruiseBin = path.join(
+  const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
+  const jsEntryAbs = path.join(rootDir, relJsEntry);
+
+  if (fs.existsSync(jsEntryAbs)) {
+    return {
+      cmd: nodeCmd,
+      args: [relJsEntry, ...args],
+    };
+  }
+
+  const localBin = path.join(
     rootDir,
     "node_modules",
     ".bin",
-    process.platform === "win32" ? "depcruise.cmd" : "depcruise",
+    process.platform === "win32" ? `${binName}.cmd` : binName,
   );
-  const hasLocalDepcruise = fs.existsSync(depcruiseBin);
-  const a11yDomIdsScript = path.join(
+  if (fs.existsSync(localBin)) {
+    return {
+      cmd: localBin,
+      args: [...args],
+    };
+  }
+
+  return {
+    cmd: npxCmd,
+    args: ["--no-install", binName, ...args],
+  };
+}
+
+/**
+ * Builds the gate registry for either `fast` (local inner loop) or `full` (uncached CI / --aspect=all).
+ *
+ * @param {string} rootDir
+ * @param {{
+ *   mode?: "fast" | "full",
+ *   changedFiles?: string[],
+ *   existingFileCheck?: (relPath: string) => boolean
+ * }} [options]
+ */
+export function buildGateRegistry(rootDir, options = {}) {
+  const mode = options.mode === "fast" ? "fast" : "full";
+  const changedFiles = (options.changedFiles || [])
+    .map((f) => String(f).replace(/\\/g, "/").replace(/^\.\//, ""))
+    .filter(Boolean);
+  const fileExists =
+    options.existingFileCheck || ((relPath) => fs.existsSync(path.join(rootDir, relPath)));
+
+  const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
+  const nodeCmd = process.execPath;
+  const supabaseBin = path.join(
     rootDir,
-    "scripts",
-    "audit-a11y-dom-ids.mjs",
+    "node_modules",
+    ".bin",
+    process.platform === "win32" ? "supabase.cmd" : "supabase",
   );
-  const arbitraryClassesScript = path.join(
+  const hasLocalSupabase = fs.existsSync(supabaseBin);
+  const a11yDomIdsScript = path.join(rootDir, "scripts", "audit-a11y-dom-ids.mjs");
+  const arbitraryClassesScript = path.join(rootDir, "scripts", "audit-arbitrary-classes.mjs");
+
+  const existingChangedFiles = changedFiles.filter((file) => fileExists(file));
+
+  // Typecheck: incremental `tsc --noEmit --incremental` in fast mode, full `tsc --noEmit` in full mode.
+  const tscArgs = mode === "fast" ? ["--noEmit", "--incremental"] : ["--noEmit"];
+  const tscCommand = resolveNodeBin(rootDir, "node_modules/typescript/bin/tsc", "tsc", tscArgs);
+
+  // ESLint:
+  // - Full mode (--aspect=all, CI, --gate=lint): strictly uncached `eslint --max-warnings=0 .`.
+  // - Fast mode (local-only heuristic, NEVER cached in CI):
+  //     `eslint --max-warnings=0 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/.eslintcache <changed-files>`
+  //     (falls back to full cached scan when eslint config / deps change or no changed files are present).
+  let lintGate;
+  let eslintStrategy;
+  if (mode === "full") {
+    const eslintCommand = resolveNodeBin(rootDir, "node_modules/eslint/bin/eslint.js", "eslint", [
+      "--max-warnings=0",
+      ".",
+    ]);
+    eslintStrategy = "full-uncached";
+    lintGate = {
+      name: "lint",
+      type: "command",
+      ...eslintCommand,
+      strategy: eslintStrategy,
+    };
+  } else {
+    const eslintFallback = shouldFallbackToFullEslint(changedFiles);
+    if (eslintFallback.fallback) {
+      const eslintCommand = resolveNodeBin(rootDir, "node_modules/eslint/bin/eslint.js", "eslint", [
+        "--max-warnings=0",
+        "--cache",
+        "--cache-strategy",
+        "content",
+        "--cache-location",
+        ESLINT_LOCAL_CACHE_LOCATION,
+        ".",
+      ]);
+      eslintStrategy = "full-cached-local-heuristic";
+      lintGate = {
+        name: "lint",
+        type: "command",
+        ...eslintCommand,
+        strategy: eslintStrategy,
+      };
+    } else {
+      const lintableChanged = filterLintableFiles(existingChangedFiles);
+      if (lintableChanged.length === 0) {
+        eslintStrategy = "skip-no-lintable-files";
+        lintGate = {
+          name: "lint",
+          type: "inline",
+          strategy: eslintStrategy,
+          run: () => ({
+            ok: true,
+            summary: "Skipped ESLint in local fast loop (no lintable changed files)",
+            details: [],
+          }),
+        };
+      } else if (exceedsCliArgBudget(lintableChanged)) {
+        const eslintCommand = resolveNodeBin(
+          rootDir,
+          "node_modules/eslint/bin/eslint.js",
+          "eslint",
+          [
+            "--max-warnings=0",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ESLINT_LOCAL_CACHE_LOCATION,
+            ".",
+          ],
+        );
+        eslintStrategy = "full-cached-local-heuristic";
+        lintGate = {
+          name: "lint",
+          type: "command",
+          ...eslintCommand,
+          strategy: eslintStrategy,
+        };
+      } else {
+        const eslintCommand = resolveNodeBin(
+          rootDir,
+          "node_modules/eslint/bin/eslint.js",
+          "eslint",
+          [
+            "--max-warnings=0",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ESLINT_LOCAL_CACHE_LOCATION,
+            ...lintableChanged,
+          ],
+        );
+        eslintStrategy = "changed-cached-local-heuristic";
+        lintGate = {
+          name: "lint",
+          type: "command",
+          ...eslintCommand,
+          strategy: eslintStrategy,
+        };
+      }
+    }
+  }
+
+  // Vitest:
+  // - Full mode (--aspect=all, CI, --gate=vitest): full `vitest run`.
+  // - Fast mode: `vitest related <changed-files> --run --passWithNoTests`, with automatic fallback
+  //   to full `vitest run` whenever vitest.config.*, tsconfig.json, package.json, test fixtures,
+  //   or supabase/migrations/** change (or when no existing changed files remain).
+  let vitestGate;
+  let vitestStrategy;
+  let vitestFallbackTriggers = [];
+  if (mode === "full") {
+    const vitestCommand = resolveNodeBin(rootDir, "node_modules/vitest/vitest.mjs", "vitest", [
+      "run",
+    ]);
+    vitestStrategy = "full";
+    vitestGate = {
+      name: "vitest",
+      type: "command",
+      ...vitestCommand,
+      strategy: vitestStrategy,
+    };
+  } else {
+    const vitestFallback = shouldFallbackToFullVitest(changedFiles);
+    vitestFallbackTriggers = vitestFallback.matchedTriggers;
+    if (
+      vitestFallback.fallback ||
+      existingChangedFiles.length === 0 ||
+      exceedsCliArgBudget(existingChangedFiles)
+    ) {
+      const vitestCommand = resolveNodeBin(rootDir, "node_modules/vitest/vitest.mjs", "vitest", [
+        "run",
+      ]);
+      vitestStrategy = "full";
+      vitestGate = {
+        name: "vitest",
+        type: "command",
+        ...vitestCommand,
+        strategy: vitestStrategy,
+        fallbackReason:
+          vitestFallback.reason ||
+          (existingChangedFiles.length === 0
+            ? "no-existing-changed-files"
+            : "changed-files-exceed-cli-arg-budget"),
+      };
+    } else {
+      const vitestCommand = resolveNodeBin(rootDir, "node_modules/vitest/vitest.mjs", "vitest", [
+        "related",
+        ...existingChangedFiles,
+        "--run",
+        "--passWithNoTests",
+      ]);
+      vitestStrategy = "related";
+      vitestGate = {
+        name: "vitest",
+        type: "command",
+        ...vitestCommand,
+        strategy: vitestStrategy,
+      };
+    }
+  }
+
+  const knipCommand = resolveNodeBin(rootDir, "node_modules/knip/bin/knip.js", "knip", []);
+  const depcruiseCommand = resolveNodeBin(
     rootDir,
-    "scripts",
-    "audit-arbitrary-classes.mjs",
+    "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs",
+    "depcruise",
+    ["--config", "verifications/tier1/arch/.dependency-cruiser.mjs", "src"],
+  );
+  const strykerCommand = resolveNodeBin(
+    rootDir,
+    "node_modules/@stryker-mutator/core/bin/stryker.js",
+    "stryker",
+    ["run", "verifications/tier1/business-logic/stryker.config.mjs", "--incremental"],
   );
 
   return {
-    typecheck: {
-      name: "typecheck",
-      type: "command",
-      cmd: npmCmd,
-      args: ["run", "typecheck"],
+    gates: {
+      typecheck: {
+        name: "typecheck",
+        type: "command",
+        ...tscCommand,
+        strategy: mode === "fast" ? "incremental" : "full",
+      },
+      lint: lintGate,
+      knip: {
+        name: "knip",
+        type: "command",
+        ...knipCommand,
+      },
+      "a11y-dom-ids": fs.existsSync(a11yDomIdsScript)
+        ? {
+            name: "a11y-dom-ids",
+            type: "command",
+            cmd: nodeCmd,
+            args: ["scripts/audit-a11y-dom-ids.mjs", "--fail-on-violation"],
+          }
+        : {
+            name: "a11y-dom-ids",
+            type: "inline",
+            run: () => runInlineA11yDomIdCheck(rootDir),
+          },
+      "arbitrary-classes": fs.existsSync(arbitraryClassesScript)
+        ? {
+            name: "arbitrary-classes",
+            type: "command",
+            cmd: nodeCmd,
+            args: ["scripts/audit-arbitrary-classes.mjs", "--fail-on-match"],
+          }
+        : {
+            name: "arbitrary-classes",
+            type: "inline",
+            run: () => runInlineArbitraryClassCheck(rootDir),
+          },
+      "verify-layer-boundaries": {
+        name: "verify-layer-boundaries",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/arch/verify-layer-boundaries.mjs"],
+      },
+      "verify-architecture-patterns": {
+        name: "verify-architecture-patterns",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/arch/verify-architecture-patterns.mjs"],
+      },
+      "verify-error-contracts": {
+        name: "verify-error-contracts",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/arch/verify-error-contracts.mjs"],
+      },
+      "verify-typed-constants": {
+        name: "verify-typed-constants",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/arch/verify-typed-constants.mjs"],
+      },
+      "verify-ledger-atomicity": {
+        name: "verify-ledger-atomicity",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/arch/verify-ledger-atomicity.mjs"],
+      },
+      "dependency-cruiser": {
+        name: "dependency-cruiser",
+        type: "command",
+        ...depcruiseCommand,
+      },
+      "supabase-config-validate": {
+        name: "supabase-config-validate",
+        type: "command",
+        cmd: hasLocalSupabase ? supabaseBin : npxCmd,
+        args: hasLocalSupabase
+          ? ["config", "validate"]
+          : ["--no-install", "supabase", "config", "validate"],
+      },
+      "migration-audit": {
+        name: "migration-audit",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/db/check-migrations.mjs"],
+      },
+      "schema-contracts": {
+        name: "schema-contracts",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/db/check-schema-contracts.mjs"],
+      },
+      "openapi-contract-audit": {
+        name: "openapi-contract-audit",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/api/openapi-contract-check.mjs"],
+      },
+      "controller-auth-guards": {
+        name: "controller-auth-guards",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/api/verify-controller-auth-guards.mjs"],
+      },
+      "anti-mocking-audit": {
+        name: "anti-mocking-audit",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/semgrep/check-anti-mocking.mjs"],
+      },
+      "suppression-gate": {
+        name: "suppression-gate",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/semgrep/check-suppressions.mjs"],
+      },
+      "production-stub-scan": {
+        name: "production-stub-scan",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/semgrep/check-production-stubs.mjs"],
+      },
+      "design-tokens": {
+        name: "design-tokens",
+        type: "command",
+        cmd: nodeCmd,
+        args: ["verifications/tier1/a11y/check-design-tokens.mjs"],
+      },
+      vitest: vitestGate,
+      stryker: {
+        name: "stryker",
+        type: "command",
+        ...strykerCommand,
+        timeoutMs: 1_800_000,
+      },
     },
-    lint: {
-      name: "lint",
-      type: "command",
-      cmd: npmCmd,
-      args: ["run", "lint"],
-    },
-    "a11y-dom-ids": fs.existsSync(a11yDomIdsScript)
-      ? {
-          name: "a11y-dom-ids",
-          type: "command",
-          cmd: nodeCmd,
-          args: ["scripts/audit-a11y-dom-ids.mjs", "--fail-on-violation"],
-        }
-      : {
-          name: "a11y-dom-ids",
-          type: "inline",
-          run: () => runInlineA11yDomIdCheck(rootDir),
-        },
-    "arbitrary-classes": fs.existsSync(arbitraryClassesScript)
-      ? {
-          name: "arbitrary-classes",
-          type: "command",
-          cmd: nodeCmd,
-          args: ["scripts/audit-arbitrary-classes.mjs", "--fail-on-match"],
-        }
-      : {
-          name: "arbitrary-classes",
-          type: "inline",
-          run: () => runInlineArbitraryClassCheck(rootDir),
-        },
-    "verify-layer-boundaries": {
-      name: "verify-layer-boundaries",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/arch/verify-layer-boundaries.mjs"],
-    },
-    "verify-architecture-patterns": {
-      name: "verify-architecture-patterns",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/arch/verify-architecture-patterns.mjs"],
-    },
-    "verify-error-contracts": {
-      name: "verify-error-contracts",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/arch/verify-error-contracts.mjs"],
-    },
-    "verify-typed-constants": {
-      name: "verify-typed-constants",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/arch/verify-typed-constants.mjs"],
-    },
-    "dependency-cruiser": {
-      name: "dependency-cruiser",
-      type: "command",
-      cmd: hasLocalDepcruise ? depcruiseBin : npxCmd,
-      args: hasLocalDepcruise
-        ? [
-            "--config",
-            "verifications/tier1/arch/.dependency-cruiser.mjs",
-            "src",
-          ]
-        : [
-            "--no-install",
-            "depcruise",
-            "--config",
-            "verifications/tier1/arch/.dependency-cruiser.mjs",
-            "src",
-          ],
-    },
-    "migration-audit": {
-      name: "migration-audit",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/db/check-migrations.mjs"],
-    },
-    "schema-contracts": {
-      name: "schema-contracts",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/db/check-schema-contracts.mjs"],
-    },
-    "openapi-contract-audit": {
-      name: "openapi-contract-audit",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/api/openapi-contract-check.mjs"],
-    },
-    "controller-auth-guards": {
-      name: "controller-auth-guards",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/api/verify-controller-auth-guards.mjs"],
-    },
-    "anti-mocking-audit": {
-      name: "anti-mocking-audit",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/semgrep/check-anti-mocking.mjs"],
-    },
-    "design-tokens": {
-      name: "design-tokens",
-      type: "command",
-      cmd: nodeCmd,
-      args: ["verifications/tier1/a11y/check-design-tokens.mjs"],
-    },
-    vitest: {
-      name: "vitest",
-      type: "command",
-      cmd: npmCmd,
-      args: ["test"],
+    meta: {
+      eslintStrategy,
+      vitestStrategy,
+      vitestFallbackTriggers,
+      typecheckStrategy: mode === "fast" ? "incremental" : "full",
     },
   };
 }
 
-function executeGate(gate, rootDir, dryRun) {
+/**
+ * Pure, deterministic planner that resolves fast-vs-full mode, aspect routing,
+ * excluded gates (e.g., Stryker in default local runs), and exact gate commands.
+ *
+ * @param {{
+ *   aspect?: string | null,
+ *   gate?: string | null,
+ *   full?: boolean,
+ *   ci?: boolean,
+ *   changedFiles?: string[],
+ *   rootDir: string,
+ *   checklistsDir?: string,
+ *   existingFileCheck?: (relPath: string) => boolean
+ * }} options
+ */
+export function resolveExecutionPlan(options) {
+  const aspect = options.aspect ?? null;
+  const gate = options.gate ?? null;
+  const full = Boolean(options.full);
+  const ci = Boolean(options.ci);
+  const rootDir = options.rootDir;
+  const checklistsDir =
+    options.checklistsDir ?? path.join(rootDir, "verifications", "checklists");
+  const changedFiles = (options.changedFiles || [])
+    .map((f) => String(f).replace(/\\/g, "/").replace(/^\.\//, ""))
+    .filter(Boolean);
+
+  if (gate !== null && aspect !== null) {
+    return {
+      ok: false,
+      error: "Cannot specify both --gate and --aspect.",
+    };
+  }
+
+  let mode;
+  let selectedAspects;
+  let routingSource;
+  let matchedByAspect = {};
+  let orderedGates;
+  let excludedGates = [];
+
+  if (gate !== null) {
+    const requested = gate
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const unknown = requested.filter((g) => !GATE_ORDER.includes(g));
+    if (requested.length === 0 || unknown.length > 0) {
+      return {
+        ok: false,
+        error:
+          unknown.length > 0
+            ? `Unknown --gate value(s): ${unknown.join(", ")}. Valid gates: ${GATE_ORDER.join(", ")}.`
+            : `Empty --gate value. Valid gates: ${GATE_ORDER.join(", ")}.`,
+        availableGates: [...GATE_ORDER],
+      };
+    }
+    mode = "full";
+    const requestedSet = new Set(requested);
+    orderedGates = GATE_ORDER.filter((g) => requestedSet.has(g));
+    selectedAspects = ALL_ASPECTS.filter((a) =>
+      (ASPECT_GATE_MAP[a] || []).some((g) => requestedSet.has(g)),
+    );
+    routingSource = `cli:--gate=${orderedGates.join(",")}`;
+  } else {
+    if (aspect === "all") {
+      mode = "full";
+      selectedAspects = [...ALL_ASPECTS];
+      routingSource = "cli:--aspect=all";
+    } else if (aspect !== null && aspect !== "changed") {
+      const requested = aspect
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const unknown = requested.filter((a) => !ALL_ASPECTS.includes(a));
+      if (requested.length === 0 || unknown.length > 0) {
+        return {
+          ok: false,
+          error:
+            unknown.length > 0
+              ? `Unknown --aspect value(s): ${unknown.join(", ")}. Valid aspects: all, changed, ${ALL_ASPECTS.join(", ")}.`
+              : `Empty --aspect value. Valid aspects: all, changed, ${ALL_ASPECTS.join(", ")}.`,
+          availableAspects: ["all", "changed", ...ALL_ASPECTS],
+        };
+      }
+      mode = ci || full ? "full" : "fast";
+      selectedAspects = requested;
+      routingSource = `cli:--aspect=${aspect}`;
+    } else {
+      mode = ci || full ? "full" : "fast";
+      if (changedFiles.length === 0) {
+        selectedAspects = [...ALL_ASPECTS];
+        routingSource =
+          aspect === "changed"
+            ? "cli:--aspect=changed:empty-fallback-all"
+            : "git-diff:empty-fallback-all";
+      } else {
+        const routed = routeChangedFilesToAspects(changedFiles, checklistsDir);
+        selectedAspects = routed.aspects;
+        matchedByAspect = routed.matchedByAspect;
+        routingSource =
+          aspect === "changed" ? "cli:--aspect=changed" : "git-diff:checklist-triggers";
+      }
+    }
+
+    const neededGateSet = new Set();
+    for (const selectedAspect of selectedAspects) {
+      for (const gateName of ASPECT_GATE_MAP[selectedAspect] || []) {
+        neededGateSet.add(gateName);
+      }
+    }
+
+    if (mode === "fast") {
+      excludedGates = GATE_ORDER.filter(
+        (g) => neededGateSet.has(g) && FAST_LOOP_EXCLUDED_GATES.has(g),
+      );
+      for (const excluded of excludedGates) {
+        neededGateSet.delete(excluded);
+      }
+    }
+
+    orderedGates = GATE_ORDER.filter((g) => neededGateSet.has(g));
+  }
+
+  const built = buildGateRegistry(rootDir, {
+    mode,
+    changedFiles,
+    existingFileCheck: options.existingFileCheck,
+  });
+
+  const hasLint = orderedGates.includes("lint");
+  const hasVitest = orderedGates.includes("vitest");
+  const hasTypecheck = orderedGates.includes("typecheck");
+
+  return {
+    ok: true,
+    mode,
+    routingSource,
+    selectedAspects,
+    matchedByAspect,
+    changedFiles,
+    orderedGates,
+    excludedGates,
+    eslintStrategy: hasLint ? built.meta.eslintStrategy : "none",
+    vitestStrategy: hasVitest ? built.meta.vitestStrategy : "none",
+    vitestFallbackTriggers: hasVitest ? built.meta.vitestFallbackTriggers : [],
+    typecheckStrategy: hasTypecheck ? built.meta.typecheckStrategy : "none",
+    registry: built.gates,
+  };
+}
+
+/**
+ * Executes a single gate asynchronously so fast static gates can fan out in parallel.
+ */
+function executeGateAsync(gate, rootDir, dryRun) {
   const startedAt = Date.now();
 
   if (dryRun) {
-    return {
+    return Promise.resolve({
       gate: gate.name,
       status: "skipped",
       exitCode: 0,
       durationMs: 0,
       command:
         gate.type === "command" ? `${gate.cmd} ${gate.args.join(" ")}` : "inline",
-    };
+      ...(gate.strategy ? { strategy: gate.strategy } : {}),
+    });
   }
 
   if (gate.type === "inline") {
     const res = gate.run();
-    return {
+    return Promise.resolve({
       gate: gate.name,
       status: res.ok ? "passed" : "failed",
       exitCode: res.ok ? 0 : 1,
       durationMs: Date.now() - startedAt,
       summary: res.summary,
       details: res.details,
-    };
+      ...(gate.strategy ? { strategy: gate.strategy } : {}),
+    });
   }
 
-  const needsShell =
-    process.platform === "win32" && /\.(?:cmd|bat)$/i.test(gate.cmd);
-  const proc = spawnSync(gate.cmd, gate.args, {
-    cwd: rootDir,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 180_000,
-    maxBuffer: 10 * 1024 * 1024,
-    ...(needsShell ? { shell: true } : {}),
+  return new Promise((resolve) => {
+    const needsShell =
+      process.platform === "win32" && /\.(?:cmd|bat)$/i.test(gate.cmd);
+    const timeoutMs = gate.timeoutMs ?? 180_000;
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    let settled = false;
+    let timedOut = false;
+
+    const child = spawn(gate.cmd, gate.args, {
+      cwd: rootDir,
+      stdio: ["ignore", "pipe", "pipe"],
+      ...(needsShell ? { shell: true } : {}),
+    });
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // Ignore kill error
+      }
+    }, timeoutMs);
+
+    child.stdout?.on("data", (chunk) => stdoutChunks.push(chunk));
+    child.stderr?.on("data", (chunk) => stderrChunks.push(chunk));
+
+    const finish = (exitCode, errorMessage) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+      const stderr = Buffer.concat(stderrChunks).toString("utf8");
+      const timeoutMsg = timedOut ? `Gate timed out after ${timeoutMs}ms` : null;
+      const combinedOutput = [errorMessage, timeoutMsg, stdout, stderr]
+        .filter(Boolean)
+        .join("\n")
+        .trim();
+
+      resolve({
+        gate: gate.name,
+        status: exitCode === 0 && !timedOut ? "passed" : "failed",
+        exitCode: timedOut ? 1 : exitCode,
+        durationMs: Date.now() - startedAt,
+        command: `${gate.cmd} ${gate.args.join(" ")}`,
+        ...(gate.strategy ? { strategy: gate.strategy } : {}),
+        ...(errorMessage ? { error: errorMessage } : {}),
+        output: combinedOutput,
+      });
+    };
+
+    child.on("error", (err) => {
+      finish(1, err.message);
+    });
+
+    child.on("close", (code) => {
+      finish(typeof code === "number" ? code : 1, null);
+    });
   });
+}
 
-  const exitCode = proc.error
-    ? 1
-    : typeof proc.status === "number"
-      ? proc.status
-      : 1;
-  const errorMessage = proc.error?.message ?? null;
-  const combinedOutput = [errorMessage, proc.stdout || "", proc.stderr || ""]
-    .filter(Boolean)
-    .join("\n")
-    .trim();
+/**
+ * Executes a list of async tasks with a bounded concurrency limit.
+ */
+async function runWithConcurrency(items, concurrency, worker) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
 
-  return {
-    gate: gate.name,
-    status: exitCode === 0 ? "passed" : "failed",
-    exitCode,
-    durationMs: Date.now() - startedAt,
-    command: `${gate.cmd} ${gate.args.join(" ")}`,
-    ...(errorMessage ? { error: errorMessage } : {}),
-    output: combinedOutput,
-  };
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
 }
 
 function parseCliArgs(argv) {
   const args = {
     aspect: null,
     gate: null,
+    full: false,
     list: false,
     errorsOnly: false,
     json: false,
@@ -594,6 +1279,7 @@ function parseCliArgs(argv) {
   for (const arg of argv) {
     if (arg === "--json") args.json = true;
     else if (arg === "--dry-run") args.dryRun = true;
+    else if (arg === "--full") args.full = true;
     else if (arg === "--list") args.list = true;
     else if (arg === "--errors-only") args.errorsOnly = true;
     else if (arg.startsWith("--aspect=")) args.aspect = arg.slice("--aspect=".length);
@@ -604,7 +1290,8 @@ function parseCliArgs(argv) {
   return args;
 }
 
-function main() {
+async function main() {
+  const runStartedAt = Date.now();
   const args = parseCliArgs(process.argv.slice(2));
   const rootDir = path.resolve(args.root);
   const checklistsDir = path.join(rootDir, "verifications", "checklists");
@@ -616,6 +1303,7 @@ function main() {
       aspects: [...ALL_ASPECTS],
       gates: [...GATE_ORDER],
       aspectGates: ASPECT_GATE_MAP,
+      fastLoopExcludedGates: [...FAST_LOOP_EXCLUDED_GATES],
     };
     if (args.json) {
       console.log(JSON.stringify(options, null, 2));
@@ -627,109 +1315,57 @@ function main() {
     process.exit(0);
   }
 
-  if (args.gate !== null && args.aspect !== null) {
-    const errorMsg = "Cannot specify both --gate and --aspect.";
+  const isCi = process.env.CI === "true" || process.env.CI === "1";
+  const needsGitDiff =
+    args.gate === null && args.aspect !== "all" && !isCi && !args.full;
+  const changedFiles = needsGitDiff ? detectGitChangedFiles(rootDir) : [];
+
+  const plan = resolveExecutionPlan({
+    aspect: args.aspect,
+    gate: args.gate,
+    full: args.full,
+    ci: isCi,
+    changedFiles,
+    rootDir,
+    checklistsDir,
+  });
+
+  if (!plan.ok) {
     if (args.json) {
-      console.log(JSON.stringify({ ok: false, error: errorMsg }, null, 2));
+      console.log(JSON.stringify(plan, null, 2));
     } else {
-      console.error(`[tier1:local] ERROR: ${errorMsg}`);
+      console.error(`[tier1:local] ERROR: ${plan.error}`);
     }
     process.exit(1);
   }
 
-  let selectedAspects;
-  let routingSource;
-  let matchedByAspect = {};
-  let orderedGates;
+  // Run independent gates in parallel with bounded concurrency; run Stryker sequentially
+  // at the end (if selected) so its internal Vitest worker pool does not thrash CPU.
+  const parallelGateNames = plan.orderedGates.filter((g) => g !== "stryker");
+  const sequentialGateNames = plan.orderedGates.filter((g) => g === "stryker");
+  const maxConcurrency = Math.max(2, Math.min(os.cpus().length, 6));
 
-  if (args.gate !== null) {
-    const requested = args.gate
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const unknown = requested.filter((g) => !GATE_ORDER.includes(g));
-    if (requested.length === 0 || unknown.length > 0) {
-      const errorMsg =
-        unknown.length > 0
-          ? `Unknown --gate value(s): ${unknown.join(", ")}. Valid gates: ${GATE_ORDER.join(", ")}.`
-          : `Empty --gate value. Valid gates: ${GATE_ORDER.join(", ")}.`;
-      if (args.json) {
-        console.log(
-          JSON.stringify(
-            { ok: false, error: errorMsg, availableGates: [...GATE_ORDER] },
-            null,
-            2,
-          ),
-        );
-      } else {
-        console.error(`[tier1:local] ERROR: ${errorMsg}`);
-      }
-      process.exit(1);
-    }
-    const requestedSet = new Set(requested);
-    orderedGates = GATE_ORDER.filter((g) => requestedSet.has(g));
-    selectedAspects = ALL_ASPECTS.filter((a) =>
-      (ASPECT_GATE_MAP[a] || []).some((g) => requestedSet.has(g)),
+  const resultMap = new Map();
+  if (parallelGateNames.length > 0) {
+    const parallelResults = await runWithConcurrency(
+      parallelGateNames,
+      maxConcurrency,
+      (gateName) => executeGateAsync(plan.registry[gateName], rootDir, args.dryRun),
     );
-    routingSource = `cli:--gate=${orderedGates.join(",")}`;
-  } else {
-    if (args.aspect === "all") {
-      selectedAspects = [...ALL_ASPECTS];
-      routingSource = "cli:--aspect=all";
-    } else if (args.aspect !== null) {
-      const requested = args.aspect
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const unknown = requested.filter((s) => !ALL_ASPECTS.includes(s));
-      if (requested.length === 0 || unknown.length > 0) {
-        const errorMsg =
-          unknown.length > 0
-            ? `Unknown --aspect value(s): ${unknown.join(", ")}. Valid aspects: all, ${ALL_ASPECTS.join(", ")}.`
-            : `Empty --aspect value. Valid aspects: all, ${ALL_ASPECTS.join(", ")}.`;
-        if (args.json) {
-          console.log(
-            JSON.stringify(
-              { ok: false, error: errorMsg, availableAspects: ["all", ...ALL_ASPECTS] },
-              null,
-              2,
-            ),
-          );
-        } else {
-          console.error(`[tier1:local] ERROR: ${errorMsg}`);
-        }
-        process.exit(1);
-      }
-      selectedAspects = requested;
-      routingSource = `cli:--aspect=${args.aspect}`;
-    } else {
-      const changed = detectGitChangedFiles(rootDir);
-      if (changed.length === 0) {
-        selectedAspects = [...ALL_ASPECTS];
-        routingSource = "git-diff:empty-fallback-all";
-      } else {
-        const routed = routeChangedFilesToAspects(changed, checklistsDir);
-        selectedAspects = routed.aspects;
-        matchedByAspect = routed.matchedByAspect;
-        routingSource = "git-diff:checklist-triggers";
-      }
+    for (const res of parallelResults) {
+      resultMap.set(res.gate, res);
     }
-
-    // Deduplicate gates in deterministic execution order
-    const neededGateSet = new Set();
-    for (const aspect of selectedAspects) {
-      for (const gateName of ASPECT_GATE_MAP[aspect] || []) {
-        neededGateSet.add(gateName);
-      }
-    }
-    orderedGates = GATE_ORDER.filter((g) => neededGateSet.has(g));
   }
 
-  const registry = buildGateRegistry(rootDir);
+  for (const gateName of sequentialGateNames) {
+    const res = await executeGateAsync(plan.registry[gateName], rootDir, args.dryRun);
+    resultMap.set(res.gate, res);
+  }
 
-  const results = orderedGates.map((gateName) =>
-    executeGate(registry[gateName], rootDir, args.dryRun),
-  );
+  // Preserve deterministic GATE_ORDER in output.
+  const results = plan.orderedGates.map((gateName) => resultMap.get(gateName));
+  const totalDurationMs = Date.now() - runStartedAt;
+
   const passed = results.filter((r) => r.status === "passed");
   const failed = results.filter((r) => r.status === "failed");
   const skipped = results.filter((r) => r.status === "skipped");
@@ -738,16 +1374,25 @@ function main() {
   const report = {
     ok: failed.length === 0,
     tier: 1,
-    routingSource,
-    aspects: selectedAspects,
-    matchedByAspect,
+    mode: plan.mode,
+    routingSource: plan.routingSource,
+    aspects: plan.selectedAspects,
+    matchedByAspect: plan.matchedByAspect,
     errorsOnly: args.errorsOnly,
+    totalDurationMs,
     gatesExecuted: results.length,
     gatesPassed: passed.length,
     gatesFailed: failed.length,
     passedGates: passed.map((r) => r.gate),
     ...(skipped.length > 0 ? { skippedGates: skipped.map((r) => r.gate) } : {}),
+    ...(plan.excludedGates.length > 0 ? { excludedGates: plan.excludedGates } : {}),
     failedGates: failed.map((r) => r.gate),
+    fastLoopDetails: {
+      eslintStrategy: plan.eslintStrategy,
+      vitestStrategy: plan.vitestStrategy,
+      vitestFallbackTriggers: plan.vitestFallbackTriggers,
+      typecheckStrategy: plan.typecheckStrategy,
+    },
     results: reportedResults,
   };
 
@@ -755,20 +1400,27 @@ function main() {
     console.log(JSON.stringify(report, null, 2));
   } else {
     console.log(
-      `[tier1:local] Aspects: ${selectedAspects.join(", ") || "none"} (${routingSource})`,
+      `[tier1:local] Mode: ${plan.mode} | Aspects: ${plan.selectedAspects.join(", ") || "none"} (${plan.routingSource})`,
     );
+    if (plan.excludedGates.length > 0) {
+      console.log(
+        `[tier1:local] Excluded from local fast loop: ${plan.excludedGates.join(", ")} (run with --aspect=all or --gate=<name>)`,
+      );
+    }
     for (const r of results) {
       if (args.errorsOnly && r.status !== "failed") {
         continue;
       }
-      const icon = r.status === "passed" ? "PASS" : r.status === "skipped" ? "SKIP" : "FAIL";
-      console.log(`  [${icon}] ${r.gate} (${r.durationMs}ms)`);
+      const icon =
+        r.status === "passed" ? "PASS" : r.status === "skipped" ? "SKIP" : "FAIL";
+      const strategyNote = r.strategy ? ` [${r.strategy}]` : "";
+      console.log(`  [${icon}] ${r.gate}${strategyNote} (${r.durationMs}ms)`);
       if (r.status === "failed" && r.output) {
         console.log(r.output);
       }
     }
     console.log(
-      `[tier1:local] Result: ${report.ok ? "PASS" : "FAIL"} (${passed.length}/${results.length} gates passed).`,
+      `[tier1:local] Result: ${report.ok ? "PASS" : "FAIL"} (${passed.length}/${results.length} gates passed in ${totalDurationMs}ms).`,
     );
   }
 
@@ -780,5 +1432,8 @@ const isDirectExecution =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectExecution) {
-  main();
+  main().catch((err) => {
+    console.error(`[tier1:local] FATAL: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });
 }

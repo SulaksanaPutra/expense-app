@@ -163,7 +163,7 @@ src/
 - **Money & precision:** Never use `FLOAT`, `FLOAT4`, `FLOAT8`, `DOUBLE`, or `REAL`. Every `*_cents` column (`CREATE TABLE` or `ALTER TABLE ADD COLUMN`) must be `BIGINT`.
 - **Security:**
   - Every active `public.*` table must enable RLS (`ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY`).
-  - Every `SECURITY DEFINER` function must explicitly set `SET search_path = public`.
+  - Every new or changed `SECURITY DEFINER` function must explicitly set `SET search_path = ''` (empty search path, with all object references schema-qualified) and `REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC, anon, authenticated` (granting `EXECUTE` only to the minimal intended role such as `service_role`).
 - **Forbidden statements:** Zero `CREATE VIEW` / `CREATE MATERIALIZED VIEW` and zero `TRUNCATE` in migrations.
 - **Lock safety:** Prefer `CREATE INDEX CONCURRENTLY` on existing tables and avoid unsafe destructive drops (`DROP TABLE` / `DROP COLUMN` without `IF EXISTS`, or `ADD COLUMN ... NOT NULL` without a default).
 
