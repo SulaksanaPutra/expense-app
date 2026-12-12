@@ -460,7 +460,9 @@ describe("Contextual Onboarding & Product Tour Module", () => {
 
       await user.click(screen.getByText("probe-start-default"));
       const card = screen.getByTestId("tour-tooltip-card");
-      expect(card).toHaveAttribute("data-placement", "anchored");
+      await waitFor(() => {
+        expect(card).toHaveAttribute("data-placement", "anchored");
+      });
 
       const left = Number.parseFloat(card.style.left);
       const maxWidth = Number.parseFloat(card.style.maxWidth);

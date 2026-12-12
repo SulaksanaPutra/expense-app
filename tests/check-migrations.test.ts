@@ -68,7 +68,10 @@ function runNodeCli(scriptPath: string, args: string[]): CliRunResult {
 
 function runSupabaseConfigValidate(cwd: string): CliRunResult {
   const needsShell = process.platform === "win32";
-  const proc = spawnSync(SUPABASE_BIN, ["config", "validate"], {
+  const proc = spawnSync(
+    SUPABASE_BIN,
+    ["config", "validate", "--output-format", "json"],
+    {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],

@@ -506,7 +506,11 @@ jobs:
 
       - name: Run Semgrep taint rules (diff-aware against base SHA)
         run: |
-          docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
+          docker run --rm \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/src \
+            -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
             semgrep scan \
             --config _trusted_verifications/verifications/tier1/semgrep/tenant-taint-rules.yaml \
             --baseline-commit ${{ github.event.pull_request.base.sha }} \
