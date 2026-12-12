@@ -63,6 +63,7 @@ jobs:
               - 'src/proxy.ts'
               - 'tsconfig.json'
               - 'eslint.config.mjs'
+              - 'knip.json'
               - 'next.config.*'
               - 'package.json'
               - 'package-lock.json'
@@ -133,12 +134,16 @@ jobs:
           fi
 
       - name: Run LedgerSplit deterministic migration safety checks
-        run: node _trusted_verifications/verifications/tier1/db/check-migrations.mjs
+        run: node _trusted_verifications/verifications/tier1/db/check-migrations.mjs --base=${{ github.event.pull_request.base.sha }}
+
+      - name: Install dependencies for offline Supabase CLI and schema contract checks
+        run: npm ci --ignore-scripts
+
+      - name: Validate supabase/config.jsonc offline
+        run: npx --no-install supabase config validate
 
       - name: Run LedgerSplit schema contract and SQL-to-TS drift checks
-        run: |
-          npm ci --ignore-scripts
-          node _trusted_verifications/verifications/tier1/db/check-schema-contracts.mjs
+        run: node _trusted_verifications/verifications/tier1/db/check-schema-contracts.mjs
 
       - name: Run Squawk PostgreSQL 17 lock-safety linter
         run: |
@@ -350,7 +355,9 @@ jobs:
           persist-credentials: false
 
       - run: npm run typecheck
-      - run: npm run lint
+      - run: npx --no-install eslint --max-warnings=0 .
+      - name: Run Knip dead-code and unused-dependency gate
+        run: npx --no-install knip
       - run: npm run build
 
       - name: Run dependency-cruiser architecture boundary rules
@@ -373,6 +380,14 @@ jobs:
 
       - name: Run deterministic typed-constants & common-types audit
         run: node _trusted_verifications/verifications/tier1/arch/verify-typed-constants.mjs
+
+      - name: Run deterministic ledger atomicity AST ratchet
+        run: |
+          if [ -f _trusted_verifications/verifications/tier1/arch/verify-ledger-atomicity.mjs ]; then
+            node _trusted_verifications/verifications/tier1/arch/verify-ledger-atomicity.mjs --baseline-allowlist=_trusted_verifications/verifications/tier1/arch/ledger-atomicity-allowlist.json
+          else
+            node verifications/tier1/arch/verify-ledger-atomicity.mjs
+          fi
 
   tier1-ui-a11y:
     needs: route-aspects
@@ -404,7 +419,7 @@ jobs:
           persist-credentials: false
 
       - run: npm run typecheck
-      - run: npm run lint
+      - run: npx --no-install eslint --max-warnings=0 .
 
       - name: Audit client HTTP 404-for-empty contracts
         run: node _trusted_verifications/verifications/tier1/arch/verify-client-http-contracts.mjs
@@ -491,9 +506,29 @@ jobs:
       - name: Check test suites for over-mocking and assertion tampering
         run: node _trusted_verifications/verifications/tier1/semgrep/check-anti-mocking.mjs
 
+      - name: Check for unapproved suppression escape hatches
+        run: |
+          if [ -f _trusted_verifications/verifications/tier1/semgrep/check-suppressions.mjs ]; then
+            node _trusted_verifications/verifications/tier1/semgrep/check-suppressions.mjs --baseline-allowlist=_trusted_verifications/verifications/tier1/semgrep/suppression-allowlist.json
+          else
+            node verifications/tier1/semgrep/check-suppressions.mjs
+          fi
+
+      - name: Scan production code for half-baked stubs and placeholders
+        run: |
+          if [ -f _trusted_verifications/verifications/tier1/semgrep/check-production-stubs.mjs ]; then
+            node _trusted_verifications/verifications/tier1/semgrep/check-production-stubs.mjs
+          else
+            node verifications/tier1/semgrep/check-production-stubs.mjs
+          fi
+
       - name: Run Semgrep taint rules (diff-aware against base SHA)
         run: |
-          docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
+          docker run --rm \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/src \
+            -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
             semgrep scan \
             --config _trusted_verifications/verifications/tier1/semgrep/tenant-taint-rules.yaml \
             --baseline-commit ${{ github.event.pull_request.base.sha }} \

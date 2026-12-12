@@ -18,12 +18,19 @@
 /docs/specs/tenant-isolation.md                     @bayuaksana
 /docs/architecture/openapi.json                     @bayuaksana
 
-# 4. Protected verification harnesses, scripts, checklists, and tool policies (last-match wins)
+# 4. Protected verification harnesses, scripts, checklists, tool configs, and ratchet baselines (last-match wins)
 /scripts/                                           @bayuaksana
+/eslint.config.mjs                                  @bayuaksana
+/knip.json                                          @bayuaksana
+/verifications/shadow-audit-ledger.json             @bayuaksana
 /verifications/checklists/                          @bayuaksana
 /verifications/tier1/                               @bayuaksana
+/verifications/tier1/arch/.dependency-cruiser.mjs   @bayuaksana
+/verifications/tier1/arch/ledger-atomicity-allowlist.json @bayuaksana
+/verifications/tier1/business-logic/stryker.config.mjs @bayuaksana
 /verifications/tier1/db/                            @bayuaksana
 /verifications/tier1/semgrep/                       @bayuaksana
+/verifications/tier1/semgrep/suppression-allowlist.json @bayuaksana
 /verifications/tier2/                               @bayuaksana
 /verifications/tier2/security-triage.mjs            @bayuaksana
 /verifications/tier3/                               @bayuaksana

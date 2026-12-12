@@ -29,5 +29,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", ".opencode"]
+  "exclude": ["node_modules", ".opencode", "_trusted_verifications"]
 }
