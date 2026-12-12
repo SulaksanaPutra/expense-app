@@ -57,12 +57,25 @@ Each aspect has a machine-readable YAML checklist in `verifications/checklists/`
 
 All local runtime verifiers standardize on **`http://127.0.0.1:3000`** as the default preview server URL.
 
-### Run Tier 1 Locally
-Execute the unified local Tier 1 runner (respects `--aspect=<name|all>` or routes automatically from local git diffs):
+### Run Tier 1 Locally (Two-Speed Verification Loop)
+Execute the unified local Tier 1 runner:
 
 ```bash
-node verifications/tier1/run-tier1-local.mjs
-node verifications/tier1/run-tier1-local.mjs --aspect=all
+# Fast local inner loop (~10-20s on typical changed files):
+# - Runs parallel fast static gates + incremental `tsc --noEmit --incremental`
+# - Runs changed-files-only `eslint --max-warnings=0 --cache --cache-strategy content`
+#   (LOCAL-ONLY heuristic; CI and `--aspect=all` always run strictly uncached ESLint)
+# - Runs `vitest related <changed-files> --run --passWithNoTests`, automatically falling
+#   back to full `vitest run` when vitest.config.*, tsconfig.json, package.json, test
+#   fixtures, or supabase/migrations/** change
+# - Excludes `stryker` from default local runs (kept in CI, `--aspect=all`, and `--gate=stryker`)
+npm run verify:tier1
+
+# Full uncached Tier 1 matrix (matches CI: uncached ESLint, full Vitest, Knip, depcruise, Stryker):
+npm run verify:tier1:all
+
+# Run a single gate directly (including Stryker mutation testing):
+npm run verify:tier1 -- --gate=stryker
 ```
 
 Individual LedgerSplit Tier 1 checks can also be run directly:
