@@ -30,7 +30,7 @@ export const DOMAIN_ERROR_HTTP_MAP: Record<(typeof DOMAIN_ERROR_CODES)[keyof typ
   [DOMAIN_ERROR_CODES.AI_SERVICE_UNAVAILABLE]: {
     status: 503,
     code: DOMAIN_ERROR_CODES.AI_SERVICE_UNAVAILABLE,
-    message: "AI report service is currently unavailable.",
+    message: "AI service is currently unavailable.",
   },
   [DOMAIN_ERROR_CODES.UNAUTHENTICATED]: {
     status: 401,

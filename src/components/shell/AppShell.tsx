@@ -6,7 +6,9 @@ import { OnboardingProvider } from "@/components/shared/onboarding/OnboardingCon
 import { TourSpotlightOverlay } from "@/components/shared/onboarding/TourSpotlightOverlay";
 import { CurrentUserAvatarProvider } from "@/components/ui/Avatar";
 import { ActiveGroupProvider } from "./ActiveGroupContext";
+import { FloatingAiHelper } from "./FloatingAiHelper";
 import { MobileBottomNav } from "./MobileBottomNav";
+import { PageSnapshotProvider } from "./PageSnapshotContext";
 import { useIsDesktop } from "./hooks/useIsDesktop";
 import { MobileDrawer, Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -58,6 +60,7 @@ export function AppShell({
       initialNotifications={initialNotifications}
       onAddExpense={onAddExpense}
     >
+      <PageSnapshotProvider>
       <CurrentUserAvatarProvider user={avatarUser}>
       <OnboardingProvider userId={user?.id}>
       <div className="flex min-h-dvh w-full overflow-x-clip bg-surface text-on-surface">
@@ -83,9 +86,11 @@ export function AppShell({
         </div>
         {!isDesktop && <MobileBottomNav />}
       </div>
+      <FloatingAiHelper />
       <TourSpotlightOverlay />
       </OnboardingProvider>
       </CurrentUserAvatarProvider>
+      </PageSnapshotProvider>
     </ActiveGroupProvider>
   );
 }

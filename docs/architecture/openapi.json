@@ -64,6 +64,35 @@
         }
       }
     },
+    "/api/ai-helper/chat": {
+      "post": {
+        "operationId": "post_ai_helper_chat",
+        "tags": [
+          "ai-helper"
+        ],
+        "summary": "POST /api/ai-helper/chat",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/ai/reports/builder": {
       "post": {
         "operationId": "post_ai_reports_builder",

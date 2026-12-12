@@ -4,12 +4,15 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
 import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
+import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { composeSplitGroupViewModel } from "../utils/types";
 import { useGroupsState } from "@/app/(app)/split-groups/hooks/use-groups-state";
-import { formatCycleLabel } from "@/utils/url-state";
+import { formatMinorUnits } from "@/utils/money";
+import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 import { DesktopSplitGroupsView } from "./desktop-split-groups-view";
 import { MobileSplitGroupsView } from "./mobile-split-groups-view";
 import { SplitGroupsModals } from "./split-groups-modals";
@@ -171,6 +174,67 @@ export function SplitGroupsClient({
     ],
     [],
   );
+
+  const normalizedActiveGroupId =
+    !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
+  const snapshotCurrency = state.selectedGroup?.baseCurrency ?? defaultCurrency;
+  const splitGroupsSnapshot = React.useMemo<HelperPageSnapshotRequest>(() => {
+    const visibleKpis: Array<{ label: string; value: string }> = [
+      { label: "Active Groups", value: String(state.activeGroups.length) },
+      { label: "Archived Groups", value: String(state.archivedGroups.length) },
+    ];
+    if (state.selectedGroup) {
+      visibleKpis.push(
+        {
+          label: "Selected Cycle Spend",
+          value: formatMinorUnits(
+            state.selectedGroup.cycleTurnoverCents,
+            snapshotCurrency,
+          ),
+        },
+        {
+          label: "Your Net",
+          value: formatMinorUnits(
+            state.selectedGroup.userNetLedgerCents,
+            snapshotCurrency,
+            { showPlus: true },
+          ),
+        },
+        {
+          label: "Members",
+          value: String(state.selectedGroup.members.length),
+        },
+        {
+          label: "Simplified Transfers",
+          value: String(state.simplifiedTransfers.length),
+        },
+      );
+    }
+    return {
+      pageId: "split-groups",
+      pathname: "/split-groups",
+      activeGroupId: normalizedActiveGroupId,
+      activeGroupName: state.selectedGroup?.name ?? null,
+      activeGroupStatus: state.selectedGroup?.status ?? null,
+      currentUserRole: state.selectedGroup?.currentUserRole ?? null,
+      cycleSlug: cycle,
+      currency: snapshotCurrency,
+      isCycleLocked: Boolean(state.selectedGroup?.isCurrentCycleClosed),
+      visibleKpis,
+      activeFilterSummary: `View: ${viewTab === "archived" ? "Archived" : "Active"} · Tab: ${spotlightTab === "rules" ? "Split Rules & Invite" : "Members & Balances"}`,
+    };
+  }, [
+    cycle,
+    normalizedActiveGroupId,
+    snapshotCurrency,
+    spotlightTab,
+    state.activeGroups.length,
+    state.archivedGroups.length,
+    state.selectedGroup,
+    state.simplifiedTransfers.length,
+    viewTab,
+  ]);
+  usePublishPageSnapshot(splitGroupsSnapshot);
 
   const handleViewTabChange = (next: "active" | "archived") => {
     setViewTab(next);

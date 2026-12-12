@@ -939,6 +939,18 @@ button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
   width: min(340px, calc(100vw - 32px));
 }
 
+.floating-panel-width {
+  width: min(420px, calc(100vw - 24px));
+}
+
+.floating-panel-body-max-h {
+  max-height: min(520px, calc(100dvh - 13rem));
+}
+
+.floating-panel-shadow {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .motion-press:not(:disabled):active,
   .motion-press-pill:not(:disabled):active,
