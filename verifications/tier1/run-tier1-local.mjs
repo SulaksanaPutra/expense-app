@@ -352,8 +352,18 @@ const ASPECT_GATE_MAP = {
     "verify-architecture-patterns",
     "verify-error-contracts",
     "verify-typed-constants",
+    "suppression-gate",
+    "production-stub-scan",
   ],
-  security: ["typecheck", "lint", "anti-mocking-audit", "controller-auth-guards", "vitest"],
+  security: [
+    "typecheck",
+    "lint",
+    "anti-mocking-audit",
+    "suppression-gate",
+    "production-stub-scan",
+    "controller-auth-guards",
+    "vitest",
+  ],
 };
 
 const GATE_ORDER = [
@@ -372,6 +382,8 @@ const GATE_ORDER = [
   "openapi-contract-audit",
   "controller-auth-guards",
   "anti-mocking-audit",
+  "suppression-gate",
+  "production-stub-scan",
   "vitest",
 ];
 
@@ -505,6 +517,18 @@ function buildGateRegistry(rootDir) {
       type: "command",
       cmd: nodeCmd,
       args: ["verifications/tier1/semgrep/check-anti-mocking.mjs"],
+    },
+    "suppression-gate": {
+      name: "suppression-gate",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/semgrep/check-suppressions.mjs"],
+    },
+    "production-stub-scan": {
+      name: "production-stub-scan",
+      type: "command",
+      cmd: nodeCmd,
+      args: ["verifications/tier1/semgrep/check-production-stubs.mjs"],
     },
     "design-tokens": {
       name: "design-tokens",

@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "description": "Shrink-only baseline allowlist of approved suppression directives. Adding entries or increasing counts exits non-zero.",
+  "maxTotalCount": 0,
+  "entries": []
+}
