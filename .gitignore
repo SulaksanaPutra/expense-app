@@ -44,4 +44,8 @@ playwright-report/
 test-results/
 reports/
 
+# eslint local fast-loop cache & stryker temp sandbox
+.eslintcache
+.stryker-tmp/
+
 .hook
