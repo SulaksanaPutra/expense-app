@@ -71,13 +71,18 @@ function createMockSupabaseClient(result: MockQueryResult) {
     getUser: vi.fn(async () => ({ data: { user: { id: "user-1" } }, error: null })),
   };
   const storageBucket = {
-    createSignedUrl: vi.fn(async (_path: string, _expiresIn: number) => ({
+    createSignedUrl: vi.fn<
+      (
+        path: string,
+        expiresIn: number,
+      ) => Promise<{ data: { signedUrl: string }; error: null }>
+    >(async () => ({
       data: { signedUrl: "https://example.com/signed" },
       error: null,
     })),
   };
   const storage = {
-    from: vi.fn((_bucket: string) => storageBucket),
+    from: vi.fn<(bucket: string) => typeof storageBucket>(() => storageBucket),
   };
 
   return {

@@ -192,7 +192,7 @@ function createInMemorySupabase(db: InMemoryDb) {
         };
         return builder;
       },
-      upsert(row: Record<string, unknown>, _opts?: { onConflict?: string }) {
+      upsert(row: Record<string, unknown>) {
         const existingIdx = rows.findIndex((r) => (r as Record<string, unknown>).user_id === row.user_id);
         let target: Record<string, unknown>;
         if (existingIdx >= 0) {

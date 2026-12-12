@@ -2,9 +2,82 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+const REACT_NEXT_FILES = [
+  "src/app/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+  "src/components/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+  "tests/**/*.{jsx,tsx}",
+];
+
+const scopedNextVitals = nextVitals.flatMap((entry) => {
+  if (entry.name === "next" && entry.rules) {
+    const importRules = {};
+    const reactNextRules = {};
+    for (const [ruleName, ruleConfig] of Object.entries(entry.rules)) {
+      if (ruleName.startsWith("import/")) {
+        importRules[ruleName] = ruleConfig;
+      } else {
+        reactNextRules[ruleName] = ruleConfig;
+      }
+    }
+    const { import: importPlugin, ...reactNextPlugins } = entry.plugins ?? {};
+    const { react: _reactSettings, ...importSettings } = entry.settings ?? {};
+    void _reactSettings;
+
+    return [
+      {
+        name: "next/base-imports",
+        files: entry.files,
+        languageOptions: entry.languageOptions,
+        plugins: importPlugin ? { import: importPlugin } : {},
+        settings: importSettings,
+        rules: importRules,
+      },
+      {
+        name: "next/react-and-next",
+        files: REACT_NEXT_FILES,
+        ignores: ["src/app/api/**"],
+        plugins: reactNextPlugins,
+        settings: {
+          react: { version: "19.2" },
+        },
+        rules: reactNextRules,
+      },
+    ];
+  }
+
+  if (entry.name === "next/core-web-vitals") {
+    return [
+      {
+        ...entry,
+        files: REACT_NEXT_FILES,
+        ignores: ["src/app/api/**"],
+      },
+    ];
+  }
+
+  return [entry];
+});
+
 const eslintConfig = defineConfig([
-  ...nextVitals,
+  {
+    linterOptions: {
+      reportUnusedDisableDirectives: "error",
+    },
+  },
+  ...scopedNextVitals,
   ...nextTs,
+  {
+    files: ["src/app/layout.tsx"],
+    rules: {
+      "@next/next/no-page-custom-font": "off",
+    },
+  },
+  {
+    files: ["src/components/ui/Avatar.tsx"],
+    rules: {
+      "@next/next/no-img-element": "off",
+    },
+  },
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
@@ -126,7 +199,12 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "coverage/**",
     ".opencode/**",
+    ".hook/**",
+    ".verification/**",
+    "_trusted_verifications/**",
+    ".stitch/**",
     "reports/**",
     "playwright-report/**",
     "test-results/**",
