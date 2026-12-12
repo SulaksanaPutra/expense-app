@@ -126,12 +126,16 @@ jobs:
           fi
 
       - name: Run LedgerSplit deterministic migration safety checks
-        run: node _trusted_verifications/verifications/tier1/db/check-migrations.mjs
+        run: node _trusted_verifications/verifications/tier1/db/check-migrations.mjs --base=${{ github.event.pull_request.base.sha }}
+
+      - name: Install dependencies for offline Supabase CLI and schema contract checks
+        run: npm ci --ignore-scripts
+
+      - name: Validate supabase/config.jsonc offline
+        run: npx --no-install supabase config validate
 
       - name: Run LedgerSplit schema contract and SQL-to-TS drift checks
-        run: |
-          npm ci --ignore-scripts
-          node _trusted_verifications/verifications/tier1/db/check-schema-contracts.mjs
+        run: node _trusted_verifications/verifications/tier1/db/check-schema-contracts.mjs
 
       - name: Run Squawk PostgreSQL 17 lock-safety linter
         run: |
