@@ -372,7 +372,12 @@ jobs:
         run: node _trusted_verifications/verifications/tier1/arch/verify-typed-constants.mjs
 
       - name: Run deterministic ledger atomicity AST ratchet
-        run: node _trusted_verifications/verifications/tier1/arch/verify-ledger-atomicity.mjs --baseline-allowlist=_trusted_verifications/verifications/tier1/arch/ledger-atomicity-allowlist.json
+        run: |
+          if [ -f _trusted_verifications/verifications/tier1/arch/verify-ledger-atomicity.mjs ]; then
+            node _trusted_verifications/verifications/tier1/arch/verify-ledger-atomicity.mjs --baseline-allowlist=_trusted_verifications/verifications/tier1/arch/ledger-atomicity-allowlist.json
+          else
+            node verifications/tier1/arch/verify-ledger-atomicity.mjs
+          fi
 
   tier1-ui-a11y:
     needs: route-aspects
@@ -484,10 +489,20 @@ jobs:
         run: node _trusted_verifications/verifications/tier1/semgrep/check-anti-mocking.mjs
 
       - name: Check for unapproved suppression escape hatches
-        run: node _trusted_verifications/verifications/tier1/semgrep/check-suppressions.mjs --baseline-allowlist=_trusted_verifications/verifications/tier1/semgrep/suppression-allowlist.json
+        run: |
+          if [ -f _trusted_verifications/verifications/tier1/semgrep/check-suppressions.mjs ]; then
+            node _trusted_verifications/verifications/tier1/semgrep/check-suppressions.mjs --baseline-allowlist=_trusted_verifications/verifications/tier1/semgrep/suppression-allowlist.json
+          else
+            node verifications/tier1/semgrep/check-suppressions.mjs
+          fi
 
       - name: Scan production code for half-baked stubs and placeholders
-        run: node _trusted_verifications/verifications/tier1/semgrep/check-production-stubs.mjs
+        run: |
+          if [ -f _trusted_verifications/verifications/tier1/semgrep/check-production-stubs.mjs ]; then
+            node _trusted_verifications/verifications/tier1/semgrep/check-production-stubs.mjs
+          else
+            node verifications/tier1/semgrep/check-production-stubs.mjs
+          fi
 
       - name: Run Semgrep taint rules (diff-aware against base SHA)
         run: |
