@@ -20,11 +20,21 @@ import {
 } from "@/lib/errors";
 import { sessionService } from "@/services/session.service";
 import {
+  REPORT_KPI_KEY,
+  REPORT_METRIC,
+  REPORT_SORT_DIRECTION,
+  REPORT_SORT_FIELD,
+  REPORT_TEMPLATE_LIMITS,
   TRANSACTION_ERROR_CODES,
   TRANSACTION_RPC_NAME,
   type Expense,
   type ExpenseAdjustment,
+  type ReportGroupBy,
+  type ReportKpiKey,
+  type ReportMetric,
   type ReportOutboxEvent,
+  type ReportSortDirection,
+  type ReportSortField,
   type Settlement,
 } from "@/types";
 
@@ -32,70 +42,49 @@ async function createExpenseAtomic(
   args: CreateExpenseAtomicRequest,
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
-  return (await supabase.rpc(
-    TRANSACTION_RPC_NAME.CREATE_EXPENSE_ATOMIC,
-    args as never,
-  )) as unknown as Expense;
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.CREATE_EXPENSE_ATOMIC, args as never)) as unknown as Expense;
 }
 
 async function updateExpenseAtomic(
   args: UpdateExpenseAtomicRequest,
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
-  return (await supabase.rpc(
-    TRANSACTION_RPC_NAME.UPDATE_EXPENSE_ATOMIC,
-    args as never,
-  )) as unknown as Expense;
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.UPDATE_EXPENSE_ATOMIC, args as never)) as unknown as Expense;
 }
 
 async function deleteExpenseAtomic(
   args: DeleteExpenseAtomicRequest,
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
-  return (await supabase.rpc(
-    TRANSACTION_RPC_NAME.DELETE_EXPENSE_ATOMIC,
-    args,
-  )) as unknown as Expense;
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.DELETE_EXPENSE_ATOMIC, args)) as unknown as Expense;
 }
 
 async function createExpenseAdjustmentAtomic(
   args: CreateExpenseAdjustmentAtomicRequest,
 ): Promise<ExpenseAdjustment> {
   const supabase = await sessionService.getClient();
-  return (await supabase.rpc(
-    TRANSACTION_RPC_NAME.CREATE_EXPENSE_ADJUSTMENT_ATOMIC,
-    args as never,
-  )) as unknown as ExpenseAdjustment;
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.CREATE_EXPENSE_ADJUSTMENT_ATOMIC, args as never)) as unknown as ExpenseAdjustment;
 }
 
 async function createSettlementAtomic(
   args: CreateSettlementAtomicRequest,
 ): Promise<Settlement> {
   const supabase = await sessionService.getClient();
-  return (await supabase.rpc(
-    TRANSACTION_RPC_NAME.CREATE_SETTLEMENT_ATOMIC,
-    args,
-  )) as unknown as Settlement;
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.CREATE_SETTLEMENT_ATOMIC, args)) as unknown as Settlement;
 }
 
 async function confirmSettlementAtomic(
   args: ConfirmSettlementAtomicRequest,
 ): Promise<Settlement> {
   const supabase = await sessionService.getClient();
-  return (await supabase.rpc(
-    TRANSACTION_RPC_NAME.CONFIRM_SETTLEMENT_ATOMIC,
-    args,
-  )) as unknown as Settlement;
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.CONFIRM_SETTLEMENT_ATOMIC, args)) as unknown as Settlement;
 }
 
 async function deleteSettlementAtomic(
   args: DeleteSettlementAtomicRequest,
 ): Promise<Settlement> {
   const supabase = await sessionService.getClient();
-  return (await supabase.rpc(
-    TRANSACTION_RPC_NAME.DELETE_SETTLEMENT_ATOMIC,
-    args,
-  )) as unknown as Settlement;
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.DELETE_SETTLEMENT_ATOMIC, args)) as unknown as Settlement;
 }
 
 async function closeBillingCycleAtomic(
@@ -203,12 +192,128 @@ async function claimReportOutboxBatch(
   }
 }
 
-async function deleteAccountAtomic(userId?: string): Promise<Record<string, unknown> | unknown[] | string | number | boolean | null> {
+async function deleteAccountAtomic(
+  userId?: string,
+): Promise<Record<string, unknown> | unknown[] | string | number | boolean | null> {
   const supabase = await sessionService.getClient();
   const resolvedUserId = userId ?? (await sessionService.getUserId());
   return (await supabase.rpc(TRANSACTION_RPC_NAME.DELETE_ACCOUNT_ATOMIC, {
     p_user_id: resolvedUserId,
   })) as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null;
+}
+
+async function runExpenseReportQuery(
+  request: {
+    groupIds?: string[] | null;
+    cycleSlugs?: string[] | null;
+    categories?: string[] | null;
+    paidByIds?: string[] | null;
+    splitMethods?: readonly string[] | null;
+    isLocked?: boolean | null;
+    description?: string | null;
+    groupBy?: ReportGroupBy[];
+    metrics?: ReportMetric[];
+    sortField?: ReportSortField;
+    sortDirection?: ReportSortDirection;
+    kpis?: ReportKpiKey[];
+    page?: number;
+    pageSize?: number;
+    exportAll?: boolean;
+  } = {},
+): Promise<{
+  rows: Array<Record<string, string | number | boolean | null>>;
+  totalCount: number;
+  truncated: boolean;
+  lastSyncedAt: string | null;
+  summary: Array<{
+    kpiKey: ReportKpiKey;
+    currency: string | null;
+    amountCents: number | null;
+    count: number | null;
+    lockedCount: number | null;
+    totalCount: number | null;
+    percentage: number | null;
+    entityId: string | null;
+    otherCurrencyCount: number | null;
+  }>;
+}> {
+  const supabase = await sessionService.getClient();
+  const groupBy = request.groupBy ?? [];
+  const page =
+    typeof request.page === "number" && Number.isFinite(request.page)
+      ? Math.max(Math.trunc(request.page), 1)
+      : 1;
+  const pageSize =
+    typeof request.pageSize === "number" && Number.isFinite(request.pageSize)
+      ? Math.min(Math.max(Math.trunc(request.pageSize), 1), REPORT_TEMPLATE_LIMITS.MAX_PAGE_SIZE)
+      : 25;
+  const defaultSortField =
+    groupBy.length > 0 ? REPORT_SORT_FIELD.SUM_AMOUNT : REPORT_SORT_FIELD.EXPENSE_DATE;
+  const data = (await supabase.rpc(TRANSACTION_RPC_NAME.RUN_EXPENSE_REPORT_QUERY, {
+    p_group_ids: request.groupIds ?? null,
+    p_cycle_slugs: request.cycleSlugs ?? null,
+    p_categories: request.categories ?? null,
+    p_paid_by_ids: request.paidByIds ?? null,
+    p_split_methods:
+      request.splitMethods && request.splitMethods.length > 0
+        ? [...request.splitMethods]
+        : null,
+    p_is_locked: request.isLocked ?? null,
+    p_description: request.description ?? null,
+    p_group_by: groupBy,
+    p_metrics: request.metrics ?? [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT],
+    p_sort_field: request.sortField ?? defaultSortField,
+    p_sort_direction: request.sortDirection ?? REPORT_SORT_DIRECTION.DESC,
+    p_kpis: request.kpis ?? [
+      REPORT_KPI_KEY.TOTAL_SPEND,
+      REPORT_KPI_KEY.TOP_SPENDER,
+      REPORT_KPI_KEY.LOCK_COVERAGE,
+    ],
+    p_page: page,
+    p_page_size: pageSize,
+    p_export: request.exportAll ?? false,
+  })) as {
+    rows?: Array<Record<string, string | number | boolean | null>>;
+    total_count?: number;
+    truncated?: boolean;
+    last_synced_at?: string | null;
+    summary?: Array<{
+      kpi_key: ReportKpiKey;
+      currency: string | null;
+      amount_cents: number | null;
+      count: number | null;
+      locked_count: number | null;
+      total_count: number | null;
+      percentage: number | null;
+      entity_id: string | null;
+      other_currency_count: number | null;
+    }>;
+  } | null;
+
+  if (!data || !Array.isArray(data.rows)) {
+    throw new DatabaseOperationError({
+      code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED,
+    });
+  }
+
+  return {
+    rows: data.rows,
+    totalCount: Number(data.total_count ?? 0),
+    truncated: Boolean(data.truncated),
+    lastSyncedAt: typeof data.last_synced_at === "string" ? data.last_synced_at : null,
+    summary: (Array.isArray(data.summary) ? data.summary : []).map((item) => ({
+      kpiKey: item.kpi_key,
+      currency: item.currency ?? null,
+      amountCents: item.amount_cents == null ? null : Number(item.amount_cents),
+      count: item.count == null ? null : Number(item.count),
+      lockedCount: item.locked_count == null ? null : Number(item.locked_count),
+      totalCount: item.total_count == null ? null : Number(item.total_count),
+      percentage: item.percentage == null ? null : Number(item.percentage),
+      entityId: item.entity_id ?? null,
+      otherCurrencyCount:
+        item.other_currency_count == null ? null : Number(item.other_currency_count),
+    })),
+  };
 }
 
 export const transactionsService = {
@@ -224,4 +329,5 @@ export const transactionsService = {
   setDefaultSettlementHandle,
   claimReportOutboxBatch,
   deleteAccountAtomic,
+  runExpenseReportQuery,
 };

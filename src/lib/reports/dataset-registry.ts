@@ -1,0 +1,255 @@
+import type { ReportExecutionDataResource } from "@/dto/reports";
+import {
+  EXPENSE_REPORT_TABLE,
+  REPORT_COLUMN_ALIGN,
+  REPORT_COLUMN_TYPE,
+  REPORT_DATASET,
+  REPORT_ENTITY_TYPE,
+  REPORT_FILTER_CONTROL,
+  REPORT_GROUP_BY,
+  REPORT_KPI_KEY,
+  REPORT_METRIC,
+  REPORT_SORT_FIELD,
+  type ReportColumnAlign,
+  type ReportColumnType,
+  type ReportDataset,
+  type ReportEntityType,
+  type ReportFilterControl,
+  type ReportFilterKey,
+  type ReportGroupBy,
+  type ReportKpiKey,
+  type ReportMetric,
+  type ReportSortField,
+  type ReportTemplate,
+} from "@/types";
+
+export type ReportSpec = ReportTemplate["spec_json"];
+
+export interface ReportDatasetColumnDefinition {
+  key: string;
+  label: string;
+  type: ReportColumnType;
+  currencyKey?: string;
+  align?: ReportColumnAlign;
+  sortable: boolean;
+  entityType?: ReportEntityType;
+}
+
+export interface ReportDatasetFilterDefinition {
+  key: ReportFilterKey;
+  label: string;
+  control: ReportFilterControl;
+}
+
+export interface ReportDatasetHydrationKey {
+  columnKey: string;
+  entityType: ReportEntityType;
+}
+
+export interface ReportDatasetDefinition {
+  dataset: ReportDataset;
+  label: string;
+  sourceTable: string;
+  executionRpc: string;
+  columns: readonly ReportDatasetColumnDefinition[];
+  allowedGroupBy: readonly ReportGroupBy[];
+  allowedMetrics: readonly ReportMetric[];
+  allowedSortFields: readonly ReportSortField[];
+  filters: readonly ReportDatasetFilterDefinition[];
+  supportedKpis: readonly ReportKpiKey[];
+  hydrationKeys: readonly ReportDatasetHydrationKey[];
+}
+
+export type ReportDatasetRegistry = Record<
+  ReportDataset,
+  ReportDatasetDefinition
+>;
+
+const ITEMIZED_EXPENSE_REPORT_COLUMNS: readonly ReportDatasetColumnDefinition[] = [
+  { key: "expenseDate", label: "Date", type: REPORT_COLUMN_TYPE.DATE, align: REPORT_COLUMN_ALIGN.LEFT, sortable: true },
+  { key: "description", label: "Description", type: REPORT_COLUMN_TYPE.STRING, align: REPORT_COLUMN_ALIGN.LEFT, sortable: true },
+  { key: "groupId", label: "Group", type: REPORT_COLUMN_TYPE.STRING, align: REPORT_COLUMN_ALIGN.LEFT, sortable: false, entityType: REPORT_ENTITY_TYPE.GROUP },
+  { key: "category", label: "Category", type: REPORT_COLUMN_TYPE.STRING, align: REPORT_COLUMN_ALIGN.LEFT, sortable: true },
+  { key: "paidById", label: "Paid By", type: REPORT_COLUMN_TYPE.STRING, align: REPORT_COLUMN_ALIGN.LEFT, sortable: false, entityType: REPORT_ENTITY_TYPE.USER },
+  { key: "splitMethod", label: "Split Method", type: REPORT_COLUMN_TYPE.BADGE, align: REPORT_COLUMN_ALIGN.CENTER, sortable: true },
+  { key: "amountCents", label: "Amount", type: REPORT_COLUMN_TYPE.MONEY, currencyKey: "currency", align: REPORT_COLUMN_ALIGN.RIGHT, sortable: true },
+  { key: "isLocked", label: "Locked", type: REPORT_COLUMN_TYPE.BOOLEAN, align: REPORT_COLUMN_ALIGN.CENTER, sortable: true },
+];
+
+const GROUP_BY_COLUMN_MAP: Record<ReportGroupBy, ReportDatasetColumnDefinition> = {
+  [REPORT_GROUP_BY.GROUP_ID]: { key: "groupId", label: "Group", type: REPORT_COLUMN_TYPE.STRING, align: REPORT_COLUMN_ALIGN.LEFT, sortable: false, entityType: REPORT_ENTITY_TYPE.GROUP },
+  [REPORT_GROUP_BY.PAID_BY]: { key: "paidById", label: "Paid By", type: REPORT_COLUMN_TYPE.STRING, align: REPORT_COLUMN_ALIGN.LEFT, sortable: false, entityType: REPORT_ENTITY_TYPE.USER },
+  [REPORT_GROUP_BY.CATEGORY]: { key: "category", label: "Category", type: REPORT_COLUMN_TYPE.STRING, align: REPORT_COLUMN_ALIGN.LEFT, sortable: true },
+  [REPORT_GROUP_BY.CYCLE_SLUG]: { key: "cycleSlug", label: "Cycle", type: REPORT_COLUMN_TYPE.STRING, align: REPORT_COLUMN_ALIGN.LEFT, sortable: true },
+  [REPORT_GROUP_BY.SPLIT_METHOD]: { key: "splitMethod", label: "Split Method", type: REPORT_COLUMN_TYPE.BADGE, align: REPORT_COLUMN_ALIGN.CENTER, sortable: true },
+  [REPORT_GROUP_BY.IS_LOCKED]: { key: "isLocked", label: "Locked", type: REPORT_COLUMN_TYPE.BOOLEAN, align: REPORT_COLUMN_ALIGN.CENTER, sortable: true },
+};
+
+const METRIC_COLUMN_MAP: Record<ReportMetric, ReportDatasetColumnDefinition> = {
+  [REPORT_METRIC.SUM_AMOUNT]: { key: "sumAmountCents", label: "Total Spend", type: REPORT_COLUMN_TYPE.MONEY, currencyKey: "currency", align: REPORT_COLUMN_ALIGN.RIGHT, sortable: true },
+  [REPORT_METRIC.COUNT]: { key: "count", label: "Transactions", type: REPORT_COLUMN_TYPE.NUMBER, align: REPORT_COLUMN_ALIGN.RIGHT, sortable: true },
+  [REPORT_METRIC.AVG_AMOUNT]: { key: "avgAmountCents", label: "Average", type: REPORT_COLUMN_TYPE.MONEY, currencyKey: "currency", align: REPORT_COLUMN_ALIGN.RIGHT, sortable: true },
+  [REPORT_METRIC.MAX_EXPENSE_DATE]: { key: "maxExpenseDate", label: "Latest Expense", type: REPORT_COLUMN_TYPE.DATE, align: REPORT_COLUMN_ALIGN.LEFT, sortable: true },
+};
+
+const GROUPED_CURRENCY_COLUMN: ReportDatasetColumnDefinition = {
+  key: "currency",
+  label: "Currency",
+  type: REPORT_COLUMN_TYPE.STRING,
+  align: REPORT_COLUMN_ALIGN.CENTER,
+  sortable: true,
+};
+
+const GROUPED_LOCK_STATUS_COLUMN: ReportDatasetColumnDefinition = {
+  key: "lockState",
+  label: "Lock Status",
+  type: REPORT_COLUMN_TYPE.BADGE,
+  align: REPORT_COLUMN_ALIGN.CENTER,
+  sortable: false,
+};
+
+export const REPORT_DATASET_REGISTRY: ReportDatasetRegistry = {
+  [REPORT_DATASET.EXPENSE_REPORTS]: {
+    dataset: REPORT_DATASET.EXPENSE_REPORTS,
+    label: "Expense Reports",
+    sourceTable: EXPENSE_REPORT_TABLE.EXPENSE_REPORTS,
+    executionRpc: "run_expense_report_query",
+    columns: ITEMIZED_EXPENSE_REPORT_COLUMNS,
+    allowedGroupBy: [
+      REPORT_GROUP_BY.GROUP_ID,
+      REPORT_GROUP_BY.PAID_BY,
+      REPORT_GROUP_BY.CATEGORY,
+      REPORT_GROUP_BY.CYCLE_SLUG,
+      REPORT_GROUP_BY.SPLIT_METHOD,
+      REPORT_GROUP_BY.IS_LOCKED,
+    ],
+    allowedMetrics: [
+      REPORT_METRIC.SUM_AMOUNT,
+      REPORT_METRIC.COUNT,
+      REPORT_METRIC.AVG_AMOUNT,
+      REPORT_METRIC.MAX_EXPENSE_DATE,
+    ],
+    allowedSortFields: [
+      REPORT_SORT_FIELD.EXPENSE_DATE,
+      REPORT_SORT_FIELD.AMOUNT_CENTS,
+      REPORT_SORT_FIELD.CATEGORY,
+      REPORT_SORT_FIELD.DESCRIPTION,
+      REPORT_SORT_FIELD.CYCLE_SLUG,
+      REPORT_SORT_FIELD.SPLIT_METHOD,
+      REPORT_SORT_FIELD.IS_LOCKED,
+      REPORT_SORT_FIELD.CURRENCY,
+      REPORT_SORT_FIELD.SUM_AMOUNT,
+      REPORT_SORT_FIELD.COUNT,
+      REPORT_SORT_FIELD.AVG_AMOUNT,
+      REPORT_SORT_FIELD.MAX_EXPENSE_DATE,
+    ],
+    filters: [
+      { key: "categories", label: "Categories", control: REPORT_FILTER_CONTROL.CATEGORY_MULTI_SELECT },
+      { key: "paidByIds", label: "Paid By", control: REPORT_FILTER_CONTROL.MEMBER_SELECT },
+      { key: "splitMethods", label: "Split Method", control: REPORT_FILTER_CONTROL.SPLIT_METHOD_SELECT },
+      { key: "isLocked", label: "Locked Only", control: REPORT_FILTER_CONTROL.BOOLEAN },
+      { key: "search", label: "Description", control: REPORT_FILTER_CONTROL.SEARCH },
+    ],
+    supportedKpis: [
+      REPORT_KPI_KEY.TOTAL_SPEND,
+      REPORT_KPI_KEY.TOP_SPENDER,
+      REPORT_KPI_KEY.LOCK_COVERAGE,
+    ],
+    hydrationKeys: [
+      { columnKey: "groupId", entityType: REPORT_ENTITY_TYPE.GROUP },
+      { columnKey: "paidById", entityType: REPORT_ENTITY_TYPE.USER },
+    ],
+  },
+};
+
+export function getDatasetDefinition(dataset: ReportDataset): ReportDatasetDefinition {
+  return REPORT_DATASET_REGISTRY[dataset];
+}
+
+function toColumnResource(
+  definition: ReportDatasetColumnDefinition,
+): ReportExecutionDataResource["columns"][number] {
+  return {
+    key: definition.key,
+    label: definition.label,
+    type: definition.type,
+    ...(definition.currencyKey !== undefined ? { currencyKey: definition.currencyKey } : {}),
+    ...(definition.align !== undefined ? { align: definition.align } : {}),
+    sortable: definition.sortable,
+    ...(definition.entityType !== undefined ? { entityType: definition.entityType } : {}),
+  };
+}
+
+export function deriveReportColumns(spec: ReportSpec): ReportExecutionDataResource["columns"] {
+  const definition = getDatasetDefinition(spec.dataset);
+
+  if (spec.groupBy.length === 0) {
+    return definition.columns.map(toColumnResource);
+  }
+
+  const columns: ReportDatasetColumnDefinition[] = spec.groupBy.map(
+    (dimension) => GROUP_BY_COLUMN_MAP[dimension],
+  );
+  columns.push(GROUPED_CURRENCY_COLUMN);
+
+  const metrics: readonly ReportMetric[] =
+    spec.metrics.length > 0
+      ? spec.metrics
+      : [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT];
+
+  for (const metric of metrics) {
+    columns.push(METRIC_COLUMN_MAP[metric]);
+  }
+
+  if (!spec.groupBy.includes(REPORT_GROUP_BY.IS_LOCKED)) {
+    columns.push(GROUPED_LOCK_STATUS_COLUMN);
+  }
+
+  return columns.map(toColumnResource);
+}
+
+export function deriveReportFilters(spec: ReportSpec): ReportExecutionDataResource["filters"] {
+  const definition = getDatasetDefinition(spec.dataset);
+  const activeFilters = spec.filters;
+
+  return definition.filters.map((filterDef): ReportExecutionDataResource["filters"][number] => {
+    if (filterDef.key === "categories") {
+      return {
+        key: filterDef.key,
+        label: filterDef.label,
+        control: filterDef.control,
+        activeValue: activeFilters.categories?.length ? activeFilters.categories.join(", ") : null,
+      };
+    }
+    if (filterDef.key === "paidByIds") {
+      return {
+        key: filterDef.key,
+        label: filterDef.label,
+        control: filterDef.control,
+        activeValue: activeFilters.paidByIds?.length ? activeFilters.paidByIds.join(", ") : null,
+      };
+    }
+    if (filterDef.key === "splitMethods") {
+      return {
+        key: filterDef.key,
+        label: filterDef.label,
+        control: filterDef.control,
+        activeValue: activeFilters.splitMethods?.length ? activeFilters.splitMethods.join(", ") : null,
+      };
+    }
+    if (filterDef.key === "isLocked") {
+      return {
+        key: filterDef.key,
+        label: filterDef.label,
+        control: filterDef.control,
+        activeBoolean: activeFilters.isLocked ?? null,
+      };
+    }
+    return {
+      key: filterDef.key,
+      label: filterDef.label,
+      control: filterDef.control,
+      activeValue: activeFilters.search ?? null,
+    };
+  });
+}

@@ -1,6 +1,7 @@
 export const DOMAIN_ERROR_CODES = {
   SERVICE_NOT_CONFIGURED: "SERVICE_NOT_CONFIGURED",
   ADMIN_SERVICE_NOT_CONFIGURED: "ADMIN_SERVICE_NOT_CONFIGURED",
+  AI_SERVICE_UNAVAILABLE: "AI_SERVICE_UNAVAILABLE",
   UNAUTHENTICATED: "UNAUTHENTICATED",
   RECORD_NOT_FOUND: "RECORD_NOT_FOUND",
   DUPLICATE_RECORD: "DUPLICATE_RECORD",
@@ -8,6 +9,7 @@ export const DOMAIN_ERROR_CODES = {
   DOMAIN_CONFLICT: "DOMAIN_CONFLICT",
   ACCESS_DENIED: "ACCESS_DENIED",
   DATABASE_OPERATION_ERROR: "DATABASE_OPERATION_ERROR",
+  QUERY_TIMEOUT: "QUERY_TIMEOUT",
   VALIDATION_ERROR: "VALIDATION_ERROR",
   RATE_LIMIT_EXCEEDED: "RATE_LIMIT_EXCEEDED",
 } as const;
@@ -68,6 +70,12 @@ export class AdminServiceNotConfiguredError extends DomainError {
   }
 }
 
+export class AiServiceUnavailableError extends DomainError {
+  constructor(details?: Record<string, unknown>) {
+    super(DOMAIN_ERROR_CODES.AI_SERVICE_UNAVAILABLE, details);
+  }
+}
+
 export class UnauthenticatedError extends DomainError {
   constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.UNAUTHENTICATED, details);
@@ -107,6 +115,12 @@ export class AccessDeniedError extends DomainError {
 export class DatabaseOperationError extends DomainError {
   constructor(details?: Record<string, unknown>) {
     super(DOMAIN_ERROR_CODES.DATABASE_OPERATION_ERROR, details);
+  }
+}
+
+export class QueryTimeoutError extends DomainError {
+  constructor(details?: Record<string, unknown>) {
+    super(DOMAIN_ERROR_CODES.QUERY_TIMEOUT, details);
   }
 }
 

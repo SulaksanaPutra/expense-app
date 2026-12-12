@@ -27,6 +27,11 @@ export const DOMAIN_ERROR_HTTP_MAP: Record<(typeof DOMAIN_ERROR_CODES)[keyof typ
     code: DOMAIN_ERROR_CODES.ADMIN_SERVICE_NOT_CONFIGURED,
     message: "Admin service is not configured.",
   },
+  [DOMAIN_ERROR_CODES.AI_SERVICE_UNAVAILABLE]: {
+    status: 503,
+    code: DOMAIN_ERROR_CODES.AI_SERVICE_UNAVAILABLE,
+    message: "AI report service is currently unavailable.",
+  },
   [DOMAIN_ERROR_CODES.UNAUTHENTICATED]: {
     status: 401,
     code: DOMAIN_ERROR_CODES.UNAUTHENTICATED,
@@ -61,6 +66,11 @@ export const DOMAIN_ERROR_HTTP_MAP: Record<(typeof DOMAIN_ERROR_CODES)[keyof typ
     status: 500,
     code: DOMAIN_ERROR_CODES.DATABASE_OPERATION_ERROR,
     message: "Database operation failed.",
+  },
+  [DOMAIN_ERROR_CODES.QUERY_TIMEOUT]: {
+    status: 504,
+    code: DOMAIN_ERROR_CODES.QUERY_TIMEOUT,
+    message: "This report query timed out. Try narrowing your date range or filters.",
   },
   [DOMAIN_ERROR_CODES.VALIDATION_ERROR]: {
     status: 400,
@@ -137,6 +147,7 @@ const STATUS_ERROR_MESSAGE_MAP: Record<number, string> = {
   429: "Too many requests.",
   500: "An unexpected error occurred.",
   503: "Service is unavailable.",
+  504: "This report query timed out. Try narrowing your date range or filters.",
 };
 
 const FALLBACK_HTTP_ERROR: { status: number; code: string; message: string } = {

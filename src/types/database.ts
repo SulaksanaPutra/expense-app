@@ -76,6 +76,11 @@ import type {
   ReportOutboxEventUpdate,
 } from "./report-outbox";
 import type {
+  ReportTemplate,
+  ReportTemplateInsert,
+  ReportTemplateUpdate,
+} from "./report-templates";
+import type {
   SettlementHandle,
   SettlementHandleInsert,
   SettlementHandleUpdate,
@@ -550,6 +555,20 @@ export type Database = {
         Update: AsRow<ReportOutboxEventUpdate>;
         Relationships: [];
       };
+      report_templates: {
+        Row: AsRow<ReportTemplate>;
+        Insert: AsRow<ReportTemplateInsert>;
+        Update: AsRow<ReportTemplateUpdate>;
+        Relationships: [
+          {
+            foreignKeyName: "report_templates_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -747,6 +766,26 @@ export type Database = {
       delete_account_atomic: {
         Args: {
           p_user_id: string;
+        };
+        Returns: Json;
+      };
+      run_expense_report_query: {
+        Args: {
+          p_group_ids?: string[] | null;
+          p_cycle_slugs?: string[] | null;
+          p_categories?: string[] | null;
+          p_paid_by_ids?: string[] | null;
+          p_split_methods?: string[] | null;
+          p_is_locked?: boolean | null;
+          p_description?: string | null;
+          p_group_by?: string[];
+          p_metrics?: string[];
+          p_sort_field?: string;
+          p_sort_direction?: string;
+          p_kpis?: string[];
+          p_page?: number;
+          p_page_size?: number;
+          p_export?: boolean;
         };
         Returns: Json;
       };

@@ -17,6 +17,7 @@ export interface ApiResponse<
   T,
   M = {
     pagination?: PaginationResponse;
+    isMock?: boolean;
     truncated?: boolean;
     totalCount?: number;
     limit?: number;

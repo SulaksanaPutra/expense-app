@@ -163,7 +163,7 @@ describe("URL State Helpers", () => {
 });
 
 describe("AppShell v2", () => {
-  it("renders Sidebar without SHARED pill or LiveSyncPill, highlights active route, and shows live non-archived group count", () => {
+  it("renders Sidebar without SHARED pill or LiveSyncPill, renders 5 nav items in exact order, highlights active route, and shows live non-archived group count", () => {
     mockPathname = "/expenses";
     renderShell();
 
@@ -172,11 +172,21 @@ describe("AppShell v2", () => {
     expect(screen.queryByText("Live Sync")).not.toBeInTheDocument();
 
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    const expensesLink = within(nav).getByRole("link", { name: /Expenses/i });
+    const navLinks = within(nav).getAllByRole("link");
+    expect(navLinks.map((link) => link.getAttribute("href"))).toEqual([
+      "/dashboard",
+      "/expenses",
+      "/split-groups",
+      "/reports",
+      "/settings",
+    ]);
+
     const dashboardLink = within(nav).getByRole("link", { name: /Dashboard/i });
+    const expensesLink = within(nav).getByRole("link", { name: /Expenses/i });
     const splitGroupsLink = within(nav).getByRole("link", {
       name: /Split Groups/i,
     });
+    const reportsLink = within(nav).getByRole("link", { name: /Reports/i });
     const settingsLink = within(nav).getByRole("link", { name: /Settings/i });
 
     expect(expensesLink).toHaveAttribute("aria-current", "page");
@@ -186,6 +196,7 @@ describe("AppShell v2", () => {
       "rounded-full",
     );
     expect(dashboardLink).not.toHaveAttribute("aria-current");
+    expect(reportsLink).not.toHaveAttribute("aria-current");
     expect(settingsLink).toBeInTheDocument();
     // 2 non-archived groups (ARCHIVED excluded)
     expect(within(splitGroupsLink).getByText("2")).toBeInTheDocument();
@@ -193,6 +204,35 @@ describe("AppShell v2", () => {
     // ACTIVE GROUP card shows label and live split count pill
     expect(within(sidebar).getByText("ACTIVE GROUP")).toBeInTheDocument();
     expect(within(sidebar).getByText("6 splits")).toBeInTheDocument();
+  });
+
+  it("sets aria-current='page' and active styling on Reports for both /reports and nested /reports/[id] routes", () => {
+    for (const route of ["/reports", "/reports/tpl-monthly-food"]) {
+      mockPathname = route;
+      renderShell();
+
+      const nav = screen.getByRole("navigation", { name: "Primary" });
+      const reportsLink = within(nav).getByRole("link", { name: /Reports/i });
+      const dashboardLink = within(nav).getByRole("link", { name: /Dashboard/i });
+      const expensesLink = within(nav).getByRole("link", { name: /Expenses/i });
+      const splitGroupsLink = within(nav).getByRole("link", {
+        name: /Split Groups/i,
+      });
+      const settingsLink = within(nav).getByRole("link", { name: /Settings/i });
+
+      expect(reportsLink).toHaveAttribute("aria-current", "page");
+      expect(reportsLink).toHaveClass(
+        "bg-primary-container",
+        "text-on-primary",
+        "rounded-full",
+      );
+      expect(dashboardLink).not.toHaveAttribute("aria-current");
+      expect(expensesLink).not.toHaveAttribute("aria-current");
+      expect(splitGroupsLink).not.toHaveAttribute("aria-current");
+      expect(settingsLink).not.toHaveAttribute("aria-current");
+
+      cleanup();
+    }
   });
 
   it("toggles desktop sidebar collapse state and persists it to localStorage", async () => {
@@ -214,6 +254,12 @@ describe("AppShell v2", () => {
       window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY),
     ).toBe("true");
 
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    const reportsLink = within(nav).getByRole("link", { name: "Reports" });
+    expect(reportsLink).toHaveAttribute("aria-label", "Reports");
+    expect(reportsLink).toHaveAttribute("title", "Reports");
+    expect(reportsLink).toHaveClass("w-10", "justify-center", "px-0");
+
     const expandBtn = screen.getByRole("button", { name: /Expand Sidebar/i });
     expect(expandBtn).toHaveAttribute("aria-expanded", "false");
 
@@ -224,15 +270,21 @@ describe("AppShell v2", () => {
     ).toBe("false");
   });
 
-  it("hydrates collapsed sidebar state from localStorage on mount", () => {
+  it("hydrates collapsed sidebar state from localStorage on mount with accessible labels and titles", () => {
     window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, "true");
     renderShell();
 
     const sidebar = screen.getByTestId("desktop-sidebar");
     expect(sidebar).toHaveAttribute("data-collapsed", "true");
+    expect(sidebar).toHaveClass("w-18");
     expect(
       screen.getByRole("button", { name: /Expand Sidebar/i }),
     ).toHaveAttribute("aria-expanded", "false");
+
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    const reportsLink = within(nav).getByRole("link", { name: "Reports" });
+    expect(reportsLink).toHaveAttribute("aria-label", "Reports");
+    expect(reportsLink).toHaveAttribute("title", "Reports");
   });
 
   it("opens and closes the mobile drawer via trigger, close button, Escape, and backdrop", async () => {
@@ -286,8 +338,110 @@ describe("AppShell v2", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("mirrors all 5 routes in exact order inside MobileDrawer, highlights nested /reports/[id], preserves query params, and closes on selecting Reports", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/reports/tpl-monthly-food";
+    mockSearchParams = new URLSearchParams("group=grp-apt-4b&cycle=2026-11");
+    renderShell();
+
+    await user.click(
+      screen.getByRole("button", { name: "Open navigation menu" }),
+    );
+
+    const drawer = screen.getByRole("dialog", { name: "Mobile navigation" });
+    const mobileNav = within(drawer).getByRole("navigation", {
+      name: "Mobile primary",
+    });
+    const mobileLinks = within(mobileNav).getAllByRole("link");
+    expect(mobileLinks.map((link) => link.getAttribute("href"))).toEqual([
+      "/dashboard?group=grp-apt-4b&cycle=2026-11",
+      "/expenses?group=grp-apt-4b&cycle=2026-11",
+      "/split-groups?group=grp-apt-4b&cycle=2026-11",
+      "/reports?group=grp-apt-4b&cycle=2026-11",
+      "/settings?group=grp-apt-4b&cycle=2026-11",
+    ]);
+
+    const mobileReportsLink = within(mobileNav).getByRole("link", {
+      name: /Reports/i,
+    });
+    expect(mobileReportsLink).toHaveAttribute("aria-current", "page");
+    expect(mobileReportsLink).toHaveClass(
+      "bg-primary-container",
+      "text-on-primary",
+      "rounded-full",
+    );
+
+    // Prevent jsdom navigation error while still exercising link click -> drawer close
+    mobileReportsLink.addEventListener("click", (e) => e.preventDefault());
+    await user.click(mobileReportsLink);
+
+    expect(
+      screen.queryByRole("dialog", { name: "Mobile navigation" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps MobileBottomNav unchanged with Home, Expenses, + Add, Groups, and Settings (no Reports)", () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    try {
+      mockPathname = "/reports";
+      mockSearchParams = new URLSearchParams("group=grp-apt-4b&cycle=2026-11");
+      renderShell();
+
+      const bottomNav = screen.getByRole("navigation", {
+        name: "Mobile primary navigation",
+      });
+      const bottomLinks = within(bottomNav).getAllByRole("link");
+      expect(bottomLinks.map((link) => link.textContent)).toEqual([
+        "Home",
+        "Expenses",
+        "Groups",
+        "Settings",
+      ]);
+      expect(bottomLinks.map((link) => link.getAttribute("href"))).toEqual([
+        "/dashboard?group=grp-apt-4b&cycle=2026-11",
+        "/expenses?group=grp-apt-4b&cycle=2026-11",
+        "/split-groups?group=grp-apt-4b&cycle=2026-11",
+        "/settings?group=grp-apt-4b&cycle=2026-11",
+      ]);
+      expect(
+        within(bottomNav).getByRole("button", { name: "Add Expense" }),
+      ).toBeInTheDocument();
+      expect(
+        within(bottomNav).queryByRole("link", { name: /Reports/i }),
+      ).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
+
   it("renders full All Groups label in mobile TopBar without overly narrow max-width truncation across routes", () => {
-    const routes = ["/dashboard", "/expenses", "/split-groups", "/settings"];
+    const routes = [
+      "/dashboard",
+      "/expenses",
+      "/split-groups",
+      "/reports",
+      "/reports/tpl-monthly-food",
+      "/settings",
+    ];
 
     for (const route of routes) {
       mockPathname = route;
@@ -337,7 +491,7 @@ describe("AppShell v2", () => {
     ).toBeInTheDocument();
   });
 
-  it("updates ?group= and ?cycle= URL params and preserves them across nav links", async () => {
+  it("updates ?group= and ?cycle= URL params and preserves them across nav links including Reports", async () => {
     const user = userEvent.setup();
     mockPathname = "/dashboard";
     mockSearchParams = new URLSearchParams("cycle=2024-10&q=groceries");
@@ -383,7 +537,7 @@ describe("AppShell v2", () => {
     // Step back again so downstream nav link assertions test 2024-09
     await user.click(prevCycleBtn);
 
-    // Verify all navigation links preserve both ?group= and ?cycle=
+    // Verify all 5 navigation links preserve both ?group= and ?cycle=
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getByRole("link", { name: /Dashboard/i })).toHaveAttribute(
       "href",
@@ -396,6 +550,10 @@ describe("AppShell v2", () => {
     expect(
       within(nav).getByRole("link", { name: /Split Groups/i }),
     ).toHaveAttribute("href", "/split-groups?group=grp-apt-4b&cycle=2024-09");
+    expect(within(nav).getByRole("link", { name: /Reports/i })).toHaveAttribute(
+      "href",
+      "/reports?group=grp-apt-4b&cycle=2024-09",
+    );
     expect(within(nav).getByRole("link", { name: /Settings/i })).toHaveAttribute(
       "href",
       "/settings?group=grp-apt-4b&cycle=2024-09",
@@ -412,6 +570,55 @@ describe("AppShell v2", () => {
       "/dashboard?cycle=2024-10&q=groceries&group=grp-apt-4b",
       { scroll: false },
     );
+  });
+
+  it("preserves ?group= and ?cycle= when switching ACTIVE GROUP or stepping Cycle on /reports and /reports/[id]", async () => {
+    const user = userEvent.setup();
+
+    for (const route of ["/reports", "/reports/tpl-monthly-food"]) {
+      mockPathname = route;
+      mockSearchParams = new URLSearchParams("cycle=2026-11&group=all");
+      replaceMock.mockReset();
+      renderShell();
+
+      // Switch Active Group -> updates URL on current Reports route
+      await user.click(screen.getByRole("button", { name: /Active Group/i }));
+      await user.click(
+        screen.getByRole("option", { name: /Tahoe Ski Trip/i }),
+      );
+      expect(replaceMock).toHaveBeenLastCalledWith(
+        `${route}?cycle=2026-11&group=grp-tahoe`,
+        { scroll: false },
+      );
+
+      // Step Cycle backward -> preserves group on current Reports route
+      const cyclePickerGroup = screen.getByRole("group", {
+        name: "Billing cycle picker",
+      });
+      await user.click(
+        within(cyclePickerGroup).getByRole("button", {
+          name: "Previous billing cycle",
+        }),
+      );
+      expect(replaceMock).toHaveBeenLastCalledWith(
+        `${route}?cycle=2026-10&group=grp-tahoe`,
+        { scroll: false },
+      );
+
+      // Cross-route nav links carry updated scope
+      const nav = screen.getByRole("navigation", { name: "Primary" });
+      expect(
+        within(nav).getByRole("link", { name: /Dashboard/i }),
+      ).toHaveAttribute("href", "/dashboard?group=grp-tahoe&cycle=2026-10");
+      expect(
+        within(nav).getByRole("link", { name: /Expenses/i }),
+      ).toHaveAttribute("href", "/expenses?group=grp-tahoe&cycle=2026-10");
+      expect(
+        within(nav).getByRole("link", { name: /Reports/i }),
+      ).toHaveAttribute("href", "/reports?group=grp-tahoe&cycle=2026-10");
+
+      cleanup();
+    }
   });
 
   it("supports Notifications popover All | Unread filtering and Mark all read", async () => {

@@ -107,6 +107,7 @@ async function main() {
   const createdUsers = [];
   const createdGuestIds = [];
   let groupId = null;
+  let eurGroupId = null;
   let expenseId = null;
   let handleId = null;
 
@@ -535,24 +536,472 @@ async function main() {
       `status=${debtorPendingCancel.status} deleted=${Array.isArray(debtorPendingCancel.data) ? debtorPendingCancel.data.length : "err"}`,
     );
 
+    // 10. Report templates owner-only RLS & atomic concurrent 50-template quota (migration 20261211000001)
+    const sampleSpec = {
+      schemaVersion: 1,
+      dataset: "EXPENSE_REPORTS",
+      timeWindow: "SINGLE_CYCLE",
+      groupBy: ["category"],
+      metrics: ["SUM_AMOUNT", "COUNT"],
+      filters: {},
+      sort: { field: "SUM_AMOUNT", direction: "DESC" },
+      kpis: ["TOTAL_SPEND"],
+    };
+
+    const ownerTemplateCreate = await apiFetch("/rest/v1/report_templates", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: admin.jwt,
+      headers: { Prefer: "return=representation" },
+      body: {
+        user_id: admin.id,
+        name: `RLS Owner Report ${stamp}`,
+        description: "Owner isolation test template",
+        dataset: "EXPENSE_REPORTS",
+        schema_version: 1,
+        spec_json: sampleSpec,
+      },
+    });
+    const templateId = ownerTemplateCreate.ok ? ownerTemplateCreate.data?.[0]?.id : null;
+    record(
+      "RLS (report_templates): Owner can create personal report template",
+      ownerTemplateCreate.ok && ownerTemplateCreate.status === 201 && Boolean(templateId),
+      `status=${ownerTemplateCreate.status} code=${ownerTemplateCreate.data?.code ?? "none"}`,
+    );
+
+    const peerTemplateRead = templateId
+      ? await apiFetch(`/rest/v1/report_templates?id=eq.${templateId}`, {
+          key: ANON_KEY,
+          jwt: member.jwt,
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (report_templates): Non-owner group peer cannot read another user's template",
+      Boolean(templateId) && peerTemplateRead.ok && Array.isArray(peerTemplateRead.data) && peerTemplateRead.data.length === 0,
+      `rows=${Array.isArray(peerTemplateRead.data) ? peerTemplateRead.data.length : peerTemplateRead.status}`,
+    );
+
+    const peerTemplateInsert = await apiFetch("/rest/v1/report_templates", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      body: {
+        user_id: admin.id,
+        name: "Forged Template",
+        dataset: "EXPENSE_REPORTS",
+        schema_version: 1,
+        spec_json: sampleSpec,
+      },
+    });
+    record(
+      "RLS (report_templates): Non-owner blocked from inserting template for another user",
+      !peerTemplateInsert.ok && (peerTemplateInsert.data?.code === "42501" || peerTemplateInsert.status === 401 || peerTemplateInsert.status === 403),
+      `status=${peerTemplateInsert.status} code=${peerTemplateInsert.data?.code ?? "none"}`,
+    );
+
+    const peerTemplateUpdate = templateId
+      ? await apiFetch(`/rest/v1/report_templates?id=eq.${templateId}`, {
+          method: "PATCH",
+          key: ANON_KEY,
+          jwt: member.jwt,
+          headers: { Prefer: "return=representation" },
+          body: { name: "Hijacked Report" },
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (report_templates): Non-owner cannot update another user's template",
+      Boolean(templateId) && (!peerTemplateUpdate.ok || (Array.isArray(peerTemplateUpdate.data) && peerTemplateUpdate.data.length === 0)),
+      `status=${peerTemplateUpdate.status} updated=${Array.isArray(peerTemplateUpdate.data) ? peerTemplateUpdate.data.length : "err"}`,
+    );
+
+    const peerTemplateDelete = templateId
+      ? await apiFetch(`/rest/v1/report_templates?id=eq.${templateId}`, {
+          method: "DELETE",
+          key: ANON_KEY,
+          jwt: member.jwt,
+          headers: { Prefer: "return=representation" },
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (report_templates): Non-owner cannot delete another user's template",
+      Boolean(templateId) && (!peerTemplateDelete.ok || (Array.isArray(peerTemplateDelete.data) && peerTemplateDelete.data.length === 0)),
+      `status=${peerTemplateDelete.status} deleted=${Array.isArray(peerTemplateDelete.data) ? peerTemplateDelete.data.length : "err"}`,
+    );
+
+    const ownerTemplateUpdate = templateId
+      ? await apiFetch(`/rest/v1/report_templates?id=eq.${templateId}`, {
+          method: "PATCH",
+          key: ANON_KEY,
+          jwt: admin.jwt,
+          headers: { Prefer: "return=representation" },
+          body: { name: `RLS Owner Report Updated ${stamp}`, is_pinned: true },
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (report_templates): Owner can update own template",
+      Boolean(templateId) && ownerTemplateUpdate.ok && Array.isArray(ownerTemplateUpdate.data) && ownerTemplateUpdate.data[0]?.is_pinned === true,
+      `status=${ownerTemplateUpdate.status}`,
+    );
+
+    const ownerTemplateDelete = templateId
+      ? await apiFetch(`/rest/v1/report_templates?id=eq.${templateId}`, {
+          method: "DELETE",
+          key: ANON_KEY,
+          jwt: admin.jwt,
+          headers: { Prefer: "return=representation" },
+        })
+      : { ok: false, data: [] };
+    record(
+      "RLS (report_templates): Owner can delete own template",
+      Boolean(templateId) && ownerTemplateDelete.ok && Array.isArray(ownerTemplateDelete.data) && ownerTemplateDelete.data.length === 1,
+      `status=${ownerTemplateDelete.status} deleted=${Array.isArray(ownerTemplateDelete.data) ? ownerTemplateDelete.data.length : "err"}`,
+    );
+
+    // Atomic 50-template quota under concurrent inserts
+    const quotaSeedRows = Array.from({ length: 48 }, (_, index) => ({
+      user_id: outsider.id,
+      name: `Quota Seed ${index + 1} (${stamp})`,
+      dataset: "EXPENSE_REPORTS",
+      schema_version: 1,
+      spec_json: sampleSpec,
+    }));
+    const quotaSeedRes = await apiFetch("/rest/v1/report_templates", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: outsider.jwt,
+      body: quotaSeedRows,
+    });
+    const concurrentInserts = quotaSeedRes.ok
+      ? await Promise.all(
+          Array.from({ length: 5 }, (_, index) =>
+            apiFetch("/rest/v1/report_templates", {
+              method: "POST",
+              key: ANON_KEY,
+              jwt: outsider.jwt,
+              headers: { Prefer: "return=representation" },
+              body: {
+                user_id: outsider.id,
+                name: `Concurrent Quota ${index + 1} (${stamp})`,
+                dataset: "EXPENSE_REPORTS",
+                schema_version: 1,
+                spec_json: sampleSpec,
+              },
+            }),
+          ),
+        )
+      : [];
+    const concurrentSucceeded = concurrentInserts.filter((r) => r.ok && r.status === 201).length;
+    const concurrentP0001 = concurrentInserts.filter((r) => !r.ok && r.data?.code === "P0001").length;
+    const quotaFinalCountRes = await apiFetch(`/rest/v1/report_templates?user_id=eq.${outsider.id}&select=id`, {
+      key: ANON_KEY,
+      jwt: outsider.jwt,
+    });
+    const quotaFinalCount = Array.isArray(quotaFinalCountRes.data) ? quotaFinalCountRes.data.length : -1;
+    record(
+      "DB TRIGGER (report_templates): Atomic 50-template quota enforced under concurrent inserts (P0001)",
+      quotaSeedRes.ok && concurrentSucceeded === 2 && concurrentP0001 === 3 && quotaFinalCount === 50,
+      `seedOk=${quotaSeedRes.ok} succeeded=${concurrentSucceeded} p0001=${concurrentP0001} finalCount=${quotaFinalCount}`,
+    );
+
+    // 11. SECURITY INVOKER run_expense_report_query RPC: RLS isolation, 0..3 groupBy, multi-currency partitioning, 3-state lock enum, KPIs
+    const eurGrpRes = await apiFetch("/rest/v1/groups", {
+      method: "POST",
+      key: SERVICE_KEY,
+      headers: { Prefer: "return=representation" },
+      body: {
+        name: `[RLS-TEST] EUR Group ${stamp}`,
+        slug: `rls-test-eur-${stamp}`,
+        group_type: "TRIP",
+        base_currency: "EUR",
+        created_by: admin.id,
+      },
+    });
+    if (!eurGrpRes.ok) throw new Error(`Failed to create EUR test group: ${JSON.stringify(eurGrpRes.data)}`);
+    eurGroupId = eurGrpRes.data[0].id;
+
+    await apiFetch("/rest/v1/group_members", {
+      method: "POST",
+      key: SERVICE_KEY,
+      body: [
+        { group_id: eurGroupId, user_id: admin.id, role: "ADMIN", status: "ACTIVE" },
+        { group_id: eurGroupId, user_id: member.id, role: "MEMBER", status: "ACTIVE" },
+      ],
+    });
+
+    const reportCycle = "2026-11";
+    const reportSeedSpecs = [
+      {
+        group_id: groupId,
+        paid_by: admin.id,
+        description: "Trader Joe's Weekly",
+        category: "Groceries",
+        amount_cents: 6000,
+        currency: "USD",
+        expense_date: "2026-11-10T12:00:00Z",
+        split_method: "EQUAL",
+        is_locked: true,
+      },
+      {
+        group_id: groupId,
+        paid_by: member.id,
+        description: "Whole Foods Produce",
+        category: "Groceries",
+        amount_cents: 4000,
+        currency: "USD",
+        expense_date: "2026-11-12T12:00:00Z",
+        split_method: "EQUAL",
+        is_locked: false,
+      },
+      {
+        group_id: groupId,
+        paid_by: admin.id,
+        description: "ConEd Electric 100%",
+        category: "Utilities",
+        amount_cents: 5000,
+        currency: "USD",
+        expense_date: "2026-11-15T12:00:00Z",
+        split_method: "EXACT",
+        is_locked: true,
+      },
+      {
+        group_id: eurGroupId,
+        paid_by: member.id,
+        description: "Carrefour Paris",
+        category: "Groceries",
+        amount_cents: 8000,
+        currency: "EUR",
+        expense_date: "2026-11-18T12:00:00Z",
+        split_method: "SHARES",
+        is_locked: false,
+      },
+    ];
+
+    const reportSeedExpensesRes = await apiFetch("/rest/v1/expenses", {
+      method: "POST",
+      key: SERVICE_KEY,
+      headers: { Prefer: "return=representation" },
+      body: reportSeedSpecs.map((spec) => ({
+        group_id: spec.group_id,
+        paid_by: spec.paid_by,
+        created_by: spec.paid_by,
+        description: spec.description,
+        category: spec.category,
+        amount_cents: spec.amount_cents,
+        currency: spec.currency,
+        expense_date: spec.expense_date,
+        split_method: spec.split_method,
+        is_locked: spec.is_locked,
+        split_breakdown: [
+          { user_id: admin.id, share_cents: Math.floor(spec.amount_cents / 2) },
+          { user_id: member.id, share_cents: spec.amount_cents - Math.floor(spec.amount_cents / 2) },
+        ],
+      })),
+    });
+    if (!reportSeedExpensesRes.ok || !Array.isArray(reportSeedExpensesRes.data) || reportSeedExpensesRes.data.length !== 4) {
+      throw new Error(`Failed to seed report expenses: ${JSON.stringify(reportSeedExpensesRes.data)}`);
+    }
+
+    const reportProjectionRes = await apiFetch("/rest/v1/expense_reports", {
+      method: "POST",
+      key: SERVICE_KEY,
+      headers: { Prefer: "resolution=merge-duplicates" },
+      body: reportSeedExpensesRes.data.map((exp, idx) => ({
+        expense_id: exp.id,
+        group_id: reportSeedSpecs[idx].group_id,
+        cycle_slug: reportCycle,
+        expense_date: reportSeedSpecs[idx].expense_date,
+        description: reportSeedSpecs[idx].description,
+        category: reportSeedSpecs[idx].category,
+        paid_by: reportSeedSpecs[idx].paid_by,
+        amount_cents: reportSeedSpecs[idx].amount_cents,
+        currency: reportSeedSpecs[idx].currency,
+        split_method: reportSeedSpecs[idx].split_method,
+        is_locked: reportSeedSpecs[idx].is_locked,
+      })),
+    });
+    if (!reportProjectionRes.ok) {
+      throw new Error(`Failed to seed expense_reports: ${JSON.stringify(reportProjectionRes.data)}`);
+    }
+
+    // 11a. Outsider JWT receives zero rows even when explicitly passing target group IDs
+    const outsiderReportRes = await apiFetch("/rest/v1/rpc/run_expense_report_query", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: outsider.jwt,
+      body: {
+        p_group_ids: [groupId, eurGroupId],
+        p_cycle_slugs: [reportCycle],
+        p_group_by: [],
+      },
+    });
+    record(
+      "RLS (run_expense_report_query): Outsider JWT receives 0 rows and 0 KPIs for foreign groups",
+      outsiderReportRes.ok &&
+        outsiderReportRes.data?.total_count === 0 &&
+        Array.isArray(outsiderReportRes.data?.rows) &&
+        outsiderReportRes.data.rows.length === 0 &&
+        Array.isArray(outsiderReportRes.data?.summary) &&
+        outsiderReportRes.data.summary.length === 0,
+      `status=${outsiderReportRes.status} total=${outsiderReportRes.data?.total_count}`,
+    );
+
+    // 11b. Member JWT itemized (0-dim groupBy) + KPI accuracy (TOTAL_SPEND, TOP_SPENDER, LOCK_COVERAGE)
+    const memberItemizedRes = await apiFetch("/rest/v1/rpc/run_expense_report_query", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      body: {
+        p_group_ids: [groupId, eurGroupId],
+        p_cycle_slugs: [reportCycle],
+        p_group_by: [],
+        p_kpis: ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"],
+      },
+    });
+    const itemizedSummary = Array.isArray(memberItemizedRes.data?.summary) ? memberItemizedRes.data.summary : [];
+    const totalUsd = itemizedSummary.find((k) => k.kpi_key === "TOTAL_SPEND" && k.currency === "USD");
+    const totalEur = itemizedSummary.find((k) => k.kpi_key === "TOTAL_SPEND" && k.currency === "EUR");
+    const topUsd = itemizedSummary.find((k) => k.kpi_key === "TOP_SPENDER" && k.currency === "USD");
+    const topEur = itemizedSummary.find((k) => k.kpi_key === "TOP_SPENDER" && k.currency === "EUR");
+    const lockKpi = itemizedSummary.find((k) => k.kpi_key === "LOCK_COVERAGE");
+    record(
+      "RPC (run_expense_report_query): Itemized (0-dim) returns 4 rows and accurate multi-currency KPIs",
+      memberItemizedRes.ok &&
+        memberItemizedRes.data?.total_count === 4 &&
+        memberItemizedRes.data?.rows?.length === 4 &&
+        Boolean(memberItemizedRes.data?.last_synced_at) &&
+        totalUsd?.amount_cents === 15000 &&
+        totalUsd?.count === 3 &&
+        totalEur?.amount_cents === 8000 &&
+        totalEur?.count === 1 &&
+        topUsd?.entity_id === admin.id &&
+        topUsd?.amount_cents === 11000 &&
+        topEur?.entity_id === member.id &&
+        topEur?.amount_cents === 8000 &&
+        lockKpi?.locked_count === 2 &&
+        lockKpi?.total_count === 4 &&
+        Number(lockKpi?.percentage) === 50,
+      `status=${memberItemizedRes.status} total=${memberItemizedRes.data?.total_count} usd=${totalUsd?.amount_cents} eur=${totalEur?.amount_cents} lockPct=${lockKpi?.percentage}`,
+    );
+
+    // 11c. 1-dim groupBy (category) verifies USD/EUR currency partitioning & 3-state lock enum (ALL_LOCKED/PARTIAL/OPEN)
+    const grouped1Res = await apiFetch("/rest/v1/rpc/run_expense_report_query", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      body: {
+        p_group_ids: [groupId, eurGroupId],
+        p_cycle_slugs: [reportCycle],
+        p_group_by: ["category"],
+        p_sort_field: "SUM_AMOUNT",
+        p_sort_direction: "DESC",
+      },
+    });
+    const g1Rows = Array.isArray(grouped1Res.data?.rows) ? grouped1Res.data.rows : [];
+    const g1GrocUsd = g1Rows.find((r) => r.category === "Groceries" && r.currency === "USD");
+    const g1GrocEur = g1Rows.find((r) => r.category === "Groceries" && r.currency === "EUR");
+    const g1UtilUsd = g1Rows.find((r) => r.category === "Utilities" && r.currency === "USD");
+    record(
+      "RPC (run_expense_report_query): 1-dim groupBy partitions USD/EUR separately and computes ALL_LOCKED/PARTIAL/OPEN",
+      grouped1Res.ok &&
+        grouped1Res.data?.total_count === 3 &&
+        g1GrocUsd?.sum_amount_cents === 10000 &&
+        g1GrocUsd?.lock_state === "PARTIAL" &&
+        g1GrocEur?.sum_amount_cents === 8000 &&
+        g1GrocEur?.lock_state === "OPEN" &&
+        g1UtilUsd?.sum_amount_cents === 5000 &&
+        g1UtilUsd?.lock_state === "ALL_LOCKED",
+      `status=${grouped1Res.status} buckets=${g1Rows.length} states=${g1Rows.map((r) => `${r.category}:${r.currency}:${r.lock_state}`).join(",")}`,
+    );
+
+    // 11d. 2-dim and 3-dim groupBy
+    const grouped2Res = await apiFetch("/rest/v1/rpc/run_expense_report_query", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      body: {
+        p_group_ids: [groupId, eurGroupId],
+        p_cycle_slugs: [reportCycle],
+        p_group_by: ["category", "paid_by"],
+      },
+    });
+    const grouped3Res = await apiFetch("/rest/v1/rpc/run_expense_report_query", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      body: {
+        p_group_ids: [groupId, eurGroupId],
+        p_cycle_slugs: [reportCycle],
+        p_group_by: ["group_id", "category", "split_method"],
+      },
+    });
+    record(
+      "RPC (run_expense_report_query): 2-dim and 3-dim groupBy return accurate multi-dimensional buckets",
+      grouped2Res.ok &&
+        grouped2Res.data?.total_count === 4 &&
+        grouped3Res.ok &&
+        grouped3Res.data?.total_count === 3 &&
+        grouped3Res.data.rows.every((r) => Boolean(r.group_id) && Boolean(r.category) && Boolean(r.split_method) && Boolean(r.currency)),
+      `dim2Total=${grouped2Res.data?.total_count} dim3Total=${grouped3Res.data?.total_count}`,
+    );
+
+    // 11e. Multi-value p_split_methods filtering and deterministic lock_state ordinal sort
+    const splitFilterRes = await apiFetch("/rest/v1/rpc/run_expense_report_query", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      body: {
+        p_group_ids: [groupId, eurGroupId],
+        p_cycle_slugs: [reportCycle],
+        p_split_methods: ["EQUAL", "EXACT"],
+        p_group_by: [],
+      },
+    });
+    const lockSortAscRes = await apiFetch("/rest/v1/rpc/run_expense_report_query", {
+      method: "POST",
+      key: ANON_KEY,
+      jwt: member.jwt,
+      body: {
+        p_group_ids: [groupId, eurGroupId],
+        p_cycle_slugs: [reportCycle],
+        p_group_by: ["category"],
+        p_sort_field: "is_locked",
+        p_sort_direction: "ASC",
+      },
+    });
+    const lockOrderAsc = Array.isArray(lockSortAscRes.data?.rows)
+      ? lockSortAscRes.data.rows.map((r) => r.lock_state).join(",")
+      : "";
+    record(
+      "RPC (run_expense_report_query): p_split_methods array filter and deterministic is_locked ordinal sort",
+      splitFilterRes.ok &&
+        splitFilterRes.data?.total_count === 3 &&
+        lockSortAscRes.ok &&
+        lockOrderAsc === "OPEN,PARTIAL,ALL_LOCKED",
+      `splitTotal=${splitFilterRes.data?.total_count} lockOrderAsc=${lockOrderAsc}`,
+    );
+
     const failed = results.filter((r) => !r.pass);
     console.log(`\nRLS Integration Summary: ${results.length - failed.length}/${results.length} passed`);
     if (failed.length > 0) {
       process.exitCode = 1;
     }
   } finally {
+    for (const uid of createdUsers) {
+      await apiFetch(`/rest/v1/report_templates?user_id=eq.${uid}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+    }
     if (handleId) {
       await apiFetch(`/rest/v1/settlement_handles?id=eq.${handleId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
     }
     if (expenseId) {
       await apiFetch(`/rest/v1/expense_revisions?expense_id=eq.${expenseId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
     }
-    if (groupId) {
-      await apiFetch(`/rest/v1/notifications?group_id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
-      await apiFetch(`/rest/v1/settlements?group_id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
-      await apiFetch(`/rest/v1/expenses?group_id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
-      await apiFetch(`/rest/v1/group_members?group_id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
-      await apiFetch(`/rest/v1/groups?id=eq.${groupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+    for (const targetGroupId of [eurGroupId, groupId].filter(Boolean)) {
+      await apiFetch(`/rest/v1/expense_reports?group_id=eq.${targetGroupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+      await apiFetch(`/rest/v1/notifications?group_id=eq.${targetGroupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+      await apiFetch(`/rest/v1/settlements?group_id=eq.${targetGroupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+      await apiFetch(`/rest/v1/expenses?group_id=eq.${targetGroupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+      await apiFetch(`/rest/v1/group_members?group_id=eq.${targetGroupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
+      await apiFetch(`/rest/v1/groups?id=eq.${targetGroupId}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});
     }
     for (const gid of createdGuestIds) {
       await apiFetch(`/rest/v1/users?id=eq.${gid}`, { method: "DELETE", key: SERVICE_KEY }).catch(() => {});

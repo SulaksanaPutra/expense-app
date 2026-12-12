@@ -17,6 +17,7 @@ export * from "./notifications";
 export * from "./rate-limits";
 export * from "./reminders";
 export * from "./report-outbox";
+export * from "./report-templates";
 export * from "./settlement-handles";
 export * from "./settlements";
 export * from "./user-settings";

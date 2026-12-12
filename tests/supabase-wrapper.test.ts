@@ -5,6 +5,7 @@ import {
   DatabaseOperationError,
   DomainConflictError,
   DuplicateRecordError,
+  QueryTimeoutError,
   RecordNotFoundError,
   ReferenceConflictError,
   ServiceNotConfiguredError,
@@ -124,6 +125,9 @@ describe("Supabase wrapper", () => {
       );
       expect(translatePostgresError({ code: "42501" })).toBeInstanceOf(
         AccessDeniedError,
+      );
+      expect(translatePostgresError({ code: "57014" })).toBeInstanceOf(
+        QueryTimeoutError,
       );
       expect(translatePostgresError({ code: "42P01" })).toBeInstanceOf(
         DatabaseOperationError,

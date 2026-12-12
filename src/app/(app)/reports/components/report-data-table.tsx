@@ -1,0 +1,171 @@
+"use client";
+
+import * as React from "react";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Pagination } from "@/components/ui/Pagination";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/Table";
+import type { ReportExecutionDataResource } from "@/dto/reports";
+import { cn } from "@/utils/cn";
+import {
+  getReportColumnAlignClass,
+  indexReportEntities,
+  resolveReportSortField,
+} from "../utils/report-viewer-helpers";
+import { ReportCellRenderer } from "./report-cell-renderer";
+
+export interface ReportDataTableProps {
+  columns: ReportExecutionDataResource["columns"];
+  rows: ReportExecutionDataResource["rows"];
+  entities: ReportExecutionDataResource["entities"];
+  sortField: string;
+  sortDirection: "ASC" | "DESC";
+  onSortChange: (field: string) => void;
+  currentPage: number;
+  totalPages: number;
+  totalCount: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  loading?: boolean;
+  emptyTitle?: string;
+  emptyDescription?: string;
+  onResetFilters?: () => void;
+  className?: string;
+}
+
+export function ReportDataTable({
+  columns,
+  rows,
+  entities,
+  sortField,
+  sortDirection,
+  onSortChange,
+  currentPage,
+  totalPages,
+  totalCount,
+  pageSize,
+  onPageChange,
+  loading = false,
+  emptyTitle = "No matching report rows",
+  emptyDescription = "Try adjusting your inline filters or switching the active group or billing cycle.",
+  onResetFilters,
+  className,
+}: ReportDataTableProps) {
+  const entityMap = React.useMemo(
+    () => indexReportEntities(entities),
+    [entities],
+  );
+  const colSpan = Math.max(1, columns.length);
+
+  return (
+    <Card
+      variant="section"
+      padding="none"
+      data-testid="report-data-table-card"
+      className={cn("overflow-hidden", className)}
+    >
+      <Table bordered={false} data-testid="report-data-table">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {columns.map((column) => {
+              const targetSort = resolveReportSortField(column.key);
+              const isSorted =
+                targetSort.toLowerCase() === sortField.toLowerCase() ||
+                column.key.toLowerCase() === sortField.toLowerCase();
+              const dir = isSorted
+                ? sortDirection === "ASC"
+                  ? "asc"
+                  : "desc"
+                : null;
+              return (
+                <TableHead
+                  key={column.key}
+                  sortable={column.sortable}
+                  sortDirection={dir}
+                  onSort={
+                    column.sortable ? () => onSortChange(targetSort) : undefined
+                  }
+                  className={getReportColumnAlignClass(column)}
+                >
+                  {column.label}
+                </TableHead>
+              );
+            })}
+          </TableRow>
+        </TableHeader>
+
+        <TableBody>
+          {loading ? (
+            <TableRow>
+              <TableCell colSpan={colSpan} className="py-10 text-center">
+                <span className="text-body-sm text-outline">
+                  Loading report data...
+                </span>
+              </TableCell>
+            </TableRow>
+          ) : rows.length === 0 ? (
+            <TableEmpty
+              colSpan={colSpan}
+              title={emptyTitle}
+              description={emptyDescription}
+              action={
+                onResetFilters ? (
+                  <Button
+                    id="report-table-empty-reset-btn"
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={onResetFilters}
+                  >
+                    Reset Filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            rows.map((row) => (
+              <TableRow key={row.rowKey}>
+                {columns.map((column) => (
+                  <TableCell
+                    key={column.key}
+                    className={cn(
+                      "whitespace-nowrap",
+                      getReportColumnAlignClass(column),
+                    )}
+                  >
+                    <ReportCellRenderer
+                      column={column}
+                      row={row}
+                      entityMap={entityMap}
+                    />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
+
+      {(totalCount > 0 || totalPages > 1) && (
+        <div className="border-t border-divider-soft px-4 pb-4">
+          <Pagination
+            currentPage={currentPage}
+            totalPages={Math.max(1, totalPages)}
+            totalItems={totalCount}
+            pageSize={pageSize}
+            itemLabel="rows"
+            onPageChange={onPageChange}
+          />
+        </div>
+      )}
+    </Card>
+  );
+}

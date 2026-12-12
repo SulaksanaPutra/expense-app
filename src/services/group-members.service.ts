@@ -30,6 +30,16 @@ async function listByGroup(
   };
 }
 
+async function listByGroups(groupIds: string[]): Promise<GroupMember[]> {
+  const uniqueGroupIds = Array.from(new Set(groupIds.filter(Boolean)));
+  const supabase = await sessionService.getClient();
+  return supabase
+    .from("group_members")
+    .select("*")
+    .in("group_id", uniqueGroupIds)
+    .order("joined_at", { ascending: true });
+}
+
 async function listByUser(userId: string): Promise<GroupMember[]> {
   const supabase = await sessionService.getClient();
   return supabase
@@ -123,6 +133,7 @@ async function remove(groupId: string, userId: string): Promise<GroupMember> {
 
 export const groupMembersService = {
   listByGroup,
+  listByGroups,
   listByUser,
   listByUserAndGroups,
   getByGroupAndUser,

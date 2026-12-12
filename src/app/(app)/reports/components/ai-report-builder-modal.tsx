@@ -1,0 +1,240 @@
+"use client";
+
+import * as React from "react";
+import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
+import { Input } from "@/components/ui/Input";
+import {
+  SegmentedControl,
+  type SegmentedOptionProps,
+} from "@/components/ui/SegmentedControl";
+import type {
+  ReportSpecRequest,
+  ReportTemplateResource,
+} from "@/dto/report-templates";
+import { useAiReportBuilder } from "../hooks/use-ai-report-builder";
+import { AiBuilderChatPane } from "./ai-builder-chat-pane";
+import { AiBuilderPreviewPane } from "./ai-builder-preview-pane";
+
+export interface AiReportBuilderModalProps {
+  open: boolean;
+  mode: "create" | "edit" | "handoff";
+  initialTemplate?: ReportTemplateResource | null;
+  initialSpec?: ReportSpecRequest | null;
+  initialName?: string | null;
+  onClose: () => void;
+  onSaved?: (template: ReportTemplateResource) => void;
+}
+
+const MOBILE_PANE_OPTIONS: Array<SegmentedOptionProps<"chat" | "preview">> = [
+  { value: "chat", label: "AI Chat" },
+  { value: "preview", label: "Preview" },
+];
+
+function AiReportBuilderModalBody({
+  open,
+  mode,
+  initialTemplate = null,
+  initialSpec = null,
+  initialName = null,
+  onClose,
+  onSaved,
+}: AiReportBuilderModalProps) {
+  const { activeGroupId, cycle, buildNavHref } = useActiveGroup();
+  const [confirmingDiscard, setConfirmingDiscard] = React.useState(false);
+
+  const navHrefForReport = React.useCallback(
+    (templateId: string) => buildNavHref(`/reports/${templateId}`),
+    [buildNavHref],
+  );
+
+  const builder = useAiReportBuilder({
+    open,
+    mode,
+    initialTemplate,
+    initialSpec,
+    initialName,
+    activeGroupId,
+    cycle,
+    navHrefForReport,
+    onClose,
+    onSaved,
+  });
+
+  const handleRequestClose = React.useCallback(() => {
+    if (builder.messages.length > 0 && !builder.saving) {
+      setConfirmingDiscard(true);
+      return;
+    }
+    onClose();
+  }, [builder.messages.length, builder.saving, onClose]);
+
+  const dialogTitle =
+    mode === "edit" ? "Edit Report Template" : "New Report Template";
+
+  return (
+    <Dialog
+      open={open}
+      onClose={handleRequestClose}
+      title={dialogTitle}
+      size="wide"
+      id="ai-report-builder-modal"
+      data-testid="ai-report-builder-modal"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <span className="text-xs text-outline">
+            Read-only report preview · Totals grouped by currency
+          </span>
+          <div className="flex items-center gap-2.5">
+            <Button
+              id="ai-builder-cancel-btn"
+              data-testid="ai-builder-cancel-btn"
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={builder.saving}
+              onClick={handleRequestClose}
+            >
+              Cancel
+            </Button>
+            <Button
+              id="ai-builder-save-btn"
+              data-testid="ai-builder-save-btn"
+              type="button"
+              variant="primary"
+              size="md"
+              loading={builder.saving}
+              onClick={() => {
+                setConfirmingDiscard(false);
+                void builder.handleSave();
+              }}
+            >
+              Save &amp; Build Report
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {confirmingDiscard && builder.messages.length > 0 && (
+          <AlertBanner
+            id="ai-builder-discard-guard"
+            data-testid="ai-builder-discard-guard"
+            tone="warning"
+            title="Discard unsaved AI draft?"
+            description="Closing now will lose your current AI conversation and unsaved report draft."
+            action={
+              <div className="flex items-center gap-2">
+                <Button
+                  id="ai-builder-keep-editing-btn"
+                  data-testid="ai-builder-keep-editing-btn"
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setConfirmingDiscard(false)}
+                >
+                  Keep Editing
+                </Button>
+                <Button
+                  id="ai-builder-discard-draft-btn"
+                  data-testid="ai-builder-discard-draft-btn"
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setConfirmingDiscard(false);
+                    onClose();
+                  }}
+                >
+                  Discard Draft
+                </Button>
+              </div>
+            }
+          />
+        )}
+
+        <Input
+          id="ai-builder-title-input"
+          data-testid="ai-builder-title-input"
+          label="Report Title"
+          placeholder="Untitled Report"
+          maxLength={120}
+          value={builder.title}
+          onChange={(e) => {
+            builder.setTitle(e.target.value);
+            if (builder.saveError) builder.setSaveError(null);
+          }}
+        />
+
+        {builder.saveError && (
+          <AlertBanner
+            id="ai-builder-save-error"
+            data-testid="ai-builder-save-error"
+            tone="error"
+            title="Unable to save template"
+            description={builder.saveError}
+            onDismiss={() => builder.setSaveError(null)}
+          />
+        )}
+
+        <div className="flex justify-center lg:hidden">
+          <SegmentedControl
+            id="ai-builder-mobile-tabs"
+            idPrefix="ai-builder-pane"
+            data-testid="ai-builder-mobile-tabs"
+            variant="pill-tabs"
+            ariaLabel="Builder view"
+            options={MOBILE_PANE_OPTIONS}
+            value={builder.mobilePane}
+            onChange={builder.setMobilePane}
+            fullWidth
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <AiBuilderChatPane
+            messages={builder.messages}
+            chatInput={builder.chatInput}
+            chatLoading={builder.chatLoading}
+            aiError={builder.aiError}
+            visibleOnMobile={builder.mobilePane === "chat"}
+            onChatInputChange={builder.setChatInput}
+            onSendMessage={(prompt) => void builder.handleSendMessage(prompt)}
+            onDismissAiError={() => builder.setAiError(null)}
+          />
+
+          <AiBuilderPreviewPane
+            spec={builder.spec}
+            preview={builder.preview}
+            previewLoading={builder.previewLoading}
+            previewError={builder.previewError}
+            page={builder.page}
+            visibleOnMobile={builder.mobilePane === "preview"}
+            onTestLiveData={(targetPage) =>
+              void builder.handleTestLiveData(targetPage)
+            }
+            onExportCsv={builder.handleExportCsv}
+            onDismissPreviewError={() => builder.setPreviewError(null)}
+            onUpdateFilters={builder.updateFilters}
+            onResetFilters={builder.handleResetFilters}
+            onSortChange={builder.handleSortChange}
+            onPageChange={(nextPage) => {
+              builder.setPage(nextPage);
+              if (builder.preview && !builder.preview.meta?.isMock) {
+                void builder.handleTestLiveData(nextPage);
+              }
+            }}
+          />
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+export function AiReportBuilderModal(props: AiReportBuilderModalProps) {
+  if (!props.open) return null;
+  const sessionKey = `${props.mode}:${props.initialTemplate?.id ?? ""}:${props.initialTemplate?.updatedAt ?? ""}:${props.initialName ?? ""}`;
+  return <AiReportBuilderModalBody key={sessionKey} {...props} />;
+}

@@ -5,6 +5,7 @@ import {
   DomainConflictError,
   type DomainError,
   DuplicateRecordError,
+  QueryTimeoutError,
   RecordNotFoundError,
   ReferenceConflictError,
 } from "@/lib/errors";
@@ -141,6 +142,8 @@ export function translatePostgresError(error: { code?: string | null; message?: 
       return new DomainConflictError(details);
     case "42501":
       return new AccessDeniedError(details);
+    case "57014":
+      return new QueryTimeoutError(details);
     default:
       return new DatabaseOperationError(details);
   }
