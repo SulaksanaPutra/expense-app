@@ -364,6 +364,9 @@ jobs:
       - name: Run deterministic typed-constants & common-types audit
         run: node _trusted_verifications/verifications/tier1/arch/verify-typed-constants.mjs
 
+      - name: Run deterministic ledger atomicity AST ratchet
+        run: node _trusted_verifications/verifications/tier1/arch/verify-ledger-atomicity.mjs --baseline-allowlist=_trusted_verifications/verifications/tier1/arch/ledger-atomicity-allowlist.json
+
   tier1-ui-a11y:
     needs: route-aspects
     if: needs.route-aspects.outputs.ui_ux == 'true'
