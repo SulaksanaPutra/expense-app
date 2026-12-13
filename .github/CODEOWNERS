@@ -29,6 +29,7 @@
 /verifications/tier1/arch/ledger-atomicity-allowlist.json @bayuaksana
 /verifications/tier1/business-logic/stryker.config.mjs @bayuaksana
 /verifications/tier1/db/                            @bayuaksana
+/verifications/tier1/db/splinter-allowlist.json     @bayuaksana
 /verifications/tier1/semgrep/                       @bayuaksana
 /verifications/tier1/semgrep/suppression-allowlist.json @bayuaksana
 /verifications/tier2/                               @bayuaksana
