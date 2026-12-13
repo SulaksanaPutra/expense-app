@@ -88,6 +88,7 @@ jobs:
               - 'verifications/**'
               - 'docs/specs/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
 
   tier1-database:
     needs: route-aspects
@@ -153,22 +154,15 @@ jobs:
             --config /workspace/_trusted_verifications/verifications/tier1/db/.squawk.toml \
             /workspace/supabase/migrations/*.sql
 
-      - name: Check optional DB secrets
+      - name: Check optional Atlas Cloud token
         id: check-secrets
         env:
           ATLAS_CLOUD_TOKEN: ${{ secrets.ATLAS_CLOUD_TOKEN }}
-          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
-          STAGING_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           if [ -n "$ATLAS_CLOUD_TOKEN" ]; then
             echo "has_atlas_token=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_atlas_token=false" >> "$GITHUB_OUTPUT"
-          fi
-          if [ -n "$STAGING_SUPABASE_URL" ] && [ -n "$STAGING_SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "has_staging_supabase=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_staging_supabase=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Setup Atlas CLI (optional when ATLAS_CLOUD_TOKEN is configured)
@@ -190,15 +184,15 @@ jobs:
           dev-url: postgres://postgres:atlas_dev_password@localhost:5432/ledgersplit_dev?sslmode=disable&search_path=public
           git-base: origin/${{ github.base_ref }}
 
-      - name: Run RLS policy integration tests (optional when staging Supabase secrets are configured)
-        if: steps.check-secrets.outputs.has_staging_supabase == 'true'
+      - name: Setup ephemeral local PG 17 Supabase stack
+        uses: ./.github/actions/setup-ephemeral-supabase
+
+      - name: Run RLS policy integration tests against ephemeral Supabase stack
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          npm ci --ignore-scripts
-          npm run test:rls
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run test:rls
 
   tier1-backend-api:
     needs: route-aspects

@@ -36,6 +36,7 @@
 /verifications/tier3/                               @bayuaksana
 
 # 5. Control plane & CODEOWNERS self-protection
+/.github/actions/                                  @bayuaksana
 /.github/workflows/                                 @bayuaksana
 /.github/CODEOWNERS                                 @bayuaksana
 /.github/ruleset-main-verification-perimeter.json   @bayuaksana
