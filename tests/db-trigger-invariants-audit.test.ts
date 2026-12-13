@@ -1,3 +1,16 @@
+/**
+ * Issue #133 — Fragile `pg_trigger_depth() > 0` guards and locked-expense trigger defects.
+ *
+ * Problem:
+ *   1. `reject_writes_to_archived_group` and `enforce_member_departure_balance_guard` still
+ *      rely on `pg_trigger_depth() > 0`, which can be bypassed by nested triggers.
+ *   2. `enforce_expense_invariants` blocks cascading `DELETE` of locked expenses and still
+ *      enforces `require_receipt_over_100` on lock-only `UPDATE` statements.
+ *
+ * What this test proves:
+ *   Inspects the active SQL migrations on `staging` and confirms both trigger defects remain.
+ */
+
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
