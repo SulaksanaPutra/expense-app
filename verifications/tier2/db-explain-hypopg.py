@@ -4,12 +4,20 @@ Tier 2 Grounded PostgreSQL 17 Performance Audit for LedgerSplit.
 
 Workflow:
 1. Capture PostgreSQL version, non-default pg_settings, top pg_stat_statements
-   rows, and real EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) plans for LedgerSplit's
-   hot queries (expenses, settlements, group_members) on an ANALYZEd staging DB.
-2. Hypothesize candidate B-tree CREATE INDEX statements ONLY (never auto-applied).
-3. Validate each candidate safely in session memory via hypopg_create_index(),
-   comparing baseline vs hypothetical planner Total Cost, and always rolling back
-   and resetting via hypopg_reset() in a finally block.
+   rows, and real authenticated EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) plans
+   for LedgerSplit's hot queries (expenses, settlements, group_members) on a
+   VACUUM ANALYZEd database.
+2. Wrap EVERY query explanation in a rolled-back transaction impersonating a
+   seeded user via `SET LOCAL ROLE authenticated` and `SET LOCAL request.jwt.claims`,
+   asserting `SELECT auth.uid() = '<seeded-user-uuid>'::uuid` (failing fast on
+   null or mismatch).
+3. Split measurement into two explicit calls:
+   (a) EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) once for baseline execution time,
+       buffer hits/reads, and visibility-map (Heap Fetches) validation.
+   (b) Plain EXPLAIN (FORMAT JSON) (strictly WITHOUT ANALYZE) before and after
+       hypopg_create_index(...), always resetting via hypopg_reset() in a finally
+       block, because PostgreSQL ignores HypoPG hypothetical indexes during
+       EXPLAIN ANALYZE.
 4. Emit advisory CREATE INDEX CONCURRENTLY proposals with explicit HypoPG caveats.
 """
 
@@ -19,8 +27,12 @@ import argparse
 import json
 import os
 import re
+import uuid
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
+
+DEFAULT_SEEDED_USER_ID = "11111111-1111-4111-8111-111111111101"
+DEFAULT_SEEDED_GROUP_ID = "b0000000-0000-4000-8000-000000000001"
 
 ALLOWED_INDEX_RE = re.compile(
     r"^CREATE\s+INDEX\s+ON\s+[a-z_][a-z0-9_]*\s*\(\s*[a-z_][a-z0-9_]*"
@@ -35,27 +47,27 @@ DISALLOWED_SQL_RE = re.compile(
 )
 
 # Canonical LedgerSplit hot queries grounded in public.expenses, public.settlements,
-# and public.group_members (from src/types/database.ts & docs/domain-model.md).
+# and public.group_members (populated by verifications/tier2/seed-scale-synthetic.sql).
 LEDGERSPLIT_HOT_QUERIES: dict[str, str] = {
     "group_active_expenses": (
         "SELECT id, group_id, paid_by, amount_cents, currency, split_method, "
         "split_breakdown, expense_date, is_locked "
         "FROM public.expenses "
-        "WHERE group_id = '00000000-0000-0000-0000-000000000001' "
+        f"WHERE group_id = '{DEFAULT_SEEDED_GROUP_ID}' "
         "AND deleted_at IS NULL "
         "ORDER BY expense_date DESC LIMIT 50"
     ),
     "group_confirmed_settlements": (
         "SELECT id, group_id, payer_id, recipient_id, amount_cents, status, settled_at "
         "FROM public.settlements "
-        "WHERE group_id = '00000000-0000-0000-0000-000000000001' "
+        f"WHERE group_id = '{DEFAULT_SEEDED_GROUP_ID}' "
         "AND status = 'CONFIRMED' "
         "ORDER BY settled_at DESC LIMIT 50"
     ),
     "user_active_memberships": (
         "SELECT group_id, user_id, role, status, share_percentage, share_units "
         "FROM public.group_members "
-        "WHERE user_id = '00000000-0000-0000-0000-000000000002' "
+        f"WHERE user_id = '{DEFAULT_SEEDED_USER_ID}' "
         "AND status = 'ACTIVE'"
     ),
 }
@@ -74,10 +86,45 @@ DEFAULT_HYPOTHESIS_CANDIDATES: dict[str, list[str]] = {
 }
 
 HYPOPG_CAVEATS: list[str] = [
-    "HypoPG models B-tree indexes fully (and partial BRIN/hash), not GIN/GiST/SP-GiST.",
+    "HypoPG is evaluated strictly via plain EXPLAIN (FORMAT JSON) without ANALYZE because PostgreSQL ignores hypothetical indexes during EXPLAIN ANALYZE.",
+    "HypoPG is session-local and models btree, brin, hash, and bloom indexes only (not GIN/GiST/SP-GiST).",
     "Planner cost drops confirm planner selection under current pg_statistic, not guaranteed heap-fetch wall-clock speed.",
-    "Verify visibility-map/index-only behavior on a staging replica before human CREATE INDEX CONCURRENTLY.",
+    "Verify visibility-map/index-only behavior after VACUUM ANALYZE before human CREATE INDEX CONCURRENTLY.",
 ]
+
+
+class AuthImpersonationError(RuntimeError):
+    """Raised when SET LOCAL request.jwt.claims / auth.uid() verification fails."""
+
+
+def validate_uuid(raw_uuid: str) -> str:
+    """Validates and normalizes a UUID string to prevent SQL injection in SET LOCAL."""
+    if not isinstance(raw_uuid, str) or not raw_uuid.strip():
+        raise ValueError("user_id must be a non-empty valid UUID string.")
+    try:
+        return str(uuid.UUID(raw_uuid.strip()))
+    except (ValueError, AttributeError) as exc:
+        raise ValueError(f"Invalid UUID for JWT impersonation: {raw_uuid!r}") from exc
+
+
+def build_jwt_claims_json(user_id: str) -> str:
+    """Builds deterministic compact JSON for SET LOCAL request.jwt.claims."""
+    normalized = validate_uuid(user_id)
+    return json.dumps(
+        {"sub": normalized, "role": "authenticated"},
+        separators=(",", ":"),
+    )
+
+
+def build_impersonation_statements(user_id: str) -> tuple[str, str, str]:
+    """Returns (set_role_sql, set_claims_sql, assert_uid_sql) for authenticated RLS."""
+    normalized = validate_uuid(user_id)
+    claims_json = build_jwt_claims_json(normalized)
+    return (
+        "SET LOCAL ROLE authenticated",
+        f"SET LOCAL request.jwt.claims = '{claims_json}'",
+        f"SELECT auth.uid() = '{normalized}'::uuid",
+    )
 
 
 def is_safe_index_ddl(candidate_ddl: str) -> bool:
@@ -108,8 +155,121 @@ def _require_safe_select(query_sql: str) -> str:
     return query_sql.strip().rstrip(";")
 
 
-def collect_grounded_context(conn, query_sql: str) -> dict:
-    """Captures deterministic PG17 runtime metadata and EXPLAIN (ANALYZE, BUFFERS)."""
+def build_explain_sql(query_sql: str, *, analyze: bool) -> str:
+    """Builds either EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) or plain EXPLAIN (FORMAT JSON)."""
+    safe_sql = _require_safe_select(query_sql)
+    if analyze:
+        return f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {safe_sql}"
+    return f"EXPLAIN (FORMAT JSON) {safe_sql}"
+
+
+def execute_as_authenticated_user(
+    conn: Any,
+    user_id: str,
+    callback: Callable[[Any], Any],
+) -> Any:
+    """
+    Executes `callback(cur)` inside a rolled-back transaction impersonating
+    `user_id` as PostgreSQL role `authenticated` with JWT claims, asserting
+    `SELECT auth.uid() = '<user_id>'::uuid` before running the callback.
+    """
+    normalized = validate_uuid(user_id)
+    set_role_sql, set_claims_sql, assert_uid_sql = build_impersonation_statements(
+        normalized
+    )
+
+    with conn.cursor() as cur:
+        cur.execute("BEGIN")
+        try:
+            cur.execute(set_role_sql)
+            cur.execute(set_claims_sql)
+            cur.execute(assert_uid_sql)
+            row = cur.fetchone()
+            if not row or row[0] is not True:
+                raise AuthImpersonationError(
+                    f"auth.uid() assertion failed for user {normalized}: expected True, got {row!r}"
+                )
+            return callback(cur)
+        finally:
+            cur.execute("ROLLBACK")
+
+
+def run_explain_analyze_buffers(
+    conn: Any,
+    query_sql: str,
+    user_id: str = DEFAULT_SEEDED_USER_ID,
+) -> dict:
+    """
+    Step 1: Runs EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) inside a rolled-back
+    authenticated transaction for actual baseline timing, buffers, and visibility map.
+    """
+    explain_sql = build_explain_sql(query_sql, analyze=True)
+
+    def _run(cur: Any) -> dict:
+        cur.execute(explain_sql)
+        return cur.fetchone()[0][0]
+
+    return execute_as_authenticated_user(conn, user_id, _run)
+
+
+def run_explain_plan_only(
+    conn: Any,
+    query_sql: str,
+    user_id: str = DEFAULT_SEEDED_USER_ID,
+) -> dict:
+    """
+    Step 2: Runs plain EXPLAIN (FORMAT JSON) WITHOUT ANALYZE inside a rolled-back
+    authenticated transaction so HypoPG hypothetical indexes are evaluated by the planner.
+    """
+    explain_sql = build_explain_sql(query_sql, analyze=False)
+
+    def _run(cur: Any) -> dict:
+        cur.execute(explain_sql)
+        return cur.fetchone()[0][0]
+
+    return execute_as_authenticated_user(conn, user_id, _run)
+
+
+def summarize_explain_analyze(plan_root: dict) -> dict:
+    """Extracts timing, buffer hit/read totals, and Heap Fetches for visibility-map validation."""
+    top_plan = plan_root.get("Plan", {}) if isinstance(plan_root, dict) else {}
+
+    shared_hit = 0
+    shared_read = 0
+    heap_fetches = 0
+
+    def _walk(node: dict) -> None:
+        nonlocal shared_hit, shared_read, heap_fetches
+        if not isinstance(node, dict):
+            return
+        shared_hit += int(node.get("Shared Hit Blocks", 0) or 0)
+        shared_read += int(node.get("Shared Read Blocks", 0) or 0)
+        heap_fetches += int(node.get("Heap Fetches", 0) or 0)
+        for child in node.get("Plans", []) or []:
+            _walk(child)
+
+    _walk(top_plan)
+
+    return {
+        "execution_time_ms": plan_root.get("Execution Time"),
+        "planning_time_ms": plan_root.get("Planning Time"),
+        "node_type": top_plan.get("Node Type"),
+        "actual_rows": top_plan.get("Actual Rows"),
+        "shared_hit_blocks": shared_hit,
+        "shared_read_blocks": shared_read,
+        "heap_fetches": heap_fetches,
+    }
+
+
+def collect_grounded_context(
+    conn: Any,
+    query_sql: str,
+    user_id: str = DEFAULT_SEEDED_USER_ID,
+) -> dict:
+    """
+    Captures deterministic PG17 runtime metadata and authenticated Step 1
+    EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON).
+    """
     safe_sql = _require_safe_select(query_sql)
     with conn.cursor() as cur:
         cur.execute("SELECT version()")
@@ -121,27 +281,45 @@ def collect_grounded_context(conn, query_sql: str) -> dict:
         non_default_settings = [
             dict(zip(("name", "setting", "unit"), row)) for row in cur.fetchall()
         ]
-        cur.execute(
-            "SELECT query, calls, round(mean_exec_time::numeric, 2), rows "
-            "FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10"
-        )
-        top_queries = [
-            dict(zip(("query", "calls", "mean_exec_ms", "rows"), row))
-            for row in cur.fetchall()
-        ]
-        cur.execute(f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {safe_sql}")
-        actual_plan = cur.fetchone()[0][0]
+        top_queries: list[dict] = []
+        pg_stat_statements_error: str | None = None
+        try:
+            cur.execute(
+                "SELECT query, calls, round(mean_exec_time::numeric, 2), rows "
+                "FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10"
+            )
+            top_queries = [
+                dict(zip(("query", "calls", "mean_exec_ms", "rows"), row))
+                for row in cur.fetchall()
+            ]
+        except Exception as exc:  # pragma: no cover - defensive when extension not preloaded
+            pg_stat_statements_error = str(exc)
+
+    actual_plan = run_explain_analyze_buffers(conn, safe_sql, user_id=user_id)
     return {
         "pg_version": pg_version,
+        "impersonated_user_id": validate_uuid(user_id),
         "non_default_settings": non_default_settings,
         "top_pg_stat_statements": top_queries,
+        "pg_stat_statements_error": pg_stat_statements_error,
         "explain_analyze_buffers": actual_plan,
+        "explain_analyze_summary": summarize_explain_analyze(actual_plan),
     }
 
 
-def validate_index_with_hypopg(conn, query_sql: str, candidate_ddl: str) -> dict:
-    """Tests a candidate index strictly in session memory via HypoPG and always resets."""
+def validate_index_with_hypopg(
+    conn: Any,
+    query_sql: str,
+    candidate_ddl: str,
+    user_id: str = DEFAULT_SEEDED_USER_ID,
+) -> dict:
+    """
+    Step 2: Tests a candidate index strictly in session memory via HypoPG using
+    plain EXPLAIN (FORMAT JSON) (without ANALYZE) inside authenticated rolled-back
+    transactions, and always resets via hypopg_reset() in a finally block.
+    """
     safe_sql = _require_safe_select(query_sql)
+    normalized_user = validate_uuid(user_id)
     cleaned = candidate_ddl.strip().rstrip(";")
     if not is_safe_index_ddl(cleaned):
         return {
@@ -149,43 +327,47 @@ def validate_index_with_hypopg(conn, query_sql: str, candidate_ddl: str) -> dict
             "status": "REJECTED_UNSAFE_DDL",
         }
 
-    with conn.cursor() as cur:
-        cur.execute(f"EXPLAIN (FORMAT JSON) {safe_sql}")
-        base_cost = float(cur.fetchone()[0][0]["Plan"]["Total Cost"])
+    baseline_plan = run_explain_plan_only(conn, safe_sql, user_id=normalized_user)
+    base_cost = float(baseline_plan["Plan"]["Total Cost"])
 
-        cur.execute("SELECT indexrelid, indexname FROM hypopg_create_index(%s)", (cleaned,))
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT indexrelid, indexname FROM hypopg_create_index(%s)",
+            (cleaned,),
+        )
         _, hyp_name = cur.fetchone()
-        try:
-            cur.execute(f"EXPLAIN (FORMAT JSON) {safe_sql}")
-            new_plan = cur.fetchone()[0][0]["Plan"]
-            new_cost = float(new_plan["Total Cost"])
-            index_chosen = hyp_name in json.dumps(new_plan)
-            reduction_pct = (
-                round((1.0 - (new_cost / base_cost)) * 100.0, 1)
-                if base_cost > 0
-                else 0.0
-            )
-            return {
-                "candidate": cleaned,
-                "status": (
-                    "PLANNER_VALIDATED"
-                    if index_chosen and reduction_pct >= 25.0
-                    else "NOT_CHOSEN_OR_NEGLIGIBLE"
-                ),
-                "index_chosen": index_chosen,
-                "baseline_cost": base_cost,
-                "hypothetical_cost": new_cost,
-                "cost_reduction_pct": reduction_pct,
-                "safe_production_ddl": re.sub(
-                    r"^CREATE\s+INDEX",
-                    "CREATE INDEX CONCURRENTLY",
-                    cleaned,
-                    count=1,
-                    flags=re.IGNORECASE,
-                ),
-            }
-        finally:
-            conn.rollback()
+
+    try:
+        hyp_plan_root = run_explain_plan_only(conn, safe_sql, user_id=normalized_user)
+        new_plan = hyp_plan_root["Plan"]
+        new_cost = float(new_plan["Total Cost"])
+        index_chosen = hyp_name in json.dumps(new_plan)
+        reduction_pct = (
+            round((1.0 - (new_cost / base_cost)) * 100.0, 1)
+            if base_cost > 0
+            else 0.0
+        )
+        return {
+            "candidate": cleaned,
+            "status": (
+                "PLANNER_VALIDATED"
+                if index_chosen and reduction_pct >= 25.0
+                else "NOT_CHOSEN_OR_NEGLIGIBLE"
+            ),
+            "index_chosen": index_chosen,
+            "baseline_cost": base_cost,
+            "hypothetical_cost": new_cost,
+            "cost_reduction_pct": reduction_pct,
+            "safe_production_ddl": re.sub(
+                r"^CREATE\s+INDEX",
+                "CREATE INDEX CONCURRENTLY",
+                cleaned,
+                count=1,
+                flags=re.IGNORECASE,
+            ),
+        }
+    finally:
+        with conn.cursor() as cur:
             cur.execute("SELECT hypopg_reset()")
 
 
@@ -193,21 +375,29 @@ def run_db_audit(
     db_uri: str,
     query_sql: str,
     propose_indexes_fn: Callable[[dict], list[str]],
+    user_id: str = DEFAULT_SEEDED_USER_ID,
 ) -> dict:
     """Runs the full grounded Capture -> Hypothesize -> HypoPG Validate -> Report loop."""
     safe_sql = _require_safe_select(query_sql)
+    normalized_user = validate_uuid(user_id)
     import psycopg  # Lazy import so unit tests can import helpers without psycopg
 
-    with psycopg.connect(db_uri) as conn:
+    with psycopg.connect(db_uri, autocommit=True) as conn:
         conn.read_only = True
-        context = collect_grounded_context(conn, safe_sql)
+        context = collect_grounded_context(conn, safe_sql, user_id=normalized_user)
         candidates = propose_indexes_fn(context)
         validations = [
-            validate_index_with_hypopg(conn, safe_sql, ddl) for ddl in candidates
+            validate_index_with_hypopg(conn, safe_sql, ddl, user_id=normalized_user)
+            for ddl in candidates
         ]
         return {
             "pg_version": context["pg_version"],
-            "actual_execution_ms": context["explain_analyze_buffers"].get("Execution Time"),
+            "impersonated_user_id": normalized_user,
+            "actual_execution_ms": context["explain_analyze_buffers"].get(
+                "Execution Time"
+            ),
+            "explain_analyze_summary": context["explain_analyze_summary"],
+            "explain_analyze_buffers": context["explain_analyze_buffers"],
             "hypopg_validations": validations,
             "caveats": HYPOPG_CAVEATS,
         }
@@ -215,27 +405,37 @@ def run_db_audit(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="LedgerSplit Tier 2 Grounded PG17 EXPLAIN + HypoPG Audit"
+        description="LedgerSplit Tier 2 Grounded PG17 Authenticated EXPLAIN + HypoPG Audit"
     )
     parser.add_argument(
         "--db-uri",
-        default=os.environ.get("STAGING_DB_RO_URI", ""),
-        help="Read-only PostgreSQL 17 staging URI (verifier_ro).",
+        default=os.environ.get("SUPABASE_DB_URL")
+        or os.environ.get("STAGING_DB_RO_URI")
+        or "",
+        help="PostgreSQL 17 URI (defaults to SUPABASE_DB_URL or STAGING_DB_RO_URI).",
+    )
+    parser.add_argument(
+        "--user-id",
+        default=os.environ.get("EXPLAIN_USER_ID") or DEFAULT_SEEDED_USER_ID,
+        help=f"Seeded user UUID to impersonate via JWT claims (default: {DEFAULT_SEEDED_USER_ID}).",
     )
     parser.add_argument(
         "--output",
-        default=os.environ.get("OUTPUT_PATH") or "reports/tier2-db-explain-hypopg.json",
+        default=os.environ.get("OUTPUT_PATH")
+        or "reports/tier2-db-explain-hypopg.json",
         help="Output JSON report path (defaults to OUTPUT_PATH env var or reports/tier2-db-explain-hypopg.json).",
     )
     args = parser.parse_args()
 
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    normalized_user = validate_uuid(args.user_id)
 
     if not args.db_uri:
         report = {
             "status": "UNKNOWN_NEEDS_HUMAN",
-            "rationale": "STAGING_DB_RO_URI not provided; skipped live EXPLAIN/HypoPG capture.",
+            "rationale": "Neither SUPABASE_DB_URL nor STAGING_DB_RO_URI provided; skipped live EXPLAIN/HypoPG capture.",
+            "impersonated_user_id": normalized_user,
             "queries": list(LEDGERSPLIT_HOT_QUERIES.keys()),
             "caveats": HYPOPG_CAVEATS,
         }
@@ -246,10 +446,16 @@ def main() -> int:
     results = {}
     for name, sql in LEDGERSPLIT_HOT_QUERIES.items():
         candidates = DEFAULT_HYPOTHESIS_CANDIDATES.get(name, [])
-        results[name] = run_db_audit(args.db_uri, sql, lambda _ctx, c=candidates: c)
+        results[name] = run_db_audit(
+            args.db_uri,
+            sql,
+            lambda _ctx, c=candidates: c,
+            user_id=normalized_user,
+        )
 
     report = {
         "status": "COMPLETED",
+        "impersonated_user_id": normalized_user,
         "results": results,
         "caveats": HYPOPG_CAVEATS,
     }

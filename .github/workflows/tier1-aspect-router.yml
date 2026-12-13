@@ -195,6 +195,66 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
         run: npm run test:rls
 
+  tier1-db-scale-explain:
+    needs: route-aspects
+    if: needs.route-aspects.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout trusted Tier 2 DB explain harness from base SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier2
+          persist-credentials: false
+
+      - name: Run db-explain-hypopg.py unit tests
+        run: |
+          TEST_SCRIPT="_trusted_verifications/verifications/tier2/test_db_explain_hypopg.py"
+          if [ ! -f "$TEST_SCRIPT" ]; then
+            TEST_SCRIPT="verifications/tier2/test_db_explain_hypopg.py"
+          fi
+          python3 -m unittest "$TEST_SCRIPT" -v
+
+      - name: Setup ephemeral local PG 17 Supabase stack (secret-free)
+        uses: ./.github/actions/setup-ephemeral-supabase
+
+      - name: Seed 50k-100k synthetic scale rows, enable extensions, and run VACUUM ANALYZE
+        run: |
+          SEED_SQL="_trusted_verifications/verifications/tier2/seed-scale-synthetic.sql"
+          if [ ! -f "$SEED_SQL" ]; then
+            SEED_SQL="verifications/tier2/seed-scale-synthetic.sql"
+          fi
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$SEED_SQL"
+
+      - name: Run authenticated two-step EXPLAIN (ANALYZE, BUFFERS) + non-ANALYZE HypoPG audit
+        env:
+          OUTPUT_PATH: reports/tier2-db/explain-hypopg-report.json
+        run: |
+          EXPLAIN_SCRIPT="_trusted_verifications/verifications/tier2/db-explain-hypopg.py"
+          if [ ! -f "$EXPLAIN_SCRIPT" ]; then
+            EXPLAIN_SCRIPT="verifications/tier2/db-explain-hypopg.py"
+          fi
+          mkdir -p reports/tier2-db
+          python3 -m pip install --quiet 'psycopg[binary]'
+          python3 "$EXPLAIN_SCRIPT" \
+            --db-uri "$SUPABASE_DB_URL" \
+            --output "$OUTPUT_PATH"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-db-explain-hypopg-report
+          path: reports/tier2-db/
+          if-no-files-found: ignore
+          retention-days: 14
+
   tier1-backend-api:
     needs: route-aspects
     if: needs.route-aspects.outputs.backend_api == 'true'
@@ -570,6 +630,9 @@ jobs:
             node --check "$f"
           done
           node verifications/tier1/run-tier1-local.mjs --list --json > /dev/null
+          if [ -f verifications/tier2/test_db_explain_hypopg.py ]; then
+            python3 -m unittest verifications/tier2/test_db_explain_hypopg.py -v
+          fi
           if [ -f tests/verification-system.test.ts ]; then
             npm run test -- tests/verification-system.test.ts
           fi
@@ -580,6 +643,7 @@ jobs:
     needs:
       - route-aspects
       - tier1-database
+      - tier1-db-scale-explain
       - tier1-backend-api
       - tier1-business-logic
       - tier1-architecture
