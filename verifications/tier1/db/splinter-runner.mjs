@@ -7,7 +7,7 @@
  * and gates findings against a CODEOWNERS-protected exact cache_key allowlist.
  *
  * Exports:
- *   - BLOCKING_WARN_CODES, BLOCKING_INFO_CODES, IGNORED_INFO_CODES, FORBIDDEN_ALLOWLIST_CODES
+ *   - BLOCKING_WARN_CODES
  *   - extractLintId(finding)
  *   - extractLintCode(finding)
  *   - isBlockingFinding(finding)
@@ -15,7 +15,6 @@
  *   - evaluateSplinterFindings(findings, allowlist)
  *   - parseCsvRows(csvText)
  *   - buildSplinterSqlInput(splinterSql, dbSchemas)
- *   - runSplinterCheck(options)
  *
  * CLI usage:
  *   node verifications/tier1/db/splinter-runner.mjs [--db-url=<url>] [--sql=<path>] [--allowlist=<path>] [--db-schemas=public] [--json]
@@ -43,9 +42,9 @@ export const BLOCKING_WARN_CODES = new Set([
   "0029",
 ]);
 
-export const BLOCKING_INFO_CODES = new Set(["0001"]);
-export const IGNORED_INFO_CODES = new Set(["0005"]);
-export const FORBIDDEN_ALLOWLIST_CODES = new Set(["0028"]);
+const BLOCKING_INFO_CODES = new Set(["0001"]);
+const IGNORED_INFO_CODES = new Set(["0005"]);
+const FORBIDDEN_ALLOWLIST_CODES = new Set(["0028"]);
 
 const NAME_TO_LINT_ID = new Map([
   ["unindexed_foreign_keys", "0001_unindexed_foreign_keys"],
@@ -434,7 +433,7 @@ export function buildSplinterSqlInput(splinterSql, dbSchemas = "public") {
  *
  * @param {{ dbUrl?: string; sqlPath?: string; allowlistPath?: string; dbSchemas?: string }} [options]
  */
-export function runSplinterCheck(options = {}) {
+function runSplinterCheck(options = {}) {
   const dbUrl = options.dbUrl ?? process.env.SUPABASE_DB_URL ?? "";
   const sqlPath = options.sqlPath ?? DEFAULT_SQL_PATH;
   const allowlistPath = options.allowlistPath ?? DEFAULT_ALLOWLIST_PATH;
