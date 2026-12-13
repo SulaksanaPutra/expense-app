@@ -1,11 +1,31 @@
 import { createServerClient } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  createClient as createSupabaseClient,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
 import { getSupabaseEnv } from "./env";
 import { wrapSupabaseClient } from "./wrapper";
 
-export async function createClient(): Promise<SupabaseClient<Database>> {
+export async function createClient(
+  bearerToken?: string,
+): Promise<SupabaseClient<Database>> {
+  if (bearerToken) {
+    const { supabaseUrl, supabaseAnonKey } = getSupabaseEnv();
+    return createSupabaseClient<Database>(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+      global: {
+        headers: {
+          Authorization: `Bearer ${bearerToken}`,
+        },
+      },
+    });
+  }
+
   const cookieStore = await cookies();
   const { supabaseUrl, supabaseAnonKey } = getSupabaseEnv();
 
@@ -27,8 +47,8 @@ export async function createClient(): Promise<SupabaseClient<Database>> {
   });
 }
 
-export async function createWrappedClient(): Promise<
-  ReturnType<typeof wrapSupabaseClient<SupabaseClient<Database>>>
-> {
-  return wrapSupabaseClient(await createClient());
+export async function createWrappedClient(
+  bearerToken?: string,
+): Promise<ReturnType<typeof wrapSupabaseClient<SupabaseClient<Database>>>> {
+  return wrapSupabaseClient(await createClient(bearerToken));
 }

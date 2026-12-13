@@ -61,9 +61,12 @@ app.onError((err, c) => {
   return c.json(body, mapped.status as ContentfulStatusCode);
 });
 
-app.use("*", async (_c, next) => {
+app.use("*", async (c, next) => {
   if (typeof sessionService.runWithRequestSessionCache === "function") {
-    return sessionService.runWithRequestSessionCache(() => next());
+    const authHeader = c.req.header("authorization") ?? "";
+    const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    const bearerToken = bearerMatch ? bearerMatch[1].trim() : undefined;
+    return sessionService.runWithRequestSessionCache(() => next(), bearerToken);
   }
   return next();
 });

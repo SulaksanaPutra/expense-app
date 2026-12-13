@@ -205,6 +205,23 @@ describe("sessionService (src/services/session.service.ts)", () => {
     );
     expect(anonKey).toBe("anonymous");
   });
+
+  it("forwards bearer token to createWrappedClient and auth.getUser when provided", async () => {
+    const getUser = vi.fn().mockResolvedValue({
+      data: { user: { id: "user-bearer-1" } },
+      error: null,
+    });
+    createWrappedClientMock.mockResolvedValueOnce({ auth: { getUser } });
+
+    const userId = await sessionService.runWithRequestSessionCache(
+      () => sessionService.getUserId(),
+      "jwt-token-abc",
+    );
+
+    expect(userId).toBe("user-bearer-1");
+    expect(createWrappedClientMock).toHaveBeenCalledWith("jwt-token-abc");
+    expect(getUser).toHaveBeenCalledWith("jwt-token-abc");
+  });
 });
 
 describe("DB pagination helpers (src/lib/pagination.ts)", () => {
