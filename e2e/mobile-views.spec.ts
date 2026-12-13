@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/error-guard";
 import {
   authenticateContextAsUser,
   cleanupE2EGroupsForUser,
@@ -61,6 +61,7 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
     page,
     context,
     baseURL,
+    errorGuard,
   }, testInfo) => {
     test.skip(
       !testInfo.project.name.includes("mobile"),
@@ -371,5 +372,7 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
       path: path.join(screenshotDir, "mobile-settings-live.png"),
       fullPage: true,
     });
+
+    errorGuard.assertNoErrors();
   });
 });

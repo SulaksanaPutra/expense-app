@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { attachErrorGuard, expect, test, type Page } from "./helpers/error-guard";
 import {
   authenticateContextAsUser,
   cleanupE2EGroupsForUser,
@@ -136,12 +136,15 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
 
     const anonContext = await browser.newContext();
     const anonPage = await anonContext.newPage();
+    const anonGuard = attachErrorGuard(anonPage);
     try {
       await anonPage.goto(`${resolvedBaseUrl}/login`, { waitUntil: "networkidle" });
       await expect(
         anonPage.getByTestId("floating-ai-helper-launcher"),
       ).toHaveCount(0);
+      anonGuard.assertNoErrors();
     } finally {
+      anonGuard.detach();
       await anonContext.close();
     }
   });

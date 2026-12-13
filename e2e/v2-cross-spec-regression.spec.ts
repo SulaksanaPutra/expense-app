@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { attachErrorGuard, expect, test, type Page } from "./helpers/error-guard";
 import {
   authenticateContextAsUser,
   cleanupE2EGroupsForUser,
@@ -67,6 +67,7 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     context,
     browser,
     baseURL,
+    errorGuard,
   }, testInfo) => {
     test.setTimeout(150_000);
 
@@ -527,6 +528,7 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     });
     try {
       const guestPage = await guestContext.newPage();
+      const guestGuard = attachErrorGuard(guestPage);
       await guestPage.goto(`${resolvedBaseUrl}/login`, {
         waitUntil: "networkidle",
       });
@@ -536,8 +538,12 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
         { waitUntil: "networkidle" },
       );
       await assertNoHorizontalOverflow(guestPage, "join-invite");
+      guestGuard.assertNoErrors();
+      guestGuard.detach();
     } finally {
       await guestContext.close();
     }
+
+    errorGuard.assertNoErrors();
   });
 });
