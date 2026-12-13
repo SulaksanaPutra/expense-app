@@ -422,7 +422,11 @@ export function buildSplinterSqlInput(splinterSql, dbSchemas = "public") {
   if (!DB_SCHEMAS_SAFE_RE.test(dbSchemas)) {
     throw new Error(`Invalid dbSchemas value: '${dbSchemas}'.`);
   }
-  return `BEGIN;\nSET pgrst.db_schemas = '${dbSchemas}';\n${splinterSql}\nCOMMIT;\n`;
+  const trimmedSql = splinterSql.trimEnd();
+  const terminatedSql = trimmedSql.endsWith(";")
+    ? trimmedSql
+    : `${trimmedSql};`;
+  return `BEGIN;\nSET pgrst.db_schemas = '${dbSchemas}';\n${terminatedSql}\nCOMMIT;\n`;
 }
 
 /**

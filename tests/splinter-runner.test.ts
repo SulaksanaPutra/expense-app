@@ -300,9 +300,23 @@ describe("Splinter CI runner (verifications/tier1/db/splinter-runner.mjs)", () =
       const sql = buildSplinterSqlInput("SELECT 1;", "public");
       expect(sql).toContain("BEGIN;");
       expect(sql).toContain("SET pgrst.db_schemas = 'public';");
-      expect(sql).toContain("SELECT 1;");
-      expect(sql).toContain("COMMIT;");
+      expect(sql).toContain("SELECT 1;\nCOMMIT;\n");
+      expect(sql).not.toContain("SELECT 1;;");
       expect(() => buildSplinterSqlInput("SELECT 1;", "public'; DROP TABLE users;--")).toThrow();
+    });
+
+    it("terminates unterminated SQL and pinned splinter.sql with a semicolon before COMMIT", () => {
+      const unterminated = buildSplinterSqlInput("SELECT 1\n", "public");
+      expect(unterminated).toBe(
+        "BEGIN;\nSET pgrst.db_schemas = 'public';\nSELECT 1;\nCOMMIT;\n",
+      );
+
+      const sqlPath = path.join(REPO_ROOT, "verifications/tier1/db/splinter.sql");
+      const pinnedSql = fs.readFileSync(sqlPath, "utf8");
+      const wrapped = buildSplinterSqlInput(pinnedSql, "public");
+      expect(wrapped.startsWith("BEGIN;\nSET pgrst.db_schemas = 'public';\n")).toBe(true);
+      expect(wrapped.endsWith(";\nCOMMIT;\n")).toBe(true);
+      expect(wrapped).not.toContain(";;\nCOMMIT;\n");
     });
 
     it("parses psql --csv output with empty results, commas, quotes, and newlines", () => {
