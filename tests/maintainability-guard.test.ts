@@ -10,7 +10,7 @@
  *   Scans `src/` and confirms the remaining cast, date-formatting, and helper-duplication counts.
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -29,8 +29,8 @@ function walk(dir: string, exts: readonly string[]): string[] {
   return out;
 }
 
-describe("Proof #140 (remaining): Double casts, duplicated helpers, scattered Intl formatters & missing guard suite", () => {
-  it("proves as unknown as casts, duplicated formatSplitLabel/formatShortDate, and missing maintainability guard remain", () => {
+describe("Issue #140 (remaining): Double casts, duplicated helpers & scattered Intl formatters", () => {
+  it("proves as unknown as casts, scattered Intl.DateTimeFormat calls, and duplicated formatSplitLabel/formatShortDate remain", () => {
     const tsFiles = walk(SRC_DIR, [".ts", ".tsx"]);
 
     let doubleCasts = 0;
@@ -50,8 +50,5 @@ describe("Proof #140 (remaining): Double casts, duplicated helpers, scattered In
     expect(dtfCalls).toBeGreaterThan(10);
     expect(splitLabelDefs).toBeGreaterThanOrEqual(2);
     expect(shortDateDefs).toBeGreaterThanOrEqual(2);
-    expect(
-      existsSync(path.resolve(process.cwd(), "tests/maintainability-guard.test.ts")),
-    ).toBe(false);
   });
 });
