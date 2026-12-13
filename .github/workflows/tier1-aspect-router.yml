@@ -46,6 +46,7 @@ jobs:
               - 'docs/architecture/openapi.json'
               - 'src/lib/supabase/**'
               - 'src/lib/auth/**'
+              - 'scripts/seed-schemathesis.mjs'
             business_logic:
               - 'src/services/**'
               - 'src/controllers/**'
@@ -229,13 +230,24 @@ jobs:
       - name: Run deterministic controller auth & tenant guard audit
         run: node _trusted_verifications/verifications/tier1/api/verify-controller-auth-guards.mjs
 
-      - name: Start ephemeral Next.js server for Schemathesis v4
-        if: ${{ vars.ENABLE_SCHEMATHESIS_LIVE == 'true' }}
+      - name: Setup ephemeral local PG 17 Supabase stack
+        uses: ./.github/actions/setup-ephemeral-supabase
+
+      - name: Provision deterministic Schemathesis Tenant A/B fixtures
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.EPHEMERAL_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EPHEMERAL_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run seed:schemathesis
+
+      - name: Start ephemeral Next.js server for Schemathesis v4
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          nohup npm run start -- --hostname 127.0.0.1 --port 3000 > reports-server.log 2>&1 &
+          mkdir -p reports
+          nohup npm run start -- --hostname 127.0.0.1 --port 3000 > reports/server.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:3000/api/health > /dev/null; then
               exit 0
@@ -243,15 +255,15 @@ jobs:
             sleep 1
           done
           echo "::error::Next.js server failed to become healthy on :3000"
+          cat reports/server.log || true
           exit 1
 
       - name: Run Schemathesis v4 OpenAPI contract & fuzzing suite
-        if: ${{ vars.ENABLE_SCHEMATHESIS_LIVE == 'true' }}
         uses: schemathesis/action@v3
         env:
-          API_TOKEN_TENANT_A: ${{ secrets.EPHEMERAL_USER_A_JWT }}
-          TENANT_B_GROUP_ID: ${{ vars.EPHEMERAL_GROUP_B_ID }}
-          TENANT_B_EXPENSE_ID: ${{ vars.EPHEMERAL_EXPENSE_B_ID }}
+          API_TOKEN_TENANT_A: ${{ env.API_TOKEN_TENANT_A }}
+          TENANT_B_GROUP_ID: ${{ env.TENANT_B_GROUP_ID }}
+          TENANT_B_EXPENSE_ID: ${{ env.TENANT_B_EXPENSE_ID }}
           SCHEMATHESIS_HOOKS: _trusted_verifications/verifications/tier1/api/schemathesis_hooks.py
         with:
           schema: docs/architecture/openapi.json
