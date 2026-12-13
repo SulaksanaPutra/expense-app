@@ -194,10 +194,17 @@ jobs:
           if ! command -v psql >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y postgresql-client
           fi
-          node _trusted_verifications/verifications/tier1/db/splinter-runner.mjs \
-            --db-url="$SUPABASE_DB_URL" \
-            --sql=_trusted_verifications/verifications/tier1/db/splinter.sql \
-            --allowlist=_trusted_verifications/verifications/tier1/db/splinter-allowlist.json
+          if [ -f _trusted_verifications/verifications/tier1/db/splinter-runner.mjs ]; then
+            node _trusted_verifications/verifications/tier1/db/splinter-runner.mjs \
+              --db-url="$SUPABASE_DB_URL" \
+              --sql=_trusted_verifications/verifications/tier1/db/splinter.sql \
+              --allowlist=_trusted_verifications/verifications/tier1/db/splinter-allowlist.json
+          else
+            node verifications/tier1/db/splinter-runner.mjs \
+              --db-url="$SUPABASE_DB_URL" \
+              --sql=verifications/tier1/db/splinter.sql \
+              --allowlist=verifications/tier1/db/splinter-allowlist.json
+          fi
 
       - name: Run RLS policy integration tests against ephemeral Supabase stack
         env:
