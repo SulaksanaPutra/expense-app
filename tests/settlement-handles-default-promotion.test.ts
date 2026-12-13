@@ -1,3 +1,16 @@
+/**
+ * Issue #130 — Deleting a default settlement handle leaves the user with no default handle.
+ *
+ * Problem:
+ *   In `src/controllers/settlement-handles.controller.ts`, `remove()` deletes the target
+ *   settlement handle even when `is_default === true`, without promoting any remaining handle
+ *   to default.
+ *
+ * What this test proves:
+ *   Calling `settlementHandlesController.remove()` on a default handle succeeds without
+ *   calling `setDefault()` or promoting another handle.
+ */
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settlementHandlesController } from "@/controllers/settlement-handles.controller";
 import { sessionService } from "@/services/session.service";
