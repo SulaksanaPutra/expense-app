@@ -68,7 +68,7 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
       group_type: "RESIDENTIAL",
       status: "ACTIVE",
       base_currency: "USD",
-      default_split_mode: "EQUAL",
+      split_mode: "EQUAL",
       operational_budget_cents: 300000,
       billing_cycle_anchor_day: 1,
       invite_token: `tok-106-${stamp}`,
@@ -125,7 +125,7 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
       const sidebar = page.getByTestId("desktop-sidebar");
       await expect(sidebar).toBeVisible();
       await expect(sidebar.getByText("LedgerSplit")).toBeVisible();
-      await expect(sidebar.getByText("ACTIVE GROUP")).toBeVisible();
+      await expect(sidebar.getByText("ACTIVE GROUP", { exact: true })).toBeVisible();
       await expect(
         sidebar.getByRole("button", { name: "Collapse Sidebar" }),
       ).toBeVisible();
@@ -167,7 +167,7 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
       await expect(accountMenu).toBeVisible();
       await expect(accountMenu.getByText(E2E_USER_NAME)).toBeVisible();
       await expect(accountMenu.getByText(E2E_USER_EMAIL)).toBeVisible();
-      await expect(accountMenu.getByText("Default Currency")).toBeVisible();
+      await expect(accountMenu.getByText("Display Currency")).toBeVisible();
       await expect(
         accountMenu.getByRole("menuitem", { name: "Settings" }),
       ).toBeVisible();
@@ -184,7 +184,9 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
     } else {
       // Mobile (< 1024px) assertions
       await expect(page.getByTestId("desktop-sidebar")).toBeHidden();
-      const menuBtn = page.getByRole("button", { name: "Open navigation menu" });
+      const menuBtn = page.getByRole("button", {
+        name: /Open navigation/i,
+      });
       await expect(menuBtn).toBeVisible();
       await assertNoHorizontalOverflow(page);
 
@@ -197,7 +199,7 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
       await menuBtn.click();
       const drawer = page.getByRole("dialog", { name: "Mobile navigation" });
       await expect(drawer).toBeVisible();
-      await expect(drawer.getByText("ACTIVE GROUP")).toBeVisible();
+      await expect(drawer.getByText("ACTIVE GROUP", { exact: true })).toBeVisible();
       await assertNoHorizontalOverflow(page);
       await drawer
         .getByRole("button", { name: "Close navigation menu" })
