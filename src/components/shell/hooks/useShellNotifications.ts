@@ -33,32 +33,76 @@ export function useShellNotifications(
 
   const markNotificationRead = React.useCallback((id: string) => {
     if (!id) return;
-    setReadNotificationIds((prev) =>
-      prev.has(id) ? prev : new Set(prev).add(id),
-    );
+    let wasAlreadyRead = false;
+    setReadNotificationIds((prev) => {
+      if (prev.has(id)) {
+        wasAlreadyRead = true;
+        return prev;
+      }
+      return new Set(prev).add(id);
+    });
     if (typeof fetch === "function") {
+      const rollback = () => {
+        if (wasAlreadyRead) return;
+        setReadNotificationIds((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      };
       void fetch("/api/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: [id] }),
-      }).catch((err) => console.error("[notifications] Mark read failed:", err));
+      })
+        .then((res) => {
+          if (!res.ok) {
+            rollback();
+          }
+        })
+        .catch((err) => {
+          console.error("[notifications] Mark read failed:", err);
+          rollback();
+        });
     }
   }, []);
 
   const markAllNotificationsRead = React.useCallback(() => {
+    const addedIds: string[] = [];
     setReadNotificationIds((prev) => {
       const next = new Set(prev);
-      for (const item of notifications) next.add(item.id);
-      return next;
+      for (const item of notifications) {
+        if (!next.has(item.id)) {
+          next.add(item.id);
+          addedIds.push(item.id);
+        }
+      }
+      return addedIds.length > 0 ? next : prev;
     });
     if (typeof fetch === "function") {
+      const rollback = () => {
+        if (addedIds.length === 0) return;
+        setReadNotificationIds((prev) => {
+          const next = new Set(prev);
+          for (const id of addedIds) next.delete(id);
+          return next;
+        });
+      };
       void fetch("/api/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
-      }).catch((err) =>
-        console.error("[notifications] Mark all read failed:", err),
-      );
+      })
+        .then((res) => {
+          if (!res.ok) {
+            rollback();
+          }
+        })
+        .catch((err) => {
+          console.error("[notifications] Mark all read failed:", err);
+          rollback();
+        });
     }
   }, [notifications]);
 
