@@ -1,4 +1,19 @@
 // @vitest-environment jsdom
+/**
+ * Issue #127 — /expenses lacks client-side live FX refresh and falls back to static rates.
+ *
+ * Problem:
+ *   SSR fetches live FX rates on both /dashboard and /expenses, but client-side
+ *   `src/app/(app)/expenses/hooks/use-expenses-ledger.ts` never calls `useDashboardFxRates`
+ *   or `/api/fx` (unlike `use-dashboard-ledger.ts`). When a user switches display currency
+ *   or group currency differs without a preloaded rate, `computeExpensesKpiSummary` silently
+ *   falls back to static FX rates and diverges from live rates.
+ *
+ * What this test proves:
+ *   1. `use-expenses-ledger.ts` has no client-side `useDashboardFxRates` / `/api/fx` hook.
+ *   2. `computeExpensesKpiSummary` produces a different EUR->USD total without live FX rates.
+ */
+
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
