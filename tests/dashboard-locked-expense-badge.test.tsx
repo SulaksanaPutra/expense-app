@@ -1,4 +1,16 @@
 // @vitest-environment jsdom
+/**
+ * Issue #128 — DashboardRecentTransactionsCard mislabels locked expenses as "Settled".
+ *
+ * Problem:
+ *   In `src/app/(app)/dashboard/components/dashboard-recent-transactions-card.tsx`,
+ *   any expense with `exp.isLocked === true` is rendered with a "Settled" badge instead
+ *   of "Locked", regardless of whether the user's balance on that expense is actually settled.
+ *
+ * What this test proves:
+ *   Rendering a locked expense (`isLocked: true`) displays "Settled" and never displays "Locked".
+ */
+
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
