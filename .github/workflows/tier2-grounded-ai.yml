@@ -88,6 +88,14 @@ jobs:
             verifications/tier2
           persist-credentials: false
 
+      - name: Run db-explain-hypopg.py unit tests
+        run: |
+          TEST_SCRIPT="_trusted_verifications/verifications/tier2/test_db_explain_hypopg.py"
+          if [ ! -f "$TEST_SCRIPT" ]; then
+            TEST_SCRIPT="verifications/tier2/test_db_explain_hypopg.py"
+          fi
+          python3 -m unittest "$TEST_SCRIPT" -v
+
       - name: Check optional staging DB secret
         id: check-secrets
         env:
@@ -99,15 +107,32 @@ jobs:
             echo "has_staging_db=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run grounded EXPLAIN (ANALYZE, BUFFERS) + hypopg audit
-        if: steps.check-secrets.outputs.has_staging_db == 'true'
+      - name: Setup ephemeral local PG 17 Supabase stack (secret-free fallback)
+        if: steps.check-secrets.outputs.has_staging_db != 'true'
+        uses: ./.github/actions/setup-ephemeral-supabase
+
+      - name: Seed 50k-100k synthetic scale rows, enable extensions, and run VACUUM ANALYZE
+        if: steps.check-secrets.outputs.has_staging_db != 'true'
+        run: |
+          SEED_SQL="_trusted_verifications/verifications/tier2/seed-scale-synthetic.sql"
+          if [ ! -f "$SEED_SQL" ]; then
+            SEED_SQL="verifications/tier2/seed-scale-synthetic.sql"
+          fi
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$SEED_SQL"
+
+      - name: Run grounded authenticated EXPLAIN (ANALYZE, BUFFERS) + non-ANALYZE hypopg audit
         env:
           STAGING_DB_RO_URI: ${{ secrets.STAGING_DB_RO_URI }}
           OUTPUT_PATH: reports/tier2-db/explain-hypopg-report.json
         run: |
+          EXPLAIN_SCRIPT="_trusted_verifications/verifications/tier2/db-explain-hypopg.py"
+          if [ ! -f "$EXPLAIN_SCRIPT" ]; then
+            EXPLAIN_SCRIPT="verifications/tier2/db-explain-hypopg.py"
+          fi
+          TARGET_DB_URI="${STAGING_DB_RO_URI:-$SUPABASE_DB_URL}"
           mkdir -p reports/tier2-db
-          python3 -m pip install --quiet psycopg[binary]
-          python3 _trusted_verifications/verifications/tier2/db-explain-hypopg.py --output "$OUTPUT_PATH"
+          python3 -m pip install --quiet 'psycopg[binary]'
+          python3 "$EXPLAIN_SCRIPT" --db-uri "$TARGET_DB_URI" --output "$OUTPUT_PATH"
 
       - uses: actions/upload-artifact@v4
         if: always()
