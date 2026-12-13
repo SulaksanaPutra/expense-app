@@ -1,4 +1,17 @@
 // @vitest-environment jsdom
+/**
+ * Issue #131 (remaining) — Dashboard 0-group empty state still shows cycle/date copy.
+ *
+ * Problem:
+ *   In `src/app/(app)/dashboard/components/dashboard-kpi-row.tsx`, when `scopedGroupsCount === 0`,
+ *   the desktop YOU OWE card shows "Manual cycle close" (no 0-group empty-state message) and
+ *   the mobile card still renders `0 peers · <nextSettlementDateLabel>`.
+ *
+ * What this test proves:
+ *   Rendering `DashboardKpiRow` with 0 groups still displays "Manual cycle close" on desktop
+ *   and `0 peers · <date>` on mobile.
+ */
+
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
