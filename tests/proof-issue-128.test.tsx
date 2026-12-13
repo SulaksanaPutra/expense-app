@@ -35,7 +35,6 @@ describe("Proof #128: Dashboard marks locked expenses as Settled instead of Lock
       groupName: "QA Apt 4B Shared",
       createdBy: "user-1",
       paidBy: "user-2",
-      paidByName: "Alex Peer",
       description: "Airport Uber Ride",
       category: "Travel",
       expenseDate: "2026-11-15T10:00:00Z",
