@@ -33,8 +33,15 @@ describe("Proof #128: Dashboard marks locked expenses as Settled instead of Lock
       id: "22222222-2222-4222-8222-222222222222",
       groupId: "11111111-1111-4111-8111-111111111111",
       groupName: "QA Apt 4B Shared",
+      groupBaseCurrency: "USD",
       createdBy: "user-1",
       paidBy: "user-2",
+      payer: {
+        id: "user-2",
+        fullName: "Alex Peer",
+        email: "alex@example.com",
+        avatarUrl: null,
+      },
       description: "Airport Uber Ride",
       category: "Travel",
       expenseDate: "2026-11-15T10:00:00Z",
@@ -47,7 +54,6 @@ describe("Proof #128: Dashboard marks locked expenses as Settled instead of Lock
       ],
       receiptUrl: null,
       isLocked: true,
-      deletedAt: null,
       createdAt: "2026-11-15T10:00:00Z",
       updatedAt: "2026-11-15T10:00:00Z",
     };
