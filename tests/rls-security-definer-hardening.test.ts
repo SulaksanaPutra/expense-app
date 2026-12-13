@@ -1,3 +1,16 @@
+/**
+ * Issue #132 — Remaining RLS and SECURITY DEFINER hardening gaps in SQL migrations.
+ *
+ * Problem:
+ *   1. Six `SECURITY DEFINER` helper functions lack `REVOKE EXECUTE ... FROM PUBLIC/anon`.
+ *   2. `get_member_net_balance_cents` skips its caller guard when `auth.uid() IS NULL`.
+ *   3. `group_members_insert_admin_or_creator` and `group_invites_delete_admin_only`
+ *      policies omit `is_group_not_archived(...)`.
+ *
+ * What this test proves:
+ *   Inspects the active SQL migrations on `staging` and verifies all three gaps are present.
+ */
+
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
