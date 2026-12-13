@@ -362,7 +362,7 @@ describe("Splinter CI runner (verifications/tier1/db/splinter-runner.mjs)", () =
 
       const actualHash = crypto
         .createHash("sha256")
-        .update(sqlContent, "utf8")
+        .update(sqlContent.replace(/\r\n/g, "\n"), "utf8")
         .digest("hex");
       expect(actualHash).toBe(allowlist.splinterSha256.toLowerCase());
       expect(validateAllowlist(allowlist)).toEqual([]);

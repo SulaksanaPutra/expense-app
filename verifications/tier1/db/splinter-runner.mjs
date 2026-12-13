@@ -449,9 +449,10 @@ function runSplinterCheck(options = {}) {
   const allowlist = JSON.parse(fs.readFileSync(allowlistPath, "utf8"));
 
   if (typeof allowlist.splinterSha256 === "string") {
+    const normalizedSql = splinterSql.replace(/\r\n/g, "\n");
     const actualHash = crypto
       .createHash("sha256")
-      .update(splinterSql, "utf8")
+      .update(normalizedSql, "utf8")
       .digest("hex");
     if (actualHash !== allowlist.splinterSha256.toLowerCase()) {
       throw new Error(
