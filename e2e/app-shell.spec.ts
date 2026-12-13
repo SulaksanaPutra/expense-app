@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/error-guard";
 import {
   authenticateContextAsUser,
   cleanupE2EGroupsForUser,
@@ -47,6 +47,7 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
     page,
     context,
     baseURL,
+    errorGuard,
   }, testInfo) => {
     test.setTimeout(90_000);
 
@@ -217,5 +218,7 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
       ).toBeVisible();
       await assertNoHorizontalOverflow(page);
     }
+
+    errorGuard.assertNoErrors();
   });
 });
