@@ -1,3 +1,16 @@
+/**
+ * Issue #134 (remaining) — Single-session tracking and `scope: "others"` remote revoke fallback.
+ *
+ * Problem:
+ *   In `src/services/security-sessions.service.ts`, `listByUser()` only returns the current
+ *   session (no multi-device tracking), and `revoke()` for a specific remote `sessionId`
+ *   falls back to `supabase.auth.signOut({ scope: "others" })`, signing out all other devices.
+ *
+ * What this test proves:
+ *   `listByUser()` returns only 1 session (`isCurrent: true`) and revoking a specific remote
+ *   `sessionId` calls `signOut({ scope: "others" })`.
+ */
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { securitySessionsService } from "@/services/security-sessions.service";
 import { sessionService } from "@/services/session.service";
