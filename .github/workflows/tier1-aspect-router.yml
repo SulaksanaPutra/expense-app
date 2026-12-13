@@ -74,6 +74,7 @@ jobs:
               - 'src/components/**'
               - 'src/app/globals.css'
               - 'e2e/**'
+              - 'playwright.config.ts'
             security:
               - 'src/**'
               - 'src/proxy.ts'
@@ -463,6 +464,64 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  tier1-authenticated-e2e:
+    needs: route-aspects
+    if: >-
+      needs.route-aspects.outputs.ui_ux == 'true' ||
+      needs.route-aspects.outputs.backend_api == 'true' ||
+      needs.route-aspects.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Setup ephemeral local PG 17 Supabase stack
+        uses: ./.github/actions/setup-ephemeral-supabase
+
+      - name: Build Next.js production app against ephemeral Supabase
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Run authenticated Playwright E2E suite (desktop & mobile)
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_BASE_URL: http://127.0.0.1:3100
+        run: |
+          npx --no-install playwright test \
+            e2e/app-shell.spec.ts \
+            e2e/mobile-views.spec.ts \
+            e2e/v2-cross-spec-regression.spec.ts \
+            e2e/empty-states.spec.ts
+
+      - name: Upload Playwright HTML report and trace artifacts on failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: tier1-authenticated-e2e-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   tier1-security-sast:
     needs: route-aspects
     if: needs.route-aspects.outputs.security == 'true'
@@ -572,6 +631,7 @@ jobs:
       - tier1-business-logic
       - tier1-architecture
       - tier1-ui-a11y
+      - tier1-authenticated-e2e
       - tier1-security-sast
       - tier1-verification-self-test
     runs-on: ubuntu-latest

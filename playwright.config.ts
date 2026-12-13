@@ -7,12 +7,14 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: "list",
+  reporter: process.env.CI
+    ? [["list"], ["html", { outputFolder: "playwright-report/e2e", open: "never" }]]
+    : "list",
   timeout: 60_000,
   use: {
     baseURL: process.env.E2E_BASE_URL || "http://127.0.0.1:3100",
-    trace: "on-first-retry",
-    video: "on",
+    trace: "retain-on-failure",
+    video: process.env.CI ? "retain-on-failure" : "on",
   },
   projects: [
     {

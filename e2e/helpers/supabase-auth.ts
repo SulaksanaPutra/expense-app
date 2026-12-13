@@ -213,15 +213,16 @@ async function deleteGroupsAndChildren(
   await admin.from("reminder_logs").delete().in("group_id", ids);
   await admin.from("group_invites").delete().in("group_id", ids);
   await admin.from("settlements").delete().in("group_id", ids);
-  // Delete offsetting adjustments before parent expenses (adjustment_for_expense_id has ON DELETE RESTRICT)
-  await admin
-    .from("expenses")
-    .delete()
-    .in("group_id", ids)
-    .not("adjustment_for_expense_id", "is", null);
+  await admin.from("expense_adjustments").delete().in("group_id", ids);
+  await admin.from("expense_reports").delete().in("group_id", ids);
+  await admin.from("report_outbox").delete().in("group_id", ids);
   await admin.from("expenses").delete().in("group_id", ids);
+  await admin.from("group_debts").delete().in("group_id", ids);
+  await admin.from("group_balances").delete().in("group_id", ids);
+  await admin.from("group_cycle_summaries").delete().in("group_id", ids);
   await admin.from("billing_cycles").delete().in("group_id", ids);
   await admin.from("group_audit_logs").delete().in("group_id", ids);
+  await admin.from("group_settings").delete().in("group_id", ids);
   await admin.from("group_members").delete().in("group_id", ids);
   await admin.from("groups").delete().in("id", ids);
 }
@@ -231,10 +232,12 @@ export async function deleteE2EUsersById(userIds: string[]) {
   for (const uid of userIds) {
     if (!uid) continue;
     await cleanupE2EReceiptsForUser(uid).catch(() => {});
+    await admin.from("report_templates").delete().eq("user_id", uid);
     await admin.from("settlement_handles").delete().eq("user_id", uid);
     await admin.from("notifications").delete().eq("user_id", uid);
     await admin.from("reminder_logs").delete().eq("creditor_id", uid);
     await admin.from("reminder_logs").delete().eq("debtor_id", uid);
+    await admin.from("user_settings").delete().eq("user_id", uid);
     await admin.from("users").delete().eq("id", uid);
     await admin.auth.admin.deleteUser(uid).catch(() => {});
   }
@@ -286,10 +289,12 @@ export async function cleanupAllE2EData(options?: { deleteUsers?: boolean }) {
 
   for (const user of e2eUsers) {
     await cleanupE2EReceiptsForUser(user.id);
+    await admin.from("report_templates").delete().eq("user_id", user.id);
     await admin.from("settlement_handles").delete().eq("user_id", user.id);
     await admin.from("notifications").delete().eq("user_id", user.id);
     await admin.from("reminder_logs").delete().eq("creditor_id", user.id);
     await admin.from("reminder_logs").delete().eq("debtor_id", user.id);
+    await admin.from("user_settings").delete().eq("user_id", user.id);
   }
 
   if (options?.deleteUsers) {

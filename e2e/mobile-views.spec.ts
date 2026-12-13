@@ -40,14 +40,11 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
       await admin.from("reminder_logs").delete().in("group_id", createdGroupIds);
       await admin.from("group_invites").delete().in("group_id", createdGroupIds);
       await admin.from("settlements").delete().in("group_id", createdGroupIds);
-      await admin
-        .from("expenses")
-        .delete()
-        .in("group_id", createdGroupIds)
-        .not("adjustment_for_expense_id", "is", null);
+      await admin.from("expense_adjustments").delete().in("group_id", createdGroupIds);
       await admin.from("expenses").delete().in("group_id", createdGroupIds);
       await admin.from("billing_cycles").delete().in("group_id", createdGroupIds);
       await admin.from("group_audit_logs").delete().in("group_id", createdGroupIds);
+      await admin.from("group_settings").delete().in("group_id", createdGroupIds);
       await admin.from("group_members").delete().in("group_id", createdGroupIds);
       await admin.from("groups").delete().in("id", createdGroupIds);
     }
@@ -91,9 +88,15 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
         display_currency: "USD",
         base_currency: "USD",
         personal_share_cap_cents: 90000,
-        auto_include_in_expenses: true,
       })
       .eq("id", jordanUser.id);
+    await admin.from("user_settings").upsert(
+      {
+        user_id: jordanUser.id,
+        auto_include_in_expenses: true,
+      },
+      { onConflict: "user_id" },
+    );
 
     // Seed Jordan's default Venmo handle
     await admin.from("settlement_handles").insert({
@@ -118,13 +121,10 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
         category: "HOME",
         status: "ACTIVE",
         base_currency: "USD",
-        default_split_mode: "EQUAL",
+        split_mode: "EQUAL",
         operational_budget_cents: 250000,
-        allow_any_member_add_expense: true,
-        require_receipt_over_100: false,
         billing_cycle_anchor_day: 1,
         cycle_reset_day: 1,
-        auto_settle_on_reset: true,
         invite_token: `tok-mob-apt-${ts}`,
         invite_token_version: 1,
         created_by: jordanUser.id,
@@ -137,13 +137,10 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
         category: "TRIP",
         status: "ACTIVE",
         base_currency: "USD",
-        default_split_mode: "PERCENTAGE",
+        split_mode: "PERCENTAGE",
         operational_budget_cents: 300000,
-        allow_any_member_add_expense: true,
-        require_receipt_over_100: false,
         billing_cycle_anchor_day: 1,
         cycle_reset_day: 1,
-        auto_settle_on_reset: false,
         invite_token: `tok-mob-bali-${ts}`,
         invite_token_version: 1,
         created_by: jordanUser.id,
@@ -156,13 +153,10 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
         category: "UTILITIES",
         status: "ACTIVE",
         base_currency: "USD",
-        default_split_mode: "EQUAL",
+        split_mode: "EQUAL",
         operational_budget_cents: 100000,
-        allow_any_member_add_expense: true,
-        require_receipt_over_100: false,
         billing_cycle_anchor_day: 1,
         cycle_reset_day: 1,
-        auto_settle_on_reset: false,
         invite_token: `tok-mob-util-${ts}`,
         invite_token_version: 1,
         created_by: jordanUser.id,
@@ -170,6 +164,31 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
     ]);
     if (grpErr) throw grpErr;
     createdGroupIds.push(aptGroupId, baliGroupId, utilGroupId);
+
+    const { error: settingsErr } = await admin.from("group_settings").upsert(
+      [
+        {
+          group_id: aptGroupId,
+          allow_any_member_add_expense: true,
+          require_receipt_over_100: false,
+          auto_settle_on_reset: true,
+        },
+        {
+          group_id: baliGroupId,
+          allow_any_member_add_expense: true,
+          require_receipt_over_100: false,
+          auto_settle_on_reset: false,
+        },
+        {
+          group_id: utilGroupId,
+          allow_any_member_add_expense: true,
+          require_receipt_over_100: false,
+          auto_settle_on_reset: false,
+        },
+      ],
+      { onConflict: "group_id" },
+    );
+    if (settingsErr) throw settingsErr;
 
     const { error: memErr } = await admin.from("group_members").insert([
       { group_id: aptGroupId, user_id: jordanUser.id, role: "ADMIN", status: "ACTIVE", share_percentage: 34, share_units: 1 },
@@ -364,7 +383,7 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
       page.getByRole("heading", { name: "Settings", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Jordan Doe")).toBeVisible();
-    await expect(page.getByText("CURRENCY & BUDGET")).toBeVisible();
+    await expect(page.getByText("SPLIT PREFERENCES")).toBeVisible();
     await expect(page.getByText("SETTLEMENT HANDLES")).toBeVisible();
     await expect(page.getByText("NOTIFICATIONS")).toBeVisible();
 

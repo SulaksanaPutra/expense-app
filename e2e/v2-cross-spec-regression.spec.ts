@@ -45,14 +45,11 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
       await admin.from("reminder_logs").delete().in("group_id", createdGroupIds);
       await admin.from("group_invites").delete().in("group_id", createdGroupIds);
       await admin.from("settlements").delete().in("group_id", createdGroupIds);
-      await admin
-        .from("expenses")
-        .delete()
-        .in("group_id", createdGroupIds)
-        .not("adjustment_for_expense_id", "is", null);
+      await admin.from("expense_adjustments").delete().in("group_id", createdGroupIds);
       await admin.from("expenses").delete().in("group_id", createdGroupIds);
       await admin.from("billing_cycles").delete().in("group_id", createdGroupIds);
       await admin.from("group_audit_logs").delete().in("group_id", createdGroupIds);
+      await admin.from("group_settings").delete().in("group_id", createdGroupIds);
       await admin.from("group_members").delete().in("group_id", createdGroupIds);
       await admin.from("groups").delete().in("id", createdGroupIds);
     }
@@ -94,9 +91,15 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
         display_currency: "USD",
         base_currency: "USD",
         personal_share_cap_cents: 160000,
-        auto_include_in_expenses: true,
       })
       .eq("id", adminUser.id);
+    await admin.from("user_settings").upsert(
+      {
+        user_id: adminUser.id,
+        auto_include_in_expenses: true,
+      },
+      { onConflict: "user_id" },
+    );
 
     // Seed Sarah's multi-handle payout destinations (Venmo default + Zelle + Cash App)
     const sarahVenmoId = crypto.randomUUID();
@@ -147,13 +150,10 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
         category: "HOME",
         status: "ACTIVE",
         base_currency: "USD",
-        default_split_mode: "EQUAL",
+        split_mode: "EQUAL",
         operational_budget_cents: 300000,
-        allow_any_member_add_expense: true,
-        require_receipt_over_100: false,
         billing_cycle_anchor_day: 1,
         cycle_reset_day: 1,
-        auto_settle_on_reset: true,
         invite_token: inviteToken,
         invite_token_version: 1,
         created_by: adminUser.id,
@@ -166,13 +166,10 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
         category: "TRIP",
         status: "ACTIVE",
         base_currency: "EUR",
-        default_split_mode: "EQUAL",
+        split_mode: "EQUAL",
         operational_budget_cents: 100000,
-        allow_any_member_add_expense: true,
-        require_receipt_over_100: false,
         billing_cycle_anchor_day: 1,
         cycle_reset_day: 15,
-        auto_settle_on_reset: true,
         invite_token: `tok-119-eur-${ts}`,
         invite_token_version: 1,
         created_by: adminUser.id,
@@ -185,13 +182,10 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
         category: "UTILITIES",
         status: "ACTIVE",
         base_currency: "USD",
-        default_split_mode: "SHARES",
+        split_mode: "SHARES",
         operational_budget_cents: 200000,
-        allow_any_member_add_expense: true,
-        require_receipt_over_100: true,
         billing_cycle_anchor_day: 1,
         cycle_reset_day: 1,
-        auto_settle_on_reset: true,
         invite_token: `tok-119-pol-${ts}`,
         invite_token_version: 1,
         created_by: adminUser.id,
@@ -204,13 +198,10 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
         category: "OTHER",
         status: "ACTIVE",
         base_currency: "USD",
-        default_split_mode: "EQUAL",
+        split_mode: "EQUAL",
         operational_budget_cents: 50000,
-        allow_any_member_add_expense: true,
-        require_receipt_over_100: false,
         billing_cycle_anchor_day: 1,
         cycle_reset_day: 1,
-        auto_settle_on_reset: false,
         invite_token: `tok-119-arch-${ts}`,
         invite_token_version: 1,
         created_by: adminUser.id,
@@ -218,6 +209,37 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     ]);
     if (grpErr) throw grpErr;
     createdGroupIds.push(usdGroupId, eurGroupId, policyGroupId, archiveGroupId);
+
+    const { error: settingsErr } = await admin.from("group_settings").upsert(
+      [
+        {
+          group_id: usdGroupId,
+          allow_any_member_add_expense: true,
+          require_receipt_over_100: false,
+          auto_settle_on_reset: true,
+        },
+        {
+          group_id: eurGroupId,
+          allow_any_member_add_expense: true,
+          require_receipt_over_100: false,
+          auto_settle_on_reset: true,
+        },
+        {
+          group_id: policyGroupId,
+          allow_any_member_add_expense: true,
+          require_receipt_over_100: true,
+          auto_settle_on_reset: true,
+        },
+        {
+          group_id: archiveGroupId,
+          allow_any_member_add_expense: true,
+          require_receipt_over_100: false,
+          auto_settle_on_reset: false,
+        },
+      ],
+      { onConflict: "group_id" },
+    );
+    if (settingsErr) throw settingsErr;
 
     const { error: memErr } = await admin.from("group_members").insert([
       { group_id: usdGroupId, user_id: adminUser.id, role: "ADMIN", status: "ACTIVE", share_percentage: 50, share_units: 1 },
@@ -286,7 +308,27 @@ test.describe("Issue #119 — Cross-spec v2 E2E regression suite (desktop & mobi
     ]);
     if (expErr) throw expErr;
 
+    for (const gid of [usdGroupId, eurGroupId, policyGroupId, archiveGroupId]) {
+      const { error: rmErr } = await admin.rpc("recompute_group_read_models", {
+        p_group_id: gid,
+      });
+      if (rmErr) throw rmErr;
+    }
+
     await authenticateContextAsUser(context, resolvedBaseUrl, adminEmail);
+    await page.addInitScript((uid) => {
+      window.localStorage.setItem(
+        `ledgersplit:onboarding:v2:${uid}`,
+        JSON.stringify({
+          seenScopes: {
+            dashboard: true,
+            expenses: true,
+            "split-groups": true,
+            settings: true,
+          },
+        }),
+      );
+    }, adminUser.id);
 
     // -------------------------------------------------------------------------
     // 1. Dashboard Overview v2: Display Currency rollup, Peer Balances, Recent Tx
