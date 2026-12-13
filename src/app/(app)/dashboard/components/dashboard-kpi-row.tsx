@@ -252,7 +252,9 @@ export function DashboardKpiRow({
               {kpi.youOweCents > 0 ? `${kpi.youOweCount} pending` : "No pending debts"}
             </Badge>
             <span className="truncate text-xs text-ink-muted-48 tabular-nums">
-              {kpi.youOwePeerCount} {kpi.youOwePeerCount === 1 ? "peer" : "peers"} · {kpi.nextSettlementDateLabel}
+              {scopedGroupsCount === 0
+                ? "No active billing cycles"
+                : `${kpi.youOwePeerCount} ${kpi.youOwePeerCount === 1 ? "peer" : "peers"} · ${kpi.nextSettlementDateLabel}`}
             </span>
           </div>
           <p className="hidden text-body-sm text-ink-muted-48 tabular-nums lg:block">
@@ -263,7 +265,11 @@ export function DashboardKpiRow({
 
         <div className="hidden border-t border-divider-soft pt-2 lg:block">
           <span className="text-label-sm font-semibold text-ink-muted-48 tabular-nums">
-            {hasAutoSettleGroup ? `Next auto-reconciliation: ${kpi.nextSettlementDateLabel}` : "Manual cycle close"}
+            {scopedGroupsCount === 0
+              ? "No active billing cycles"
+              : hasAutoSettleGroup
+                ? `Next auto-reconciliation: ${kpi.nextSettlementDateLabel}`
+                : "Manual cycle close"}
           </span>
         </div>
       </Card>
