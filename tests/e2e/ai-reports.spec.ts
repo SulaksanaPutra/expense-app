@@ -213,6 +213,7 @@ function buildDeterministicBuilderPayload(cycleSlug: string) {
 }
 
 test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
+  const createdTemplateIds: string[] = [];
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -274,6 +275,9 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const context = await browser.newContext();
     const page = await context.newPage();
     await loginAsDemo(page);
+    for (const templateId of createdTemplateIds) {
+      await page.request.delete(`/api/report-templates/${templateId}`).catch(() => undefined);
+    }
     await deleteGroupViaApi(page, groupUsdId);
     await deleteGroupViaApi(page, groupEurId);
     await context.close();
@@ -355,6 +359,11 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     await saveBtn.click();
     const saveRes = await saveResponsePromise;
     expect(saveRes.status()).toBe(201);
+    const savedPayload = (await saveRes.json().catch(() => null)) as
+      | { data?: { id?: string }; id?: string }
+      | null;
+    const savedId = savedPayload?.data?.id ?? savedPayload?.id;
+    if (savedId) createdTemplateIds.push(savedId);
     await expect(saveBtn).toHaveText(/Saved/i);
 
     await answerCard.locator('[data-testid^="quick-chat-builder-btn-"]').click();
