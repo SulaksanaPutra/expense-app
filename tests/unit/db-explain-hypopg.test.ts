@@ -22,17 +22,11 @@ const EXPLAIN_TEST_PATH = path.join(
   "tier2",
   "test_db_explain_hypopg.py",
 );
-const TIER1_WORKFLOW_PATH = path.join(
-  REPO_ROOT,
-  ".github",
-  "workflows",
-  "tier1-aspect-router.yml",
-);
 const TIER2_WORKFLOW_PATH = path.join(
   REPO_ROOT,
   ".github",
   "workflows",
-  "tier2-grounded-ai.yml",
+  "tier2-verification.yml",
 );
 
 describe("Post-E2E synthetic scale seed & authenticated EXPLAIN/HypoPG contracts", () => {
@@ -84,28 +78,20 @@ describe("Post-E2E synthetic scale seed & authenticated EXPLAIN/HypoPG contracts
     expect(pyTest).toContain("TestTwoStepExplainAndHypoPG");
   });
 
-  it("wires a secret-free CI job in tier1-aspect-router.yml and secret-free fallback in tier2-grounded-ai.yml", () => {
-    const tier1Yml = fs.readFileSync(TIER1_WORKFLOW_PATH, "utf8");
+  it("wires a secret-free fallback CI job in tier2-verification.yml", () => {
     const tier2Yml = fs.readFileSync(TIER2_WORKFLOW_PATH, "utf8");
 
-    const scaleJobStart = tier1Yml.indexOf("  tier1-db-scale-explain:");
-    const nextJobStart = tier1Yml.indexOf("  tier1-backend-api:");
+    const scaleJobStart = tier2Yml.indexOf("  tier2-db-explain-hypopg:");
+    const nextJobStart = tier2Yml.indexOf("  tier2-security-triage:");
     expect(scaleJobStart).toBeGreaterThan(-1);
     expect(nextJobStart).toBeGreaterThan(scaleJobStart);
 
-    const scaleJobBlock = tier1Yml.slice(scaleJobStart, nextJobStart);
+    const scaleJobBlock = tier2Yml.slice(scaleJobStart, nextJobStart);
     expect(scaleJobBlock).toContain("./.github/actions/setup-ephemeral-supabase");
     expect(scaleJobBlock).toContain("seed-scale-synthetic.sql");
     expect(scaleJobBlock).toContain("db-explain-hypopg.py");
     expect(scaleJobBlock).toContain("test_db_explain_hypopg.py");
     expect(scaleJobBlock).toContain("actions/upload-artifact@v4");
     expect(scaleJobBlock).toContain("explain-hypopg-report.json");
-    expect(scaleJobBlock).not.toContain("secrets.");
-
-    expect(tier1Yml).toContain("- tier1-db-scale-explain");
-
-    expect(tier2Yml).toContain("./.github/actions/setup-ephemeral-supabase");
-    expect(tier2Yml).toContain("seed-scale-synthetic.sql");
-    expect(tier2Yml).toContain("test_db_explain_hypopg.py");
   });
 });

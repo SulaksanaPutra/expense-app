@@ -58,61 +58,38 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
     const currentUser = await getCurrentUser(page);
     await suppressOnboarding(page, userId);
 
-    const listRes = await page.request.get("/api/groups");
-    let aptGroupId = "";
-    let baliGroupId = "";
-    if (listRes.ok()) {
-      const json = (await listRes.json().catch(() => null)) as
-        | { groups?: Array<{ id: string; name: string }>; data?: Array<{ id: string; name: string }> }
-        | null;
-      const groups = json?.groups ?? json?.data ?? [];
-      const existingApt = groups.find((g: { id: string; name: string }) =>
-        g.name.includes("Apartment 4B"),
-      );
-      const existingBali = groups.find((g: { id: string; name: string }) =>
-        g.name.includes("Bali"),
-      );
-      if (existingApt) aptGroupId = existingApt.id;
-      if (existingBali) baliGroupId = existingBali.id;
-    }
-    let createdAptGroup = false;
-    if (!aptGroupId) {
-      const grp = await createGroupViaApi(page, {
-        name: `Apartment 4B Shared ${Date.now()}`,
-        operationalBudgetCents: 300000,
-      });
-      aptGroupId = grp.id;
-      createdGroupIds.push(grp.id);
-      createdAptGroup = true;
-    }
-    if (createdAptGroup) {
-      await createExpenseViaApi(page, {
-        groupId: aptGroupId,
-        description: "Trader Joe's Provisions",
-        category: "Groceries",
-        expenseDate: "2026-11-10",
-        amountCents: 8450,
-        currency: "USD",
-      });
-      await createExpenseViaApi(page, {
-        groupId: aptGroupId,
-        description: "ConEdison High-Speed Fiber",
-        category: "Housing & Utilities",
-        expenseDate: "2026-11-12",
-        amountCents: 11200,
-        currency: "USD",
-      });
-    }
-    if (!baliGroupId) {
-      const grp = await createGroupViaApi(page, {
-        name: `Bali Trip ${Date.now()}`,
-        groupType: "TRIP",
-        category: "TRIP",
-        baseCurrency: "USD",
-      });
-      baliGroupId = grp.id;
-      createdGroupIds.push(grp.id);
-    }
+    const aptGroup = await createGroupViaApi(page, {
+      name: `Apartment 4B Shared ${Date.now()}`,
+      operationalBudgetCents: 300000,
+    });
+    const aptGroupId = aptGroup.id;
+    createdGroupIds.push(aptGroup.id);
+
+    await createExpenseViaApi(page, {
+      groupId: aptGroupId,
+      description: "Trader Joe's Provisions",
+      category: "Groceries",
+      expenseDate: "2026-11-10",
+      amountCents: 8450,
+      currency: "USD",
+    });
+    await createExpenseViaApi(page, {
+      groupId: aptGroupId,
+      description: "ConEdison High-Speed Fiber",
+      category: "Housing & Utilities",
+      expenseDate: "2026-11-12",
+      amountCents: 11200,
+      currency: "USD",
+    });
+
+    const baliGroup = await createGroupViaApi(page, {
+      name: `Bali Trip ${Date.now()}`,
+      groupType: "TRIP",
+      category: "TRIP",
+      baseCurrency: "USD",
+    });
+    const baliGroupId = baliGroup.id;
+    createdGroupIds.push(baliGroup.id);
 
     // -----------------------------------------------------------------------
     // 1. Mobile Dashboard Overview

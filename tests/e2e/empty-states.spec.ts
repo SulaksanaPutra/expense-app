@@ -51,10 +51,10 @@ test.describe("Issue #261 — Fresh User Empty-States E2E (Desktop & Mobile)", (
     await page.route("**/api/notifications**", (route) =>
       route.request().method() === "GET" ? route.fulfill(empty404) : route.continue(),
     );
-    await page.route("**/api/reports/templates**", (route) =>
+    await page.route("**/api/report-templates**", (route) =>
       route.request().method() === "GET" ? route.fulfill(empty404) : route.continue(),
     );
-    await page.route("**/api/settlement-handles**", (route) =>
+    await page.route("**/api/settings/handles**", (route) =>
       route.request().method() === "GET" ? route.fulfill(empty404) : route.continue(),
     );
 
