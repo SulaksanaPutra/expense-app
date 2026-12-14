@@ -1,8 +1,6 @@
 name: Tier 2 Grounded AI Advisory Audits
 
 on:
-  push:
-    branches: [main, "release/*"]
   workflow_dispatch:
     inputs:
       target_ref:

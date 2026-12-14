@@ -26,5 +26,8 @@ jobs:
 
       - run: npm ci --ignore-scripts
 
+      - name: Run Tier 1 harness self-test
+        run: node verifications/tier1/verify-self-test.mjs
+
       - name: Run all Tier 1 gates
         run: node verifications/tier1/run-tier1-local.mjs --aspect=all
