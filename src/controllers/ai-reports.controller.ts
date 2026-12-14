@@ -4,6 +4,7 @@ import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { hydrateMapById } from "@/lib/hydration";
+import { loadOptionalRecord } from "@/lib/optional-record";
 import { executeLiveReportQuery } from "@/lib/reports/live-execution";
 import { generateSampleReportPreview } from "@/lib/reports/sample-preview";
 import { getDefaultAnchorCycleSlug } from "@/lib/reports/time-window";
@@ -21,17 +22,6 @@ import {
   type Group, type GroupMember, type ReportEntityType, type User,
 } from "@/types";
 
-async function loadOptionalEntityRecord<T>(loader: () => Promise<T>): Promise<T | null> {
-  try {
-    return await loader();
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return null;
-    }
-    throw err;
-  }
-}
-
 function createEntityResolver(
   userId: string,
 ): (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>> {
@@ -41,7 +31,7 @@ function createEntityResolver(
 
   const getMemberships = (): Promise<GroupMember[]> => {
     if (!membershipsPromise) {
-      membershipsPromise = loadOptionalEntityRecord(() =>
+      membershipsPromise = loadOptionalRecord(() =>
         groupMembersService.listByUser(userId),
       ).then((rows) => rows ?? []);
     }
@@ -63,7 +53,7 @@ function createEntityResolver(
         const accessibleGroupIds = memberships.map((m) => m.group_id);
         const coMembers =
           accessibleGroupIds.length > 0
-            ? ((await loadOptionalEntityRecord(() =>
+            ? ((await loadOptionalRecord(() =>
                 groupMembersService.listByGroups(accessibleGroupIds),
               )) ?? [])
             : [];

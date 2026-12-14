@@ -6,7 +6,7 @@ import {
   ShellContextResource,
 } from "@/dto/shell";
 import { UserResource } from "@/dto/users";
-import { RecordNotFoundError } from "@/lib/errors";
+import { loadOptionalRecord } from "@/lib/optional-record";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
@@ -19,19 +19,6 @@ import {
   PAYMENT_RAIL,
   SPLIT_METHOD,
 } from "@/types";
-
-async function loadOptionalRecord<T>(
-  loader: () => Promise<T>,
-): Promise<T | null> {
-  try {
-    return await loader();
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      return null;
-    }
-    throw err;
-  }
-}
 
 async function getContext(
   rawInput: unknown = {},
