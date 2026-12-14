@@ -10,6 +10,7 @@ import {
   DatabaseOperationError,
   ERROR_DETAIL_CODES,
   UnauthenticatedError,
+  ValidationDomainError,
 } from "@/lib/errors";
 import { sessionService } from "@/services/session.service";
 import {
@@ -48,13 +49,18 @@ async function resolveAuthorizedSession(userId: string): Promise<{
   if (accessToken) {
     const parts = accessToken.split(COMMON_CHAR.DOT);
     if (parts.length >= 2) {
-      const payloadJson = Buffer.from(
-        parts[1],
-        COMMON_ENCODING.BASE64URL,
-      ).toString(COMMON_ENCODING.UTF8);
-      const parsed = JSON.parse(payloadJson) as { session_id?: unknown };
-      if (typeof parsed.session_id === "string" && parsed.session_id.trim()) {
-        currentSessionId = parsed.session_id.trim();
+      try {
+        const payloadJson = Buffer.from(
+          parts[1],
+          COMMON_ENCODING.BASE64URL,
+        ).toString(COMMON_ENCODING.UTF8);
+        const parsed = JSON.parse(payloadJson) as { session_id?: unknown };
+        if (typeof parsed.session_id === "string" && parsed.session_id.trim()) {
+          currentSessionId = parsed.session_id.trim();
+        }
+      } catch (err) {
+        console.warn("[security-sessions] Failed to decode JWT session_id:", err);
+        currentSessionId = null;
       }
     }
   }
@@ -202,12 +208,16 @@ async function revoke(
   } = {},
 ): Promise<RevokeSessionsOutput> {
   const { supabase, currentSessionId } = await resolveAuthorizedSession(userId);
+  const trimmedSessionId = request.sessionId?.trim();
+  if (!request.scope && !trimmedSessionId) {
+    throw new ValidationDomainError();
+  }
   const currentFallbackId = `session-current-${userId.slice(0, 8)}`;
   const resolvedScope:
     | typeof SESSION_REVOKE_SCOPE.OTHERS
     | typeof SESSION_REVOKE_SCOPE.LOCAL =
     request.scope ??
-    (request.sessionId?.trim() === (currentSessionId || currentFallbackId)
+    (trimmedSessionId === (currentSessionId || currentFallbackId)
       ? SESSION_REVOKE_SCOPE.LOCAL
       : SESSION_REVOKE_SCOPE.OTHERS);
 
