@@ -347,10 +347,10 @@ jobs:
           SCHEMATHESIS_HOOKS: _trusted_verifications/verifications/tier1/api/schemathesis_hooks.py
         with:
           schema: docs/architecture/openapi.json
+          config-file: _trusted_verifications/verifications/tier1/api/schemathesis.toml
           base-url: http://127.0.0.1:3000
           wait-for-schema: 15
           args: >-
-            --config-file _trusted_verifications/verifications/tier1/api/schemathesis.toml
             --report junit,html,json
             --report-dir reports/schemathesis
 
