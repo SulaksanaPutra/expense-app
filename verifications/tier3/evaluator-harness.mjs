@@ -562,7 +562,7 @@ if (isDirectCliRun()) {
     scenario_id: scenarioId,
     criteria_results: [
       {
-        id: "UI-06",
+        id: "UI-08",
         constraint: "must_have",
         pre_verdict_reasoning:
           "No live MCP session input provided (--input-json omitted); escalating for human or live-runner execution.",

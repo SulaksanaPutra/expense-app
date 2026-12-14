@@ -28,7 +28,7 @@ const config = {
   incremental: true,
   incrementalFile: "reports/stryker-incremental.json",
   cleanTempDir: "always",
-  ignorePatterns: [".stitch", "reports", ".next", "e2e", "docs"],
+  ignorePatterns: [".stitch", "reports", ".next", "tests/e2e", "docs"],
   reporters: ["progress", "clear-text", "json", "html"],
   thresholds: {
     high: 85,

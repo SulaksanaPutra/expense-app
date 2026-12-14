@@ -84,7 +84,7 @@ This ADR formally adopts the following Tier 1 gates already implemented in `veri
 4. **Un-gate live RLS, Schemathesis & Authenticated Playwright E2E on PRs:**
    - Run `npm run test:rls` against the ephemeral `supabase start` stack on every DB/security PR (zero staging secrets needed).
    - Enable Schemathesis v4 automatically whenever `src/app/api/**` or `docs/architecture/openapi.json` changes.
-   - Run the **3 existing authenticated Playwright specs** (`e2e/app-shell.spec.ts`, `e2e/mobile-views.spec.ts`, `e2e/v2-cross-spec-regression.spec.ts`) plus a new `e2e/empty-states.spec.ts` (all wired to `./helpers/error-guard`) against the ephemeral CI stack.
+   - Run the **3 existing authenticated Playwright specs** (`e2e/app-shell.spec.ts`, `e2e/mobile-views.spec.ts`, `e2e/cross-spec-regression.spec.ts`) plus a new `e2e/empty-states.spec.ts` (all wired to `./helpers/error-guard`) against the ephemeral CI stack.
 
 ### 4. Post-E2E Synthetic Scale Seeding (`VACUUM ANALYZE`, `HypoPG` & Authenticated `EXPLAIN`)
 

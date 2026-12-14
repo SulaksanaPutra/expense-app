@@ -452,11 +452,47 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
   }
 
   // 8b. Active non-trigger SQL RPC invariants:
-  //   - When recompute_group_read_models exists, any active RPC mutating ledger source tables
-  //     (expenses, expense_adjustments, settlements) must invoke recompute_group_read_models(...)
+  //   - When recompute_group_read_models exists, any active RPC mutating a ledger source table
+  //     (dynamically derived from group-scoped monetary tables read—but not mutated—inside
+  //     recompute_group_read_models) must invoke recompute_group_read_models(...)
   //   - Any active RPC executing DELETE FROM public.users must handle all active tables with
   //     non-cascading foreign keys to public.users(id)
   const hasReadModelRecomputeFn = activeFunctions.has("recompute_group_read_models");
+  const recomputeFnBody =
+    activeFunctions.get("recompute_group_read_models")?.body ?? "";
+  const ledgerSourceTables = new Set();
+  if (hasReadModelRecomputeFn && recomputeFnBody) {
+    const mutatedInRecompute = new Set();
+    const mutRe =
+      /\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:public\.)?"?([a-z0-9_]+)"?\b/gi;
+    let rm;
+    while ((rm = mutRe.exec(recomputeFnBody)) !== null) {
+      mutatedInRecompute.add(rm[1].toLowerCase());
+    }
+    const readRe = /\b(?:FROM|JOIN)\s+(?:public\.)?"?([a-z0-9_]+)"?\b/gi;
+    while ((rm = readRe.exec(recomputeFnBody)) !== null) {
+      const tbl = rm[1].toLowerCase();
+      if (mutatedInRecompute.has(tbl) || !activeTables.has(tbl)) continue;
+      const cols = activeTableColumns.get(tbl);
+      if (!cols) continue;
+      const hasGroupId = cols.has("group_id");
+      const hasCentsCol = Array.from(cols.keys()).some((c) =>
+        c.endsWith("_cents"),
+      );
+      if (hasGroupId && hasCentsCol) {
+        ledgerSourceTables.add(tbl);
+      }
+    }
+  }
+  const sortedLedgerTables = Array.from(ledgerSourceTables).sort();
+  const mutateLedgerSourceRe =
+    sortedLedgerTables.length > 0
+      ? new RegExp(
+          `\\b(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+(?:public\\.)?"?(?:${sortedLedgerTables.join("|")})"?\\b`,
+          "i",
+        )
+      : null;
+
   for (const [fnName, info] of activeFunctions.entries()) {
     if (/\bRETURNS\s+TRIGGER\b/i.test(info.header)) continue;
     const callsRecompute = /\brecompute_group_read_models\s*\(/i.test(info.body);
@@ -464,16 +500,15 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
     if (
       hasReadModelRecomputeFn &&
       fnName !== "recompute_group_read_models" &&
-      /\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:public\.)?(?:expenses|expense_adjustments|settlements)\b/i.test(
-        info.body,
-      ) &&
+      mutateLedgerSourceRe &&
+      mutateLedgerSourceRe.test(info.body) &&
       !callsRecompute
     ) {
       add(
         "rpc-ledger-read-model-sync",
         info.file,
         info.line,
-        `Active SQL RPC "public.${fnName}()" mutates ledger tables (expenses/expense_adjustments/settlements) without calling public.recompute_group_read_models(...).`,
+        `Active SQL RPC "public.${fnName}()" mutates ledger source table(s) (${sortedLedgerTables.join("/")}) without calling public.recompute_group_read_models(...).`,
       );
     }
 

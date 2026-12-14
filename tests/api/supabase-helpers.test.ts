@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { ServiceNotConfiguredError } from "../src/lib/errors";
-import { getSupabaseEnv } from "../src/lib/supabase/env";
+import { ServiceNotConfiguredError } from "../../src/lib/errors";
+import { getSupabaseEnv } from "../../src/lib/supabase/env";
 
 describe("Supabase Server Helpers & Environment Contract", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

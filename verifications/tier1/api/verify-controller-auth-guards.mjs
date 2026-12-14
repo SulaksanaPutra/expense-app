@@ -129,6 +129,7 @@ function discoverServiceMetadata(rootDir) {
   const groupScopedServices = new Set();
   const tokenLookupServices = new Set();
   const userScopedServiceMethods = new Set();
+  const rootTenantCreateServiceMethods = new Set();
 
   if (fs.existsSync(servicesDir)) {
     for (const fileName of fs.readdirSync(servicesDir)) {
@@ -193,6 +194,23 @@ function discoverServiceMetadata(rootDir) {
                 if (allQueriesOwnerScoped) {
                   userScopedServiceMethods.add(`${serviceVar}.${exportMethodName}`);
                 }
+                const isDirectRootGroupInsert =
+                  queryChains.length > 0 &&
+                  queryChains.every((chain) =>
+                    /^\s*["']groups["']\s*\)\s*\.insert\s*\(/.test(chain),
+                  ) &&
+                  !/\.(?:update|delete)\s*\(/.test(bodyText);
+                const isAtomicRootGroupCreateRpc =
+                  queryChains.length === 0 &&
+                  /\.rpc\s*\(/.test(bodyText) &&
+                  /\bp_created_by\s*:/.test(bodyText) &&
+                  !/\bp_group_id\b/.test(bodyText) &&
+                  !/\bgroupId\s*\./.test(bodyText);
+                if (isDirectRootGroupInsert || isAtomicRootGroupCreateRpc) {
+                  rootTenantCreateServiceMethods.add(
+                    `${serviceVar}.${exportMethodName}`,
+                  );
+                }
               }
             }
           }
@@ -201,7 +219,163 @@ function discoverServiceMetadata(rootDir) {
     }
   }
 
-  return { groupScopedServices, tokenLookupServices, userScopedServiceMethods };
+  return {
+    groupScopedServices,
+    tokenLookupServices,
+    userScopedServiceMethods,
+    rootTenantCreateServiceMethods,
+  };
+}
+
+/**
+ * Resolves which `<controllerVar>.<method>` handlers are legitimately public by
+ * cross-checking `src/app/api/[[...route]]/route.ts` route bindings against BOTH
+ * `docs/architecture/openapi.json` (`security: []`) and the trusted
+ * `public-endpoints-allowlist.json` manifest (preventing unreviewed self-exemption).
+ */
+function discoverPublicControllerMethods(rootDir, options = {}) {
+  const publicControllerMethods = new Set();
+  const defaultAllowlistPath = path.join(
+    rootDir,
+    "verifications",
+    "tier1",
+    "api",
+    "public-endpoints-allowlist.json",
+  );
+  const allowlistPath = options?.publicAllowlistPath
+    ? path.resolve(rootDir, options.publicAllowlistPath)
+    : fs.existsSync(defaultAllowlistPath)
+      ? defaultAllowlistPath
+      : null;
+
+  if (!allowlistPath || !fs.existsSync(allowlistPath)) {
+    return publicControllerMethods;
+  }
+
+  let approvedPublicOps = new Set();
+  try {
+    const raw = JSON.parse(fs.readFileSync(allowlistPath, "utf8"));
+    const entries = Array.isArray(raw?.operations) ? raw.operations : [];
+    for (const entry of entries) {
+      if (
+        entry &&
+        typeof entry.method === "string" &&
+        typeof entry.path === "string" &&
+        !entry.path.includes("*")
+      ) {
+        approvedPublicOps.add(`${entry.method.toUpperCase()} ${entry.path}`);
+      }
+    }
+  } catch {
+    return publicControllerMethods;
+  }
+
+  // Intersect with OpenAPI `security: []` when openapi.json is present
+  const specPath = path.join(rootDir, "docs", "architecture", "openapi.json");
+  if (fs.existsSync(specPath)) {
+    try {
+      const spec = JSON.parse(fs.readFileSync(specPath, "utf8"));
+      const hasGlobalSecurity =
+        Array.isArray(spec?.security) && spec.security.length > 0;
+      const specPublicOps = new Set();
+      for (const [routePath, pathItem] of Object.entries(spec?.paths ?? {})) {
+        if (!pathItem || typeof pathItem !== "object") continue;
+        for (const m of ["get", "post", "put", "patch", "delete"]) {
+          const op = pathItem[m];
+          if (!op || typeof op !== "object") continue;
+          const effSec = Array.isArray(op.security)
+            ? op.security
+            : hasGlobalSecurity
+              ? spec.security
+              : [];
+          if (effSec.length === 0) {
+            specPublicOps.add(`${m.toUpperCase()} ${routePath}`);
+          }
+        }
+      }
+      approvedPublicOps = new Set(
+        [...approvedPublicOps].filter((op) => specPublicOps.has(op)),
+      );
+    } catch {
+      return publicControllerMethods;
+    }
+  }
+
+  const routePath = path.join(
+    rootDir,
+    "src",
+    "app",
+    "api",
+    "[[...route]]",
+    "route.ts",
+  );
+  if (!fs.existsSync(routePath)) {
+    return publicControllerMethods;
+  }
+
+  const routeSrc = fs.readFileSync(routePath, "utf8");
+  const routeSf = ts.createSourceFile(
+    routePath,
+    routeSrc,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const basePathMatch = routeSrc.match(/\.basePath\(\s*["']([^"']+)["']\s*\)/);
+  const basePath = basePathMatch ? basePathMatch[1].replace(/\/+$/, "") : "/api";
+  const methodSet = new Set(["get", "post", "put", "patch", "delete"]);
+
+  // Map `${controllerVar}.${method}` -> Set<`${METHOD} ${openApiPath}`>
+  const routesByControllerMethod = new Map();
+
+  walkAst(routeSf, (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      methodSet.has(node.expression.name.text.toLowerCase()) &&
+      node.arguments.length >= 2
+    ) {
+      const pathArg = node.arguments[0];
+      if (
+        !ts.isStringLiteral(pathArg) &&
+        !ts.isNoSubstitutionTemplateLiteral(pathArg)
+      ) {
+        return;
+      }
+      const rawSub = pathArg.text;
+      if (!rawSub.startsWith("/")) return;
+      const full =
+        basePath && !rawSub.startsWith(`${basePath}/`) && rawSub !== basePath
+          ? `${basePath}${rawSub === "/" ? "" : rawSub}`
+          : rawSub;
+      const openApiPath = full.replace(
+        /:([A-Za-z0-9_]+)(?:\{[^}]+\})?/g,
+        "{$1}",
+      );
+      const opKey = `${node.expression.name.text.toUpperCase()} ${openApiPath}`;
+      const handlerNode = node.arguments[node.arguments.length - 1];
+      const handlerText = handlerNode.getText(routeSf);
+      const refRe = /\b([a-zA-Z0-9_$]+Controller)\.([a-zA-Z0-9_$]+)\b/g;
+      let m;
+      while ((m = refRe.exec(handlerText)) !== null) {
+        const fq = `${m[1]}.${m[2]}`;
+        if (!routesByControllerMethod.has(fq)) {
+          routesByControllerMethod.set(fq, new Set());
+        }
+        routesByControllerMethod.get(fq).add(opKey);
+      }
+    }
+  });
+
+  for (const [fqMethod, boundOps] of routesByControllerMethod.entries()) {
+    if (
+      boundOps.size > 0 &&
+      [...boundOps].every((opKey) => approvedPublicOps.has(opKey))
+    ) {
+      publicControllerMethods.add(fqMethod);
+    }
+  }
+
+  return publicControllerMethods;
 }
 
 function collectLocalSchemas(sourceFile) {
@@ -357,10 +531,12 @@ function analyzeFunctionTree(
     calledGroupServiceMethods: new Set(),
     hasUnconditionalGroupServiceCall: false,
     hasVerifiedUserScopedServiceCall: false,
+    hasRootTenantCreateCall: false,
     hasUnverifiedGroupServiceCall: false,
     comparesUserIdToSession: false,
   };
   const sessionUserVars = new Set();
+  const createdRootGroupVars = new Set();
 
   if (!fnNode || visited.has(fnNode)) {
     return summary;
@@ -372,10 +548,18 @@ function analyzeFunctionTree(
     if (
       ts.isVariableDeclaration(node) &&
       ts.isIdentifier(node.name) &&
-      node.initializer &&
-      /\bsessionService\.getUserId\s*\(/.test(node.initializer.getText())
+      node.initializer
     ) {
-      sessionUserVars.add(node.name.text);
+      const initText = node.initializer.getText();
+      if (/\bsessionService\.getUserId\s*\(/.test(initText)) {
+        sessionUserVars.add(node.name.text);
+      }
+      for (const rootCreateFq of serviceMeta.rootTenantCreateServiceMethods) {
+        const escaped = rootCreateFq.replace(/\./g, "\\s*\\.\\s*");
+        if (new RegExp(`\\b${escaped}\\s*\\(`).test(initText)) {
+          createdRootGroupVars.add(node.name.text);
+        }
+      }
     }
   });
 
@@ -438,11 +622,30 @@ function analyzeFunctionTree(
           const passesSessionUser = node.arguments.some(
             (arg) => ts.isIdentifier(arg) && sessionUserVars.has(arg.text),
           );
+          const passesCreatedRootGroup = node.arguments.some((arg) => {
+            if (ts.isIdentifier(arg) && createdRootGroupVars.has(arg.text)) {
+              return true;
+            }
+            if (
+              ts.isPropertyAccessExpression(arg) &&
+              ts.isIdentifier(arg.expression) &&
+              createdRootGroupVars.has(arg.expression.text) &&
+              (arg.name.text === "groupId" || arg.name.text === "id")
+            ) {
+              return true;
+            }
+            return false;
+          });
           if (
             passesSessionUser &&
             serviceMeta.userScopedServiceMethods.has(fqMethod)
           ) {
             summary.hasVerifiedUserScopedServiceCall = true;
+          } else if (
+            serviceMeta.rootTenantCreateServiceMethods.has(fqMethod) ||
+            passesCreatedRootGroup
+          ) {
+            summary.hasRootTenantCreateCall = true;
           } else {
             summary.hasUnverifiedGroupServiceCall = true;
             if (branchDepth === 0) {
@@ -554,6 +757,7 @@ function analyzeFunctionTree(
             nested.hasInviteTokenOrSlugInInput;
           summary.hasVerifiedUserScopedServiceCall ||=
             nested.hasVerifiedUserScopedServiceCall;
+          summary.hasRootTenantCreateCall ||= nested.hasRootTenantCreateCall;
           summary.hasUnverifiedGroupServiceCall ||=
             nested.hasUnverifiedGroupServiceCall;
           if (branchDepth === 0 && nested.hasUnconditionalGroupServiceCall) {
@@ -622,13 +826,17 @@ function analyzeFunctionTree(
   return summary;
 }
 
-export function auditControllerAuthGuards(rootDir) {
+export function auditControllerAuthGuards(rootDir, options = {}) {
   const controllersDir = path.join(rootDir, "src", "controllers");
   if (!fs.existsSync(controllersDir)) {
     return { ok: true, filesScanned: 0, violations: [] };
   }
 
   const serviceMeta = discoverServiceMetadata(rootDir);
+  const publicControllerMethods = discoverPublicControllerMethods(
+    rootDir,
+    options,
+  );
   const files = fs
     .readdirSync(controllersDir)
     .filter((f) => f.endsWith(".controller.ts"))
@@ -639,8 +847,8 @@ export function auditControllerAuthGuards(rootDir) {
   for (const fileName of files) {
     const absPath = path.join(controllersDir, fileName);
     const relPath = `src/controllers/${fileName}`;
-    const isPublicDomainController =
-      fileName === "auth.controller.ts" || fileName === "health.controller.ts";
+    const slug = fileName.slice(0, -".controller.ts".length);
+    const controllerVar = `${kebabToCamel(slug)}Controller`;
     const content = fs.readFileSync(absPath, "utf8");
     const sourceFile = ts.createSourceFile(
       absPath,
@@ -657,9 +865,12 @@ export function auditControllerAuthGuards(rootDir) {
       const line = getLine(sourceFile, node);
       const summary = analyzeFunctionTree(node, localFunctions, serviceMeta, localSchemas);
       const callsGroupService = summary.calledGroupServices.size > 0;
+      const isPublicControllerMethod = publicControllerMethods.has(
+        `${controllerVar}.${exportName}`,
+      );
 
       if (
-        !isPublicDomainController &&
+        !isPublicControllerMethod &&
         !summary.hasSessionAuth &&
         !summary.hasCronSecretCheck
       ) {
@@ -682,10 +893,11 @@ export function auditControllerAuthGuards(rootDir) {
         summary.hasVerifiedUserScopedServiceCall &&
         !summary.hasUnverifiedGroupServiceCall;
       const isRootGroupCreate =
-        fileName === "groups.controller.ts" &&
+        summary.hasSessionAuth &&
         !summary.hasGroupIdInInput &&
         !summary.hasChildIdInInput &&
-        exportName === "create";
+        summary.hasRootTenantCreateCall &&
+        !summary.hasUnverifiedGroupServiceCall;
       const isInviteTokenFlow =
         summary.hasInviteTokenOrSlugInInput &&
         !summary.hasGroupIdInInput &&
@@ -789,12 +1001,15 @@ function parseArgs(argv) {
     root: process.cwd(),
     json: false,
     verbose: false,
+    publicAllowlistPath: undefined,
   };
   for (const arg of argv) {
     if (arg === "--json") args.json = true;
     else if (arg === "--verbose") args.verbose = true;
     else if (arg.startsWith("--root=")) {
       args.root = path.resolve(arg.slice("--root=".length));
+    } else if (arg.startsWith("--public-allowlist=")) {
+      args.publicAllowlistPath = arg.slice("--public-allowlist=".length);
     }
   }
   return args;
@@ -802,7 +1017,9 @@ function parseArgs(argv) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  const result = auditControllerAuthGuards(args.root);
+  const result = auditControllerAuthGuards(args.root, {
+    publicAllowlistPath: args.publicAllowlistPath,
+  });
 
   if (args.json) {
     console.log(JSON.stringify(result, null, 2));

@@ -1,13 +1,11 @@
-import crypto from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { attachErrorGuard, expect, test, type Page } from "./helpers/error-guard";
 import {
-  authenticateContextAsUser,
-  cleanupE2EGroupsForUser,
-  createAdminSupabase,
-  deleteE2EUsersById,
-  ensureE2EUser,
-} from "./helpers/supabase-auth";
+  createGroupViaApi,
+  deleteGroupViaApi,
+  loginAsDemo,
+  suppressOnboarding as suppressDemoOnboarding,
+} from "./helpers/demo-auth";
 
 const RUN_ID = `${Date.now()}`;
 const E2E_PREFIX = `[E2E-worker-1-${RUN_ID}]`;
@@ -38,88 +36,39 @@ async function assertNoHorizontalOverflow(page: Page) {
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
 }
 
-async function deleteGroupsByCreator(userId: string) {
-  const admin = createAdminSupabase();
-  const { data: groups } = await admin
-    .from("groups")
-    .select("id")
-    .eq("created_by", userId);
-  const ids = (groups ?? []).map((g) => g.id);
-  if (ids.length === 0) return;
-  await admin.from("notifications").delete().in("group_id", ids);
-  await admin.from("reminder_logs").delete().in("group_id", ids);
-  await admin.from("group_invites").delete().in("group_id", ids);
-  await admin.from("settlements").delete().in("group_id", ids);
-  const { data: groupExpenses } = await admin
-    .from("expenses")
-    .select("id")
-    .in("group_id", ids);
-  const expenseIds = (groupExpenses ?? []).map((e) => e.id);
-  if (expenseIds.length > 0) {
-    await admin.from("expense_adjustments").delete().in("expense_id", expenseIds);
-    await admin.from("expense_revisions").delete().in("expense_id", expenseIds);
-  }
-  await admin.from("expenses").delete().in("group_id", ids);
-  await admin.from("billing_cycles").delete().in("group_id", ids);
-  await admin.from("group_audit_logs").delete().in("group_id", ids);
-  await admin.from("group_members").delete().in("group_id", ids);
-  await admin.from("groups").delete().in("id", ids);
-}
-
 test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Action Preview & A11y", () => {
   let userId = "";
   let seededGroupId = "";
 
-  test.beforeAll(async () => {
-    const user = await ensureE2EUser(E2E_USER_EMAIL, E2E_USER_NAME);
-    userId = user.id;
-    await cleanupE2EGroupsForUser(userId);
-    await deleteGroupsByCreator(userId);
-
-    const admin = createAdminSupabase();
-    seededGroupId = crypto.randomUUID();
-    const { error: grpErr } = await admin.from("groups").insert({
-      id: seededGroupId,
-      name: `${E2E_PREFIX} Seeded Group`,
-      slug: `e2e-253-seed-${RUN_ID}`,
-      group_type: "RESIDENTIAL",
-      status: "ACTIVE",
-      base_currency: "USD",
-      split_mode: "EQUAL",
-      operational_budget_cents: 250000,
-      billing_cycle_anchor_day: 1,
-      invite_token: `tok-253-${RUN_ID}`,
-      invite_token_version: 1,
-      created_by: userId,
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    userId = await loginAsDemo(page);
+    const group = await createGroupViaApi(page, {
+      name: `${E2E_PREFIX} Seeded Group ${RUN_ID}`,
+      operationalBudgetCents: 250000,
     });
-    if (grpErr) throw grpErr;
-
-    const { error: memErr } = await admin.from("group_members").insert({
-      group_id: seededGroupId,
-      user_id: userId,
-      role: "ADMIN",
-      status: "ACTIVE",
-      share_percentage: 100,
-    });
-    if (memErr) throw memErr;
+    seededGroupId = group.id;
+    await context.close();
   });
 
-  test.afterAll(async () => {
-    if (!userId) return;
-    await deleteGroupsByCreator(userId);
-    await cleanupE2EGroupsForUser(userId);
-    await deleteE2EUsersById([userId]);
+  test.afterAll(async ({ browser }) => {
+    if (!seededGroupId) return;
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await loginAsDemo(page);
+    await deleteGroupViaApi(page, seededGroupId);
+    await context.close();
   });
 
   test("1. shows launcher on operational routes and hides it on /reports and /login", async ({
     page,
-    context,
     browser,
     baseURL,
   }) => {
     const resolvedBaseUrl = baseURL || "http://127.0.0.1:3100";
-    await authenticateContextAsUser(context, resolvedBaseUrl, E2E_USER_EMAIL);
-    await suppressOnboarding(page, userId);
+    await loginAsDemo(page);
+    await suppressDemoOnboarding(page, userId);
 
     for (const route of [
       "/dashboard",
@@ -151,12 +100,9 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
 
   test("2. explains page, writes zero helper storage keys, and resets ephemeral thread on context change", async ({
     page,
-    context,
-    baseURL,
   }) => {
-    const resolvedBaseUrl = baseURL || "http://127.0.0.1:3100";
-    await authenticateContextAsUser(context, resolvedBaseUrl, E2E_USER_EMAIL);
-    await suppressOnboarding(page, userId);
+    await loginAsDemo(page);
+    await suppressDemoOnboarding(page, userId);
 
     await page.route("**/api/ai-helper/chat", async (route) => {
       await route.fulfill({
@@ -216,12 +162,9 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
 
   test("3. renders explicit RedirectProposal without auto-navigating and preserves query params on click", async ({
     page,
-    context,
-    baseURL,
   }) => {
-    const resolvedBaseUrl = baseURL || "http://127.0.0.1:3100";
-    await authenticateContextAsUser(context, resolvedBaseUrl, E2E_USER_EMAIL);
-    await suppressOnboarding(page, userId);
+    await loginAsDemo(page);
+    await suppressDemoOnboarding(page, userId);
 
     const targetPath = `/expenses?group=${seededGroupId}&cycle=2026-11`;
     await page.route("**/api/ai-helper/chat", async (route) => {
@@ -269,12 +212,9 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
 
   test("4. executes single-use ActionPreviewCard against live POST /api/groups and cleans up", async ({
     page,
-    context,
-    baseURL,
   }) => {
-    const resolvedBaseUrl = baseURL || "http://127.0.0.1:3100";
-    await authenticateContextAsUser(context, resolvedBaseUrl, E2E_USER_EMAIL);
-    await suppressOnboarding(page, userId);
+    await loginAsDemo(page);
+    await suppressDemoOnboarding(page, userId);
 
     const createdGroupName = `${E2E_PREFIX} Helper Created Group`;
     await page.route("**/api/ai-helper/chat", async (route) => {
@@ -359,30 +299,27 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
         execCard.getByTestId("action-preview-card-confirm"),
       ).toHaveCount(0);
     } finally {
-      const admin = createAdminSupabase();
-      const { data: created } = await admin
-        .from("groups")
-        .select("id")
-        .eq("created_by", userId)
-        .eq("name", createdGroupName);
-      const ids = (created ?? []).map((g) => g.id);
-      if (ids.length > 0) {
-        await admin.from("group_audit_logs").delete().in("group_id", ids);
-        await admin.from("group_members").delete().in("group_id", ids);
-        await admin.from("groups").delete().in("id", ids);
+      const listRes = await page.request.get("/api/groups");
+      if (listRes.ok()) {
+        const listJson = (await listRes.json().catch(() => null)) as
+          | { groups?: Array<{ id: string; name: string }>; data?: Array<{ id: string; name: string }> }
+          | null;
+        const groups = listJson?.groups ?? listJson?.data ?? [];
+        for (const g of groups) {
+          if (g.name === createdGroupName) {
+            await deleteGroupViaApi(page, g.id);
+          }
+        }
       }
     }
   });
 
   test("5. passes axe-core accessibility and avoids MobileBottomNav overlap on desktop and mobile", async ({
     page,
-    context,
-    baseURL,
   }, testInfo) => {
     const isMobile = testInfo.project.name.includes("mobile");
-    const resolvedBaseUrl = baseURL || "http://127.0.0.1:3100";
-    await authenticateContextAsUser(context, resolvedBaseUrl, E2E_USER_EMAIL);
-    await suppressOnboarding(page, userId);
+    await loginAsDemo(page);
+    await suppressDemoOnboarding(page, userId);
 
     await page.goto(`/dashboard?group=${seededGroupId}&cycle=2026-11`, {
       waitUntil: "networkidle",

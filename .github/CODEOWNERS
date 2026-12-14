@@ -25,6 +25,7 @@
 /verifications/shadow-audit-ledger.json             @bayuaksana
 /verifications/checklists/                          @bayuaksana
 /verifications/tier1/                               @bayuaksana
+/verifications/tier1/api/public-endpoints-allowlist.json @bayuaksana
 /verifications/tier1/arch/.dependency-cruiser.mjs   @bayuaksana
 /verifications/tier1/arch/ledger-atomicity-allowlist.json @bayuaksana
 /verifications/tier1/business-logic/stryker.config.mjs @bayuaksana

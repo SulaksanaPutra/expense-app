@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "description": "Protected Tier 1 manifest of intentionally unauthenticated OpenAPI operations (security: []). Adding a new public route requires explicit CODEOWNERS review of this allowlist.",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/api/auth/callback",
+      "reason": "OAuth / Magic Link callback exchange endpoint invoked prior to session cookie establishment."
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/passkey",
+      "reason": "Public WebAuthn passkey capability/challenge endpoint."
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/magic-link",
+      "reason": "Public Magic Link sign-in initiation endpoint."
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/oauth/google",
+      "reason": "Public Google OAuth sign-in initiation endpoint."
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/passkey",
+      "reason": "Public WebAuthn passkey sign-in endpoint."
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/passkey/{action}",
+      "reason": "Public WebAuthn passkey action proxy endpoint."
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-out",
+      "reason": "Idempotent sign-out endpoint callable with expired or missing session cookies."
+    },
+    {
+      "method": "GET",
+      "path": "/api/dev/demo-login",
+      "reason": "Development-only demo login bootstrap redirect guarded at runtime by environment checks."
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "reason": "Unauthenticated liveness probe for load balancers and CI health checks."
+    },
+    {
+      "method": "GET",
+      "path": "/api/ready",
+      "reason": "Unauthenticated readiness probe for orchestration and deployment gates."
+    }
+  ]
+}

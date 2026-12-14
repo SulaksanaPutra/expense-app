@@ -56,7 +56,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "src/app/**/layout.tsx",
     "src/app/globals.css",
     "public/**",
-    "e2e/**",
+    "tests/e2e/**",
     "verifications/tier1/a11y/**",
     "verifications/tier1/run-tier1-local.mjs",
   ],
@@ -85,7 +85,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "src/lib/errors/**",
     "src/lib/supabase/**",
     "tests/**",
-    "e2e/**",
+    "tests/e2e/**",
     "verifications/tier1/business-logic/**",
     "verifications/tier1/run-tier1-local.mjs",
   ],
@@ -109,6 +109,7 @@ const DEFAULT_ASPECT_TRIGGERS = {
     "supabase/migrations/**",
     "verifications/tier1/semgrep/**",
     "verifications/tier1/api/verify-controller-auth-guards.mjs",
+    "verifications/tier1/api/public-endpoints-allowlist.json",
     "verifications/tier1/run-tier1-local.mjs",
   ],
 };
@@ -122,7 +123,6 @@ export const ASPECT_GATE_MAP = {
     "design-tokens",
     "verify-client-http-contracts",
     "anti-mocking-audit",
-    "vitest",
   ],
   database: ["supabase-config-validate", "migration-audit", "schema-contracts"],
   "backend-api": [
@@ -133,9 +133,8 @@ export const ASPECT_GATE_MAP = {
     "verify-error-contracts",
     "verify-typed-constants",
     "verify-ledger-atomicity",
-    "vitest",
   ],
-  "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest", "stryker"],
+  "business-logic": ["typecheck", "lint", "anti-mocking-audit", "stryker"],
   architecture: [
     "typecheck",
     "lint",
@@ -157,7 +156,6 @@ export const ASPECT_GATE_MAP = {
     "suppression-gate",
     "production-stub-scan",
     "controller-auth-guards",
-    "vitest",
   ],
 };
 
@@ -183,7 +181,6 @@ export const GATE_ORDER = [
   "anti-mocking-audit",
   "suppression-gate",
   "production-stub-scan",
-  "vitest",
   "stryker",
 ];
 

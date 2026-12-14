@@ -1,40 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "./helpers/error-guard";
-import {
-  authenticateContextAsUser,
-  cleanupE2EGroupsForUser,
-  createAdminSupabase,
-  deleteE2EUsersById,
-  ensureE2EUser,
-} from "./helpers/supabase-auth";
-
-const RUN_ID = Date.now();
-const E2E_EMAIL = `e2e-261-empty-${RUN_ID}@ledgersplit.test`;
-const E2E_NAME = "Casey Empty";
+import { loginAsDemo, suppressOnboarding } from "./helpers/demo-auth";
 
 function resolveScreenshotDir(): string {
-  const repoRoot = path.resolve(process.cwd(), "..", "..");
-  if (fs.existsSync(path.join(repoRoot, ".verification"))) {
-    return path.join(repoRoot, ".verification", "screenshots");
-  }
   return path.resolve(process.cwd(), ".verification", "screenshots");
-}
-
-async function suppressOnboarding(page: Page, userId: string) {
-  await page.addInitScript((uid) => {
-    window.localStorage.setItem(
-      `ledgersplit:onboarding:v2:${uid}`,
-      JSON.stringify({
-        seenScopes: {
-          dashboard: true,
-          expenses: true,
-          "split-groups": true,
-          settings: true,
-        },
-      }),
-    );
-  }, userId);
 }
 
 async function assertNoHorizontalOverflow(page: Page, routeLabel: string) {
@@ -49,44 +19,44 @@ async function assertNoHorizontalOverflow(page: Page, routeLabel: string) {
 }
 
 test.describe("Issue #261 — Fresh User Empty-States E2E (Desktop & Mobile)", () => {
-  let userId = "";
-
-  test.beforeAll(async () => {
+  test.beforeAll(() => {
     fs.mkdirSync(resolveScreenshotDir(), { recursive: true });
-    const user = await ensureE2EUser(E2E_EMAIL, E2E_NAME);
-    userId = user.id;
-    const admin = createAdminSupabase();
-    await cleanupE2EGroupsForUser(userId);
-    await admin.from("group_members").delete().eq("user_id", userId);
-    await admin.from("notifications").delete().eq("user_id", userId);
-    await admin.from("settlement_handles").delete().eq("user_id", userId);
-    await admin.from("report_templates").delete().eq("user_id", userId);
-  });
-
-  test.afterAll(async () => {
-    if (userId) {
-      const admin = createAdminSupabase();
-      await cleanupE2EGroupsForUser(userId);
-      await admin.from("group_members").delete().eq("user_id", userId);
-      await admin.from("report_templates").delete().eq("user_id", userId);
-      await deleteE2EUsersById([userId]);
-    }
   });
 
   test("renders clean empty states across Dashboard, Notifications, Expenses, Split Groups, Reports, and Settings with zero overflow and zero runtime errors", async ({
     page,
-    context,
-    baseURL,
     errorGuard,
   }, testInfo) => {
     test.setTimeout(90_000);
 
     const isMobile = testInfo.project.name.includes("mobile");
-    const resolvedBaseUrl = baseURL || "http://127.0.0.1:3100";
     const screenshotDir = resolveScreenshotDir();
 
-    await authenticateContextAsUser(context, resolvedBaseUrl, E2E_EMAIL);
+    const userId = await loginAsDemo(page);
     await suppressOnboarding(page, userId);
+
+    // Mock 404 RECORD_NOT_FOUND empty responses so empty-state UI can be verified
+    // against any seeded account without touching the database.
+    const empty404 = {
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "RECORD_NOT_FOUND", message: "Not found" } }),
+    };
+    await page.route("**/api/groups**", (route) =>
+      route.request().method() === "GET" ? route.fulfill(empty404) : route.continue(),
+    );
+    await page.route("**/api/expenses**", (route) =>
+      route.request().method() === "GET" ? route.fulfill(empty404) : route.continue(),
+    );
+    await page.route("**/api/notifications**", (route) =>
+      route.request().method() === "GET" ? route.fulfill(empty404) : route.continue(),
+    );
+    await page.route("**/api/reports/templates**", (route) =>
+      route.request().method() === "GET" ? route.fulfill(empty404) : route.continue(),
+    );
+    await page.route("**/api/settlement-handles**", (route) =>
+      route.request().method() === "GET" ? route.fulfill(empty404) : route.continue(),
+    );
 
     // 1. Dashboard Overview empty state
     await page.goto("/dashboard", { waitUntil: "networkidle" });

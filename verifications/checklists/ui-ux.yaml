@@ -11,7 +11,7 @@ path_triggers:
   - "src/app/join/**"
   - "src/components/**"
   - "src/app/globals.css"
-  - "e2e/**"
+  - "tests/e2e/**"
 
 criteria:
   - id: UI-01
@@ -45,6 +45,20 @@ criteria:
     evidence_required: "CLI exit code 0 from audit-arbitrary-classes.mjs"
 
   - id: UI-05
+    constraint: must_have
+    tier: 1
+    verifier: verify-client-http-contracts
+    question: "Do all client list/report/search fetches under src/app/(app) and src/components honor the 404-for-empty contract (fetchJsonOrEmptyList / fetchJsonOrNull) with zero unsafe res.ok-null fallbacks or silent fetch catch blocks?"
+    evidence_required: "CLI exit code 0 from verify-client-http-contracts.mjs"
+
+  - id: UI-06
+    constraint: must_have
+    tier: 1
+    verifier: check-anti-mocking
+    question: "Do all E2E specs under tests/e2e/ import the shared error-guard fixture (catching pageerror, console.error, unexpected >=400 API responses, and unexpected error banners) and do UI fetch mocks honor the 404 RECORD_NOT_FOUND empty contract?"
+    evidence_required: "CLI exit code 0 from check-anti-mocking.mjs"
+
+  - id: UI-07
     constraint: advisory
     tier: 2
     verifier: multimodal-visual-audit
@@ -58,23 +72,9 @@ criteria:
       Do NOT evaluate color contrast or ARIA attributes (covered deterministically by axe-core).
     evidence_required: "tier2-mobile-screenshots + structured JSON visual audit report"
 
-  - id: UI-06
+  - id: UI-08
     constraint: must_have
     tier: 3
     verifier: playwright-mcp-evaluator
     question: "Can an authenticated group member navigate Dashboard -> + Add Expense -> Split Groups -> Mark Settled on desktop and mobile viewports, observe updated balances and toast confirmation without console errors, and maintain database conservation parity?"
     evidence_required: "trace.zip + session.webm + aria-snapshots + db-outcome-diff.json + verdict.json"
-
-  - id: UI-07
-    constraint: must_have
-    tier: 1
-    verifier: verify-client-http-contracts
-    question: "Do all client list/report/search fetches under src/app/(app) and src/components honor the 404-for-empty contract (fetchJsonOrEmptyList / fetchJsonOrNull) with zero unsafe res.ok-null fallbacks or silent fetch catch blocks?"
-    evidence_required: "CLI exit code 0 from verify-client-http-contracts.mjs"
-
-  - id: UI-08
-    constraint: must_have
-    tier: 1
-    verifier: check-anti-mocking
-    question: "Do all E2E specs under e2e/ import the shared error-guard fixture (catching pageerror, console.error, unexpected >=400 API responses, and unexpected error banners) and do UI fetch mocks honor the 404 RECORD_NOT_FOUND empty contract?"
-    evidence_required: "CLI exit code 0 from check-anti-mocking.mjs"

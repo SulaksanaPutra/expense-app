@@ -217,12 +217,24 @@ function extractHonoRoutesFromFile(root, filePath, inheritedBasePath, visitedFil
  * Audits `docs/architecture/openapi.json` against `src/app/api/[[...route]]/route.ts`.
  *
  * @param {string} [rootDir]
- * @param {{ strict?: boolean }} [options]
+ * @param {{ strict?: boolean, publicAllowlistPath?: string }} [options]
  */
 export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
   const strict = Boolean(options?.strict);
   const root = path.resolve(rootDir);
   const specPath = path.join(root, "docs", "architecture", "openapi.json");
+  const defaultPublicAllowlistPath = path.join(
+    root,
+    "verifications",
+    "tier1",
+    "api",
+    "public-endpoints-allowlist.json",
+  );
+  const publicAllowlistPath = options?.publicAllowlistPath
+    ? path.resolve(root, options.publicAllowlistPath)
+    : fs.existsSync(defaultPublicAllowlistPath)
+      ? defaultPublicAllowlistPath
+      : null;
   const catchAllPath = path.join(
     root,
     "src",
@@ -359,7 +371,68 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     }
   }
 
+  let approvedPublicOps = null;
+  if (publicAllowlistPath) {
+    if (!fs.existsSync(publicAllowlistPath)) {
+      findings.push({
+        severity: "error",
+        rule: "public-allowlist-exists",
+        path: publicAllowlistPath,
+        message: `Public endpoints allowlist not found at "${publicAllowlistPath}".`,
+      });
+      approvedPublicOps = new Set();
+    } else {
+      try {
+        const rawAllowlist = JSON.parse(fs.readFileSync(publicAllowlistPath, "utf8"));
+        const entries = Array.isArray(rawAllowlist?.operations)
+          ? rawAllowlist.operations
+          : null;
+        approvedPublicOps = new Set();
+        if (!entries) {
+          findings.push({
+            severity: "error",
+            rule: "public-allowlist-valid",
+            path: publicAllowlistPath,
+            message: `Public endpoints allowlist must contain an "operations" array.`,
+          });
+        } else {
+          for (const entry of entries) {
+            const m = typeof entry?.method === "string" ? entry.method.toUpperCase() : "";
+            const p = typeof entry?.path === "string" ? entry.path : "";
+            const r = typeof entry?.reason === "string" ? entry.reason.trim() : "";
+            if (
+              !HTTP_METHODS.includes(m) ||
+              !p.startsWith("/api/") ||
+              p.includes("*") ||
+              !r
+            ) {
+              findings.push({
+                severity: "error",
+                rule: "public-allowlist-valid",
+                path: p || publicAllowlistPath,
+                method: m || undefined,
+                message: `Invalid public-endpoints-allowlist entry (${m} ${p}): wildcards are forbidden and method, /api/* path, and non-empty reason are required.`,
+              });
+              continue;
+            }
+            approvedPublicOps.add(`${m} ${p}`);
+          }
+        }
+      } catch (err) {
+        findings.push({
+          severity: "error",
+          rule: "public-allowlist-valid",
+          path: publicAllowlistPath,
+          message: `Failed to parse public-endpoints-allowlist.json: ${err instanceof Error ? err.message : String(err)}`,
+        });
+        approvedPublicOps = new Set();
+      }
+    }
+  }
+
   let documentedOperations = 0;
+  const hasGlobalSecurity =
+    Array.isArray(spec.security) && spec.security.length > 0;
   for (const [routePath, pathItem] of Object.entries(spec.paths)) {
     if (!pathItem || typeof pathItem !== "object") continue;
 
@@ -404,6 +477,24 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
             path: routePath,
             method,
             message: `Mutating operation ${method} ${routePath} does not document any 4xx error response (found: ${statusCodes.join(", ")}).`,
+          });
+        }
+      }
+
+      if (approvedPublicOps !== null) {
+        const effectiveSecurity = Array.isArray(op.security)
+          ? op.security
+          : hasGlobalSecurity
+            ? spec.security
+            : [];
+        const isPublicInSpec = effectiveSecurity.length === 0;
+        if (isPublicInSpec && !approvedPublicOps.has(`${method} ${routePath}`)) {
+          findings.push({
+            severity: "error",
+            rule: "unapproved-public-route",
+            path: routePath,
+            method,
+            message: `Operation ${method} ${routePath} is unauthenticated (security: []) in docs/architecture/openapi.json without approval in public-endpoints-allowlist.json.`,
           });
         }
       }
@@ -461,14 +552,18 @@ function main() {
   let rootDir = process.cwd();
   let json = false;
   let strict = false;
+  let publicAllowlistPath;
 
   for (const arg of argv) {
     if (arg === "--json") json = true;
     else if (arg === "--strict") strict = true;
     else if (arg.startsWith("--root=")) rootDir = arg.slice("--root=".length);
+    else if (arg.startsWith("--public-allowlist=")) {
+      publicAllowlistPath = arg.slice("--public-allowlist=".length);
+    }
   }
 
-  const report = auditOpenApiContract(rootDir, { strict });
+  const report = auditOpenApiContract(rootDir, { strict, publicAllowlistPath });
 
   if (json) {
     console.log(JSON.stringify(report, null, 2));

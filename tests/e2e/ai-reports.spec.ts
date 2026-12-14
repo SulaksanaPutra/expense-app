@@ -1,11 +1,9 @@
 import { expect, test, type Page } from "./helpers/error-guard";
 import {
-  authenticateContextAsUser,
-  cleanupE2EGroupsForUser,
-  createAdminSupabase,
-  deleteE2EUsersById,
-  ensureE2EUser,
-} from "./helpers/supabase-auth";
+  createGroupViaApi,
+  deleteGroupViaApi,
+  loginAsDemo,
+} from "./helpers/demo-auth";
 
 const RUN_ID = Date.now();
 const E2E_EMAIL = `e2e-reports-${RUN_ID}@ledgersplit.test`;
@@ -214,124 +212,74 @@ function buildDeterministicBuilderPayload(cycleSlug: string) {
 }
 
 test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
-  test.beforeAll(async () => {
-    const user = await ensureE2EUser(E2E_EMAIL, E2E_FULL_NAME);
-    e2eUserId = user.id;
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    e2eUserId = await loginAsDemo(page);
 
-    const admin = createAdminSupabase();
-    await cleanupE2EGroupsForUser(e2eUserId);
-    await admin.from("report_templates").delete().eq("user_id", e2eUserId);
-
-    const { data: usdGroup, error: usdErr } = await admin
-      .from("groups")
-      .insert({
-        name: GROUP_USD_NAME,
-        slug: `e2e-reports-usd-${RUN_ID}`,
-        group_type: "RESIDENTIAL",
-        category: "HOME",
-        status: "ACTIVE",
-        base_currency: "USD",
-        split_mode: "EQUAL",
-        created_by: e2eUserId,
-      })
-      .select("id")
-      .single();
-    if (usdErr || !usdGroup) throw usdErr ?? new Error("Failed to seed USD group");
+    const usdGroup = await createGroupViaApi(page, {
+      name: GROUP_USD_NAME,
+      groupType: "RESIDENTIAL",
+      category: "HOME",
+      baseCurrency: "USD",
+      splitMode: "EQUAL",
+    });
     groupUsdId = usdGroup.id;
 
-    const { data: eurGroup, error: eurErr } = await admin
-      .from("groups")
-      .insert({
-        name: GROUP_EUR_NAME,
-        slug: `e2e-reports-eur-${RUN_ID}`,
-        group_type: "TRIP",
-        category: "TRIP",
-        status: "ACTIVE",
-        base_currency: "EUR",
-        split_mode: "EQUAL",
-        created_by: e2eUserId,
-      })
-      .select("id")
-      .single();
-    if (eurErr || !eurGroup) throw eurErr ?? new Error("Failed to seed EUR group");
+    const eurGroup = await createGroupViaApi(page, {
+      name: GROUP_EUR_NAME,
+      groupType: "TRIP",
+      category: "TRIP",
+      baseCurrency: "EUR",
+      splitMode: "EQUAL",
+    });
     groupEurId = eurGroup.id;
 
-    const { error: memberErr } = await admin.from("group_members").insert([
+    for (const exp of [
       {
-        group_id: groupUsdId,
-        user_id: e2eUserId,
-        role: "ADMIN",
-        status: "ACTIVE",
-        share_percentage: 100,
-        share_units: 1,
-      },
-      {
-        group_id: groupEurId,
-        user_id: e2eUserId,
-        role: "ADMIN",
-        status: "ACTIVE",
-        share_percentage: 100,
-        share_units: 1,
-      },
-    ]);
-    if (memberErr) throw memberErr;
-
-    const { error: expenseErr } = await admin.from("expenses").insert([
-      {
-        group_id: groupUsdId,
-        created_by: e2eUserId,
-        paid_by: e2eUserId,
+        groupId: groupUsdId,
         description: "Whole Foods Weekly Groceries",
         category: "Groceries",
-        expense_date: getCurrentCycleDate(4),
-        amount_cents: 12500,
+        expenseDate: getCurrentCycleDate(4),
+        amountCents: 12500,
         currency: "USD",
-        split_method: "EQUAL",
-        split_breakdown: [{ user_id: e2eUserId, share_cents: 12500 }],
-        is_locked: true,
+        splitMethod: "EQUAL",
       },
       {
-        group_id: groupUsdId,
-        created_by: e2eUserId,
-        paid_by: e2eUserId,
+        groupId: groupUsdId,
         description: "Fiber Internet Utility",
         category: "Housing & Utilities",
-        expense_date: getCurrentCycleDate(6),
-        amount_cents: 6000,
+        expenseDate: getCurrentCycleDate(6),
+        amountCents: 6000,
         currency: "USD",
-        split_method: "EQUAL",
-        split_breakdown: [{ user_id: e2eUserId, share_cents: 6000 }],
-        is_locked: false,
+        splitMethod: "EQUAL",
       },
       {
-        group_id: groupEurId,
-        created_by: e2eUserId,
-        paid_by: e2eUserId,
+        groupId: groupEurId,
         description: "Lisbon Bistro Dinner",
         category: "Dining & Social",
-        expense_date: getCurrentCycleDate(5),
-        amount_cents: 9500,
+        expenseDate: getCurrentCycleDate(5),
+        amountCents: 9500,
         currency: "EUR",
-        split_method: "EQUAL",
-        split_breakdown: [{ user_id: e2eUserId, share_cents: 9500 }],
-        is_locked: false,
+        splitMethod: "EQUAL",
       },
-    ]);
-    if (expenseErr) throw expenseErr;
+    ]) {
+      await page.request.post("/api/expenses", { data: exp });
+    }
+    await context.close();
   });
 
-  test.afterAll(async () => {
-    if (!e2eUserId) return;
-    const admin = createAdminSupabase();
-    await admin.from("report_templates").delete().eq("user_id", e2eUserId);
-    await cleanupE2EGroupsForUser(e2eUserId);
-    await deleteE2EUsersById([e2eUserId]);
+  test.afterAll(async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await loginAsDemo(page);
+    await deleteGroupViaApi(page, groupUsdId);
+    await deleteGroupViaApi(page, groupEurId);
+    await context.close();
   });
 
   test("navigates to /reports, exercises QuickReportChatDrawer, handoff, Clear, and 503/429 resilience", async ({
     page,
-    context,
-    baseURL,
     errorGuard,
   }, testInfo) => {
     errorGuard.allowUrl(/\/api\/ai\/reports\/quick-chat/);
@@ -340,7 +288,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const isMobile = testInfo.project.name.includes("mobile");
     const cycleSlug = getCurrentCycleSlug();
 
-    await authenticateContextAsUser(context, baseURL || "http://127.0.0.1:3100", E2E_EMAIL);
+    await loginAsDemo(page);
     await page.goto("/dashboard");
     await navigateToReports(page, isMobile);
     await assertNoHorizontalOverflow(page);
@@ -446,14 +394,12 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
 
   test("builds template in AiReportBuilderModal, verifies live /reports/[id] Viewer, and deletes via ConfirmDialog", async ({
     page,
-    context,
-    baseURL,
   }, testInfo) => {
     const isMobile = testInfo.project.name.includes("mobile");
     const cycleSlug = getCurrentCycleSlug();
     const templateTitle = `E2E Builder Report ${RUN_ID}-${isMobile ? "m" : "d"}`;
 
-    await authenticateContextAsUser(context, baseURL || "http://127.0.0.1:3100", E2E_EMAIL);
+    await loginAsDemo(page);
     await page.goto("/reports");
     await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
 

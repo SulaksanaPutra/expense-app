@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { auditClientHttpContracts } from "../verifications/tier1/arch/verify-client-http-contracts.mjs";
+import { auditClientHttpContracts } from "../../verifications/tier1/arch/verify-client-http-contracts.mjs";
 
 const tempDirs: string[] = [];
 

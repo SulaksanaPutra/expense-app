@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { auditMigrationSql } from "../verifications/tier1/db/check-migrations.mjs";
+import { auditMigrationSql } from "../../verifications/tier1/db/check-migrations.mjs";
 
 const REPO_ROOT = process.cwd();
 const CHECK_MIGRATIONS_CLI = path.join(

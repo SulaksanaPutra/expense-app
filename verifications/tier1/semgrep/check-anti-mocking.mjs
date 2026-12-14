@@ -268,7 +268,7 @@ export function analyzeTestFile(filePath, content, options = {}) {
   // 6. Hard violation: E2E specs must import the shared error-guard fixture (AST-verified, immune to comments)
   const normalizedPath = String(filePath).replace(/\\/g, "/");
   const isE2ESpec =
-    normalizedPath.startsWith("e2e/") && /\.spec\.ts$/.test(normalizedPath);
+    normalizedPath.startsWith("tests/e2e/") && /\.spec\.ts$/.test(normalizedPath);
   let hasErrorGuardImport = false;
   if (isE2ESpec) {
     for (const stmt of sourceFile.statements) {
@@ -401,7 +401,7 @@ function collectTestFiles(dir, pattern = /\.test\.(?:ts|tsx)$/) {
 export function auditTestSuite(rootDir = process.cwd(), options = {}) {
   const root = path.resolve(rootDir);
   const testsDir = path.join(root, "tests");
-  const e2eDir = path.join(root, "e2e");
+  const e2eDir = path.join(root, "tests", "e2e");
   const testFiles = [
     ...collectTestFiles(testsDir, /\.test\.(?:ts|tsx)$/),
     ...collectTestFiles(e2eDir, /\.spec\.ts$/),

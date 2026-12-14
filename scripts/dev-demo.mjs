@@ -21,7 +21,7 @@ console.log("============================================================");
 console.log("  LedgerSplit Demo Mode");
 console.log("  Demo User : Jordan Doe (demo@ledgersplit.test)");
 console.log("  One-Click : http://localhost:3000/api/dev/demo-login");
-console.log("  Reset Data: npm run seed:demo -- --reset");
+console.log("  Reset Data: npm run dev:demo -- --reset");
 console.log("============================================================");
 console.log("");
 

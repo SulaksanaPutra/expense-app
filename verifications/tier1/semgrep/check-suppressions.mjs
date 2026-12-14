@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
-const SCAN_DIRS = ["src", "tests", "e2e", "scripts"];
+const SCAN_DIRS = ["src", "tests", "scripts"];
 const IGNORED_DIRS = new Set([
   "node_modules",
   ".next",

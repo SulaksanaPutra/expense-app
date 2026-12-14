@@ -10,9 +10,9 @@ import {
   resolveExecutionPlan,
   shouldFallbackToFullEslint,
   shouldFallbackToFullVitest,
-} from "../verifications/tier1/run-tier1-local.mjs";
+} from "../../verifications/tier1/run-tier1-local.mjs";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 
 describe("Tier 1 Two-Speed Orchestrator (run-tier1-local.mjs)", () => {
   describe("Wave 1 gate registration", () => {
@@ -104,16 +104,9 @@ describe("Tier 1 Two-Speed Orchestrator (run-tier1-local.mjs)", () => {
       );
       expect(lintArgs).not.toContain(".");
 
-      // Vitest runs related tests for changed files
-      expect(plan.vitestStrategy).toBe("related");
-      expect(plan.registry.vitest.args).toEqual(
-        expect.arrayContaining([
-          "related",
-          "src/utils/money.ts",
-          "--run",
-          "--passWithNoTests",
-        ]),
-      );
+      // Vitest is decoupled from Tier 1 (handled by dedicated unit-test workflow)
+      expect(plan.vitestStrategy).toBe("none");
+      expect(plan.orderedGates).not.toContain("vitest");
     });
 
     it("excludes stryker from default local runs even when business-logic aspect is triggered", () => {
@@ -152,7 +145,7 @@ describe("Tier 1 Two-Speed Orchestrator (run-tier1-local.mjs)", () => {
       expect(plan.mode).toBe("fast");
       expect(plan.orderedGates).not.toContain("stryker");
       expect(plan.excludedGates).toContain("stryker");
-      expect(plan.vitestStrategy).toBe("full");
+      expect(plan.vitestStrategy).toBe("none");
     });
 
     it("allows running stryker explicitly via --gate=stryker", () => {
@@ -207,7 +200,6 @@ describe("Tier 1 Two-Speed Orchestrator (run-tier1-local.mjs)", () => {
           "production-stub-scan",
           "verify-ledger-atomicity",
           "supabase-config-validate",
-          "vitest",
           "stryker",
         ]),
       );
@@ -221,10 +213,9 @@ describe("Tier 1 Two-Speed Orchestrator (run-tier1-local.mjs)", () => {
       expect(allLintArgs).not.toContain("--cache");
       expect(allLintArgs).not.toContain("--cache-strategy");
 
-      // Full Vitest
-      expect(plan.vitestStrategy).toBe("full");
-      expect(plan.registry.vitest.args).toContain("run");
-      expect(plan.registry.vitest.args).not.toContain("related");
+      // Vitest is decoupled from Tier 1
+      expect(plan.vitestStrategy).toBe("none");
+      expect(plan.orderedGates).not.toContain("vitest");
     });
 
     it("forces full uncached mode when CI=true even without --aspect=all", () => {
@@ -246,8 +237,8 @@ describe("Tier 1 Two-Speed Orchestrator (run-tier1-local.mjs)", () => {
       expect(plan.eslintStrategy).toBe("full-uncached");
       const ciLintArgs = "args" in plan.registry.lint ? plan.registry.lint.args : [];
       expect(ciLintArgs).not.toContain("--cache");
-      expect(plan.vitestStrategy).toBe("full");
-      expect(plan.registry.vitest.args).not.toContain("related");
+      expect(plan.vitestStrategy).toBe("none");
+      expect(plan.orderedGates).not.toContain("vitest");
     });
 
     it("supports --aspect=changed as an alias for git-diff fast routing", () => {
@@ -298,10 +289,8 @@ describe("Tier 1 Two-Speed Orchestrator (run-tier1-local.mjs)", () => {
       expect(plan.ok).toBe(true);
       if (!plan.ok || !plan.registry) return;
 
-      expect(plan.vitestStrategy).toBe("full");
-      expect(plan.vitestFallbackTriggers).toContain(changedFile);
-      expect(plan.registry.vitest.args).toContain("run");
-      expect(plan.registry.vitest.args).not.toContain("related");
+      expect(plan.vitestStrategy).toBe("none");
+      expect(plan.orderedGates).not.toContain("vitest");
     });
 
     it("keeps vitest related for ordinary source file changes", () => {

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { auditLedgerAtomicity } from "../verifications/tier1/arch/verify-ledger-atomicity.mjs";
+import { auditLedgerAtomicity } from "../../verifications/tier1/arch/verify-ledger-atomicity.mjs";
 
 const REPO_ROOT = process.cwd();
 const GATE_CLI = path.join(

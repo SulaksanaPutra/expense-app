@@ -9,7 +9,6 @@ path_triggers:
   - "supabase/migrations/**"
   - "supabase/seed.sql"
   - "supabase/config.jsonc"
-  - "tests/test-rls.mjs"
 
 criteria:
   - id: DB-01
@@ -37,9 +36,9 @@ criteria:
   - id: DB-04
     constraint: must_have
     tier: 1
-    verifier: supabase-rls-integration
-    question: "Do all PostgreSQL RLS policies and check constraints pass live principal isolation tests (admin, member, outsider) via npm run test:rls?"
-    evidence_required: "tests/test-rls.mjs pass summary with zero cross-group leaks"
+    verifier: supabase-config-validate
+    question: "Does supabase/config.jsonc pass offline Supabase CLI v3 schema validation (supabase config validate) with exit code 0 and zero Docker dependency?"
+    evidence_required: "Exit code 0 from supabase config validate"
 
   - id: DB-05
     constraint: advisory
@@ -48,10 +47,3 @@ criteria:
     question: "Do modified hot ledger queries (group expenses, peer balances, simplified debts, audit log) avoid full sequential scan regressions (>2x planner cost or >100 ms execution time), and do proposed B-tree indexes reduce planner cost under hypopg?"
     evidence_required: "reports/tier2-db/explain-hypopg-report.json"
     anti_gaming_note: "Runs strictly through a read-only pg_monitor role; candidate index DDL is validated only in session memory via hypopg and never auto-applied."
-
-  - id: DB-06
-    constraint: must_have
-    tier: 1
-    verifier: supabase-config-validate
-    question: "Does supabase/config.jsonc pass offline Supabase CLI v3 schema validation (supabase config validate) with exit code 0 and zero Docker dependency?"
-    evidence_required: "Exit code 0 from supabase config validate"

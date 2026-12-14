@@ -11,6 +11,13 @@ const CATCHALL_ROUTE_PATH = path.join(
   "[[...route]]",
   "route.ts",
 );
+const PUBLIC_ALLOWLIST_PATH = path.join(
+  ROOT,
+  "verifications",
+  "tier1",
+  "api",
+  "public-endpoints-allowlist.json",
+);
 const OPENAPI_OUTPUT_PATH = path.join(ROOT, "docs", "architecture", "openapi.json");
 const ROUTES_MD_OUTPUT_PATH = path.join(ROOT, "docs", "architecture", "api-routes.md");
 
@@ -49,7 +56,7 @@ function toOpenApiPath(rawPath, basePath) {
       : withLeadingSlash;
 
   // Convert Hono :param segments to OpenAPI {param}
-  return fullPath.replace(/:([A-Za-z0-9_]+)/g, "{$1}");
+  return fullPath.replace(/:([A-Za-z0-9_]+)(?:\{[^}]+\})?/g, "{$1}");
 }
 
 function extractPathParams(openApiPath) {
@@ -60,6 +67,258 @@ function extractPathParams(openApiPath) {
     params.push(match[1]);
   }
   return params;
+}
+
+function loadPublicOperationsAllowlist() {
+  if (!fs.existsSync(PUBLIC_ALLOWLIST_PATH)) {
+    return new Set();
+  }
+  const raw = JSON.parse(fs.readFileSync(PUBLIC_ALLOWLIST_PATH, "utf8"));
+  const ops = Array.isArray(raw?.operations) ? raw.operations : [];
+  return new Set(
+    ops
+      .filter((entry) => entry && typeof entry.method === "string" && typeof entry.path === "string")
+      .map((entry) => `${entry.method.toUpperCase()} ${entry.path}`),
+  );
+}
+
+/**
+ * Indexes all DTO type aliases/interfaces under `src/dto/*.ts` and all controller
+ * method return types under `src/controllers/*.controller.ts` so `200`/`201`
+ * OpenAPI response schemas reflect the actual TypeScript contract (`data: T[]` vs `data: T`).
+ */
+function buildControllerResponseSchemaIndex() {
+  const dtoDir = path.join(ROOT, "src", "dto");
+  const controllersDir = path.join(ROOT, "src", "controllers");
+
+  // Map typeName -> "array-envelope" | "object-envelope" | "direct-object"
+  const dtoShapeByType = new Map();
+
+  if (fs.existsSync(dtoDir)) {
+    for (const entry of fs.readdirSync(dtoDir)) {
+      if (!entry.endsWith(".ts")) continue;
+      const fullPath = path.join(dtoDir, entry);
+      const src = fs.readFileSync(fullPath, "utf8");
+      const sf = ts.createSourceFile(fullPath, src, ts.ScriptTarget.Latest, true);
+
+      for (const stmt of sf.statements) {
+        if (ts.isTypeAliasDeclaration(stmt)) {
+          const name = stmt.name.text;
+          const typeNode = stmt.type;
+          if (
+            ts.isTypeReferenceNode(typeNode) &&
+            ts.isIdentifier(typeNode.typeName) &&
+            typeNode.typeName.text === "ApiResponse" &&
+            typeNode.typeArguments &&
+            typeNode.typeArguments.length >= 1
+          ) {
+            const firstArg = typeNode.typeArguments[0];
+            const isArray =
+              ts.isArrayTypeNode(firstArg) ||
+              (ts.isTypeReferenceNode(firstArg) &&
+                ts.isIdentifier(firstArg.typeName) &&
+                (firstArg.typeName.text === "Array" ||
+                  firstArg.typeName.text === "ReadonlyArray"));
+            dtoShapeByType.set(name, isArray ? "array-envelope" : "object-envelope");
+          } else {
+            dtoShapeByType.set(name, "direct-object");
+          }
+        } else if (ts.isInterfaceDeclaration(stmt)) {
+          const name = stmt.name.text;
+          const extendsApiResp = stmt.heritageClauses?.some((hc) =>
+            hc.types.some(
+              (t) =>
+                ts.isIdentifier(t.expression) &&
+                t.expression.text === "ApiResponse",
+            ),
+          );
+          if (extendsApiResp) {
+            const apiClause = stmt.heritageClauses
+              ?.flatMap((hc) => hc.types)
+              .find(
+                (t) =>
+                  ts.isIdentifier(t.expression) &&
+                  t.expression.text === "ApiResponse",
+              );
+            const firstArg = apiClause?.typeArguments?.[0];
+            const isArray =
+              Boolean(firstArg) &&
+              (ts.isArrayTypeNode(firstArg) ||
+                (ts.isTypeReferenceNode(firstArg) &&
+                  ts.isIdentifier(firstArg.typeName) &&
+                  (firstArg.typeName.text === "Array" ||
+                    firstArg.typeName.text === "ReadonlyArray")));
+            dtoShapeByType.set(name, isArray ? "array-envelope" : "object-envelope");
+          } else {
+            const dataProp = stmt.members.find(
+              (m) =>
+                ts.isPropertySignature(m) &&
+                ts.isIdentifier(m.name) &&
+                m.name.text === "data" &&
+                m.type,
+            );
+            if (dataProp && ts.isPropertySignature(dataProp) && dataProp.type) {
+              const isArray =
+                ts.isArrayTypeNode(dataProp.type) ||
+                (ts.isTypeReferenceNode(dataProp.type) &&
+                  ts.isIdentifier(dataProp.type.typeName) &&
+                  (dataProp.type.typeName.text === "Array" ||
+                    dataProp.type.typeName.text === "ReadonlyArray"));
+              dtoShapeByType.set(name, isArray ? "array-envelope" : "object-envelope");
+            } else {
+              dtoShapeByType.set(name, "direct-object");
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function classifyReturnTypeNode(typeNode, sf) {
+    if (!typeNode) return null;
+    let unwrapped = typeNode;
+    if (
+      ts.isTypeReferenceNode(unwrapped) &&
+      ts.isIdentifier(unwrapped.typeName) &&
+      unwrapped.typeName.text === "Promise" &&
+      unwrapped.typeArguments?.length === 1
+    ) {
+      unwrapped = unwrapped.typeArguments[0];
+    }
+    if (unwrapped.kind === ts.SyntaxKind.NeverKeyword) {
+      return null;
+    }
+    if (ts.isTypeReferenceNode(unwrapped) && ts.isIdentifier(unwrapped.typeName)) {
+      const refName = unwrapped.typeName.text;
+      if (refName === "ApiResponse" && unwrapped.typeArguments?.length >= 1) {
+        const arg0 = unwrapped.typeArguments[0];
+        const isArray =
+          ts.isArrayTypeNode(arg0) ||
+          (ts.isTypeReferenceNode(arg0) &&
+            ts.isIdentifier(arg0.typeName) &&
+            (arg0.typeName.text === "Array" || arg0.typeName.text === "ReadonlyArray"));
+        return isArray ? "array-envelope" : "object-envelope";
+      }
+      if (dtoShapeByType.has(refName)) {
+        return dtoShapeByType.get(refName);
+      }
+    }
+    const text = unwrapped.getText(sf);
+    if (/\bdata\s*:[^;{}]*\[\]/.test(text)) return "array-envelope";
+    if (/\bdata\s*:/.test(text)) return "object-envelope";
+    return "direct-object";
+  }
+
+  // Map `${controllerVar}.${methodName}` -> shape
+  const controllerMethodShapes = new Map();
+
+  if (fs.existsSync(controllersDir)) {
+    for (const entry of fs.readdirSync(controllersDir)) {
+      if (!entry.endsWith(".controller.ts")) continue;
+      const fullPath = path.join(controllersDir, entry);
+      const src = fs.readFileSync(fullPath, "utf8");
+      const sf = ts.createSourceFile(fullPath, src, ts.ScriptTarget.Latest, true);
+
+      const localFnShapes = new Map();
+      for (const stmt of sf.statements) {
+        if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+          localFnShapes.set(stmt.name.text, classifyReturnTypeNode(stmt.type, sf));
+        } else if (ts.isVariableStatement(stmt)) {
+          for (const decl of stmt.declarationList.declarations) {
+            if (
+              ts.isIdentifier(decl.name) &&
+              decl.initializer &&
+              (ts.isArrowFunction(decl.initializer) ||
+                ts.isFunctionExpression(decl.initializer))
+            ) {
+              localFnShapes.set(
+                decl.name.text,
+                classifyReturnTypeNode(decl.initializer.type, sf),
+              );
+            }
+          }
+        }
+      }
+
+      for (const stmt of sf.statements) {
+        if (!ts.isVariableStatement(stmt)) continue;
+        const isExported = stmt.modifiers?.some(
+          (m) => m.kind === ts.SyntaxKind.ExportKeyword,
+        );
+        if (!isExported) continue;
+        for (const decl of stmt.declarationList.declarations) {
+          if (
+            ts.isIdentifier(decl.name) &&
+            decl.initializer &&
+            ts.isObjectLiteralExpression(decl.initializer)
+          ) {
+            const controllerVar = decl.name.text;
+            for (const prop of decl.initializer.properties) {
+              if (ts.isShorthandPropertyAssignment(prop)) {
+                const fnName = prop.name.text;
+                const shape = localFnShapes.get(fnName) ?? null;
+                if (shape) controllerMethodShapes.set(`${controllerVar}.${fnName}`, shape);
+              } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+                const exportName = prop.name.text;
+                let shape = null;
+                if (ts.isIdentifier(prop.initializer)) {
+                  shape = localFnShapes.get(prop.initializer.text) ?? null;
+                } else if (
+                  ts.isArrowFunction(prop.initializer) ||
+                  ts.isFunctionExpression(prop.initializer)
+                ) {
+                  shape = classifyReturnTypeNode(prop.initializer.type, sf);
+                }
+                if (shape) controllerMethodShapes.set(`${controllerVar}.${exportName}`, shape);
+              } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
+                const shape = classifyReturnTypeNode(prop.type, sf);
+                if (shape) controllerMethodShapes.set(`${controllerVar}.${prop.name.text}`, shape);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return controllerMethodShapes;
+}
+
+function shapeToOpenApiSchema(shape) {
+  if (shape === "array-envelope") {
+    return {
+      type: "object",
+      required: ["data"],
+      properties: {
+        data: {
+          type: "array",
+          items: { type: "object" },
+        },
+        meta: { type: "object" },
+      },
+    };
+  }
+  if (shape === "object-envelope") {
+    return {
+      type: "object",
+      required: ["data"],
+      properties: {
+        data: { type: "object" },
+        meta: { type: "object" },
+      },
+    };
+  }
+  if (shape === "direct-object") {
+    return { type: "object" };
+  }
+  return null;
+}
+
+function extractControllerRefFromHandler(handlerNode, sourceFile) {
+  if (!handlerNode) return null;
+  const text = handlerNode.getText(sourceFile);
+  const match = text.match(/\b([a-zA-Z0-9_$]+Controller)\.([a-zA-Z0-9_$]+)\b/);
+  return match ? `${match[1]}.${match[2]}` : null;
 }
 
 function defaultStatusesForOperation(method, openApiPath, handlerNode) {
@@ -74,6 +333,12 @@ function defaultStatusesForOperation(method, openApiPath, handlerNode) {
   while ((m = statusRe.exec(handlerText)) !== null) {
     explicitStatuses.add(Number(m[1]));
   }
+  const dispatchStatusMatch = handlerText.match(
+    /\bdispatch(?:WithOrigin|WithDeviceMeta)?\s*\([^,]+,\s*(\d{3})\s*\)/,
+  );
+  if (dispatchStatusMatch) {
+    explicitStatuses.add(Number(dispatchStatusMatch[1]));
+  }
 
   const successCode = explicitStatuses.has(201)
     ? 201
@@ -86,7 +351,7 @@ function defaultStatusesForOperation(method, openApiPath, handlerNode) {
   return [successCode, 400, 401, 403, 404, 500].sort((a, b) => a - b);
 }
 
-function parseCatchAllRouteFile(filePath) {
+function parseCatchAllRouteFile(filePath, controllerMethodShapes, publicAllowlist) {
   if (!fs.existsSync(filePath)) {
     throw new Error(`Missing catch-all route file: ${filePath}`);
   }
@@ -108,14 +373,12 @@ function parseCatchAllRouteFile(filePath) {
   function visit(node) {
     if (
       ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      ts.isIdentifier(node.expression.expression) &&
-      node.expression.expression.text === "app"
+      ts.isPropertyAccessExpression(node.expression)
     ) {
       const propName = node.expression.name.text.toLowerCase();
       if (METHOD_LOWER_SET.has(propName) && node.arguments.length >= 2) {
         const rawPath = getStringLiteralText(node.arguments[0]);
-        if (rawPath) {
+        if (rawPath && rawPath.startsWith("/")) {
           const method = propName.toUpperCase();
           const openApiPath = toOpenApiPath(rawPath, basePath);
           const pathParams = extractPathParams(openApiPath);
@@ -125,6 +388,14 @@ function parseCatchAllRouteFile(filePath) {
               .split("/")
               .find((s) => s && !s.startsWith("{")) ?? "api";
           const handlerNode = node.arguments[node.arguments.length - 1];
+          const controllerRef = extractControllerRefFromHandler(
+            handlerNode,
+            sourceFile,
+          );
+          const responseShape = controllerRef
+            ? controllerMethodShapes.get(controllerRef) ?? null
+            : null;
+          const successSchema = shapeToOpenApiSchema(responseShape);
           const statuses = defaultStatusesForOperation(
             method,
             openApiPath,
@@ -132,10 +403,20 @@ function parseCatchAllRouteFile(filePath) {
           );
           const responses = {};
           for (const code of statuses) {
-            responses[String(code)] = {
+            const respEntry = {
               description: STATUS_DESCRIPTIONS[code] || `HTTP ${code}`,
             };
+            if ((code === 200 || code === 201) && successSchema) {
+              respEntry.content = {
+                "application/json": {
+                  schema: successSchema,
+                },
+              };
+            }
+            responses[String(code)] = respEntry;
           }
+
+          const isPublic = publicAllowlist.has(`${method} ${openApiPath}`);
 
           operations.push({
             openApiPath,
@@ -145,6 +426,7 @@ function parseCatchAllRouteFile(filePath) {
             summary: `${method} ${openApiPath}`,
             statuses,
             responses,
+            isPublic,
             sourceRelative,
           });
         }
@@ -169,7 +451,13 @@ function buildOperationId(method, openApiPath) {
 }
 
 function main() {
-  const allOperations = parseCatchAllRouteFile(CATCHALL_ROUTE_PATH);
+  const controllerMethodShapes = buildControllerResponseSchemaIndex();
+  const publicAllowlist = loadPublicOperationsAllowlist();
+  const allOperations = parseCatchAllRouteFile(
+    CATCHALL_ROUTE_PATH,
+    controllerMethodShapes,
+    publicAllowlist,
+  );
 
   const byPath = new Map();
   for (const op of allOperations) {
@@ -201,12 +489,14 @@ function main() {
     }
 
     for (const op of ops) {
-      pathItem[op.method.toLowerCase()] = {
+      const opObject = {
         operationId: buildOperationId(op.method, op.openApiPath),
         tags: op.tags,
         summary: op.summary,
+        ...(op.isPublic ? { security: [] } : {}),
         responses: op.responses,
       };
+      pathItem[op.method.toLowerCase()] = opObject;
 
       markdownRows.push({
         path: op.openApiPath,
@@ -230,6 +520,15 @@ function main() {
       description:
         "Deterministic OpenAPI 3.1.0 specification generated from src/app/api/[[...route]]/route.ts.",
     },
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+        },
+      },
+    },
+    security: [{ bearerAuth: [] }],
     paths: pathsObject,
   };
 

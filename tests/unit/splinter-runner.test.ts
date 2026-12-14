@@ -11,7 +11,7 @@ import {
   isBlockingFinding,
   parseCsvRows,
   validateAllowlist,
-} from "../verifications/tier1/db/splinter-runner.mjs";
+} from "../../verifications/tier1/db/splinter-runner.mjs";
 
 const REPO_ROOT = process.cwd();
 

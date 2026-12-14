@@ -1,0 +1,113 @@
+name: E2E Tests
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: e2e-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-pr-demo:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run headless E2E against local npm run dev:demo
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_SKIP_WEBSERVER: "1"
+        run: |
+          npm run dev:demo > /tmp/dev-demo.log 2>&1 &
+          DEV_PID=$!
+          trap 'kill "$DEV_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/login >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+          if ! curl -fsS http://127.0.0.1:3000/login >/dev/null 2>&1; then
+            echo "::error::dev:demo failed to start on http://127.0.0.1:3000"
+            cat /tmp/dev-demo.log
+            exit 1
+          fi
+
+          npm run test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-e2e-pr-report-${{ github.run_id }}
+          path: playwright-report/e2e/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  e2e-main-staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run headless E2E against STAGING_PREVIEW_URL
+        env:
+          E2E_BASE_URL: ${{ vars.STAGING_PREVIEW_URL }}
+          E2E_SKIP_WEBSERVER: "1"
+        run: |
+          if [ -z "$E2E_BASE_URL" ]; then
+            echo "::error::Repository variable STAGING_PREVIEW_URL is not set."
+            exit 1
+          fi
+          npm run test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-e2e-staging-report-${{ github.run_id }}
+          path: playwright-report/e2e/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Hard-reset main to pre-merge commit on E2E failure
+        if: failure() && github.event.before != '0000000000000000000000000000000000000000'
+        run: |
+          git push --force-with-lease origin "${{ github.event.before }}:refs/heads/main"

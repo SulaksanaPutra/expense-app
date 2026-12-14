@@ -20,7 +20,7 @@ import { chromium } from "@playwright/test";
 const GEMINI_ENDPOINT =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
-const DEFAULT_CRITERION_ID = "UI-05";
+const DEFAULT_CRITERION_ID = "UI-07";
 
 const DEFAULT_VIEWPORTS = [
   { width: 375, height: 812 },

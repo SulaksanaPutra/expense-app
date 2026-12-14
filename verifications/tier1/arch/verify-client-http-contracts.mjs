@@ -83,6 +83,7 @@ function isCollectionOpenApiGet(routePath, getOp) {
         }
       }
     }
+    return false;
   }
   return /\/(?:expenses|revisions|adjustments|settlements|reminders|notifications|search|groups|members|balances|debts|audit-logs|billing-cycles|cycle-summaries|invites|summary)$/.test(
     routePath,

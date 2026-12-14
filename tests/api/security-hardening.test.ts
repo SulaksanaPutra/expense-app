@@ -18,7 +18,7 @@ vi.mock("@/lib/auth/guards", () => ({
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
-import nextConfig from "../next.config";
+import nextConfig from "../../next.config";
 
 describe("Security Hardening Verification", () => {
   beforeEach(() => {
