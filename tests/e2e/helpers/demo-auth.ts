@@ -255,6 +255,7 @@ export async function createGroupViaApi(
     baseCurrency?: string;
     splitMode?: string;
     operationalBudgetCents?: number;
+    billingCycleAnchorDay?: number;
   },
 ): Promise<{ id: string; slug: string; name: string }> {
   const res = await page.request.post("/api/groups", {
@@ -265,6 +266,7 @@ export async function createGroupViaApi(
       baseCurrency: payload.baseCurrency ?? "USD",
       splitMode: payload.splitMode ?? "EQUAL",
       operationalBudgetCents: payload.operationalBudgetCents ?? 250000,
+      billingCycleAnchorDay: payload.billingCycleAnchorDay ?? 1,
     },
   });
   if (!res.ok()) {

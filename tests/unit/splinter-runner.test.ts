@@ -241,7 +241,7 @@ describe("Splinter CI runner (verifications/tier1/db/splinter-runner.mjs)", () =
 
       const okRes = evaluateSplinterFindings([exactFinding], allowlist);
       expect(okRes.ok).toBe(true);
-      expect(okRes.allowlisted).toHaveLength(1);
+      expect(okRes.allowlisted.map((f) => f.cache_key)).toEqual([exactKey]);
       expect(okRes.blocking).toHaveLength(0);
 
       const blockedRes = evaluateSplinterFindings(
@@ -249,7 +249,7 @@ describe("Splinter CI runner (verifications/tier1/db/splinter-runner.mjs)", () =
         allowlist,
       );
       expect(blockedRes.ok).toBe(false);
-      expect(blockedRes.allowlisted).toHaveLength(1);
+      expect(blockedRes.allowlisted.map((f) => f.cache_key)).toEqual([exactKey]);
       expect(blockedRes.blocking).toHaveLength(1);
       expect(blockedRes.blocking[0].cache_key).toBe(`${exactKey}, p_extra text`);
     });
@@ -366,7 +366,7 @@ describe("Splinter CI runner (verifications/tier1/db/splinter-runner.mjs)", () =
         .digest("hex");
       expect(actualHash).toBe(allowlist.splinterSha256.toLowerCase());
       expect(validateAllowlist(allowlist)).toEqual([]);
-      expect(allowlist.temporary_wave2_baseline.length).toBeGreaterThan(0);
+      expect(allowlist.temporary_wave2_baseline).toEqual([]);
 
       const codeowners = fs.readFileSync(codeownersPath, "utf8");
       expect(codeowners).toContain("/verifications/tier1/db/splinter-allowlist.json");
