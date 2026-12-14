@@ -53,6 +53,37 @@ function createMockSupabase(state: MockDbState) {
         if (table === "reminder_logs") {
           return state.reminderLogs as unknown as Array<Record<string, unknown>>;
         }
+        if (table === "group_debts") {
+          return [
+            {
+              id: "debt-1",
+              group_id: GRP_APT4B,
+              payer_id: U_ELENA,
+              recipient_id: U_ALEX,
+              amount_cents: 4000,
+              currency: "USD",
+              updated_at: "2026-11-01T00:00:00.000Z",
+            },
+            {
+              id: "debt-2",
+              group_id: GRP_APT4B,
+              payer_id: U_MARCUS,
+              recipient_id: U_ALEX,
+              amount_cents: 4000,
+              currency: "USD",
+              updated_at: "2026-11-01T00:00:00.000Z",
+            },
+            {
+              id: "debt-3",
+              group_id: GRP_TAHOE,
+              payer_id: U_ELENA,
+              recipient_id: U_ALEX,
+              amount_cents: 2500,
+              currency: "USD",
+              updated_at: "2026-11-01T00:00:00.000Z",
+            },
+          ];
+        }
         if (table === "group_members") {
           return [
             {

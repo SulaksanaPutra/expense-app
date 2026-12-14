@@ -197,11 +197,22 @@ describe("remindersController", () => {
   });
 
   it("lists, creates, updates, and dismisses reminders with creditorId scoping", async () => {
+    const mockDebt = {
+      id: "77777777-7777-4777-8777-777777777777",
+      group_id: GROUP_ID,
+      payer_id: DEBTOR_ID,
+      recipient_id: ACTOR_ID,
+      amount_cents: 5000,
+      currency: "USD",
+      updated_at: TS,
+    };
     const calls = mockClientWith([
       { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: [MOCK_REMINDER], error: null, count: 1 },
       { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: MOCK_ACTIVE_MEMBER, error: null },
+      { data: [mockDebt], error: null },
+      { data: [], error: null, count: 0 },
       { data: MOCK_REMINDER, error: null },
       { data: MOCK_REMINDER, error: null },
       { data: MOCK_ACTIVE_MEMBER, error: null },
@@ -231,14 +242,27 @@ describe("remindersController", () => {
 
     const dismissed = await remindersController.remove({ reminderId: REMINDER_ID });
     expect(dismissed.data.reminderId).toBe(REMINDER_ID);
-    expect(calls.filter((c) => c.method === "eq" && c.args[0] === "creditor_id" && c.args[1] === ACTOR_ID)).toHaveLength(3);
+    expect(calls.filter((c) => c.method === "eq" && c.args[0] === "creditor_id" && c.args[1] === ACTOR_ID)).toHaveLength(4);
   });
 
   it("sends batch reminders and partitions sent, rateLimited, and failed outcomes", async () => {
+    const mockBatchDebt = {
+      id: "88888888-8888-4888-8888-888888888888",
+      group_id: GROUP_ID,
+      payer_id: DEBTOR_ID,
+      recipient_id: ACTOR_ID,
+      amount_cents: 5000,
+      currency: "USD",
+      updated_at: TS,
+    };
     const calls = mockClientWith([
       { data: [MOCK_ACTIVE_MEMBER], error: null },
+      { data: [mockBatchDebt], error: null },
+      { data: [], error: null, count: 0 },
       { data: MOCK_ACTIVE_MEMBER, error: null },
       { data: [MOCK_ACTIVE_MEMBER], error: null },
+      { data: [mockBatchDebt], error: null },
+      { data: [], error: null, count: 0 },
       { data: MOCK_ACTIVE_MEMBER, error: null },
     ]);
     createBatchMock

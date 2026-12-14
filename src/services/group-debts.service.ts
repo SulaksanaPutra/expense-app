@@ -1,3 +1,4 @@
+import { RecordNotFoundError } from "@/lib/errors";
 import { sessionService } from "@/services/session.service";
 import type { GroupDebt } from "@/types";
 
@@ -20,7 +21,19 @@ async function listByGroups(groupIds: string[]): Promise<GroupDebt[]> {
     .order("amount_cents", { ascending: false });
 }
 
+async function findByGroups(groupIds: string[]): Promise<GroupDebt[]> {
+  try {
+    return await listByGroups(groupIds);
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return [];
+    }
+    throw err;
+  }
+}
+
 export const groupDebtsService = {
   listByGroup,
   listByGroups,
+  findByGroups,
 };
