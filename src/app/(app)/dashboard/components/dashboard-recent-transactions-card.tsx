@@ -292,10 +292,10 @@ export function DashboardRecentTransactionsCard({
                     </TableCell>
                     <TableCell className="whitespace-nowrap pl-2 pr-3.5 text-center">
                       <Badge
-                        tone={exp.isLocked ? "success" : "warning"}
+                        tone={exp.isLocked ? "neutral" : "warning"}
                         size="sm"
                       >
-                        {exp.isLocked ? "Settled" : "Pending"}
+                        {exp.isLocked ? "Locked" : "Pending"}
                       </Badge>
                     </TableCell>
                   </TableRow>
