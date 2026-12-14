@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RecordNotFoundError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_CATEGORY,
@@ -186,6 +185,9 @@ describe("shellController", () => {
       }),
     );
 
-    await expect(shellController.getContext()).rejects.toThrow(RecordNotFoundError);
+    const emptyCollectionsRes = await shellController.getContext();
+    expect(emptyCollectionsRes.data.user?.id).toBe(USER_ID);
+    expect(emptyCollectionsRes.data.groups).toEqual([]);
+    expect(emptyCollectionsRes.data.notifications).toEqual([]);
   });
 });

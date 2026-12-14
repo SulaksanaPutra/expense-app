@@ -240,8 +240,8 @@ describe("MultiSelect primitive", () => {
     fireEvent.keyDown(trigger, { key: "ArrowDown" });
     const listbox = screen.getByRole("listbox");
     expect(listbox.getAttribute("aria-multiselectable")).toBe("true");
-    expect(listbox.getAttribute("aria-activedescendant")).toBe(
-      "categories-filter-opt-food",
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(
+      "categories-filter-opt-0",
     );
 
     // Space toggles active option (food) without closing
@@ -253,10 +253,10 @@ describe("MultiSelect primitive", () => {
     ).toBe("true");
     expect(screen.getByRole("listbox")).toBeTruthy();
 
-    // ArrowDown moves to utilities
+    // ArrowDown moves to utilities (index 1)
     fireEvent.keyDown(trigger, { key: "ArrowDown" });
-    expect(listbox.getAttribute("aria-activedescendant")).toBe(
-      "categories-filter-opt-utilities",
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(
+      "categories-filter-opt-1",
     );
 
     // Enter toggles utilities without closing
@@ -267,22 +267,22 @@ describe("MultiSelect primitive", () => {
         .getAttribute("aria-selected"),
     ).toBe("true");
 
-    // End jumps to last enabled option (entertainment)
+    // End jumps to last enabled option (entertainment, index 4)
     fireEvent.keyDown(trigger, { key: "End" });
-    expect(listbox.getAttribute("aria-activedescendant")).toBe(
-      "categories-filter-opt-entertainment",
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(
+      "categories-filter-opt-4",
     );
 
-    // ArrowUp skips disabled housing and lands on travel
+    // ArrowUp skips disabled housing (index 3) and lands on travel (index 2)
     fireEvent.keyDown(trigger, { key: "ArrowUp" });
-    expect(listbox.getAttribute("aria-activedescendant")).toBe(
-      "categories-filter-opt-travel",
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(
+      "categories-filter-opt-2",
     );
 
-    // Home jumps back to first enabled option (food)
+    // Home jumps back to first enabled option (food, index 0)
     fireEvent.keyDown(trigger, { key: "Home" });
-    expect(listbox.getAttribute("aria-activedescendant")).toBe(
-      "categories-filter-opt-food",
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(
+      "categories-filter-opt-0",
     );
 
     // Escape closes menu and restores focus to trigger

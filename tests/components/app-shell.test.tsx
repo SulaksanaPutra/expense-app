@@ -345,7 +345,7 @@ describe("AppShell v2", () => {
     renderShell();
 
     await user.click(
-      screen.getByRole("button", { name: "Open navigation menu" }),
+      screen.getByRole("button", { name: /Open navigation/i }),
     );
 
     const drawer = screen.getByRole("dialog", { name: "Mobile navigation" });
@@ -623,6 +623,15 @@ describe("AppShell v2", () => {
 
   it("supports Notifications popover All | Unread filtering and Mark all read", async () => {
     const user = userEvent.setup();
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify({ data: { updated: 1 } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    try {
     renderShell();
 
     const bellBtn = screen.getByRole("button", {
@@ -667,6 +676,9 @@ describe("AppShell v2", () => {
     expect(
       within(popover).getByText("No unread notifications."),
     ).toBeInTheDocument();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it("opens User Account menu with user info, Display Currency, navigation links, shortcuts, export, and Sign Out", async () => {

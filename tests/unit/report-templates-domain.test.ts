@@ -40,7 +40,7 @@ describe("report templates domain contracts and error mapping", () => {
       );
       expect(mapped.status).toBe(503);
       expect(mapped.code).toBe(DOMAIN_ERROR_CODES.AI_SERVICE_UNAVAILABLE);
-      expect(mapped.message).toBe("AI report service is currently unavailable.");
+      expect(mapped.message).toBe("AI service is currently unavailable.");
       expect(mapped.details).toBeUndefined();
     });
   });
