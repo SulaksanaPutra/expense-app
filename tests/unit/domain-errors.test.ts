@@ -174,6 +174,11 @@ describe("Centralized HTTP Error Mapper (src/lib/errors/http.ts)", () => {
       { err: new QueryTimeoutError(), status: 504, code: "QUERY_TIMEOUT" },
       { err: new ValidationDomainError({ field: "amount" }), status: 400, code: "VALIDATION_ERROR" },
       { err: new RateLimitExceededError(), status: 429, code: "RATE_LIMIT_EXCEEDED" },
+      {
+        err: new DomainError(DOMAIN_ERROR_CODES.TRANSFORM_MISSING_KEY),
+        status: 500,
+        code: "TRANSFORM_MISSING_KEY",
+      },
     ];
 
     expect(Object.keys(DOMAIN_ERROR_HTTP_MAP)).toHaveLength(instances.length);

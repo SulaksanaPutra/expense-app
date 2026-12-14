@@ -655,13 +655,14 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
       );
     });
 
+    const truncatedExecution = {
+      ...SAMPLE_EXECUTION,
+      meta: { ...SAMPLE_EXECUTION.meta!, truncated: true },
+    };
     fetchMock.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({
-        ...SAMPLE_EXECUTION,
-        meta: { ...SAMPLE_EXECUTION.meta!, truncated: true },
-      }),
-      text: async () => "",
+      json: async () => truncatedExecution,
+      text: async () => JSON.stringify(truncatedExecution),
     });
 
     await user.click(screen.getByTestId("report-viewer-export-csv-btn"));
