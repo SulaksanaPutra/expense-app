@@ -136,6 +136,15 @@ async function remove(
     userId,
   );
 
+  if (deleted.is_default) {
+    const fallbackHandle = await settlementHandlesService.findFirstByUser(userId);
+    if (fallbackHandle && !fallbackHandle.is_default) {
+      await transactionsService.setDefaultSettlementHandle({
+        handleId: fallbackHandle.id,
+      });
+    }
+  }
+
   return {
     data: {
       deletedHandleId: deleted.id,

@@ -1,3 +1,4 @@
+import { RecordNotFoundError } from "@/lib/errors";
 import type {
   CreateSettlementHandleRequest,
   UpdateSettlementHandleRequest,
@@ -86,8 +87,21 @@ async function remove(handleId: string, userId: string): Promise<SettlementHandl
     .single();
 }
 
+async function findFirstByUser(userId: string): Promise<SettlementHandle | null> {
+  try {
+    const handles = await listByUser(userId);
+    return handles[0] ?? null;
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return null;
+    }
+    throw err;
+  }
+}
+
 export const settlementHandlesService = {
   listByUser,
+  findFirstByUser,
   getById,
   create,
   update,
