@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/error-guard";
 import {
   authenticateContextAsUser,
   cleanupE2EGroupsForUser,
@@ -332,7 +332,11 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     page,
     context,
     baseURL,
+    errorGuard,
   }, testInfo) => {
+    errorGuard.allowUrl(/\/api\/ai\/reports\/quick-chat/);
+    errorGuard.allowStatus(503);
+    errorGuard.allowStatus(429);
     const isMobile = testInfo.project.name.includes("mobile");
     const cycleSlug = getCurrentCycleSlug();
 

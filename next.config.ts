@@ -17,17 +17,60 @@ function resolveWorktreeTurbopackRoot(): string | undefined {
 const turbopackRoot = resolveWorktreeTurbopackRoot();
 const isDev = process.env.NODE_ENV !== "production";
 
+function resolveLoopbackSupabaseCspOrigins(): {
+  httpOrigin: string | null;
+  wsOrigin: string | null;
+} {
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!rawUrl) return { httpOrigin: null, wsOrigin: null };
+  try {
+    const parsed = new URL(rawUrl);
+    if (
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "::1"
+    ) {
+      const wsProtocol = parsed.protocol === "https:" ? "wss:" : "ws:";
+      return {
+        httpOrigin: parsed.origin,
+        wsOrigin: `${wsProtocol}//${parsed.host}`,
+      };
+    }
+  } catch {
+    return { httpOrigin: null, wsOrigin: null };
+  }
+  return { httpOrigin: null, wsOrigin: null };
+}
+
+const localSupabaseCsp = resolveLoopbackSupabaseCspOrigins();
+const imgSrcOrigins = [
+  "'self'",
+  "data:",
+  "blob:",
+  "https://*.supabase.co",
+  "https://*.googleusercontent.com",
+  ...(localSupabaseCsp.httpOrigin ? [localSupabaseCsp.httpOrigin] : []),
+].join(" ");
+
+const connectSrcOrigins = [
+  "'self'",
+  ...(isDev ? ["ws:", "wss:"] : []),
+  "https://*.supabase.co",
+  "wss://*.supabase.co",
+  "https://api.frankfurter.app",
+  ...(localSupabaseCsp.httpOrigin ? [localSupabaseCsp.httpOrigin] : []),
+  ...(localSupabaseCsp.wsOrigin ? [localSupabaseCsp.wsOrigin] : []),
+].join(" ");
+
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   isDev
     ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
     : "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "img-src 'self' data: blob: https://*.supabase.co https://*.googleusercontent.com",
+  `img-src ${imgSrcOrigins}`,
   "font-src 'self' data: https://fonts.gstatic.com",
-  isDev
-    ? "connect-src 'self' ws: wss: https://*.supabase.co wss://*.supabase.co https://api.frankfurter.app"
-    : "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.frankfurter.app",
+  `connect-src ${connectSrcOrigins}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

@@ -6,17 +6,22 @@ import { createWrappedClient } from "@/lib/supabase/server";
 import { RATE_LIMIT_ACTOR } from "@/types";
 
 const requestSessionStorage = new AsyncLocalStorage<{
+  bearerToken?: string;
   supabaseClientPromise?: ReturnType<typeof createWrappedClient>;
   adminClientPromise?: Promise<ReturnType<typeof createWrappedAdminClient>>;
   userIdPromise?: Promise<string | null>;
 }>();
 
-function runWithRequestSessionCache<T>(fn: () => Promise<T>): Promise<T> {
-  return requestSessionStorage.run({}, fn);
+function runWithRequestSessionCache<T>(
+  fn: () => Promise<T>,
+  bearerToken?: string,
+): Promise<T> {
+  return requestSessionStorage.run({ bearerToken }, fn);
 }
 
 async function resolveClientUncached(): ReturnType<typeof createWrappedClient> {
-  return createWrappedClient();
+  const bearerToken = requestSessionStorage.getStore()?.bearerToken;
+  return createWrappedClient(bearerToken);
 }
 
 const getClient = cache(async (): ReturnType<typeof createWrappedClient> => {
@@ -50,11 +55,14 @@ const getAdminClient = cache(
 );
 
 async function resolveOptionalUserIdUncached(): Promise<string | null> {
+  const bearerToken = requestSessionStorage.getStore()?.bearerToken;
   const supabase = await getClient();
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = bearerToken
+    ? await supabase.auth.getUser(bearerToken)
+    : await supabase.auth.getUser();
   if (error || !user) {
     return null;
   }

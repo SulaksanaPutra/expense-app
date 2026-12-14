@@ -46,6 +46,7 @@ jobs:
               - 'docs/architecture/openapi.json'
               - 'src/lib/supabase/**'
               - 'src/lib/auth/**'
+              - 'scripts/seed-schemathesis.mjs'
             business_logic:
               - 'src/services/**'
               - 'src/controllers/**'
@@ -74,6 +75,7 @@ jobs:
               - 'src/components/**'
               - 'src/app/globals.css'
               - 'e2e/**'
+              - 'playwright.config.ts'
             security:
               - 'src/**'
               - 'src/proxy.ts'
@@ -88,6 +90,7 @@ jobs:
               - 'verifications/**'
               - 'docs/specs/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
 
   tier1-database:
     needs: route-aspects
@@ -153,22 +156,15 @@ jobs:
             --config /workspace/_trusted_verifications/verifications/tier1/db/.squawk.toml \
             /workspace/supabase/migrations/*.sql
 
-      - name: Check optional DB secrets
+      - name: Check optional Atlas Cloud token
         id: check-secrets
         env:
           ATLAS_CLOUD_TOKEN: ${{ secrets.ATLAS_CLOUD_TOKEN }}
-          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
-          STAGING_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           if [ -n "$ATLAS_CLOUD_TOKEN" ]; then
             echo "has_atlas_token=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_atlas_token=false" >> "$GITHUB_OUTPUT"
-          fi
-          if [ -n "$STAGING_SUPABASE_URL" ] && [ -n "$STAGING_SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "has_staging_supabase=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_staging_supabase=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Setup Atlas CLI (optional when ATLAS_CLOUD_TOKEN is configured)
@@ -190,15 +186,94 @@ jobs:
           dev-url: postgres://postgres:atlas_dev_password@localhost:5432/ledgersplit_dev?sslmode=disable&search_path=public
           git-base: origin/${{ github.base_ref }}
 
-      - name: Run RLS policy integration tests (optional when staging Supabase secrets are configured)
-        if: steps.check-secrets.outputs.has_staging_supabase == 'true'
+      - name: Setup ephemeral local PG 17 Supabase stack
+        uses: ./.github/actions/setup-ephemeral-supabase
+
+      - name: Run severity-gated upstream splinter.sql check against ephemeral Supabase stack
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_DB_URL: ${{ env.SUPABASE_DB_URL }}
         run: |
-          npm ci --ignore-scripts
-          npm run test:rls
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y postgresql-client
+          fi
+          if [ -f _trusted_verifications/verifications/tier1/db/splinter-runner.mjs ]; then
+            node _trusted_verifications/verifications/tier1/db/splinter-runner.mjs \
+              --db-url="$SUPABASE_DB_URL" \
+              --sql=_trusted_verifications/verifications/tier1/db/splinter.sql \
+              --allowlist=_trusted_verifications/verifications/tier1/db/splinter-allowlist.json
+          else
+            node verifications/tier1/db/splinter-runner.mjs \
+              --db-url="$SUPABASE_DB_URL" \
+              --sql=verifications/tier1/db/splinter.sql \
+              --allowlist=verifications/tier1/db/splinter-allowlist.json
+          fi
+
+      - name: Run RLS policy integration tests against ephemeral Supabase stack
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run test:rls
+
+  tier1-db-scale-explain:
+    needs: route-aspects
+    if: needs.route-aspects.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout trusted Tier 2 DB explain harness from base SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier2
+          persist-credentials: false
+
+      - name: Run db-explain-hypopg.py unit tests
+        run: |
+          TEST_SCRIPT="_trusted_verifications/verifications/tier2/test_db_explain_hypopg.py"
+          if [ ! -f "$TEST_SCRIPT" ]; then
+            TEST_SCRIPT="verifications/tier2/test_db_explain_hypopg.py"
+          fi
+          python3 -m unittest "$TEST_SCRIPT" -v
+
+      - name: Setup ephemeral local PG 17 Supabase stack (secret-free)
+        uses: ./.github/actions/setup-ephemeral-supabase
+
+      - name: Seed 50k-100k synthetic scale rows, enable extensions, and run VACUUM ANALYZE
+        run: |
+          SEED_SQL="_trusted_verifications/verifications/tier2/seed-scale-synthetic.sql"
+          if [ ! -f "$SEED_SQL" ]; then
+            SEED_SQL="verifications/tier2/seed-scale-synthetic.sql"
+          fi
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$SEED_SQL"
+
+      - name: Run authenticated two-step EXPLAIN (ANALYZE, BUFFERS) + non-ANALYZE HypoPG audit
+        env:
+          OUTPUT_PATH: reports/tier2-db/explain-hypopg-report.json
+        run: |
+          EXPLAIN_SCRIPT="_trusted_verifications/verifications/tier2/db-explain-hypopg.py"
+          if [ ! -f "$EXPLAIN_SCRIPT" ]; then
+            EXPLAIN_SCRIPT="verifications/tier2/db-explain-hypopg.py"
+          fi
+          mkdir -p reports/tier2-db
+          python3 -m pip install --quiet 'psycopg[binary]'
+          python3 "$EXPLAIN_SCRIPT" \
+            --db-uri "$SUPABASE_DB_URL" \
+            --output "$OUTPUT_PATH"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tier1-db-explain-hypopg-report
+          path: reports/tier2-db/
+          if-no-files-found: ignore
+          retention-days: 14
 
   tier1-backend-api:
     needs: route-aspects
@@ -235,13 +310,24 @@ jobs:
       - name: Run deterministic controller auth & tenant guard audit
         run: node _trusted_verifications/verifications/tier1/api/verify-controller-auth-guards.mjs
 
-      - name: Start ephemeral Next.js server for Schemathesis v4
-        if: ${{ vars.ENABLE_SCHEMATHESIS_LIVE == 'true' }}
+      - name: Setup ephemeral local PG 17 Supabase stack
+        uses: ./.github/actions/setup-ephemeral-supabase
+
+      - name: Provision deterministic Schemathesis Tenant A/B fixtures
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.EPHEMERAL_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EPHEMERAL_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run seed:schemathesis
+
+      - name: Start ephemeral Next.js server for Schemathesis v4
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          nohup npm run start -- --hostname 127.0.0.1 --port 3000 > reports-server.log 2>&1 &
+          mkdir -p reports
+          nohup npm run start -- --hostname 127.0.0.1 --port 3000 > reports/server.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:3000/api/health > /dev/null; then
               exit 0
@@ -249,22 +335,22 @@ jobs:
             sleep 1
           done
           echo "::error::Next.js server failed to become healthy on :3000"
+          cat reports/server.log || true
           exit 1
 
       - name: Run Schemathesis v4 OpenAPI contract & fuzzing suite
-        if: ${{ vars.ENABLE_SCHEMATHESIS_LIVE == 'true' }}
         uses: schemathesis/action@v3
         env:
-          API_TOKEN_TENANT_A: ${{ secrets.EPHEMERAL_USER_A_JWT }}
-          TENANT_B_GROUP_ID: ${{ vars.EPHEMERAL_GROUP_B_ID }}
-          TENANT_B_EXPENSE_ID: ${{ vars.EPHEMERAL_EXPENSE_B_ID }}
+          API_TOKEN_TENANT_A: ${{ env.API_TOKEN_TENANT_A }}
+          TENANT_B_GROUP_ID: ${{ env.TENANT_B_GROUP_ID }}
+          TENANT_B_EXPENSE_ID: ${{ env.TENANT_B_EXPENSE_ID }}
           SCHEMATHESIS_HOOKS: _trusted_verifications/verifications/tier1/api/schemathesis_hooks.py
         with:
           schema: docs/architecture/openapi.json
+          config-file: _trusted_verifications/verifications/tier1/api/schemathesis.toml
           base-url: http://127.0.0.1:3000
           wait-for-schema: 15
           args: >-
-            --config-file _trusted_verifications/verifications/tier1/api/schemathesis.toml
             --report junit,html,json
             --report-dir reports/schemathesis
 
@@ -469,6 +555,64 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  tier1-authenticated-e2e:
+    needs: route-aspects
+    if: >-
+      needs.route-aspects.outputs.ui_ux == 'true' ||
+      needs.route-aspects.outputs.backend_api == 'true' ||
+      needs.route-aspects.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Setup ephemeral local PG 17 Supabase stack
+        uses: ./.github/actions/setup-ephemeral-supabase
+
+      - name: Build Next.js production app against ephemeral Supabase
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Run authenticated Playwright E2E suite (desktop & mobile)
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_BASE_URL: http://127.0.0.1:3100
+        run: |
+          npx --no-install playwright test \
+            e2e/app-shell.spec.ts \
+            e2e/mobile-views.spec.ts \
+            e2e/v2-cross-spec-regression.spec.ts \
+            e2e/empty-states.spec.ts
+
+      - name: Upload Playwright HTML report and trace artifacts on failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: tier1-authenticated-e2e-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   tier1-security-sast:
     needs: route-aspects
     if: needs.route-aspects.outputs.security == 'true'
@@ -564,6 +708,9 @@ jobs:
             node --check "$f"
           done
           node verifications/tier1/run-tier1-local.mjs --list --json > /dev/null
+          if [ -f verifications/tier2/test_db_explain_hypopg.py ]; then
+            python3 -m unittest verifications/tier2/test_db_explain_hypopg.py -v
+          fi
           if [ -f tests/verification-system.test.ts ]; then
             npm run test -- tests/verification-system.test.ts
           fi
@@ -574,10 +721,12 @@ jobs:
     needs:
       - route-aspects
       - tier1-database
+      - tier1-db-scale-explain
       - tier1-backend-api
       - tier1-business-logic
       - tier1-architecture
       - tier1-ui-a11y
+      - tier1-authenticated-e2e
       - tier1-security-sast
       - tier1-verification-self-test
     runs-on: ubuntu-latest

@@ -1,0 +1,104 @@
+name: Setup Ephemeral Supabase Stack
+description: >-
+  Install pinned Supabase CLI >= 3.4.0, validate supabase/config.jsonc offline,
+  boot an ephemeral local PG 17 Supabase stack with unused services excluded,
+  and export SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, and
+  SUPABASE_DB_URL.
+
+inputs:
+  cli-version:
+    description: "Explicit pinned Supabase CLI version (>= 3.4.0, never 'latest')"
+    required: false
+    default: "3.4.0"
+  workdir:
+    description: "Directory containing the supabase/ folder"
+    required: false
+    default: "."
+  exclude-services:
+    description: "Comma-separated services to exclude via supabase start -x"
+    required: false
+    default: "studio,imgproxy,logflare,vector,mailpit,postgres-meta,edge-runtime,supavisor"
+
+outputs:
+  supabase-url:
+    description: "Local Supabase API URL"
+    value: ${{ steps.export-env.outputs.supabase-url }}
+  supabase-anon-key:
+    description: "Local Supabase anon key"
+    value: ${{ steps.export-env.outputs.supabase-anon-key }}
+  supabase-service-role-key:
+    description: "Local Supabase service role key"
+    value: ${{ steps.export-env.outputs.supabase-service-role-key }}
+  supabase-db-url:
+    description: "Local Supabase Postgres 17 connection URL"
+    value: ${{ steps.export-env.outputs.supabase-db-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Verify explicit pinned Supabase CLI version (>= 3.4.0)
+      shell: bash
+      env:
+        CLI_VERSION: ${{ inputs.cli-version }}
+      run: |
+        if [ -z "$CLI_VERSION" ] || [ "$CLI_VERSION" = "latest" ] || [ "$CLI_VERSION" = "beta" ] || [ "$CLI_VERSION" = "next" ]; then
+          echo "::error::cli-version must be an explicit pinned semver >= 3.4.0 (got '$CLI_VERSION')."
+          exit 1
+        fi
+        if ! [[ "$CLI_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+          echo "::error::cli-version must be an explicit X.Y.Z semver >= 3.4.0 (got '$CLI_VERSION')."
+          exit 1
+        fi
+        MAJOR="${BASH_REMATCH[1]}"
+        MINOR="${BASH_REMATCH[2]}"
+        if [ "$MAJOR" -lt 3 ] || { [ "$MAJOR" -eq 3 ] && [ "$MINOR" -lt 4 ]; }; then
+          echo "::error::cli-version must be >= 3.4.0 (got '$CLI_VERSION')."
+          exit 1
+        fi
+
+    - name: Setup pinned Supabase CLI
+      uses: supabase/setup-cli@v3
+      with:
+        version: ${{ inputs.cli-version }}
+
+    - name: Validate supabase/config.jsonc offline
+      shell: bash
+      working-directory: ${{ inputs.workdir }}
+      run: supabase config validate
+
+    - name: Start ephemeral local PG 17 Supabase stack
+      shell: bash
+      working-directory: ${{ inputs.workdir }}
+      run: supabase start -x "${{ inputs.exclude-services }}"
+
+    - name: Export ephemeral Supabase connection environment variables
+      id: export-env
+      shell: bash
+      working-directory: ${{ inputs.workdir }}
+      run: |
+        STATUS_JSON="$(supabase status -o json)"
+        SUPABASE_URL="$(printf '%s' "$STATUS_JSON" | jq -r '.API_URL // empty')"
+        SUPABASE_ANON_KEY="$(printf '%s' "$STATUS_JSON" | jq -r '.ANON_KEY // .PUBLISHABLE_KEY // empty')"
+        SUPABASE_SERVICE_ROLE_KEY="$(printf '%s' "$STATUS_JSON" | jq -r '.SERVICE_ROLE_KEY // .SECRET_KEY // empty')"
+        SUPABASE_DB_URL="$(printf '%s' "$STATUS_JSON" | jq -r '.DB_URL // empty')"
+
+        if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$SUPABASE_DB_URL" ]; then
+          echo "::error::Failed to extract all required Supabase connection env vars from 'supabase status -o json'."
+          exit 1
+        fi
+
+        echo "::add-mask::$SUPABASE_SERVICE_ROLE_KEY"
+
+        {
+          echo "SUPABASE_URL=$SUPABASE_URL"
+          echo "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$SUPABASE_SERVICE_ROLE_KEY"
+          echo "SUPABASE_DB_URL=$SUPABASE_DB_URL"
+        } >> "$GITHUB_ENV"
+
+        {
+          echo "supabase-url=$SUPABASE_URL"
+          echo "supabase-anon-key=$SUPABASE_ANON_KEY"
+          echo "supabase-service-role-key=$SUPABASE_SERVICE_ROLE_KEY"
+          echo "supabase-db-url=$SUPABASE_DB_URL"
+        } >> "$GITHUB_OUTPUT"
