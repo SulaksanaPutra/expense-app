@@ -11,6 +11,7 @@ import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
+import { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import {
@@ -302,6 +303,17 @@ export function useExpensesLedgerState(params: {
     serverExpenses,
   ]);
 
+  const liveFxRates = useDashboardFxRates(
+    activeGroupId,
+    effectiveUserBaseCurrency,
+    scopedGroups,
+  );
+
+  const mergedFxRates = React.useMemo<Record<string, number> | undefined>(() => {
+    if (!initialFxRates && !liveFxRates) return undefined;
+    return { ...(initialFxRates ?? {}), ...(liveFxRates ?? {}) };
+  }, [initialFxRates, liveFxRates]);
+
   const kpi = React.useMemo(() => {
     if (
       initialSummary &&
@@ -321,7 +333,7 @@ export function useExpensesLedgerState(params: {
       cycleSlug: cycle,
       effectiveDisplayCurrency: effectiveUserBaseCurrency,
       personalShareCapCents,
-      fxRatesToTarget: initialFxRates,
+      fxRatesToTarget: mergedFxRates,
     });
   }, [
     activeGroupId,
@@ -332,7 +344,7 @@ export function useExpensesLedgerState(params: {
     debts,
     effectiveUserBaseCurrency,
     initialCycleSummaries.length,
-    initialFxRates,
+    mergedFxRates,
     initialSummary,
     personalShareCapCents,
     prevCycleSummaries,
