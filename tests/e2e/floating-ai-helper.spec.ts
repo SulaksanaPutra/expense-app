@@ -9,24 +9,6 @@ import {
 
 const RUN_ID = `${Date.now()}`;
 const E2E_PREFIX = `[E2E-worker-1-${RUN_ID}]`;
-const E2E_USER_EMAIL = `e2e-253-helper-${RUN_ID}@ledgersplit.test`;
-const E2E_USER_NAME = "Jordan Helper";
-
-async function suppressOnboarding(page: Page, userId: string) {
-  await page.addInitScript((uid) => {
-    window.localStorage.setItem(
-      `ledgersplit:onboarding:v2:${uid}`,
-      JSON.stringify({
-        seenScopes: {
-          dashboard: true,
-          expenses: true,
-          "split-groups": true,
-          settings: true,
-        },
-      }),
-    );
-  }, userId);
-}
 
 async function assertNoHorizontalOverflow(page: Page) {
   const metrics = await page.evaluate(() => ({
