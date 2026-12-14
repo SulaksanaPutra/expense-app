@@ -89,7 +89,6 @@ const ACTIVE_GROUP: Group = {
   status: GROUP_STATUS.ACTIVE,
   cycle_reset_day: 1,
   created_by: USER_ID,
-  allow_any_member_add_expense: true,
   require_receipt_over_100: false,
   trip_auto_archive_enabled: true,
   trip_auto_archive_days: 14,
