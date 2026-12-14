@@ -26,14 +26,12 @@ LEAK_MARKERS = (
 
 TENANT_B_GROUP_ID = os.environ.get("TENANT_B_GROUP_ID", "").strip()
 TENANT_B_EXPENSE_ID = os.environ.get("TENANT_B_EXPENSE_ID", "").strip()
-REACHABILITY_IGNORED_OPERATIONS = {
+DEFAULT_REACHABILITY_IGNORED_OPERATIONS = (
     "GET /api/dev/demo-login",
     "GET /api/cron/cycle-reset",
     "POST /api/cron/cycle-reset",
     "DELETE /api/account",
-}
-_tested_operations: set[str] = set()
-_reached_2xx_operations: set[str] = set()
+)
 
 
 @schemathesis.hook
@@ -77,21 +75,39 @@ def check_tenant_isolation(ctx, response, case):
         )
 
 
-@schemathesis.hook
-def after_call(ctx, case, response):
-    """Track every tested operation and whether it ever reached a 2xx response."""
-    op = f"{case.method.upper()} {case.path}"
-    if op not in REACHABILITY_IGNORED_OPERATIONS:
-        _tested_operations.add(op)
-        if 200 <= response.status_code < 300:
-            _reached_2xx_operations.add(op)
+@schemathesis.check
+class EnsureReachability:
+    """
+    Schemathesis v4 class-based check preventing silent auth/routing misconfigurations
+    where documented routes only ever return 401/404.
 
+    Configurable in schemathesis.toml via:
+      [checks.EnsureReachability]
+      ignore_operations = ["GET /api/dev/demo-login", ...]
+    """
 
-@schemathesis.hook
-def after_run(ctx):
-    """Prevents silent auth/routing misconfigurations where documented routes only return 401/404."""
-    unreached = _tested_operations - _reached_2xx_operations
-    if unreached:
-        raise AssertionError(
-            f"Operations never reached a 2xx response: {sorted(unreached)}"
+    def __init__(self, ignore_operations=None):
+        ignored = (
+            ignore_operations
+            if ignore_operations is not None
+            else DEFAULT_REACHABILITY_IGNORED_OPERATIONS
         )
+        self.ignored_operations: set[str] = {str(op).strip() for op in ignored}
+        self.tested_operations: set[str] = set()
+        self.reached_2xx_operations: set[str] = set()
+
+    def after_response(self, ctx, response, case):
+        """Track every tested operation and whether it reached a 2xx response (idempotent across shrinking/replay)."""
+        op = f"{case.method.upper()} {case.path}"
+        if op not in self.ignored_operations:
+            self.tested_operations.add(op)
+            if 200 <= response.status_code < 300:
+                self.reached_2xx_operations.add(op)
+
+    def after_run(self, ctx):
+        """Fail the run if any tested operation never reached a 2xx response."""
+        unreached = self.tested_operations - self.reached_2xx_operations
+        if unreached:
+            raise AssertionError(
+                f"Operations never reached a 2xx response: {sorted(unreached)}"
+            )

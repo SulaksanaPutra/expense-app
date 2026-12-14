@@ -79,7 +79,9 @@ const COMMENT_GENERAL_RULES = [
   },
   {
     id: "stub-simplified",
-    pattern: /\bsimplified\b/i,
+    // Allow canonical LedgerSplit Debt Simplification domain terminology ("simplified debts", "simplified transfers")
+    pattern:
+      /\bsimplified\b(?!\s+(?:peer\s+balances?|transfers?|debts?|balances?)\b)/i,
     label: 'Half-baked marker "simplified"',
   },
   {
@@ -207,12 +209,12 @@ export function isNonJsxServerFile(filePath, sourceOrContent) {
     return true;
   }
 
-  // Client UI component & route-scoped UI helper directories (without `"use server"`) are not server files
+  // Client UI component & Next.js App Router UI route directories (everything under src/app/
+  // except src/app/api/ and server Route Handlers `route.ts`, without `"use server"`) are UI helper files.
+  const isRouteHandler = /(?:^|\/)route\.(?:ts|js|mjs|cjs)$/i.test(rel);
   if (
     rel.startsWith("src/components/") ||
-    rel.startsWith("src/app/(app)/") ||
-    rel.startsWith("src/app/login/") ||
-    rel.startsWith("src/app/join/")
+    (rel.startsWith("src/app/") && !rel.startsWith("src/app/api/") && !isRouteHandler)
   ) {
     return false;
   }

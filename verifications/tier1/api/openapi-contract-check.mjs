@@ -3,7 +3,8 @@
  * verifications/tier1/api/openapi-contract-check.mjs
  *
  * Zero-dependency deterministic OpenAPI contract auditor verifying
- * `docs/architecture/openapi.json` against `src/app/api/[[...route]]/route.ts`.
+ * `docs/architecture/openapi.json` against `src/app/api/[[...route]]/route.ts`
+ * (including mounted Hono sub-routers via `.route(...)` and chained handlers).
  *
  * Exports:
  *   - auditOpenApiContract(rootDir, options)
@@ -19,13 +20,20 @@ import { fileURLToPath } from "node:url";
 const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+function joinRoutePaths(prefix, subPath) {
+  const cleanPrefix = (prefix || "").replace(/\/+$/, "");
+  const cleanSub = subPath.startsWith("/") ? subPath : `/${subPath}`;
+  if (!cleanPrefix) return cleanSub;
+  if (cleanSub === "/") return cleanPrefix || "/";
+  if (cleanSub === cleanPrefix || cleanSub.startsWith(`${cleanPrefix}/`)) {
+    return cleanSub;
+  }
+  return `${cleanPrefix}${cleanSub}`;
+}
+
 function toOpenApiPath(rawPath, basePath) {
-  const withLeadingSlash = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
-  const fullPath =
-    basePath && !withLeadingSlash.startsWith(`${basePath}/`) && withLeadingSlash !== basePath
-      ? `${basePath}${withLeadingSlash === "/" ? "" : withLeadingSlash}`
-      : withLeadingSlash;
-  return fullPath.replace(/:([A-Za-z0-9_]+)/g, "{$1}");
+  const fullPath = joinRoutePaths(basePath, rawPath);
+  return fullPath.replace(/:([A-Za-z0-9_]+)(?:\{[^}]+\})?/g, "{$1}");
 }
 
 function stripTsComments(sourceText) {
@@ -78,20 +86,130 @@ function stripTsComments(sourceText) {
   return out;
 }
 
-function extractCatchAllRoutes(sourceText) {
-  const cleanSource = stripTsComments(sourceText);
-  const basePathMatch = cleanSource.match(/\.basePath\(\s*["']([^"']+)["']\s*\)/);
-  const basePath = basePathMatch ? basePathMatch[1].replace(/\/+$/, "") : "/api";
+function resolveImportFile(root, fromFile, spec) {
+  let candidateBase = null;
+  if (spec.startsWith("./") || spec.startsWith("../")) {
+    candidateBase = path.resolve(path.dirname(fromFile), spec);
+  } else if (spec.startsWith("@/")) {
+    candidateBase = path.join(root, "src", spec.slice(2));
+  } else {
+    return null;
+  }
 
+  const candidates = [
+    candidateBase,
+    `${candidateBase}.ts`,
+    `${candidateBase}.tsx`,
+    path.join(candidateBase, "index.ts"),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c) && fs.statSync(c).isFile()) {
+      return c;
+    }
+  }
+  return null;
+}
+
+function collectImports(cleanSource) {
+  const imports = new Map();
+  // default import: import foo from "..."
+  const defaultRe = /\bimport\s+([A-Za-z_$][A-Za-z0-9_$]*)\s+from\s+["']([^"']+)["']/g;
+  let m;
+  while ((m = defaultRe.exec(cleanSource)) !== null) {
+    imports.set(m[1], m[2]);
+  }
+  // named imports: import { a, b as c } from "..."
+  const namedRe = /\bimport\s*\{([^}]+)\}\s*from\s+["']([^"']+)["']/g;
+  while ((m = namedRe.exec(cleanSource)) !== null) {
+    const spec = m[2];
+    for (const part of m[1].split(",")) {
+      const cleaned = part.replace(/\btype\s+/, "").trim();
+      if (!cleaned) continue;
+      const asMatch = cleaned.match(/^([A-Za-z_$][A-Za-z0-9_$]*)\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)$/);
+      const localName = asMatch ? asMatch[2] : cleaned;
+      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(localName)) {
+        imports.set(localName, spec);
+      }
+    }
+  }
+  return imports;
+}
+
+/**
+ * Extracts Hono routes from an entrypoint file, handling:
+ * - arbitrary router variable names (any `new Hono(...)` or `.basePath(...)`)
+ * - chained `.get(...).post(...)` registrations
+ * - single/double-quoted and static template literal paths
+ * - mounted sub-routers via `.route("/prefix", subRouter)` (in-file or imported)
+ */
+function extractHonoRoutesFromFile(root, filePath, inheritedBasePath, visitedFiles, filesChecked) {
+  const absPath = path.resolve(filePath);
+  if (visitedFiles.has(absPath) || !fs.existsSync(absPath)) {
+    return [];
+  }
+  visitedFiles.add(absPath);
+  filesChecked.add(absPath);
+
+  const sourceText = fs.readFileSync(absPath, "utf8");
+  const cleanSource = stripTsComments(sourceText);
+
+  const basePathMatch = cleanSource.match(/\.basePath\(\s*["'`]([^"'`${}]+)["'`]\s*\)/);
+  const localBasePath = basePathMatch
+    ? joinRoutePaths(inheritedBasePath, basePathMatch[1])
+    : inheritedBasePath;
+
+  const imports = collectImports(cleanSource);
   const routes = [];
+
+  // 1. Identify local Hono router variable names (e.g. `const app = new Hono()`, `const sub = new Hono().basePath(...)`)
+  const honoVars = new Set(["app"]);
+  const varRe =
+    /\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:new\s+Hono\b|[A-Za-z_$][A-Za-z0-9_$]*\.basePath\s*\()/g;
+  let vm;
+  while ((vm = varRe.exec(cleanSource)) !== null) {
+    honoVars.add(vm[1]);
+  }
+
+  // 2. Match `.get/post/put/patch/delete("path", ...)` on Hono instances or chained calls
+  //    (avoids matching `searchParams.get(...)` or `headers.get(...)` by requiring path to start with `/`)
   const routeRe =
-    /\bapp\.(get|post|put|patch|delete)\s*\(\s*["']([^"']+)["']/gi;
+    /\.(get|post|put|patch|delete)\s*\(\s*["'`](\/[^"'`${}]*)["'`]\s*,/gi;
   let match;
   while ((match = routeRe.exec(cleanSource)) !== null) {
     const method = match[1].toUpperCase();
-    const openApiPath = toOpenApiPath(match[2], basePath);
-    routes.push({ method, openApiPath });
+    const rawPath = match[2];
+    const openApiPath = toOpenApiPath(rawPath, localBasePath);
+    routes.push({
+      method,
+      openApiPath,
+      source: path.relative(root, absPath).replace(/\\/g, "/"),
+    });
   }
+
+  // 3. Follow `.route("/prefix", subRouter)` mounts to imported sub-router files
+  const mountRe =
+    /\.route\s*\(\s*["'`](\/[^"'`${}]*)["'`]\s*,\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\)/g;
+  let mm;
+  while ((mm = mountRe.exec(cleanSource)) !== null) {
+    const mountPrefix = joinRoutePaths(localBasePath, mm[1]);
+    const subRouterVar = mm[2];
+    const importSpec = imports.get(subRouterVar);
+    if (importSpec) {
+      const targetFile = resolveImportFile(root, absPath, importSpec);
+      if (targetFile) {
+        routes.push(
+          ...extractHonoRoutesFromFile(
+            root,
+            targetFile,
+            mountPrefix,
+            visitedFiles,
+            filesChecked,
+          ),
+        );
+      }
+    }
+  }
+
   return routes;
 }
 
@@ -102,6 +220,7 @@ function extractCatchAllRoutes(sourceText) {
  * @param {{ strict?: boolean }} [options]
  */
 export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
+  const strict = Boolean(options?.strict);
   const root = path.resolve(rootDir);
   const specPath = path.join(root, "docs", "architecture", "openapi.json");
   const catchAllPath = path.join(
@@ -123,6 +242,7 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     });
     return {
       ok: false,
+      strict,
       specPath,
       routeFilesChecked: 0,
       documentedOperations: 0,
@@ -141,6 +261,7 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     });
     return {
       ok: false,
+      strict,
       specPath,
       routeFilesChecked: 0,
       documentedOperations: 0,
@@ -162,6 +283,7 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     });
     return {
       ok: false,
+      strict,
       specPath,
       routeFilesChecked: 0,
       documentedOperations: 0,
@@ -187,6 +309,7 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     });
     return {
       ok: false,
+      strict,
       specPath,
       routeFilesChecked: 0,
       documentedOperations: 0,
@@ -196,19 +319,31 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     };
   }
 
-  const catchAllSource = fs.readFileSync(catchAllPath, "utf8");
-  const declaredRoutes = extractCatchAllRoutes(catchAllSource);
+  const visitedFiles = new Set();
+  const filesChecked = new Set();
+  const declaredRoutes = extractHonoRoutesFromFile(
+    root,
+    catchAllPath,
+    "/api",
+    visitedFiles,
+    filesChecked,
+  );
   const relSource = "src/app/api/[[...route]]/route.ts";
 
-  for (const { method, openApiPath } of declaredRoutes) {
+  const seenDeclared = new Set();
+  for (const { method, openApiPath, source } of declaredRoutes) {
+    const key = `${method} ${openApiPath}`;
+    if (seenDeclared.has(key)) continue;
+    seenDeclared.add(key);
+
     const pathItem = spec.paths[openApiPath];
     if (!pathItem || typeof pathItem !== "object") {
       findings.push({
         severity: "error",
         rule: "route-documented-in-openapi",
         path: openApiPath,
-        source: relSource,
-        message: `Route "${openApiPath}" (${relSource}) is not documented in docs/architecture/openapi.json. Run "npm run docs:api".`,
+        source,
+        message: `Route "${openApiPath}" (${source}) is not documented in docs/architecture/openapi.json. Run "npm run docs:api".`,
       });
       continue;
     }
@@ -218,32 +353,31 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
         rule: "method-documented-in-openapi",
         path: openApiPath,
         method,
-        source: relSource,
-        message: `Handler ${method} ${openApiPath} (${relSource}) is missing from docs/architecture/openapi.json. Run "npm run docs:api".`,
+        source,
+        message: `Handler ${method} ${openApiPath} (${source}) is missing from docs/architecture/openapi.json. Run "npm run docs:api".`,
       });
     }
   }
 
-  const declaredSet = new Set(
-    declaredRoutes.map(({ method, openApiPath }) => `${method} ${openApiPath}`),
-  );
-
   let documentedOperations = 0;
   for (const [routePath, pathItem] of Object.entries(spec.paths)) {
     if (!pathItem || typeof pathItem !== "object") continue;
+
+    const pathLevelParams = Array.isArray(pathItem.parameters) ? pathItem.parameters : [];
+    const requiredPathParams = [...routePath.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
 
     for (const method of HTTP_METHODS) {
       const op = pathItem[method.toLowerCase()];
       if (!op || typeof op !== "object") continue;
 
       documentedOperations += 1;
-      if (!declaredSet.has(`${method} ${routePath}`)) {
+      if (!seenDeclared.has(`${method} ${routePath}`)) {
         findings.push({
           severity: "error",
           rule: "openapi-no-stale-route",
           path: routePath,
           method,
-          message: `OpenAPI documents ${method} ${routePath}, which is not declared in ${relSource}. Run "npm run docs:api".`,
+          message: `OpenAPI documents ${method} ${routePath}, which is not declared in ${relSource} (or its mounted sub-routers). Run "npm run docs:api".`,
         });
       }
       const responses = op.responses;
@@ -273,6 +407,37 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
           });
         }
       }
+
+      // Strict-mode contract checks (warn in default mode, fail in --strict mode)
+      if (!op.operationId && !op.summary) {
+        findings.push({
+          severity: strict ? "error" : "warn",
+          rule: "operation-has-metadata",
+          path: routePath,
+          method,
+          message: `Operation ${method} ${routePath} is missing both operationId and summary.`,
+        });
+      }
+
+      if (requiredPathParams.length > 0) {
+        const opParams = Array.isArray(op.parameters) ? op.parameters : [];
+        const declaredPathParams = new Set(
+          [...pathLevelParams, ...opParams]
+            .filter((p) => p && typeof p === "object" && p.in === "path" && typeof p.name === "string")
+            .map((p) => p.name),
+        );
+        for (const paramName of requiredPathParams) {
+          if (!declaredPathParams.has(paramName)) {
+            findings.push({
+              severity: strict ? "error" : "warn",
+              rule: "path-param-declared",
+              path: routePath,
+              method,
+              message: `Path parameter "{${paramName}}" in ${method} ${routePath} is not declared in OpenAPI parameters.`,
+            });
+          }
+        }
+      }
     }
   }
 
@@ -280,9 +445,10 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
   const warnings = findings.filter((f) => f.severity === "warn").length;
 
   return {
-    ok: errors === 0,
+    ok: errors === 0 && (!strict || warnings === 0),
+    strict,
     specPath,
-    routeFilesChecked: 1,
+    routeFilesChecked: filesChecked.size,
     documentedOperations,
     errors,
     warnings,

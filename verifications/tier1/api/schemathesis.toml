@@ -5,7 +5,6 @@
 continue-on-failure = true
 rate-limit = "100/s"
 request-timeout = 5
-max-response-time = 1.5
 
 headers = { Authorization = "Bearer ${API_TOKEN_TENANT_A}" }
 
@@ -34,12 +33,21 @@ fail-on = ["missing_auth", "rate_limited", "missing_test_data", "validation_mism
 enabled = true
 
 [checks]
+max_response_time = 1.5
 not_a_server_error.enabled = true
 status_code_conformance.enabled = true
 content_type_conformance.enabled = true
 response_schema_conformance.enabled = true
 negative_data_rejection.enabled = true
 positive_data_acceptance.enabled = true
+
+[checks.EnsureReachability]
+ignore_operations = [
+  "GET /api/dev/demo-login",
+  "GET /api/cron/cycle-reset",
+  "POST /api/cron/cycle-reset",
+  "DELETE /api/account",
+]
 
 [[operations]]
 include-name = "POST /api/groups"

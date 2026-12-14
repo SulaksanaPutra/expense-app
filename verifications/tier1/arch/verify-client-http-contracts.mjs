@@ -39,7 +39,7 @@ const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
  * Regex matching 404-for-empty collection, report, and search API endpoints.
  * Entity-by-ID lookups (e.g. `/api/expenses/${id}` or `/api/groups/${id}`) are excluded.
  */
-const COLLECTION_ENDPOINT_PATTERNS = [
+const DEFAULT_COLLECTION_ENDPOINT_PATTERNS = [
   /\/api\/expenses(?:\?|$)/,
   /\/api\/expenses\/[^/?#]+\/(?:revisions|adjustments)(?:\?|$)/,
   /\/api\/reports\/expenses(?:\?|$)/,
@@ -52,14 +52,100 @@ const COLLECTION_ENDPOINT_PATTERNS = [
 ];
 
 /**
- * Regex matching optional singleton GET endpoints that return 404 RECORD_NOT_FOUND
+ * Fallback regex matching optional singleton GET endpoints that return 404 RECORD_NOT_FOUND
  * when no row exists and must use `fetchJsonOrNull`.
  */
-const OPTIONAL_SINGLETON_ENDPOINT_PATTERNS = [
+const DEFAULT_OPTIONAL_SINGLETON_ENDPOINT_PATTERNS = [
   /\/api\/groups\/[^/?#]+\/settings(?:\?|$)/,
   /\/api\/realtime\/events(?:\?|$)/,
   /\/api\/fx(?:\?|$)/,
 ];
+
+function openApiPathToRegex(routePath) {
+  const escaped = routePath
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\\\{[^}]+\\\}/g, "[^/?#]+");
+  return new RegExp(`${escaped}(?:\\?|$)`);
+}
+
+function isCollectionOpenApiGet(routePath, getOp) {
+  // Entity-by-ID paths like /api/groups/{id} are not collections
+  if (/\{[^}]+\}$/.test(routePath)) return false;
+  const schema200 =
+    getOp?.responses?.["200"]?.content?.["application/json"]?.schema;
+  if (schema200) {
+    if (schema200.type === "array") return true;
+    const props = schema200.properties;
+    if (props && typeof props === "object") {
+      for (const val of Object.values(props)) {
+        if (val && typeof val === "object" && val.type === "array") {
+          return true;
+        }
+      }
+    }
+  }
+  return /\/(?:expenses|revisions|adjustments|settlements|reminders|notifications|search|groups|members|balances|debts|audit-logs|billing-cycles|cycle-summaries|invites|summary)$/.test(
+    routePath,
+  );
+}
+
+/**
+ * Dynamically derives 404-for-empty collection and optional-singleton GET endpoint
+ * patterns from `docs/architecture/openapi.json` when available, falling back to
+ * the canonical defaults when the spec is absent.
+ */
+function resolveEndpointPatterns(rootDir) {
+  const specPath = path.join(rootDir, "docs", "architecture", "openapi.json");
+  if (!fs.existsSync(specPath)) {
+    return {
+      collectionPatterns: DEFAULT_COLLECTION_ENDPOINT_PATTERNS,
+      singletonPatterns: DEFAULT_OPTIONAL_SINGLETON_ENDPOINT_PATTERNS,
+      source: "defaults",
+    };
+  }
+  try {
+    const spec = JSON.parse(fs.readFileSync(specPath, "utf8"));
+    const paths = spec?.paths;
+    if (!paths || typeof paths !== "object") {
+      return {
+        collectionPatterns: DEFAULT_COLLECTION_ENDPOINT_PATTERNS,
+        singletonPatterns: DEFAULT_OPTIONAL_SINGLETON_ENDPOINT_PATTERNS,
+        source: "defaults",
+      };
+    }
+    const collectionPatterns = [];
+    const singletonPatterns = [];
+    for (const [routePath, pathItem] of Object.entries(paths)) {
+      if (!pathItem || typeof pathItem !== "object") continue;
+      const getOp = pathItem.get;
+      if (!getOp || typeof getOp !== "object") continue;
+      const has404 = Boolean(getOp.responses && getOp.responses["404"]);
+      if (!has404) continue;
+      // Skip entity-by-ID routes (e.g. /api/expenses/{id})
+      if (/\{[^}]+\}$/.test(routePath)) continue;
+      const re = openApiPathToRegex(routePath);
+      if (isCollectionOpenApiGet(routePath, getOp)) {
+        collectionPatterns.push(re);
+      } else {
+        singletonPatterns.push(re);
+      }
+    }
+    if (collectionPatterns.length === 0 && singletonPatterns.length === 0) {
+      return {
+        collectionPatterns: DEFAULT_COLLECTION_ENDPOINT_PATTERNS,
+        singletonPatterns: DEFAULT_OPTIONAL_SINGLETON_ENDPOINT_PATTERNS,
+        source: "defaults",
+      };
+    }
+    return { collectionPatterns, singletonPatterns, source: "openapi.json" };
+  } catch {
+    return {
+      collectionPatterns: DEFAULT_COLLECTION_ENDPOINT_PATTERNS,
+      singletonPatterns: DEFAULT_OPTIONAL_SINGLETON_ENDPOINT_PATTERNS,
+      source: "defaults",
+    };
+  }
+}
 
 function walkTsFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -143,14 +229,14 @@ function extractUrlSample(expr) {
   return null;
 }
 
-function isCollectionEndpointUrl(urlSample) {
+function isCollectionEndpointUrl(urlSample, patterns = DEFAULT_COLLECTION_ENDPOINT_PATTERNS) {
   if (!urlSample) return false;
-  return COLLECTION_ENDPOINT_PATTERNS.some((re) => re.test(urlSample));
+  return patterns.some((re) => re.test(urlSample));
 }
 
-function isOptionalSingletonEndpointUrl(urlSample) {
+function isOptionalSingletonEndpointUrl(urlSample, patterns = DEFAULT_OPTIONAL_SINGLETON_ENDPOINT_PATTERNS) {
   if (!urlSample) return false;
-  return OPTIONAL_SINGLETON_ENDPOINT_PATTERNS.some((re) => re.test(urlSample));
+  return patterns.some((re) => re.test(urlSample));
 }
 
 function hasMutatingMethodOption(initArg) {
@@ -245,7 +331,7 @@ function isSilentCatchBlock(block) {
   return false;
 }
 
-function inspectFile(sf, rel, add) {
+function inspectFile(sf, rel, add, endpointPatterns) {
   // Collect local const URL variables so `const url = "/api/expenses?..."; fetchJson(url)` is also caught
   const localUrlSamples = new Map();
 
@@ -316,14 +402,14 @@ function inspectFile(sf, rel, add) {
         const initArg = node.arguments[1];
         if (urlArg && !hasMutatingMethodOption(initArg)) {
           const sample = resolveUrlSample(urlArg);
-          if (isCollectionEndpointUrl(sample)) {
+          if (isCollectionEndpointUrl(sample, endpointPatterns.collectionPatterns)) {
             add(
               "no-collection-fetch-json",
               rel,
               getLine(sf, node),
               `Collection/report/search GET "${sample}" uses ${callee.text}() instead of fetchJsonOrEmptyList(); empty 404 RECORD_NOT_FOUND responses will surface error banners or mask failures.`,
             );
-          } else if (isOptionalSingletonEndpointUrl(sample)) {
+          } else if (isOptionalSingletonEndpointUrl(sample, endpointPatterns.singletonPatterns)) {
             add(
               "no-raw-singleton-get-fetch",
               rel,
@@ -408,6 +494,8 @@ export function auditClientHttpContracts(rootDir = process.cwd()) {
     violations.push({ rule, file, line, severity: "error", message });
   };
 
+  const endpointPatterns = resolveEndpointPatterns(root);
+
   for (const fullPath of clientFiles) {
     const rel = toPosixRel(root, fullPath);
     const text = fs.readFileSync(fullPath, "utf8");
@@ -421,13 +509,14 @@ export function auditClientHttpContracts(rootDir = process.cwd()) {
       true,
       scriptKind,
     );
-    inspectFile(sf, rel, add);
+    inspectFile(sf, rel, add, endpointPatterns);
   }
 
   return {
     ok: violations.length === 0,
     rootDir: root,
-    filesChecked: files.length,
+    endpointSource: endpointPatterns.source,
+    filesChecked: clientFiles.length,
     errors: violations.length,
     violations,
   };

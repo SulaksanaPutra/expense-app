@@ -33,13 +33,28 @@ function loadTsModule(filePath, customRequire) {
   return mod.exports;
 }
 
+function isDesignTokensImport(spec, rootDir, fromFile) {
+  if (typeof spec !== "string") return false;
+  const cleaned = spec.replace(/\.(?:ts|tsx|js|mjs|cjs)$/, "");
+  if (cleaned === "@/utils/design-tokens" || cleaned.endsWith("/utils/design-tokens")) {
+    return true;
+  }
+  if (cleaned.startsWith(".")) {
+    const resolved = path.resolve(path.dirname(fromFile), cleaned);
+    const target = path.resolve(rootDir, "src/utils/design-tokens");
+    return resolved === target;
+  }
+  return false;
+}
+
 export function auditDesignTokens(rootDir = process.cwd()) {
+  const root = path.resolve(rootDir);
   const violations = [];
   const add = (rule, file, detail) => violations.push({ rule, file, detail });
 
-  const tokensPath = path.join(rootDir, "src/utils/design-tokens.ts");
-  const tailwindPath = path.join(rootDir, "tailwind.config.ts");
-  const globalsPath = path.join(rootDir, "src/app/globals.css");
+  const tokensPath = path.join(root, "src/utils/design-tokens.ts");
+  const tailwindPath = path.join(root, "tailwind.config.ts");
+  const globalsPath = path.join(root, "src/app/globals.css");
 
   if (!fs.existsSync(tokensPath) || !fs.existsSync(tailwindPath)) {
     add("design-tokens-missing", "tailwind.config.ts", "Missing src/utils/design-tokens.ts or tailwind.config.ts.");
@@ -49,7 +64,7 @@ export function auditDesignTokens(rootDir = process.cwd()) {
   const designTokensMod = loadTsModule(tokensPath, () => ({}));
   const DESIGN_TOKENS = designTokensMod.DESIGN_TOKENS;
   const tailwindMod = loadTsModule(tailwindPath, (spec) => {
-    if (spec === "./src/utils/design-tokens") return designTokensMod;
+    if (isDesignTokensImport(spec, root, tailwindPath)) return designTokensMod;
     return {};
   });
   const tailwindConfig = tailwindMod.default ?? tailwindMod;
@@ -167,10 +182,16 @@ export function auditDesignTokens(rootDir = process.cwd()) {
     }
 
     // 5b. Verify every DESIGN_TOKENS.spacing key is declared in :root as --space-<key>
-    const rootBlockMatch = globalsCss.match(/:root\s*\{([\s\S]*?)\}/);
-    const rootBlock = rootBlockMatch ? rootBlockMatch[1] : "";
+    //     (parsed from commentFreeCss so commented-out :root blocks cannot mask missing tokens)
+    const rootBlockRe = /:root\s*\{([\s\S]*?)\}/g;
+    const rootBlocks = [];
+    while ((m = rootBlockRe.exec(commentFreeCss)) !== null) {
+      rootBlocks.push(m[1]);
+    }
+    const rootBlock = rootBlocks.join("\n");
     for (const [spaceKey, spaceVal] of Object.entries(DESIGN_TOKENS.spacing ?? {})) {
-      const spaceRe = new RegExp(`--space-${spaceKey}\\s*:\\s*([^;]+);`);
+      const escapedKey = spaceKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const spaceRe = new RegExp(`--space-${escapedKey}\\s*:\\s*([^;]+);`);
       const spaceMatch = rootBlock.match(spaceRe);
       if (!spaceMatch) {
         add(

@@ -1,5 +1,13 @@
 # verifications/tier1/db/atlas.hcl
 # Protected Tier 1 Atlas migration lint configuration for LedgerSplit (PostgreSQL 17 / Supabase).
+#
+# NOTE: Uses Atlas Community (OSS)-compatible lint options so CI never fails with
+# "Atlas Pro required" errors. Contract-phase `drop_` column/table prefix rules and
+# `-- atlas:nolint` bypass detection are enforced deterministically by
+# `verifications/tier1/db/check-migrations.mjs`.
+#
+# If you run with an Atlas Pro license, you may additionally add `force = true` and
+# `allow_column` / `allow_table` blocks inside `lint.destructive`.
 
 env "ci" {
   dev = getenv("ATLAS_DEV_URL")
@@ -11,15 +19,6 @@ env "ci" {
   lint {
     destructive {
       error = true
-      # Runs even if an inline "-- atlas:nolint" directive is added
-      force = true
-      # Allow contract-phase drops only after an explicit drop_ rename release
-      allow_column {
-        match = "drop_.+"
-      }
-      allow_table {
-        match = "drop_.+"
-      }
     }
 
     data_depend {

@@ -1,5 +1,5 @@
 # verifications/tier1/semgrep/tenant-taint-rules.yaml
-# Protected Tier 1 Semgrep static & taint-mode security rules for LedgerSplit (TypeScript / Next.js / Supabase).
+# Protected Tier 1 Semgrep static & taint-mode security rules for LedgerSplit (TypeScript / Next.js / Hono / Supabase).
 
 rules:
   - id: ledgersplit-dom-xss-taint
@@ -40,24 +40,46 @@ rules:
     mode: taint
     languages: [typescript, javascript]
     severity: ERROR
-    message: "Untrusted user input flows into a PostgREST .or() or .filter() call without PostgREST-safe escaping or UUID validation."
+    message: "Untrusted user input flows into a PostgREST .or(), .filter(), or .not() call without PostgREST-safe escaping or terminating UUID validation."
     metadata:
       cwe: "CWE-89"
       owasp: "A03:2021"
       category: security
     pattern-sources:
+      # Next.js / Web Fetch sources
       - pattern: $REQ.nextUrl.searchParams.get(...)
       - pattern: $URL.searchParams.get(...)
       - pattern: $PARAMS.get(...)
       - pattern: $PARAMS.getAll(...)
       - pattern: await $REQ.json()
       - pattern: await $REQ.formData()
+      # Hono Context request sources
+      - pattern: $C.req.query(...)
+      - pattern: $C.req.queries(...)
+      - pattern: $C.req.param(...)
+      - pattern: $C.req.header(...)
+      - pattern: await $C.req.json()
+      - pattern: await $C.req.parseBody()
+      - pattern: await $C.req.text()
     pattern-sanitizers:
       - pattern: sanitizePostgrestFilter(...)
       - pattern: escapePostgrestValue(...)
+      # Only treat isValidUuid guard as a sanitizer when the failure branch terminates control flow
       - by-side-effect: true
         patterns:
-          - pattern: if (!isValidUuid($X)) { ... }
+          - pattern-either:
+              - pattern: |
+                  if (!isValidUuid($X)) {
+                    ...
+                    return ...;
+                  }
+              - pattern: |
+                  if (!isValidUuid($X)) {
+                    ...
+                    throw ...;
+                  }
+              - pattern: if (!isValidUuid($X)) return ...;
+              - pattern: if (!isValidUuid($X)) throw ...;
           - focus-metavariable: $X
     pattern-sinks:
       - patterns:
@@ -127,6 +149,10 @@ rules:
       - pattern: $REQ.nextUrl.searchParams.get(...)
       - pattern: $URL.searchParams.get(...)
       - pattern: useSearchParams()
+      # Hono Context request sources
+      - pattern: $C.req.query(...)
+      - pattern: $C.req.param(...)
+      - pattern: $C.req.header(...)
     pattern-sanitizers:
       - pattern: sanitizeRedirectPath(...)
       - pattern: resolveRedirectParam(...)
@@ -142,6 +168,9 @@ rules:
           - focus-metavariable: $SINK
       - patterns:
           - pattern: Response.redirect($SINK, ...)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $C.redirect($SINK, ...)
           - focus-metavariable: $SINK
       - patterns:
           - pattern: window.location.assign($SINK)

@@ -26,9 +26,10 @@ const BENCHMARK_AGENT_MOCK_RATIO = 0.36;
 
 const FOCUSED_TEST_RE = /(?:\.only(?:\.\w+)?|\b(?:fit|fdescribe))\s*\(/g;
 const SKIPPED_TEST_RE = /\b(?:(?:describe|it|test)\.(?:skip|fixme)|xit|xdescribe|xtest)\s*\(/g;
-const TEST_BLOCK_RE = /\b(?:it|test)\s*\(/g;
+const TEST_BLOCK_RE = /\b(?:it|test)(?:\.(?:each|concurrent|sequential|for))?\s*\(/g;
 const ASSERTION_CALL_RE = /\b(?:expect|assert|expectTypeOf)\w*\s*\(/;
-const MOCK_CALL_RE = /\bvi\.(?:mock|doMock|spyOn|stubGlobal)\s*\(/g;
+const MOCK_CALL_RE =
+  /\b(?:vi\.(?:mock|doMock|spyOn|stubGlobal)|jest\.(?:mock|doMock|spyOn)|(?:page|context)\.route|setupServer|(?:http|rest)\.(?:get|post|put|patch|delete))\s*\(/g;
 const FETCH_MOCK_RE =
   /\bvi\.(?:spyOn\s*\(\s*(?:globalThis|window)\s*,\s*["']fetch["']|stubGlobal\s*\(\s*["']fetch["'])|\b(?:globalThis|window)\.fetch\s*=/;
 const STATUS_200_RE = /\bstatus\s*:\s*200\b/;
@@ -111,180 +112,14 @@ function lineNumberAt(text, index) {
 }
 
 /**
- * Single-pass lexical scanner that masks JS/TS comments (`//`, `/* ... *\/`) and
- * string/template literal contents (`'...'`, `"..."`, `` `...` ``) with spaces
- * while preserving newlines and exact character offsets.
- *
- * @param {string} content
- * @returns {string}
- */
-function maskCommentsAndStrings(content) {
-  const len = content.length;
-  let out = "";
-  let i = 0;
-  /** @type {number[]} */
-  const templateBraceStack = [];
-
-  while (i < len) {
-    const ch = content[i];
-    const next = content[i + 1];
-
-    // Track brace nesting inside template literal `${...}` expressions
-    if (templateBraceStack.length > 0) {
-      if (ch === "{") {
-        templateBraceStack[templateBraceStack.length - 1] += 1;
-        out += ch;
-        i += 1;
-        continue;
-      }
-      if (ch === "}") {
-        templateBraceStack[templateBraceStack.length - 1] -= 1;
-        if (templateBraceStack[templateBraceStack.length - 1] === 0) {
-          templateBraceStack.pop();
-          out += ch;
-          i += 1;
-          // Resume scanning template literal body
-          while (i < len) {
-            const tc = content[i];
-            const tn = content[i + 1];
-            if (tc === "\\") {
-              out += " ";
-              i += 1;
-              if (i < len) {
-                out += content[i] === "\n" ? "\n" : " ";
-                i += 1;
-              }
-              continue;
-            }
-            if (tc === "`") {
-              out += "`";
-              i += 1;
-              break;
-            }
-            if (tc === "$" && tn === "{") {
-              templateBraceStack.push(1);
-              out += "${";
-              i += 2;
-              break;
-            }
-            out += tc === "\n" ? "\n" : " ";
-            i += 1;
-          }
-          continue;
-        }
-        out += ch;
-        i += 1;
-        continue;
-      }
-    }
-
-    // Line comment: // ...
-    if (ch === "/" && next === "/") {
-      out += "  ";
-      i += 2;
-      while (i < len && content[i] !== "\n") {
-        out += " ";
-        i += 1;
-      }
-      continue;
-    }
-
-    // Block comment: /* ... */
-    if (ch === "/" && next === "*") {
-      out += "  ";
-      i += 2;
-      while (i < len) {
-        if (content[i] === "*" && content[i + 1] === "/") {
-          out += "  ";
-          i += 2;
-          break;
-        }
-        out += content[i] === "\n" ? "\n" : " ";
-        i += 1;
-      }
-      continue;
-    }
-
-    // Single-quoted or double-quoted string literal
-    if (ch === "'" || ch === '"') {
-      const quote = ch;
-      out += quote;
-      i += 1;
-      while (i < len) {
-        const sc = content[i];
-        if (sc === "\\") {
-          out += " ";
-          i += 1;
-          if (i < len) {
-            out += content[i] === "\n" ? "\n" : " ";
-            i += 1;
-          }
-          continue;
-        }
-        if (sc === quote) {
-          out += quote;
-          i += 1;
-          break;
-        }
-        if (sc === "\n") {
-          out += "\n";
-          i += 1;
-          break;
-        }
-        out += " ";
-        i += 1;
-      }
-      continue;
-    }
-
-    // Template literal: `...`
-    if (ch === "`") {
-      out += "`";
-      i += 1;
-      while (i < len) {
-        const tc = content[i];
-        const tn = content[i + 1];
-        if (tc === "\\") {
-          out += " ";
-          i += 1;
-          if (i < len) {
-            out += content[i] === "\n" ? "\n" : " ";
-            i += 1;
-          }
-          continue;
-        }
-        if (tc === "`") {
-          out += "`";
-          i += 1;
-          break;
-        }
-        if (tc === "$" && tn === "{") {
-          templateBraceStack.push(1);
-          out += "${";
-          i += 2;
-          break;
-        }
-        out += tc === "\n" ? "\n" : " ";
-        i += 1;
-      }
-      continue;
-    }
-
-    out += ch;
-    i += 1;
-  }
-
-  return out;
-}
-
-/**
  * Analyzes a single test file for hard anti-tautology/anti-gaming violations
  * and advisory mock-density metrics.
  *
  * @param {string} filePath
  * @param {string} content
  */
-export function analyzeTestFile(filePath, content) {
+export function analyzeTestFile(filePath, content, options = {}) {
+  const strict = Boolean(options?.strict);
   const raw = typeof content === "string" ? content : "";
   const { sourceFile, codeNoComments, codeMasked: code } = scanTestSource(
     filePath,
@@ -334,11 +169,36 @@ export function analyzeTestFile(filePath, content) {
   const testBlocks = code.match(TEST_BLOCK_RE) || [];
   let perTestEmptyCount = 0;
   let firstEmptyTestLine = 1;
+  function isTestCallExpr(expr) {
+    if (ts.isIdentifier(expr) && (expr.text === "it" || expr.text === "test")) {
+      return true;
+    }
+    // it.concurrent(...), test.sequential(...)
+    if (
+      ts.isPropertyAccessExpression(expr) &&
+      ts.isIdentifier(expr.expression) &&
+      (expr.expression.text === "it" || expr.expression.text === "test") &&
+      (expr.name.text === "concurrent" || expr.name.text === "sequential")
+    ) {
+      return true;
+    }
+    // it.each([...])("name", cb) / test.for([...])("name", cb)
+    if (
+      ts.isCallExpression(expr) &&
+      ts.isPropertyAccessExpression(expr.expression) &&
+      ts.isIdentifier(expr.expression.expression) &&
+      (expr.expression.expression.text === "it" || expr.expression.expression.text === "test") &&
+      (expr.expression.name.text === "each" || expr.expression.name.text === "for")
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   function inspectTestCallbacks(node) {
     if (
       ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      (node.expression.text === "it" || node.expression.text === "test") &&
+      isTestCallExpr(node.expression) &&
       node.arguments.length >= 2
     ) {
       const cb = node.arguments[1];
@@ -384,13 +244,15 @@ export function analyzeTestFile(filePath, content) {
   const skipMatches = code.match(SKIPPED_TEST_RE) || [];
 
   if (skipMatches.length > 0) {
-    warnings.push({
+    const entry = {
       file: filePath,
       line: 1,
-      rule: "advisory-skipped-tests",
-      severity: "warn",
+      rule: strict ? "no-skipped-tests" : "advisory-skipped-tests",
+      severity: strict ? "error" : "warn",
       message: `File contains ${skipMatches.length} skipped test/suite directive(s).`,
-    });
+    };
+    if (strict) violations.push(entry);
+    else warnings.push(entry);
   }
 
   if (mockMatches.length >= 6) {
@@ -430,14 +292,24 @@ export function analyzeTestFile(filePath, content) {
     });
   }
 
-  // 7. Hard violation: UI tests mocking fetch with `status: 200` on API endpoints
-  //    without testing `404 RECORD_NOT_FOUND` (evaluated on comment-stripped code)
+  // 7. Hard violation: UI tests mocking GET fetch with `status: 200` on 404-for-empty API endpoints
+  //    without testing `404 RECORD_NOT_FOUND` (evaluated on comment-stripped code).
+  //    Only exempt mutation-only tests (POST/PUT/PATCH/DELETE) that do not hit 404-for-empty GET routes
+  //    (e.g. auth-only POST tests), so mixed GET+POST UI tests remain enforced.
   const isUiTest = /\.test\.tsx$/.test(normalizedPath);
+  const EMPTY_404_GET_API_URL_RE =
+    /\/api\/(?:expenses|groups|settlements|reminders|notifications|audit-logs|billing-cycles|search|realtime\/events|fx|report-templates|settings\/(?:handles|sessions|user)|group-members|group-invites|receipts|account\/status|shell)\b/i;
+  const hasMutatingMethodMock = /\bmethod\s*:\s*["'](?:POST|PUT|PATCH|DELETE)["']/i.test(
+    codeNoComments,
+  );
+  const hasExplicitGetMock = /\bmethod\s*:\s*["']GET["']/i.test(codeNoComments);
+  const references404GetEndpoint = EMPTY_404_GET_API_URL_RE.test(codeNoComments);
   if (
     isUiTest &&
     FETCH_MOCK_RE.test(codeNoComments) &&
     API_URL_IN_TEST_RE.test(codeNoComments) &&
     STATUS_200_RE.test(codeNoComments) &&
+    (!hasMutatingMethodMock || hasExplicitGetMock || references404GetEndpoint) &&
     !HANDLES_404_CONTRACT_RE.test(codeNoComments)
   ) {
     violations.push({
@@ -526,7 +398,7 @@ function collectTestFiles(dir, pattern = /\.test\.(?:ts|tsx)$/) {
  *
  * @param {string} [rootDir]
  */
-export function auditTestSuite(rootDir = process.cwd()) {
+export function auditTestSuite(rootDir = process.cwd(), options = {}) {
   const root = path.resolve(rootDir);
   const testsDir = path.join(root, "tests");
   const e2eDir = path.join(root, "e2e");
@@ -546,7 +418,7 @@ export function auditTestSuite(rootDir = process.cwd()) {
   for (const fullPath of testFiles) {
     const relPath = path.relative(root, fullPath).replace(/\\/g, "/");
     const content = fs.readFileSync(fullPath, "utf8");
-    const analysis = analyzeTestFile(relPath, content);
+    const analysis = analyzeTestFile(relPath, content, options);
     fileReports.push(analysis);
     allViolations.push(...analysis.violations);
     allWarnings.push(...analysis.warnings);
@@ -597,14 +469,16 @@ function main() {
   let rootDir = process.cwd();
   let json = false;
   let failOnViolation = false;
+  let strict = false;
 
   for (const arg of argv) {
     if (arg === "--json") json = true;
+    else if (arg === "--strict") strict = true;
     else if (arg === "--fail-on-violation") failOnViolation = true;
     else if (arg.startsWith("--root=")) rootDir = arg.slice("--root=".length);
   }
 
-  const report = auditTestSuite(rootDir);
+  const report = auditTestSuite(rootDir, { strict });
 
   if (json) {
     console.log(JSON.stringify(report, null, 2));

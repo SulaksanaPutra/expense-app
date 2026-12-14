@@ -823,6 +823,9 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     }
 
     // 6c. no-legacy-nested-api-urls: zero legacy nested v1 API URLs in src/
+    //     ADR-0010 flattened expenses, settlements, members, invites, audit-logs,
+    //     reminders, and recurring-rules to top-level resources (e.g. /api/group-members,
+    //     /api/group-invites, /api/audit-logs) and removed legacy /export endpoints.
     const legacyUrlMatch =
       cleanContent.match(
         /\/api\/groups\/[^"'\s`]+\/(?:expenses|settlements|members|invites|audit-logs?|reminders|recurring-rules)\b/,
@@ -851,13 +854,13 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       });
     }
 
-    // 8. no-server-export-attachments
+    // 8. no-server-export-attachments (evaluated on comment-stripped cleanContent)
     if (
       rel.startsWith("src/controllers/") ||
       rel.startsWith("src/services/") ||
       rel.startsWith("src/app/api/")
     ) {
-      if (/Content-Disposition[\s\S]{0,60}attachment/i.test(content)) {
+      if (/Content-Disposition[\s\S]{0,60}attachment/i.test(cleanContent)) {
         violations.push({
           rule: "no-server-export-attachments",
           file: rel,
@@ -867,7 +870,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
       }
       if (
         rel.startsWith("src/app/api/") &&
-        /["'][^"']*\/export["']/.test(content)
+        /["'][^"']*\/export["']/.test(cleanContent)
       ) {
         violations.push({
           rule: "no-server-export-attachments",
@@ -1090,14 +1093,21 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     }
 
     // 14. supabase-from-boundary: zero .from / .rpc / .storage.from outside src/services/** and src/lib/security/**
+    //     Detects both known client variable names AND arbitrary client aliases calling
+    //     PostgREST query chains (.from("table").select/insert/update/delete/upsert),
+    //     .storage.from(...), or .rpc("fn", ...).
     const isAllowedSupabaseQuery =
       rel.startsWith("src/services/") || rel.startsWith("src/lib/security/");
-    if (
-      !isAllowedSupabaseQuery &&
+    const hasDirectSupabaseCall =
       /\b(?:supabase|admin|adminClient|serviceClient)\s*(?:\.\s*storage)?\s*\.\s*(?:from|rpc)\s*\(/.test(
         cleanContent,
-      )
-    ) {
+      ) ||
+      /\.\s*storage\s*\.\s*from\s*\(\s*["'`]/.test(cleanContent) ||
+      /\.\s*rpc\s*\(\s*["'`][a-z0-9_]+["'`]/i.test(cleanContent) ||
+      /(?<!\b(?:Array|Buffer|Object|Set|Map|Uint8Array))\.\s*from\s*\(\s*["'`][a-z0-9_]+["'`]\s*\)\s*\.\s*(?:select|insert|update|delete|upsert)\s*\(/i.test(
+        cleanContent,
+      );
+    if (!isAllowedSupabaseQuery && hasDirectSupabaseCall) {
       violations.push({
         rule: "supabase-from-boundary",
         file: rel,

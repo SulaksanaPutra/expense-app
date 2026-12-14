@@ -29,7 +29,7 @@ const DROP_TABLE_RE =
   /\bDROP\s+TABLE\s+(IF\s+EXISTS\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
 const DROP_COLUMN_RE =
   /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+DROP\s+(?!CONSTRAINT\b|POLICY\b|DEFAULT\b|RULE\b|TRIGGER\b)(?:COLUMN\s+)?(IF\s+EXISTS\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
-const TRUNCATE_RE = /\bTRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+const TRUNCATE_RE = /(?<!\b(?:BEFORE|AFTER|OR)\s+)\bTRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?(?!ON\b|EXECUTE\b)(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
 const ENABLE_RLS_RE =
   /(?:^|;)\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/gi;
 const CREATE_FUNCTION_RE =
@@ -381,19 +381,34 @@ export function auditMigrationSql(filename, sql, options = {}) {
     }
   }
 
-  DROP_COLUMN_RE.lastIndex = 0;
-  let dropColMatch;
-  while ((dropColMatch = DROP_COLUMN_RE.exec(stripped)) !== null) {
-    const tableName = dropColMatch[1];
-    const colName = dropColMatch[3];
-    if (!/^drop_/i.test(colName)) {
-      findings.push({
-        file: filename,
-        line: lineNumberAt(stripped, dropColMatch.index),
-        rule: "ban-drop-column-without-prefix",
-        severity: advisorySeverity,
-        message: `ALTER TABLE "${tableName}" DROP COLUMN "${colName}" lacks the contract-phase "drop_" prefix.`,
-      });
+  // Inspect full ALTER TABLE statements so multi-action statements like
+  // `ALTER TABLE foo DROP COLUMN a, DROP COLUMN b;` catch every dropped column.
+  const alterTableStmtRe =
+    /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\b([^;]*)/gi;
+  const perDropColRe =
+    /\bDROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+  let alterMatch;
+  while ((alterMatch = alterTableStmtRe.exec(stripped)) !== null) {
+    const tableName = alterMatch[1];
+    const alterBody = alterMatch[2];
+    const bodyOffset = alterMatch.index + alterMatch[0].length - alterBody.length;
+    perDropColRe.lastIndex = 0;
+    let colMatch;
+    while ((colMatch = perDropColRe.exec(alterBody)) !== null) {
+      const colName = colMatch[1];
+      // Skip DROP CONSTRAINT / DROP DEFAULT / DROP NOT NULL / DROP IDENTITY / DROP EXPRESSION
+      if (/^(?:CONSTRAINT|DEFAULT|NOT|IDENTITY|EXPRESSION|STORAGE)$/i.test(colName)) {
+        continue;
+      }
+      if (!/^drop_/i.test(colName)) {
+        findings.push({
+          file: filename,
+          line: lineNumberAt(stripped, bodyOffset + colMatch.index),
+          rule: "ban-drop-column-without-prefix",
+          severity: advisorySeverity,
+          message: `ALTER TABLE "${tableName}" DROP COLUMN "${colName}" lacks the contract-phase "drop_" prefix.`,
+        });
+      }
     }
   }
 
@@ -439,7 +454,7 @@ export function auditMigrationSql(filename, sql, options = {}) {
       continue;
     }
 
-    const hasEmptySearchPath = /\bSET\s+search_path\s*(?:=|TO)\s*''(?=\s|$|;|,|\$)/i.test(
+    const hasEmptySearchPath = /\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(
       fnStmt,
     );
     if (!hasEmptySearchPath) {

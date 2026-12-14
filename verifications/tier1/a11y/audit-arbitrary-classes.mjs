@@ -8,31 +8,12 @@
  * category with exact counts, unique values, and `file:line` references.
  *
  * Usage:
- *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs
- *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs --json
- *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs --fail-on-match
- *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs --category=rounded,bg,text
+ *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs [--root=.] [--json] [--fail-on-match] [--category=rounded,bg,text]
  */
 
 import fs from "node:fs";
 import path from "node:path";
-
-const ROOT = process.cwd();
-const SRC_DIR = path.join(ROOT, "src");
-
-const args = process.argv.slice(2);
-const asJson = args.includes("--json");
-const failOnMatch = args.includes("--fail-on-match");
-const categoryArg = args.find((a) => a.startsWith("--category="));
-const allowedCategories = categoryArg
-  ? new Set(
-      categoryArg
-        .slice("--category=".length)
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-    )
-  : null;
+import { fileURLToPath } from "node:url";
 
 const TARGET_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 
@@ -45,6 +26,7 @@ const ARBITRARY_TOKEN_RE =
 
 function walk(dir) {
   const results = [];
+  if (!fs.existsSync(dir)) return results;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
     const fullPath = path.join(dir, entry.name);
@@ -79,103 +61,138 @@ function isLikelyCssClassContext(line, matchIndex) {
   return true;
 }
 
-const files = walk(SRC_DIR);
-const occurrences = [];
+export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
+  const root = path.resolve(rootDir);
+  const srcDir = path.join(root, "src");
+  const allowedCategories = options.categories ? new Set(options.categories) : null;
 
-for (const absPath of files) {
-  const relPath = path.relative(ROOT, absPath).split(path.sep).join("/");
-  const lines = fs.readFileSync(absPath, "utf8").split(/\r?\n/);
+  const files = walk(srcDir);
+  const occurrences = [];
 
-  lines.forEach((line, i) => {
-    ARBITRARY_TOKEN_RE.lastIndex = 0;
-    let match;
-    while ((match = ARBITRARY_TOKEN_RE.exec(line)) !== null) {
-      const token = match[1];
-      if (!isLikelyCssClassContext(line, match.index)) continue;
+  for (const absPath of files) {
+    const relPath = path.relative(root, absPath).split(path.sep).join("/");
+    const lines = fs.readFileSync(absPath, "utf8").split(/\r?\n/);
 
-      // Filter out false positives like CSS attribute selectors (e.g. `data-[...]`, `aria-[...]`)
-      const category = getUtilityCategory(token);
-      if (category === "data" || category === "aria") continue;
-      if (allowedCategories && !allowedCategories.has(category)) continue;
+    lines.forEach((line, i) => {
+      ARBITRARY_TOKEN_RE.lastIndex = 0;
+      let match;
+      while ((match = ARBITRARY_TOKEN_RE.exec(line)) !== null) {
+        const token = match[1];
+        if (!isLikelyCssClassContext(line, match.index)) continue;
 
-      occurrences.push({
-        file: relPath,
-        line: i + 1,
-        token,
-        category,
-      });
-    }
-  });
-}
+        // Filter out false positives like CSS attribute selectors (e.g. `data-[...]`, `aria-[...]`)
+        const category = getUtilityCategory(token);
+        if (category === "data" || category === "aria") continue;
+        if (allowedCategories && !allowedCategories.has(category)) continue;
 
-// Aggregate deterministically
-const byCategory = new Map();
-const byFile = new Map();
-
-for (const occ of occurrences) {
-  if (!byCategory.has(occ.category)) {
-    byCategory.set(occ.category, {
-      count: 0,
-      uniqueTokens: new Map(),
+        occurrences.push({
+          file: relPath,
+          line: i + 1,
+          token,
+          category,
+        });
+      }
     });
   }
-  const cat = byCategory.get(occ.category);
-  cat.count += 1;
-  cat.uniqueTokens.set(occ.token, (cat.uniqueTokens.get(occ.token) || 0) + 1);
 
-  byFile.set(occ.file, (byFile.get(occ.file) || 0) + 1);
+  // Aggregate deterministically
+  const byCategory = new Map();
+  const byFile = new Map();
+
+  for (const occ of occurrences) {
+    if (!byCategory.has(occ.category)) {
+      byCategory.set(occ.category, {
+        count: 0,
+        uniqueTokens: new Map(),
+      });
+    }
+    const cat = byCategory.get(occ.category);
+    cat.count += 1;
+    cat.uniqueTokens.set(occ.token, (cat.uniqueTokens.get(occ.token) || 0) + 1);
+
+    byFile.set(occ.file, (byFile.get(occ.file) || 0) + 1);
+  }
+
+  const sortedCategories = [...byCategory.entries()]
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .map(([category, data]) => ({
+      category,
+      count: data.count,
+      uniqueCount: data.uniqueTokens.size,
+      topTokens: [...data.uniqueTokens.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([token, count]) => ({ token, count })),
+    }));
+
+  const sortedFiles = [...byFile.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([file, count]) => ({ file, count }));
+
+  return {
+    scannedFiles: files.length,
+    totalOccurrences: occurrences.length,
+    filesWithMatches: sortedFiles.length,
+    categories: sortedCategories,
+    files: sortedFiles,
+    occurrences,
+  };
 }
 
-const sortedCategories = [...byCategory.entries()]
-  .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
-  .map(([category, data]) => ({
-    category,
-    count: data.count,
-    uniqueCount: data.uniqueTokens.size,
-    topTokens: [...data.uniqueTokens.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([token, count]) => ({ token, count })),
-  }));
+function main() {
+  const args = process.argv.slice(2);
+  let rootDir = process.cwd();
+  const asJson = args.includes("--json");
+  const failOnMatch = args.includes("--fail-on-match");
+  const categoryArg = args.find((a) => a.startsWith("--category="));
+  const categories = categoryArg
+    ? categoryArg
+        .slice("--category=".length)
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : null;
 
-const sortedFiles = [...byFile.entries()]
-  .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  .map(([file, count]) => ({ file, count }));
+  for (const arg of args) {
+    if (arg.startsWith("--root=")) rootDir = arg.slice("--root=".length);
+  }
 
-const report = {
-  scannedFiles: files.length,
-  totalOccurrences: occurrences.length,
-  filesWithMatches: sortedFiles.length,
-  categories: sortedCategories,
-  files: sortedFiles,
-  occurrences,
-};
+  const report = auditArbitraryClasses(rootDir, { categories });
 
-if (asJson) {
-  console.log(JSON.stringify(report, null, 2));
-} else {
-  console.log(`Scanned ${report.scannedFiles} files under src/`);
-  console.log(
-    `Found ${report.totalOccurrences} arbitrary Tailwind -[... ] class occurrences across ${report.filesWithMatches} files.\n`,
-  );
-
-  console.log("=== BY CATEGORY ===");
-  for (const c of sortedCategories) {
-    const sample = c.topTokens
-      .slice(0, 6)
-      .map((t) => `${t.token} (${t.count})`)
-      .join(", ");
-    const more = c.uniqueCount > 6 ? `, +${c.uniqueCount - 6} more` : "";
+  if (asJson) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log(`Scanned ${report.scannedFiles} files under src/`);
     console.log(
-      `  ${c.category.padEnd(18)} total=${String(c.count).padStart(4)}  unique=${String(c.uniqueCount).padStart(3)}  | ${sample}${more}`,
+      `Found ${report.totalOccurrences} arbitrary Tailwind -[... ] class occurrences across ${report.filesWithMatches} files.\n`,
     );
+
+    console.log("=== BY CATEGORY ===");
+    for (const c of report.categories) {
+      const sample = c.topTokens
+        .slice(0, 6)
+        .map((t) => `${t.token} (${t.count})`)
+        .join(", ");
+      const more = c.uniqueCount > 6 ? `, +${c.uniqueCount - 6} more` : "";
+      console.log(
+        `  ${c.category.padEnd(18)} total=${String(c.count).padStart(4)}  unique=${String(c.uniqueCount).padStart(3)}  | ${sample}${more}`,
+      );
+    }
+
+    console.log("\n=== TOP FILES ===");
+    for (const f of report.files.slice(0, 20)) {
+      console.log(`  ${String(f.count).padStart(4)}  ${f.file}`);
+    }
   }
 
-  console.log("\n=== TOP FILES ===");
-  for (const f of sortedFiles.slice(0, 20)) {
-    console.log(`  ${String(f.count).padStart(4)}  ${f.file}`);
+  if (failOnMatch && report.totalOccurrences > 0) {
+    process.exit(1);
   }
 }
 
-if (failOnMatch && occurrences.length > 0) {
-  process.exit(1);
+const isDirectExecution =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectExecution) {
+  main();
 }

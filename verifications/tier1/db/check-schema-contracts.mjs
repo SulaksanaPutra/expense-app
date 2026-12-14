@@ -373,8 +373,8 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       );
     }
 
-    // 6. Zero TRUNCATE statements
-    const truncateRe = /\bTRUNCATE\s+(?:TABLE\s+)?/gi;
+    // 6. Zero TRUNCATE statements (ignoring BEFORE/AFTER TRUNCATE trigger definitions)
+    const truncateRe = /(?<!\b(?:BEFORE|AFTER|OR)\s+)\bTRUNCATE\s+(?:TABLE\s+)?(?!ON\b|EXECUTE\b)/gi;
     while ((m = truncateRe.exec(ddlSql)) !== null) {
       add(
         "no-truncate-in-migrations",
@@ -425,10 +425,9 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       });
       if (
         /\bSECURITY\s+DEFINER\b/i.test(fnSignature) &&
-        !/\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")\b/i.test(
-          fnSignature.replace(/\s+/g, " "),
-        ) &&
-        !/\bSET\s+search_path\s*(?:=|TO)\s*''/i.test(fnSignature)
+        !/\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(
+          fnSignature,
+        )
       ) {
         add(
           "security-definer-search-path",
@@ -615,7 +614,15 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         continue;
       }
       const entityInfo = entityInterfaces.get(entityName);
-      if (!entityInfo) continue;
+      if (!entityInfo) {
+        add(
+          "sql-ts-missing-entity-interface",
+          "src/types/database.ts",
+          1,
+          `Database["public"]["Tables"]["${tableName}"]["Row"] references interface "${entityName}", which was not found in src/types/*.ts.`,
+        );
+        continue;
+      }
 
       for (const [colName, colLoc] of sqlCols.entries()) {
         const tsProp = entityInfo.props.get(colName);

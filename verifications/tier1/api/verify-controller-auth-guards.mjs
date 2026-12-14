@@ -186,7 +186,11 @@ function discoverServiceMetadata(rootDir) {
               }
               if (exportMethodName && fnNode) {
                 const bodyText = fnNode.getText(sf);
-                if (OWNER_COLUMN_RE.test(bodyText)) {
+                const queryChains = bodyText.split(/\.from\s*\(/).slice(1);
+                const allQueriesOwnerScoped =
+                  queryChains.length > 0 &&
+                  queryChains.every((chain) => OWNER_COLUMN_RE.test(chain));
+                if (allQueriesOwnerScoped) {
                   userScopedServiceMethods.add(`${serviceVar}.${exportMethodName}`);
                 }
               }
@@ -198,6 +202,19 @@ function discoverServiceMetadata(rootDir) {
   }
 
   return { groupScopedServices, tokenLookupServices, userScopedServiceMethods };
+}
+
+function collectLocalSchemas(sourceFile) {
+  const schemas = new Map();
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (ts.isIdentifier(decl.name) && decl.initializer) {
+        schemas.set(decl.name.text, decl.initializer);
+      }
+    }
+  }
+  return schemas;
 }
 
 function collectLocalFunctions(sourceFile) {
@@ -320,6 +337,7 @@ function analyzeFunctionTree(
   fnNode,
   localFunctions,
   serviceMeta,
+  localSchemas = new Map(),
   visited = new Set(),
 ) {
   const summary = {
@@ -327,6 +345,8 @@ function analyzeFunctionTree(
     hasCronSecretCheck: false,
     hasGroupGuard: false,
     hasUnconditionalGroupGuard: false,
+    hasUserMembershipsLookup: false,
+    hasUnconditionalUserMembershipsLookup: false,
     hasSyntheticGroupGuard: false,
     hasAdminGuard: false,
     hasGroupIdInInput: false,
@@ -345,7 +365,8 @@ function analyzeFunctionTree(
   if (!fnNode || visited.has(fnNode)) {
     return summary;
   }
-  visited.add(fnNode);
+  const branchVisited = new Set(visited);
+  branchVisited.add(fnNode);
 
   walkAst(fnNode, (node) => {
     if (
@@ -387,15 +408,26 @@ function analyzeFunctionTree(
           summary.hasSessionAuth = true;
         }
 
+        // Note: groupMembersService.listByUser() only lists the caller's own
+        // memberships; it does NOT verify membership for a caller-supplied
+        // groupId/childId. Track it separately so it only satisfies scoping
+        // when the method takes no groupId/childId input.
         if (
           objName === "groupMembersService" &&
           (propName === "getByGroupAndUser" ||
-            propName === "listByUser" ||
             propName === "listByUserAndGroups")
         ) {
           summary.hasGroupGuard = true;
           if (branchDepth === 0) {
             summary.hasUnconditionalGroupGuard = true;
+          }
+        } else if (
+          objName === "groupMembersService" &&
+          propName === "listByUser"
+        ) {
+          summary.hasUserMembershipsLookup = true;
+          if (branchDepth === 0) {
+            summary.hasUnconditionalUserMembershipsLookup = true;
           }
         }
 
@@ -452,6 +484,12 @@ function analyzeFunctionTree(
 
         if (fnName === "parseInput" && node.arguments.length > 0) {
           let schemaArg = node.arguments[0];
+          // Resolve top-level named Zod schema declarations (e.g. `parseInput(CreateExpenseSchema, raw)`)
+          const seenSchemas = new Set();
+          while (ts.isIdentifier(schemaArg) && localSchemas.has(schemaArg.text) && !seenSchemas.has(schemaArg.text)) {
+            seenSchemas.add(schemaArg.text);
+            schemaArg = localSchemas.get(schemaArg.text);
+          }
           while (
             ts.isCallExpression(schemaArg) &&
             ts.isPropertyAccessExpression(schemaArg.expression) &&
@@ -462,6 +500,10 @@ function analyzeFunctionTree(
             )
           ) {
             schemaArg = schemaArg.expression.expression;
+            while (ts.isIdentifier(schemaArg) && localSchemas.has(schemaArg.text) && !seenSchemas.has(schemaArg.text)) {
+              seenSchemas.add(schemaArg.text);
+              schemaArg = localSchemas.get(schemaArg.text);
+            }
           }
           if (
             ts.isCallExpression(schemaArg) &&
@@ -485,20 +527,23 @@ function analyzeFunctionTree(
         }
 
         const helperFn = localFunctions.get(fnName);
-        const visitKey = `${fnName}:${branchDepth > 0 ? "cond" : "uncond"}`;
-        if (helperFn && !visited.has(visitKey)) {
-          visited.add(visitKey);
+        if (helperFn && !branchVisited.has(helperFn)) {
           const nested = analyzeFunctionTree(
             helperFn,
             localFunctions,
             serviceMeta,
-            visited,
+            localSchemas,
+            branchVisited,
           );
           summary.hasSessionAuth ||= nested.hasSessionAuth;
           summary.hasCronSecretCheck ||= nested.hasCronSecretCheck;
           summary.hasGroupGuard ||= nested.hasGroupGuard;
           if (branchDepth === 0 && nested.hasUnconditionalGroupGuard) {
             summary.hasUnconditionalGroupGuard = true;
+          }
+          summary.hasUserMembershipsLookup ||= nested.hasUserMembershipsLookup;
+          if (branchDepth === 0 && nested.hasUnconditionalUserMembershipsLookup) {
+            summary.hasUnconditionalUserMembershipsLookup = true;
           }
           summary.hasSyntheticGroupGuard ||= nested.hasSyntheticGroupGuard;
           summary.hasAdminGuard ||= nested.hasAdminGuard;
@@ -605,11 +650,12 @@ export function auditControllerAuthGuards(rootDir) {
     );
 
     const localFunctions = collectLocalFunctions(sourceFile);
+    const localSchemas = collectLocalSchemas(sourceFile);
     const methods = collectExportedControllerMethods(sourceFile, localFunctions);
 
     for (const { exportName, node } of methods) {
       const line = getLine(sourceFile, node);
-      const summary = analyzeFunctionTree(node, localFunctions, serviceMeta);
+      const summary = analyzeFunctionTree(node, localFunctions, serviceMeta, localSchemas);
       const callsGroupService = summary.calledGroupServices.size > 0;
 
       if (
@@ -662,10 +708,21 @@ export function auditControllerAuthGuards(rootDir) {
         });
       }
 
+      const hasEffectiveGroupGuard =
+        summary.hasGroupGuard ||
+        (!summary.hasGroupIdInInput &&
+          !summary.hasChildIdInInput &&
+          summary.hasUserMembershipsLookup);
+      const hasEffectiveUnconditionalGroupGuard =
+        summary.hasUnconditionalGroupGuard ||
+        (!summary.hasGroupIdInInput &&
+          !summary.hasChildIdInInput &&
+          summary.hasUnconditionalUserMembershipsLookup);
+
       if (
         !isExemptGroupBootstrap &&
         (summary.hasGroupIdInInput || callsGroupService) &&
-        !summary.hasGroupGuard
+        !hasEffectiveGroupGuard
       ) {
         violations.push({
           ruleId: "controller-group-guard-required",
@@ -677,8 +734,8 @@ export function auditControllerAuthGuards(rootDir) {
       } else if (
         !isExemptGroupBootstrap &&
         summary.hasUnconditionalGroupServiceCall &&
-        summary.hasGroupGuard &&
-        !summary.hasUnconditionalGroupGuard
+        hasEffectiveGroupGuard &&
+        !hasEffectiveUnconditionalGroupGuard
       ) {
         violations.push({
           ruleId: "controller-conditional-group-guard",
