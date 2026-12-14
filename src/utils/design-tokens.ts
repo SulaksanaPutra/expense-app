@@ -54,6 +54,12 @@ export const DESIGN_TOKENS = {
     danger: "#dc2626",
     success: "#22c55e",
     warning: "#f59e0b",
+    "category-groceries": "#0066cc",
+    "category-utilities": "#22c55e",
+    "category-dining": "#f59e0b",
+    "category-travel": "#8b5cf6",
+    "category-entertainment": "#ec4899",
+    "category-supplies": "#64748b",
 
     canvas: "#ffffff",
     "canvas-parchment": "#f9f9fb",

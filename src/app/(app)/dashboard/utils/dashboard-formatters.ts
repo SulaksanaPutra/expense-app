@@ -1,67 +1,70 @@
 import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
+import { DESIGN_TOKENS } from "@/utils/design-tokens";
+
+const C = DESIGN_TOKENS.colors;
 
 const CATEGORY_COLORS: Record<string, string> = {
-  "Groceries & Food": "#0066cc",
-  Groceries: "#0066cc",
-  "Housing & Utilities": "#22c55e",
-  "Rent & Housing": "#22c55e",
-  Utilities: "#22c55e",
-  "Dining & Social": "#f59e0b",
-  "Dining Out": "#f59e0b",
-  Dining: "#f59e0b",
-  "Food & Drink": "#f59e0b",
-  "Travel & Fuel": "#8b5cf6",
-  "Transit & Travel": "#8b5cf6",
-  Travel: "#8b5cf6",
-  Transport: "#8b5cf6",
-  Entertainment: "#ec4899",
-  "Supplies & Misc": "#64748b",
-  "Home Goods": "#64748b",
-  "Household Supplies": "#64748b",
-  General: "#64748b",
+  "Groceries & Food": C["category-groceries"],
+  Groceries: C["category-groceries"],
+  "Housing & Utilities": C["category-utilities"],
+  "Rent & Housing": C["category-utilities"],
+  Utilities: C["category-utilities"],
+  "Dining & Social": C["category-dining"],
+  "Dining Out": C["category-dining"],
+  Dining: C["category-dining"],
+  "Food & Drink": C["category-dining"],
+  "Travel & Fuel": C["category-travel"],
+  "Transit & Travel": C["category-travel"],
+  Travel: C["category-travel"],
+  Transport: C["category-travel"],
+  Entertainment: C["category-entertainment"],
+  "Supplies & Misc": C["category-supplies"],
+  "Home Goods": C["category-supplies"],
+  "Household Supplies": C["category-supplies"],
+  General: C["category-supplies"],
 };
 
 const CATEGORY_FALLBACK_PALETTE = [
-  "#0066cc",
-  "#22c55e",
-  "#f59e0b",
-  "#8b5cf6",
-  "#ec4899",
-  "#64748b",
+  C["category-groceries"],
+  C["category-utilities"],
+  C["category-dining"],
+  C["category-travel"],
+  C["category-entertainment"],
+  C["category-supplies"],
 ];
 
 export function getCategoryColor(category: string, index = 0): string {
   if (CATEGORY_COLORS[category]) return CATEGORY_COLORS[category];
   const lower = category.toLowerCase();
-  if (lower.includes("grocer")) return "#0066cc";
+  if (lower.includes("grocer")) return C["category-groceries"];
   if (
     lower.includes("utilit") ||
     lower.includes("hous") ||
     lower.includes("rent")
   ) {
-    return "#22c55e";
+    return C["category-utilities"];
   }
   if (
     lower.includes("dining") ||
     lower.includes("food") ||
     lower.includes("drink")
   ) {
-    return "#f59e0b";
+    return C["category-dining"];
   }
   if (
     lower.includes("travel") ||
     lower.includes("transit") ||
     lower.includes("fuel")
   ) {
-    return "#8b5cf6";
+    return C["category-travel"];
   }
-  if (lower.includes("entertain")) return "#ec4899";
+  if (lower.includes("entertain")) return C["category-entertainment"];
   if (
     lower.includes("suppl") ||
     lower.includes("misc") ||
     lower.includes("general")
   ) {
-    return "#64748b";
+    return C["category-supplies"];
   }
   return CATEGORY_FALLBACK_PALETTE[index % CATEGORY_FALLBACK_PALETTE.length];
 }
