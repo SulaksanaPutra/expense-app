@@ -48,9 +48,7 @@ export interface HelperActionRegistryEntry {
   readonly blockedWhenArchived: boolean;
   readonly blockedWhenLocked: boolean;
   readonly buildEndpoint: (validatedPayload: Record<string, unknown>) => string;
-  readonly extractBody: (
-    validatedPayload: Record<string, unknown>,
-  ) => Record<string, unknown>;
+  readonly extractBody: (validatedPayload: Record<string, unknown>) => Record<string, unknown>;
 }
 
 export interface HelperRedirectContext {
@@ -100,9 +98,7 @@ function omitKeys(
   return result;
 }
 
-function copyDefinedEntries(
-  payload: Record<string, unknown>,
-): Record<string, unknown> {
+function copyDefinedEntries(payload: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(payload)) {
     if (value !== undefined) {
@@ -120,8 +116,7 @@ export const HELPER_PAGE_REGISTRY: Readonly<
     displayName: "Dashboard",
     basePath: HELPER_PAGE_PATH.DASHBOARD,
     isOperationalPage: true,
-    purpose:
-      "Track net balances, record or confirm settlements, and send payment reminders.",
+    purpose: "Track net balances, record or confirm settlements, and send payment reminders.",
     capabilities: [
       "Explain current net balances and pending settlements",
       "Record a settlement payment",
@@ -129,19 +124,14 @@ export const HELPER_PAGE_REGISTRY: Readonly<
       "Send a payment reminder to a debtor",
     ],
     quickChips: ["Record a settlement", "Send a payment reminder"],
-    allowlistedActionTypes: [
-      HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
-      HELPER_ACTION_TYPE.CONFIRM_SETTLEMENT,
-      HELPER_ACTION_TYPE.SEND_REMINDER,
-    ],
+    allowlistedActionTypes: [HELPER_ACTION_TYPE.RECORD_SETTLEMENT, HELPER_ACTION_TYPE.CONFIRM_SETTLEMENT, HELPER_ACTION_TYPE.SEND_REMINDER,],
   },
   [HELPER_PAGE_ID.EXPENSES]: {
     pageId: HELPER_PAGE_ID.EXPENSES,
     displayName: "Expenses",
     basePath: HELPER_PAGE_PATH.EXPENSES,
     isOperationalPage: true,
-    purpose:
-      "Log shared expenses, update unlocked entries, and add adjustments.",
+    purpose: "Log shared expenses, update unlocked entries, and add adjustments.",
     capabilities: [
       "Explain cycle totals, filters, and split breakdowns",
       "Add a new shared expense",
@@ -149,19 +139,14 @@ export const HELPER_PAGE_REGISTRY: Readonly<
       "Add an adjustment to an expense",
     ],
     quickChips: ["Add a shared expense", "Add an expense adjustment"],
-    allowlistedActionTypes: [
-      HELPER_ACTION_TYPE.CREATE_EXPENSE,
-      HELPER_ACTION_TYPE.UPDATE_EXPENSE,
-      HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT,
-    ],
+    allowlistedActionTypes: [HELPER_ACTION_TYPE.CREATE_EXPENSE, HELPER_ACTION_TYPE.UPDATE_EXPENSE, HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT,],
   },
   [HELPER_PAGE_ID.SPLIT_GROUPS]: {
     pageId: HELPER_PAGE_ID.SPLIT_GROUPS,
     displayName: "Split Groups",
     basePath: HELPER_PAGE_PATH.SPLIT_GROUPS,
     isOperationalPage: true,
-    purpose:
-      "Create groups, manage split rules and group settings, invite members, and close billing cycles.",
+    purpose: "Create groups, manage split rules and group settings, invite members, and close billing cycles.",
     capabilities: [
       "Explain group split modes, roles, and billing cycle rules",
       "Create a new split group",
@@ -182,8 +167,7 @@ export const HELPER_PAGE_REGISTRY: Readonly<
     displayName: "Settings",
     basePath: HELPER_PAGE_PATH.SETTINGS,
     isOperationalPage: true,
-    purpose:
-      "Configure user notification preferences, default split method, and payout settlement handles.",
+    purpose: "Configure user notification preferences, default split method, and payout settlement handles.",
     capabilities: [
       "Explain notification preferences and default split behavior",
       "Update user settings and notification preferences",
@@ -203,8 +187,7 @@ export const HELPER_PAGE_REGISTRY: Readonly<
     displayName: "Reports",
     basePath: HELPER_PAGE_PATH.REPORTS,
     isOperationalPage: false,
-    purpose:
-      "Review and export printable billing cycle reports and summaries.",
+    purpose: "Review and export printable billing cycle reports and summaries.",
     capabilities: ["View and export group billing cycle reports"],
     quickChips: [],
     allowlistedActionTypes: [],
@@ -225,8 +208,7 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     blockedWhenArchived: true,
     blockedWhenLocked: false,
     buildEndpoint: (): string => "/api/settlements",
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      copyDefinedEntries(payload),
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => copyDefinedEntries(payload),
   },
   [HELPER_ACTION_TYPE.CONFIRM_SETTLEMENT]: {
     actionType: HELPER_ACTION_TYPE.CONFIRM_SETTLEMENT,
@@ -238,10 +220,8 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     requiresAdmin: false,
     blockedWhenArchived: true,
     blockedWhenLocked: false,
-    buildEndpoint: (payload: Record<string, unknown>): string =>
-      `/api/settlements/${encodeURIComponent(String(payload.settlementId))}/confirm`,
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      ({ groupId: payload.groupId }),
+    buildEndpoint: (payload: Record<string, unknown>): string => `/api/settlements/${encodeURIComponent(String(payload.settlementId))}/confirm`,
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => ({ groupId: payload.groupId }),
   },
   [HELPER_ACTION_TYPE.SEND_REMINDER]: {
     actionType: HELPER_ACTION_TYPE.SEND_REMINDER,
@@ -254,8 +234,7 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     blockedWhenArchived: true,
     blockedWhenLocked: false,
     buildEndpoint: (): string => "/api/reminders",
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      copyDefinedEntries(payload),
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => copyDefinedEntries(payload),
   },
   [HELPER_ACTION_TYPE.CREATE_EXPENSE]: {
     actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
@@ -268,8 +247,7 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     blockedWhenArchived: true,
     blockedWhenLocked: true,
     buildEndpoint: (): string => "/api/expenses",
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      copyDefinedEntries(payload),
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => copyDefinedEntries(payload),
   },
   [HELPER_ACTION_TYPE.UPDATE_EXPENSE]: {
     actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
@@ -281,10 +259,8 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     requiresAdmin: false,
     blockedWhenArchived: true,
     blockedWhenLocked: true,
-    buildEndpoint: (payload: Record<string, unknown>): string =>
-      `/api/expenses/${encodeURIComponent(String(payload.expenseId))}`,
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      omitKeys(payload, ["expenseId"]),
+    buildEndpoint: (payload: Record<string, unknown>): string => `/api/expenses/${encodeURIComponent(String(payload.expenseId))}`,
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => omitKeys(payload, ["expenseId"]),
   },
   [HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT]: {
     actionType: HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT,
@@ -296,10 +272,8 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     requiresAdmin: false,
     blockedWhenArchived: true,
     blockedWhenLocked: false,
-    buildEndpoint: (payload: Record<string, unknown>): string =>
-      `/api/expenses/${encodeURIComponent(String(payload.expenseId))}/adjustments`,
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      omitKeys(payload, ["expenseId"]),
+    buildEndpoint: (payload: Record<string, unknown>): string => `/api/expenses/${encodeURIComponent(String(payload.expenseId))}/adjustments`,
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => omitKeys(payload, ["expenseId"]),
   },
   [HELPER_ACTION_TYPE.CREATE_GROUP]: {
     actionType: HELPER_ACTION_TYPE.CREATE_GROUP,
@@ -312,8 +286,7 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     blockedWhenArchived: false,
     blockedWhenLocked: false,
     buildEndpoint: (): string => "/api/groups",
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      copyDefinedEntries(payload),
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => copyDefinedEntries(payload),
   },
   [HELPER_ACTION_TYPE.UPDATE_GROUP]: {
     actionType: HELPER_ACTION_TYPE.UPDATE_GROUP,
@@ -325,10 +298,8 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     requiresAdmin: true,
     blockedWhenArchived: true,
     blockedWhenLocked: false,
-    buildEndpoint: (payload: Record<string, unknown>): string =>
-      `/api/groups/${encodeURIComponent(String(payload.groupId))}`,
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      omitKeys(payload, ["groupId"]),
+    buildEndpoint: (payload: Record<string, unknown>): string => `/api/groups/${encodeURIComponent(String(payload.groupId))}`,
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => omitKeys(payload, ["groupId"]),
   },
   [HELPER_ACTION_TYPE.UPDATE_GROUP_SETTINGS]: {
     actionType: HELPER_ACTION_TYPE.UPDATE_GROUP_SETTINGS,
@@ -340,10 +311,8 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     requiresAdmin: true,
     blockedWhenArchived: true,
     blockedWhenLocked: false,
-    buildEndpoint: (payload: Record<string, unknown>): string =>
-      `/api/groups/${encodeURIComponent(String(payload.groupId))}/settings`,
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      omitKeys(payload, ["groupId"]),
+    buildEndpoint: (payload: Record<string, unknown>): string => `/api/groups/${encodeURIComponent(String(payload.groupId))}/settings`,
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => omitKeys(payload, ["groupId"]),
   },
   [HELPER_ACTION_TYPE.INVITE_GROUP_MEMBER]: {
     actionType: HELPER_ACTION_TYPE.INVITE_GROUP_MEMBER,
@@ -356,8 +325,7 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     blockedWhenArchived: true,
     blockedWhenLocked: false,
     buildEndpoint: (): string => "/api/group-invites",
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      copyDefinedEntries(payload),
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => copyDefinedEntries(payload),
   },
   [HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE]: {
     actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
@@ -370,8 +338,7 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     blockedWhenArchived: true,
     blockedWhenLocked: true,
     buildEndpoint: (): string => "/api/billing-cycles/close",
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      copyDefinedEntries(payload),
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => copyDefinedEntries(payload),
   },
   [HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS]: {
     actionType: HELPER_ACTION_TYPE.UPDATE_USER_SETTINGS,
@@ -384,8 +351,7 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     blockedWhenArchived: false,
     blockedWhenLocked: false,
     buildEndpoint: (): string => "/api/settings/user",
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      copyDefinedEntries(payload),
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => copyDefinedEntries(payload),
   },
   [HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE]: {
     actionType: HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE,
@@ -398,8 +364,7 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     blockedWhenArchived: false,
     blockedWhenLocked: false,
     buildEndpoint: (): string => "/api/settings/handles",
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      copyDefinedEntries(payload),
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => copyDefinedEntries(payload),
   },
   [HELPER_ACTION_TYPE.UPDATE_SETTLEMENT_HANDLE]: {
     actionType: HELPER_ACTION_TYPE.UPDATE_SETTLEMENT_HANDLE,
@@ -411,10 +376,8 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     requiresAdmin: false,
     blockedWhenArchived: false,
     blockedWhenLocked: false,
-    buildEndpoint: (payload: Record<string, unknown>): string =>
-      `/api/settings/handles/${encodeURIComponent(String(payload.handleId))}`,
-    extractBody: (payload: Record<string, unknown>): Record<string, unknown> =>
-      omitKeys(payload, ["handleId"]),
+    buildEndpoint: (payload: Record<string, unknown>): string => `/api/settings/handles/${encodeURIComponent(String(payload.handleId))}`,
+    extractBody: (payload: Record<string, unknown>): Record<string, unknown> => omitKeys(payload, ["handleId"]),
   },
   [HELPER_ACTION_TYPE.SET_DEFAULT_SETTLEMENT_HANDLE]: {
     actionType: HELPER_ACTION_TYPE.SET_DEFAULT_SETTLEMENT_HANDLE,
@@ -426,8 +389,7 @@ export const HELPER_ACTION_REGISTRY: Readonly<
     requiresAdmin: false,
     blockedWhenArchived: false,
     blockedWhenLocked: false,
-    buildEndpoint: (payload: Record<string, unknown>): string =>
-      `/api/settings/handles/${encodeURIComponent(String(payload.handleId))}/default`,
+    buildEndpoint: (payload: Record<string, unknown>): string => `/api/settings/handles/${encodeURIComponent(String(payload.handleId))}/default`,
     extractBody: (): Record<string, unknown> => ({}),
   },
 });
@@ -501,7 +463,6 @@ export function buildHelperRedirectProposal(
   };
 }
 
-
 const paymentRailSchema = z.enum([
   PAYMENT_RAIL.VENMO,
   PAYMENT_RAIL.ZELLE,
@@ -513,39 +474,15 @@ const paymentRailSchema = z.enum([
   PAYMENT_RAIL.OTHER,
 ]);
 
-const reminderChannelSchema = z.enum([
-  REMINDER_CHANNEL.PUSH,
-  REMINDER_CHANNEL.EMAIL,
-  REMINDER_CHANNEL.SMS,
-]);
+const reminderChannelSchema = z.enum([REMINDER_CHANNEL.PUSH, REMINDER_CHANNEL.EMAIL, REMINDER_CHANNEL.SMS,]);
 
-const splitMethodSchema = z.enum([
-  SPLIT_METHOD.EQUAL,
-  SPLIT_METHOD.PERCENTAGE,
-  SPLIT_METHOD.EXACT,
-  SPLIT_METHOD.SHARES,
-]);
+const splitMethodSchema = z.enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES,]);
 
-const groupCategorySchema = z.enum([
-  GROUP_CATEGORY.HOME,
-  GROUP_CATEGORY.TRIP,
-  GROUP_CATEGORY.DINING,
-  GROUP_CATEGORY.UTILITIES,
-  GROUP_CATEGORY.OTHER,
-]);
+const groupCategorySchema = z.enum([GROUP_CATEGORY.HOME, GROUP_CATEGORY.TRIP, GROUP_CATEGORY.DINING, GROUP_CATEGORY.UTILITIES, GROUP_CATEGORY.OTHER,]);
 
-const groupTypeSchema = z.enum([
-  GROUP_TYPE.RESIDENTIAL,
-  GROUP_TYPE.TRIP,
-  GROUP_TYPE.RECURRING,
-]);
+const groupTypeSchema = z.enum([GROUP_TYPE.RESIDENTIAL, GROUP_TYPE.TRIP, GROUP_TYPE.RECURRING,]);
 
-const splitModeSchema = z.enum([
-  SPLIT_MODE.EQUAL,
-  SPLIT_MODE.PERCENTAGE,
-  SPLIT_MODE.SHARES,
-  SPLIT_MODE.CUSTOM,
-]);
+const splitModeSchema = z.enum([SPLIT_MODE.EQUAL, SPLIT_MODE.PERCENTAGE, SPLIT_MODE.SHARES, SPLIT_MODE.CUSTOM,]);
 
 const settlementHandleProviderSchema = z.enum([
   SETTLEMENT_HANDLE_PROVIDER.VENMO,
@@ -558,11 +495,7 @@ const settlementHandleProviderSchema = z.enum([
   SETTLEMENT_HANDLE_PROVIDER.CUSTOM,
 ]);
 
-const groupStatusSchema = z.enum([
-  GROUP_STATUS.ACTIVE,
-  GROUP_STATUS.NEEDS_RATIO_UPDATE,
-  GROUP_STATUS.ARCHIVED,
-]);
+const groupStatusSchema = z.enum([GROUP_STATUS.ACTIVE, GROUP_STATUS.NEEDS_RATIO_UPDATE, GROUP_STATUS.ARCHIVED,]);
 
 const memberRoleSchema = z.enum([MEMBER_ROLE.ADMIN, MEMBER_ROLE.MEMBER]);
 
@@ -574,8 +507,7 @@ const splitBreakdownItemSchema = z.object({
 });
 
 const isoCurrencySchema = z
-  .string()
-  .trim()
+  .string().trim()
   .length(3)
   .transform((value: string): string => value.toUpperCase());
 
@@ -634,8 +566,7 @@ export const addExpenseAdjustmentPayloadSchema = z.object({
   paidBy: z.uuid().optional(),
   reason: z.string().trim().min(1),
   deltaCents: z
-    .number()
-    .int()
+    .number().int()
     .refine((value: number): boolean => value !== 0, {
       message: "deltaCents must be non-zero",
     }),
@@ -692,8 +623,7 @@ export const updateUserSettingsPayloadSchema = z.object({
       smsNudgesOptIn: z.boolean().optional(),
       autoSettlementReminders: z.boolean().optional(),
       defaultSplitMethod: splitMethodSchema.optional(),
-    })
-    .optional(),
+    }).optional(),
 });
 
 export const addSettlementHandlePayloadSchema = z.object({
@@ -753,12 +683,7 @@ export const helperPreviewFieldSchema = z
 
 export const helperPageSnapshotSchema = z
   .object({
-    pageId: z.enum([
-      HELPER_PAGE_ID.DASHBOARD,
-      HELPER_PAGE_ID.EXPENSES,
-      HELPER_PAGE_ID.SPLIT_GROUPS,
-      HELPER_PAGE_ID.SETTINGS,
-    ]),
+    pageId: z.enum([HELPER_PAGE_ID.DASHBOARD, HELPER_PAGE_ID.EXPENSES, HELPER_PAGE_ID.SPLIT_GROUPS, HELPER_PAGE_ID.SETTINGS,]),
     pathname: z.string().trim().min(1).max(120),
     activeGroupId: z.uuid().nullable(),
     activeGroupName: z.string().trim().min(1).max(120).nullable(),
@@ -844,8 +769,7 @@ export function validateHelperActionProposal(
   }
 
   const parsedPreview = z
-    .array(helperPreviewFieldSchema)
-    .max(12)
+    .array(helperPreviewFieldSchema).max(12)
     .safeParse(input.previewFields);
 
   if (!parsedPreview.success) {

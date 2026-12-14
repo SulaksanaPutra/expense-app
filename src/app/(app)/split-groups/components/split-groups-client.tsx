@@ -72,14 +72,49 @@ export function SplitGroupsClient({
   const [settlementModalDebtKey, setSettlementModalDebtKey] = React.useState<
     string | null
   >(null);
-  const [leaveTargetGroup, setLeaveTargetGroup] =
-    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
-  const [closeCycleTargetGroup, setCloseCycleTargetGroup] =
-    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
-  const [archiveTargetGroup, setArchiveTargetGroup] =
-    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
-  const [deleteTargetGroup, setDeleteTargetGroup] =
-    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
+  const [confirmTargets, setConfirmTargets] = React.useState<{
+    leave: SplitGroupsClientProps["initialData"]["activeGroups"][number] | null;
+    closeCycle: SplitGroupsClientProps["initialData"]["activeGroups"][number] | null;
+    archive: SplitGroupsClientProps["initialData"]["activeGroups"][number] | null;
+    delete: SplitGroupsClientProps["initialData"]["activeGroups"][number] | null;
+  }>({ leave: null, closeCycle: null, archive: null, delete: null });
+
+  const setLeaveTargetGroup = React.useCallback<React.Dispatch<React.SetStateAction<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>>>(
+    (next) =>
+      setConfirmTargets((prev) => ({
+        ...prev,
+        leave: typeof next === "function" ? next(prev.leave) : next,
+      })),
+    [],
+  );
+  const setCloseCycleTargetGroup = React.useCallback<React.Dispatch<React.SetStateAction<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>>>(
+    (next) =>
+      setConfirmTargets((prev) => ({
+        ...prev,
+        closeCycle: typeof next === "function" ? next(prev.closeCycle) : next,
+      })),
+    [],
+  );
+  const setArchiveTargetGroup = React.useCallback<React.Dispatch<React.SetStateAction<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>>>(
+    (next) =>
+      setConfirmTargets((prev) => ({
+        ...prev,
+        archive: typeof next === "function" ? next(prev.archive) : next,
+      })),
+    [],
+  );
+  const setDeleteTargetGroup = React.useCallback<React.Dispatch<React.SetStateAction<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>>>(
+    (next) =>
+      setConfirmTargets((prev) => ({
+        ...prev,
+        delete: typeof next === "function" ? next(prev.delete) : next,
+      })),
+    [],
+  );
+  const leaveTargetGroup = confirmTargets.leave;
+  const closeCycleTargetGroup = confirmTargets.closeCycle;
+  const archiveTargetGroup = confirmTargets.archive;
+  const deleteTargetGroup = confirmTargets.delete;
   const [removeTarget, setRemoveTarget] = React.useState<{
     group: SplitGroupsClientProps["initialData"]["activeGroups"][number];
     member: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number];
