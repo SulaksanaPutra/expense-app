@@ -149,6 +149,15 @@ async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
   if (existing.status === GROUP_STATUS.ARCHIVED) {
     throw new DomainConflictError({ code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED });
   }
+  if (
+    request.baseCurrency !== undefined &&
+    request.baseCurrency.toUpperCase() !== existing.base_currency
+  ) {
+    const hasLedger = await groupsService.hasLedgerEntries(request.groupId);
+    if (hasLedger) {
+      throw new DomainConflictError();
+    }
+  }
 
   const updated = await groupsService.update(request.groupId, {
     ...(request.name !== undefined ? { name: request.name } : {}),

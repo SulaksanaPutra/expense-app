@@ -128,6 +128,7 @@ export const TRANSACTION_RPC_NAME = {
   CLAIM_REPORT_OUTBOX_BATCH: "claim_report_outbox_batch",
   DELETE_ACCOUNT_ATOMIC: "delete_account_atomic",
   RUN_EXPENSE_REPORT_QUERY: "run_expense_report_query",
+  LEAVE_GROUP_ATOMIC: "leave_group_atomic",
 } as const;
 
 export const TRANSACTION_ERROR_CODES = {

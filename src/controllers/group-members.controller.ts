@@ -14,6 +14,7 @@ import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
+import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import { GROUP_MEMBER_ERROR_CODES, MEMBER_ROLE, MEMBER_STATUS } from "@/types";
 
@@ -181,12 +182,20 @@ async function remove(
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
 
-  if (request.userId !== currentUserId) {
-    await assertActiveGroupAdmin(
-      () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
-      GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
-    );
+  if (request.userId === currentUserId) {
+    const left = await transactionsService.leaveGroupAtomic(request.groupId);
+    return {
+      data: {
+        groupId: left.groupId,
+        userId: left.userId,
+      },
+    };
   }
+
+  await assertActiveGroupAdmin(
+    () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
+    GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
+  );
 
   const removed = await groupMembersService.remove(
     request.groupId,

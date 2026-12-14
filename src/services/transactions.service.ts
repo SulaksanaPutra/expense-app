@@ -192,6 +192,22 @@ async function claimReportOutboxBatch(
   }
 }
 
+async function leaveGroupAtomic(
+  groupId: string,
+): Promise<{ groupId: string; userId: string }> {
+  const supabase = await sessionService.getClient();
+  const userId = await sessionService.getUserId();
+  const data = (await supabase.rpc(
+    TRANSACTION_RPC_NAME.LEAVE_GROUP_ATOMIC as never,
+    { p_group_id: groupId.trim() } as never,
+  )) as { group_id?: string; user_id?: string } | null;
+
+  return {
+    groupId: data?.group_id ?? groupId,
+    userId: data?.user_id ?? userId,
+  };
+}
+
 async function deleteAccountAtomic(
   userId?: string,
 ): Promise<Record<string, unknown> | unknown[] | string | number | boolean | null> {
@@ -329,5 +345,6 @@ export const transactionsService = {
   setDefaultSettlementHandle,
   claimReportOutboxBatch,
   deleteAccountAtomic,
+  leaveGroupAtomic,
   runExpenseReportQuery,
 };

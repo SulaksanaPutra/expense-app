@@ -1,3 +1,4 @@
+import { RecordNotFoundError } from "@/lib/errors";
 import type { PaginationRequest } from "@/dto/common";
 import type { ListGroupsOutput, ListGroupsRequest } from "@/dto/groups";
 import { getPaginationRange } from "@/lib/pagination";
@@ -126,11 +127,44 @@ async function remove(groupId: string): Promise<Group> {
     .single();
 }
 
+async function hasLedgerEntries(groupId: string): Promise<boolean> {
+  const supabase = await sessionService.getClient();
+  try {
+    const expenses = await supabase
+      .from("expenses")
+      .select("id")
+      .eq("group_id", groupId)
+      .is("deleted_at", null)
+      .limit(1);
+    if (expenses.length > 0) {
+      return true;
+    }
+  } catch (err) {
+    if (!(err instanceof RecordNotFoundError)) {
+      throw err;
+    }
+  }
+  try {
+    const settlements = await supabase
+      .from("settlements")
+      .select("id")
+      .eq("group_id", groupId)
+      .limit(1);
+    return settlements.length > 0;
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return false;
+    }
+    throw err;
+  }
+}
+
 export const groupsService = {
   list,
   getById,
   getBySlug,
   listByIds,
+  hasLedgerEntries,
   update,
   archive,
   restore,
