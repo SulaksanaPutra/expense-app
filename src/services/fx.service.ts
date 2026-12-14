@@ -8,6 +8,7 @@ import {
   FX_CONSTANTS,
   FX_ERROR_CODES,
   FX_LOG_EVENTS,
+  FX_QUERY_PARAM,
   FX_RATE_SOURCE,
 } from "@/types/fx";
 
@@ -95,10 +96,12 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
       const timer = setTimeout(() => controller.abort(), 2000);
 
       try {
-        const response = await fetch(
-          `${FX_CONSTANTS.FRANKFURTER_LATEST_URL}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-          { signal: controller.signal },
-        );
+        const requestUrl = new URL(FX_CONSTANTS.FRANKFURTER_LATEST_URL);
+        requestUrl.searchParams.set(FX_QUERY_PARAM.FROM, from);
+        requestUrl.searchParams.set(FX_QUERY_PARAM.TO, to);
+        const response = await fetch(requestUrl.toString(), {
+          signal: controller.signal,
+        });
 
         if (response.ok) {
           const data = (await response.json()) as {

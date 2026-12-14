@@ -82,6 +82,11 @@ export const DOMAIN_ERROR_HTTP_MAP: Record<(typeof DOMAIN_ERROR_CODES)[keyof typ
     code: DOMAIN_ERROR_CODES.RATE_LIMIT_EXCEEDED,
     message: "Too many requests.",
   },
+  [DOMAIN_ERROR_CODES.TRANSFORM_MISSING_KEY]: {
+    status: 500,
+    code: DOMAIN_ERROR_CODES.TRANSFORM_MISSING_KEY,
+    message: "Response transformation failed.",
+  },
 };
 
 export const LEGACY_ERROR_HTTP_MAP: Record<string, { status: number; code: string; message: string }> = {

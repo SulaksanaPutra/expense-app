@@ -3,6 +3,7 @@ import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   COMMON_FETCH_CACHE,
   COMMON_HEALTH_LOG_EVENT,
+  COMMON_HEALTH_PROBE,
   COMMON_HTTP_METHOD,
   HEALTH_STATUS,
 } from "@/types";
@@ -75,7 +76,7 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
 
       try {
         const [authRes, restRes] = await Promise.all([
-          fetch(`${supabaseUrl}/auth/v1/health`, {
+          fetch(supabaseUrl + COMMON_HEALTH_PROBE.AUTH_HEALTH_PATH, {
             method: COMMON_HTTP_METHOD.GET,
             headers: {
               apikey: supabaseAnonKey,
@@ -83,11 +84,11 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
             cache: COMMON_FETCH_CACHE.NO_STORE,
             signal: controller.signal,
           }),
-          fetch(`${supabaseUrl}/rest/v1/`, {
+          fetch(supabaseUrl + COMMON_HEALTH_PROBE.REST_ROOT_PATH, {
             method: COMMON_HTTP_METHOD.HEAD,
             headers: {
               apikey: supabaseAnonKey,
-              Authorization: `Bearer ${supabaseAnonKey}`,
+              Authorization: COMMON_HEALTH_PROBE.BEARER_PREFIX + supabaseAnonKey,
             },
             cache: COMMON_FETCH_CACHE.NO_STORE,
             signal: controller.signal,

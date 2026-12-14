@@ -26,6 +26,7 @@ import {
   COMMON_AUTH_ROUTE,
   COMMON_CHAR,
   COMMON_DEFAULT,
+  COMMON_DEMO_AUTH,
   OAUTH_PROVIDER,
 } from "@/types";
 
@@ -165,22 +166,9 @@ async function handleCallback(
   }
 
   const user = exchangeResult.data?.user;
-  let userProfile: AuthCallbackOutput["userProfile"];
-  if (user?.email) {
-    const metadata = user.user_metadata as Record<string, unknown> | undefined;
-    const metaFullName =
-      typeof metadata?.full_name === "string" ? metadata.full_name.trim() : "";
-    const metaName =
-      typeof metadata?.name === "string" ? metadata.name.trim() : "";
-    const fallbackName =
-      user.email.split(COMMON_CHAR.AT)[0] || COMMON_DEFAULT.USER_FULL_NAME;
-
-    userProfile = {
-      id: user.id,
-      email: user.email,
-      fullName: metaFullName || metaName || fallbackName,
-    };
-  }
+  const userProfile = user?.email
+    ? buildAuthUserProfile(user, user.email)
+    : undefined;
 
   return {
     redirectUrl: new URL(nextPath, request.origin).toString(),
@@ -217,16 +205,33 @@ async function signOut(request: SignOutRequest): Promise<SignOutOutput> {
   };
 }
 
-const DEFAULT_DEMO_EMAIL = "demo@ledgersplit.test";
-const DEFAULT_DEMO_PASSWORD = "LedgerSplitDemo!2026";
+function buildAuthUserProfile(
+  user: { id: string; email?: string | null; user_metadata?: unknown },
+  fallbackEmail: string,
+): NonNullable<AuthCallbackOutput["userProfile"]> {
+  const resolvedEmail = user.email ?? fallbackEmail;
+  const metadata = user.user_metadata as Record<string, unknown> | undefined;
+  const metaFullName =
+    typeof metadata?.full_name === "string" ? metadata.full_name.trim() : "";
+  const metaName =
+    typeof metadata?.name === "string" ? metadata.name.trim() : "";
+  const fallbackName =
+    resolvedEmail.split(COMMON_CHAR.AT)[0] || COMMON_DEFAULT.USER_FULL_NAME;
+
+  return {
+    id: user.id,
+    email: resolvedEmail,
+    fullName: metaFullName || metaName || fallbackName,
+  };
+}
 
 async function devDemoLogin(request: {
   next?: string | null;
   origin: string;
 }): Promise<AuthCallbackOutput> {
   if (
-    process.env.NODE_ENV === "production" ||
-    process.env.LEDGERSPLIT_DEMO_MODE !== "true"
+    process.env.NODE_ENV === COMMON_DEMO_AUTH.NODE_ENV_PRODUCTION ||
+    process.env.LEDGERSPLIT_DEMO_MODE !== COMMON_DEMO_AUTH.ENABLED_FLAG
   ) {
     throw new DomainConflictError({ code: ERROR_DETAIL_CODES.FORBIDDEN });
   }
@@ -237,8 +242,9 @@ async function devDemoLogin(request: {
     });
   }
 
-  const email = process.env.DEMO_USER_EMAIL || DEFAULT_DEMO_EMAIL;
-  const password = process.env.DEMO_USER_PASSWORD || DEFAULT_DEMO_PASSWORD;
+  const email = process.env.DEMO_USER_EMAIL || COMMON_DEMO_AUTH.DEFAULT_EMAIL;
+  const password =
+    process.env.DEMO_USER_PASSWORD || COMMON_DEMO_AUTH.DEFAULT_PASSWORD;
   const supabase = await sessionService.getClient();
   const signInResult = await supabase.auth.signInWithPassword({
     email,
@@ -253,25 +259,12 @@ async function devDemoLogin(request: {
   }
 
   const user = signInResult.data.user;
-  const metadata = user.user_metadata as Record<string, unknown> | undefined;
-  const metaFullName =
-    typeof metadata?.full_name === "string" ? metadata.full_name.trim() : "";
-  const metaName =
-    typeof metadata?.name === "string" ? metadata.name.trim() : "";
-  const fallbackName =
-    (user.email ?? email).split(COMMON_CHAR.AT)[0] ||
-    COMMON_DEFAULT.USER_FULL_NAME;
-
   const nextPath = sanitizeRedirectPath(request.next, DEFAULT_AUTH_REDIRECT);
 
   return {
     redirectUrl: new URL(nextPath, request.origin).toString(),
     userId: user.id,
-    userProfile: {
-      id: user.id,
-      email: user.email ?? email,
-      fullName: metaFullName || metaName || fallbackName,
-    },
+    userProfile: buildAuthUserProfile(user, email),
   };
 }
 
