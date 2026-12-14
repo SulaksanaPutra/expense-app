@@ -50,6 +50,7 @@ async function findOptionalInviteByToken(token: string): Promise<GroupInvite | n
 async function preview(
   rawInput: unknown,
 ): Promise<ApiResponse<GroupInvitePreviewStatusResource>> {
+  const currentUserId = await sessionService.getOptionalUserId();
   const request = parseInput(
     z.object({
       slug: z.string().trim().min(1),
@@ -57,8 +58,6 @@ async function preview(
     }),
     rawInput,
   );
-
-  const currentUserId = await sessionService.getOptionalUserId();
   let userEmail: string | null = null;
   if (currentUserId) {
     try {

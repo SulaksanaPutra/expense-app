@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type { GetFxRateResponse } from "@/dto/fx";
+import { fetchJsonOrNull } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 const DEFAULT_USD_PER_UNIT: Record<string, number> = {
@@ -55,10 +56,9 @@ export function useFxRate({
     let cancelled = false;
     inFlightFxPairsRef.current.add(fxPairKey);
 
-    void fetch(
+    void fetchJsonOrNull<Partial<GetFxRateResponse>>(
       `/api/fx?from=${encodeURIComponent(fromCurrency)}&to=${encodeURIComponent(toCurrency)}`,
     )
-      .then((res) => (res.ok ? res.json() : null))
       .then((payload: Partial<GetFxRateResponse> | null) => {
         if (cancelled) return;
         const rawRate = payload?.data?.rate;
@@ -135,12 +135,11 @@ export function useDashboardFxRates(
       await Promise.all(
         currenciesToFetch.map(async (fromCurrency) => {
           try {
-            const res = await fetch(
+            const payload = await fetchJsonOrNull<Partial<GetFxRateResponse>>(
               `/api/fx?from=${encodeURIComponent(fromCurrency)}&to=${encodeURIComponent(effectiveDisplayCurrency)}`,
-              { signal: controller.signal },
+              controller.signal,
             );
-            if (!res.ok) return;
-            const payload = (await res.json()) as Partial<GetFxRateResponse>;
+            if (!payload) return;
             const rate = payload.data?.rate;
             if (
               typeof rate === "number" &&

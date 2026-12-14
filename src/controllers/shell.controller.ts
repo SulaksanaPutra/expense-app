@@ -36,6 +36,7 @@ async function loadOptionalRecord<T>(
 async function getContext(
   rawInput: unknown = {},
 ): Promise<GetShellContextResponse> {
+  const userId = await sessionService.getOptionalUserId();
   const request = parseInput(
     z
       .object({
@@ -45,8 +46,6 @@ async function getContext(
       .default({}),
     rawInput,
   );
-
-  const userId = await sessionService.getOptionalUserId();
   if (!userId) {
     return {
       data: ShellContextResource.from({

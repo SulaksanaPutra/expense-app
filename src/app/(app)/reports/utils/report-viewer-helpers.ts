@@ -1,4 +1,4 @@
-import type { ApiErrorResponse } from "@/dto/common";
+import { fetchJsonOrNull, HttpRequestError } from "@/utils/http";
 import type {
   ReportExecutionDataResource,
   ReportExecutionResponse,
@@ -48,26 +48,14 @@ export async function fetchReportTemplateRun(
   signal?: AbortSignal,
 ): Promise<ReportExecutionResponse> {
   const encodedId = encodeURIComponent(templateId);
-  const response = await fetch(
+  const payload = await fetchJsonOrNull<ReportExecutionResponse>(
     `/api/report-templates/${encodedId}/run?${queryString}`,
     { method, signal },
   );
-  if (!response.ok) {
-    let message = `Report query failed (${response.status})`;
-    const rawText = await response.text();
-    if (rawText) {
-      try {
-        const payload = JSON.parse(rawText) as Partial<ApiErrorResponse>;
-        if (typeof payload.error === "string" && payload.error.trim()) {
-          message = payload.error;
-        }
-      } catch {
-        message = `Report query failed (${response.status})`;
-      }
-    }
-    throw new Error(message);
+  if (!payload) {
+    throw new HttpRequestError("Report query failed (404)", 404);
   }
-  return (await response.json()) as ReportExecutionResponse;
+  return payload;
 }
 
 export function indexReportEntities(

@@ -1,4 +1,5 @@
 import type { PaginationResponse } from "@/dto/common";
+import { fetchJsonOrEmptyList, HttpRequestError } from "@/utils/http";
 import type {
   ListReportTemplatesRequest,
   ReportTemplateResource,
@@ -64,30 +65,34 @@ export async function listReportTemplatesApi(
   if (params.search.length > 0) query.set("search", params.search);
   if (params.pinnedOnly) query.set("pinned", "true");
 
-  const res = await fetch(`/api/report-templates?${query.toString()}`, {
-    method: "GET",
-    signal,
-  });
-  const payload = await parseJsonResponse(res);
-  if (!res.ok) {
+  let record: {
+    data?: unknown;
+    meta?: { pagination?: PaginationResponse; totalCount?: number };
+  } | null = null;
+  try {
+    record = await fetchJsonOrEmptyList<{
+      data: ReportTemplateResource[];
+      meta?: { pagination?: PaginationResponse; totalCount?: number };
+    }>(`/api/report-templates?${query.toString()}`, {
+      method: "GET",
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
+    const status = err instanceof HttpRequestError ? err.status : 500;
+    const message =
+      err instanceof Error && err.message.trim().length > 0
+        ? err.message
+        : "Please try again in a moment.";
     return {
       ok: false,
-      status: res.status,
+      status,
       data: null,
-      errorMessage: extractErrorMessage(
-        payload,
-        "Please try again in a moment.",
-      ),
+      errorMessage: message,
     };
   }
-
-  const record =
-    payload && typeof payload === "object"
-      ? (payload as {
-          data?: unknown;
-          meta?: { pagination?: PaginationResponse; totalCount?: number };
-        })
-      : null;
 
   const templates = Array.isArray(record?.data)
     ? (record.data as ReportTemplateResource[])
@@ -114,7 +119,7 @@ export async function listReportTemplatesApi(
 
   return {
     ok: true,
-    status: res.status,
+    status: 200,
     data: { templates, pagination, totalCount },
     errorMessage: null,
   };
