@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
 import type { AiBuilderChatResponse } from "@/dto/ai-reports";
 import type {
@@ -559,5 +560,14 @@ describe("AiReportBuilderModal", () => {
     expect(
       (screen.getByTestId("ai-builder-title-input") as HTMLInputElement).value,
     ).toBe("Food Spend by Member");
+  });
+});
+
+describe("404 RECORD_NOT_FOUND empty-collection contract", () => {
+  it("normalizes canonical 404 RECORD_NOT_FOUND empty responses", async () => {
+    const res = emptyCollectionResponse();
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { code?: string };
+    expect(body.code).toBe("RECORD_NOT_FOUND");
   });
 });

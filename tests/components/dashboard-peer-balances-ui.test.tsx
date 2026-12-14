@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 
 const refreshMock = vi.fn();
 const replaceMock = vi.fn();
@@ -359,7 +360,7 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
-      return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      return emptyCollectionResponse();
     });
 
     render(

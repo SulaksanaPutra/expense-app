@@ -4,6 +4,7 @@ import * as React from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import type { ExpenseResource } from "@/dto/expenses";
@@ -156,10 +157,7 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
           { status: 201, headers: { "Content-Type": "application/json" } },
         );
       }
-      return new Response(JSON.stringify({ data: [] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      return emptyCollectionResponse();
     });
 
     const onAdjustmentCreated = vi.fn();
@@ -236,10 +234,7 @@ describe("Issue #85 — Hybrid Locking & Offsetting Adjustment UI", () => {
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
-      return new Response(JSON.stringify({ data: [] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      return emptyCollectionResponse();
     });
 
     render(

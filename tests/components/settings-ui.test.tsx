@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();
@@ -416,10 +417,7 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
-        return new Response(
-          JSON.stringify({ data: [] }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+        return emptyCollectionResponse();
       });
       globalThis.fetch = fetchStub as unknown as typeof fetch;
 

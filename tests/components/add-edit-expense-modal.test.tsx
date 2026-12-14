@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();
@@ -52,10 +53,7 @@ function stubFetch(...responses: Response[]) {
       );
     }
     if (method === "GET") {
-      return new Response(
-        JSON.stringify({ data: [] }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
+      return emptyCollectionResponse();
     }
     const res = responses[idx];
     idx += 1;
