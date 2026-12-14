@@ -125,6 +125,7 @@ vi.mock("@/services/audit-logs.service", () => ({
 vi.mock("@/services/reminders.service", () => ({
   remindersService: {
     list: vi.fn(async () => ({ logs: [], totalCount: 0 })),
+    listRecentForCooldown: vi.fn(async () => []),
     create: vi.fn(async () => ({
       id: "99999999-9999-4999-8999-999999999999",
       creditor_id: USER_ID,
@@ -144,6 +145,17 @@ describe("Audit Logs & Reminders Hono Routes", () => {
     getClientMock.mockResolvedValue(
       createTableMockClient({
         users: [mockUser],
+        group_debts: [
+          {
+            id: "88888888-8888-4888-8888-888888888888",
+            group_id: GROUP_ID,
+            payer_id: OTHER_USER_ID,
+            recipient_id: USER_ID,
+            amount_cents: 5000,
+            currency: "USD",
+            updated_at: NOW_ISO,
+          },
+        ],
       }),
     );
   });

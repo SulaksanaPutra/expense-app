@@ -1,3 +1,4 @@
+import { RecordNotFoundError } from "@/lib/errors";
 import { getPaginationRange } from "@/lib/pagination";
 import { sessionService } from "@/services/session.service";
 import {
@@ -114,8 +115,27 @@ async function remove(
     .single();
 }
 
+async function listRecentForCooldown(request: {
+  groupId?: string;
+  creditorId?: string;
+  sentAfterIso?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<ReminderLog[]> {
+  try {
+    const output = await list(request);
+    return output.logs;
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return [];
+    }
+    throw err;
+  }
+}
+
 export const remindersService = {
   list,
+  listRecentForCooldown,
   getById,
   create,
   createBatch,
