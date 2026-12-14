@@ -66,7 +66,7 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
     browser,
     baseURL,
   }) => {
-    const resolvedBaseUrl = baseURL || "http://127.0.0.1:3100";
+    const resolvedBaseUrl = baseURL || process.env.E2E_BASE_URL || process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:3000";
     await loginAsDemo(page);
     await suppressDemoOnboarding(page, userId);
 

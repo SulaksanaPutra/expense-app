@@ -5,11 +5,10 @@ import {
   DEMO_USER_EMAIL,
   createGroupViaApi,
   deleteGroupViaApi,
+  getCurrentUser,
   loginAsDemo,
   suppressOnboarding,
 } from "./helpers/demo-auth";
-
-const DEMO_USER_NAME = "Jordan Doe";
 
 function resolveScreenshotDir(): string {
   return path.resolve(process.cwd(), ".verification", "screenshots");
@@ -38,6 +37,7 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
     const screenshotDir = resolveScreenshotDir();
 
     const userId = await loginAsDemo(page);
+    const currentUser = await getCurrentUser(page);
     await suppressOnboarding(page, userId);
 
     const group = await createGroupViaApi(page, {
@@ -79,8 +79,12 @@ test.describe("Issue #106 — Static App Shell v2 Smoke & Responsive Check", () 
         await accountBtn.click();
         const accountMenu = page.getByRole("menu", { name: "User account menu" });
         await expect(accountMenu).toBeVisible();
-        await expect(accountMenu.getByText(DEMO_USER_NAME)).toBeVisible();
-        await expect(accountMenu.getByText(DEMO_USER_EMAIL)).toBeVisible();
+        if (currentUser.name) {
+          await expect(accountMenu.getByText(currentUser.name)).toBeVisible();
+        }
+        await expect(
+          accountMenu.getByText(currentUser.email || DEMO_USER_EMAIL),
+        ).toBeVisible();
         await expect(accountMenu.getByText("Display Currency")).toBeVisible();
         await expect(
           accountMenu.getByRole("menuitem", { name: "Settings" }),

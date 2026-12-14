@@ -23,6 +23,11 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const HAS_SUPABASE_ENV = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+if (process.env.API_TEST_USE_REAL_DB === "true" && !HAS_SUPABASE_ENV) {
+  throw new Error(
+    "API_TEST_USE_REAL_DB=true requires NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.",
+  );
+}
 
 interface ApiFetchOptions {
   method?: string;

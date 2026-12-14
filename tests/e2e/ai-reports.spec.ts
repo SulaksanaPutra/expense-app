@@ -3,6 +3,7 @@ import {
   createGroupViaApi,
   deleteGroupViaApi,
   loginAsDemo,
+  suppressOnboarding,
 } from "./helpers/demo-auth";
 
 const RUN_ID = Date.now();
@@ -289,6 +290,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const cycleSlug = getCurrentCycleSlug();
 
     await loginAsDemo(page);
+    await suppressOnboarding(page, e2eUserId);
     await page.goto("/dashboard");
     await navigateToReports(page, isMobile);
     await assertNoHorizontalOverflow(page);
@@ -400,6 +402,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     const templateTitle = `E2E Builder Report ${RUN_ID}-${isMobile ? "m" : "d"}`;
 
     await loginAsDemo(page);
+    await suppressOnboarding(page, e2eUserId);
     await page.goto("/reports");
     await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
 

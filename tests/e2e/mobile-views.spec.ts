@@ -2,8 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "./helpers/error-guard";
 import {
+  createExpenseViaApi,
   createGroupViaApi,
   deleteGroupViaApi,
+  getCurrentUser,
   loginAsDemo,
   suppressOnboarding,
 } from "./helpers/demo-auth";
@@ -53,6 +55,7 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
 
     const screenshotDir = resolveScreenshotDir();
     const userId = await loginAsDemo(page);
+    const currentUser = await getCurrentUser(page);
     await suppressOnboarding(page, userId);
 
     const listRes = await page.request.get("/api/groups");
@@ -72,6 +75,7 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
       if (existingApt) aptGroupId = existingApt.id;
       if (existingBali) baliGroupId = existingBali.id;
     }
+    let createdAptGroup = false;
     if (!aptGroupId) {
       const grp = await createGroupViaApi(page, {
         name: `Apartment 4B Shared ${Date.now()}`,
@@ -79,6 +83,25 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
       });
       aptGroupId = grp.id;
       createdGroupIds.push(grp.id);
+      createdAptGroup = true;
+    }
+    if (createdAptGroup) {
+      await createExpenseViaApi(page, {
+        groupId: aptGroupId,
+        description: "Trader Joe's Provisions",
+        category: "Groceries",
+        expenseDate: "2026-11-10",
+        amountCents: 8450,
+        currency: "USD",
+      });
+      await createExpenseViaApi(page, {
+        groupId: aptGroupId,
+        description: "ConEdison High-Speed Fiber",
+        category: "Housing & Utilities",
+        expenseDate: "2026-11-12",
+        amountCents: 11200,
+        currency: "USD",
+      });
     }
     if (!baliGroupId) {
       const grp = await createGroupViaApi(page, {
@@ -187,7 +210,11 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
     await expect(
       page.getByRole("heading", { name: "Settings", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Jordan Doe")).toBeVisible();
+    if (currentUser.name) {
+      await expect(page.getByText(currentUser.name)).toBeVisible();
+    } else if (currentUser.email) {
+      await expect(page.getByText(currentUser.email)).toBeVisible();
+    }
     await expect(page.getByText("SPLIT PREFERENCES")).toBeVisible();
     await expect(page.getByText("SETTLEMENT HANDLES")).toBeVisible();
     await expect(page.getByText("NOTIFICATIONS")).toBeVisible();

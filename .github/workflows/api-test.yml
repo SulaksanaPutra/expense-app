@@ -5,17 +5,28 @@ on:
     branches: [main, staging]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      test_mode:
+        description: "Test mode to run (real-db, mock, or both)"
+        required: true
+        default: "real-db"
+        type: choice
+        options:
+          - real-db
+          - mock
+          - both
 
 permissions:
   contents: write
 
 concurrency:
   group: api-test-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   api-pr-mock:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.test_mode == 'mock' || inputs.test_mode == 'both'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,10 +41,12 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: Run mocked API tests
+        env:
+          API_TEST_USE_REAL_DB: "false"
         run: npm run test:api
 
   api-main-live-db:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.test_mode == 'real-db' || inputs.test_mode == 'both'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,14 +61,26 @@ jobs:
 
       - run: npm ci --ignore-scripts
 
+      - name: Verify real Supabase DB secrets are configured
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Missing STAGING_SUPABASE_URL, STAGING_SUPABASE_ANON_KEY, or STAGING_SUPABASE_SERVICE_ROLE_KEY secret for real DB API tests."
+            exit 1
+          fi
+
       - name: Run API & RLS tests against real Supabase DB
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+          API_TEST_USE_REAL_DB: "true"
         run: npm run test:api
 
       - name: Hard-reset main to pre-merge commit on API DB failure
-        if: failure() && github.event.before != '0000000000000000000000000000000000000000'
+        if: failure() && github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         run: |
           git push --force-with-lease origin "${{ github.event.before }}:refs/heads/main"

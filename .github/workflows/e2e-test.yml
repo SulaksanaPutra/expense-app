@@ -5,13 +5,20 @@ on:
     branches: [main, staging]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Target website URL (defaults to STAGING_PREVIEW_URL)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
   group: e2e-test-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   e2e-pr-demo:
@@ -40,7 +47,9 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
           E2E_BASE_URL: http://127.0.0.1:3000
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
           E2E_SKIP_WEBSERVER: "1"
+          E2E_USE_REAL_SITE: "0"
         run: |
           npm run dev:demo > /tmp/dev-demo.log 2>&1 &
           DEV_PID=$!
@@ -70,7 +79,7 @@ jobs:
           retention-days: 7
 
   e2e-main-staging:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,15 +97,37 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Run headless E2E against STAGING_PREVIEW_URL
+      - name: Run headless E2E against real website (STAGING_PREVIEW_URL or base_url)
         env:
-          E2E_BASE_URL: ${{ vars.STAGING_PREVIEW_URL }}
+          RAW_BASE_URL: ${{ inputs.base_url || vars.STAGING_PREVIEW_URL }}
           E2E_SKIP_WEBSERVER: "1"
+          E2E_USE_REAL_SITE: "1"
+          E2E_USER_EMAIL: ${{ secrets.E2E_USER_EMAIL }}
+          E2E_USER_PASSWORD: ${{ secrets.E2E_USER_PASSWORD }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          if [ -z "$E2E_BASE_URL" ]; then
-            echo "::error::Repository variable STAGING_PREVIEW_URL is not set."
+          TARGET_URL="${RAW_BASE_URL%/}"
+          if [ -z "$TARGET_URL" ]; then
+            echo "::error::Neither inputs.base_url nor repository variable STAGING_PREVIEW_URL is set."
             exit 1
           fi
+          export E2E_BASE_URL="$TARGET_URL"
+          export PLAYWRIGHT_BASE_URL="$TARGET_URL"
+
+          for i in $(seq 1 30); do
+            if curl -fsSL "$TARGET_URL/login" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+          if ! curl -fsSL "$TARGET_URL/login" >/dev/null 2>&1; then
+            echo "::error::Target website $TARGET_URL/login is not reachable."
+            exit 1
+          fi
+
           npm run test:e2e
 
       - uses: actions/upload-artifact@v4
@@ -108,6 +139,6 @@ jobs:
           retention-days: 7
 
       - name: Hard-reset main to pre-merge commit on E2E failure
-        if: failure() && github.event.before != '0000000000000000000000000000000000000000'
+        if: failure() && github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         run: |
           git push --force-with-lease origin "${{ github.event.before }}:refs/heads/main"
