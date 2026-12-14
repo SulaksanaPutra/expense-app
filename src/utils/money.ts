@@ -175,7 +175,7 @@ export function formatMinorUnits(
       currency: normalizedCurrency,
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
-    }).format(unsignedDecimal as unknown as number);
+    }).format(unsignedDecimal as Intl.StringNumericLiteral);
   } catch (err) {
     console.warn("[money:formatMinorUnits] Failed to format currency:", err);
     formatted = `$${unsignedDecimal}`;

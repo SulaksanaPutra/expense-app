@@ -10,10 +10,12 @@ import {
   Zap,
 } from "lucide-react";
 import type { SelectOptionProps } from "@/components/ui/Select";
-import type {
-  ExpenseResource,
-  ExpenseSplitItemResource,
-} from "@/dto/expenses";
+import {
+  formatMonthDayDate,
+  formatShortDate as formatShortDateBase,
+} from "@/utils/date";
+import { formatSplitLabel } from "@/utils/split-label";
+export { formatSplitLabel };
 
 export const QUICK_FILTER_CATEGORIES = [
   {
@@ -61,12 +63,6 @@ export const SORT_OPTIONS: SelectOptionProps[] = [
   { value: "amount-asc", label: "Amount (Lowest)" },
   { value: "share-desc", label: "Your Share (Highest)" },
 ];
-
-const MOBILE_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
 
 export function getExpenseCategoryVisual(category: string): {
   Icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
@@ -133,61 +129,12 @@ export function getCategoryDotColor(category: string): string {
   return "var(--color-outline)";
 }
 
-export function formatShortDate(isoDate: string): string {
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoDate;
-  }
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(parsed);
+export function formatExpenseShortDate(isoDate: string): string {
+  return formatShortDateBase(isoDate, isoDate, "2-digit");
 }
+
+export const formatShortDate = formatExpenseShortDate;
 
 export function formatMobileDate(isoDate: string): string {
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoDate;
-  }
-  return MOBILE_DATE_FORMATTER.format(parsed);
-}
-
-export function formatSplitLabel(
-  method: ExpenseResource["splitMethod"],
-  splitBreakdown: readonly ExpenseSplitItemResource[],
-  currentUserId: string,
-): string {
-  const count = splitBreakdown.length;
-  if (method === "EQUAL") {
-    if (count === 2) return "2-Way (50/50)";
-    if (count > 0) {
-      const pct = 100 / count;
-      const pctStr = Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
-      return `${count}-Way Equal (${pctStr}%)`;
-    }
-    return "Equal Split";
-  }
-  if (method === "PERCENTAGE") {
-    const userItem = splitBreakdown.find((b) => b.userId === currentUserId);
-    if (userItem?.percentage !== undefined) {
-      return `${count}-Way Custom (${userItem.percentage}%)`;
-    }
-    return `${count}-Way Percentage`;
-  }
-  if (method === "SHARES") {
-    const totalShares = splitBreakdown.reduce(
-      (sum, item) => sum + (item.shares ?? 0),
-      0,
-    );
-    const userShares = splitBreakdown.find(
-      (b) => b.userId === currentUserId,
-    )?.shares;
-    if (totalShares > 0 && userShares !== undefined) {
-      return `${userShares}/${totalShares} Shares`;
-    }
-    return `${count}-Way Shares`;
-  }
-  return "Itemized Custom";
+  return formatMonthDayDate(isoDate, isoDate);
 }

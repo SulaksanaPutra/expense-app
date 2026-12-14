@@ -80,7 +80,7 @@ export function TableRow({
       (e.key === "Enter" || e.key === " ")
     ) {
       e.preventDefault();
-      onClick?.(e as unknown as React.MouseEvent<HTMLTableRowElement>);
+      e.currentTarget.click();
     }
   };
 
