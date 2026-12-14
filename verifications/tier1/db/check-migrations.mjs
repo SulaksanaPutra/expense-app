@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 const SUPPRESSION_DIRECTIVE_RE = /\b(squawk-ignore|atlas:nolint)\b/gi;
 const CREATE_TABLE_RE =
-  /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+  /\bCREATE\s+(?:(?:UNLOGGED|TEMP|TEMPORARY)\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
 const CREATE_INDEX_RE =
   /\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?\s+)?ON\s+(?:ONLY\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
 const ALTER_ADD_NOT_NULL_RE =
@@ -36,6 +36,7 @@ const CREATE_FUNCTION_RE =
   /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*\(/gi;
 const REVOKE_FUNCTION_RE =
   /\bREVOKE\s+(?:EXECUTE|ALL(?:\s+PRIVILEGES)?)\s+ON\s+FUNCTION\s+([^;]+?)\s+FROM\s+([^;]+)/gi;
+const TRIGGER_DEPTH_GT_ZERO_RE = /\bpg_trigger_depth\s*\(\s*\)\s*>\s*0\b/gi;
 const REQUIRED_REVOKE_GRANTEES = ["public", "anon", "authenticated"];
 
 const DOLLAR_QUOTE_TAG_RE = /^\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$/;
@@ -323,20 +324,35 @@ export function auditMigrationSql(filename, sql, options = {}) {
     }
   }
 
-  // 3. ALTER TABLE ... ADD COLUMN ... NOT NULL without DEFAULT
+  // 3. ALTER TABLE ... ADD COLUMN ... NOT NULL without DEFAULT (check each comma-separated ADD clause independently)
   ALTER_ADD_NOT_NULL_RE.lastIndex = 0;
   let addColMatch;
   while ((addColMatch = ALTER_ADD_NOT_NULL_RE.exec(stripped)) !== null) {
     const tableName = addColMatch[1];
-    const clause = addColMatch[2];
-    if (/\bNOT\s+NULL\b/i.test(clause) && !/\bDEFAULT\b/i.test(clause)) {
-      findings.push({
-        file: filename,
-        line: lineNumberAt(stripped, addColMatch.index),
-        rule: "adding-not-null-without-default",
-        severity: advisorySeverity,
-        message: `ALTER TABLE "${tableName}" adds a NOT NULL column without a DEFAULT value, risking lock/data failures on existing rows.`,
-      });
+    const fullClause = addColMatch[2];
+    const subClauses = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < fullClause.length; i += 1) {
+      if (fullClause[i] === "(") depth += 1;
+      else if (fullClause[i] === ")") depth = Math.max(0, depth - 1);
+      else if (fullClause[i] === "," && depth === 0) {
+        subClauses.push(fullClause.slice(start, i));
+        start = i + 1;
+      }
+    }
+    if (start < fullClause.length) subClauses.push(fullClause.slice(start));
+
+    for (const clause of subClauses) {
+      if (/\bNOT\s+NULL\b/i.test(clause) && !/\bDEFAULT\b/i.test(clause)) {
+        findings.push({
+          file: filename,
+          line: lineNumberAt(stripped, addColMatch.index),
+          rule: "adding-not-null-without-default",
+          severity: advisorySeverity,
+          message: `ALTER TABLE "${tableName}" adds a NOT NULL column without a DEFAULT value, risking lock/data failures on existing rows.`,
+        });
+      }
     }
   }
 
@@ -452,6 +468,23 @@ export function auditMigrationSql(filename, sql, options = {}) {
         message: `SECURITY DEFINER function "${fnKey}" is missing REVOKE EXECUTE ON FUNCTION ... FROM ${missingGrantees.join(", ")} (required grantees: PUBLIC, anon, authenticated).`,
       });
     }
+  }
+
+  // 7. pg_trigger_depth() > 0 inside triggers is always true (top-level trigger depth is 1; use > 1 for nested/cascade detection)
+  // Note: strip only SQL comments (not $$...$$ function bodies) so trigger bodies are inspected.
+  const commentFreeSql = sql
+    .replace(/--[^\n]*/g, (m) => " ".repeat(m.length))
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+  TRIGGER_DEPTH_GT_ZERO_RE.lastIndex = 0;
+  let triggerDepthMatch;
+  while ((triggerDepthMatch = TRIGGER_DEPTH_GT_ZERO_RE.exec(commentFreeSql)) !== null) {
+    findings.push({
+      file: filename,
+      line: lineNumberAt(commentFreeSql, triggerDepthMatch.index),
+      rule: "trigger-depth-always-true",
+      severity: advisorySeverity,
+      message: `pg_trigger_depth() > 0 is always true inside any trigger (top-level depth is 1); use pg_trigger_depth() > 1 to detect nested/cascading triggers.`,
+    });
   }
 
   return {

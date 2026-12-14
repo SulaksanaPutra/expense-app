@@ -122,24 +122,46 @@ export function auditDesignTokens(rootDir = process.cwd()) {
     }
   }
 
-  // 5. globals.css structural contract & CSS variable drift check against DESIGN_TOKENS.colors
+  // 5. globals.css structural contract & two-way CSS variable parity check against DESIGN_TOKENS.colors
   if (fs.existsSync(globalsPath)) {
     const globalsCss = fs.readFileSync(globalsPath, "utf8");
-    if (!/@theme\b/.test(globalsCss)) {
+    const commentFreeCss = globalsCss.replace(/\/\*[\s\S]*?\*\//g, (c) =>
+      c.replace(/[^\n]/g, " "),
+    );
+    if (!/@theme\b/.test(commentFreeCss)) {
       add("globals-css-theme", "src/app/globals.css", "src/app/globals.css must declare an @theme block.");
     }
-    if (!/tabular-nums/.test(globalsCss)) {
+    if (!/tabular-nums/.test(commentFreeCss)) {
       add("globals-css-tabular-nums", "src/app/globals.css", "src/app/globals.css must declare tabular-nums for financial numeral alignment.");
     }
-    const cssVarRe = /--color-([a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\s*;/g;
+    const cssColorVars = new Map();
+    const cssVarRe = /--color-([a-z0-9-]+)\s*:\s*([^;]+?)\s*;/g;
     let m;
-    while ((m = cssVarRe.exec(globalsCss)) !== null) {
-      const [, name, hex] = m;
-      if (tokenColors[name] && tokenColors[name].toLowerCase() !== hex.toLowerCase()) {
+    while ((m = cssVarRe.exec(commentFreeCss)) !== null) {
+      const [, name, rawVal] = m;
+      const val = rawVal.trim();
+      if (val.startsWith("var(")) continue;
+      cssColorVars.set(name, val);
+      if (!Object.prototype.hasOwnProperty.call(tokenColors, name)) {
+        add(
+          "globals-css-orphan-color-token",
+          "src/app/globals.css",
+          `CSS variable "--color-${name}: ${val}" is not declared in DESIGN_TOKENS.colors.`,
+        );
+      } else if (tokenColors[name].toLowerCase() !== val.toLowerCase()) {
         add(
           "globals-css-token-drift",
           "src/app/globals.css",
-          `CSS variable "--color-${name}: ${hex}" drifted from DESIGN_TOKENS.colors["${name}"] ("${tokenColors[name]}").`,
+          `CSS variable "--color-${name}: ${val}" drifted from DESIGN_TOKENS.colors["${name}"] ("${tokenColors[name]}").`,
+        );
+      }
+    }
+    for (const [colorKey, colorVal] of Object.entries(tokenColors)) {
+      if (!cssColorVars.has(colorKey)) {
+        add(
+          "globals-css-color-missing",
+          "src/app/globals.css",
+          `Missing CSS variable "--color-${colorKey}: ${colorVal};" in src/app/globals.css (defined in DESIGN_TOKENS.colors).`,
         );
       }
     }
@@ -165,18 +187,18 @@ export function auditDesignTokens(rootDir = process.cwd()) {
       }
     }
 
-    // 5c. Ban hardcoded raw #hex color literals outside :root and @theme blocks
-    const withoutTokenBlocks = globalsCss
-      .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
+    // 5c. Ban hardcoded raw #hex color literals in CSS property values outside :root and @theme blocks
+    const withoutTokenBlocks = commentFreeCss
       .replace(/:root\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "))
       .replace(/@theme(?:\s+inline)?\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "));
-    const rawHexRe = /#[0-9a-fA-F]{3,8}\b/g;
+    const rawHexRe = /:\s*[^;{}\n]*?(#[0-9a-fA-F]{3,8})\b/g;
     while ((m = rawHexRe.exec(withoutTokenBlocks)) !== null) {
+      const hexLiteral = m[1];
       const line = withoutTokenBlocks.slice(0, m.index).split("\n").length;
       add(
         "globals-css-hardcoded-hex",
         "src/app/globals.css",
-        `Hardcoded color literal "${m[0]}" at line ${line}; reference a design token via var(--color-...) instead.`,
+        `Hardcoded color literal "${hexLiteral}" at line ${line}; reference a design token via var(--color-...) instead.`,
       );
     }
   } else {

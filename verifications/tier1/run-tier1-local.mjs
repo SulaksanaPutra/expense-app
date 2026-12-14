@@ -125,7 +125,6 @@ export const ASPECT_GATE_MAP = {
     "verify-typed-constants",
     "verify-ledger-atomicity",
     "vitest",
-    "stryker",
   ],
   "business-logic": ["typecheck", "lint", "anti-mocking-audit", "vitest", "stryker"],
   architecture: [
@@ -625,9 +624,9 @@ function runInlineArbitraryClassCheck(rootDir) {
 
   walk(compDir);
   return {
-    ok: true,
-    summary: `Scanned src/components/**/*.tsx (${count} arbitrary bracket class occurrence(s) logged)`,
-    details: [],
+    ok: count === 0,
+    summary: `Scanned src/components/**/*.tsx (${count} arbitrary bracket class occurrence(s) found)`,
+    details: count > 0 ? [`Found ${count} arbitrary Tailwind bracket class occurrence(s) in src/components/`] : [],
   };
 }
 
@@ -693,8 +692,8 @@ export function buildGateRegistry(rootDir, options = {}) {
     process.platform === "win32" ? "supabase.cmd" : "supabase",
   );
   const hasLocalSupabase = fs.existsSync(supabaseBin);
-  const a11yDomIdsScript = path.join(rootDir, "scripts", "audit-a11y-dom-ids.mjs");
-  const arbitraryClassesScript = path.join(rootDir, "scripts", "audit-arbitrary-classes.mjs");
+  const a11yDomIdsScript = path.join(rootDir, "verifications", "tier1", "a11y", "audit-a11y-dom-ids.mjs");
+  const arbitraryClassesScript = path.join(rootDir, "verifications", "tier1", "a11y", "audit-arbitrary-classes.mjs");
 
   const existingChangedFiles = changedFiles.filter((file) => fileExists(file));
 
@@ -739,6 +738,7 @@ export function buildGateRegistry(rootDir, options = {}) {
         type: "command",
         ...eslintCommand,
         strategy: eslintStrategy,
+        timeoutMs: 300_000,
       };
     } else {
       const lintableChanged = filterLintableFiles(existingChangedFiles);
@@ -820,6 +820,7 @@ export function buildGateRegistry(rootDir, options = {}) {
       type: "command",
       ...vitestCommand,
       strategy: vitestStrategy,
+      timeoutMs: 300_000,
     };
   } else {
     const vitestFallback = shouldFallbackToFullVitest(changedFiles);
@@ -838,6 +839,7 @@ export function buildGateRegistry(rootDir, options = {}) {
         type: "command",
         ...vitestCommand,
         strategy: vitestStrategy,
+        timeoutMs: 300_000,
         fallbackReason:
           vitestFallback.reason ||
           (existingChangedFiles.length === 0
@@ -891,28 +893,28 @@ export function buildGateRegistry(rootDir, options = {}) {
       },
       "a11y-dom-ids": fs.existsSync(a11yDomIdsScript)
         ? {
-            name: "a11y-dom-ids",
-            type: "command",
-            cmd: nodeCmd,
-            args: ["scripts/audit-a11y-dom-ids.mjs", "--fail-on-violation"],
-          }
+          name: "a11y-dom-ids",
+          type: "command",
+          cmd: nodeCmd,
+          args: ["verifications/tier1/a11y/audit-a11y-dom-ids.mjs", "--fail-on-violation"],
+        }
         : {
-            name: "a11y-dom-ids",
-            type: "inline",
-            run: () => runInlineA11yDomIdCheck(rootDir),
-          },
+          name: "a11y-dom-ids",
+          type: "inline",
+          run: () => runInlineA11yDomIdCheck(rootDir),
+        },
       "arbitrary-classes": fs.existsSync(arbitraryClassesScript)
         ? {
-            name: "arbitrary-classes",
-            type: "command",
-            cmd: nodeCmd,
-            args: ["scripts/audit-arbitrary-classes.mjs", "--fail-on-match"],
-          }
+          name: "arbitrary-classes",
+          type: "command",
+          cmd: nodeCmd,
+          args: ["verifications/tier1/a11y/audit-arbitrary-classes.mjs", "--fail-on-match"],
+        }
         : {
-            name: "arbitrary-classes",
-            type: "inline",
-            run: () => runInlineArbitraryClassCheck(rootDir),
-          },
+          name: "arbitrary-classes",
+          type: "inline",
+          run: () => runInlineArbitraryClassCheck(rootDir),
+        },
       "verify-layer-boundaries": {
         name: "verify-layer-boundaries",
         type: "command",
@@ -966,7 +968,7 @@ export function buildGateRegistry(rootDir, options = {}) {
         name: "migration-audit",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/db/check-migrations.mjs"],
+        args: ["verifications/tier1/db/check-migrations.mjs", "--strict"],
       },
       "schema-contracts": {
         name: "schema-contracts",
@@ -978,7 +980,7 @@ export function buildGateRegistry(rootDir, options = {}) {
         name: "openapi-contract-audit",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/api/openapi-contract-check.mjs"],
+        args: ["verifications/tier1/api/openapi-contract-check.mjs", "--strict"],
       },
       "controller-auth-guards": {
         name: "controller-auth-guards",
@@ -1125,10 +1127,18 @@ export function resolveExecutionPlan(options) {
             : "git-diff:empty-fallback-all";
       } else {
         const routed = routeChangedFilesToAspects(changedFiles, checklistsDir);
-        selectedAspects = routed.aspects;
-        matchedByAspect = routed.matchedByAspect;
-        routingSource =
-          aspect === "changed" ? "cli:--aspect=changed" : "git-diff:checklist-triggers";
+        if (routed.aspects.length === 0) {
+          selectedAspects = [...ALL_ASPECTS];
+          routingSource =
+            aspect === "changed"
+              ? "cli:--aspect=changed:unmatched-fallback-all"
+              : "git-diff:unmatched-fallback-all";
+        } else {
+          selectedAspects = routed.aspects;
+          matchedByAspect = routed.matchedByAspect;
+          routingSource =
+            aspect === "changed" ? "cli:--aspect=changed" : "git-diff:checklist-triggers";
+        }
       }
     }
 
@@ -1455,7 +1465,8 @@ async function main() {
 
 const isDirectExecution =
   process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  path.resolve(process.argv[1]).toLowerCase() ===
+    fileURLToPath(import.meta.url).toLowerCase();
 
 if (isDirectExecution) {
   main().catch((err) => {

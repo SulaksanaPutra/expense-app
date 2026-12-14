@@ -9,7 +9,7 @@ path_triggers:
   - "supabase/migrations/**"
   - "supabase/seed.sql"
   - "supabase/config.jsonc"
-  - "scripts/test-rls.mjs"
+  - "tests/test-rls.mjs"
 
 criteria:
   - id: DB-01
@@ -39,7 +39,7 @@ criteria:
     tier: 1
     verifier: supabase-rls-integration
     question: "Do all PostgreSQL RLS policies and check constraints pass live principal isolation tests (admin, member, outsider) via npm run test:rls?"
-    evidence_required: "scripts/test-rls.mjs pass summary with zero cross-group leaks"
+    evidence_required: "tests/test-rls.mjs pass summary with zero cross-group leaks"
 
   - id: DB-05
     constraint: advisory

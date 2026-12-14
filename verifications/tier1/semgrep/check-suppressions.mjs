@@ -43,7 +43,7 @@ const DEFAULT_ALLOWLIST_REL = path.join(
 export const SUPPRESSION_RULES = [
   {
     id: "eslint-disable",
-    pattern: /\beslint-disable(?:-next-line|-line)?\b/i,
+    pattern: /(?:\beslint-disable(?:-next-line|-line)?\b|\/\*\s*eslint\s+[^*]*:\s*(?:["']?off["']?|0)\b)/i,
     label: "ESLint disable directive",
   },
   {
@@ -73,7 +73,7 @@ export const SUPPRESSION_RULES = [
   },
   {
     id: "coverage-ignore",
-    pattern: /\b(?:v8|c8|istanbul)\s+ignore\b/i,
+    pattern: /\b(?:(?:v8|c8|istanbul)\s+ignore|node:coverage\s+(?:disable|ignore))\b/i,
     label: "Coverage ignore directive",
   },
 ];
@@ -96,51 +96,33 @@ function getScriptKind(filePath) {
  * @returns {Array<{ pos: number, end: number, line: number, text: string }>}
  */
 function extractComments(sourceFile) {
-  const seen = new Map();
   const fullText = sourceFile.getFullText();
-
-  const recordRange = (pos, end) => {
-    if (seen.has(pos)) return;
-    const { line } = sourceFile.getLineAndCharacterOfPosition(pos);
-    seen.set(pos, {
-      pos,
-      end,
-      line: line + 1,
-      text: fullText.slice(pos, end),
-    });
-  };
-
-  const recordRanges = (ranges) => {
-    if (!ranges) return;
-    for (const r of ranges) {
-      recordRange(r.pos, r.end);
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    /* skipTrivia */ false,
+    sourceFile.languageVariant,
+    fullText,
+  );
+  const comments = [];
+  let token = scanner.scan();
+  while (token !== ts.SyntaxKind.EndOfFileToken) {
+    if (
+      token === ts.SyntaxKind.SingleLineCommentTrivia ||
+      token === ts.SyntaxKind.MultiLineCommentTrivia
+    ) {
+      const pos = scanner.getTokenPos();
+      const end = scanner.getTextPos();
+      const { line } = sourceFile.getLineAndCharacterOfPosition(pos);
+      comments.push({
+        pos,
+        end,
+        line: line + 1,
+        text: fullText.slice(pos, end),
+      });
     }
-  };
-
-  function walk(node) {
-    recordRanges(ts.getLeadingCommentRanges(fullText, node.pos));
-    recordRanges(ts.getTrailingCommentRanges(fullText, node.end));
-    if (ts.isBlock(node) && node.statements.length === 0) {
-      const openBracePos = node.getStart(sourceFile);
-      recordRanges(ts.getLeadingCommentRanges(fullText, openBracePos + 1));
-      recordRanges(ts.getTrailingCommentRanges(fullText, openBracePos + 1));
-    }
-    if (ts.isJsxExpression(node) && !node.expression) {
-      const innerStart = node.getStart(sourceFile) + 1;
-      recordRanges(ts.getLeadingCommentRanges(fullText, innerStart));
-      recordRanges(ts.getTrailingCommentRanges(fullText, innerStart));
-    }
-    ts.forEachChild(node, walk);
+    token = scanner.scan();
   }
-
-  walk(sourceFile);
-  if (sourceFile.endOfFileToken) {
-    recordRanges(
-      ts.getLeadingCommentRanges(fullText, sourceFile.endOfFileToken.pos),
-    );
-  }
-
-  return Array.from(seen.values()).sort((a, b) => a.pos - b.pos);
+  return comments;
 }
 
 /**
@@ -165,11 +147,18 @@ export function analyzeFileForSuppressions(filePath, content) {
 
   for (const comment of comments) {
     for (const rule of SUPPRESSION_RULES) {
-      const match = rule.pattern.exec(comment.text);
-      if (match) {
+      const flags = rule.pattern.flags.includes("g")
+        ? rule.pattern.flags
+        : `${rule.pattern.flags}g`;
+      const re = new RegExp(rule.pattern.source, flags);
+      let match;
+      while ((match = re.exec(comment.text)) !== null) {
+        const matchOffset = comment.pos + match.index;
+        const matchLine =
+          sourceFile.getLineAndCharacterOfPosition(matchOffset).line + 1;
         findings.push({
           file: normalizedPath,
-          line: comment.line,
+          line: matchLine,
           rule: rule.id,
           match: match[0],
           preview: comment.text.replace(/\s+/g, " ").trim().slice(0, 100),

@@ -85,8 +85,8 @@ npm run typecheck
 npm run lint
 npm run test
 npm run build
-node scripts/audit-a11y-dom-ids.mjs --fail-on-violation
-node scripts/audit-arbitrary-classes.mjs --fail-on-match
+node verifications/tier1/a11y/audit-a11y-dom-ids.mjs --fail-on-violation
+node verifications/tier1/a11y/audit-arbitrary-classes.mjs --fail-on-match
 node verifications/tier1/db/check-migrations.mjs
 node verifications/tier1/api/openapi-contract-check.mjs
 node verifications/tier1/semgrep/check-anti-mocking.mjs

@@ -10,9 +10,9 @@
  *      `ariaLabel`, or non-empty visible child text / placeholder for inputs)
  *
  * Usage:
- *   node scripts/audit-a11y-dom-ids.mjs
- *   node scripts/audit-a11y-dom-ids.mjs --json
- *   node scripts/audit-a11y-dom-ids.mjs --fail-on-violation
+ *   node verifications/tier1/a11y/audit-a11y-dom-ids.mjs
+ *   node verifications/tier1/a11y/audit-a11y-dom-ids.mjs --json
+ *   node verifications/tier1/a11y/audit-a11y-dom-ids.mjs --fail-on-violation
  */
 
 import fs from "node:fs";

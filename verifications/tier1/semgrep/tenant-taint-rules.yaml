@@ -14,9 +14,11 @@ rules:
     pattern-sources:
       - pattern: window.location.search
       - pattern: window.location.hash
-      - pattern: searchParams.get(...)
-      - pattern: request.nextUrl.searchParams.get(...)
-      - pattern: url.searchParams.get(...)
+      - pattern: $PARAMS.get(...)
+      - pattern: $PARAMS.getAll(...)
+      - pattern: $REQ.nextUrl.searchParams.get(...)
+      - pattern: $URL.searchParams.get(...)
+      - pattern: useSearchParams()
     pattern-sanitizers:
       - pattern: DOMPurify.sanitize(...)
       - pattern: escapeHtml(...)
@@ -26,6 +28,12 @@ rules:
           - focus-metavariable: $SINK
       - patterns:
           - pattern: $EL.innerHTML = $SINK
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $EL.outerHTML = $SINK
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $EL.insertAdjacentHTML($POS, $SINK)
           - focus-metavariable: $SINK
 
   - id: ledgersplit-postgrest-filter-injection
@@ -38,20 +46,28 @@ rules:
       owasp: "A03:2021"
       category: security
     pattern-sources:
-      - pattern: request.nextUrl.searchParams.get(...)
-      - pattern: url.searchParams.get(...)
-      - pattern: searchParams.get(...)
-      - pattern: await request.json()
+      - pattern: $REQ.nextUrl.searchParams.get(...)
+      - pattern: $URL.searchParams.get(...)
+      - pattern: $PARAMS.get(...)
+      - pattern: $PARAMS.getAll(...)
+      - pattern: await $REQ.json()
+      - pattern: await $REQ.formData()
     pattern-sanitizers:
       - pattern: sanitizePostgrestFilter(...)
       - pattern: escapePostgrestValue(...)
-      - pattern: isValidUuid(...)
+      - by-side-effect: true
+        patterns:
+          - pattern: if (!isValidUuid($X)) { ... }
+          - focus-metavariable: $X
     pattern-sinks:
       - patterns:
-          - pattern: $QUERY.or($SINK)
+          - pattern: $QUERY.or($SINK, ...)
           - focus-metavariable: $SINK
       - patterns:
           - pattern: $QUERY.filter($COL, $OP, $SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $QUERY.not($COL, $OP, $SINK)
           - focus-metavariable: $SINK
 
   - id: ledgersplit-service-role-client-leak
@@ -77,9 +93,24 @@ rules:
               'use client'
               ...
       - pattern-either:
-          - pattern: import ... from "@/lib/supabase/admin"
-          - pattern: import ... from ".../supabase/admin"
+          - patterns:
+              - pattern: import ... from "$MOD"
+              - metavariable-regex:
+                  metavariable: $MOD
+                  regex: (?:^|/)supabase/admin(?:\.[jt]sx?)?$
+          - patterns:
+              - pattern: import("$MOD")
+              - metavariable-regex:
+                  metavariable: $MOD
+                  regex: (?:^|/)supabase/admin(?:\.[jt]sx?)?$
+          - patterns:
+              - pattern: require("$MOD")
+              - metavariable-regex:
+                  metavariable: $MOD
+                  regex: (?:^|/)supabase/admin(?:\.[jt]sx?)?$
           - pattern: process.env.SUPABASE_SERVICE_ROLE_KEY
+          - pattern: process.env["SUPABASE_SERVICE_ROLE_KEY"]
+          - pattern: process.env['SUPABASE_SERVICE_ROLE_KEY']
 
   - id: ledgersplit-unsafe-redirect-taint
     mode: taint
@@ -91,22 +122,36 @@ rules:
       owasp: "A01:2021"
       category: security
     pattern-sources:
-      - pattern: searchParams.get(...)
-      - pattern: request.nextUrl.searchParams.get(...)
-      - pattern: url.searchParams.get(...)
+      - pattern: $PARAMS.get(...)
+      - pattern: $PARAMS.getAll(...)
+      - pattern: $REQ.nextUrl.searchParams.get(...)
+      - pattern: $URL.searchParams.get(...)
+      - pattern: useSearchParams()
     pattern-sanitizers:
       - pattern: sanitizeRedirectPath(...)
       - pattern: resolveRedirectParam(...)
     pattern-sinks:
       - patterns:
-          - pattern: redirect($SINK)
+          - pattern: redirect($SINK, ...)
           - focus-metavariable: $SINK
       - patterns:
-          - pattern: NextResponse.redirect($SINK)
+          - pattern: permanentRedirect($SINK, ...)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: NextResponse.redirect($SINK, ...)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: Response.redirect($SINK, ...)
           - focus-metavariable: $SINK
       - patterns:
           - pattern: window.location.assign($SINK)
           - focus-metavariable: $SINK
       - patterns:
+          - pattern: window.location.replace($SINK)
+          - focus-metavariable: $SINK
+      - patterns:
           - pattern: window.location.href = $SINK
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: window.location = $SINK
           - focus-metavariable: $SINK

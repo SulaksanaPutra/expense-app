@@ -120,8 +120,14 @@ function extractUrlSample(expr) {
   if (ts.isTemplateExpression(node)) {
     let text = node.head.text;
     for (const span of node.templateSpans) {
-      // Replace dynamic segment with a safe placeholder token
-      text += "__PARAM__" + span.literal.text;
+      // If the dynamic expression sits right after a path segment with no `/` or `?`
+      // (e.g. `/api/expenses${qs}`), treat it as an optional query suffix instead of gluing `__PARAM__` onto the segment.
+      const prevChar = text[text.length - 1] ?? "";
+      const placeholder =
+        prevChar && prevChar !== "/" && prevChar !== "?" && prevChar !== "=" && prevChar !== "&"
+          ? "?__QUERY__"
+          : "__PARAM__";
+      text += placeholder + span.literal.text;
     }
     return text;
   }
@@ -329,7 +335,7 @@ function inspectFile(sf, rel, add) {
       }
     }
 
-    // Rule 3: Empty catch {} or `catch { return null; }` wrapping fetch/fetchJson*
+    // Rule 3: Empty catch {} or `catch { return null; }` wrapping fetch/fetchJson*, or `.catch(() => null/{})`
     if (ts.isTryStatement(node) && node.catchClause) {
       if (
         containsFetchCall(node.tryBlock) &&
@@ -341,6 +347,32 @@ function inspectFile(sf, rel, add) {
           getLine(sf, node.catchClause),
           `Silent catch block around fetch/fetchJson masks HTTP 401/403/500 errors; handle errors explicitly or use fetchJsonOrEmptyList()/fetchJsonOrNull().`,
         );
+      }
+    }
+
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "catch" &&
+      node.arguments.length >= 1 &&
+      containsFetchCall(node.expression.expression)
+    ) {
+      const handler = unwrapExpr(node.arguments[0]);
+      if (
+        handler &&
+        (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))
+      ) {
+        const isSilentHandler = ts.isBlock(handler.body)
+          ? isSilentCatchBlock(handler.body)
+          : isNullishLiteral(handler.body);
+        if (isSilentHandler) {
+          add(
+            "no-silent-fetch-catch",
+            rel,
+            getLine(sf, node),
+            `Silent .catch() handler on fetch/fetchJson masks HTTP 401/403/500 errors; handle errors explicitly or use fetchJsonOrEmptyList()/fetchJsonOrNull().`,
+          );
+        }
       }
     }
 
@@ -358,7 +390,7 @@ function inspectFile(sf, rel, add) {
 export function auditClientHttpContracts(rootDir = process.cwd()) {
   const root = path.resolve(rootDir);
   const targetDirs = [
-    path.join(root, "src", "app", "(app)"),
+    path.join(root, "src", "app"),
     path.join(root, "src", "components"),
   ];
 
@@ -366,13 +398,17 @@ export function auditClientHttpContracts(rootDir = process.cwd()) {
   for (const dir of targetDirs) {
     walkTsFiles(dir, files);
   }
+  const clientFiles = files.filter((f) => {
+    const rel = toPosixRel(root, f);
+    return !rel.startsWith("src/app/api/");
+  });
 
   const violations = [];
   const add = (rule, file, line, message) => {
     violations.push({ rule, file, line, severity: "error", message });
   };
 
-  for (const fullPath of files) {
+  for (const fullPath of clientFiles) {
     const rel = toPosixRel(root, fullPath);
     const text = fs.readFileSync(fullPath, "utf8");
     const scriptKind = fullPath.endsWith(".tsx")

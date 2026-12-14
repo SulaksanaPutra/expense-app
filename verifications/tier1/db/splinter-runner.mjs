@@ -40,6 +40,8 @@ export const BLOCKING_WARN_CODES = new Set([
   "0024",
   "0028",
   "0029",
+  "0031",
+  "0032",
 ]);
 
 const BLOCKING_INFO_CODES = new Set(["0001"]);
@@ -448,17 +450,20 @@ function runSplinterCheck(options = {}) {
   const splinterSql = fs.readFileSync(sqlPath, "utf8");
   const allowlist = JSON.parse(fs.readFileSync(allowlistPath, "utf8"));
 
-  if (typeof allowlist.splinterSha256 === "string") {
-    const normalizedSql = splinterSql.replace(/\r\n/g, "\n");
-    const actualHash = crypto
-      .createHash("sha256")
-      .update(normalizedSql, "utf8")
-      .digest("hex");
-    if (actualHash !== allowlist.splinterSha256.toLowerCase()) {
-      throw new Error(
-        `splinter.sql SHA-256 mismatch: expected ${allowlist.splinterSha256}, got ${actualHash}.`,
-      );
-    }
+  if (typeof allowlist.splinterSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(allowlist.splinterSha256)) {
+    throw new Error(
+      "splinter-allowlist.json must specify a valid 64-char hex splinterSha256 pin.",
+    );
+  }
+  const normalizedSql = splinterSql.replace(/\r\n/g, "\n");
+  const actualHash = crypto
+    .createHash("sha256")
+    .update(normalizedSql, "utf8")
+    .digest("hex");
+  if (actualHash !== allowlist.splinterSha256.toLowerCase()) {
+    throw new Error(
+      `splinter.sql SHA-256 mismatch: expected ${allowlist.splinterSha256}, got ${actualHash}.`,
+    );
   }
 
   const sqlInput = buildSplinterSqlInput(splinterSql, dbSchemas);

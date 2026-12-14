@@ -208,11 +208,11 @@ const config = {
       comment:
         "Page-colocated components under src/app/<route>/components/ must not import from sibling route components/ directories; promote shared code to src/components/shared/.",
       from: {
-        path: "^src/app/(?:\\(app\\)/|join/\\[)?([a-zA-Z0-9_-]+)\\]?/components/",
+        path: "^src/app/(.+)/components/",
       },
       to: {
         path: "^src/app/.+/components/",
-        pathNot: "^src/app/(?:\\(app\\)/|join/\\[)?$1\\]?/components/",
+        pathNot: "^src/app/$1/components/",
       },
     },
     {
@@ -228,7 +228,7 @@ const config = {
     },
     {
       name: "not-to-deprecated",
-      severity: "warn",
+      severity: "error",
       comment: "Avoid depending on deprecated core or npm modules.",
       from: {
         path: "^src/",

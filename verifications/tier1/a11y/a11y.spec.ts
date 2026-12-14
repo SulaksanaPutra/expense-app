@@ -48,22 +48,15 @@ async function runOptionalAxeScan(
     };
     AxeBuilderCtor = mod.default ?? mod.AxeBuilder ?? null;
   } catch (err) {
-    if (process.env.CI) {
-      throw new Error(
-        `@axe-core/playwright is required in CI but failed to load: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-    // @axe-core/playwright is optional in offline local installs; native checks below remain blocking.
-    return;
+    throw new Error(
+      `@axe-core/playwright is required for Tier 1 a11y checks but failed to load: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
 
   if (!AxeBuilderCtor) {
-    if (process.env.CI) {
-      throw new Error(
-        "@axe-core/playwright loaded without a valid AxeBuilder export in CI.",
-      );
-    }
-    return;
+    throw new Error(
+      "@axe-core/playwright loaded without a valid AxeBuilder export.",
+    );
   }
 
   const results = await new AxeBuilderCtor({ page })
@@ -156,29 +149,16 @@ async function assertCoreDomAccessibility(page: Page): Promise<void> {
     )) {
       const style = window.getComputedStyle(el);
       if (style.display === "none" || style.visibility === "hidden") continue;
-      // WCAG 2.5.8 inline exception for links within sentences/list items
-      if (el.tagName === "A" && el.closest("p, li")) continue;
+      // WCAG 2.5.8 inline exception applies only to links within prose paragraphs (not nav/list items)
+      if (el.tagName === "A" && el.closest("p")) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) continue;
-      let effectiveWidth = rect.width;
-      let effectiveHeight = rect.height;
-      if (
-        el.tagName === "INPUT" ||
-        el.tagName === "SELECT" ||
-        el.tagName === "TEXTAREA"
-      ) {
-        const parentRect = el.parentElement?.getBoundingClientRect();
-        if (parentRect) {
-          effectiveWidth = Math.max(rect.width, parentRect.width);
-          effectiveHeight = Math.max(rect.height, parentRect.height);
-        }
-      }
-      if (effectiveWidth < 24 || effectiveHeight < 24) {
+      if (rect.width < 24 || rect.height < 24) {
         const label = el.id
           ? `#${el.id}`
           : `${el.tagName.toLowerCase()}[${(el.textContent ?? "").trim().slice(0, 24)}]`;
         undersizedTargets.push(
-          `${label} (${Math.round(effectiveWidth)}x${Math.round(effectiveHeight)}px)`,
+          `${label} (${Math.round(rect.width)}x${Math.round(rect.height)}px)`,
         );
       }
     }
@@ -208,10 +188,11 @@ test("UI-01: /login landmark, ARIA integrity, keyboard focus, and interactive va
 }, testInfo) => {
   await page.goto("/login", { waitUntil: "networkidle" });
 
-  // 1. Structural landmarks, single h1, accessible names, WCAG 2.5.8 target size, zero broken ARIA refs
+  // 1. Initial load: structural landmarks, single h1, accessible names, WCAG 2.5.8 target size, axe scan
   await assertCoreDomAccessibility(page);
+  await runOptionalAxeScan(page, testInfo, "axe-login-initial-results.json");
 
-  // 2. Keyboard focusability on primary email input and submit button
+  // 2. Real Tab keyboard focusability on primary email input and submit button
   const emailInput = page.locator("#login-email");
   const submitButton = page.locator("#login-magic-link-submit-button");
   await expect(emailInput).toBeVisible();
@@ -219,6 +200,8 @@ test("UI-01: /login landmark, ARIA integrity, keyboard focus, and interactive va
 
   await emailInput.focus();
   await expect(emailInput).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(submitButton).toBeFocused();
 
   // 3. Interactive validation error state (post-interaction DOM scan)
   await emailInput.fill("not-an-email");

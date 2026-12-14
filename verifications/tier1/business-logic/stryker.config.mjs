@@ -12,8 +12,9 @@ const config = {
   // Focus mutation budget on compact, high-value pure domain + HTTP/error contract modules
   mutate: [
     "src/utils/money.ts",
-    "src/lib/expenses/split-engine.ts",
-    "src/lib/expenses/debt-simplification.ts",
+    "src/lib/expense-splits.ts",
+    "src/lib/ledger-guards.ts",
+    "src/utils/split-preview.ts",
     "src/utils/cycles.ts",
     "src/utils/http.ts",
     "src/lib/errors/http.ts",

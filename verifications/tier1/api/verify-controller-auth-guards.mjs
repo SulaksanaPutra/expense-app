@@ -145,6 +145,14 @@ function discoverServiceMetadata(rootDir) {
         if (groupTables.has(match[1])) groupScopedServices.add(serviceVar);
         if (tokenTables.has(match[1])) tokenLookupServices.add(serviceVar);
       }
+      // Also detect RPC-only services whose RPC names or bodies reference group-scoped operations
+      if (
+        !groupScopedServices.has(serviceVar) &&
+        /\.rpc\(\s*["'][a-z0-9_]+["']/i.test(content) &&
+        /\bp_group_id\b|\bgroup_id\b/i.test(content)
+      ) {
+        groupScopedServices.add(serviceVar);
+      }
 
       // Inspect each exported service method to see if it explicitly filters by an owner column
       const localFns = collectLocalFunctions(sf);
@@ -374,7 +382,7 @@ function analyzeFunctionTree(
 
         if (
           objName === "sessionService" &&
-          (propName === "getUserId" || propName === "getOptionalUserId")
+          propName === "getUserId"
         ) {
           summary.hasSessionAuth = true;
         }
@@ -477,7 +485,9 @@ function analyzeFunctionTree(
         }
 
         const helperFn = localFunctions.get(fnName);
-        if (helperFn && !visited.has(helperFn)) {
+        const visitKey = `${fnName}:${branchDepth > 0 ? "cond" : "uncond"}`;
+        if (helperFn && !visited.has(visitKey)) {
+          visited.add(visitKey);
           const nested = analyzeFunctionTree(
             helperFn,
             localFunctions,
@@ -520,8 +530,19 @@ function analyzeFunctionTree(
       (node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
         node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken)
     ) {
-      const text = node.getText();
-      if (/\buserId\b/.test(text) && /\b(currentUserId|sessionUserId)\b/.test(text)) {
+      const leftText = node.left.getText();
+      const rightText = node.right.getText();
+      const hasSessionVar =
+        Array.from(sessionUserVars).some(
+          (v) =>
+            new RegExp(`\\b${v}\\b`).test(leftText) ||
+            new RegExp(`\\b${v}\\b`).test(rightText),
+        ) ||
+        /\b(currentUserId|sessionUserId)\b/.test(leftText) ||
+        /\b(currentUserId|sessionUserId)\b/.test(rightText);
+      const hasInputUserId =
+        /\buserId\b/.test(leftText) || /\buserId\b/.test(rightText);
+      if (hasInputUserId && hasSessionVar) {
         summary.comparesUserIdToSession = true;
       }
     }
@@ -615,6 +636,7 @@ export function auditControllerAuthGuards(rootDir) {
         summary.hasVerifiedUserScopedServiceCall &&
         !summary.hasUnverifiedGroupServiceCall;
       const isRootGroupCreate =
+        fileName === "groups.controller.ts" &&
         !summary.hasGroupIdInInput &&
         !summary.hasChildIdInInput &&
         exportName === "create";

@@ -31,7 +31,7 @@
 
 ## UI-SPEC-3: Deterministic DOM Identifiers for Accessibility
 
-- All form controls, `<label htmlFor>`, `aria-labelledby`, `aria-describedby`, and `aria-controls` bindings MUST use deterministic, collision-free DOM IDs verified by `node scripts/audit-a11y-dom-ids.mjs --fail-on-violation`.
+- All form controls, `<label htmlFor>`, `aria-labelledby`, `aria-describedby`, and `aria-controls` bindings MUST use deterministic, collision-free DOM IDs verified by `node verifications/tier1/a11y/audit-a11y-dom-ids.mjs --fail-on-violation`.
 - Duplicate IDs or unstable runtime-random IDs that break SSR hydration or assistive-technology label associations are forbidden.
 
 ---
@@ -39,7 +39,7 @@
 ## UI-SPEC-4: Design-Token Discipline & Zero Arbitrary Tailwind Classes
 
 - All styling MUST adhere to the canonical design tokens in `.stitch/ledgersplit/DESIGN.md` and `src/app/globals.css` (`#f9f9fb` canvas, `#ffffff` cards/shell, `#f3f3f5` inset sub-cards/inputs, `#0066cc` primary accent, `#1a1c1d` / `#414753` / `#727784` ink, `Inter` typography).
-- Ad-hoc arbitrary Tailwind utility values (e.g., `text-[#...]`, `p-[13px]`, `rounded-[14px]` outside approved tokens) are forbidden and enforced deterministically by `node scripts/audit-arbitrary-classes.mjs --fail-on-match`.
+- Ad-hoc arbitrary Tailwind utility values (e.g., `text-[#...]`, `p-[13px]`, `rounded-[14px]` outside approved tokens) are forbidden and enforced deterministically by `node verifications/tier1/a11y/audit-arbitrary-classes.mjs --fail-on-match`.
 
 ---
 

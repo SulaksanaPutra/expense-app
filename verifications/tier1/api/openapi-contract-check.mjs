@@ -28,15 +28,66 @@ function toOpenApiPath(rawPath, basePath) {
   return fullPath.replace(/:([A-Za-z0-9_]+)/g, "{$1}");
 }
 
+function stripTsComments(sourceText) {
+  let out = "";
+  let i = 0;
+  const len = sourceText.length;
+  while (i < len) {
+    const ch = sourceText[i];
+    const next = sourceText[i + 1];
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < len) {
+        if (sourceText[i] === "\\" && i + 1 < len) {
+          out += sourceText[i] + sourceText[i + 1];
+          i += 2;
+          continue;
+        }
+        out += sourceText[i];
+        const ended = sourceText[i] === quote;
+        i += 1;
+        if (ended) break;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      while (i < len && sourceText[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      out += "  ";
+      i += 2;
+      while (i < len && !(sourceText[i] === "*" && sourceText[i + 1] === "/")) {
+        out += sourceText[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      if (i < len) {
+        out += "  ";
+        i += 2;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
 function extractCatchAllRoutes(sourceText) {
-  const basePathMatch = sourceText.match(/\.basePath\(\s*["']([^"']+)["']\s*\)/);
+  const cleanSource = stripTsComments(sourceText);
+  const basePathMatch = cleanSource.match(/\.basePath\(\s*["']([^"']+)["']\s*\)/);
   const basePath = basePathMatch ? basePathMatch[1].replace(/\/+$/, "") : "/api";
 
   const routes = [];
   const routeRe =
     /\bapp\.(get|post|put|patch|delete)\s*\(\s*["']([^"']+)["']/gi;
   let match;
-  while ((match = routeRe.exec(sourceText)) !== null) {
+  while ((match = routeRe.exec(cleanSource)) !== null) {
     const method = match[1].toUpperCase();
     const openApiPath = toOpenApiPath(match[2], basePath);
     routes.push({ method, openApiPath });
@@ -173,6 +224,10 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     }
   }
 
+  const declaredSet = new Set(
+    declaredRoutes.map(({ method, openApiPath }) => `${method} ${openApiPath}`),
+  );
+
   let documentedOperations = 0;
   for (const [routePath, pathItem] of Object.entries(spec.paths)) {
     if (!pathItem || typeof pathItem !== "object") continue;
@@ -182,6 +237,15 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       if (!op || typeof op !== "object") continue;
 
       documentedOperations += 1;
+      if (!declaredSet.has(`${method} ${routePath}`)) {
+        findings.push({
+          severity: "error",
+          rule: "openapi-no-stale-route",
+          path: routePath,
+          method,
+          message: `OpenAPI documents ${method} ${routePath}, which is not declared in ${relSource}. Run "npm run docs:api".`,
+        });
+      }
       const responses = op.responses;
       const statusCodes =
         responses && typeof responses === "object" ? Object.keys(responses) : [];
@@ -198,13 +262,10 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       }
 
       if (MUTATING_METHODS.has(method)) {
-        const isNotImplementedStub =
-          statusCodes.length === 1 && statusCodes[0] === "501";
         const has4xx = statusCodes.some((code) => /^4\d\d$/.test(code));
-        if (!has4xx && !isNotImplementedStub) {
-          const isInternalCron = routePath.startsWith("/api/cron/");
+        if (!has4xx) {
           findings.push({
-            severity: isInternalCron && !options.strict ? "warn" : "error",
+            severity: "error",
             rule: "mutating-route-documents-4xx",
             path: routePath,
             method,

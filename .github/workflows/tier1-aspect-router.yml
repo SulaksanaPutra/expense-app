@@ -2,7 +2,7 @@ name: Tier 1 Aspect-Routed Deterministic Verification
 
 on:
   pull_request:
-    branches: [main, "release/*"]
+    branches: [main, staging, "release/*"]
 
 permissions:
   contents: read
@@ -38,7 +38,7 @@ jobs:
               - 'supabase/migrations/**'
               - 'supabase/seed.sql'
               - 'supabase/config.jsonc'
-              - 'scripts/test-rls.mjs'
+              - 'tests/test-rls.mjs'
             backend_api:
               - 'src/app/api/**'
               - 'src/controllers/**'
@@ -137,7 +137,7 @@ jobs:
           fi
 
       - name: Run LedgerSplit deterministic migration safety checks
-        run: node _trusted_verifications/verifications/tier1/db/check-migrations.mjs --base=${{ github.event.pull_request.base.sha }}
+        run: node _trusted_verifications/verifications/tier1/db/check-migrations.mjs --strict
 
       - name: Install dependencies for offline Supabase CLI and schema contract checks
         run: npm ci --ignore-scripts
@@ -305,7 +305,7 @@ jobs:
       - run: npm run build
 
       - name: Run deterministic OpenAPI contract check
-        run: node _trusted_verifications/verifications/tier1/api/openapi-contract-check.mjs
+        run: node _trusted_verifications/verifications/tier1/api/openapi-contract-check.mjs --strict
 
       - name: Run deterministic controller auth & tenant guard audit
         run: node _trusted_verifications/verifications/tier1/api/verify-controller-auth-guards.mjs
@@ -501,7 +501,6 @@ jobs:
             verifications/tier1/a11y
             verifications/tier1/arch
             verifications/tier1/semgrep
-            scripts
           persist-credentials: false
 
       - run: npm run typecheck
@@ -514,10 +513,10 @@ jobs:
         run: node _trusted_verifications/verifications/tier1/semgrep/check-anti-mocking.mjs
 
       - name: Audit deterministic DOM IDs for accessibility
-        run: node _trusted_verifications/scripts/audit-a11y-dom-ids.mjs --fail-on-violation
+        run: node _trusted_verifications/verifications/tier1/a11y/audit-a11y-dom-ids.mjs --fail-on-violation
 
       - name: Audit arbitrary Tailwind utility classes
-        run: node _trusted_verifications/scripts/audit-arbitrary-classes.mjs --fail-on-match
+        run: node _trusted_verifications/verifications/tier1/a11y/audit-arbitrary-classes.mjs --fail-on-match
 
       - name: Audit design token parity across TS, Tailwind, and globals.css
         run: node _trusted_verifications/verifications/tier1/a11y/check-design-tokens.mjs

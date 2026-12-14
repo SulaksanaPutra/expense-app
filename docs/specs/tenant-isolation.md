@@ -1,7 +1,7 @@
 # Protected Behavioral Specification: Multi-Group & Multi-User Tenant Isolation
 
 - **Status:** Protected Specification (CODEOWNERS: `@ledgersplit/product-spec-owners`, `@ledgersplit/qa-verification-owners`, `@ledgersplit/appsec-owners`)
-- **Domain & API Sources:** `docs/domain-model.md`, `docs/architecture/api-routes.md`, `scripts/test-rls.mjs`
+- **Domain & API Sources:** `docs/domain-model.md`, `docs/architecture/api-routes.md`, `tests/test-rls.mjs`
 - **Verification Aspects:** `security`, `database`, `backend-api`, `architecture`
 - **Purpose:** Authoritative security isolation contract governing PostgreSQL Row-Level Security (RLS), API authorization, credential boundaries, error redaction, and invite token verification.
 
@@ -13,7 +13,7 @@
 - An authenticated user (`auth.uid()`) MUST ONLY be able to read or mutate rows belonging to groups where they hold an active membership (or `FORMER_MEMBER` strictly for reading historical records and recording settlements to clear remaining debt), or rows owned directly by `auth.uid()` (profile, settlement handles, notifications).
 - An authenticated outsider (not a member of `group_id`) MUST receive zero rows on `SELECT` and be denied on `INSERT`/`UPDATE`/`DELETE` across every group-scoped table.
 - Role-restricted mutations (editing split rules, closing billing cycles, archiving/restoring/deleting groups, regenerating invite links, removing members, editing another member's expense, or adding expenses when `allow_any_member_add_expense == false`) MUST be denied for non-`ADMIN` members at both the API handler layer and Postgres RLS layer.
-- Verified against live Supabase PostgreSQL via `npm run test:rls` (`scripts/test-rls.mjs`) using three isolated test principals (`admin`, `member`, `outsider`).
+- Verified against live Supabase PostgreSQL via `npm run test:rls` (`tests/test-rls.mjs`) using three isolated test principals (`admin`, `member`, `outsider`).
 
 ---
 

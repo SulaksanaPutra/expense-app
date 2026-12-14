@@ -176,5 +176,5 @@ docker run --rm -p 3000:3000 --env-file .env.local ledgersplit:latest
 | `npm run db:status` | List remote Supabase migration status. |
 | `npm run db:push` | Push local Supabase migrations to the remote database. |
 | `npm run docs:all` | Regenerate `erd.md`, `api-routes.md`/`openapi.json`, and `module-map.md`. |
-| `node scripts/audit-arbitrary-classes.mjs` | Enforce `0` arbitrary Tailwind classes in `src/`. |
-| `node scripts/audit-a11y-dom-ids.mjs` | Audit accessibility DOM IDs (`aria-*`, `htmlFor`, `id`) across components. |
+| `node verifications/tier1/a11y/audit-arbitrary-classes.mjs` | Enforce `0` arbitrary Tailwind classes in `src/`. |
+| `node verifications/tier1/a11y/audit-a11y-dom-ids.mjs` | Audit accessibility DOM IDs (`aria-*`, `htmlFor`, `id`) across components. |

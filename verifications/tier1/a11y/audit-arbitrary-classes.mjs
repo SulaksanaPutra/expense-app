@@ -8,10 +8,10 @@
  * category with exact counts, unique values, and `file:line` references.
  *
  * Usage:
- *   node scripts/audit-arbitrary-classes.mjs
- *   node scripts/audit-arbitrary-classes.mjs --json
- *   node scripts/audit-arbitrary-classes.mjs --fail-on-match
- *   node scripts/audit-arbitrary-classes.mjs --category=rounded,bg,text
+ *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs
+ *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs --json
+ *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs --fail-on-match
+ *   node verifications/tier1/a11y/audit-arbitrary-classes.mjs --category=rounded,bg,text
  */
 
 import fs from "node:fs";

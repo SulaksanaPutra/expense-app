@@ -229,7 +229,11 @@ function extractInlineStringInfo(expr) {
 function isProseExpression(expr) {
   const info = extractInlineStringInfo(expr);
   if (!info) return false;
-  if (info.isTemplate) return true;
+  if (info.isTemplate) {
+    // Allow machine-token templates with no whitespace and uppercase/underscore prefix (e.g. `ERR_${code}`)
+    if (/^[A-Z0-9_.:/-]*$/.test(info.text)) return false;
+    return true;
+  }
   return isProseText(info.text);
 }
 
@@ -857,7 +861,7 @@ function checkErrorLibAppErrorOnly(sf, rel, add) {
   return domainCodes;
 }
 
-function isErrMessageOrStackAccess(node) {
+function isErrMessageOrStackAccess(node, taintedVars = new Set()) {
   const expr = unwrapExpr(node);
   if (!expr || !ts.isPropertyAccessExpression(expr)) return false;
   const propName = expr.name.text;
@@ -866,7 +870,8 @@ function isErrMessageOrStackAccess(node) {
   return (
     Boolean(target) &&
     ts.isIdentifier(target) &&
-    /^(?:err|error|e|cause)$/i.test(target.text)
+    (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(target.text) ||
+      taintedVars.has(target.text))
   );
 }
 

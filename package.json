@@ -23,7 +23,7 @@
     "docs:api": "node scripts/docs-api.mjs",
     "docs:module-map": "node scripts/docs-module-map.mjs",
     "docs:all": "npm run docs:erd && npm run docs:api && npm run docs:module-map",
-    "test:rls": "node scripts/test-rls.mjs",
+    "test:rls": "node tests/test-rls.mjs",
     "verify:tier1": "node verifications/tier1/run-tier1-local.mjs",
     "verify:tier1:all": "node verifications/tier1/run-tier1-local.mjs --aspect=all",
     "test:mutation": "stryker run verifications/tier1/business-logic/stryker.config.mjs --incremental",

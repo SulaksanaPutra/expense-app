@@ -1,75 +1,8 @@
 {
   "schemaVersion": 1,
-  "description": "CODEOWNERS-protected exact cache_key allowlist for upstream Supabase splinter.sql (ADR-0015 / Issue #265). Wildcards and 0028 (anon) entries are unconditionally rejected.",
+  "description": "Zero-exemption upstream Supabase splinter.sql policy (ADR-0015 / Issue #265). Keeps SHA-256 pin; zero whitelisted lints.",
   "splinterCommit": "cc529aa9d3eeffd2e64576c7591e60b22abd205c",
   "splinterSha256": "e652eb2be316eaf44ad523e8b0e6e76bb4952942be86692811064d0b72402b46",
-  "temporary_wave2_baseline": [
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_create_expense_atomic_p_group_id uuid, p_actor_id uuid, p_paid_by uuid, p_description text, p_category text, p_expense_date timestamp with time zone, p_amount_cents bigint, p_currency character varying, p_split_method text, p_split_breakdown jsonb, p_receipt_url text",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000003_atomic_expense_and_adjustment_rpcs.sql",
-      "reason": "Pre-existing 20261208000003 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_update_expense_atomic_p_group_id uuid, p_expense_id uuid, p_actor_id uuid, p_paid_by uuid, p_description text, p_category text, p_expense_date timestamp with time zone, p_amount_cents bigint, p_currency character varying, p_split_method text, p_split_breakdown jsonb, p_receipt_url text, p_clear_receipt_url boolean",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000003_atomic_expense_and_adjustment_rpcs.sql",
-      "reason": "Pre-existing 20261208000003 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_delete_expense_atomic_p_group_id uuid, p_expense_id uuid, p_actor_id uuid",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000003_atomic_expense_and_adjustment_rpcs.sql",
-      "reason": "Pre-existing 20261208000003 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_create_expense_adjustment_atomic_p_group_id uuid, p_expense_id uuid, p_actor_id uuid, p_paid_by uuid, p_reason text, p_delta_cents bigint, p_currency character varying, p_split_method text, p_split_breakdown jsonb, p_adjusted_at timestamp with time zone",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000003_atomic_expense_and_adjustment_rpcs.sql",
-      "reason": "Pre-existing 20261208000003 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_create_settlement_atomic_p_group_id uuid, p_actor_id uuid, p_payer_id uuid, p_recipient_id uuid, p_amount_cents bigint, p_currency character varying, p_payment_rail text, p_settlement_handle_id uuid, p_status text, p_settled_at timestamp with time zone",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000004_atomic_settlement_cycle_group_outbox_account_rpcs.sql",
-      "reason": "Pre-existing 20261208000004 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_confirm_settlement_atomic_p_group_id uuid, p_settlement_id uuid, p_actor_id uuid",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000004_atomic_settlement_cycle_group_outbox_account_rpcs.sql",
-      "reason": "Pre-existing 20261208000004 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_delete_settlement_atomic_p_group_id uuid, p_settlement_id uuid, p_actor_id uuid",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000004_atomic_settlement_cycle_group_outbox_account_rpcs.sql",
-      "reason": "Pre-existing 20261208000004 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_close_billing_cycle_atomic_p_group_id uuid, p_period_start date, p_period_end date, p_closed_by uuid, p_auto_settlements jsonb",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000004_atomic_settlement_cycle_group_outbox_account_rpcs.sql",
-      "reason": "Pre-existing 20261208000004 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_create_group_with_admin_p_name text, p_slug text, p_group_type text, p_category text, p_base_currency character varying, p_split_mode text, p_billing_cycle_anchor_day integer, p_created_by uuid, p_operational_budget_cents bigint, p_invite_token text, p_auto_settle_on_reset boolean, p_allow_any_member_add_expense boolean, p_require_receipt_over_100 boolean, p_send_cycle_close_reminders boolean",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000004_atomic_settlement_cycle_group_outbox_account_rpcs.sql",
-      "reason": "Pre-existing 20261208000004 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_set_default_settlement_handle_p_user_id uuid, p_handle_id uuid",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000004_atomic_settlement_cycle_group_outbox_account_rpcs.sql",
-      "reason": "Pre-existing 20261208000004 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    },
-    {
-      "cache_key": "authenticated_security_definer_function_executable_public_delete_account_atomic_p_user_id uuid",
-      "lint": "0029_authenticated_security_definer_function_executable",
-      "migration": "20261208000004_atomic_settlement_cycle_group_outbox_account_rpcs.sql",
-      "reason": "Pre-existing 20261208000004 SECURITY DEFINER RPC pending ADR-0014 classification/remediation."
-    }
-  ],
+  "temporary_wave2_baseline": [],
   "permanent_authenticated_0029_exceptions": []
 }

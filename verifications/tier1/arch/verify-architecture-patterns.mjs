@@ -1899,15 +1899,12 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
                   getLine(sf, expr),
                   `Hand-written template error message in "${contextLabel}" is forbidden (ADR-0011 #28); use canonical domain error cases from @/lib/errors.`,
                 );
-              } else if (
-                ts.isStringLiteral(expr) &&
-                !/^[A-Z][A-Z0-9_]*$/.test(expr.text)
-              ) {
+              } else if (ts.isStringLiteral(expr)) {
                 add(
                   "no-inline-errors-or-http-in-domain",
                   rel,
                   getLine(sf, expr),
-                  `Hand-written prose error string in "${contextLabel}" is forbidden (ADR-0011 #28); use canonical domain error cases from @/lib/errors.`,
+                  `Inline error string literal in "${contextLabel}" is forbidden (ADR-0011 #28); use canonical DOMAIN_ERROR_CODES constants from @/lib/errors.`,
                 );
               }
             };
@@ -2210,7 +2207,6 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
           }
         }
         for (const fnName of exportedMemberRefNames) {
-          if (fnName.endsWith("ForTests")) continue;
           const fnDecl = localFnMap.get(fnName);
           if (fnDecl && !functionTouchesDbOrIo(sf, fnDecl, localFnMap)) {
             add(

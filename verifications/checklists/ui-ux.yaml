@@ -34,14 +34,14 @@ criteria:
     constraint: must_have
     tier: 1
     verifier: audit-a11y-dom-ids
-    question: "Does the codebase pass deterministic accessibility DOM ID validation (node scripts/audit-a11y-dom-ids.mjs --fail-on-violation) with zero duplicate or non-deterministic IDs?"
+    question: "Does the codebase pass deterministic accessibility DOM ID validation (node verifications/tier1/a11y/audit-a11y-dom-ids.mjs --fail-on-violation) with zero duplicate or non-deterministic IDs?"
     evidence_required: "CLI exit code 0 from audit-a11y-dom-ids.mjs"
 
   - id: UI-04
     constraint: must_have
     tier: 1
     verifier: audit-arbitrary-classes
-    question: "Does the codebase pass design-token discipline (node scripts/audit-arbitrary-classes.mjs --fail-on-match) with zero unapproved arbitrary Tailwind utility classes?"
+    question: "Does the codebase pass design-token discipline (node verifications/tier1/a11y/audit-arbitrary-classes.mjs --fail-on-match) with zero unapproved arbitrary Tailwind utility classes?"
     evidence_required: "CLI exit code 0 from audit-arbitrary-classes.mjs"
 
   - id: UI-05

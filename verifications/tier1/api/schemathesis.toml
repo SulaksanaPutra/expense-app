@@ -41,14 +41,6 @@ response_schema_conformance.enabled = true
 negative_data_rejection.enabled = true
 positive_data_acceptance.enabled = true
 
-[checks.EnsureReachability]
-ignore_operations = [
-  "GET /api/dev/demo-login",
-  "GET /api/cron/cycle-reset",
-  "POST /api/cron/cycle-reset",
-  "DELETE /api/account",
-]
-
 [[operations]]
 include-name = "POST /api/groups"
 checks.positive_data_acceptance.expected-statuses = [200, 201]

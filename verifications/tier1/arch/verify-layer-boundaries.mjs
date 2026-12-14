@@ -42,12 +42,57 @@ function toPosixRel(rootDir, fullPath) {
 }
 
 function stripComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/\/\/[^\n]*/g, " ");
+  let out = "";
+  let i = 0;
+  const len = source.length;
+  while (i < len) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < len) {
+        if (source[i] === "\\" && i + 1 < len) {
+          out += source[i] + source[i + 1];
+          i += 2;
+          continue;
+        }
+        out += source[i];
+        const ended = source[i] === quote;
+        i += 1;
+        if (ended) break;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      while (i < len && source[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      out += "  ";
+      i += 2;
+      while (i < len && !(source[i] === "*" && source[i + 1] === "/")) {
+        out += source[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      if (i < len) {
+        out += "  ";
+        i += 2;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
 }
 
 function extractImportSpecifiers(content) {
+  const clean = stripComments(content);
   const specifiers = [];
   const patterns = [
     /(?:^|\n)\s*import\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g,
@@ -57,7 +102,7 @@ function extractImportSpecifiers(content) {
   ];
   for (const re of patterns) {
     let match;
-    while ((match = re.exec(content)) !== null) {
+    while ((match = re.exec(clean)) !== null) {
       specifiers.push(match[1]);
     }
   }

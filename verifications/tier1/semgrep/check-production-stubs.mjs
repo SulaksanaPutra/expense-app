@@ -42,9 +42,13 @@ const TEST_FILE_RE = /\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$/i;
 
 const TEST_MOCK_MODULES = new Set([
   "vitest",
+  "jest",
   "@jest/globals",
   "sinon",
   "msw",
+  "nock",
+  "@faker-js/faker",
+  "testdouble",
 ]);
 
 const TEST_MOCK_CALL_METHODS = new Set([
@@ -90,8 +94,13 @@ const COMMENT_GENERAL_RULES = [
   },
   {
     id: "stub-todo",
-    pattern: /\bTODO\b/i,
-    label: 'Unresolved "TODO" marker',
+    pattern: /\b(?:TODO|FIXME|HACK|XXX)\b/i,
+    label: 'Unresolved "TODO/FIXME/HACK" marker',
+  },
+  {
+    id: "stub-not-implemented",
+    pattern: /\bnot\s+implemented\b/i,
+    label: 'Half-baked "not implemented" marker',
   },
   {
     id: "stub-placeholder",
@@ -176,7 +185,29 @@ export function isNonJsxServerFile(filePath, sourceOrContent) {
     return false;
   }
 
-  // Client UI component & route-scoped UI helper directories are not server files
+  // Explicitly mark files with `"use server"` directive as server files even inside UI route folders
+  const hasUseServer =
+    typeof sourceOrContent === "string"
+      ? /^["']use server["']\s*;?/.test(
+          sourceOrContent.replace(
+            /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*/,
+            "",
+          ),
+        )
+      : Boolean(
+          sourceOrContent &&
+            sourceOrContent.statements?.some(
+              (s) =>
+                ts.isExpressionStatement(s) &&
+                ts.isStringLiteral(s.expression) &&
+                s.expression.text === "use server",
+            ),
+        );
+  if (hasUseServer) {
+    return true;
+  }
+
+  // Client UI component & route-scoped UI helper directories (without `"use server"`) are not server files
   if (
     rel.startsWith("src/components/") ||
     rel.startsWith("src/app/(app)/") ||
@@ -187,7 +218,11 @@ export function isNonJsxServerFile(filePath, sourceOrContent) {
   }
 
   if (typeof sourceOrContent === "string") {
-    if (/^\s*["']use client["']\s*;?/.test(sourceOrContent)) {
+    const stripped = sourceOrContent.replace(
+      /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*/,
+      "",
+    );
+    if (/^["']use client["']\s*;?/.test(stripped)) {
       return false;
     }
   } else if (sourceOrContent && hasUseClientDirective(sourceOrContent)) {
@@ -379,7 +414,34 @@ export function analyzeProductionFileForStubs(filePath, content) {
       node.moduleSpecifier &&
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
+      const spec = node.moduleSpecifier.text;
+      if (isMockModuleSpecifier(spec)) {
+        violations.push({
+          file: normalizedPath,
+          line: lineAt(sourceFile, node.getStart(sourceFile)),
+          rule: "stub-mock-in-production",
+          severity: "error",
+          message: `Test/mocking library re-export "${spec}" is forbidden in production code.`,
+        });
+      }
       return;
+    }
+
+    // Check dynamic import("vitest" | "msw" | ...)
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length >= 1 &&
+      ts.isStringLiteral(node.arguments[0]) &&
+      isMockModuleSpecifier(node.arguments[0].text)
+    ) {
+      violations.push({
+        file: normalizedPath,
+        line: lineAt(sourceFile, node.getStart(sourceFile)),
+        rule: "stub-mock-in-production",
+        severity: "error",
+        message: `Dynamic test/mocking import("${node.arguments[0].text}") is forbidden in production code.`,
+      });
     }
 
     // Check require("vitest" | "sinon" | "msw")
@@ -418,12 +480,16 @@ export function analyzeProductionFileForStubs(filePath, content) {
       });
     }
 
-    // Check mock/stub/placeholder declarations
+    // Check mock/stub/placeholder declarations (variables, functions, classes, methods, object properties)
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
       checkDeclaredIdentifier(node.name);
     } else if (
-      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
-      node.name
+      (ts.isFunctionDeclaration(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isPropertyAssignment(node)) &&
+      node.name &&
+      ts.isIdentifier(node.name)
     ) {
       checkDeclaredIdentifier(node.name);
     }

@@ -24,12 +24,16 @@ LEAK_MARKERS = (
     "econnrefused",
 )
 
-TENANT_B_GROUP_ID = os.environ.get(
-    "TENANT_B_GROUP_ID", "00000000-0000-4000-8000-0000000000b2"
-)
-TENANT_B_EXPENSE_ID = os.environ.get(
-    "TENANT_B_EXPENSE_ID", "00000000-0000-4000-8000-0000000000e2"
-)
+TENANT_B_GROUP_ID = os.environ.get("TENANT_B_GROUP_ID", "").strip()
+TENANT_B_EXPENSE_ID = os.environ.get("TENANT_B_EXPENSE_ID", "").strip()
+REACHABILITY_IGNORED_OPERATIONS = {
+    "GET /api/dev/demo-login",
+    "GET /api/cron/cycle-reset",
+    "POST /api/cron/cycle-reset",
+    "DELETE /api/account",
+}
+_tested_operations: set[str] = set()
+_reached_2xx_operations: set[str] = set()
 
 
 @schemathesis.hook
@@ -55,38 +59,39 @@ def no_internals_in_errors(ctx, response, case):
 
 @schemathesis.check
 def check_tenant_isolation(ctx, response, case):
-    """SEC-02: Requests authenticated as Tenant A must never return Tenant B group/expense records."""
-    if response.status_code < 300:
-        body = response.text
-        if TENANT_B_GROUP_ID and TENANT_B_GROUP_ID in body:
+    """SEC-02: Requests authenticated as Tenant A must never return Tenant B group/expense records (including in error bodies)."""
+    if not TENANT_B_GROUP_ID or not TENANT_B_EXPENSE_ID:
+        if os.environ.get("CI") in ("true", "1"):
             raise AssertionError(
-                f"Cross-group IDOR leak (Tenant B group ID) detected on {case.method} {case.path}"
+                "TENANT_B_GROUP_ID and TENANT_B_EXPENSE_ID must be set in CI for tenant isolation checks."
             )
-        if TENANT_B_EXPENSE_ID and TENANT_B_EXPENSE_ID in body:
-            raise AssertionError(
-                f"Cross-group IDOR leak (Tenant B expense ID) detected on {case.method} {case.path}"
-            )
+        return
+    body = response.text
+    if TENANT_B_GROUP_ID in body:
+        raise AssertionError(
+            f"Cross-group IDOR leak (Tenant B group ID) detected on {case.method} {case.path} (HTTP {response.status_code})"
+        )
+    if TENANT_B_EXPENSE_ID in body:
+        raise AssertionError(
+            f"Cross-group IDOR leak (Tenant B expense ID) detected on {case.method} {case.path} (HTTP {response.status_code})"
+        )
 
 
-@schemathesis.check
-class EnsureReachability:
+@schemathesis.hook
+def after_call(ctx, case, response):
+    """Track every tested operation and whether it ever reached a 2xx response."""
+    op = f"{case.method.upper()} {case.path}"
+    if op not in REACHABILITY_IGNORED_OPERATIONS:
+        _tested_operations.add(op)
+        if 200 <= response.status_code < 300:
+            _reached_2xx_operations.add(op)
+
+
+@schemathesis.hook
+def after_run(ctx):
     """Prevents silent auth/routing misconfigurations where documented routes only return 401/404."""
-
-    def __init__(self, *, ignore_operations: list[str] | None = None):
-        self.ignored = set(ignore_operations or [])
-        self.tested: set[str] = set()
-        self.reached_2xx: set[str] = set()
-
-    def after_response(self, ctx, response, case):
-        op = f"{case.method.upper()} {case.path}"
-        if op not in self.ignored:
-            self.tested.add(op)
-            if 200 <= response.status_code < 300:
-                self.reached_2xx.add(op)
-
-    def after_run(self, ctx):
-        unreached = self.tested - self.reached_2xx
-        if unreached:
-            raise AssertionError(
-                f"Operations never reached a 2xx response: {sorted(unreached)}"
-            )
+    unreached = _tested_operations - _reached_2xx_operations
+    if unreached:
+        raise AssertionError(
+            f"Operations never reached a 2xx response: {sorted(unreached)}"
+        )

@@ -14,11 +14,121 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+/**
+ * Single-pass SQL lexer that masks comments (`-- ...`, nested `/* ... *\/`) and
+ * single-quoted string literals (`'...'`) with spaces while preserving newlines
+ * and `$tag$...$tag$` function bodies.
+ */
 function stripCommentsAndStrings(sql) {
-  return sql
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
-    .replace(/--[^\n]*/g, "")
-    .replace(/'(?:''|[^'])*'/g, (m) => m.replace(/[^\n]/g, " "));
+  let out = "";
+  let i = 0;
+  const len = sql.length;
+
+  while (i < len) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    // Single-line comment
+    if (ch === "-" && next === "-") {
+      while (i < len && sql[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+
+    // Nested block comment
+    if (ch === "/" && next === "*") {
+      let depth = 1;
+      out += "  ";
+      i += 2;
+      while (i < len && depth > 0) {
+        if (sql[i] === "/" && sql[i + 1] === "*") {
+          depth += 1;
+          out += "  ";
+          i += 2;
+        } else if (sql[i] === "*" && sql[i + 1] === "/") {
+          depth -= 1;
+          out += "  ";
+          i += 2;
+        } else {
+          out += sql[i] === "\n" ? "\n" : " ";
+          i += 1;
+        }
+      }
+      continue;
+    }
+
+    // Single-quoted string literal
+    if (ch === "'") {
+      out += " ";
+      i += 1;
+      while (i < len) {
+        if (sql[i] === "'" && sql[i + 1] === "'") {
+          out += "  ";
+          i += 2;
+          continue;
+        }
+        if (sql[i] === "'") {
+          out += " ";
+          i += 1;
+          break;
+        }
+        out += sql[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      continue;
+    }
+
+    // Preserve dollar-quoted bodies ($tag$...$tag$) verbatim so Rule 7/8b can inspect them
+    if (ch === "$") {
+      const rest = sql.slice(i);
+      const tagMatch = rest.match(/^\$([a-zA-Z_][a-zA-Z0-9_]*)?\$/);
+      if (tagMatch) {
+        const tag = tagMatch[0];
+        const closeIdx = sql.indexOf(tag, i + tag.length);
+        if (closeIdx !== -1) {
+          out += sql.slice(i, closeIdx + tag.length);
+          i = closeIdx + tag.length;
+          continue;
+        }
+      }
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
+/**
+ * Masks `$tag$...$tag$` function bodies with spaces (preserving newlines) so
+ * DDL-level rules (`no-float-columns`, `no-sql-views`, `no-truncate-in-migrations`)
+ * do not false-positive on PL/pgSQL prose or expressions inside function bodies.
+ */
+function maskDollarQuotedBodies(sql) {
+  let out = "";
+  let i = 0;
+  const len = sql.length;
+  while (i < len) {
+    if (sql[i] === "$") {
+      const tagMatch = sql.slice(i).match(/^\$([a-zA-Z_][a-zA-Z0-9_]*)?\$/);
+      if (tagMatch) {
+        const tag = tagMatch[0];
+        const closeIdx = sql.indexOf(tag, i + tag.length);
+        if (closeIdx !== -1) {
+          const slice = sql.slice(i, closeIdx + tag.length);
+          out += slice.replace(/[^\n]/g, " ");
+          i = closeIdx + tag.length;
+          continue;
+        }
+      }
+    }
+    out += sql[i];
+    i += 1;
+  }
+  return out;
 }
 
 function extractBalancedParenBody(sql, openParenIdx) {
@@ -82,6 +192,7 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
     const rel = `supabase/migrations/${file}`;
     const rawSql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
     const cleanSql = stripCommentsAndStrings(rawSql);
+    const ddlSql = maskDollarQuotedBodies(cleanSql);
 
     // 1. No suppression directives
     const suppressRe = /\b(squawk-ignore|atlas:nolint)\b/gi;
@@ -97,11 +208,11 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
 
     // 2. No floating-point column types (FLOAT, FLOAT4, FLOAT8, DOUBLE, REAL)
     const floatRe = /\b(FLOAT|FLOAT4|FLOAT8|DOUBLE|REAL)\b/gi;
-    while ((m = floatRe.exec(cleanSql)) !== null) {
+    while ((m = floatRe.exec(ddlSql)) !== null) {
       add(
         "no-float-columns",
         rel,
-        lineAt(cleanSql, m.index),
+        lineAt(ddlSql, m.index),
         `Floating-point SQL type "${m[0]}" is forbidden; use BIGINT minor units or NUMERIC.`,
       );
     }
@@ -216,52 +327,59 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       }
     }
 
-    // 4. Track created & dropped tables (for cross-migration RLS check)
+    // 4. Track created & dropped tables (for cross-migration RLS check; unqualified tables default to public)
     const createTableRe =
-      /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?public\.([a-z0-9_]+)\b/gi;
-    while ((m = createTableRe.exec(cleanSql)) !== null) {
-      activeTables.set(m[1].toLowerCase(), { file: rel, line: lineAt(cleanSql, m.index) });
+      /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?"?([a-z0-9_]+)"?\b/gi;
+    while ((m = createTableRe.exec(ddlSql)) !== null) {
+      activeTables.set(m[1].toLowerCase(), { file: rel, line: lineAt(ddlSql, m.index) });
     }
 
     const dropTableRe =
-      /\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:public\.)?([a-z0-9_]+)\b/gi;
-    while ((m = dropTableRe.exec(cleanSql)) !== null) {
+      /\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:public\.)?"?([a-z0-9_]+)"?\b/gi;
+    while ((m = dropTableRe.exec(ddlSql)) !== null) {
       const tbl = m[1].toLowerCase();
       activeTables.delete(tbl);
       activeTableColumns.delete(tbl);
       nonCascadingUserFkTables.delete(tbl);
+      rlsEnabledTables.delete(tbl);
     }
 
     const dropFnRe =
       /\bDROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?(?:public\.)?([a-z0-9_]+)\b/gi;
-    while ((m = dropFnRe.exec(cleanSql)) !== null) {
+    while ((m = dropFnRe.exec(ddlSql)) !== null) {
       activeFunctions.delete(m[1].toLowerCase());
     }
 
     const enableRlsRe =
-      /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:public\.)?([a-z0-9_]+)\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY\b/gi;
-    while ((m = enableRlsRe.exec(cleanSql)) !== null) {
+      /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:public\.)?"?([a-z0-9_]+)"?\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY\b/gi;
+    while ((m = enableRlsRe.exec(ddlSql)) !== null) {
       rlsEnabledTables.add(m[1].toLowerCase());
+    }
+
+    const disableRlsRe =
+      /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:public\.)?"?([a-z0-9_]+)"?\s+DISABLE\s+ROW\s+LEVEL\s+SECURITY\b/gi;
+    while ((m = disableRlsRe.exec(ddlSql)) !== null) {
+      rlsEnabledTables.delete(m[1].toLowerCase());
     }
 
     // 5. Zero CREATE VIEW statements
     const createViewRe = /\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+)?VIEW\b/gi;
-    while ((m = createViewRe.exec(cleanSql)) !== null) {
+    while ((m = createViewRe.exec(ddlSql)) !== null) {
       add(
         "no-sql-views",
         rel,
-        lineAt(cleanSql, m.index),
+        lineAt(ddlSql, m.index),
         "CREATE VIEW is forbidden; use explicit normalized tables or write-time read models.",
       );
     }
 
     // 6. Zero TRUNCATE statements
     const truncateRe = /\bTRUNCATE\s+(?:TABLE\s+)?/gi;
-    while ((m = truncateRe.exec(cleanSql)) !== null) {
+    while ((m = truncateRe.exec(ddlSql)) !== null) {
       add(
         "no-truncate-in-migrations",
         rel,
-        lineAt(cleanSql, m.index),
+        lineAt(ddlSql, m.index),
         "TRUNCATE is forbidden in migrations.",
       );
     }
@@ -307,13 +425,16 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       });
       if (
         /\bSECURITY\s+DEFINER\b/i.test(fnSignature) &&
-        !/\bSET\s+search_path\s*=/i.test(fnSignature)
+        !/\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")\b/i.test(
+          fnSignature.replace(/\s+/g, " "),
+        ) &&
+        !/\bSET\s+search_path\s*(?:=|TO)\s*''/i.test(fnSignature)
       ) {
         add(
           "security-definer-search-path",
           rel,
           lineAt(cleanSql, startIdx),
-          `SECURITY DEFINER function "${fnName}()" is missing "SET search_path = public".`,
+          `SECURITY DEFINER function "${fnName}()" must explicitly set "SET search_path = ''" (empty search_path).`,
         );
       }
     }
@@ -358,11 +479,17 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
     }
 
     if (/\bDELETE\s+FROM\s+(?:public\.)?users\b/i.test(info.body)) {
+      const recomputeBody = activeFunctions.get("recompute_group_read_models")?.body ?? "";
       const missingFkTables = Array.from(nonCascadingUserFkTables)
         .filter((tbl) => activeTables.has(tbl))
         .filter((tbl) => {
-          if (tbl === "expense_reports" && callsRecompute) return false;
-          return !new RegExp(`\\b${tbl}\\b`, "i").test(info.body);
+          const mutateTblRe = new RegExp(
+            `\\b(?:UPDATE|DELETE\\s+FROM|INSERT\\s+INTO)\\s+(?:public\\.)?"?${tbl}"?\\b`,
+            "i",
+          );
+          if (mutateTblRe.test(info.body)) return false;
+          if (callsRecompute && mutateTblRe.test(recomputeBody)) return false;
+          return true;
         })
         .sort();
       if (missingFkTables.length > 0) {
@@ -402,9 +529,17 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         true,
       );
       for (const stmt of sf.statements) {
-        if (ts.isInterfaceDeclaration(stmt) && stmt.name) {
+        const members =
+          ts.isInterfaceDeclaration(stmt) && stmt.name
+            ? stmt.members
+            : ts.isTypeAliasDeclaration(stmt) &&
+                stmt.name &&
+                ts.isTypeLiteralNode(stmt.type)
+              ? stmt.type.members
+              : null;
+        if (members) {
           const props = new Map();
-          for (const member of stmt.members) {
+          for (const member of members) {
             if (ts.isPropertySignature(member) && member.name) {
               const propName = ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
                 ? member.name.text

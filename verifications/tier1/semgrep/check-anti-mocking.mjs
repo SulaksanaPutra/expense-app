@@ -19,28 +19,88 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const BENCHMARK_HUMAN_MOCK_RATIO = 0.26;
 const BENCHMARK_AGENT_MOCK_RATIO = 0.36;
 
 const FOCUSED_TEST_RE = /(?:\.only(?:\.\w+)?|\b(?:fit|fdescribe))\s*\(/g;
-const SKIPPED_TEST_RE = /\b(?:describe|it|test)\.skip\s*\(/g;
+const SKIPPED_TEST_RE = /\b(?:(?:describe|it|test)\.(?:skip|fixme)|xit|xdescribe|xtest)\s*\(/g;
 const TEST_BLOCK_RE = /\b(?:it|test)\s*\(/g;
 const ASSERTION_CALL_RE = /\b(?:expect|assert|expectTypeOf)\w*\s*\(/;
 const MOCK_CALL_RE = /\bvi\.(?:mock|doMock|spyOn|stubGlobal)\s*\(/g;
 const FETCH_MOCK_RE =
   /\bvi\.(?:spyOn\s*\(\s*(?:globalThis|window)\s*,\s*["']fetch["']|stubGlobal\s*\(\s*["']fetch["'])|\b(?:globalThis|window)\.fetch\s*=/;
 const STATUS_200_RE = /\bstatus\s*:\s*200\b/;
-const COLLECTION_URL_IN_TEST_RE =
-  /\/api\/(?:expenses|reports\/expenses|settlements|reminders|notifications|search|groups|realtime\/events|fx)|\/(?:members|balances|debts|audit-logs|billing-cycles|cycle-summaries|invites|summary|revisions|adjustments|settings)\b/;
+const API_URL_IN_TEST_RE = /\/api\/[a-z0-9/_-]+/i;
 const HANDLES_404_CONTRACT_RE =
   /\bRECORD_NOT_FOUND\b|\bstatus\s*:\s*404\b|\bemptyCollectionResponse\b/;
-const E2E_ERROR_GUARD_IMPORT_RE =
-  /from\s+["'](?:\.\/|\.\.\/)+helpers\/error-guard(?:\.ts)?["']/;
+const E2E_ERROR_GUARD_SPEC_RE = /^(?:\.\/|\.\.\/)+helpers\/error-guard(?:\.ts)?$/;
 const TAUTOLOGY_RE =
-  /\bexpect\s*\(\s*(true|false|null|undefined|-?\d+(?:\.\d+)?)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/g;
+  /\bexpect\s*\(\s*(?:(true|false|null|undefined|-?\d+(?:\.\d+)?)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)|true\s*\)\s*\.\s*toBeTruthy\s*\(\s*\)|false\s*\)\s*\.\s*toBeFalsy\s*\(\s*\)|null\s*\)\s*\.\s*toBeNull\s*\(\s*\)|undefined\s*\)\s*\.\s*toBeUndefined\s*\(\s*\))/g;
 const DISABLED_VERIFICATION_RE =
   /\bexpect\.assertions\s*\(\s*0\s*\)|\bvi\.stubGlobal\s*\(\s*["']expect["']|anti-mock-disable/g;
+
+function getScriptKind(filePath) {
+  const ext = path.extname(String(filePath)).toLowerCase();
+  if (ext === ".tsx") return ts.ScriptKind.TSX;
+  if (ext === ".jsx") return ts.ScriptKind.JSX;
+  if (ext === ".ts") return ts.ScriptKind.TS;
+  return ts.ScriptKind.JS;
+}
+
+/**
+ * Uses the TypeScript scanner (handles regex literals, JSX, templates, comments)
+ * to produce comment-stripped and comment+string-masked copies with preserved offsets.
+ */
+function scanTestSource(filePath, content) {
+  const sourceFile = ts.createSourceFile(
+    String(filePath),
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+    getScriptKind(filePath),
+  );
+  const charsNoComments = content.split("");
+  const charsMasked = content.split("");
+  const maskRange = (arr, start, end) => {
+    for (let i = start; i < end && i < arr.length; i += 1) {
+      if (arr[i] !== "\n" && arr[i] !== "\r") arr[i] = " ";
+    }
+  };
+  const maskComments = (ranges) => {
+    if (!ranges) return;
+    for (const r of ranges) {
+      maskRange(charsNoComments, r.pos, r.end);
+      maskRange(charsMasked, r.pos, r.end);
+    }
+  };
+  function walk(node) {
+    maskComments(ts.getLeadingCommentRanges(content, node.pos));
+    maskComments(ts.getTrailingCommentRanges(content, node.end));
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      maskRange(charsMasked, node.getStart(sourceFile), node.getEnd());
+    }
+    ts.forEachChild(node, walk);
+  }
+  walk(sourceFile);
+  if (sourceFile.endOfFileToken) {
+    maskComments(
+      ts.getLeadingCommentRanges(content, sourceFile.endOfFileToken.pos),
+    );
+  }
+  return {
+    sourceFile,
+    codeNoComments: charsNoComments.join(""),
+    codeMasked: charsMasked.join(""),
+  };
+}
 
 function lineNumberAt(text, index) {
   let line = 1;
@@ -226,7 +286,10 @@ function maskCommentsAndStrings(content) {
  */
 export function analyzeTestFile(filePath, content) {
   const raw = typeof content === "string" ? content : "";
-  const code = maskCommentsAndStrings(raw);
+  const { sourceFile, codeNoComments, codeMasked: code } = scanTestSource(
+    filePath,
+    raw,
+  );
   const violations = [];
   const warnings = [];
 
@@ -267,17 +330,53 @@ export function analyzeTestFile(filePath, content) {
     });
   }
 
-  // 4. Hard violation: ceremony test files with test()/it() blocks but zero expect()/assert() calls
+  // 4. Hard violation: ceremony test cases with it()/test() callbacks that have zero expect()/assert() calls
   const testBlocks = code.match(TEST_BLOCK_RE) || [];
-  const hasAnyAssertion = ASSERTION_CALL_RE.test(code);
-  if (testBlocks.length > 0 && !hasAnyAssertion) {
+  let perTestEmptyCount = 0;
+  let firstEmptyTestLine = 1;
+  function inspectTestCallbacks(node) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      (node.expression.text === "it" || node.expression.text === "test") &&
+      node.arguments.length >= 2
+    ) {
+      const cb = node.arguments[1];
+      if (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) {
+        const bodySlice = code.slice(cb.getStart(sourceFile), cb.getEnd());
+        if (!ASSERTION_CALL_RE.test(bodySlice)) {
+          perTestEmptyCount += 1;
+          if (perTestEmptyCount === 1) {
+            firstEmptyTestLine =
+              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+                .line + 1;
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, inspectTestCallbacks);
+  }
+  inspectTestCallbacks(sourceFile);
+
+  if (perTestEmptyCount > 0) {
     violations.push({
       file: filePath,
-      line: 1,
+      line: firstEmptyTestLine,
       rule: "no-zero-assertion-test",
       severity: "error",
-      message: `Test file defines ${testBlocks.length} test case(s) with zero expect()/assert() assertions (ceremony test).`,
+      message: `Test file contains ${perTestEmptyCount} test case(s) with zero expect()/assert() assertions (ceremony test).`,
     });
+  } else {
+    const hasAnyAssertion = ASSERTION_CALL_RE.test(code);
+    if (testBlocks.length > 0 && !hasAnyAssertion) {
+      violations.push({
+        file: filePath,
+        line: 1,
+        rule: "no-zero-assertion-test",
+        severity: "error",
+        message: `Test file defines ${testBlocks.length} test case(s) with zero expect()/assert() assertions (ceremony test).`,
+      });
+    }
   }
 
   // 5. Advisory metrics: mock usage & .skip() counts
@@ -304,11 +403,24 @@ export function analyzeTestFile(filePath, content) {
     });
   }
 
-  // 6. Hard violation: E2E specs must import the shared error-guard fixture
+  // 6. Hard violation: E2E specs must import the shared error-guard fixture (AST-verified, immune to comments)
   const normalizedPath = String(filePath).replace(/\\/g, "/");
   const isE2ESpec =
     normalizedPath.startsWith("e2e/") && /\.spec\.ts$/.test(normalizedPath);
-  if (isE2ESpec && !E2E_ERROR_GUARD_IMPORT_RE.test(raw)) {
+  let hasErrorGuardImport = false;
+  if (isE2ESpec) {
+    for (const stmt of sourceFile.statements) {
+      if (
+        ts.isImportDeclaration(stmt) &&
+        ts.isStringLiteral(stmt.moduleSpecifier) &&
+        E2E_ERROR_GUARD_SPEC_RE.test(stmt.moduleSpecifier.text)
+      ) {
+        hasErrorGuardImport = true;
+        break;
+      }
+    }
+  }
+  if (isE2ESpec && !hasErrorGuardImport) {
     violations.push({
       file: filePath,
       line: 1,
@@ -318,15 +430,15 @@ export function analyzeTestFile(filePath, content) {
     });
   }
 
-  // 7. Hard violation: UI tests mocking fetch with `status: 200` on 404-for-empty
-  //    collection/report/search/singleton endpoints without testing `404 RECORD_NOT_FOUND`
+  // 7. Hard violation: UI tests mocking fetch with `status: 200` on API endpoints
+  //    without testing `404 RECORD_NOT_FOUND` (evaluated on comment-stripped code)
   const isUiTest = /\.test\.tsx$/.test(normalizedPath);
   if (
     isUiTest &&
-    FETCH_MOCK_RE.test(raw) &&
-    COLLECTION_URL_IN_TEST_RE.test(raw) &&
-    STATUS_200_RE.test(raw) &&
-    !HANDLES_404_CONTRACT_RE.test(raw)
+    FETCH_MOCK_RE.test(codeNoComments) &&
+    API_URL_IN_TEST_RE.test(codeNoComments) &&
+    STATUS_200_RE.test(codeNoComments) &&
+    !HANDLES_404_CONTRACT_RE.test(codeNoComments)
   ) {
     violations.push({
       file: filePath,
@@ -336,6 +448,49 @@ export function analyzeTestFile(filePath, content) {
       message: `UI test mocks 404-for-empty API fetch with status 200 without testing the backend 404 RECORD_NOT_FOUND contract; add 404 RECORD_NOT_FOUND coverage or use an empty-404 response helper.`,
     });
   }
+
+  // 8. Hard violation: tests must not assert non-zero Tier 1 whitelist/allowlist/baseline exemptions
+  const WHITELIST_PROP_RE =
+    /\b(?:(?:allowlist|whitelist)(?!Errors\b|Violations\b|ActionTypes\b)\w*\.entries|allowlisted(?!ActionTypes\b)\b|baselinedFindings|temporary_\w*baseline\w*|permanent_\w*exceptions?\w*|maxTotalCount)\b/i;
+  function inspectWhitelistAssertions(node) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isCallExpression(node.expression.expression) &&
+      ts.isIdentifier(node.expression.expression.expression) &&
+      node.expression.expression.expression.text === "expect" &&
+      node.expression.expression.arguments.length >= 1 &&
+      node.arguments.length >= 1
+    ) {
+      const matcher = node.expression.name.text;
+      const subjectText = node.expression.expression.arguments[0].getText(sourceFile);
+      const expectedArg = node.arguments[0];
+      if (WHITELIST_PROP_RE.test(subjectText) && ts.isNumericLiteral(expectedArg)) {
+        const expectedNum = Number(expectedArg.text);
+        const requiresNonZero =
+          ((matcher === "toBe" ||
+            matcher === "toEqual" ||
+            matcher === "toStrictEqual" ||
+            matcher === "toHaveLength" ||
+            matcher === "toBeGreaterThanOrEqual") &&
+            expectedNum > 0) ||
+          (matcher === "toBeGreaterThan" && expectedNum >= 0);
+        if (requiresNonZero) {
+          violations.push({
+            file: filePath,
+            line:
+              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+                .line + 1,
+            rule: "no-whitelist-assertion-in-test",
+            severity: "error",
+            message: `Test asserts non-zero whitelist/allowlist/baseline count ("expect(${subjectText}).${matcher}(${expectedArg.text})"); whitelists are forbidden in Tier 1.`,
+          });
+        }
+      }
+    }
+    ts.forEachChild(node, inspectWhitelistAssertions);
+  }
+  inspectWhitelistAssertions(sourceFile);
 
   return {
     file: filePath,

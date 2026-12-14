@@ -235,7 +235,14 @@ function isStringDelimiterArg(node) {
   }
   const m = p.expression.name.text;
   if (!STRING_DELIM_METHODS.has(m)) return false;
-  if (p.arguments[0] === node) return true;
+  if (p.arguments[0] === node) {
+    // Only exempt punctuation / short non-alphabetic delimiters (e.g. ",", "-", "/", " ")
+    // so domain strings like status.includes("ACTIVE") are not bypassed.
+    if (m === "includes" || m === "startsWith" || m === "endsWith" || m === "indexOf" || m === "lastIndexOf") {
+      return !/[A-Za-z]{2,}/.test(node.text);
+    }
+    return true;
+  }
   if (
     (m === "padStart" || m === "padEnd") &&
     p.arguments[1] === node &&
@@ -279,7 +286,7 @@ function isFetchProtocolOption(node) {
 }
 
 function isUrlPathOrSearchParamKey(node, sf) {
-  if (node.text.startsWith("/")) return true;
+  if (/^\/[a-z0-9/_\-:.{}?=&%]*$/i.test(node.text)) return true;
   const p = node.parent;
   if (
     ts.isNewExpression(p) &&
@@ -346,6 +353,24 @@ function checkControllerOrServiceFile(sf, rel, add) {
         );
       }
       return;
+    }
+
+    if (ts.isTemplateExpression(node)) {
+      const staticText =
+        node.head.text + node.templateSpans.map((s) => s.literal.text).join("");
+      const isUrlTemplate = /^\/|^https?:\/\//i.test(node.head.text);
+      if (
+        !isUrlTemplate &&
+        /[A-Za-z]{2,}/.test(staticText) &&
+        !isConsoleDiagnosticArg(node)
+      ) {
+        add(
+          "no-direct-strings-in-controller-or-service",
+          rel,
+          getLine(sf, node),
+          `Direct template string literal in ${rel} must use typed constants from src/types/<domain>.ts or @/lib/errors.`,
+        );
+      }
     }
 
     ts.forEachChild(node, visit);

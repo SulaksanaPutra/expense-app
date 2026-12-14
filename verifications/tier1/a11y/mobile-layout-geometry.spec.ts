@@ -3,11 +3,6 @@
 
 import { test, expect } from "@playwright/test";
 
-const MOBILE_VIEWPORTS = [
-  { name: "390x844", width: 390, height: 844 },
-  { name: "375x812", width: 375, height: 812 },
-] as const;
-
 interface Rect {
   x: number;
   y: number;
@@ -21,58 +16,48 @@ function rectsOverlap(a: Rect, b: Rect): boolean {
   return horizontalOverlap && verticalOverlap;
 }
 
-for (const vp of MOBILE_VIEWPORTS) {
-  test(`UI-02: /login has zero horizontal overflow and unobstructed CTAs at ${vp.name}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: vp.width, height: vp.height });
-    await page.goto("/login", { waitUntil: "networkidle" });
+test("UI-02: /login has zero horizontal overflow and unobstructed CTAs on mobile viewport", async ({
+  page,
+}) => {
+  const vp = page.viewportSize() ?? { width: 390, height: 844 };
+  await page.goto("/login", { waitUntil: "networkidle" });
 
-    // 1. Zero horizontal page overflow
-    const overflow = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-    }));
-    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+  // 1. Zero horizontal page overflow
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
 
-    // 2. Primary CTAs must be visible, within viewport horizontal bounds, and meet tap height
-    const ctaSelectors = [
-      "#login-magic-link-submit-button",
-      "#login-google-signin-button",
-      "#login-passkey-signin-button",
-    ];
+  // 2. Primary CTAs must be visible, within viewport horizontal bounds, and meet tap height
+  const ctaSelectors = [
+    "#login-magic-link-submit-button",
+    "#login-google-signin-button",
+    "#login-passkey-signin-button",
+  ];
 
-    const ctaBoxes: Array<{ selector: string; box: Rect }> = [];
-    for (const selector of ctaSelectors) {
-      const locator = page.locator(selector);
-      await expect(locator).toBeVisible();
-      await locator.scrollIntoViewIfNeeded();
-      const box = await locator.boundingBox();
-      expect(box).not.toBeNull();
-      const rect = box as Rect;
-      expect(rect.x).toBeGreaterThanOrEqual(0);
-      expect(rect.x + rect.width).toBeLessThanOrEqual(vp.width + 1);
-      expect(rect.height).toBeGreaterThanOrEqual(40);
-      ctaBoxes.push({ selector, box: rect });
-    }
+  // Measure all CTAs in consistent document coordinates (y + scrollY) so overlap checks are scroll-invariant
+  const ctaDocBoxes: Array<{ selector: string; box: Rect }> = [];
+  for (const selector of ctaSelectors) {
+    const locator = page.locator(selector);
+    await expect(locator).toBeVisible();
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    expect(box).not.toBeNull();
+    const rect = box as Rect;
+    expect(rect.x).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(vp.width + 1);
+    expect(rect.height).toBeGreaterThanOrEqual(40);
+    const scrollY = await page.evaluate(() => window.scrollY);
+    ctaDocBoxes.push({
+      selector,
+      box: { x: rect.x, y: rect.y + scrollY, width: rect.width, height: rect.height },
+    });
 
-    // 3. Adjacent CTAs must not overlap each other
-    for (let i = 0; i < ctaBoxes.length; i += 1) {
-      for (let j = i + 1; j < ctaBoxes.length; j += 1) {
-        expect(
-          rectsOverlap(ctaBoxes[i].box, ctaBoxes[j].box),
-          `${ctaBoxes[i].selector} overlaps ${ctaBoxes[j].selector}`,
-        ).toBe(false);
-      }
-    }
-
-    // 4. Primary CTAs must not be obscured by any visible fixed or sticky element
-    const stickyRects = await page.evaluate((selectors: string[]) => {
-      const ctaElements = selectors
-        .map((sel) => document.querySelector(sel))
-        .filter((el): el is Element => el !== null);
+    // Check fixed/sticky obstruction at the exact scroll position where this CTA is viewed
+    const stickyRects = await page.evaluate((sel: string) => {
+      const ctaEl = document.querySelector(sel);
       const rects: Rect[] = [];
-
       for (const el of Array.from(document.querySelectorAll("*"))) {
         const style = window.getComputedStyle(el);
         if (style.position !== "fixed" && style.position !== "sticky") continue;
@@ -83,36 +68,40 @@ for (const vp of MOBILE_VIEWPORTS) {
         ) {
           continue;
         }
-        // Skip the CTA itself or an ancestor container holding the CTA
-        if (
-          ctaElements.some((ctaEl) => el === ctaEl || el.contains(ctaEl))
-        ) {
-          continue;
-        }
+        if (ctaEl && (el === ctaEl || el.contains(ctaEl))) continue;
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) {
           rects.push({ x: r.x, y: r.y, width: r.width, height: r.height });
         }
       }
       return rects;
-    }, ctaSelectors);
+    }, selector);
 
-    for (const cta of ctaBoxes) {
-      for (const sticky of stickyRects) {
-        expect(
-          rectsOverlap(cta.box, sticky),
-          `${cta.selector} is obscured by a fixed/sticky element`,
-        ).toBe(false);
-      }
+    for (const sticky of stickyRects) {
+      expect(
+        rectsOverlap(rect, sticky),
+        `${selector} is obscured by a fixed/sticky element`,
+      ).toBe(false);
     }
+  }
 
-    // 5. Hit-test each CTA center via document.elementFromPoint to confirm zero pointer interception
-    for (const cta of ctaBoxes) {
-      const locator = page.locator(cta.selector);
-      await locator.scrollIntoViewIfNeeded();
-      const box = await locator.boundingBox();
-      expect(box).not.toBeNull();
-      const rect = box as Rect;
+  // 3. Adjacent CTAs must not overlap each other (document coordinates)
+  for (let i = 0; i < ctaDocBoxes.length; i += 1) {
+    for (let j = i + 1; j < ctaDocBoxes.length; j += 1) {
+      expect(
+        rectsOverlap(ctaDocBoxes[i].box, ctaDocBoxes[j].box),
+        `${ctaDocBoxes[i].selector} overlaps ${ctaDocBoxes[j].selector}`,
+      ).toBe(false);
+    }
+  }
+
+  // 4. Hit-test each CTA center via document.elementFromPoint to confirm zero pointer interception
+  for (const cta of ctaDocBoxes) {
+    const locator = page.locator(cta.selector);
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    expect(box).not.toBeNull();
+    const rect = box as Rect;
       const cx = rect.x + rect.width / 2;
       const cy = rect.y + rect.height / 2;
 
@@ -140,6 +129,5 @@ for (const vp of MOBILE_VIEWPORTS) {
         hitResult.ok,
         `${cta.selector} center (${Math.round(cx)}, ${Math.round(cy)}) was intercepted by <${hitResult.hitTag ?? "null"}${hitResult.hitId ? `#${hitResult.hitId}` : ""}>`,
       ).toBe(true);
-    }
-  });
-}
+  }
+});
