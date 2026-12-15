@@ -85,6 +85,7 @@ export function Toast({
 
   return (
     <div
+      id={id}
       role={isError ? "alert" : "status"}
       aria-live={isError ? "assertive" : "polite"}
       onMouseEnter={() => setPaused(true)}

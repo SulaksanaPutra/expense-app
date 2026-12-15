@@ -2,6 +2,19 @@
 @config "../../tailwind.config.ts";
 
 :root {
+  --space-xxs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-xxl: 48px;
+  --space-section: 80px;
+  --space-gutter: 24px;
+  --space-margin: 24px;
+}
+
+@theme {
   --color-surface: #f9f9fb;
   --color-surface-dim: #d9dadc;
   --color-surface-bright: #f9f9fb;
@@ -77,6 +90,21 @@
   --color-divider-soft: #f0f0f0;
   --color-hairline: #e0e0e0;
 
+  --color-scrollbar-thumb: #5c616d52;
+  --color-scrollbar-thumb-muted: #5c616d47;
+  --color-scrollbar-thumb-hover: #5c616d85;
+  --color-backdrop-transparent: #1a1c1d00;
+  --color-backdrop-scrim: #1a1c1d73;
+  --color-shadow-hairline: #0000000a;
+  --color-shadow-subtle: #0000000d;
+  --color-shadow-soft: #0000000f;
+  --color-shadow-ambient: #00000014;
+  --color-shadow-popover: #0000001a;
+  --color-shadow-tour: #00000024;
+  --color-shadow-thumb: #00000038;
+  --color-focus-ring-primary: #0071e340;
+  --color-focus-ring-danger: #dc262633;
+
   --font-display: "Inter", "SF Pro Display", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: "Inter", "SF Pro Text", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 
@@ -90,105 +118,6 @@
   --radius-xl: 24px;
   --radius-pill: 9999px;
   --radius-full: 9999px;
-
-  --space-xxs: 4px;
-  --space-xs: 8px;
-  --space-sm: 12px;
-  --space-md: 16px;
-  --space-lg: 24px;
-  --space-xl: 32px;
-  --space-xxl: 48px;
-  --space-section: 80px;
-  --space-gutter: 24px;
-  --space-margin: 24px;
-}
-
-@theme inline {
-  --color-surface: var(--color-surface);
-  --color-surface-dim: var(--color-surface-dim);
-  --color-surface-bright: var(--color-surface-bright);
-  --color-surface-container-lowest: var(--color-surface-container-lowest);
-  --color-surface-container-low: var(--color-surface-container-low);
-  --color-surface-container: var(--color-surface-container);
-  --color-surface-container-high: var(--color-surface-container-high);
-  --color-surface-container-highest: var(--color-surface-container-highest);
-  --color-surface-pearl: var(--color-surface-pearl);
-  --color-surface-variant: var(--color-surface-variant);
-  --color-surface-tint: var(--color-surface-tint);
-  --color-background: var(--color-background);
-  --color-on-background: var(--color-on-background);
-  --color-on-surface: var(--color-on-surface);
-  --color-on-surface-variant: var(--color-on-surface-variant);
-  --color-inverse-surface: var(--color-inverse-surface);
-  --color-inverse-on-surface: var(--color-inverse-on-surface);
-  --color-outline: var(--color-outline);
-  --color-outline-variant: var(--color-outline-variant);
-
-  --color-primary: var(--color-primary);
-  --color-primary-focus: var(--color-primary-focus);
-  --color-primary-container: var(--color-primary-container);
-  --color-primary-on-dark: var(--color-primary-on-dark);
-  --color-on-primary: var(--color-on-primary);
-  --color-on-primary-container: var(--color-on-primary-container);
-  --color-inverse-primary: var(--color-inverse-primary);
-  --color-primary-fixed: var(--color-primary-fixed);
-  --color-primary-fixed-dim: var(--color-primary-fixed-dim);
-  --color-on-primary-fixed: var(--color-on-primary-fixed);
-  --color-on-primary-fixed-variant: var(--color-on-primary-fixed-variant);
-  --color-secondary: var(--color-secondary);
-  --color-on-secondary: var(--color-on-secondary);
-  --color-secondary-container: var(--color-secondary-container);
-  --color-on-secondary-container: var(--color-on-secondary-container);
-  --color-secondary-fixed: var(--color-secondary-fixed);
-  --color-secondary-fixed-dim: var(--color-secondary-fixed-dim);
-  --color-on-secondary-fixed: var(--color-on-secondary-fixed);
-  --color-on-secondary-fixed-variant: var(--color-on-secondary-fixed-variant);
-  --color-tertiary: var(--color-tertiary);
-  --color-on-tertiary: var(--color-on-tertiary);
-  --color-tertiary-container: var(--color-tertiary-container);
-  --color-on-tertiary-container: var(--color-on-tertiary-container);
-  --color-tertiary-fixed: var(--color-tertiary-fixed);
-  --color-tertiary-fixed-dim: var(--color-tertiary-fixed-dim);
-  --color-on-tertiary-fixed: var(--color-on-tertiary-fixed);
-  --color-on-tertiary-fixed-variant: var(--color-on-tertiary-fixed-variant);
-  --color-error: var(--color-error);
-  --color-on-error: var(--color-on-error);
-  --color-error-container: var(--color-error-container);
-  --color-on-error-container: var(--color-on-error-container);
-  --color-danger: var(--color-danger);
-  --color-success: var(--color-success);
-  --color-warning: var(--color-warning);
-
-  --color-ink: var(--color-ink);
-  --color-body: var(--color-body);
-  --color-body-on-dark: var(--color-body-on-dark);
-  --color-body-muted: var(--color-body-muted);
-  --color-ink-muted-80: var(--color-ink-muted-80);
-  --color-ink-muted-48: var(--color-ink-muted-48);
-  --color-on-dark: var(--color-on-dark);
-  --color-canvas: var(--color-canvas);
-  --color-canvas-parchment: var(--color-canvas-parchment);
-  --color-surface-tile-1: var(--color-surface-tile-1);
-  --color-surface-tile-2: var(--color-surface-tile-2);
-  --color-surface-tile-3: var(--color-surface-tile-3);
-  --color-surface-black: var(--color-surface-black);
-  --color-surface-chip-translucent: var(--color-surface-chip-translucent);
-  --color-divider-soft: var(--color-divider-soft);
-  --color-hairline: var(--color-hairline);
-
-  --font-display: var(--font-display);
-  --font-sans: var(--font-sans);
-
-  --radius-none: var(--radius-none);
-  --radius-xs: var(--radius-xs);
-  --radius-sm: var(--radius-sm);
-  --radius-md: var(--radius-md);
-  --radius-panel: var(--radius-panel);
-  --radius-lg: var(--radius-lg);
-  --radius-card: var(--radius-card);
-  --radius-xl: var(--radius-xl);
-  --radius-pill: var(--radius-pill);
-  --radius-full: var(--radius-full);
 }
 
 @layer base {
@@ -211,7 +140,7 @@
   .dialog-body-scroll,
   * {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--color-outline) 32%, transparent) transparent;
+    scrollbar-color: var(--color-scrollbar-thumb) transparent;
   }
 
   ::-webkit-scrollbar {
@@ -224,14 +153,14 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: color-mix(in srgb, var(--color-outline) 28%, transparent);
+    background-color: var(--color-scrollbar-thumb-muted);
     border-radius: 9999px;
     border: 2px solid transparent;
     background-clip: content-box;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in srgb, var(--color-outline) 52%, transparent);
+    background-color: var(--color-scrollbar-thumb-hover);
   }
 
   ::-webkit-scrollbar-corner {
@@ -279,7 +208,7 @@
   }
 
   dialog::backdrop {
-    background-color: rgba(26, 28, 29, 0);
+    background-color: var(--color-backdrop-transparent);
     backdrop-filter: blur(0px);
     overflow: hidden;
     overscroll-behavior: contain;
@@ -291,7 +220,7 @@
   }
 
   dialog[open]::backdrop {
-    background-color: rgba(26, 28, 29, 0.45);
+    background-color: var(--color-backdrop-scrim);
     backdrop-filter: blur(4px);
     transition:
       background-color 220ms ease-out,
@@ -302,7 +231,7 @@
 
   @starting-style {
     dialog[open]::backdrop {
-      background-color: rgba(26, 28, 29, 0);
+      background-color: var(--color-backdrop-transparent);
       backdrop-filter: blur(0px);
     }
   }
@@ -772,11 +701,11 @@
 }
 
 .surface-popover-shadow {
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.1), 0 2px 8px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 14px 32px var(--color-shadow-popover), 0 2px 8px var(--color-shadow-subtle);
 }
 
 .surface-tour-shadow {
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.14), 0 4px 12px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 16px 40px var(--color-shadow-tour), 0 4px 12px var(--color-shadow-soft);
 }
 
 .motion-press:not(:disabled):active {
@@ -860,7 +789,7 @@
 
 .motion-switch-track {
   transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: inset 0 1px 2px var(--color-shadow-ambient);
 }
 
 .motion-switch-thumb {
@@ -869,7 +798,7 @@
     transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
     scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
     box-shadow 180ms ease;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 3px var(--color-shadow-thumb), 0 0 0 0.5px var(--color-shadow-hairline);
 }
 
 .motion-switch-thumb-inner {
@@ -893,16 +822,16 @@ button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
 
 .field-focus-ring:focus-within {
   border-color: var(--color-primary-focus);
-  box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.25);
+  box-shadow: 0 0 0 2px var(--color-focus-ring-primary);
 }
 
 .field-focus-ring-error:focus-within {
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2);
+  box-shadow: 0 0 0 2px var(--color-focus-ring-danger);
 }
 
 .field-focus-visible-ring:focus-visible {
   border-color: var(--color-primary-focus);
-  box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.25);
+  box-shadow: 0 0 0 2px var(--color-focus-ring-primary);
 }
 
 .dialog-shell-width {
@@ -948,7 +877,7 @@ button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
 }
 
 .floating-panel-shadow {
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 16px 40px var(--color-shadow-ambient), 0 4px 12px var(--color-shadow-hairline);
 }
 
 @media (prefers-reduced-motion: reduce) {

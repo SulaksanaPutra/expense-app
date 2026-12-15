@@ -245,12 +245,16 @@ export interface TabPanelProps extends React.HTMLAttributes<HTMLDivElement> {
 export function TabPanel({
   active,
   tabId,
+  id,
   className,
   children,
   ...props
 }: TabPanelProps) {
+  const generatedId = React.useId();
+
   return (
     <div
+      id={id ?? generatedId}
       role="tabpanel"
       aria-labelledby={tabId}
       hidden={!active}

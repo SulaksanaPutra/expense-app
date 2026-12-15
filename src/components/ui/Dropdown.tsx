@@ -226,6 +226,7 @@ export function Dropdown({
         return (
           <button
             key={item.id}
+            id={`${menuId}-item-${item.id}`}
             ref={(el) => {
               itemRefs.current[currentIdx] = el;
             }}

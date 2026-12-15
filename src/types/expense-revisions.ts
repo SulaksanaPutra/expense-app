@@ -2,6 +2,17 @@ export const EXPENSE_REVISION_TABLE = {
   EXPENSE_REVISIONS: "expense_revisions",
 } as const;
 
+export const EXPENSE_REVISION_SNAPSHOT_KEY = {
+  AMOUNT_CENTS: "amountCents",
+  AMOUNT_CENTS_SNAKE: "amount_cents",
+  EXPENSE_DATE: "expenseDate",
+  EXPENSE_DATE_SNAKE: "expense_date",
+  SPLIT_METHOD: "splitMethod",
+  SPLIT_METHOD_SNAKE: "split_method",
+  PAID_BY: "paidBy",
+  PAID_BY_SNAKE: "paid_by",
+} as const;
+
 export interface ExpenseRevision {
   id: string;
   expense_id: string;

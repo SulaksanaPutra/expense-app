@@ -157,51 +157,56 @@ vi.mock("@/services/group-members.service", () => ({
   },
 }));
 
-vi.mock("@/services/group-invites.service", () => ({
-  groupInvitesService: {
-    listByGroup: vi.fn(async () => ({ invites: [], totalCount: 0 })),
-    getByToken: vi.fn(async () => ({
-      id: INVITE_ID,
-      group_id: GROUP_ID,
-      invited_email: "friend@example.com",
-      invited_by: USER_ID,
-      token: SIGNED_INVITE_TOKEN,
-      status: GROUP_INVITE_STATUS.PENDING,
-      expires_at: NOW_ISO,
-      created_at: NOW_ISO,
-    })),
-    create: vi.fn(async () => ({
-      id: INVITE_ID,
-      group_id: GROUP_ID,
-      invited_email: "friend@example.com",
-      invited_by: USER_ID,
-      token: SIGNED_INVITE_TOKEN,
-      status: GROUP_INVITE_STATUS.PENDING,
-      expires_at: NOW_ISO,
-      created_at: NOW_ISO,
-    })),
-    revoke: vi.fn(async () => ({
-      id: INVITE_ID,
-      group_id: GROUP_ID,
-      invited_email: "friend@example.com",
-      invited_by: USER_ID,
-      token: SIGNED_INVITE_TOKEN,
-      status: GROUP_INVITE_STATUS.REVOKED,
-      expires_at: NOW_ISO,
-      created_at: NOW_ISO,
-    })),
-    accept: vi.fn(async () => ({
-      id: INVITE_ID,
-      group_id: GROUP_ID,
-      invited_email: "friend@example.com",
-      invited_by: USER_ID,
-      token: SIGNED_INVITE_TOKEN,
-      status: GROUP_INVITE_STATUS.ACCEPTED,
-      expires_at: NOW_ISO,
-      created_at: NOW_ISO,
-    })),
-  },
-}));
+vi.mock("@/services/group-invites.service", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/services/group-invites.service")>();
+  return {
+    groupInvitesService: {
+      ...actual.groupInvitesService,
+      listByGroup: vi.fn(async () => ({ invites: [], totalCount: 0 })),
+      getByToken: vi.fn(async () => ({
+        id: INVITE_ID,
+        group_id: GROUP_ID,
+        invited_email: "friend@example.com",
+        invited_by: USER_ID,
+        token: SIGNED_INVITE_TOKEN,
+        status: GROUP_INVITE_STATUS.PENDING,
+        expires_at: NOW_ISO,
+        created_at: NOW_ISO,
+      })),
+      create: vi.fn(async () => ({
+        id: INVITE_ID,
+        group_id: GROUP_ID,
+        invited_email: "friend@example.com",
+        invited_by: USER_ID,
+        token: SIGNED_INVITE_TOKEN,
+        status: GROUP_INVITE_STATUS.PENDING,
+        expires_at: NOW_ISO,
+        created_at: NOW_ISO,
+      })),
+      revoke: vi.fn(async () => ({
+        id: INVITE_ID,
+        group_id: GROUP_ID,
+        invited_email: "friend@example.com",
+        invited_by: USER_ID,
+        token: SIGNED_INVITE_TOKEN,
+        status: GROUP_INVITE_STATUS.REVOKED,
+        expires_at: NOW_ISO,
+        created_at: NOW_ISO,
+      })),
+      accept: vi.fn(async () => ({
+        id: INVITE_ID,
+        group_id: GROUP_ID,
+        invited_email: "friend@example.com",
+        invited_by: USER_ID,
+        token: SIGNED_INVITE_TOKEN,
+        status: GROUP_INVITE_STATUS.ACCEPTED,
+        expires_at: NOW_ISO,
+        created_at: NOW_ISO,
+      })),
+    },
+  };
+});
 
 import { app } from "@/app/api/[[...route]]/route";
 

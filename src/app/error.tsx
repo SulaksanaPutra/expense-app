@@ -33,6 +33,7 @@ export default function RootError({ error, reset }: RootErrorProps) {
         </div>
 
         <AlertBanner
+          id="root-error-banner"
           tone="error"
           title="Something went wrong"
           description="We hit an unexpected issue while loading this page. Your ledger data is safe—please try again or return to your dashboard."

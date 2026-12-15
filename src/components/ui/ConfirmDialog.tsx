@@ -6,6 +6,7 @@ import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 
 export interface ConfirmDialogProps {
+  id?: string;
   open: boolean;
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
@@ -21,6 +22,7 @@ export interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
+  id,
   open,
   onClose,
   onConfirm,
@@ -34,12 +36,15 @@ export function ConfirmDialog({
   disabled = false,
   blockedReason,
 }: ConfirmDialogProps) {
+  const generatedId = React.useId();
+  const dialogId = id ?? generatedId;
   const descId = React.useId();
   const isDanger = variant === "danger";
   const isConfirmDisabled = disabled || Boolean(blockedReason);
 
   return (
     <Dialog
+      id={dialogId}
       open={open}
       onClose={onClose}
       title={title}
@@ -50,6 +55,8 @@ export function ConfirmDialog({
       footer={
         <>
           <Button
+            id={`${dialogId}-cancel`}
+            type="button"
             variant="secondary"
             onClick={onClose}
             disabled={loading}
@@ -58,6 +65,8 @@ export function ConfirmDialog({
             {cancelLabel}
           </Button>
           <Button
+            id={`${dialogId}-confirm`}
+            type="button"
             variant={isDanger ? "danger" : "primary"}
             onClick={() => void onConfirm()}
             loading={loading}
@@ -75,7 +84,12 @@ export function ConfirmDialog({
           </p>
         )}
         {blockedReason && (
-          <AlertBanner tone="warning" title="Action Blocked" description={blockedReason} />
+          <AlertBanner
+            id={`${dialogId}-blocked-banner`}
+            tone="warning"
+            title="Action Blocked"
+            description={blockedReason}
+          />
         )}
         {children}
       </div>

@@ -14,7 +14,6 @@ import {
   UnauthenticatedError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { createSignedInviteToken, verifySignedInviteToken } from "@/lib/security/invite-token";
 import { parseInput } from "@/lib/validation";
 import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -116,7 +115,7 @@ async function preview(
     );
   }
 
-  const verification = verifySignedInviteToken({
+  const verification = groupInvitesService.verifySignedToken({
     token: request.token,
     expectedSlug: group.slug,
     currentVersion: group.invite_token_version,
@@ -236,7 +235,7 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
   }
 
   const nowMs = Date.now();
-  const token = createSignedInviteToken({
+  const token = groupInvitesService.createSignedToken({
     groupId: group.id,
     slug: group.slug,
     version: group.invite_token_version,
@@ -301,7 +300,7 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
     throw new DomainConflictError({ code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED });
   }
 
-  const verification = verifySignedInviteToken({
+  const verification = groupInvitesService.verifySignedToken({
     token: request.token,
     expectedSlug: group.slug,
     currentVersion: group.invite_token_version,

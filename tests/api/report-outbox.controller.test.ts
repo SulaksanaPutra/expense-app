@@ -4,11 +4,16 @@ const { processBatchAtomicMock } = vi.hoisted(() => ({
   processBatchAtomicMock: vi.fn(),
 }));
 
-vi.mock("@/services/report-outbox.service", () => ({
-  reportOutboxService: {
-    processBatchAtomic: processBatchAtomicMock,
-  },
-}));
+vi.mock("@/services/report-outbox.service", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/services/report-outbox.service")>();
+  return {
+    reportOutboxService: {
+      ...actual.reportOutboxService,
+      processBatchAtomic: processBatchAtomicMock,
+    },
+  };
+});
 
 import { reportOutboxController } from "@/controllers/report-outbox.controller";
 

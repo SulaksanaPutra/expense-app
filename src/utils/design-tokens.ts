@@ -74,6 +74,21 @@ export const DESIGN_TOKENS = {
     "surface-tile-3": "#252527",
     "surface-black": "#000000",
     "surface-chip-translucent": "#d2d2d7",
+
+    "scrollbar-thumb": "#5c616d52",
+    "scrollbar-thumb-muted": "#5c616d47",
+    "scrollbar-thumb-hover": "#5c616d85",
+    "backdrop-transparent": "#1a1c1d00",
+    "backdrop-scrim": "#1a1c1d73",
+    "shadow-hairline": "#0000000a",
+    "shadow-subtle": "#0000000d",
+    "shadow-soft": "#0000000f",
+    "shadow-ambient": "#00000014",
+    "shadow-popover": "#0000001a",
+    "shadow-tour": "#00000024",
+    "shadow-thumb": "#00000038",
+    "focus-ring-primary": "#0071e340",
+    "focus-ring-danger": "#dc262633",
   },
   fontFamily: {
     display: [

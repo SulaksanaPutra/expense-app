@@ -18,7 +18,7 @@ Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm ru
 | `/api/auth/magic-link` | `POST` | `auth` | - | 201, 400, 401, 403, 404, 500 | POST /api/auth/magic-link | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/oauth/google` | `POST` | `auth` | - | 201, 400, 401, 403, 404, 500 | POST /api/auth/oauth/google | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/passkey` | `GET` | `auth` | - | 501 | GET /api/auth/passkey | `src/app/api/[[...route]]/route.ts` |
-| `/api/auth/passkey` | `POST` | `auth` | - | 409, 501 | POST /api/auth/passkey | `src/app/api/[[...route]]/route.ts` |
+| `/api/auth/passkey` | `POST` | `auth` | - | 400, 409, 501 | POST /api/auth/passkey | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/passkey/{action}` | `POST` | `auth` | `action` | 201, 400, 401, 403, 404, 500 | POST /api/auth/passkey/{action} | `src/app/api/[[...route]]/route.ts` |
 | `/api/auth/sign-out` | `POST` | `auth` | - | 201, 400, 401, 403, 404, 500 | POST /api/auth/sign-out | `src/app/api/[[...route]]/route.ts` |
 | `/api/billing-cycles` | `GET` | `billing-cycles` | - | 200, 400, 401, 403, 404, 500 | GET /api/billing-cycles | `src/app/api/[[...route]]/route.ts` |

@@ -176,18 +176,19 @@ describe("Strict Fail-Fast Transformer (src/lib/transform.ts)", () => {
       computed: (s) => s.raw as string,
     });
 
+    let caught: unknown;
     try {
       T.from({});
-      expect.unreachable("Expected function mapper returning undefined to throw");
     } catch (err) {
-      expect(err).toBeInstanceOf(InternalServerError);
-      if (isAppError(err)) {
-        expect(err.code).toBe("TRANSFORM_MISSING_KEY");
-        expect(err.details).toEqual({
-          target: "ComputedTarget",
-          missingKey: "computed",
-        });
-      }
+      caught = err;
     }
+
+    expect(caught).toBeInstanceOf(InternalServerError);
+    expect(isAppError(caught)).toBe(true);
+    expect((caught as InternalServerError).code).toBe("TRANSFORM_MISSING_KEY");
+    expect((caught as InternalServerError).details).toEqual({
+      target: "ComputedTarget",
+      missingKey: "computed",
+    });
   });
 });

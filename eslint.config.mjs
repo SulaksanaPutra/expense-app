@@ -205,6 +205,7 @@ const eslintConfig = defineConfig([
     ".hook/**",
     ".verification/**",
     "_trusted_verifications/**",
+    "verifications/**",
     ".stitch/**",
     "reports/**",
     "playwright-report/**",

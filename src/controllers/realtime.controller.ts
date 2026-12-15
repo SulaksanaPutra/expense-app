@@ -25,7 +25,7 @@ function maxIsoTimestamp(
   return timestamps.reduce<{ best: string | null; bestMs: number }>(
     (acc, ts) => {
       if (!ts) return acc;
-      const ms = Date.parse(ts);
+      const ms = new Date(ts).getTime();
       if (!Number.isNaN(ms) && ms > acc.bestMs) {
         return { best: ts, bestMs: ms };
       }
@@ -109,8 +109,8 @@ async function poll(
   const cursor =
     maxIsoTimestamp([latestNotifAt, ledgerUpdatedAt]) ?? serverTime;
 
-  const sinceMs = since ? Date.parse(since) : NaN;
-  const cursorMs = Date.parse(cursor);
+  const sinceMs = since ? new Date(since).getTime() : NaN;
+  const cursorMs = new Date(cursor).getTime();
   const hasChanges =
     Boolean(since) &&
     !Number.isNaN(sinceMs) &&

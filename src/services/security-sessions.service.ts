@@ -59,8 +59,7 @@ async function resolveAuthorizedSession(userId: string): Promise<{
         if (typeof parsed.session_id === "string" && parsed.session_id.trim()) {
           currentSessionId = parsed.session_id.trim();
         }
-      } catch (err) {
-        console.warn("[security-sessions] Failed to decode JWT session_id:", err);
+      } catch {
         currentSessionId = null;
       }
     }

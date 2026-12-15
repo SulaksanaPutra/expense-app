@@ -68,6 +68,10 @@ function filterStringArray(value: unknown, allowed?: readonly string[]): string[
   return result;
 }
 
+function emitTelemetryEvent(payload: Record<string, unknown>): void {
+  process.stdout.write(`${JSON.stringify(payload)}\n`);
+}
+
 async function interpretReportPrompt(
   input: InterpretReportPromptRequest & {
     resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
@@ -307,13 +311,13 @@ async function interpretReportPrompt(
         clarificationCandidates: finalStatus === AI_CHAT_STATUS.CLARIFY ? unresolvedCandidates : [],
       };
 
-      console.info(JSON.stringify({ event: AI_GEMINI_CONFIG.TELEMETRY_EVENT, mode: input.mode, status: normalized.status, toolRounds, durationMs: Math.max(0, Date.now() - startedAt), promptTokens: usage?.promptTokenCount ?? null, candidateTokens: usage?.candidatesTokenCount ?? null, totalTokens: usage?.totalTokenCount ?? null }));
+      emitTelemetryEvent({ event: AI_GEMINI_CONFIG.TELEMETRY_EVENT, mode: input.mode, status: normalized.status, toolRounds, durationMs: Math.max(0, Date.now() - startedAt), promptTokens: usage?.promptTokenCount ?? null, candidateTokens: usage?.candidatesTokenCount ?? null, totalTokens: usage?.totalTokenCount ?? null });
       return normalized;
     }
 
     throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MAX_TOOL_ROUNDS_EXCEEDED });
   } catch (err) {
-    console.info(JSON.stringify({ event: AI_GEMINI_CONFIG.TELEMETRY_EVENT, mode: input.mode, status: AI_GEMINI_CONFIG.TELEMETRY_ERROR_STATUS, toolRounds, durationMs: Math.max(0, Date.now() - startedAt), promptTokens: usage?.promptTokenCount ?? null, candidateTokens: usage?.candidatesTokenCount ?? null, totalTokens: usage?.totalTokenCount ?? null }));
+    emitTelemetryEvent({ event: AI_GEMINI_CONFIG.TELEMETRY_EVENT, mode: input.mode, status: AI_GEMINI_CONFIG.TELEMETRY_ERROR_STATUS, toolRounds, durationMs: Math.max(0, Date.now() - startedAt), promptTokens: usage?.promptTokenCount ?? null, candidateTokens: usage?.candidatesTokenCount ?? null, totalTokens: usage?.totalTokenCount ?? null });
     throw err;
   }
 }

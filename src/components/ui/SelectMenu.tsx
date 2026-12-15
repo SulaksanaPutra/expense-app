@@ -61,6 +61,7 @@ export function SelectMenu({
   return (
     <div
       ref={menuRef}
+      id={`${selectId}-menu`}
       onKeyDown={onKeyDown}
       style={
         menuStyle
@@ -82,6 +83,7 @@ export function SelectMenu({
           <Search className="h-3.5 w-3.5 shrink-0 text-outline" aria-hidden="true" />
           <input
             ref={searchInputRef}
+            id={`${selectId}-search`}
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}

@@ -89,6 +89,7 @@ export function AccountDangerZone({
 
   const confirmDialog = (
     <ConfirmDialog
+      id="account-danger-zone-confirm-dialog"
       open={confirmOpen}
       onClose={() => {
         if (!isDeleting) setConfirmOpen(false);
@@ -107,6 +108,7 @@ export function AccountDangerZone({
     >
       {error && (
         <AlertBanner
+          id="account-danger-zone-error-banner"
           tone="error"
           title="Could not delete account"
           description={error}
@@ -199,6 +201,7 @@ export function AccountDangerZone({
 
         {unsettledGroups.length > 0 && (
           <AlertBanner
+            id="account-danger-zone-embedded-unsettled-banner"
             tone="warning"
             title="Unpaid balances prevent account deletion"
             description={`You currently have unsettled balances in ${unsettledGroups.length} ${unsettledGroups.length === 1 ? "group" : "groups"}. Clear all balances before deleting your account.`}
@@ -230,7 +233,7 @@ export function AccountDangerZone({
             type="button"
             variant="danger-soft"
             size="sm"
-            leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+            leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => {
               setError(null);
               setConfirmOpen(true);
@@ -243,6 +246,7 @@ export function AccountDangerZone({
         {unsettledGroups.length > 0 && (
           <div className="mt-4">
             <AlertBanner
+              id="account-danger-zone-unsettled-banner"
               tone="warning"
               title="Unpaid balances prevent account deletion"
               description={`You currently have unsettled balances in ${unsettledGroups.length} ${unsettledGroups.length === 1 ? "group" : "groups"}. Clear all balances before deleting your account.`}

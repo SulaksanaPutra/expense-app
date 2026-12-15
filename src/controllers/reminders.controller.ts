@@ -37,7 +37,7 @@ function computeCooldownTiming(
   sentAt: string,
   nowMs: number = Date.now(),
 ): { nextAllowedAt: string; remainingMs: number; remainingHours: number } {
-  const sentAtMs = Date.parse(sentAt);
+  const sentAtMs = new Date(sentAt).getTime();
   const validSentMs = Number.isFinite(sentAtMs) ? sentAtMs : nowMs;
   const remainingMs = Math.max(0, REMINDER_COOLDOWN_MS - Math.max(0, nowMs - validSentMs));
   return {

@@ -109,6 +109,7 @@ export function ExpenseBasicsFields({
     <>
       {isLockedExpense && (
         <AlertBanner
+          id="expense-modal-locked-banner"
           tone="warning"
           title="Expense is locked"
           description="This expense is covered by a closed billing cycle or pairwise settlement watermark and cannot be edited."
@@ -129,6 +130,7 @@ export function ExpenseBasicsFields({
       )}
       {isAdjustmentMode && expense && (
         <AlertBanner
+          id="expense-modal-adjustment-banner"
           tone="info"
           title="Offsetting Adjustment Mode"
           description={`This entry is linked to locked expense "${expense.description}" (${formatMinorUnits(expense.amountCents, expense.currency)}). Enter a negative amount to reverse or reduce it, or a positive amount to add a correction.`}
@@ -136,6 +138,7 @@ export function ExpenseBasicsFields({
       )}
       {isFormerMemberInSelectedGroup && (
         <AlertBanner
+          id="expense-modal-former-member-banner"
           tone="warning"
           title="Former members cannot log expenses"
           description="You have FORMER_MEMBER status in this group and are excluded from new splits."
@@ -143,16 +146,23 @@ export function ExpenseBasicsFields({
       )}
       {isExpenseCreationBlockedByPolicy && (
         <AlertBanner
+          id="expense-modal-policy-blocked-banner"
           tone="warning"
           title="Only group admins can add expenses"
           description="This group's policy restricts adding new expenses to Group Owners/Admins."
         />
       )}
       {serverError && (
-        <AlertBanner tone="error" title="Could not save expense" description={serverError} />
+        <AlertBanner
+          id="expense-modal-server-error-banner"
+          tone="error"
+          title="Could not save expense"
+          description={serverError}
+        />
       )}
       {nonArchivedGroupCount === 0 && (
         <AlertBanner
+          id="expense-modal-no-groups-banner"
           tone="warning"
           title="No active split groups"
           description="Create a group right here to start splitting this expense."

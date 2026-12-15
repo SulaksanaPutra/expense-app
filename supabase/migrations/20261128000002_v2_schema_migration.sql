@@ -220,7 +220,15 @@ SET
     WHEN 'RECURRING' THEN 'UTILITIES'
     ELSE 'OTHER'
   END,
-  cycle_reset_day = billing_cycle_anchor_day;
+  cycle_reset_day = billing_cycle_anchor_day
+WHERE
+  category IS DISTINCT FROM CASE group_type
+    WHEN 'RESIDENTIAL' THEN 'HOME'
+    WHEN 'TRIP' THEN 'TRIP'
+    WHEN 'RECURRING' THEN 'UTILITIES'
+    ELSE 'OTHER'
+  END
+  OR cycle_reset_day IS DISTINCT FROM billing_cycle_anchor_day;
 
 ALTER TABLE public.groups
   DROP CONSTRAINT IF EXISTS groups_default_split_mode_chk;

@@ -115,6 +115,7 @@ export function TableHead({
   children,
   ...props
 }: TableHeadProps) {
+  const sortButtonId = React.useId();
   const ariaSort = sortable
     ? sortDirection === "asc"
       ? "ascending"
@@ -132,6 +133,7 @@ export function TableHead({
     >
       {sortable && onSort ? (
         <button
+          id={props.id ? `${props.id}-sort` : sortButtonId}
           type="button"
           onClick={onSort}
           className="inline-flex items-center gap-1.5 uppercase tracking-wider text-inherit hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"

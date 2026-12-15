@@ -59,9 +59,16 @@ vi.mock("@/services/auth.service", () => ({
   authService: { sendMagicLink: authSendMagicLinkMock },
 }));
 
-vi.mock("@/services/report-outbox.service", () => ({
-  reportOutboxService: { processBatchAtomic: processReportOutboxBatchAtomicMock },
-}));
+vi.mock("@/services/report-outbox.service", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/services/report-outbox.service")>();
+  return {
+    reportOutboxService: {
+      ...actual.reportOutboxService,
+      processBatchAtomic: processReportOutboxBatchAtomicMock,
+    },
+  };
+});
 
 vi.mock("@/services/expense-reports.service", () => ({
   expenseReportsService: { list: expenseReportsListMock },

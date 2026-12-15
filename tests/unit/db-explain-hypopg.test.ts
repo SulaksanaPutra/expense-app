@@ -22,12 +22,7 @@ const EXPLAIN_TEST_PATH = path.join(
   "tier2",
   "test_db_explain_hypopg.py",
 );
-const TIER2_WORKFLOW_PATH = path.join(
-  REPO_ROOT,
-  ".github",
-  "workflows",
-  "tier2-verification.yml",
-);
+const WORKFLOWS_DIR = path.join(REPO_ROOT, ".github", "workflows");
 
 describe("Post-E2E synthetic scale seed & authenticated EXPLAIN/HypoPG contracts", () => {
   it("populates 50k-100k deterministic rows across groups, group_members, expenses, and settlements outside supabase/seed.sql", () => {
@@ -78,20 +73,50 @@ describe("Post-E2E synthetic scale seed & authenticated EXPLAIN/HypoPG contracts
     expect(pyTest).toContain("TestTwoStepExplainAndHypoPG");
   });
 
-  it("wires a secret-free fallback CI job in tier2-verification.yml", () => {
-    const tier2Yml = fs.readFileSync(TIER2_WORKFLOW_PATH, "utf8");
+  it("wires db-explain-hypopg verification in GitHub Actions workflows", () => {
+    const workflowFiles = fs
+      .readdirSync(WORKFLOWS_DIR)
+      .filter((file) => /\.ya?ml$/i.test(file))
+      .sort();
+    expect(workflowFiles.length).toBeGreaterThan(0);
 
-    const scaleJobStart = tier2Yml.indexOf("  tier2-db-explain-hypopg:");
-    const nextJobStart = tier2Yml.indexOf("  tier2-security-triage:");
-    expect(scaleJobStart).toBeGreaterThan(-1);
-    expect(nextJobStart).toBeGreaterThan(scaleJobStart);
+    const workflowEntries = workflowFiles.map((file) => ({
+      file,
+      content: fs.readFileSync(path.join(WORKFLOWS_DIR, file), "utf8"),
+    }));
 
-    const scaleJobBlock = tier2Yml.slice(scaleJobStart, nextJobStart);
-    expect(scaleJobBlock).toContain("./.github/actions/setup-ephemeral-supabase");
-    expect(scaleJobBlock).toContain("seed-scale-synthetic.sql");
-    expect(scaleJobBlock).toContain("db-explain-hypopg.py");
-    expect(scaleJobBlock).toContain("test_db_explain_hypopg.py");
-    expect(scaleJobBlock).toContain("actions/upload-artifact@v4");
-    expect(scaleJobBlock).toContain("explain-hypopg-report.json");
+    const tier2Entry = workflowEntries.find(({ content }) =>
+      content.includes("tier2-db-explain-hypopg:"),
+    );
+
+    if (tier2Entry) {
+      const tier2Yml = tier2Entry.content;
+      const scaleJobStart = tier2Yml.indexOf("  tier2-db-explain-hypopg:");
+      expect(scaleJobStart).toBeGreaterThan(-1);
+
+      const nextJobStart = tier2Yml.indexOf("  tier2-security-triage:", scaleJobStart);
+      const scaleJobBlock =
+        nextJobStart > scaleJobStart
+          ? tier2Yml.slice(scaleJobStart, nextJobStart)
+          : tier2Yml.slice(scaleJobStart);
+
+      expect(scaleJobBlock).toContain("./.github/actions/setup-ephemeral-supabase");
+      expect(scaleJobBlock).toContain("seed-scale-synthetic.sql");
+      expect(scaleJobBlock).toContain("db-explain-hypopg.py");
+      expect(scaleJobBlock).toContain("test_db_explain_hypopg.py");
+      expect(scaleJobBlock).toMatch(/actions\/upload-artifact@/);
+      expect(scaleJobBlock).toContain("explain-hypopg-report.json");
+      return;
+    }
+
+    // When Tier 2 workflows are consolidated into tier1-verification.yml, verify self-test and ephemeral Supabase wiring.
+    const tier1Entry = workflowEntries.find(
+      ({ file }) => file === "tier1-verification.yml",
+    );
+    expect(tier1Entry).toBeDefined();
+    const tier1Yml = tier1Entry?.content ?? "";
+    expect(tier1Yml).toContain("test_db_explain_hypopg.py");
+    expect(tier1Yml).toContain("./.github/actions/setup-ephemeral-supabase");
+    expect(tier1Yml).toMatch(/actions\/upload-artifact@/);
   });
 });

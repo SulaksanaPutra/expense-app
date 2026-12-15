@@ -38,6 +38,21 @@ import {
 } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
+function formatMemberLabel(
+  profile: { full_name?: string | null; email?: string | null } | undefined,
+  fallbackId: string,
+): string {
+  const fullName = profile?.full_name?.trim() ?? "";
+  if (fullName.length > 0) {
+    return fullName;
+  }
+  const email = profile?.email?.trim() ?? "";
+  if (email.length > 0) {
+    return email;
+  }
+  return fallbackId;
+}
+
 async function chat(rawInput: unknown): Promise<HelperChatResponse> {
   const userId = await sessionService.getUserId();
   const request = parseInput(
@@ -221,7 +236,7 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
             const profile = userById.get(member.user_id);
             return {
               id: member.user_id,
-              label: profile?.full_name || profile?.email || member.user_id,
+              label: formatMemberLabel(profile, member.user_id),
               detail: member.role,
             };
           }),

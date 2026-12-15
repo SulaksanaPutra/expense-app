@@ -13,22 +13,53 @@ import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
-import { SPLIT_METHOD } from "@/types";
+import { EXPENSE_REVISION_SNAPSHOT_KEY, SPLIT_METHOD } from "@/types";
+
+function readSnapshotField(
+  record: Record<string, unknown>,
+  primaryKey: string,
+  legacyKey: string,
+): unknown {
+  if (record[primaryKey] !== undefined) {
+    return record[primaryKey];
+  }
+  return record[legacyKey];
+}
 
 function resolveSnapshot(raw: unknown): ExpenseRevisionSnapshotResource {
   const obj = (
     raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
   ) as Record<string, unknown>;
+  const amountValue = readSnapshotField(
+    obj,
+    EXPENSE_REVISION_SNAPSHOT_KEY.AMOUNT_CENTS,
+    EXPENSE_REVISION_SNAPSHOT_KEY.AMOUNT_CENTS_SNAKE,
+  );
+  const expenseDateValue = readSnapshotField(
+    obj,
+    EXPENSE_REVISION_SNAPSHOT_KEY.EXPENSE_DATE,
+    EXPENSE_REVISION_SNAPSHOT_KEY.EXPENSE_DATE_SNAKE,
+  );
+  const splitMethodValue = readSnapshotField(
+    obj,
+    EXPENSE_REVISION_SNAPSHOT_KEY.SPLIT_METHOD,
+    EXPENSE_REVISION_SNAPSHOT_KEY.SPLIT_METHOD_SNAKE,
+  );
+  const paidByValue = readSnapshotField(
+    obj,
+    EXPENSE_REVISION_SNAPSHOT_KEY.PAID_BY,
+    EXPENSE_REVISION_SNAPSHOT_KEY.PAID_BY_SNAKE,
+  );
   return {
     description: String(obj.description ?? ""),
     category: String(obj.category ?? ""),
-    amountCents: Number(obj.amountCents ?? obj.amount_cents ?? 0),
+    amountCents: Number(amountValue ?? 0),
     currency: String(obj.currency ?? ""),
-    expenseDate: String(obj.expenseDate ?? obj.expense_date ?? ""),
+    expenseDate: String(expenseDateValue ?? ""),
     splitMethod: String(
-      obj.splitMethod ?? obj.split_method ?? SPLIT_METHOD.EQUAL,
+      splitMethodValue ?? SPLIT_METHOD.EQUAL,
     ) as ExpenseRevisionSnapshotResource["splitMethod"],
-    paidBy: String(obj.paidBy ?? obj.paid_by ?? ""),
+    paidBy: String(paidByValue ?? ""),
   };
 }
 

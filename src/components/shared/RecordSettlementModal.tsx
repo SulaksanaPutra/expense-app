@@ -78,6 +78,7 @@ function RecordSettlementModalInner({
 
   return (
     <Dialog
+      id="record-settlement-dialog"
       open={open}
       onClose={state.isSubmitting ? () => {} : onClose}
       title="Record Settlement"
@@ -122,6 +123,7 @@ function RecordSettlementModalInner({
       <form id={formId} noValidate onSubmit={state.handleSubmit} className="flex flex-col gap-4">
         {state.errorMessage && (
           <AlertBanner
+            id="settlement-modal-error-banner"
             tone="error"
             title="Could not record settlement"
             description={state.errorMessage}
@@ -130,6 +132,7 @@ function RecordSettlementModalInner({
 
         {debts.length === 0 ? (
           <AlertBanner
+            id="settlement-modal-settled-banner"
             tone="info"
             title="All balances settled"
             description="There are no open unsettled balances in the selected group scope."
@@ -147,6 +150,7 @@ function RecordSettlementModalInner({
 
             {state.isPendingConfirmationMode && (
               <AlertBanner
+                id="settlement-modal-confirmation-banner"
                 tone="info"
                 title="Recipient confirmation required"
                 description="Marking this as paid notifies the recipient to confirm receipt before balances update."

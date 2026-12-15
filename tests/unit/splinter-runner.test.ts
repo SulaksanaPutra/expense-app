@@ -328,7 +328,7 @@ describe("Splinter CI runner (verifications/tier1/db/splinter-runner.mjs)", () =
         "unused_index,INFO,simple detail,unused_index_public_t_idx",
       ].join("\n");
 
-      const rows = parseCsvRows(csv);
+      const rows = parseCsvRows(csv) as Array<Record<string, string>>;
       expect(rows).toHaveLength(2);
       expect(rows[0].name).toBe("rls_policy_always_true");
       expect(rows[0].detail).toBe(

@@ -7,7 +7,6 @@ import { ValidationDomainError } from "@/lib/errors";
 import {
   FX_CONSTANTS,
   FX_ERROR_CODES,
-  FX_LOG_EVENTS,
   FX_QUERY_PARAM,
   FX_RATE_SOURCE,
 } from "@/types/fx";
@@ -124,20 +123,12 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
         } else if (response.body) {
           try {
             await response.body.cancel();
-          } catch (cancelErr) {
-            console.warn(
-              FX_LOG_EVENTS.CANCEL_BODY_FAILED,
-              cancelErr instanceof Error
-                ? cancelErr.message
-                : String(cancelErr),
-            );
+          } catch {
+            // Best-effort stream cancellation before falling back to static rates.
           }
         }
-      } catch (err) {
-        console.warn(
-          FX_LOG_EVENTS.FETCH_FAILED,
-          err instanceof Error ? err.message : String(err),
-        );
+      } catch {
+        // Fall back to static reference rates when upstream FX API is unavailable.
       } finally {
         clearTimeout(timer);
       }

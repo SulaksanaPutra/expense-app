@@ -46,11 +46,7 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
   test("renders all 4 mobile views, interactive flows, bottom nav, and captures live 375x812 screenshots", async ({
     page,
     errorGuard,
-  }, testInfo) => {
-    test.skip(
-      !testInfo.project.name.includes("mobile"),
-      "Mobile-specific E2E suite runs under mobile-chromium (375x812)",
-    );
+  }) => {
     test.setTimeout(120_000);
 
     const screenshotDir = resolveScreenshotDir();

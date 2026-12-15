@@ -12,7 +12,7 @@ const WORKFLOW_PATH = path.join(
   REPO_ROOT,
   ".github",
   "workflows",
-  "tier1-verfication.yml",
+  "tier1-verification.yml",
 );
 const TIER1_RUNNER_CLI = path.join(
   REPO_ROOT,
@@ -149,7 +149,7 @@ describe("Knip dead-code gate configuration and CI wiring (#262)", () => {
     expect(pkg.scripts?.knip).not.toContain("--max-issues");
 
     const workflow = fs.readFileSync(WORKFLOW_PATH, "utf8");
-    expect(workflow).toContain("run-tier1-local.mjs --aspect=all");
+    expect(workflow).toMatch(/run-tier1-local\.mjs[\s\\]+--aspect=all/);
     expect(workflow).not.toContain("--max-issues");
 
     const listProc = spawnSync(

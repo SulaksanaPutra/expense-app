@@ -26,6 +26,14 @@ export interface MockCookieAdapter {
 
 type Row = Record<string, unknown>;
 
+interface MockSession {
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+  token_type: string;
+  user: User;
+}
+
 interface MockDbState {
   tables: Record<string, Row[]>;
   authUsers: Map<string, User>;
@@ -575,7 +583,7 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
       return this.formatResult(incoming, incoming.length);
     }
 
-    const matches = (row: Row) => this.filters.every((fn) => fn(row));
+    const matches = (row: Row): boolean => this.filters.every((fn) => fn(row));
 
     if (this.op === "update") {
       const patch = this.payload as Row;
@@ -677,7 +685,6 @@ function handleMockRpc(
       const groupId = randomUUID();
       const slug = String(args.p_slug || `group-${groupId.slice(0, 8)}`);
       const createdBy = String(args.p_created_by || DEMO_USER_ID);
-      const userRow = db.tables.users.find((u) => u.id === createdBy);
 
       db.tables.groups.push({
         id: groupId,
@@ -891,18 +898,21 @@ export function createMockSupabaseClient(
   };
 
   const client = {
-    from(table: string) {
+    from(table: string): MockQueryBuilder {
       return new MockQueryBuilder(db, table);
     },
-    rpc(fnName: string, args?: Record<string, unknown>) {
+    rpc(
+      fnName: string,
+      args?: Record<string, unknown>,
+    ): Promise<{ data: unknown; error: { message: string; code?: string } | null }> {
       return handleMockRpc(db, fnName, args);
     },
     auth: {
-      async getUser() {
+      async getUser(): Promise<{ data: { user: User | null }; error: null }> {
         const user = resolveCurrentUser();
         return { data: { user }, error: null };
       },
-      async getSession() {
+      async getSession(): Promise<{ data: { session: MockSession | null }; error: null }> {
         const user = resolveCurrentUser();
         return {
           data: {
@@ -919,7 +929,10 @@ export function createMockSupabaseClient(
           error: null,
         };
       },
-      async signInWithPassword(credentials: { email: string; password: string }) {
+      async signInWithPassword(credentials: {
+        email: string;
+        password: string;
+      }): Promise<{ data: { user: User; session: MockSession }; error: null }> {
         const email = credentials.email.trim().toLowerCase();
         const found = Array.from(db.authUsers.values()).find(
           (u) => u.email?.toLowerCase() === email,
@@ -944,7 +957,7 @@ export function createMockSupabaseClient(
           error: null,
         };
       },
-      async signOut() {
+      async signOut(): Promise<{ error: null }> {
         cookieAdapter?.set(MOCK_AUTH_COOKIE, "", {
           path: "/",
           httpOnly: true,
@@ -953,13 +966,13 @@ export function createMockSupabaseClient(
         });
         return { error: null };
       },
-      async signInWithOtp() {
+      async signInWithOtp(): Promise<{ data: { user: null; session: null }; error: null }> {
         return { data: { user: null, session: null }, error: null };
       },
-      async signInWithOAuth() {
+      async signInWithOAuth(): Promise<{ data: { provider: string; url: string }; error: null }> {
         return { data: { provider: "google", url: "/api/dev/demo-login" }, error: null };
       },
-      async exchangeCodeForSession() {
+      async exchangeCodeForSession(): Promise<{ data: { user: User; session: null }; error: null }> {
         const user = db.authUsers.get(DEMO_USER_ID)!;
         cookieAdapter?.set(MOCK_AUTH_COOKIE, user.id, {
           path: "/",
@@ -969,13 +982,16 @@ export function createMockSupabaseClient(
         return { data: { user, session: null }, error: null };
       },
       admin: {
-        async listUsers() {
+        async listUsers(): Promise<{ data: { users: User[] }; error: null }> {
           return { data: { users: Array.from(db.authUsers.values()) }, error: null };
         },
-        async getUserById(id: string) {
+        async getUserById(id: string): Promise<{ data: { user: User | null }; error: null }> {
           return { data: { user: db.authUsers.get(id) ?? null }, error: null };
         },
-        async createUser(attrs: { email: string; user_metadata?: Record<string, unknown> }) {
+        async createUser(attrs: {
+          email: string;
+          user_metadata?: Record<string, unknown>;
+        }): Promise<{ data: { user: User }; error: null }> {
           const id = randomUUID();
           const nowIso = new Date().toISOString();
           const user: User = {
@@ -994,11 +1010,11 @@ export function createMockSupabaseClient(
           db.authUsers.set(id, user);
           return { data: { user }, error: null };
         },
-        async deleteUser(id: string) {
+        async deleteUser(id: string): Promise<{ data: { user: null }; error: null }> {
           db.authUsers.delete(id);
           return { data: { user: null }, error: null };
         },
-        async signOut() {
+        async signOut(): Promise<{ error: null }> {
           return { error: null };
         },
       },

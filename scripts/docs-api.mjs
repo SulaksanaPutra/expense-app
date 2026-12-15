@@ -31,6 +31,7 @@ const STATUS_DESCRIPTIONS = {
   401: "Unauthorized",
   403: "Forbidden",
   404: "Not Found",
+  409: "Conflict",
   500: "Internal Server Error",
   501: "Not Implemented",
   503: "Service Unavailable",
@@ -324,7 +325,9 @@ function extractControllerRefFromHandler(handlerNode, sourceFile) {
 function defaultStatusesForOperation(method, openApiPath, handlerNode) {
   if (openApiPath === "/api/health") return [200];
   if (openApiPath === "/api/ready") return [200, 503];
-  if (openApiPath === "/api/auth/passkey") return [409, 501];
+  if (openApiPath === "/api/auth/passkey") {
+    return method === "GET" ? [501] : [400, 409, 501];
+  }
 
   const handlerText = handlerNode ? handlerNode.getText() : "";
   const explicitStatuses = new Set();
@@ -489,11 +492,27 @@ function main() {
     }
 
     for (const op of ops) {
+      const hasRequestBody =
+        op.method === "POST" || op.method === "PUT" || op.method === "PATCH";
       const opObject = {
         operationId: buildOperationId(op.method, op.openApiPath),
         tags: op.tags,
         summary: op.summary,
         ...(op.isPublic ? { security: [] } : {}),
+        ...(hasRequestBody
+          ? {
+              requestBody: {
+                required: op.method === "PATCH" || op.method === "PUT",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                    },
+                  },
+                },
+              },
+            }
+          : {}),
         responses: op.responses,
       };
       pathItem[op.method.toLowerCase()] = opObject;

@@ -278,6 +278,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
 
       {authError && (
         <AlertBanner
+          id="login-auth-error-banner"
           tone="error"
           title="Sign-in failed"
           description={authError}
@@ -288,6 +289,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
 
       {magicLinkSentTo && (
         <AlertBanner
+          id="login-magic-link-sent-banner"
           tone="success"
           title="Check your email"
           description={`We sent a magic sign-in link to ${magicLinkSentTo}. Open the link in your inbox to continue.`}
@@ -296,6 +298,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       )}
 
       <form
+        id="login-magic-link-form"
         noValidate
         onSubmit={handleMagicLinkSubmit}
         className="flex flex-col gap-4"
@@ -330,7 +333,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           fullWidth
           loading={isSendingMagicLink}
           disabled={isSendingGoogle || isSigningInPasskey}
-          leftIcon={<Mail className="h-4 w-4" />}
+          leftIcon={<Mail className="h-4 w-4" aria-hidden="true" />}
         >
           {isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"}
         </Button>
@@ -370,7 +373,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           loading={isSigningInPasskey}
           disabled={isSendingMagicLink || isSendingGoogle}
           onClick={handlePasskeySignIn}
-          leftIcon={<KeyRound className="h-4 w-4 text-primary" />}
+          leftIcon={<KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />}
         >
           {isSigningInPasskey ? "Verifying Passkey..." : "Sign in with Passkey"}
         </Button>

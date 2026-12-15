@@ -2,13 +2,13 @@ import type { ReadinessProbeOutput } from "@/dto/services";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   COMMON_FETCH_CACHE,
-  COMMON_HEALTH_LOG_EVENT,
   COMMON_HEALTH_PROBE,
   COMMON_HTTP_METHOD,
   HEALTH_STATUS,
 } from "@/types";
 
 const READY_CACHE_TTL_MS = 2000;
+const READY_PROBE_TIMEOUT_MS = 5000;
 
 let cachedProbe: {
   cacheKey: string;
@@ -27,12 +27,23 @@ async function cancelBodySafely(response: Response): Promise<void> {
   }
   try {
     await response.body.cancel();
-  } catch (err) {
-    console.warn(
-      COMMON_HEALTH_LOG_EVENT.CANCEL_BODY_FAILED,
-      err instanceof Error ? err.message : String(err),
-    );
+  } catch {
+    // Best-effort stream cancellation during health probe teardown.
   }
+}
+
+function isJwtLikeKey(key: string): boolean {
+  return key.split(".").length === 3;
+}
+
+function isRestEndpointReachable(response: Response): boolean {
+  return (
+    response.ok ||
+    response.status === 401 ||
+    response.status === 403 ||
+    response.status === 404 ||
+    response.status === 405
+  );
 }
 
 async function checkReadiness(): Promise<ReadinessProbeOutput> {
@@ -68,7 +79,20 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
   if (!currentInFlight || currentInFlight.cacheKey !== cacheKey) {
     const promise: Promise<ReadinessProbeOutput> = (async (): Promise<ReadinessProbeOutput> => {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2000);
+      const timeoutId = setTimeout(
+        () => controller.abort(),
+        READY_PROBE_TIMEOUT_MS,
+      );
+
+      const restHeaders: Record<string, string> = {
+        apikey: supabaseAnonKey,
+        ...(isJwtLikeKey(supabaseAnonKey)
+          ? {
+              Authorization:
+                COMMON_HEALTH_PROBE.BEARER_PREFIX + supabaseAnonKey,
+            }
+          : {}),
+      };
 
       try {
         const [authRes, restRes] = await Promise.all([
@@ -82,10 +106,7 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
           }),
           fetch(supabaseUrl + COMMON_HEALTH_PROBE.REST_ROOT_PATH, {
             method: COMMON_HTTP_METHOD.HEAD,
-            headers: {
-              apikey: supabaseAnonKey,
-              Authorization: COMMON_HEALTH_PROBE.BEARER_PREFIX + supabaseAnonKey,
-            },
+            headers: restHeaders,
             cache: COMMON_FETCH_CACHE.NO_STORE,
             signal: controller.signal,
           }),
@@ -93,7 +114,7 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
 
         await Promise.all([cancelBodySafely(authRes), cancelBodySafely(restRes)]);
 
-        if (!authRes.ok || !restRes.ok) {
+        if (!authRes.ok || !isRestEndpointReachable(restRes)) {
           return {
             ready: false,
             dbReachable: false,
@@ -114,11 +135,7 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
             supabase: HEALTH_STATUS.OK,
           },
         };
-      } catch (err) {
-        console.warn(
-          COMMON_HEALTH_LOG_EVENT.PROBE_FAILED,
-          err instanceof Error ? err.message : String(err),
-        );
+      } catch {
         return {
           ready: false,
           dbReachable: false,

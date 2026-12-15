@@ -178,20 +178,19 @@ async function archive(rawInput: unknown): Promise<ArchiveGroupResponse> {
   };
 }
 
-async function parseAndAuthorizeGroupAdmin(rawInput: unknown): Promise<string> {
-  const request = parseInput(z.unknown().pipe(groupIdSchema), rawInput);
+async function authorizeGroupAdmin(groupId: string): Promise<void> {
   const userId = await sessionService.getUserId();
   await assertActiveGroupAdmin(
-    () => groupMembersService.getByGroupAndUser(request.groupId, userId),
+    () => groupMembersService.getByGroupAndUser(groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
-  return request.groupId;
 }
 
 async function restore(rawInput: unknown): Promise<RestoreGroupResponse> {
-  const groupId = await parseAndAuthorizeGroupAdmin(rawInput);
+  const request = parseInput(z.unknown().pipe(groupIdSchema), rawInput);
+  await authorizeGroupAdmin(request.groupId);
 
-  const restored = await groupsService.restore(groupId, GROUP_STATUS.ACTIVE);
+  const restored = await groupsService.restore(request.groupId, GROUP_STATUS.ACTIVE);
   return {
     data: ArchiveGroupResource.from({
       groupId: restored.id,
@@ -206,9 +205,10 @@ async function restore(rawInput: unknown): Promise<RestoreGroupResponse> {
 }
 
 async function remove(rawInput: unknown): Promise<ApiResponse<{ groupId: string }>> {
-  const groupId = await parseAndAuthorizeGroupAdmin(rawInput);
+  const request = parseInput(z.unknown().pipe(groupIdSchema), rawInput);
+  await authorizeGroupAdmin(request.groupId);
 
-  const deleted = await groupsService.remove(groupId);
+  const deleted = await groupsService.remove(request.groupId);
   return { data: { groupId: deleted.id } };
 }
 

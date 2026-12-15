@@ -1,5 +1,9 @@
 import type { PaginationRequest } from "@/dto/common";
 import { getPaginationRange } from "@/lib/pagination";
+import {
+  createSignedInviteToken,
+  verifySignedInviteToken,
+} from "@/lib/security/invite-token";
 import { sessionService } from "@/services/session.service";
 import {
   GROUP_INVITE_STATUS,
@@ -83,4 +87,6 @@ export const groupInvitesService = {
   create,
   revoke,
   accept,
+  createSignedToken: createSignedInviteToken,
+  verifySignedToken: verifySignedInviteToken,
 };

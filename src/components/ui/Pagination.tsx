@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/utils/cn";
 
 export interface PaginationProps {
+  id?: string;
   currentPage: number;
   totalPages: number;
   onPageChange: (page: number) => void;
@@ -43,6 +44,7 @@ function getPageNumbers(
 }
 
 export function Pagination({
+  id,
   currentPage,
   totalPages,
   onPageChange,
@@ -51,6 +53,8 @@ export function Pagination({
   itemLabel = "items",
   className,
 }: PaginationProps) {
+  const generatedId = React.useId();
+  const baseId = id ?? generatedId;
   const safeTotalPages = Math.max(1, totalPages);
   const safeCurrent = Math.min(Math.max(1, currentPage), safeTotalPages);
   const pages = getPageNumbers(safeCurrent, safeTotalPages);
@@ -63,6 +67,7 @@ export function Pagination({
 
   return (
     <div
+      id={baseId}
       className={cn(
         "flex flex-wrap items-center justify-between gap-3 pt-4",
         className,
@@ -80,6 +85,7 @@ export function Pagination({
 
       <nav aria-label="Pagination" className="flex items-center gap-1.5">
         <button
+          id={`${baseId}-prev`}
           type="button"
           aria-label="Previous"
           disabled={safeCurrent <= 1}
@@ -113,6 +119,7 @@ export function Pagination({
             return (
               <button
                 key={page}
+                id={`${baseId}-page-${page}`}
                 type="button"
                 aria-current={isCurrent ? "page" : undefined}
                 aria-label={`Page ${page}`}
@@ -132,6 +139,7 @@ export function Pagination({
         </div>
 
         <button
+          id={`${baseId}-next`}
           type="button"
           aria-label="Next"
           disabled={safeCurrent >= safeTotalPages}

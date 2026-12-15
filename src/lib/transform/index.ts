@@ -1,4 +1,4 @@
-import { DOMAIN_ERROR_CODES, InternalServerError } from "./errors";
+import { DOMAIN_ERROR_CODES, InternalServerError } from "@/lib/errors";
 
 export function assertPresentKey<T extends object, K extends keyof T>(
   targetName: string,
