@@ -313,3 +313,14 @@ CREATE TABLE public.reminder_logs (
 
 CREATE INDEX idx_reminder_logs_cooldown
   ON public.reminder_logs(creditor_id, debtor_id, group_id, sent_at DESC);
+
+-- Enable Row Level Security on all initial tables
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.groups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.group_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.billing_cycles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.recurring_rules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.expenses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.expense_revisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.settlements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.reminder_logs ENABLE ROW LEVEL SECURITY;

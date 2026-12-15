@@ -16,7 +16,7 @@
 
 DROP INDEX IF EXISTS public.idx_expense_reports_group_cycle_currency_date;
 
-CREATE INDEX IF NOT EXISTS idx_expense_reports_group_cycle_category_payer
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_expense_reports_group_cycle_category_payer
   ON public.expense_reports(group_id, cycle_slug, category, paid_by);
 
 -- ============================================================================

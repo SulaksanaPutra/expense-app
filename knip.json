@@ -11,20 +11,30 @@
       "verifications/tier1/a11y/playwright.a11y.config.ts"
     ]
   },
-  // Standalone verification configs & Tier 3 CLI scripts invoked by CI / Tier 1 runner rather than static imports
+  // Standalone verification configs & Tier 1/3 CLI scripts invoked by CI / Tier 1 runner rather than static imports
   "entry": [
     "scripts/seed-demo.mjs",
     "scripts/seed-schemathesis.mjs",
+    "verifications/tier1/a11y/audit-a11y-dom-ids.mjs",
+    "verifications/tier1/a11y/audit-arbitrary-classes.mjs",
+    "verifications/tier1/a11y/check-design-tokens.mjs",
     "verifications/tier1/arch/.dependency-cruiser.mjs",
+    "verifications/tier1/arch/verify-architecture-patterns.mjs",
+    "verifications/tier1/arch/verify-layer-boundaries.mjs",
+    "verifications/tier1/business-logic/stryker.config.mjs",
+    "verifications/tier1/semgrep/check-production-stubs.mjs",
+    "verifications/tier1/semgrep/check-suppressions.mjs",
     "verifications/tier3/evaluator-harness.mjs",
     "verifications/tier3/graduate-ratchet.mjs"
   ],
   // Documented ignore entries — every entry carries an explicit reason
   "ignoreDependencies": [
-    // Dynamically loaded via import(pkgName) in verifications/tier1/a11y/a11y.spec.ts (required in CI, optional offline)
-    "@axe-core/playwright",
     // Transitive JSDoc @type-only import shipped inside @stryker-mutator/core (verifications/tier1/business-logic/stryker.config.mjs)
-    "@stryker-mutator/api"
+    "@stryker-mutator/api",
+    // Invoked via CLI by Tier 1 mutation-testing gate (verifications/tier1/business-logic/stryker.config.mjs)
+    "@stryker-mutator/core",
+    "@stryker-mutator/typescript-checker",
+    "@stryker-mutator/vitest-runner"
   ],
   "ignoreBinaries": [
     // System PostgreSQL client installed in CI and invoked via execFileSync in verifications/tier1/db/splinter-runner.mjs

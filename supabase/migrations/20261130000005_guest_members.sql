@@ -16,7 +16,7 @@ CREATE OR REPLACE FUNCTION public.create_group_guest_member(
 RETURNS TABLE(user_id UUID, full_name TEXT, is_guest BOOLEAN)
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_caller UUID := auth.uid();
@@ -78,7 +78,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_group_guest_member(UUID, TEXT) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.create_group_guest_member(UUID, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_group_guest_member(UUID, TEXT) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.claim_group_guest_member(
@@ -88,7 +88,7 @@ CREATE OR REPLACE FUNCTION public.claim_group_guest_member(
 RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_caller UUID := auth.uid();
@@ -201,5 +201,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.claim_group_guest_member(UUID, UUID) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.claim_group_guest_member(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_group_guest_member(UUID, UUID) TO authenticated;

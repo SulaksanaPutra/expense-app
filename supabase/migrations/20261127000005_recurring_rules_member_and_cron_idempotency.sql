@@ -68,7 +68,7 @@ CREATE POLICY "recurring_rules_delete_admin_or_creator"
 ALTER TABLE public.expenses
   ADD COLUMN IF NOT EXISTS recurring_occurrence_date DATE;
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_recurring_rule_occurrence_uniq
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_expenses_recurring_rule_occurrence_uniq
   ON public.expenses(recurring_rule_id, recurring_occurrence_date)
   WHERE recurring_rule_id IS NOT NULL
     AND recurring_occurrence_date IS NOT NULL
@@ -81,7 +81,7 @@ CREATE OR REPLACE FUNCTION public.materialize_due_recurring_rules(
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_rule RECORD;
@@ -316,6 +316,8 @@ BEGIN
   RETURN v_inserted_count;
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.materialize_due_recurring_rules(DATE) FROM PUBLIC, anon, authenticated;
 
 -- Schedule daily pg_cron execution when pg_cron extension is installed
 DO $$

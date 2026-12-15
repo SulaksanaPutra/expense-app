@@ -11,7 +11,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -22,6 +22,8 @@ AS $$
   );
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.is_group_member(UUID, UUID) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.is_active_group_member(
   p_group_id UUID,
   p_user_id UUID DEFAULT auth.uid()
@@ -30,7 +32,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -41,6 +43,8 @@ AS $$
   );
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.is_active_group_member(UUID, UUID) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.is_group_admin(
   p_group_id UUID,
   p_user_id UUID DEFAULT auth.uid()
@@ -49,7 +53,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -61,6 +65,8 @@ AS $$
   );
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.is_group_admin(UUID, UUID) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.is_group_not_archived(
   p_group_id UUID
 )
@@ -68,7 +74,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -77,6 +83,8 @@ AS $$
       AND g.status <> 'ARCHIVED'
   );
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.is_group_not_archived(UUID) FROM PUBLIC, anon, authenticated;
 
 -- Enable Row-Level Security on all 9 tables
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;

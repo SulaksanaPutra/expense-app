@@ -30,16 +30,52 @@ ALTER TABLE public.expenses
   DROP CONSTRAINT IF EXISTS expenses_fx_audit_completeness_chk,
   DROP CONSTRAINT IF EXISTS expenses_original_currency_iso_chk,
   DROP CONSTRAINT IF EXISTS expenses_exchange_rate_pos_chk,
-  DROP CONSTRAINT IF EXISTS expenses_exchange_rate_source_chk,
-  DROP COLUMN IF EXISTS original_amount_cents,
-  DROP COLUMN IF EXISTS original_currency,
-  DROP COLUMN IF EXISTS exchange_rate,
-  DROP COLUMN IF EXISTS exchange_rate_source,
-  DROP COLUMN IF EXISTS is_recurring_generated,
-  DROP COLUMN IF EXISTS recurring_rule_id,
-  DROP COLUMN IF EXISTS recurring_occurrence_date;
+  DROP CONSTRAINT IF EXISTS expenses_exchange_rate_source_chk;
 
-DROP TABLE IF EXISTS public.recurring_rules CASCADE;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'original_amount_cents') THEN
+    ALTER TABLE public.expenses RENAME COLUMN original_amount_cents TO drop_original_amount_cents;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'original_currency') THEN
+    ALTER TABLE public.expenses RENAME COLUMN original_currency TO drop_original_currency;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'exchange_rate') THEN
+    ALTER TABLE public.expenses RENAME COLUMN exchange_rate TO drop_exchange_rate;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'exchange_rate_source') THEN
+    ALTER TABLE public.expenses RENAME COLUMN exchange_rate_source TO drop_exchange_rate_source;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'is_recurring_generated') THEN
+    ALTER TABLE public.expenses RENAME COLUMN is_recurring_generated TO drop_is_recurring_generated;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'recurring_rule_id') THEN
+    ALTER TABLE public.expenses RENAME COLUMN recurring_rule_id TO drop_recurring_rule_id;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'recurring_occurrence_date') THEN
+    ALTER TABLE public.expenses RENAME COLUMN recurring_occurrence_date TO drop_recurring_occurrence_date;
+  END IF;
+END;
+$$;
+
+ALTER TABLE public.expenses
+  DROP COLUMN IF EXISTS drop_original_amount_cents,
+  DROP COLUMN IF EXISTS drop_original_currency,
+  DROP COLUMN IF EXISTS drop_exchange_rate,
+  DROP COLUMN IF EXISTS drop_exchange_rate_source,
+  DROP COLUMN IF EXISTS drop_is_recurring_generated,
+  DROP COLUMN IF EXISTS drop_recurring_rule_id,
+  DROP COLUMN IF EXISTS drop_recurring_occurrence_date;
+
+DO $$
+BEGIN
+  IF to_regclass('public.recurring_rules') IS NOT NULL THEN
+    ALTER TABLE public.recurring_rules RENAME TO drop_recurring_rules;
+  END IF;
+END;
+$$;
+
+DROP TABLE IF EXISTS public.drop_recurring_rules CASCADE;
 
 -- ============================================================================
 -- 2. Drop deprecated v1 columns & RPCs on users and groups
@@ -49,13 +85,37 @@ DROP FUNCTION IF EXISTS public.reserve_receipt_storage_bytes(BIGINT, BIGINT);
 DROP FUNCTION IF EXISTS public.release_receipt_storage_bytes(BIGINT);
 
 ALTER TABLE public.users
-  DROP CONSTRAINT IF EXISTS users_receipt_storage_non_neg_chk,
-  DROP COLUMN IF EXISTS receipt_storage_used_bytes,
-  DROP COLUMN IF EXISTS instant_settlement_tag;
+  DROP CONSTRAINT IF EXISTS users_receipt_storage_non_neg_chk;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'receipt_storage_used_bytes') THEN
+    ALTER TABLE public.users RENAME COLUMN receipt_storage_used_bytes TO drop_receipt_storage_used_bytes;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'instant_settlement_tag') THEN
+    ALTER TABLE public.users RENAME COLUMN instant_settlement_tag TO drop_instant_settlement_tag;
+  END IF;
+END;
+$$;
+
+ALTER TABLE public.users
+  DROP COLUMN IF EXISTS drop_receipt_storage_used_bytes,
+  DROP COLUMN IF EXISTS drop_instant_settlement_tag;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'simplify_debts') THEN
+    ALTER TABLE public.groups RENAME COLUMN simplify_debts TO drop_simplify_debts;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'lease_end_date') THEN
+    ALTER TABLE public.groups RENAME COLUMN lease_end_date TO drop_lease_end_date;
+  END IF;
+END;
+$$;
 
 ALTER TABLE public.groups
-  DROP COLUMN IF EXISTS simplify_debts,
-  DROP COLUMN IF EXISTS lease_end_date;
+  DROP COLUMN IF EXISTS drop_simplify_debts,
+  DROP COLUMN IF EXISTS drop_lease_end_date;
 
 -- ============================================================================
 -- 3. Add v2 columns on public.users

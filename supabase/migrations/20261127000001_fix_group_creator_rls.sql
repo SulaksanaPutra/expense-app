@@ -13,7 +13,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -22,6 +22,8 @@ AS $$
       AND g.created_by = p_user_id
   );
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.is_group_creator(UUID, UUID) FROM PUBLIC, anon, authenticated;
 
 DROP POLICY IF EXISTS "groups_select_members" ON public.groups;
 CREATE POLICY "groups_select_members"

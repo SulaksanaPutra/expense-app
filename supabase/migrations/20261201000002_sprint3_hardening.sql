@@ -3,11 +3,11 @@
 -- PERF-005: Enable pg_trgm and add GIN trigram indexes for active expense search
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
-CREATE INDEX IF NOT EXISTS idx_expenses_description_trgm
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_expenses_description_trgm
   ON public.expenses USING gin (description gin_trgm_ops)
   WHERE deleted_at IS NULL;
 
-CREATE INDEX IF NOT EXISTS idx_expenses_category_trgm
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_expenses_category_trgm
   ON public.expenses USING gin (category gin_trgm_ops)
   WHERE deleted_at IS NULL;
 

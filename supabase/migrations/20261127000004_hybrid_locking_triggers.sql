@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION public.lock_expenses_on_billing_cycle_close()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF NEW.status = 'CLOSED' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'CLOSED') THEN
@@ -24,6 +24,8 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.lock_expenses_on_billing_cycle_close() FROM PUBLIC, anon, authenticated;
+
 DROP TRIGGER IF EXISTS trg_billing_cycles_lock_expenses ON public.billing_cycles;
 CREATE TRIGGER trg_billing_cycles_lock_expenses
   AFTER INSERT OR UPDATE OF status ON public.billing_cycles
@@ -34,7 +36,7 @@ CREATE OR REPLACE FUNCTION public.lock_expenses_on_settlement_watermark()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   UPDATE public.expenses
@@ -65,6 +67,8 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.lock_expenses_on_settlement_watermark() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS trg_settlements_lock_watermark_expenses ON public.settlements;
 CREATE TRIGGER trg_settlements_lock_watermark_expenses

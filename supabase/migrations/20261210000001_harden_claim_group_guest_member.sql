@@ -11,7 +11,7 @@ CREATE OR REPLACE FUNCTION public.claim_group_guest_member(
 RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_caller UUID := auth.uid();
@@ -242,6 +242,15 @@ BEGIN
   -- Recompute write-time read models after mutating ledger tables
   PERFORM public.recompute_group_read_models(p_group_id);
 
+  -- Reassign or remove group_invites referencing the guest user
+  UPDATE public.group_invites
+  SET invited_by = v_caller
+  WHERE group_id = p_group_id
+    AND invited_by = p_guest_user_id;
+
+  DELETE FROM public.group_invites
+  WHERE invited_by = p_guest_user_id;
+
   -- Remove placeholder user if no other memberships remain
   DELETE FROM public.users
   WHERE id = p_guest_user_id
@@ -254,5 +263,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.claim_group_guest_member(UUID, UUID) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.claim_group_guest_member(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_group_guest_member(UUID, UUID) TO authenticated;

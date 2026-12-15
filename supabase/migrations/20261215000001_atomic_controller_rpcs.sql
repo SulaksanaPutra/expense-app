@@ -9,7 +9,8 @@ CREATE OR REPLACE FUNCTION public.accept_group_invite_atomic(
 )
 RETURNS public.group_members
 LANGUAGE plpgsql
-SECURITY DEFINER SET search_path = ''
+SECURITY DEFINER
+SET search_path = ''
 AS $$
 DECLARE
   v_member public.group_members;
@@ -68,7 +69,8 @@ CREATE OR REPLACE FUNCTION public.update_group_settings_atomic(
 )
 RETURNS public.group_settings
 LANGUAGE plpgsql
-SECURITY DEFINER SET search_path = ''
+SECURITY DEFINER
+SET search_path = ''
 AS $$
 DECLARE
   v_setting public.group_settings;
@@ -119,7 +121,8 @@ CREATE OR REPLACE FUNCTION public.create_settlement_handle_atomic(
 )
 RETURNS public.settlement_handles
 LANGUAGE plpgsql
-SECURITY DEFINER SET search_path = ''
+SECURITY DEFINER
+SET search_path = ''
 AS $$
 DECLARE
   v_created public.settlement_handles;
@@ -167,7 +170,8 @@ CREATE OR REPLACE FUNCTION public.update_settlement_handle_atomic(
 )
 RETURNS public.settlement_handles
 LANGUAGE plpgsql
-SECURITY DEFINER SET search_path = ''
+SECURITY DEFINER
+SET search_path = ''
 AS $$
 DECLARE
   v_updated public.settlement_handles;
@@ -214,7 +218,8 @@ CREATE OR REPLACE FUNCTION public.process_report_outbox_batch_atomic(
 )
 RETURNS JSONB
 LANGUAGE plpgsql
-SECURITY DEFINER SET search_path = ''
+SECURITY DEFINER
+SET search_path = ''
 AS $$
 DECLARE
   v_synced_at TIMESTAMPTZ := pg_catalog.now();

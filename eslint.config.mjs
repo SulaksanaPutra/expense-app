@@ -197,6 +197,7 @@ const eslintConfig = defineConfig([
   },
   globalIgnores([
     ".next/**",
+    ".stryker-tmp/**",
     "out/**",
     "build/**",
     "coverage/**",

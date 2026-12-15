@@ -285,7 +285,7 @@ CREATE OR REPLACE FUNCTION public.recompute_group_read_models(
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_base_currency VARCHAR(3);

@@ -27,7 +27,7 @@ CREATE OR REPLACE FUNCTION public.create_expense_atomic(
 RETURNS public.expenses
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -308,9 +308,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_expense_atomic(
-  UUID, UUID, UUID, TEXT, TEXT, TIMESTAMPTZ, BIGINT, VARCHAR, TEXT, JSONB, TEXT
-) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.create_expense_atomic(UUID, UUID, UUID, TEXT, TEXT, TIMESTAMPTZ, BIGINT, VARCHAR(3), TEXT, JSONB, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_expense_atomic(
   UUID, UUID, UUID, TEXT, TEXT, TIMESTAMPTZ, BIGINT, VARCHAR, TEXT, JSONB, TEXT
 ) TO authenticated, service_role;
@@ -337,7 +335,7 @@ CREATE OR REPLACE FUNCTION public.update_expense_atomic(
 RETURNS public.expenses
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -700,9 +698,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.update_expense_atomic(
-  UUID, UUID, UUID, UUID, TEXT, TEXT, TIMESTAMPTZ, BIGINT, VARCHAR, TEXT, JSONB, TEXT, BOOLEAN
-) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.update_expense_atomic(UUID, UUID, UUID, UUID, TEXT, TEXT, TIMESTAMPTZ, BIGINT, VARCHAR(3), TEXT, JSONB, TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_expense_atomic(
   UUID, UUID, UUID, UUID, TEXT, TEXT, TIMESTAMPTZ, BIGINT, VARCHAR, TEXT, JSONB, TEXT, BOOLEAN
 ) TO authenticated, service_role;
@@ -719,7 +715,7 @@ CREATE OR REPLACE FUNCTION public.delete_expense_atomic(
 RETURNS public.expenses
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -869,7 +865,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.delete_expense_atomic(UUID, UUID, UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_expense_atomic(UUID, UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.delete_expense_atomic(UUID, UUID, UUID) TO authenticated, service_role;
 
 -- ============================================================================
@@ -891,7 +887,7 @@ CREATE OR REPLACE FUNCTION public.create_expense_adjustment_atomic(
 RETURNS public.expense_adjustments
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -1158,9 +1154,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_expense_adjustment_atomic(
-  UUID, UUID, UUID, UUID, TEXT, BIGINT, VARCHAR, TEXT, JSONB, TIMESTAMPTZ
-) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.create_expense_adjustment_atomic(UUID, UUID, UUID, UUID, TEXT, BIGINT, VARCHAR(3), TEXT, JSONB, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_expense_adjustment_atomic(
   UUID, UUID, UUID, UUID, TEXT, BIGINT, VARCHAR, TEXT, JSONB, TIMESTAMPTZ
 ) TO authenticated, service_role;
