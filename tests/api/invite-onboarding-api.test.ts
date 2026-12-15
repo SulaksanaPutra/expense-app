@@ -1,3 +1,4 @@
+import { createSignedInviteToken } from "@/lib/security/invite-token";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -184,10 +185,14 @@ function createInMemorySupabase(db: InMemoryDb) {
         return {
           select: () => {
             const filters: Array<{ col: string; val: unknown; op?: "eq" | "in" }> = [];
-            const run = async () => ({
-              data: filterRows(db.group_members, filters).map((m) => ({ ...m })),
-              error: null,
-            });
+            const run = async () => {
+              const rows = filterRows(db.group_members, filters).map((m) => ({ ...m }));
+              return {
+                data: rows,
+                error: null,
+                count: rows.length,
+              };
+            };
             const builder = {
               eq: (col: string, val: unknown) => {
                 filters.push({ col, val, op: "eq" });
@@ -197,7 +202,8 @@ function createInMemorySupabase(db: InMemoryDb) {
                 filters.push({ col, val, op: "in" });
                 return builder;
               },
-              order: async () => run(),
+              order: () => builder,
+              range: () => builder,
               maybeSingle: async () => {
                 const { data } = await run();
                 return { data: data[0] ?? null, error: null };
@@ -209,8 +215,9 @@ function createInMemorySupabase(db: InMemoryDb) {
                 }
                 return { data: data[0], error: null };
               },
-              then: (cb: (v: { data: InMemoryMemberRow[]; error: null }) => unknown) =>
-                run().then(cb),
+              then: (
+                cb: (v: { data: InMemoryMemberRow[]; error: null; count: number }) => unknown,
+              ) => run().then(cb),
             };
             return builder;
           },
@@ -352,6 +359,38 @@ function createInMemorySupabase(db: InMemoryDb) {
         },
       };
     },
+    rpc: async (
+      fnName: string,
+      args?: { p_group_id?: string; p_user_id?: string; p_invite_id?: string | null },
+    ) => {
+      if (fnName === "accept_group_invite_atomic" && args?.p_group_id && args?.p_user_id) {
+        let member = db.group_members.find(
+          (m) => m.group_id === args.p_group_id && m.user_id === args.p_user_id,
+        );
+        if (!member) {
+          member = {
+            group_id: args.p_group_id,
+            user_id: args.p_user_id,
+            role: "MEMBER",
+            status: "ACTIVE",
+            share_percentage: null,
+            share_units: 1,
+            display_name: null,
+            joined_at: "2026-01-01T00:00:00.000Z",
+          };
+          db.group_members.push(member);
+        }
+        if (args.p_invite_id) {
+          const inv = db.group_invites.find((i) => i.id === args.p_invite_id);
+          if (inv) {
+            inv.status = "ACCEPTED";
+            inv.accepted_by = args.p_user_id;
+          }
+        }
+        return { data: { ...member }, error: null };
+      }
+      return { data: null, error: { code: "PGRST202", message: `Unknown rpc ${fnName}` } };
+    },
   };
 }
 
@@ -380,9 +419,39 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
+import { groupInvitesController } from "@/controllers/group-invites.controller";
 
 describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", () => {
   const TS = "2026-10-01T00:00:00.000Z";
+
+  function makeGroup(overrides: Partial<InMemoryGroupRow> = {}): InMemoryGroupRow {
+    return {
+      id: GRP_REV,
+      name: "Tahoe Cabin",
+      slug: "tahoe-rev",
+      group_type: "TRIP",
+      category: "TRIP",
+      status: "ACTIVE",
+      base_currency: "USD",
+      split_mode: "EQUAL",
+      operational_budget_cents: null,
+      billing_cycle_anchor_day: 1,
+      cycle_reset_day: 1,
+      trip_auto_archive_enabled: false,
+      trip_auto_archive_days: 14,
+      residential_lease_prompt_enabled: false,
+      zero_balance_since: null,
+      lease_prompt_snoozed_until: null,
+      archived_at: null,
+      archived_by: null,
+      invite_token: "initial-tok",
+      invite_token_version: 1,
+      created_by: U1,
+      created_at: TS,
+      updated_at: TS,
+      ...overrides,
+    };
+  }
 
   beforeEach(() => {
     getUserMock.mockReset();
@@ -409,31 +478,17 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
         { id: U5, email: "samira@example.com", full_name: "Samira Patel" },
       ],
       groups: [
-        {
+        makeGroup({
           id: GRP_CUSTOM,
           name: "Apt 4B Custom",
           slug: "apt-4b-custom",
           group_type: "RESIDENTIAL",
           category: "HOME",
           status: "NEEDS_RATIO_UPDATE",
-          base_currency: "USD",
           split_mode: "PERCENTAGE",
-          operational_budget_cents: null,
-          billing_cycle_anchor_day: 1,
-          cycle_reset_day: 1,
-          trip_auto_archive_enabled: false,
-          trip_auto_archive_days: 14,
           residential_lease_prompt_enabled: true,
-          zero_balance_since: null,
-          lease_prompt_snoozed_until: null,
-          archived_at: null,
-          archived_by: null,
           invite_token: "tok",
-          invite_token_version: 1,
-          created_by: U1,
-          created_at: TS,
-          updated_at: TS,
-        },
+        }),
       ],
       group_members: [
         { group_id: GRP_CUSTOM, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 40, share_units: 1, joined_at: TS },
@@ -496,33 +551,7 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
         { id: U1, email: "u1@example.com", full_name: "Alex" },
         { id: U2, email: "u2@example.com", full_name: "Elena" },
       ],
-      groups: [
-        {
-          id: GRP_REV,
-          name: "Tahoe Cabin",
-          slug: "tahoe-rev",
-          group_type: "TRIP",
-          category: "TRIP",
-          status: "ACTIVE",
-          base_currency: "USD",
-          split_mode: "EQUAL",
-          operational_budget_cents: null,
-          billing_cycle_anchor_day: 1,
-          cycle_reset_day: 1,
-          trip_auto_archive_enabled: false,
-          trip_auto_archive_days: 14,
-          residential_lease_prompt_enabled: false,
-          zero_balance_since: null,
-          lease_prompt_snoozed_until: null,
-          archived_at: null,
-          archived_by: null,
-          invite_token: "initial-tok",
-          invite_token_version: 1,
-          created_by: U1,
-          created_at: TS,
-          updated_at: TS,
-        },
-      ],
+      groups: [makeGroup()],
       group_members: [
         { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 100, share_units: 1, joined_at: TS },
       ],
@@ -567,5 +596,350 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
     };
     expect(acceptJson.data.groupId).toBe(GRP_REV);
     expect(acceptJson.data.slug).toBe("tahoe-rev");
+  });
+
+  describe("groupInvitesController.preview boundary cases", () => {
+    it("returns invalid preview statuses for missing group, archived group, invalid/expired/revoked tokens, and non-pending invites", async () => {
+      activeDb = {
+        users: [{ id: U2, email: "u2@example.com", full_name: "Elena" }],
+        groups: [
+          makeGroup({ id: GRP_REV, slug: "tahoe-rev", invite_token_version: 2 }),
+          makeGroup({ id: GRP_CUSTOM, slug: "archived-trip", status: "ARCHIVED" }),
+        ],
+        group_members: [
+          { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 100, share_units: 1, joined_at: TS },
+        ],
+        expenses: [],
+        group_invites: [],
+        group_audit_logs: [],
+      };
+
+      getUserMock.mockResolvedValue({ data: { user: null }, error: null });
+
+      const notFound = await groupInvitesController.preview({
+        slug: "unknown-slug",
+        token: "anything",
+      });
+      expect(notFound.data).toMatchObject({
+        status: "invalid",
+        code: "GROUP_NOT_FOUND",
+        slug: "unknown-slug",
+        isAuthenticated: false,
+        userEmail: null,
+      });
+
+      const archived = await groupInvitesController.preview({
+        slug: "archived-trip",
+        token: "anything",
+      });
+      expect(archived.data).toMatchObject({
+        status: "invalid",
+        code: "GROUP_ARCHIVED",
+        slug: "archived-trip",
+      });
+
+      const missingToken = await groupInvitesController.preview({
+        slug: "tahoe-rev",
+      });
+      expect(missingToken.data).toMatchObject({
+        status: "invalid",
+        code: "MISSING_TOKEN",
+      });
+
+      const tampered = await groupInvitesController.preview({
+        slug: "tahoe-rev",
+        token: "not-a-valid.signature",
+      });
+      expect(tampered.data).toMatchObject({
+        status: "invalid",
+        code: "INVALID_SIGNATURE",
+      });
+
+      const expiredToken = createSignedInviteToken({
+        groupId: GRP_REV,
+        slug: "tahoe-rev",
+        version: 2,
+        issuedAtMs: Date.now() - 20 * 24 * 60 * 60 * 1000,
+        expiresInMs: 1000,
+      });
+      const expired = await groupInvitesController.preview({
+        slug: "tahoe-rev",
+        token: expiredToken,
+      });
+      expect(expired.data).toMatchObject({
+        status: "invalid",
+        code: "EXPIRED",
+      });
+
+      const staleVersionToken = createSignedInviteToken({
+        groupId: GRP_REV,
+        slug: "tahoe-rev",
+        version: 1,
+      });
+      const revokedVersion = await groupInvitesController.preview({
+        slug: "tahoe-rev",
+        token: staleVersionToken,
+      });
+      expect(revokedVersion.data).toMatchObject({
+        status: "invalid",
+        code: "REVOKED",
+      });
+
+      const validToken = createSignedInviteToken({
+        groupId: GRP_REV,
+        slug: "tahoe-rev",
+        version: 2,
+      });
+      activeDb.group_invites.push({
+        id: "inv-revoked",
+        group_id: GRP_REV,
+        invited_email: "u2@example.com",
+        invited_by: U1,
+        token: validToken,
+        status: "REVOKED",
+        expires_at: TS,
+        created_at: TS,
+      });
+
+      getUserMock.mockResolvedValue({
+        data: { user: { id: U2, email: "u2@example.com" } },
+        error: null,
+      });
+      const nonPending = await groupInvitesController.preview({
+        slug: "tahoe-rev",
+        token: validToken,
+      });
+      expect(nonPending.data).toMatchObject({
+        status: "invalid",
+        code: "INVITE_NOT_PENDING",
+        isAuthenticated: true,
+        userEmail: "u2@example.com",
+      });
+    });
+
+    it("computes projectedSharePercentage across EQUAL, SHARES, PERCENTAGE, FORMER_MEMBER, and alreadyMember cases", async () => {
+      activeDb = {
+        users: [
+          { id: U1, email: "u1@example.com", full_name: "Alex" },
+          { id: U2, email: "u2@example.com", full_name: "Elena" },
+        ],
+        groups: [
+          makeGroup({ id: GRP_REV, slug: "equal-group", split_mode: "EQUAL" }),
+          makeGroup({ id: GRP_CUSTOM, slug: "shares-group", split_mode: "SHARES" }),
+        ],
+        group_members: [
+          { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: TS },
+          { group_id: GRP_REV, user_id: U3, role: "MEMBER", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: TS },
+          { group_id: GRP_REV, user_id: U2, role: "MEMBER", status: "FORMER_MEMBER", share_percentage: 0, share_units: 1, joined_at: TS },
+          { group_id: GRP_CUSTOM, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 75, share_units: 3, joined_at: TS },
+        ],
+        expenses: [],
+        group_invites: [],
+        group_audit_logs: [],
+      };
+
+      const equalToken = createSignedInviteToken({
+        groupId: GRP_REV,
+        slug: "equal-group",
+        version: 1,
+      });
+      const sharesToken = createSignedInviteToken({
+        groupId: GRP_CUSTOM,
+        slug: "shares-group",
+        version: 1,
+      });
+
+      getUserMock.mockResolvedValue({
+        data: { user: { id: U2, email: "u2@example.com" } },
+        error: null,
+      });
+
+      const formerMemberEqualPreview = await groupInvitesController.preview({
+        slug: "equal-group",
+        token: equalToken,
+      });
+      expect(formerMemberEqualPreview.data).toMatchObject({
+        status: "valid",
+        isAuthenticated: true,
+        userEmail: "u2@example.com",
+        invite: {
+          groupId: GRP_REV,
+          activeMemberCount: 2,
+          alreadyMember: false,
+          projectedSharePercentage: 33.33,
+        },
+      });
+
+      const sharesPreview = await groupInvitesController.preview({
+        slug: "shares-group",
+        token: sharesToken,
+      });
+      expect(sharesPreview.data).toMatchObject({
+        status: "valid",
+        invite: {
+          groupId: GRP_CUSTOM,
+          activeMemberCount: 1,
+          alreadyMember: false,
+          projectedSharePercentage: 25,
+        },
+      });
+
+      getUserMock.mockResolvedValue({
+        data: { user: { id: U1, email: "u1@example.com" } },
+        error: null,
+      });
+      const alreadyMemberPreview = await groupInvitesController.preview({
+        slug: "shares-group",
+        token: sharesToken,
+      });
+      expect(alreadyMemberPreview.data).toMatchObject({
+        status: "valid",
+        invite: {
+          groupId: GRP_CUSTOM,
+          alreadyMember: true,
+          projectedSharePercentage: 75,
+        },
+      });
+    });
+  });
+
+  describe("POST /api/group-invites/accept boundary cases", () => {
+    it("rejects unauthenticated, archived, tampered, revoked-version, and non-pending accept requests", async () => {
+      activeDb = {
+        users: [
+          { id: U1, email: "u1@example.com", full_name: "Alex" },
+          { id: U2, email: "u2@example.com", full_name: "Elena" },
+        ],
+        groups: [
+          makeGroup({ id: GRP_REV, slug: "tahoe-rev", invite_token_version: 2 }),
+          makeGroup({ id: GRP_CUSTOM, slug: "archived-trip", status: "ARCHIVED" }),
+        ],
+        group_members: [
+          { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 100, share_units: 1, joined_at: TS },
+        ],
+        expenses: [],
+        group_invites: [],
+        group_audit_logs: [],
+      };
+
+      const validToken = createSignedInviteToken({
+        groupId: GRP_REV,
+        slug: "tahoe-rev",
+        version: 2,
+      });
+      const archivedToken = createSignedInviteToken({
+        groupId: GRP_CUSTOM,
+        slug: "archived-trip",
+        version: 1,
+      });
+      const staleVersionToken = createSignedInviteToken({
+        groupId: GRP_REV,
+        slug: "tahoe-rev",
+        version: 1,
+      });
+
+      getUserMock.mockResolvedValue({ data: { user: null }, error: null });
+      const unauthRes = await app.request("http://localhost:3000/api/group-invites/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: "tahoe-rev", token: validToken }),
+      });
+      expect(unauthRes.status).toBe(401);
+
+      getUserMock.mockResolvedValue({
+        data: { user: { id: U2, email: "u2@example.com" } },
+        error: null,
+      });
+
+      const emptyTokenRes = await app.request("http://localhost:3000/api/group-invites/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: "tahoe-rev", token: "   " }),
+      });
+      expect(emptyTokenRes.status).toBe(400);
+
+      const archivedRes = await app.request("http://localhost:3000/api/group-invites/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: "archived-trip", token: archivedToken }),
+      });
+      expect(archivedRes.status).toBe(409);
+
+      const staleRes = await app.request("http://localhost:3000/api/group-invites/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: "tahoe-rev", token: staleVersionToken }),
+      });
+      expect(staleRes.status).toBe(400);
+
+      activeDb.group_invites.push({
+        id: "inv-accepted",
+        group_id: GRP_REV,
+        invited_email: "u2@example.com",
+        invited_by: U1,
+        token: validToken,
+        status: "ACCEPTED",
+        expires_at: TS,
+        created_at: TS,
+      });
+      const nonPendingRes = await app.request("http://localhost:3000/api/group-invites/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: "tahoe-rev", token: validToken }),
+      });
+      expect(nonPendingRes.status).toBe(409);
+      expect(activeDb.group_members).toHaveLength(1);
+    });
+
+    it("handles shareable tokens without an invite record and idempotent re-accept for existing members", async () => {
+      activeDb = {
+        users: [
+          { id: U1, email: "u1@example.com", full_name: "Alex" },
+          { id: U2, email: "u2@example.com", full_name: "Elena" },
+        ],
+        groups: [makeGroup({ id: GRP_REV, slug: "tahoe-rev", invite_token_version: 1 })],
+        group_members: [
+          { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 60, share_units: 1, joined_at: TS },
+        ],
+        expenses: [],
+        group_invites: [],
+        group_audit_logs: [],
+      };
+
+      const shareableToken = createSignedInviteToken({
+        groupId: GRP_REV,
+        slug: "tahoe-rev",
+        version: 1,
+      });
+
+      getUserMock.mockResolvedValue({
+        data: { user: { id: U2, email: "u2@example.com" } },
+        error: null,
+      });
+      const firstJoinRes = await app.request("http://localhost:3000/api/group-invites/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: "tahoe-rev", token: shareableToken }),
+      });
+      expect(firstJoinRes.status).toBe(200);
+      expect(activeDb.group_members).toHaveLength(2);
+
+      getUserMock.mockResolvedValue({
+        data: { user: { id: U1, email: "u1@example.com" } },
+        error: null,
+      });
+      const existingMemberRes = await app.request("http://localhost:3000/api/group-invites/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: "tahoe-rev", token: shareableToken }),
+      });
+      expect(existingMemberRes.status).toBe(200);
+      const existingJson = (await existingMemberRes.json()) as {
+        data: { groupId: string; joinedSharePercentage: number };
+      };
+      expect(existingJson.data.groupId).toBe(GRP_REV);
+      expect(existingJson.data.joinedSharePercentage).toBe(60);
+      expect(activeDb.group_members).toHaveLength(2);
+    });
   });
 });
