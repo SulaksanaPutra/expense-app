@@ -1,9 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { AdminServiceNotConfiguredError } from "@/lib/errors";
 import type { Database } from "@/types/database";
+import { createMockSupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
 import { wrapSupabaseClient } from "./wrapper";
 
 export function hasSupabaseAdminEnv(): boolean {
+  if (isE2EMockSupabaseEnabled()) {
+    return true;
+  }
   return Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
       process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -11,6 +15,10 @@ export function hasSupabaseAdminEnv(): boolean {
 }
 
 export function createAdminClient(): SupabaseClient<Database> {
+  if (isE2EMockSupabaseEnabled()) {
+    return createMockSupabaseClient();
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 

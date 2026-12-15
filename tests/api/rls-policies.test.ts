@@ -23,6 +23,9 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const HAS_SUPABASE_ENV = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+const SHOULD_RUN_REAL_DB =
+  process.env.API_TEST_USE_REAL_DB === "true" ||
+  (process.env.API_TEST_USE_REAL_DB !== "false" && HAS_SUPABASE_ENV);
 if (process.env.API_TEST_USE_REAL_DB === "true" && !HAS_SUPABASE_ENV) {
   throw new Error(
     "API_TEST_USE_REAL_DB=true requires NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.",
@@ -113,7 +116,7 @@ async function createTempUser(label: string, stamp: number): Promise<TempUser> {
   return { id: userId, email, jwt: tok.data.access_token };
 }
 
-describe.skipIf(!HAS_SUPABASE_ENV)(
+describe.skipIf(!SHOULD_RUN_REAL_DB)(
   "Postgres RLS & Constraint Integration Tests",
   () => {
     const stamp = Date.now();

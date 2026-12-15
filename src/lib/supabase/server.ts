@@ -6,11 +6,28 @@ import {
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
 import { getSupabaseEnv } from "./env";
+import { createMockSupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
 import { wrapSupabaseClient } from "./wrapper";
 
 export async function createClient(
   bearerToken?: string,
 ): Promise<SupabaseClient<Database>> {
+  if (isE2EMockSupabaseEnabled()) {
+    const cookieStore = await cookies();
+    return createMockSupabaseClient({
+      get(name) {
+        return cookieStore.get(name)?.value;
+      },
+      set(name, value, options) {
+        try {
+          cookieStore.set(name, value, options as never);
+        } catch (err) {
+          console.warn("[supabase/server] Mock cookie write skipped in RSC:", err);
+        }
+      },
+    });
+  }
+
   if (bearerToken) {
     const { supabaseUrl, supabaseAnonKey } = getSupabaseEnv();
     return createSupabaseClient<Database>(supabaseUrl, supabaseAnonKey, {

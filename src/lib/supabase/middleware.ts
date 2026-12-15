@@ -6,6 +6,7 @@ import {
   resolveRedirectParam,
   sanitizeRedirectPath,
 } from "@/lib/auth/redirects";
+import { createMockSupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
 
 const PROTECTED_ROUTE_PREFIXES = [
   "/dashboard",
@@ -43,7 +44,9 @@ export async function updateSession(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 
-  if (!supabaseUrl || !supabaseAnonKey) {
+  const useMock = isE2EMockSupabaseEnabled();
+
+  if (!useMock && (!supabaseUrl || !supabaseAnonKey)) {
     if (isProtected) {
       const loginUrl = new URL("/login", request.url);
       const safeTarget = sanitizeRedirectPath(`${pathname}${search}`, "");
@@ -55,24 +58,33 @@ export async function updateSession(
     return supabaseResponse;
   }
 
-  const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) =>
-          request.cookies.set(name, value),
-        );
-        supabaseResponse = NextResponse.next({
-          request,
-        });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options),
-        );
-      },
-    },
-  });
+  const supabase = useMock
+    ? createMockSupabaseClient({
+        get(name) {
+          return request.cookies.get(name)?.value;
+        },
+        set(name, value, options) {
+          supabaseResponse.cookies.set(name, value, options as never);
+        },
+      })
+    : createServerClient<Database>(supabaseUrl!, supabaseAnonKey!, {
+        cookies: {
+          getAll() {
+            return request.cookies.getAll();
+          },
+          setAll(cookiesToSet) {
+            cookiesToSet.forEach(({ name, value }) =>
+              request.cookies.set(name, value),
+            );
+            supabaseResponse = NextResponse.next({
+              request,
+            });
+            cookiesToSet.forEach(({ name, value, options }) =>
+              supabaseResponse.cookies.set(name, value, options),
+            );
+          },
+        },
+      });
 
   let user: Awaited<ReturnType<typeof supabase.auth.getUser>>["data"]["user"] =
     null;

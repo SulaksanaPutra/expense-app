@@ -1,0 +1,1009 @@
+import { randomUUID } from "node:crypto";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import type { Database } from "@/types/database";
+
+const MOCK_AUTH_COOKIE = "ledgersplit-mock-auth";
+
+const DEMO_USER_ID = "11111111-1111-4111-8111-111111111111";
+const MARCUS_USER_ID = "22222222-2222-4222-8222-222222222222";
+const SARAH_USER_ID = "33333333-3333-4333-8333-333333333333";
+const ALEX_USER_ID = "44444444-4444-4444-8444-444444444444";
+
+const DEMO_GROUP_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const DEMO_CYCLE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+export function isE2EMockSupabaseEnabled(): boolean {
+  return (
+    process.env.NODE_ENV !== "production" &&
+    process.env.E2E_MOCK_SUPABASE === "true"
+  );
+}
+
+export interface MockCookieAdapter {
+  get(name: string): string | undefined;
+  set(name: string, value: string, options?: Record<string, unknown>): void;
+}
+
+type Row = Record<string, unknown>;
+
+interface MockDbState {
+  tables: Record<string, Row[]>;
+  authUsers: Map<string, User>;
+}
+
+const GLOBAL_KEY = "__ledgersplitE2EMockDb";
+
+function currentCycleSlug(): string {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+function createSeedState(): MockDbState {
+  const nowIso = new Date().toISOString();
+  const cycleSlug = currentCycleSlug();
+  const [yearStr, monthStr] = cycleSlug.split("-");
+  const periodStart = `${yearStr}-${monthStr}-01`;
+  const lastDay = new Date(
+    Date.UTC(Number(yearStr), Number(monthStr), 0),
+  ).getUTCDate();
+  const periodEnd = `${yearStr}-${monthStr}-${String(lastDay).padStart(2, "0")}`;
+
+  const makeAuthUser = (id: string, email: string, fullName: string): User => ({
+    id,
+    aud: "authenticated",
+    role: "authenticated",
+    email,
+    email_confirmed_at: nowIso,
+    phone: "",
+    confirmed_at: nowIso,
+    last_sign_in_at: nowIso,
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: { full_name: fullName, name: fullName },
+    identities: [],
+    created_at: nowIso,
+    updated_at: nowIso,
+    is_anonymous: false,
+  });
+
+  const authUsers = new Map<string, User>([
+    [DEMO_USER_ID, makeAuthUser(DEMO_USER_ID, "demo@ledgersplit.test", "Jordan Doe")],
+    [MARCUS_USER_ID, makeAuthUser(MARCUS_USER_ID, "demo-marcus@ledgersplit.test", "Marcus Kim")],
+    [SARAH_USER_ID, makeAuthUser(SARAH_USER_ID, "demo-sarah@ledgersplit.test", "Sarah Chen")],
+    [ALEX_USER_ID, makeAuthUser(ALEX_USER_ID, "demo-alex@ledgersplit.test", "Alex Lee")],
+  ]);
+
+  const tables: Record<string, Row[]> = {
+    users: [
+      {
+        id: DEMO_USER_ID,
+        email: "demo@ledgersplit.test",
+        full_name: "Jordan Doe",
+        phone_number: null,
+        phone_verified: false,
+        timezone: "America/Los_Angeles",
+        base_currency: "USD",
+        display_currency: "USD",
+        personal_share_cap_cents: null,
+        is_guest: false,
+        guest_created_by: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        id: MARCUS_USER_ID,
+        email: "demo-marcus@ledgersplit.test",
+        full_name: "Marcus Kim",
+        phone_number: null,
+        phone_verified: false,
+        timezone: "America/Los_Angeles",
+        base_currency: "USD",
+        display_currency: "USD",
+        personal_share_cap_cents: null,
+        is_guest: false,
+        guest_created_by: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        id: SARAH_USER_ID,
+        email: "demo-sarah@ledgersplit.test",
+        full_name: "Sarah Chen",
+        phone_number: null,
+        phone_verified: false,
+        timezone: "America/New_York",
+        base_currency: "USD",
+        display_currency: "USD",
+        personal_share_cap_cents: null,
+        is_guest: false,
+        guest_created_by: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        id: ALEX_USER_ID,
+        email: "demo-alex@ledgersplit.test",
+        full_name: "Alex Lee",
+        phone_number: null,
+        phone_verified: false,
+        timezone: "America/Chicago",
+        base_currency: "USD",
+        display_currency: "USD",
+        personal_share_cap_cents: null,
+        is_guest: false,
+        guest_created_by: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ],
+    user_settings: [
+      {
+        user_id: DEMO_USER_ID,
+        email_reminders: true,
+        settlement_notifications: true,
+        weekly_digest: false,
+        default_split_mode: "EQUAL",
+        onboarding_completed: true,
+        updated_at: nowIso,
+      },
+    ],
+    settlement_handles: [
+      {
+        id: "sh-1111-1111",
+        user_id: DEMO_USER_ID,
+        provider: "VENMO",
+        handle: "@jordan-doe",
+        display_note: "Primary Venmo",
+        is_default: true,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ],
+    groups: [
+      {
+        id: DEMO_GROUP_ID,
+        name: "Apartment 4B Shared",
+        slug: "demo-apt-4b",
+        group_type: "RESIDENTIAL",
+        category: "HOME",
+        status: "ACTIVE",
+        base_currency: "USD",
+        split_mode: "EQUAL",
+        operational_budget_cents: 300000,
+        billing_cycle_anchor_day: 1,
+        cycle_reset_day: 1,
+        trip_auto_archive_enabled: false,
+        trip_auto_archive_days: 14,
+        residential_lease_prompt_enabled: true,
+        zero_balance_since: null,
+        lease_prompt_snoozed_until: null,
+        archived_at: null,
+        archived_by: null,
+        invite_token: "demo-apt-4b-invite",
+        invite_token_version: 1,
+        created_by: DEMO_USER_ID,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ],
+    group_settings: [
+      {
+        group_id: DEMO_GROUP_ID,
+        operational_budget_cents: 300000,
+        allow_member_invites: true,
+        require_settlement_confirmation: true,
+        auto_settle_on_cycle_close: false,
+        reminder_cooldown_hours: 24,
+        updated_at: nowIso,
+      },
+    ],
+    group_members: [
+      {
+        group_id: DEMO_GROUP_ID,
+        user_id: DEMO_USER_ID,
+        role: "ADMIN",
+        status: "ACTIVE",
+        share_percentage: 50,
+        share_units: 1,
+        joined_at: nowIso,
+      },
+      {
+        group_id: DEMO_GROUP_ID,
+        user_id: MARCUS_USER_ID,
+        role: "MEMBER",
+        status: "ACTIVE",
+        share_percentage: 50,
+        share_units: 1,
+        joined_at: nowIso,
+      },
+    ],
+    group_invites: [],
+    billing_cycles: [
+      {
+        id: DEMO_CYCLE_ID,
+        group_id: DEMO_GROUP_ID,
+        cycle_slug: cycleSlug,
+        period_start: periodStart,
+        period_end: periodEnd,
+        status: "OPEN",
+        closed_at: null,
+        closed_by: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ],
+    expenses: [
+      {
+        id: "exp-1111",
+        group_id: DEMO_GROUP_ID,
+        paid_by: DEMO_USER_ID,
+        created_by: DEMO_USER_ID,
+        description: "Trader Joe's Groceries",
+        category: "Groceries",
+        amount_cents: 8450,
+        currency: "USD",
+        expense_date: periodStart,
+        split_method: "EQUAL",
+        split_breakdown: [
+          { user_id: DEMO_USER_ID, share_cents: 4225 },
+          { user_id: MARCUS_USER_ID, share_cents: 4225 },
+        ],
+        receipt_url: null,
+        is_locked: false,
+        deleted_at: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ],
+    expense_revisions: [],
+    expense_adjustments: [],
+    settlements: [],
+    reminder_logs: [],
+    group_audit_logs: [],
+    notifications: [],
+    api_rate_limits: [],
+    group_balances: [
+      {
+        group_id: DEMO_GROUP_ID,
+        user_id: DEMO_USER_ID,
+        currency: "USD",
+        balance_cents: 4225,
+        unsettled_expense_count: 1,
+        updated_at: nowIso,
+      },
+      {
+        group_id: DEMO_GROUP_ID,
+        user_id: MARCUS_USER_ID,
+        currency: "USD",
+        balance_cents: -4225,
+        unsettled_expense_count: 1,
+        updated_at: nowIso,
+      },
+    ],
+    group_debts: [
+      {
+        id: "gd-1111",
+        group_id: DEMO_GROUP_ID,
+        payer_id: MARCUS_USER_ID,
+        recipient_id: DEMO_USER_ID,
+        amount_cents: 4225,
+        currency: "USD",
+        updated_at: nowIso,
+      },
+    ],
+    group_cycle_summaries: [
+      {
+        id: "gcs-1111",
+        group_id: DEMO_GROUP_ID,
+        billing_cycle_id: DEMO_CYCLE_ID,
+        cycle_slug: cycleSlug,
+        currency: "USD",
+        total_expenses_cents: 8450,
+        total_settled_cents: 0,
+        transaction_count: 1,
+        category_totals: [
+          { category: "Groceries", amount_cents: 8450, transaction_count: 1 },
+        ],
+        member_totals: [
+          { user_id: DEMO_USER_ID, paid_cents: 8450, share_cents: 4225 },
+          { user_id: MARCUS_USER_ID, paid_cents: 0, share_cents: 4225 },
+        ],
+        updated_at: nowIso,
+      },
+    ],
+    expense_reports: [],
+    report_outbox: [],
+    report_templates: [],
+  };
+
+  return { tables, authUsers };
+}
+
+function getMockDb(): MockDbState {
+  const g = globalThis as Record<string, unknown>;
+  if (!g[GLOBAL_KEY]) {
+    g[GLOBAL_KEY] = createSeedState();
+  }
+  return g[GLOBAL_KEY] as MockDbState;
+}
+
+type FilterPredicate = (row: Row) => boolean;
+
+function matchLike(value: unknown, pattern: string, caseInsensitive: boolean): boolean {
+  if (typeof value !== "string") return false;
+  const escaped = pattern
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/%/g, ".*")
+    .replace(/_/g, ".");
+  const regex = new RegExp(`^${escaped}$`, caseInsensitive ? "i" : "");
+  return regex.test(value);
+}
+
+function evalOrCondition(row: Row, rawOr: string): boolean {
+  const parts = rawOr.split(",").map((p) => p.trim()).filter(Boolean);
+  return parts.some((part) => {
+    const firstDot = part.indexOf(".");
+    if (firstDot === -1) return false;
+    const col = part.slice(0, firstDot);
+    const rest = part.slice(firstDot + 1);
+    const secondDot = rest.indexOf(".");
+    if (secondDot === -1) return false;
+    const op = rest.slice(0, secondDot);
+    const valRaw = rest.slice(secondDot + 1);
+    const val = row[col];
+    if (op === "eq") return String(val) === valRaw;
+    if (op === "neq") return String(val) !== valRaw;
+    if (op === "ilike") return matchLike(val, valRaw, true);
+    if (op === "like") return matchLike(val, valRaw, false);
+    if (op === "is" && valRaw === "null") return val === null || val === undefined;
+    return false;
+  });
+}
+
+class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; count?: number | null }> {
+  private readonly db: MockDbState;
+  private readonly table: string;
+  private op: "select" | "insert" | "update" | "upsert" | "delete" = "select";
+  private payload: unknown = null;
+  private upsertConflictCol = "id";
+  private filters: FilterPredicate[] = [];
+  private orders: Array<{ column: string; ascending: boolean }> = [];
+  private limitCount: number | null = null;
+  private rangeBounds: { from: number; to: number } | null = null;
+  private countMode: "exact" | "planned" | "estimated" | null = null;
+  private headOnly = false;
+  private singleMode: "single" | "maybeSingle" | null = null;
+
+  constructor(db: MockDbState, table: string) {
+    this.db = db;
+    this.table = table;
+  }
+
+  private getTable(): Row[] {
+    if (!this.db.tables[this.table]) {
+      this.db.tables[this.table] = [];
+    }
+    return this.db.tables[this.table];
+  }
+
+  select(
+    _columns?: string,
+    options?: { count?: "exact" | "planned" | "estimated"; head?: boolean },
+  ): this {
+    if (options?.count) this.countMode = options.count;
+    if (options?.head) this.headOnly = true;
+    return this;
+  }
+
+  insert(rows: Row | Row[]): this {
+    this.op = "insert";
+    this.payload = Array.isArray(rows) ? rows : [rows];
+    return this;
+  }
+
+  update(patch: Row): this {
+    this.op = "update";
+    this.payload = patch;
+    return this;
+  }
+
+  upsert(rows: Row | Row[], options?: { onConflict?: string }): this {
+    this.op = "upsert";
+    this.payload = Array.isArray(rows) ? rows : [rows];
+    if (options?.onConflict) this.upsertConflictCol = options.onConflict;
+    return this;
+  }
+
+  delete(): this {
+    this.op = "delete";
+    return this;
+  }
+
+  eq(column: string, value: unknown): this {
+    this.filters.push((row) => row[column] === value);
+    return this;
+  }
+
+  neq(column: string, value: unknown): this {
+    this.filters.push((row) => row[column] !== value);
+    return this;
+  }
+
+  gt(column: string, value: unknown): this {
+    this.filters.push((row) => (row[column] as number | string) > (value as number | string));
+    return this;
+  }
+
+  gte(column: string, value: unknown): this {
+    this.filters.push((row) => (row[column] as number | string) >= (value as number | string));
+    return this;
+  }
+
+  lt(column: string, value: unknown): this {
+    this.filters.push((row) => (row[column] as number | string) < (value as number | string));
+    return this;
+  }
+
+  lte(column: string, value: unknown): this {
+    this.filters.push((row) => (row[column] as number | string) <= (value as number | string));
+    return this;
+  }
+
+  like(column: string, pattern: string): this {
+    this.filters.push((row) => matchLike(row[column], pattern, false));
+    return this;
+  }
+
+  ilike(column: string, pattern: string): this {
+    this.filters.push((row) => matchLike(row[column], pattern, true));
+    return this;
+  }
+
+  is(column: string, value: unknown): this {
+    this.filters.push((row) => (value === null ? row[column] == null : row[column] === value));
+    return this;
+  }
+
+  in(column: string, values: readonly unknown[]): this {
+    this.filters.push((row) => values.includes(row[column]));
+    return this;
+  }
+
+  contains(column: string, value: unknown): this {
+    this.filters.push((row) => {
+      const colVal = row[column];
+      if (Array.isArray(colVal) && Array.isArray(value)) {
+        return value.every((v) => colVal.includes(v));
+      }
+      return false;
+    });
+    return this;
+  }
+
+  or(filters: string): this {
+    this.filters.push((row) => evalOrCondition(row, filters));
+    return this;
+  }
+
+  not(column: string, operator: string, value: unknown): this {
+    this.filters.push((row) => {
+      if (operator === "is" && value === null) return row[column] != null;
+      if (operator === "eq") return row[column] !== value;
+      return true;
+    });
+    return this;
+  }
+
+  match(query: Record<string, unknown>): this {
+    for (const [k, v] of Object.entries(query)) {
+      this.eq(k, v);
+    }
+    return this;
+  }
+
+  filter(column: string, operator: string, value: unknown): this {
+    if (operator === "eq") return this.eq(column, value);
+    if (operator === "neq") return this.neq(column, value);
+    if (operator === "is") return this.is(column, value);
+    return this;
+  }
+
+  order(column: string, options?: { ascending?: boolean }): this {
+    this.orders.push({ column, ascending: options?.ascending ?? true });
+    return this;
+  }
+
+  limit(count: number): this {
+    this.limitCount = count;
+    return this;
+  }
+
+  range(from: number, to: number): this {
+    this.rangeBounds = { from, to };
+    return this;
+  }
+
+  single(): this {
+    this.singleMode = "single";
+    return this;
+  }
+
+  maybeSingle(): this {
+    this.singleMode = "maybeSingle";
+    return this;
+  }
+
+  returns(): this {
+    return this;
+  }
+
+  private execute(): { data: unknown; error: { message: string; code?: string } | null; count?: number | null } {
+    const table = this.getTable();
+    const nowIso = new Date().toISOString();
+
+    if (this.op === "insert") {
+      const incoming = (this.payload as Row[]).map((r) => ({
+        id: r.id ?? randomUUID(),
+        created_at: r.created_at ?? nowIso,
+        updated_at: r.updated_at ?? nowIso,
+        ...r,
+      }));
+      table.push(...incoming);
+      return this.formatResult(incoming, incoming.length);
+    }
+
+    if (this.op === "upsert") {
+      const conflictKeys = this.upsertConflictCol.split(",").map((s) => s.trim());
+      const incoming = (this.payload as Row[]).map((r) => {
+        const idx = table.findIndex((existing) =>
+          conflictKeys.every((k) => existing[k] === r[k]),
+        );
+        if (idx >= 0) {
+          table[idx] = { ...table[idx], ...r, updated_at: nowIso };
+          return table[idx];
+        }
+        const created = {
+          id: r.id ?? randomUUID(),
+          created_at: r.created_at ?? nowIso,
+          updated_at: r.updated_at ?? nowIso,
+          ...r,
+        };
+        table.push(created);
+        return created;
+      });
+      return this.formatResult(incoming, incoming.length);
+    }
+
+    const matches = (row: Row) => this.filters.every((fn) => fn(row));
+
+    if (this.op === "update") {
+      const patch = this.payload as Row;
+      const updated: Row[] = [];
+      for (let i = 0; i < table.length; i++) {
+        if (matches(table[i])) {
+          table[i] = { ...table[i], ...patch, updated_at: nowIso };
+          updated.push(table[i]);
+        }
+      }
+      return this.formatResult(updated, updated.length);
+    }
+
+    if (this.op === "delete") {
+      const removed: Row[] = [];
+      const kept: Row[] = [];
+      for (const row of table) {
+        if (matches(row)) removed.push(row);
+        else kept.push(row);
+      }
+      this.db.tables[this.table] = kept;
+      return this.formatResult(removed, removed.length);
+    }
+
+    let rows = table.filter(matches).map((r) => ({ ...r }));
+
+    if (this.orders.length > 0) {
+      rows.sort((a, b) => {
+        for (const { column, ascending } of this.orders) {
+          const av = a[column];
+          const bv = b[column];
+          if (av === bv) continue;
+          if (av == null) return ascending ? -1 : 1;
+          if (bv == null) return ascending ? 1 : -1;
+          const cmp = av < bv ? -1 : 1;
+          return ascending ? cmp : -cmp;
+        }
+        return 0;
+      });
+    }
+
+    const totalCount = rows.length;
+    if (this.rangeBounds) {
+      rows = rows.slice(this.rangeBounds.from, this.rangeBounds.to + 1);
+    }
+    if (this.limitCount !== null) {
+      rows = rows.slice(0, this.limitCount);
+    }
+
+    return this.formatResult(rows, totalCount);
+  }
+
+  private formatResult(
+    rows: Row[],
+    totalCount: number,
+  ): { data: unknown; error: { message: string; code?: string } | null; count?: number | null } {
+    const count = this.countMode ? totalCount : undefined;
+    if (this.headOnly) {
+      return { data: null, error: null, count };
+    }
+    if (this.singleMode === "single") {
+      if (rows.length === 0) {
+        return {
+          data: null,
+          error: { message: "JSON object requested, multiple (or no) rows returned", code: "PGRST116" },
+          count,
+        };
+      }
+      return { data: rows[0], error: null, count };
+    }
+    if (this.singleMode === "maybeSingle") {
+      return { data: rows[0] ?? null, error: null, count };
+    }
+    return { data: rows, error: null, count };
+  }
+
+  then<TResult1 = { data: unknown; error: null; count?: number | null }, TResult2 = never>(
+    onfulfilled?:
+      | ((value: { data: unknown; error: null; count?: number | null }) => TResult1 | PromiseLike<TResult1>)
+      | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2> {
+    return Promise.resolve(this.execute()).then(onfulfilled as never, onrejected as never);
+  }
+}
+
+function handleMockRpc(
+  db: MockDbState,
+  fnName: string,
+  args: Record<string, unknown> = {},
+): Promise<{ data: unknown; error: { message: string; code?: string } | null }> {
+  const nowIso = new Date().toISOString();
+
+  switch (fnName) {
+    case "consume_rate_limit":
+      return Promise.resolve({ data: { allowed: true, remaining: 99 }, error: null });
+
+    case "create_group_with_admin": {
+      const groupId = randomUUID();
+      const slug = String(args.p_slug || `group-${groupId.slice(0, 8)}`);
+      const createdBy = String(args.p_created_by || DEMO_USER_ID);
+      const userRow = db.tables.users.find((u) => u.id === createdBy);
+
+      db.tables.groups.push({
+        id: groupId,
+        name: args.p_name || "Untitled Group",
+        slug,
+        group_type: args.p_group_type || "RESIDENTIAL",
+        category: args.p_category || "HOME",
+        status: "ACTIVE",
+        base_currency: args.p_base_currency || "USD",
+        split_mode: args.p_split_mode || "EQUAL",
+        operational_budget_cents: null,
+        billing_cycle_anchor_day: args.p_billing_cycle_anchor_day ?? 1,
+        cycle_reset_day: args.p_billing_cycle_anchor_day ?? 1,
+        trip_auto_archive_enabled: false,
+        trip_auto_archive_days: 14,
+        residential_lease_prompt_enabled: true,
+        zero_balance_since: null,
+        lease_prompt_snoozed_until: null,
+        archived_at: null,
+        archived_by: null,
+        invite_token: `invite-${groupId.slice(0, 8)}`,
+        invite_token_version: 1,
+        created_by: createdBy,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+
+      db.tables.group_settings.push({
+        group_id: groupId,
+        operational_budget_cents: null,
+        allow_member_invites: true,
+        require_settlement_confirmation: true,
+        auto_settle_on_cycle_close: false,
+        reminder_cooldown_hours: 24,
+        updated_at: nowIso,
+      });
+
+      db.tables.group_members.push({
+        group_id: groupId,
+        user_id: createdBy,
+        role: "ADMIN",
+        status: "ACTIVE",
+        share_percentage: 100,
+        share_units: 1,
+        joined_at: nowIso,
+      });
+
+      return Promise.resolve({ data: { group_id: groupId, slug }, error: null });
+    }
+
+    case "create_expense_atomic": {
+      const expenseId = randomUUID();
+      const expense: Row = {
+        id: expenseId,
+        group_id: args.p_group_id,
+        paid_by: args.p_paid_by ?? DEMO_USER_ID,
+        created_by: args.p_created_by ?? DEMO_USER_ID,
+        description: args.p_description ?? "Expense",
+        category: args.p_category ?? "General",
+        amount_cents: Number(args.p_amount_cents ?? 0),
+        currency: args.p_currency ?? "USD",
+        expense_date: args.p_expense_date ?? nowIso.slice(0, 10),
+        split_method: args.p_split_method ?? "EQUAL",
+        split_breakdown: args.p_split_breakdown ?? [],
+        receipt_url: args.p_receipt_url ?? null,
+        is_locked: false,
+        deleted_at: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      db.tables.expenses.push(expense);
+      return Promise.resolve({ data: expense, error: null });
+    }
+
+    case "update_expense_atomic": {
+      const id = String(args.p_expense_id || "");
+      const idx = db.tables.expenses.findIndex((e) => e.id === id);
+      if (idx === -1) {
+        return Promise.resolve({ data: null, error: { message: "Expense not found", code: "P0002" } });
+      }
+      db.tables.expenses[idx] = {
+        ...db.tables.expenses[idx],
+        description: args.p_description ?? db.tables.expenses[idx].description,
+        category: args.p_category ?? db.tables.expenses[idx].category,
+        amount_cents: args.p_amount_cents ?? db.tables.expenses[idx].amount_cents,
+        updated_at: nowIso,
+      };
+      return Promise.resolve({ data: db.tables.expenses[idx], error: null });
+    }
+
+    case "delete_expense_atomic": {
+      const id = String(args.p_expense_id || "");
+      const idx = db.tables.expenses.findIndex((e) => e.id === id);
+      if (idx === -1) {
+        return Promise.resolve({ data: null, error: { message: "Expense not found", code: "P0002" } });
+      }
+      db.tables.expenses[idx] = {
+        ...db.tables.expenses[idx],
+        status: "DELETED",
+        deleted_at: nowIso,
+        updated_at: nowIso,
+      };
+      return Promise.resolve({ data: db.tables.expenses[idx], error: null });
+    }
+
+    case "create_settlement_atomic": {
+      const settlement: Row = {
+        id: randomUUID(),
+        group_id: args.p_group_id,
+        from_user_id: args.p_from_user_id,
+        to_user_id: args.p_to_user_id,
+        amount_cents: Number(args.p_amount_cents ?? 0),
+        currency: args.p_currency ?? "USD",
+        status: "PENDING",
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      db.tables.settlements.push(settlement);
+      return Promise.resolve({ data: settlement, error: null });
+    }
+
+    case "confirm_settlement_atomic": {
+      const id = String(args.p_settlement_id || "");
+      const idx = db.tables.settlements.findIndex((s) => s.id === id);
+      if (idx >= 0) {
+        db.tables.settlements[idx] = { ...db.tables.settlements[idx], status: "CONFIRMED", updated_at: nowIso };
+        return Promise.resolve({ data: db.tables.settlements[idx], error: null });
+      }
+      return Promise.resolve({ data: null, error: null });
+    }
+
+    case "delete_settlement_atomic": {
+      const id = String(args.p_settlement_id || "");
+      const idx = db.tables.settlements.findIndex((s) => s.id === id);
+      const removed = idx >= 0 ? db.tables.settlements.splice(idx, 1)[0] : null;
+      return Promise.resolve({ data: removed, error: null });
+    }
+
+    case "update_group_settings_atomic": {
+      const groupId = String(args.p_group_id || "");
+      const idx = db.tables.group_settings.findIndex((g) => g.group_id === groupId);
+      if (idx >= 0) {
+        db.tables.group_settings[idx] = { ...db.tables.group_settings[idx], ...args, updated_at: nowIso };
+        return Promise.resolve({ data: db.tables.group_settings[idx], error: null });
+      }
+      return Promise.resolve({ data: null, error: null });
+    }
+
+    case "create_settlement_handle_atomic": {
+      const row: Row = {
+        id: randomUUID(),
+        user_id: args.p_user_id ?? DEMO_USER_ID,
+        provider: args.p_provider ?? "VENMO",
+        handle: args.p_handle ?? "@demo",
+        display_note: args.p_display_note ?? null,
+        is_default: Boolean(args.p_is_default),
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      db.tables.settlement_handles.push(row);
+      return Promise.resolve({ data: row, error: null });
+    }
+
+    case "update_settlement_handle_atomic": {
+      const id = String(args.p_handle_id || "");
+      const idx = db.tables.settlement_handles.findIndex((h) => h.id === id);
+      if (idx >= 0) {
+        db.tables.settlement_handles[idx] = { ...db.tables.settlement_handles[idx], ...args, updated_at: nowIso };
+        return Promise.resolve({ data: db.tables.settlement_handles[idx], error: null });
+      }
+      return Promise.resolve({ data: null, error: null });
+    }
+
+    case "set_default_settlement_handle": {
+      const id = String(args.p_handle_id || "");
+      const userId = String(args.p_user_id || DEMO_USER_ID);
+      for (const h of db.tables.settlement_handles) {
+        if (h.user_id === userId) h.is_default = h.id === id;
+      }
+      return Promise.resolve({ data: { handle_id: id }, error: null });
+    }
+
+    case "close_billing_cycle_atomic": {
+      const cycleId = randomUUID();
+      return Promise.resolve({
+        data: { billing_cycle_id: cycleId, auto_settlements_created: 0, locked_expense_count: 0 },
+        error: null,
+      });
+    }
+
+    case "run_expense_report_query":
+      return Promise.resolve({ data: { rows: [], summary: { totalCents: 0, count: 0 } }, error: null });
+
+    case "claim_report_outbox_batch":
+      return Promise.resolve({ data: [], error: null });
+
+    default:
+      return Promise.resolve({ data: null, error: null });
+  }
+}
+
+export function createMockSupabaseClient(
+  cookieAdapter?: MockCookieAdapter,
+): SupabaseClient<Database> {
+  const db = getMockDb();
+
+  const resolveCurrentUser = (): User | null => {
+    const userId = cookieAdapter?.get(MOCK_AUTH_COOKIE);
+    if (!userId) return null;
+    return db.authUsers.get(userId) ?? db.authUsers.get(DEMO_USER_ID) ?? null;
+  };
+
+  const client = {
+    from(table: string) {
+      return new MockQueryBuilder(db, table);
+    },
+    rpc(fnName: string, args?: Record<string, unknown>) {
+      return handleMockRpc(db, fnName, args);
+    },
+    auth: {
+      async getUser() {
+        const user = resolveCurrentUser();
+        return { data: { user }, error: null };
+      },
+      async getSession() {
+        const user = resolveCurrentUser();
+        return {
+          data: {
+            session: user
+              ? {
+                  access_token: `mock-token-${user.id}`,
+                  refresh_token: "mock-refresh-token",
+                  expires_in: 3600,
+                  token_type: "bearer",
+                  user,
+                }
+              : null,
+          },
+          error: null,
+        };
+      },
+      async signInWithPassword(credentials: { email: string; password: string }) {
+        const email = credentials.email.trim().toLowerCase();
+        const found = Array.from(db.authUsers.values()).find(
+          (u) => u.email?.toLowerCase() === email,
+        );
+        const user = found ?? db.authUsers.get(DEMO_USER_ID)!;
+        cookieAdapter?.set(MOCK_AUTH_COOKIE, user.id, {
+          path: "/",
+          httpOnly: true,
+          sameSite: "lax",
+        });
+        return {
+          data: {
+            user,
+            session: {
+              access_token: `mock-token-${user.id}`,
+              refresh_token: "mock-refresh-token",
+              expires_in: 3600,
+              token_type: "bearer",
+              user,
+            },
+          },
+          error: null,
+        };
+      },
+      async signOut() {
+        cookieAdapter?.set(MOCK_AUTH_COOKIE, "", {
+          path: "/",
+          httpOnly: true,
+          sameSite: "lax",
+          maxAge: 0,
+        });
+        return { error: null };
+      },
+      async signInWithOtp() {
+        return { data: { user: null, session: null }, error: null };
+      },
+      async signInWithOAuth() {
+        return { data: { provider: "google", url: "/api/dev/demo-login" }, error: null };
+      },
+      async exchangeCodeForSession() {
+        const user = db.authUsers.get(DEMO_USER_ID)!;
+        cookieAdapter?.set(MOCK_AUTH_COOKIE, user.id, {
+          path: "/",
+          httpOnly: true,
+          sameSite: "lax",
+        });
+        return { data: { user, session: null }, error: null };
+      },
+      admin: {
+        async listUsers() {
+          return { data: { users: Array.from(db.authUsers.values()) }, error: null };
+        },
+        async getUserById(id: string) {
+          return { data: { user: db.authUsers.get(id) ?? null }, error: null };
+        },
+        async createUser(attrs: { email: string; user_metadata?: Record<string, unknown> }) {
+          const id = randomUUID();
+          const nowIso = new Date().toISOString();
+          const user: User = {
+            id,
+            aud: "authenticated",
+            role: "authenticated",
+            email: attrs.email,
+            email_confirmed_at: nowIso,
+            app_metadata: {},
+            user_metadata: attrs.user_metadata ?? {},
+            identities: [],
+            created_at: nowIso,
+            updated_at: nowIso,
+            is_anonymous: false,
+          };
+          db.authUsers.set(id, user);
+          return { data: { user }, error: null };
+        },
+        async deleteUser(id: string) {
+          db.authUsers.delete(id);
+          return { data: { user: null }, error: null };
+        },
+        async signOut() {
+          return { error: null };
+        },
+      },
+    },
+  };
+
+  return client as unknown as SupabaseClient<Database>;
+}

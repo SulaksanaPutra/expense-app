@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const isMockMode = process.env.E2E_MOCK_SUPABASE === "true";
+const defaultPort = isMockMode ? 3101 : 3100;
+const defaultBaseUrl = `http://127.0.0.1:${defaultPort}`;
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
@@ -11,7 +15,7 @@ export default defineConfig({
     : "list",
   timeout: 60_000,
   use: {
-    baseURL: process.env.E2E_BASE_URL || "http://127.0.0.1:3100",
+    baseURL: process.env.E2E_BASE_URL || defaultBaseUrl,
     trace: "retain-on-failure",
     video: process.env.CI ? "retain-on-failure" : "on",
   },
@@ -34,13 +38,14 @@ export default defineConfig({
   webServer: process.env.E2E_SKIP_WEBSERVER
     ? undefined
     : {
-        command: "npx next dev --port 3100 --hostname 127.0.0.1",
-        url: "http://127.0.0.1:3100/login",
-        reuseExistingServer: !process.env.CI,
+        command: `npx next dev --port ${defaultPort} --hostname 127.0.0.1`,
+        url: `${defaultBaseUrl}/login`,
+        reuseExistingServer: !process.env.CI && !isMockMode,
         timeout: 120_000,
         env: {
           ...process.env,
           LEDGERSPLIT_DEMO_MODE: "true",
+          E2E_MOCK_SUPABASE: isMockMode ? "true" : "false",
         },
       },
 });

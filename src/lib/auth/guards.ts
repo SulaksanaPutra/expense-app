@@ -2,9 +2,13 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import type { User } from "@supabase/supabase-js";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
+import { isE2EMockSupabaseEnabled } from "@/lib/supabase/mock";
 import { createClient } from "@/lib/supabase/server";
 
 export function hasSupabaseEnv(): boolean {
+  if (isE2EMockSupabaseEnabled()) {
+    return true;
+  }
   return Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim(),
