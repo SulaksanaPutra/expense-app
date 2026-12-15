@@ -142,12 +142,7 @@ vi.mock("@/services/transactions.service", () => ({
       groupStatus: GROUP_STATUS.ACTIVE,
       memberShares: [{ userId: USER_ID, status: MEMBER_STATUS.ACTIVE, sharePercentage: 100 }],
     })),
-    acceptGroupInviteAtomic: vi.fn(async () => ({
-      groupId: GROUP_ID,
-      slug: mockGroup.slug,
-      status: GROUP_STATUS.ACTIVE,
-      joinedSharePercentage: 50,
-    })),
+    acceptGroupInviteAtomic: vi.fn(async () => mockMembership),
   },
 }));
 

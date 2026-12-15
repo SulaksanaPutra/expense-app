@@ -4,13 +4,13 @@ const {
   getUserMock,
   fxGetRateMock,
   authSendMagicLinkMock,
-  claimReportOutboxBatchMock,
+  processReportOutboxBatchAtomicMock,
   expenseReportsListMock,
 } = vi.hoisted(() => ({
   getUserMock: vi.fn(),
   fxGetRateMock: vi.fn(),
   authSendMagicLinkMock: vi.fn(),
-  claimReportOutboxBatchMock: vi.fn(),
+  processReportOutboxBatchAtomicMock: vi.fn(),
   expenseReportsListMock: vi.fn(),
 }));
 
@@ -65,9 +65,9 @@ vi.mock("@/services/auth.service", () => ({
   },
 }));
 
-vi.mock("@/services/transactions.service", () => ({
-  transactionsService: {
-    claimReportOutboxBatch: claimReportOutboxBatchMock,
+vi.mock("@/services/report-outbox.service", () => ({
+  reportOutboxService: {
+    processBatchAtomic: processReportOutboxBatchAtomicMock,
   },
 }));
 
@@ -83,6 +83,7 @@ import {
   RateLimitExceededError,
   RecordNotFoundError,
 } from "@/lib/errors";
+import { resetReadyProbeCacheForTests } from "@/lib/health/probe-cache";
 import { resetInMemoryRateLimitsForTests } from "@/lib/security/rate-limit";
 import { app } from "@/app/api/[[...route]]/route";
 
@@ -96,10 +97,11 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     getUserMock.mockReset();
     fxGetRateMock.mockReset();
     authSendMagicLinkMock.mockReset();
-    claimReportOutboxBatchMock.mockReset();
+    processReportOutboxBatchAtomicMock.mockReset();
     expenseReportsListMock.mockReset();
     getUserMock.mockResolvedValue({ data: { user: null }, error: null });
     resetInMemoryRateLimitsForTests();
+    resetReadyProbeCacheForTests();
   });
 
   afterEach(() => {
@@ -294,7 +296,15 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     });
     expect(forbiddenCron.status).toBe(403);
 
-    claimReportOutboxBatchMock.mockResolvedValueOnce([]);
+    processReportOutboxBatchAtomicMock.mockResolvedValueOnce({
+      claimedCount: 0,
+      processedCount: 0,
+      failedCount: 0,
+      upsertedCount: 0,
+      deletedCount: 0,
+      lockedCount: 0,
+      lastSyncedAt: null,
+    });
     const okCron = await app.request("/api/cron/reports", {
       method: "POST",
       headers: {

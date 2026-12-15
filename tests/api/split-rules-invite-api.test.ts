@@ -387,6 +387,50 @@ function createMockSupabase(params: {
         }),
       };
     }),
+    rpc: vi.fn(
+      async (
+        fnName: string,
+        args?: {
+          p_group_id?: string;
+          p_user_id?: string;
+          p_auto_settle_on_reset?: boolean | null;
+          p_allow_any_member_add_expense?: boolean | null;
+          p_require_receipt_over_100?: boolean | null;
+          p_send_cycle_close_reminders?: boolean | null;
+          p_default_settlement_handle_id?: string | null;
+        },
+      ) => {
+        if (fnName === "update_group_settings_atomic") {
+          if (args?.p_group_id !== state.groupSettings.group_id) {
+            return {
+              data: null,
+              error: { code: "PGRST116", message: "No rows" },
+            };
+          }
+          if (typeof args.p_auto_settle_on_reset === "boolean") {
+            state.groupSettings.auto_settle_on_reset = args.p_auto_settle_on_reset;
+          }
+          if (typeof args.p_allow_any_member_add_expense === "boolean") {
+            state.groupSettings.allow_any_member_add_expense =
+              args.p_allow_any_member_add_expense;
+          }
+          if (typeof args.p_require_receipt_over_100 === "boolean") {
+            state.groupSettings.require_receipt_over_100 =
+              args.p_require_receipt_over_100;
+          }
+          if (typeof args.p_send_cycle_close_reminders === "boolean") {
+            state.groupSettings.send_cycle_close_reminders =
+              args.p_send_cycle_close_reminders;
+          }
+          state.groupSettings.updated_at = new Date().toISOString();
+          return { data: { ...state.groupSettings }, error: null };
+        }
+        return {
+          data: null,
+          error: { code: "PGRST202", message: `Unknown rpc ${fnName}` },
+        };
+      },
+    ),
   };
 
   return { client, state };

@@ -368,17 +368,17 @@ function createInMemorySupabase(db: InMemoryDb) {
           (m) => m.group_id === args.p_group_id && m.user_id === args.p_user_id,
         );
         if (!member) {
-          member = {
+          const createdMember: InMemoryMemberRow = {
             group_id: args.p_group_id,
             user_id: args.p_user_id,
             role: "MEMBER",
             status: "ACTIVE",
-            share_percentage: null,
+            share_percentage: 0,
             share_units: 1,
-            display_name: null,
             joined_at: "2026-01-01T00:00:00.000Z",
           };
-          db.group_members.push(member);
+          db.group_members.push(createdMember);
+          member = createdMember;
         }
         if (args.p_invite_id) {
           const inv = db.group_invites.find((i) => i.id === args.p_invite_id);
