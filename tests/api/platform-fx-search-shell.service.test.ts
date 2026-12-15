@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ValidationDomainError } from "@/lib/errors";
+import { clearCacheForTests } from "@/lib/fx/cache";
 import { fxService } from "@/services/fx.service";
 
 describe("fxService", () => {
   beforeEach(() => {
-    fxService.clearCacheForTests();
+    clearCacheForTests();
   });
 
   it("enforces validation errors for malformed currency codes", async () => {

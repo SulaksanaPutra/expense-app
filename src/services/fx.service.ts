@@ -1,9 +1,13 @@
-import type {
-  FxRateCacheOutput,
-  GetFxRateOutput,
-  GetFxRateRequest,
-} from "@/dto/fx";
+import type { GetFxRateOutput, GetFxRateRequest } from "@/dto/fx";
 import { ValidationDomainError } from "@/lib/errors";
+import {
+  deleteFxInFlight,
+  getFxCache,
+  getFxInFlight,
+  setFxCache,
+  setFxInFlight,
+  type FxInFlightResult,
+} from "@/lib/fx/cache";
 import {
   FX_CONSTANTS,
   FX_ERROR_CODES,
@@ -14,7 +18,6 @@ import {
 
 const FX_CACHE_TTL_MS = 5 * 60 * 1000;
 const FX_FALLBACK_CACHE_TTL_MS = 20_000;
-const FX_CACHE_MAX_ENTRIES = 500;
 
 const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   USD: 1,
@@ -32,27 +35,6 @@ const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   INR: 0.0119,
   MXN: 0.05,
 };
-
-const fxCache = new Map<string, FxRateCacheOutput>();
-const fxInFlight = new Map<
-  string,
-  Promise<Pick<FxRateCacheOutput, "rate" | "isFallback">>
->();
-
-function clearCacheForTests(): void {
-  fxCache.clear();
-  fxInFlight.clear();
-}
-
-function setFxCache(key: string, entry: FxRateCacheOutput): void {
-  if (fxCache.size >= FX_CACHE_MAX_ENTRIES && !fxCache.has(key)) {
-    const oldestKey = fxCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      fxCache.delete(oldestKey);
-    }
-  }
-  fxCache.set(key, entry);
-}
 
 async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
   const from = (request.from ?? FX_CONSTANTS.DEFAULT_CURRENCY)
@@ -76,7 +58,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
 
   const cacheKey = `${from}:${to}`;
   const now = Date.now();
-  const cached = fxCache.get(cacheKey);
+  const cached = getFxCache(cacheKey);
   if (cached && cached.expiresAt > now) {
     return {
       from,
@@ -89,9 +71,9 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
     };
   }
 
-  let pending = fxInFlight.get(cacheKey);
+  let pending = getFxInFlight(cacheKey);
   if (!pending) {
-    pending = (async (): Promise<Pick<FxRateCacheOutput, "rate" | "isFallback">> => {
+    pending = (async (): Promise<FxInFlightResult> => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 2000);
 
@@ -113,7 +95,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
             Number.isFinite(liveRate) &&
             liveRate > 0
           ) {
-            const result: Pick<FxRateCacheOutput, "rate" | "isFallback"> = {
+            const result: FxInFlightResult = {
               rate: Number(liveRate.toFixed(6)),
               isFallback: false,
             };
@@ -147,7 +129,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
         clearTimeout(timer);
       }
 
-      const fallbackResult: Pick<FxRateCacheOutput, "rate" | "isFallback"> = {
+      const fallbackResult: FxInFlightResult = {
         rate: Number(
           ((DEFAULT_USD_PER_UNIT[from] ?? 1) / (DEFAULT_USD_PER_UNIT[to] ?? 1)).toFixed(6),
         ),
@@ -162,9 +144,9 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
       });
       return fallbackResult;
     })().finally(() => {
-      fxInFlight.delete(cacheKey);
+      deleteFxInFlight(cacheKey);
     });
-    fxInFlight.set(cacheKey, pending);
+    setFxInFlight(cacheKey, pending);
   }
 
   const resolved = await pending;
@@ -179,5 +161,4 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
 
 export const fxService = {
   getRate,
-  clearCacheForTests,
 };

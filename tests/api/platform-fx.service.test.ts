@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearCacheForTests } from "@/lib/fx/cache";
 import { fxService } from "@/services/fx.service";
 import { FX_RATE_SOURCE } from "@/types/fx";
 
@@ -10,7 +11,7 @@ function stubFetch(mockFn: ReturnType<typeof vi.fn>) {
 describe("Platform FX Service (ADR-0011)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    fxService.clearCacheForTests();
+    clearCacheForTests();
   });
 
   afterEach(() => {
