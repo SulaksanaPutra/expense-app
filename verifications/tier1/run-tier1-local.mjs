@@ -37,7 +37,84 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+
+/**
+ * Validates that a loaded `typescript` module exposes the TypeScript 5.x JavaScript
+ * Compiler API (`ts.ScriptTarget`, `ts.createSourceFile`, `ts.SyntaxKind`).
+ * Fails fast with an actionable message if a native-only build (e.g. TypeScript 7 `tsgo`)
+ * or incompatible package is installed.
+ *
+ * @param {unknown} tsModule
+ * @returns {{ ok: boolean, version: string | null, error?: string }}
+ */
+export function assertTypeScriptCompilerApi(tsModule) {
+  const version =
+    tsModule && typeof tsModule === "object" && typeof tsModule.version === "string"
+      ? tsModule.version
+      : null;
+
+  const hasApi = Boolean(
+    tsModule &&
+      typeof tsModule === "object" &&
+      tsModule.ScriptTarget &&
+      typeof tsModule.ScriptTarget.Latest !== "undefined" &&
+      typeof tsModule.createSourceFile === "function" &&
+      tsModule.SyntaxKind,
+  );
+
+  if (!hasApi) {
+    const versionHint = version ? ` (detected version: ${version})` : "";
+    return {
+      ok: false,
+      version,
+      error:
+        `Incompatible TypeScript runtime${versionHint}: installed "typescript" package lacks the JS Compiler API (ts.ScriptTarget / ts.createSourceFile), such as TypeScript 7 (tsgo). ` +
+        `Tier 1 AST verification gates require TypeScript 5.x. Pin "typescript": "^5.8.0" in package.json and run "npm ci" or "npm install -D typescript@^5.8.0".`,
+    };
+  }
+
+  return { ok: true, version };
+}
+
+/**
+ * Resolves the `typescript` package from `rootDir` (falling back to the harness's own
+ * resolution path) and verifies the TypeScript 5.x JS Compiler API is available.
+ *
+ * @param {string} [rootDir]
+ * @returns {{ ok: boolean, version: string | null, error?: string }}
+ */
+export function checkTypeScriptCompilerRuntime(rootDir = process.cwd()) {
+  let tsModule = null;
+  let loadError = null;
+
+  try {
+    const pkgReq = createRequire(path.join(path.resolve(rootDir), "package.json"));
+    tsModule = pkgReq("typescript");
+  } catch (err) {
+    loadError = err;
+    try {
+      const localReq = createRequire(import.meta.url);
+      tsModule = localReq("typescript");
+      loadError = null;
+    } catch (fallbackErr) {
+      loadError = fallbackErr;
+    }
+  }
+
+  if (loadError) {
+    return {
+      ok: false,
+      version: null,
+      error:
+        `Missing TypeScript 5.x runtime: unable to load "typescript" (${loadError instanceof Error ? loadError.message : String(loadError)}). ` +
+        `Tier 1 AST verification gates require TypeScript 5.x; run "npm install -D typescript@^5.8.0".`,
+    };
+  }
+
+  return assertTypeScriptCompilerApi(tsModule);
+}
 
 export const ALL_ASPECTS = [
   "ui-ux",
@@ -130,11 +207,22 @@ export const ASPECT_GATE_MAP = {
     "lint",
     "openapi-contract-audit",
     "controller-auth-guards",
+    "verify-layer-boundaries",
     "verify-error-contracts",
     "verify-typed-constants",
     "verify-ledger-atomicity",
   ],
-  "business-logic": ["typecheck", "lint", "anti-mocking-audit", "stryker"],
+  "business-logic": [
+    "typecheck",
+    "lint",
+    "verify-error-contracts",
+    "verify-typed-constants",
+    "verify-ledger-atomicity",
+    "anti-mocking-audit",
+    "vitest",
+    "stryker",
+    "stryker-per-file",
+  ],
   architecture: [
     "typecheck",
     "lint",
@@ -152,6 +240,10 @@ export const ASPECT_GATE_MAP = {
   security: [
     "typecheck",
     "lint",
+    "verify-layer-boundaries",
+    "verify-error-contracts",
+    "verify-typed-constants",
+    "verify-ledger-atomicity",
     "anti-mocking-audit",
     "suppression-gate",
     "production-stub-scan",
@@ -181,7 +273,9 @@ export const GATE_ORDER = [
   "anti-mocking-audit",
   "suppression-gate",
   "production-stub-scan",
+  "vitest",
   "stryker",
+  "stryker-per-file",
 ];
 
 /** Fast static gates safe to fan out in parallel (~3-5s wall-clock). */
@@ -210,6 +304,7 @@ export const FAST_LOOP_EXCLUDED_GATES = new Set([
   "knip",
   "dependency-cruiser",
   "stryker",
+  "stryker-per-file",
 ]);
 
 /** File patterns that force `vitest related` to fall back to full `vitest run`. */
@@ -225,6 +320,10 @@ export const VITEST_FULL_FALLBACK_PATTERNS = [
   "tests/helpers/**",
   "tests/setup*",
   "supabase/migrations/**",
+  "middleware.ts",
+  "middleware.js",
+  "src/proxy.ts",
+  "verifications/tier1/**",
 ];
 
 /** File patterns that force local cached ESLint to scan the whole repo instead of only changed files. */
@@ -297,6 +396,19 @@ export function parseChecklistTriggers(yamlText) {
     if (aspectMatch) {
       aspect = aspectMatch[1].trim();
       inTriggers = false;
+      continue;
+    }
+
+    const inlineTriggersMatch = rawLine.match(/^path_triggers\s*:\s*\[(.*)\]\s*(?:#.*)?$/);
+    if (inlineTriggersMatch) {
+      inTriggers = false;
+      const body = inlineTriggersMatch[1].trim();
+      if (body) {
+        for (const token of body.split(",")) {
+          const cleaned = token.trim().replace(/^["']|["']$/g, "").trim();
+          if (cleaned) triggers.push(cleaned);
+        }
+      }
       continue;
     }
 
@@ -681,6 +793,31 @@ function resolveNodeBin(rootDir, relJsEntry, binName, args) {
  *   existingFileCheck?: (relPath: string) => boolean
  * }} [options]
  */
+export function resolveTrustedVerificationsDir(rootDir, trustedRootOption = null) {
+  const raw = trustedRootOption || process.env.TIER1_TRUSTED_ROOT || null;
+  if (!raw) {
+    return {
+      isTrustedOverride: false,
+      verificationsDir: path.join(rootDir, "verifications"),
+      trustedRepoRoot: rootDir,
+    };
+  }
+  const resolved = path.isAbsolute(raw) ? raw : path.resolve(rootDir, raw);
+  const nested = path.join(resolved, "verifications");
+  if (fs.existsSync(nested) && fs.statSync(nested).isDirectory()) {
+    return {
+      isTrustedOverride: true,
+      verificationsDir: nested,
+      trustedRepoRoot: resolved,
+    };
+  }
+  return {
+    isTrustedOverride: true,
+    verificationsDir: resolved,
+    trustedRepoRoot: path.dirname(resolved),
+  };
+}
+
 export function buildGateRegistry(rootDir, options = {}) {
   const mode = options.mode === "fast" ? "fast" : "full";
   const changedFiles = (options.changedFiles || [])
@@ -698,8 +835,11 @@ export function buildGateRegistry(rootDir, options = {}) {
     process.platform === "win32" ? "supabase.cmd" : "supabase",
   );
   const hasLocalSupabase = fs.existsSync(supabaseBin);
-  const a11yDomIdsScript = path.join(rootDir, "verifications", "tier1", "a11y", "audit-a11y-dom-ids.mjs");
-  const arbitraryClassesScript = path.join(rootDir, "verifications", "tier1", "a11y", "audit-arbitrary-classes.mjs");
+  const trustedInfo = resolveTrustedVerificationsDir(rootDir, options.trustedRoot);
+  const vDir = trustedInfo.verificationsDir;
+  const vPath = (...parts) => path.join(vDir, ...parts);
+  const a11yDomIdsScript = vPath("tier1", "a11y", "audit-a11y-dom-ids.mjs");
+  const arbitraryClassesScript = vPath("tier1", "a11y", "audit-arbitrary-classes.mjs");
 
   const existingChangedFiles = changedFiles.filter((file) => fileExists(file));
 
@@ -714,8 +854,17 @@ export function buildGateRegistry(rootDir, options = {}) {
   //     (falls back to full cached scan when eslint config / deps change or no changed files are present).
   let lintGate;
   let eslintStrategy;
+  const trustedEslintArgs = [];
+  if (trustedInfo.isTrustedOverride) {
+    const repoEslint = path.join(trustedInfo.trustedRepoRoot, "eslint.config.mjs");
+    const cfgPath = fs.existsSync(repoEslint)
+      ? repoEslint
+      : vPath("tier1", "configs", "eslint.config.recommended.mjs");
+    trustedEslintArgs.push("--no-config-lookup", "--config", cfgPath);
+  }
   if (mode === "full") {
     const eslintCommand = resolveNodeBin(rootDir, "node_modules/eslint/bin/eslint.js", "eslint", [
+      ...trustedEslintArgs,
       "--max-warnings=0",
       ".",
     ]);
@@ -748,7 +897,32 @@ export function buildGateRegistry(rootDir, options = {}) {
       };
     } else {
       const lintableChanged = filterLintableFiles(existingChangedFiles);
-      if (lintableChanged.length === 0) {
+      const lintableDeletedOnly =
+        lintableChanged.length === 0 && filterLintableFiles(changedFiles).length > 0;
+      if (lintableDeletedOnly) {
+        const eslintCommand = resolveNodeBin(
+          rootDir,
+          "node_modules/eslint/bin/eslint.js",
+          "eslint",
+          [
+            "--max-warnings=0",
+            "--cache",
+            "--cache-strategy",
+            "content",
+            "--cache-location",
+            ESLINT_LOCAL_CACHE_LOCATION,
+            ".",
+          ],
+        );
+        eslintStrategy = "full-cached-delete-only-fallback";
+        lintGate = {
+          name: "lint",
+          type: "command",
+          ...eslintCommand,
+          strategy: eslintStrategy,
+          timeoutMs: 300_000,
+        };
+      } else if (lintableChanged.length === 0) {
         eslintStrategy = "skip-no-lintable-files";
         lintGate = {
           name: "lint",
@@ -869,18 +1043,25 @@ export function buildGateRegistry(rootDir, options = {}) {
     }
   }
 
-  const knipCommand = resolveNodeBin(rootDir, "node_modules/knip/bin/knip.js", "knip", []);
+  const trustedKnipArgs = [];
+  if (trustedInfo.isTrustedOverride) {
+    const repoKnip = path.join(trustedInfo.trustedRepoRoot, "knip.json");
+    if (fs.existsSync(repoKnip)) {
+      trustedKnipArgs.push("--config", repoKnip);
+    }
+  }
+  const knipCommand = resolveNodeBin(rootDir, "node_modules/knip/bin/knip.js", "knip", trustedKnipArgs);
   const depcruiseCommand = resolveNodeBin(
     rootDir,
     "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs",
     "depcruise",
-    ["--config", "verifications/tier1/arch/.dependency-cruiser.mjs", "src"],
+    ["--config", vPath("tier1", "arch", ".dependency-cruiser.mjs"), "src"],
   );
   const strykerCommand = resolveNodeBin(
     rootDir,
     "node_modules/@stryker-mutator/core/bin/stryker.js",
     "stryker",
-    ["run", "verifications/tier1/business-logic/stryker.config.mjs", "--incremental"],
+    ["run", vPath("tier1", "business-logic", "stryker.config.mjs"), "--incremental"],
   );
 
   return {
@@ -902,7 +1083,7 @@ export function buildGateRegistry(rootDir, options = {}) {
           name: "a11y-dom-ids",
           type: "command",
           cmd: nodeCmd,
-          args: ["verifications/tier1/a11y/audit-a11y-dom-ids.mjs", "--fail-on-violation"],
+          args: [vPath("tier1", "a11y", "audit-a11y-dom-ids.mjs"), "--fail-on-violation"],
         }
         : {
           name: "a11y-dom-ids",
@@ -914,7 +1095,7 @@ export function buildGateRegistry(rootDir, options = {}) {
           name: "arbitrary-classes",
           type: "command",
           cmd: nodeCmd,
-          args: ["verifications/tier1/a11y/audit-arbitrary-classes.mjs", "--fail-on-match"],
+          args: [vPath("tier1", "a11y", "audit-arbitrary-classes.mjs"), "--fail-on-match"],
         }
         : {
           name: "arbitrary-classes",
@@ -925,37 +1106,37 @@ export function buildGateRegistry(rootDir, options = {}) {
         name: "verify-layer-boundaries",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/arch/verify-layer-boundaries.mjs"],
+        args: [vPath("tier1", "arch", "verify-layer-boundaries.mjs")],
       },
       "verify-architecture-patterns": {
         name: "verify-architecture-patterns",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/arch/verify-architecture-patterns.mjs"],
+        args: [vPath("tier1", "arch", "verify-architecture-patterns.mjs")],
       },
       "verify-error-contracts": {
         name: "verify-error-contracts",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/arch/verify-error-contracts.mjs"],
+        args: [vPath("tier1", "arch", "verify-error-contracts.mjs")],
       },
       "verify-client-http-contracts": {
         name: "verify-client-http-contracts",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/arch/verify-client-http-contracts.mjs"],
+        args: [vPath("tier1", "arch", "verify-client-http-contracts.mjs")],
       },
       "verify-typed-constants": {
         name: "verify-typed-constants",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/arch/verify-typed-constants.mjs"],
+        args: [vPath("tier1", "arch", "verify-typed-constants.mjs")],
       },
       "verify-ledger-atomicity": {
         name: "verify-ledger-atomicity",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/arch/verify-ledger-atomicity.mjs"],
+        args: [vPath("tier1", "arch", "verify-ledger-atomicity.mjs")],
       },
       "dependency-cruiser": {
         name: "dependency-cruiser",
@@ -974,19 +1155,27 @@ export function buildGateRegistry(rootDir, options = {}) {
         name: "migration-audit",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/db/check-migrations.mjs", "--strict"],
+        args: [vPath("tier1", "db", "check-migrations.mjs"), "--strict"],
       },
       "schema-contracts": {
         name: "schema-contracts",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/db/check-schema-contracts.mjs"],
+        args: [vPath("tier1", "db", "check-schema-contracts.mjs")],
       },
       "openapi-contract-audit": {
         name: "openapi-contract-audit",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/api/openapi-contract-check.mjs", "--strict"],
+        args: [
+          vPath("tier1", "api", "openapi-contract-check.mjs"),
+          "--strict",
+          ...(options.baselineAllowlist
+            ? [
+                `--public-allowlist=${path.join(options.baselineAllowlist, "tier1", "api", "public-endpoints-allowlist.json")}`,
+              ]
+            : []),
+        ],
       },
       "controller-auth-guards": {
         name: "controller-auth-guards",
@@ -998,25 +1187,25 @@ export function buildGateRegistry(rootDir, options = {}) {
         name: "anti-mocking-audit",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/semgrep/check-anti-mocking.mjs"],
+        args: [vPath("tier1", "semgrep", "check-anti-mocking.mjs"), "--strict"],
       },
       "suppression-gate": {
         name: "suppression-gate",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/semgrep/check-suppressions.mjs"],
+        args: [vPath("tier1", "semgrep", "check-suppressions.mjs")],
       },
       "production-stub-scan": {
         name: "production-stub-scan",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/semgrep/check-production-stubs.mjs"],
+        args: [vPath("tier1", "semgrep", "check-production-stubs.mjs")],
       },
       "design-tokens": {
         name: "design-tokens",
         type: "command",
         cmd: nodeCmd,
-        args: ["verifications/tier1/a11y/check-design-tokens.mjs"],
+        args: [vPath("tier1", "a11y", "check-design-tokens.mjs")],
       },
       vitest: vitestGate,
       stryker: {
@@ -1024,6 +1213,16 @@ export function buildGateRegistry(rootDir, options = {}) {
         type: "command",
         ...strykerCommand,
         timeoutMs: 1_800_000,
+      },
+      "stryker-per-file": {
+        name: "stryker-per-file",
+        type: "command",
+        cmd: nodeCmd,
+        args: [
+          vPath("tier1", "business-logic", "check-stryker-per-file.mjs"),
+          "--report=reports/mutation/mutation.json",
+          "--min-score=70",
+        ],
       },
     },
     meta: {
@@ -1171,6 +1370,7 @@ export function resolveExecutionPlan(options) {
     mode,
     changedFiles,
     existingFileCheck: options.existingFileCheck,
+    baselineAllowlist: options.baselineAllowlist ?? null,
   });
 
   const hasLint = orderedGates.includes("lint");
@@ -1240,6 +1440,7 @@ function executeGateAsync(gate, rootDir, dryRun) {
       ...(needsShell ? { shell: true } : {}),
     });
 
+    let killTimer = null;
     const timer = setTimeout(() => {
       timedOut = true;
       try {
@@ -1247,6 +1448,15 @@ function executeGateAsync(gate, rootDir, dryRun) {
       } catch {
         // Ignore kill error
       }
+      killTimer = setTimeout(() => {
+        if (!settled) {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // Ignore kill error
+          }
+        }
+      }, 5_000);
     }, timeoutMs);
 
     child.stdout?.on("data", (chunk) => stdoutChunks.push(chunk));
@@ -1256,6 +1466,7 @@ function executeGateAsync(gate, rootDir, dryRun) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
       const stdout = Buffer.concat(stdoutChunks).toString("utf8");
       const stderr = Buffer.concat(stderrChunks).toString("utf8");
       const timeoutMsg = timedOut ? `Gate timed out after ${timeoutMs}ms` : null;
@@ -1315,6 +1526,9 @@ function parseCliArgs(argv) {
     errorsOnly: false,
     json: false,
     dryRun: false,
+    strict: false,
+    baselineAllowlist: null,
+    trustedRoot: process.env.TIER1_TRUSTED_ROOT || null,
     root: process.cwd(),
   };
 
@@ -1324,6 +1538,9 @@ function parseCliArgs(argv) {
     else if (arg === "--full") args.full = true;
     else if (arg === "--list") args.list = true;
     else if (arg === "--errors-only") args.errorsOnly = true;
+    else if (arg === "--strict") args.strict = true;
+    else if (arg.startsWith("--baseline-allowlist=")) args.baselineAllowlist = arg.slice("--baseline-allowlist=".length);
+    else if (arg.startsWith("--trusted-root=")) args.trustedRoot = arg.slice("--trusted-root=".length);
     else if (arg.startsWith("--aspect=")) args.aspect = arg.slice("--aspect=".length);
     else if (arg.startsWith("--gate=")) args.gate = arg.slice("--gate=".length);
     else if (arg.startsWith("--root=")) args.root = arg.slice("--root=".length);
@@ -1370,6 +1587,8 @@ async function main() {
     changedFiles,
     rootDir,
     checklistsDir,
+    baselineAllowlist: args.baselineAllowlist,
+    trustedRoot: args.trustedRoot,
   });
 
   if (!plan.ok) {
@@ -1379,6 +1598,25 @@ async function main() {
       console.error(`[tier1:local] ERROR: ${plan.error}`);
     }
     process.exit(1);
+  }
+
+  // Fail fast if the installed `typescript` package lacks the 5.x JS Compiler API (e.g. TS 7 tsgo)
+  if (!args.dryRun && plan.orderedGates.length > 0) {
+    const tsCheck = checkTypeScriptCompilerRuntime(rootDir);
+    if (!tsCheck.ok) {
+      const errReport = {
+        ok: false,
+        tier: 1,
+        error: tsCheck.error,
+        typescriptVersion: tsCheck.version,
+      };
+      if (args.json) {
+        console.log(JSON.stringify(errReport, null, 2));
+      } else {
+        console.error(`[tier1:local] ERROR: ${tsCheck.error}`);
+      }
+      process.exit(1);
+    }
   }
 
   // Run independent gates in parallel with bounded concurrency; run Stryker sequentially
@@ -1399,7 +1637,19 @@ async function main() {
     }
   }
 
+  const typecheckFailed = resultMap.get("typecheck")?.status === "failed";
   for (const gateName of sequentialGateNames) {
+    if (gateName === "stryker" && typecheckFailed && !args.dryRun) {
+      resultMap.set(gateName, {
+        gate: gateName,
+        status: "skipped",
+        exitCode: 0,
+        durationMs: 0,
+        summary: "Skipped Stryker because typecheck failed (fail-fast)",
+        output: "Skipped Stryker because typecheck failed.",
+      });
+      continue;
+    }
     const res = await executeGateAsync(plan.registry[gateName], rootDir, args.dryRun);
     resultMap.set(res.gate, res);
   }

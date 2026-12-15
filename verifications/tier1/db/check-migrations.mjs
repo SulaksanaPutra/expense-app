@@ -27,29 +27,48 @@ const ALTER_ADD_NOT_NULL_RE =
   /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+ADD\s+(?!CONSTRAINT\b)(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?([^;]+)/gi;
 const DROP_TABLE_RE =
   /\bDROP\s+TABLE\s+(IF\s+EXISTS\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
-const DROP_COLUMN_RE =
-  /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+DROP\s+(?!CONSTRAINT\b|POLICY\b|DEFAULT\b|RULE\b|TRIGGER\b)(?:COLUMN\s+)?(IF\s+EXISTS\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
-const TRUNCATE_RE = /(?<!\b(?:BEFORE|AFTER|OR)\s+)\bTRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?(?!ON\b|EXECUTE\b)(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+const DROP_SCHEMA_CASCADE_RE =
+  /\bDROP\s+SCHEMA\s+(?:IF\s+EXISTS\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+CASCADE\b/gi;
+const TRUNCATE_RE =
+  /(?<!\b(?:BEFORE|AFTER|OR)\s+)\bTRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?(?!ON\b|EXECUTE\b)(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
 const ENABLE_RLS_RE =
   /(?:^|;)\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/gi;
+const DISABLE_RLS_RE =
+  /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?([a-zA-Z_%][a-zA-Z0-9_%]*)"?)\s*\.\s*)?"?([a-zA-Z_%][a-zA-Z0-9_%]*)"?\s+DISABLE\s+ROW\s+LEVEL\s+SECURITY\b/gi;
+const GRANT_ANON_RE = /\bGRANT\s+[^;]*?\bTO\s+[^;]*?\b(?:anon|public)\b/gi;
+const DEFAULT_PRIV_ANON_RE =
+  /\bALTER\s+DEFAULT\s+PRIVILEGES\b[^;]*?\bGRANT\b[^;]*?\bTO\s+[^;]*?\b(?:anon|public)\b/gi;
+const CREATE_MATVIEW_RE =
+  /\bCREATE\s+MATERIALIZED\s+VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+const CREATE_VIEW_RE =
+  /\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:TEMP\s+|TEMPORARY\s+)?VIEW\s+(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?([^;]*)/gi;
 const CREATE_FUNCTION_RE =
   /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*\(/gi;
+const ALTER_FUNCTION_RE =
+  /\bALTER\s+FUNCTION\s+(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*\([^;]*;/gi;
 const REVOKE_FUNCTION_RE =
   /\bREVOKE\s+(?:EXECUTE|ALL(?:\s+PRIVILEGES)?)\s+ON\s+FUNCTION\s+([^;]+?)\s+FROM\s+([^;]+)/gi;
-const TRIGGER_DEPTH_GT_ZERO_RE = /\bpg_trigger_depth\s*\(\s*\)\s*>\s*0\b/gi;
+const TRIGGER_DEPTH_BAD_RE =
+  /\bpg_trigger_depth\s*\(\s*\)\s*(?:>\s*0|<\s*(?:[2-9]|\d{2,})|<=\s*(?:[1-9]\d*))\b/gi;
 const REQUIRED_REVOKE_GRANTEES = ["public", "anon", "authenticated"];
 
 const DOLLAR_QUOTE_TAG_RE = /^\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$/;
 
-/**
- * Strips SQL comments (line `--` and nested `/* /* ... *\/ *\/` block comments)
- * and masks single-quoted (`'...'`) and PostgreSQL dollar-quoted (`$$...$$`,
- * `$tag$...$tag$`) string literal contents with spaces while preserving
- * newlines and exact character offsets.
- *
- * @param {string} sql
- * @returns {string}
- */
+function isEscapeStringPrefix(sql, quoteIdx) {
+  if (quoteIdx <= 0) return false;
+  const prev = sql[quoteIdx - 1];
+  if (prev !== "E" && prev !== "e") return false;
+  if (quoteIdx === 1) return true;
+  return !/[a-zA-Z0-9_$]/.test(sql[quoteIdx - 2]);
+}
+
+function isDynamicExecuteContext(outSoFar, fullSql) {
+  if (/(?:\bEXECUTE\s+|\bEXECUTE\s+format\s*\(\s*)$/i.test(outSoFar)) return true;
+  // If the migration contains dynamic EXECUTE, preserve PL/pgSQL variable-assigned SQL strings too
+  if (/\bEXECUTE\b/i.test(fullSql) && /:=\s*$/.test(outSoFar)) return true;
+  return false;
+}
+
 function stripSqlComments(sql) {
   let out = "";
   let i = 0;
@@ -59,11 +78,16 @@ function stripSqlComments(sql) {
     const ch = sql[i];
     const next = sql[i + 1];
 
-    // Single-quoted string literal (mask contents with spaces, preserve newlines)
     if (ch === "'") {
+      const isEscapeStr = isEscapeStringPrefix(sql, i);
       out += "'";
       i += 1;
       while (i < len) {
+        if (isEscapeStr && sql[i] === "\\" && i + 1 < len) {
+          out += sql[i + 1] === "\n" ? " \n" : "  ";
+          i += 2;
+          continue;
+        }
         if (sql[i] === "'" && sql[i + 1] === "'") {
           out += "  ";
           i += 2;
@@ -80,7 +104,6 @@ function stripSqlComments(sql) {
       continue;
     }
 
-    // PostgreSQL dollar-quoted string literal ($$...$$ or $tag$...$tag$)
     if (ch === "$") {
       const tagMatch = DOLLAR_QUOTE_TAG_RE.exec(sql.slice(i));
       if (tagMatch) {
@@ -100,7 +123,6 @@ function stripSqlComments(sql) {
       }
     }
 
-    // Line comment -- ...
     if (ch === "-" && next === "-") {
       while (i < len && sql[i] !== "\n") {
         out += " ";
@@ -109,7 +131,6 @@ function stripSqlComments(sql) {
       continue;
     }
 
-    // Nested block comment /* /* ... */ */
     if (ch === "/" && next === "*") {
       let depth = 1;
       out += "  ";
@@ -141,11 +162,100 @@ function stripSqlComments(sql) {
 }
 
 /**
- * Computes 1-based line number for a character offset in text.
- * @param {string} text
- * @param {number} index
- * @returns {number}
+ * Strips SQL comments (-- and nested /* ... * /) AND single-quoted string literals
+ * while preserving dollar-quoted bodies (DO $$ ... $$, function bodies) and
+ * dynamic SQL passed directly to PL/pgSQL `EXECUTE '...'` / `EXECUTE format('...')`.
+ * Line breaks are preserved 1:1 so lineNumberAt() remains exact.
  */
+function stripCommentsAndSingleQuotedStrings(sql) {
+  let out = "";
+  let i = 0;
+  const len = sql.length;
+  while (i < len) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (ch === "'") {
+      const isEscapeStr = isEscapeStringPrefix(sql, i);
+      const keepDynamicSql = isDynamicExecuteContext(out, sql);
+      out += keepDynamicSql ? " " : "'";
+      i += 1;
+      while (i < len) {
+        if (isEscapeStr && sql[i] === "\\" && i + 1 < len) {
+          out += keepDynamicSql
+            ? sql[i] + sql[i + 1]
+            : sql[i + 1] === "\n"
+              ? " \n"
+              : "  ";
+          i += 2;
+          continue;
+        }
+        if (sql[i] === "'" && sql[i + 1] === "'") {
+          out += keepDynamicSql ? "''" : "  ";
+          i += 2;
+          continue;
+        }
+        if (sql[i] === "'") {
+          out += keepDynamicSql ? " " : "'";
+          i += 1;
+          break;
+        }
+        out += keepDynamicSql ? sql[i] : sql[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "-" && next === "-") {
+      while (i < len && sql[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      let depth = 1;
+      out += "  ";
+      i += 2;
+      while (i < len && depth > 0) {
+        if (sql[i] === "/" && sql[i + 1] === "*") {
+          depth += 1;
+          out += "  ";
+          i += 2;
+        } else if (sql[i] === "*" && sql[i + 1] === "/") {
+          depth -= 1;
+          out += "  ";
+          i += 2;
+        } else {
+          out += sql[i] === "\n" ? "\n" : " ";
+          i += 1;
+        }
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+function extractDoBlockBodies(commentAndStringFreeSql) {
+  const bodies = [];
+  const doStartRe = /\bDO\s+(?:LANGUAGE\s+[a-zA-Z_][a-zA-Z0-9_]*\s+)?(\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$)/gi;
+  let m;
+  while ((m = doStartRe.exec(commentAndStringFreeSql)) !== null) {
+    const tag = m[1];
+    const bodyStart = m.index + m[0].length;
+    const bodyEnd = commentAndStringFreeSql.indexOf(tag, bodyStart);
+    if (bodyEnd !== -1) {
+      bodies.push({
+        body: commentAndStringFreeSql.slice(bodyStart, bodyEnd),
+        offset: bodyStart,
+      });
+      doStartRe.lastIndex = bodyEnd + tag.length;
+    }
+  }
+  return bodies;
+}
+
 function lineNumberAt(text, index) {
   let line = 1;
   for (let i = 0; i < index && i < text.length; i += 1) {
@@ -154,23 +264,12 @@ function lineNumberAt(text, index) {
   return line;
 }
 
-/**
- * Normalizes schema + table identifier to lowercase "schema.table".
- * @param {string | undefined} schema
- * @param {string | undefined} table
- * @returns {string}
- */
 function normalizeTableKey(schema, table) {
   if (!table) return "";
   const s = (schema || "public").toLowerCase();
   return `${s}.${table.toLowerCase()}`;
 }
 
-/**
- * Splits a SQL clause by top-level commas (ignoring commas inside parentheses).
- * @param {string} text
- * @returns {string[]}
- */
 function splitTopLevelCommas(text) {
   const parts = [];
   let depth = 0;
@@ -189,11 +288,6 @@ function splitTopLevelCommas(text) {
   return parts;
 }
 
-/**
- * Collects revoked grantees per normalized "schema.function" key from comment-stripped SQL.
- * @param {string} strippedSql
- * @returns {Map<string, Set<string>>}
- */
 function collectRevokedFunctionGrantees(strippedSql) {
   const revokedByFn = new Map();
   REVOKE_FUNCTION_RE.lastIndex = 0;
@@ -235,14 +329,6 @@ function collectRevokedFunctionGrantees(strippedSql) {
   return revokedByFn;
 }
 
-/**
- * Audits a single PostgreSQL 17 migration SQL file.
- *
- * @param {string} filename
- * @param {string} sql
- * @param {{ strict?: boolean }} [options]
- * @returns {{ file: string, findings: Array<{ file: string, line: number, rule: string, severity: "error" | "warn", message: string }>, errors: number, warnings: number }}
- */
 export function auditMigrationSql(filename, sql, options = {}) {
   const strict = Boolean(options.strict);
   const advisorySeverity = strict ? "error" : "warn";
@@ -263,6 +349,8 @@ export function auditMigrationSql(filename, sql, options = {}) {
   }
 
   const stripped = stripSqlComments(raw);
+  const commentFreeSql = stripCommentsAndSingleQuotedStrings(raw);
+
   if (!stripped.trim()) {
     findings.push({
       file: filename,
@@ -307,7 +395,78 @@ export function auditMigrationSql(filename, sql, options = {}) {
     }
   }
 
-  // 2. Non-concurrent CREATE INDEX on existing tables (tables not created in this same migration)
+  // 1b. Ban DISABLE ROW LEVEL SECURITY (scan both top-level and dollar-quoted bodies)
+  DISABLE_RLS_RE.lastIndex = 0;
+  let disableRlsMatch;
+  while ((disableRlsMatch = DISABLE_RLS_RE.exec(commentFreeSql)) !== null) {
+    const key = normalizeTableKey(disableRlsMatch[1], disableRlsMatch[2]);
+    findings.push({
+      file: filename,
+      line: lineNumberAt(commentFreeSql, disableRlsMatch.index),
+      rule: "ban-disable-rls",
+      severity: "error",
+      message: `Disabling Row Level Security on "${key}" is unconditionally forbidden.`,
+    });
+  }
+
+  // 1c. Ban GRANT ... TO anon and ALTER DEFAULT PRIVILEGES ... TO anon
+  GRANT_ANON_RE.lastIndex = 0;
+  let grantMatch;
+  while ((grantMatch = GRANT_ANON_RE.exec(commentFreeSql)) !== null) {
+    findings.push({
+      file: filename,
+      line: lineNumberAt(commentFreeSql, grantMatch.index),
+      rule: "ban-grant-to-anon",
+      severity: "error",
+      message: `Granting database privileges to the "anon" role is forbidden.`,
+    });
+  }
+
+  DEFAULT_PRIV_ANON_RE.lastIndex = 0;
+  let defPrivMatch;
+  while ((defPrivMatch = DEFAULT_PRIV_ANON_RE.exec(commentFreeSql)) !== null) {
+    findings.push({
+      file: filename,
+      line: lineNumberAt(commentFreeSql, defPrivMatch.index),
+      rule: "ban-grant-to-anon",
+      severity: "error",
+      message: `ALTER DEFAULT PRIVILEGES granting access to "anon" is forbidden.`,
+    });
+  }
+
+  // 1d. Ban CREATE MATERIALIZED VIEW in public & CREATE VIEW without security_invoker = true
+  CREATE_MATVIEW_RE.lastIndex = 0;
+  let matViewMatch;
+  while ((matViewMatch = CREATE_MATVIEW_RE.exec(commentFreeSql)) !== null) {
+    const schema = (matViewMatch[1] || "public").toLowerCase();
+    if (schema === "public") {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(commentFreeSql, matViewMatch.index),
+        rule: "ban-materialized-view-in-public",
+        severity: "error",
+        message: `CREATE MATERIALIZED VIEW "public.${matViewMatch[2]}" bypasses RLS and is exposed to PostgREST.`,
+      });
+    }
+  }
+
+  CREATE_VIEW_RE.lastIndex = 0;
+  let viewMatch;
+  while ((viewMatch = CREATE_VIEW_RE.exec(commentFreeSql)) !== null) {
+    const viewName = normalizeTableKey(viewMatch[1], viewMatch[2]);
+    const rest = viewMatch[3] || "";
+    if (!/\bsecurity_invoker\s*=\s*(?:true|on|1)\b/i.test(rest)) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(commentFreeSql, viewMatch.index),
+        rule: "require-security-invoker-view",
+        severity: "error",
+        message: `CREATE VIEW "${viewName}" must specify WITH (security_invoker = true) or be replaced with a normalized table.`,
+      });
+    }
+  }
+
+  // 2. Non-concurrent CREATE INDEX on existing tables
   CREATE_INDEX_RE.lastIndex = 0;
   let indexMatch;
   while ((indexMatch = CREATE_INDEX_RE.exec(stripped)) !== null) {
@@ -324,24 +483,13 @@ export function auditMigrationSql(filename, sql, options = {}) {
     }
   }
 
-  // 3. ALTER TABLE ... ADD COLUMN ... NOT NULL without DEFAULT (check each comma-separated ADD clause independently)
+  // 3. ALTER TABLE ... ADD COLUMN ... NOT NULL without DEFAULT
   ALTER_ADD_NOT_NULL_RE.lastIndex = 0;
   let addColMatch;
   while ((addColMatch = ALTER_ADD_NOT_NULL_RE.exec(stripped)) !== null) {
     const tableName = addColMatch[1];
     const fullClause = addColMatch[2];
-    const subClauses = [];
-    let depth = 0;
-    let start = 0;
-    for (let i = 0; i < fullClause.length; i += 1) {
-      if (fullClause[i] === "(") depth += 1;
-      else if (fullClause[i] === ")") depth = Math.max(0, depth - 1);
-      else if (fullClause[i] === "," && depth === 0) {
-        subClauses.push(fullClause.slice(start, i));
-        start = i + 1;
-      }
-    }
-    if (start < fullClause.length) subClauses.push(fullClause.slice(start));
+    const subClauses = splitTopLevelCommas(fullClause);
 
     for (const clause of subClauses) {
       if (/\bNOT\s+NULL\b/i.test(clause) && !/\bDEFAULT\b/i.test(clause)) {
@@ -356,16 +504,36 @@ export function auditMigrationSql(filename, sql, options = {}) {
     }
   }
 
-  // 4. Destructive DROP TABLE / DROP COLUMN / TRUNCATE
+  // 4. Destructive DROP TABLE / DROP SCHEMA CASCADE / DROP COLUMN / TRUNCATE / RENAME-TO-DROP-IN-SAME-MIGRATION
+  const renamedToDropTargets = new Set();
+  const renameToDropRe =
+    /\bRENAME\s+(?:(?:TABLE|COLUMN)\s+)?"?[a-zA-Z_][a-zA-Z0-9_]*"?\s+TO\s+"?(drop_[a-zA-Z0-9_]*)"?/gi;
+  let rMatch;
+  while ((rMatch = renameToDropRe.exec(stripped)) !== null) {
+    renamedToDropTargets.add(rMatch[1].toLowerCase());
+  }
+
+  DROP_SCHEMA_CASCADE_RE.lastIndex = 0;
+  let dropSchemaMatch;
+  while ((dropSchemaMatch = DROP_SCHEMA_CASCADE_RE.exec(commentFreeSql)) !== null) {
+    findings.push({
+      file: filename,
+      line: lineNumberAt(commentFreeSql, dropSchemaMatch.index),
+      rule: "ban-drop-schema-cascade",
+      severity: "error",
+      message: `DROP SCHEMA "${dropSchemaMatch[1]}" CASCADE is forbidden in migrations.`,
+    });
+  }
+
   DROP_TABLE_RE.lastIndex = 0;
   let dropTableMatch;
-  while ((dropTableMatch = DROP_TABLE_RE.exec(stripped)) !== null) {
+  while ((dropTableMatch = DROP_TABLE_RE.exec(commentFreeSql)) !== null) {
     const hasIfExists = Boolean(dropTableMatch[1]);
     const tableName = dropTableMatch[3];
     if (!hasIfExists) {
       findings.push({
         file: filename,
-        line: lineNumberAt(stripped, dropTableMatch.index),
+        line: lineNumberAt(commentFreeSql, dropTableMatch.index),
         rule: "unguarded-drop-table",
         severity: "error",
         message: `Unguarded DROP TABLE "${tableName}" without IF EXISTS is forbidden.`,
@@ -373,30 +541,40 @@ export function auditMigrationSql(filename, sql, options = {}) {
     } else if (!/^drop_/i.test(tableName)) {
       findings.push({
         file: filename,
-        line: lineNumberAt(stripped, dropTableMatch.index),
+        line: lineNumberAt(commentFreeSql, dropTableMatch.index),
         rule: "ban-drop-table-without-prefix",
         severity: advisorySeverity,
         message: `DROP TABLE "${tableName}" lacks the contract-phase "drop_" prefix required by Atlas destructive policy.`,
       });
+    } else if (renamedToDropTargets.has(tableName.toLowerCase())) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(commentFreeSql, dropTableMatch.index),
+        rule: "ban-same-migration-rename-drop",
+        severity: "error",
+        message: `Table "${tableName}" was renamed to "drop_*" and dropped in the same migration, bypassing the two-phase expand/contract rollout.`,
+      });
     }
   }
 
-  // Inspect full ALTER TABLE statements so multi-action statements like
-  // `ALTER TABLE foo DROP COLUMN a, DROP COLUMN b;` catch every dropped column.
+  // Inspect full ALTER TABLE statements for DROP COLUMN, SET NOT NULL, and ALTER COLUMN TYPE
   const alterTableStmtRe =
     /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\b([^;]*)/gi;
   const perDropColRe =
     /\bDROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+  const setNotNullRe = /\bALTER\s+(?:COLUMN\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+SET\s+NOT\s+NULL\b/gi;
+  const alterTypeRe = /\bALTER\s+(?:COLUMN\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+(?:SET\s+DATA\s+)?TYPE\b/gi;
+
   let alterMatch;
   while ((alterMatch = alterTableStmtRe.exec(stripped)) !== null) {
     const tableName = alterMatch[1];
     const alterBody = alterMatch[2];
     const bodyOffset = alterMatch.index + alterMatch[0].length - alterBody.length;
+
     perDropColRe.lastIndex = 0;
     let colMatch;
     while ((colMatch = perDropColRe.exec(alterBody)) !== null) {
       const colName = colMatch[1];
-      // Skip DROP CONSTRAINT / DROP DEFAULT / DROP NOT NULL / DROP IDENTITY / DROP EXPRESSION
       if (/^(?:CONSTRAINT|DEFAULT|NOT|IDENTITY|EXPRESSION|STORAGE)$/i.test(colName)) {
         continue;
       }
@@ -408,20 +586,95 @@ export function auditMigrationSql(filename, sql, options = {}) {
           severity: advisorySeverity,
           message: `ALTER TABLE "${tableName}" DROP COLUMN "${colName}" lacks the contract-phase "drop_" prefix.`,
         });
+      } else if (renamedToDropTargets.has(colName.toLowerCase())) {
+        findings.push({
+          file: filename,
+          line: lineNumberAt(stripped, bodyOffset + colMatch.index),
+          rule: "ban-same-migration-rename-drop",
+          severity: "error",
+          message: `Column "${colName}" on "${tableName}" was renamed to "drop_*" and dropped in the same migration.`,
+        });
       }
+    }
+
+    setNotNullRe.lastIndex = 0;
+    let snnMatch;
+    while ((snnMatch = setNotNullRe.exec(alterBody)) !== null) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(stripped, bodyOffset + snnMatch.index),
+        rule: "alter-column-set-not-null",
+        severity: advisorySeverity,
+        message: `ALTER TABLE "${tableName}" ALTER COLUMN "${snnMatch[1]}" SET NOT NULL acquires an ACCESS EXCLUSIVE table scan lock; use a NOT VALID CHECK constraint first.`,
+      });
+    }
+
+    alterTypeRe.lastIndex = 0;
+    let atMatch;
+    while ((atMatch = alterTypeRe.exec(alterBody)) !== null) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(stripped, bodyOffset + atMatch.index),
+        rule: "alter-column-type-rewrite",
+        severity: advisorySeverity,
+        message: `ALTER TABLE "${tableName}" ALTER COLUMN "${atMatch[1]}" TYPE may trigger a full table rewrite under ACCESS EXCLUSIVE lock.`,
+      });
     }
   }
 
+  // Scan TRUNCATE in both top-level and dollar-quoted DO/function bodies
   TRUNCATE_RE.lastIndex = 0;
   let truncMatch;
-  while ((truncMatch = TRUNCATE_RE.exec(stripped)) !== null) {
+  while ((truncMatch = TRUNCATE_RE.exec(commentFreeSql)) !== null) {
     findings.push({
       file: filename,
-      line: lineNumberAt(stripped, truncMatch.index),
+      line: lineNumberAt(commentFreeSql, truncMatch.index),
       rule: "ban-truncate-in-migration",
       severity: "error",
       message: `Destructive TRUNCATE on "${truncMatch[1]}" is forbidden inside schema migrations.`,
     });
+  }
+
+  // 4b. Unbounded UPDATE / DELETE without WHERE at top-level AND inside DO $$ ... $$ blocks
+  const UNBOUNDED_DML_START_RE =
+    /^(?:WITH\b[\s\S]+\)\s*)?(?:UPDATE\s+[\s\S]+\bSET\b|DELETE\s+FROM\s+)/i;
+  const topLevelStmts = stripped.split(";");
+  let offsetAcc = 0;
+  for (const stmt of topLevelStmts) {
+    const trimmedStmt = stmt.trim();
+    if (UNBOUNDED_DML_START_RE.test(trimmedStmt) && !/\bWHERE\b/i.test(trimmedStmt)) {
+      findings.push({
+        file: filename,
+        line: lineNumberAt(stripped, offsetAcc),
+        rule: "unbounded-dml-without-where",
+        severity: "error",
+        message: `Unbounded UPDATE/DELETE statement without a WHERE clause is forbidden in migrations.`,
+      });
+    }
+    offsetAcc += stmt.length + 1;
+  }
+
+  for (const { body, offset } of extractDoBlockBodies(commentFreeSql)) {
+    const innerStmts = body.split(";");
+    let innerOffset = offset;
+    for (const rawInner of innerStmts) {
+      const normalizedInner = rawInner
+        .replace(/^\s*(?:DECLARE\b[\s\S]*?\bBEGIN\b|BEGIN\b|LOOP\b|THEN\b|ELSE\b|EXECUTE\b)\s*/i, "")
+        .trim();
+      if (
+        UNBOUNDED_DML_START_RE.test(normalizedInner) &&
+        !/\bWHERE\b/i.test(normalizedInner)
+      ) {
+        findings.push({
+          file: filename,
+          line: lineNumberAt(commentFreeSql, innerOffset),
+          rule: "unbounded-dml-without-where",
+          severity: "error",
+          message: `Unbounded UPDATE/DELETE statement without a WHERE clause inside DO block is forbidden in migrations.`,
+        });
+      }
+      innerOffset += rawInner.length + 1;
+    }
   }
 
   // 5. Missing RLS enablement on newly created public tables
@@ -437,7 +690,7 @@ export function auditMigrationSql(filename, sql, options = {}) {
     }
   }
 
-  // 6. SECURITY DEFINER function hardening (SET search_path = '' + REVOKE EXECUTE FROM PUBLIC, anon, authenticated)
+  // 6. SECURITY DEFINER function hardening (CREATE FUNCTION and ALTER FUNCTION)
   const revokedByFn = collectRevokedFunctionGrantees(stripped);
   CREATE_FUNCTION_RE.lastIndex = 0;
   let fnMatch;
@@ -485,20 +738,50 @@ export function auditMigrationSql(filename, sql, options = {}) {
     }
   }
 
-  // 7. pg_trigger_depth() > 0 inside triggers is always true (top-level trigger depth is 1; use > 1 for nested/cascade detection)
-  // Note: strip only SQL comments (not $$...$$ function bodies) so trigger bodies are inspected.
-  const commentFreeSql = sql
-    .replace(/--[^\n]*/g, (m) => " ".repeat(m.length))
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
-  TRIGGER_DEPTH_GT_ZERO_RE.lastIndex = 0;
+  ALTER_FUNCTION_RE.lastIndex = 0;
+  let altFnMatch;
+  while ((altFnMatch = ALTER_FUNCTION_RE.exec(stripped)) !== null) {
+    const fnKey = normalizeTableKey(altFnMatch[1], altFnMatch[2]);
+    const fnStmt = altFnMatch[0];
+    if (!/\bSECURITY\s+DEFINER\b/i.test(fnStmt)) continue;
+    const fnLine = lineNumberAt(stripped, altFnMatch.index);
+    const hasEmptySearchPath = /\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(
+      fnStmt,
+    );
+    if (!hasEmptySearchPath) {
+      findings.push({
+        file: filename,
+        line: fnLine,
+        rule: "security-definer-search-path",
+        severity: "error",
+        message: `ALTER FUNCTION "${fnKey}" elevates to SECURITY DEFINER without "SET search_path = ''".`,
+      });
+    }
+    const revoked = revokedByFn.get(fnKey) || new Set();
+    const missingGrantees = REQUIRED_REVOKE_GRANTEES.filter(
+      (grantee) => !revoked.has(grantee),
+    );
+    if (missingGrantees.length > 0) {
+      findings.push({
+        file: filename,
+        line: fnLine,
+        rule: "security-definer-revoke-execute",
+        severity: "error",
+        message: `ALTER FUNCTION "${fnKey}" elevates to SECURITY DEFINER without revoking EXECUTE from ${missingGrantees.join(", ")}.`,
+      });
+    }
+  }
+
+  // 7. pg_trigger_depth() > 0 or < N (N > 1) / <= N (N >= 1) checks
+  TRIGGER_DEPTH_BAD_RE.lastIndex = 0;
   let triggerDepthMatch;
-  while ((triggerDepthMatch = TRIGGER_DEPTH_GT_ZERO_RE.exec(commentFreeSql)) !== null) {
+  while ((triggerDepthMatch = TRIGGER_DEPTH_BAD_RE.exec(commentFreeSql)) !== null) {
     findings.push({
       file: filename,
       line: lineNumberAt(commentFreeSql, triggerDepthMatch.index),
       rule: "trigger-depth-always-true",
       severity: advisorySeverity,
-      message: `pg_trigger_depth() > 0 is always true inside any trigger (top-level depth is 1); use pg_trigger_depth() > 1 to detect nested/cascading triggers.`,
+      message: `Suspicious pg_trigger_depth() guard ("${triggerDepthMatch[0]}"); top-level trigger depth is 1—use pg_trigger_depth() > 1 for nested/cascading trigger detection.`,
     });
   }
 
@@ -510,12 +793,6 @@ export function auditMigrationSql(filename, sql, options = {}) {
   };
 }
 
-/**
- * Returns changed and untracked SQL migration basenames relative to git HEAD (and optional baseRef).
- * @param {string} dirPath
- * @param {string | null} [baseRef]
- * @returns {Set<string> | null}
- */
 function getChangedMigrationFiles(dirPath, baseRef = null) {
   try {
     const relDir = path.relative(process.cwd(), dirPath).replace(/\\/g, "/");
@@ -568,12 +845,6 @@ function getChangedMigrationFiles(dirPath, baseRef = null) {
   }
 }
 
-/**
- * Audits all `.sql` migration files in a directory.
- *
- * @param {string} dirPath
- * @param {{ strict?: boolean, changedOnly?: boolean, baseRef?: string | null }} [options]
- */
 export function runMigrationAudit(dirPath, options = {}) {
   const resolvedDir = path.resolve(dirPath);
   const findings = [];
@@ -595,7 +866,6 @@ export function runMigrationAudit(dirPath, options = {}) {
     .filter((entry) => entry.isFile() && entry.name.endsWith(".sql"))
     .map((entry) => entry.name);
 
-  // Check chronological ordering (numeric/timestamp prefix monotonicity)
   const sorted = [...sqlFiles].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const seenPrefixes = new Map();
   for (const name of sorted) {
@@ -657,7 +927,7 @@ function parseCliArgs(argv) {
     file: null,
     baseRef: null,
     json: false,
-    strict: false,
+    strict: process.env.CI === "true",
     changedOnly: false,
     failOnViolation: false,
   };
@@ -665,6 +935,7 @@ function parseCliArgs(argv) {
   for (const arg of argv) {
     if (arg === "--json") args.json = true;
     else if (arg === "--strict") args.strict = true;
+    else if (arg === "--no-strict") args.strict = false;
     else if (arg === "--changed-only") args.changedOnly = true;
     else if (arg === "--fail-on-violation") args.failOnViolation = true;
     else if (arg.startsWith("--dir=")) args.dir = arg.slice("--dir=".length);

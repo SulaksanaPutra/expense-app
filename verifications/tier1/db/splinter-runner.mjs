@@ -6,18 +6,26 @@
  * Executes pinned upstream splinter.sql via `psql` with `SET pgrst.db_schemas = 'public';`
  * and gates findings against a CODEOWNERS-protected exact cache_key allowlist.
  *
+ * Security hardening (Audit C-25 / SCN-34..36 / SCN-141..142):
+ * - Fail-closed on ALL SECURITY category findings regardless of level (INFO, WARN, ERROR, CRITICAL)
+ * - Parses both `?lint=XXXX_` query parameters and `#XXXX_` URL fragments
+ * - Normalizes `.trim()` on `cache_key`
+ * - Enforces ISO `expires_at` deadlines on temporary allowlist entries
+ * - Unconditionally forbids allowlisting critical security codes: 0002, 0013, 0024, 0028, 0029
+ *
  * Exports:
  *   - BLOCKING_WARN_CODES
+ *   - FORBIDDEN_ALLOWLIST_CODES
  *   - extractLintId(finding)
  *   - extractLintCode(finding)
  *   - isBlockingFinding(finding)
- *   - validateAllowlist(allowlist)
- *   - evaluateSplinterFindings(findings, allowlist)
+ *   - validateAllowlist(allowlist, nowDate)
+ *   - evaluateSplinterFindings(findings, allowlist, nowDate)
  *   - parseCsvRows(csvText)
  *   - buildSplinterSqlInput(splinterSql, dbSchemas)
  *
  * CLI usage:
- *   node verifications/tier1/db/splinter-runner.mjs [--db-url=<url>] [--sql=<path>] [--allowlist=<path>] [--db-schemas=public] [--json]
+ *   node verifications/tier1/db/splinter-runner.mjs [--db-url=<url>] [--sql=<path>] [--allowlist=<path>] [--db-schemas=public] [--strict] [--json]
  */
 
 import { execFileSync } from "node:child_process";
@@ -46,7 +54,22 @@ export const BLOCKING_WARN_CODES = new Set([
 
 const BLOCKING_INFO_CODES = new Set(["0001"]);
 const IGNORED_INFO_CODES = new Set(["0005"]);
-const FORBIDDEN_ALLOWLIST_CODES = new Set(["0028"]);
+export const FORBIDDEN_ALLOWLIST_CODES = new Set([
+  "0002",
+  "0013",
+  "0024",
+  "0028",
+  "0029",
+]);
+
+const FORBIDDEN_CACHE_KEY_PREFIXES = [
+  "auth_users_exposed_",
+  "rls_disabled_in_public_",
+  "rls_policy_always_true_",
+  "permissive_rls_policy_",
+  "anon_security_definer_function_executable_",
+  "authenticated_security_definer_function_executable_",
+];
 
 const NAME_TO_LINT_ID = new Map([
   ["unindexed_foreign_keys", "0001_unindexed_foreign_keys"],
@@ -98,19 +121,32 @@ const NAME_TO_LINT_ID = new Map([
 
 const WILDCARD_RE = /[*?%[\]{}]/;
 const DB_SCHEMAS_SAFE_RE = /^[a-zA-Z0-9_,\s]+$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+
+function hasSecurityCategory(finding) {
+  const cats = finding?.categories;
+  if (Array.isArray(cats)) {
+    return cats.some((c) => String(c).trim().toUpperCase() === "SECURITY");
+  }
+  if (typeof cats === "string") {
+    return /\bSECURITY\b/i.test(cats);
+  }
+  return false;
+}
 
 /**
  * Extracts canonical lint ID (e.g. `0029_authenticated_security_definer_function_executable`)
- * from a splinter finding's `remediation` URL or `name` field.
- *
- * @param {{ name?: string; remediation?: string }} finding
- * @returns {string}
+ * from a splinter finding's `remediation` URL (`?lint=XXXX_...` or `#XXXX_...`) or `name` field.
  */
 export function extractLintId(finding) {
   if (typeof finding?.remediation === "string") {
-    const match = finding.remediation.match(/[?&]lint=(\d{4}_[a-z0-9_]+)/i);
-    if (match) {
-      return match[1];
+    const queryMatch = finding.remediation.match(/[?&]lint=(\d{4}_[a-z0-9_]+)/i);
+    if (queryMatch) {
+      return queryMatch[1];
+    }
+    const fragMatch = finding.remediation.match(/#(\d{4}_[a-z0-9_]+)/i);
+    if (fragMatch) {
+      return fragMatch[1];
     }
   }
   const name = typeof finding?.name === "string" ? finding.name.trim() : "";
@@ -120,12 +156,6 @@ export function extractLintId(finding) {
   return name;
 }
 
-/**
- * Extracts the 4-digit lint code (e.g. `0029`, `0001`) from a splinter finding.
- *
- * @param {{ name?: string; remediation?: string }} finding
- * @returns {string}
- */
 export function extractLintCode(finding) {
   const lintId = extractLintId(finding);
   const match = lintId.match(/^(\d{4})_/);
@@ -133,16 +163,19 @@ export function extractLintCode(finding) {
 }
 
 /**
- * Determines whether a splinter finding is blocking under ADR-0015 severity rules.
- *
- * @param {{ name?: string; level?: string; remediation?: string }} finding
- * @returns {boolean}
+ * Determines whether a splinter finding is blocking under ADR-0015 + Audit C-25 rules.
+ * Fails closed on ALL SECURITY findings regardless of severity level.
  */
 export function isBlockingFinding(finding) {
   const level = typeof finding?.level === "string" ? finding.level.trim().toUpperCase() : "";
   const code = extractLintCode(finding);
 
-  if (level === "ERROR") {
+  // Fail closed on ANY SECURITY category finding (INFO, WARN, ERROR, CRITICAL, or unknown)
+  if (hasSecurityCategory(finding)) {
+    return true;
+  }
+
+  if (level === "ERROR" || level === "CRITICAL") {
     return true;
   }
   if (level === "WARN") {
@@ -157,24 +190,28 @@ export function isBlockingFinding(finding) {
   return false;
 }
 
-function isForbidden0028Entry(entry) {
-  const cacheKey = typeof entry?.cache_key === "string" ? entry.cache_key : "";
-  const lint = typeof entry?.lint === "string" ? entry.lint : "";
-  return (
-    cacheKey.startsWith("anon_security_definer_function_executable_") ||
-    lint.startsWith("0028") ||
-    lint === "anon_security_definer_function_executable"
-  );
+function getForbiddenCodeReason(entry) {
+  const cacheKey = typeof entry?.cache_key === "string" ? entry.cache_key.trim() : "";
+  const lint = typeof entry?.lint === "string" ? entry.lint.trim() : "";
+
+  for (const code of FORBIDDEN_ALLOWLIST_CODES) {
+    if (lint.startsWith(code)) {
+      return code;
+    }
+  }
+  for (const prefix of FORBIDDEN_CACHE_KEY_PREFIXES) {
+    if (cacheKey.startsWith(prefix)) {
+      return prefix.replace(/_$/, "");
+    }
+  }
+  return null;
 }
 
 /**
- * Validates allowlist structure, wildcard prohibition, 0028 prohibition,
- * permanent 0029 scope, and duplicate cache_keys.
- *
- * @param {unknown} allowlist
- * @returns {string[]} List of validation errors (empty when valid)
+ * Validates allowlist structure, wildcard prohibition, forbidden security lints
+ * (0002, 0013, 0024, 0028, 0029), ISO expiration dates, and duplicate cache_keys.
  */
-export function validateAllowlist(allowlist) {
+export function validateAllowlist(allowlist, nowDate = new Date()) {
   const errors = [];
   if (!allowlist || typeof allowlist !== "object" || Array.isArray(allowlist)) {
     return ["Allowlist must be a JSON object."];
@@ -194,18 +231,19 @@ export function validateAllowlist(allowlist) {
   }
 
   const seenKeys = new Set();
+  const nowMs = nowDate instanceof Date ? nowDate.getTime() : Date.now();
   const sections = [
     {
       name: "temporary_wave2_baseline",
       entries: /** @type {unknown[]} */ (record.temporary_wave2_baseline),
-      require0029: false,
+      requireExpiry: true,
     },
     {
       name: "permanent_authenticated_0029_exceptions",
       entries: /** @type {unknown[]} */ (
         record.permanent_authenticated_0029_exceptions
       ),
-      require0029: true,
+      requireExpiry: false,
     },
   ];
 
@@ -219,32 +257,41 @@ export function validateAllowlist(allowlist) {
       }
 
       const item = /** @type {Record<string, unknown>} */ (entry);
-      const cacheKey = item.cache_key;
+      const rawCacheKey = item.cache_key;
       const reason = item.reason;
 
-      if (typeof cacheKey !== "string" || cacheKey.trim().length === 0) {
+      if (typeof rawCacheKey !== "string" || rawCacheKey.trim().length === 0) {
         errors.push(`${prefix}.cache_key must be a non-empty string.`);
         continue;
       }
+      const cacheKey = rawCacheKey.trim();
       if (WILDCARD_RE.test(cacheKey)) {
         errors.push(
           `${prefix}.cache_key contains forbidden wildcard/pattern characters: '${cacheKey}'. Exact cache_key strings only.`,
         );
       }
-      if (isForbidden0028Entry(item)) {
+      const forbiddenMatch = getForbiddenCodeReason(item);
+      if (forbiddenMatch) {
         errors.push(
-          `${prefix} attempts to allowlist 0028 (anon_security_definer_function_executable), which is unconditionally forbidden: '${cacheKey}'.`,
+          `${prefix} attempts to allowlist critical security lint (${forbiddenMatch}), which is unconditionally forbidden (0002, 0013, 0024, 0028, 0029): '${cacheKey}'.`,
         );
       }
-      if (
-        section.require0029 &&
-        !cacheKey.startsWith(
-          "authenticated_security_definer_function_executable_",
-        )
-      ) {
-        errors.push(
-          `${prefix} in permanent_authenticated_0029_exceptions must be a 0029 authenticated_security_definer_function_executable cache_key: '${cacheKey}'.`,
-        );
+      if (section.requireExpiry) {
+        const expiresAt = item.expires_at;
+        if (typeof expiresAt !== "string" || !ISO_DATE_RE.test(expiresAt.trim())) {
+          errors.push(
+            `${prefix}.expires_at must be a valid ISO-8601 date string (YYYY-MM-DD).`,
+          );
+        } else {
+          const expMs = Date.parse(expiresAt.trim());
+          if (Number.isNaN(expMs)) {
+            errors.push(`${prefix}.expires_at is not a parseable date: '${expiresAt}'.`);
+          } else if (expMs < nowMs) {
+            errors.push(
+              `${prefix}.expires_at ('${expiresAt}') has expired; fix the underlying finding or renew via security review.`,
+            );
+          }
+        }
       }
       if (typeof reason !== "string" || reason.trim().length === 0) {
         errors.push(`${prefix}.reason must be a non-empty string.`);
@@ -259,15 +306,8 @@ export function validateAllowlist(allowlist) {
   return errors;
 }
 
-/**
- * Evaluates splinter findings against severity rules and the exact-match allowlist,
- * also failing on any stale entries in `temporary_wave2_baseline`.
- *
- * @param {Array<{ name?: string; level?: string; remediation?: string; cache_key?: string; detail?: string }>} findings
- * @param {{ temporary_wave2_baseline: Array<{ cache_key: string; reason: string }>; permanent_authenticated_0029_exceptions: Array<{ cache_key: string; reason: string }> }} allowlist
- */
-export function evaluateSplinterFindings(findings, allowlist) {
-  const allowlistErrors = validateAllowlist(allowlist);
+export function evaluateSplinterFindings(findings, allowlist, nowDate = new Date()) {
+  const allowlistErrors = validateAllowlist(allowlist, nowDate);
   if (allowlistErrors.length > 0) {
     return {
       ok: false,
@@ -280,11 +320,11 @@ export function evaluateSplinterFindings(findings, allowlist) {
   }
 
   const temporaryKeys = new Set(
-    allowlist.temporary_wave2_baseline.map((entry) => entry.cache_key),
+    allowlist.temporary_wave2_baseline.map((entry) => entry.cache_key.trim()),
   );
   const permanentKeys = new Set(
-    allowlist.permanent_authenticated_0029_exceptions.map(
-      (entry) => entry.cache_key,
+    allowlist.permanent_authenticated_0029_exceptions.map((entry) =>
+      entry.cache_key.trim(),
     ),
   );
 
@@ -295,7 +335,7 @@ export function evaluateSplinterFindings(findings, allowlist) {
 
   for (const finding of findings) {
     const cacheKey =
-      typeof finding?.cache_key === "string" ? finding.cache_key : "";
+      typeof finding?.cache_key === "string" ? finding.cache_key.trim() : "";
     if (cacheKey.length > 0) {
       triggeredCacheKeys.add(cacheKey);
     }
@@ -320,7 +360,7 @@ export function evaluateSplinterFindings(findings, allowlist) {
   }
 
   const staleTemporary = allowlist.temporary_wave2_baseline.filter(
-    (entry) => !triggeredCacheKeys.has(entry.cache_key),
+    (entry) => !triggeredCacheKeys.has(entry.cache_key.trim()),
   );
 
   const ok = blocking.length === 0 && staleTemporary.length === 0;
@@ -334,12 +374,6 @@ export function evaluateSplinterFindings(findings, allowlist) {
   };
 }
 
-/**
- * Parses RFC-4180 CSV output from `psql --csv` into an array of row objects.
- *
- * @param {string} csvText
- * @returns {Array<Record<string, string>>}
- */
 export function parseCsvRows(csvText) {
   const trimmed = csvText.replace(/^\uFEFF/, "").trim();
   if (trimmed.length === 0) {
@@ -402,7 +436,6 @@ export function parseCsvRows(csvText) {
     if (values.length === 1 && values[0] === "") {
       continue;
     }
-    /** @type {Record<string, string>} */
     const obj = {};
     for (let c = 0; c < headers.length; c += 1) {
       obj[headers[c]] = values[c] ?? "";
@@ -412,13 +445,6 @@ export function parseCsvRows(csvText) {
   return objects;
 }
 
-/**
- * Builds the transactional SQL input setting `pgrst.db_schemas` before executing splinter.sql.
- *
- * @param {string} splinterSql
- * @param {string} [dbSchemas="public"]
- * @returns {string}
- */
 export function buildSplinterSqlInput(splinterSql, dbSchemas = "public") {
   if (!DB_SCHEMAS_SAFE_RE.test(dbSchemas)) {
     throw new Error(`Invalid dbSchemas value: '${dbSchemas}'.`);
@@ -430,11 +456,75 @@ export function buildSplinterSqlInput(splinterSql, dbSchemas = "public") {
   return `BEGIN;\nSET pgrst.db_schemas = '${dbSchemas}';\n${terminatedSql}\nCOMMIT;\n`;
 }
 
-/**
- * Executes upstream splinter.sql via `psql` and evaluates findings against the allowlist.
- *
- * @param {{ dbUrl?: string; sqlPath?: string; allowlistPath?: string; dbSchemas?: string }} [options]
- */
+export function validateSplinterAllowlistAgainstBaseline(
+  prAllowlist,
+  baselineAllowlist,
+  baselineLabel = "baseline allowlist",
+) {
+  const errors = [];
+  const prSha = String(prAllowlist?.splinterSha256 ?? "").trim().toLowerCase();
+  const baseSha = String(baselineAllowlist?.splinterSha256 ?? "").trim().toLowerCase();
+  if (!baseSha || !prSha || prSha !== baseSha) {
+    errors.push(
+      `splinterSha256 mismatch against baseline (${baselineLabel}): PR has "${prSha || "<missing>"}", baseline requires "${baseSha || "<missing>"}".`,
+    );
+  }
+
+  const collectEntries = (obj) => {
+    const out = [];
+    for (const field of [
+      "temporary_wave2_baseline",
+      "permanent_authenticated_0029_exceptions",
+      "entries",
+    ]) {
+      if (Array.isArray(obj?.[field])) {
+        for (const item of obj[field]) {
+          if (item && typeof item === "object") out.push({ ...item, _section: field });
+        }
+      }
+    }
+    return out;
+  };
+
+  const baselineMap = new Map();
+  for (const entry of collectEntries(baselineAllowlist)) {
+    const k = String(entry.cache_key ?? "").trim();
+    if (k) baselineMap.set(k, entry);
+  }
+
+  for (const entry of collectEntries(prAllowlist)) {
+    const k = String(entry.cache_key ?? "").trim();
+    if (!k) continue;
+    if (!baselineMap.has(k)) {
+      errors.push(
+        `Allowlist expansion blocked: cache_key "${k}" is not present in baseline allowlist (${baselineLabel}).`,
+      );
+      continue;
+    }
+    const baseEntry = baselineMap.get(k);
+    if (
+      baseEntry._section === "temporary_wave2_baseline" &&
+      entry._section === "permanent_authenticated_0029_exceptions"
+    ) {
+      errors.push(
+        `Allowlist promotion blocked for "${k}": cannot move temporary_wave2_baseline entry into permanent_authenticated_0029_exceptions.`,
+      );
+    }
+    const prExp = String(entry.expires_at ?? "").trim();
+    const baseExp = String(baseEntry?.expires_at ?? "").trim();
+    if (baseExp && !prExp) {
+      errors.push(
+        `Allowlist expiry removal blocked for "${k}": PR removed baseline expires_at "${baseExp}".`,
+      );
+    } else if (prExp && baseExp && prExp > baseExp) {
+      errors.push(
+        `Allowlist expiry extension blocked for "${k}": PR expires_at "${prExp}" exceeds baseline "${baseExp}".`,
+      );
+    }
+  }
+  return errors;
+}
+
 function runSplinterCheck(options = {}) {
   const dbUrl = options.dbUrl ?? process.env.SUPABASE_DB_URL ?? "";
   const sqlPath = options.sqlPath ?? DEFAULT_SQL_PATH;
@@ -450,7 +540,10 @@ function runSplinterCheck(options = {}) {
   const splinterSql = fs.readFileSync(sqlPath, "utf8");
   const allowlist = JSON.parse(fs.readFileSync(allowlistPath, "utf8"));
 
-  if (typeof allowlist.splinterSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(allowlist.splinterSha256)) {
+  if (
+    typeof allowlist.splinterSha256 !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(allowlist.splinterSha256)
+  ) {
     throw new Error(
       "splinter-allowlist.json must specify a valid 64-char hex splinterSha256 pin.",
     );
@@ -478,9 +571,27 @@ function runSplinterCheck(options = {}) {
   );
 
   const findings = parseCsvRows(csvOutput);
+  const evaluated = evaluateSplinterFindings(findings, allowlist);
+  if (options.baselineAllowlistPath) {
+    if (!fs.existsSync(options.baselineAllowlistPath)) {
+      throw new Error(
+        `Baseline allowlist file not found: ${options.baselineAllowlistPath} (fail-closed).`,
+      );
+    }
+    const baselineRaw = JSON.parse(fs.readFileSync(options.baselineAllowlistPath, "utf8"));
+    const baselineErrors = validateSplinterAllowlistAgainstBaseline(
+      allowlist,
+      baselineRaw,
+      options.baselineAllowlistPath,
+    );
+    if (baselineErrors.length > 0) {
+      evaluated.allowlistErrors.push(...baselineErrors);
+      evaluated.ok = false;
+    }
+  }
   return {
     findings,
-    ...evaluateSplinterFindings(findings, allowlist),
+    ...evaluated,
   };
 }
 
@@ -489,7 +600,9 @@ function parseCliArgs(argv) {
     dbUrl: undefined,
     sqlPath: undefined,
     allowlistPath: undefined,
+    baselineAllowlistPath: undefined,
     dbSchemas: "public",
+    strict: true,
     json: false,
   };
   for (const arg of argv) {
@@ -499,8 +612,12 @@ function parseCliArgs(argv) {
       opts.sqlPath = arg.slice("--sql=".length);
     } else if (arg.startsWith("--allowlist=")) {
       opts.allowlistPath = arg.slice("--allowlist=".length);
+    } else if (arg.startsWith("--baseline-allowlist=")) {
+      opts.baselineAllowlistPath = arg.slice("--baseline-allowlist=".length);
     } else if (arg.startsWith("--db-schemas=")) {
       opts.dbSchemas = arg.slice("--db-schemas=".length);
+    } else if (arg === "--strict") {
+      opts.strict = true;
     } else if (arg === "--json") {
       opts.json = true;
     }
@@ -508,7 +625,10 @@ function parseCliArgs(argv) {
   return opts;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   const cliOpts = parseCliArgs(process.argv.slice(2));
   try {
     const result = runSplinterCheck(cliOpts);

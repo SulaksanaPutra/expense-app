@@ -23,7 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
+const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
 const JSX_EXTENSIONS = new Set([".tsx", ".jsx"]);
 const IGNORED_DIRS = new Set([
   "node_modules",
@@ -61,7 +61,7 @@ const TEST_MOCK_CALL_METHODS = new Set([
 ]);
 
 const MOCK_IDENTIFIER_RE =
-  /^(?:mock[A-Z]\w*|stub[A-Z]\w*|createMock\w*|createStub\w*|fake[A-Z]\w*Data|mockData|stubData|fakeData|mockClient|stubClient|__mock\w*)$/;
+  /^(?:mock[A-Z]\w*|stub[A-Z]\w*|dummy[A-Z]\w*|createMock\w*|createStub\w*|fake[A-Z]\w*Data|mockData|stubData|fakeData|dummyData|mockClient|stubClient|__mock\w*)$/;
 
 const MOCK_COMMENT_RE =
   /\b(?:mock|stub)\s+(?:implementation|response|data|client|service|handler|endpoint|user|session|auth|backend|api)\b/i;
@@ -141,12 +141,101 @@ const STRING_GENERAL_RULES = [
   },
   {
     id: "stub-todo",
-    pattern: /\bTODO\b/,
-    label: 'Unresolved "TODO" marker',
+    pattern: /\b(?:TODO|FIXME|HACK)\b/,
+    label: 'Unresolved "TODO/FIXME/HACK" marker',
+  },
+  {
+    id: "stub-not-implemented",
+    pattern: /\bnot\s+implemented\b/i,
+    label: 'Half-baked "not implemented" marker',
   },
 ];
 
 const PLACEHOLDER_RE = /\bplaceholder\b/i;
+const NIL_UUID_RE = /\b00000000-0000-0000-0000-000000000000\b/;
+const AUTH_BYPASS_ENV_RE = /^(?:BYPASS_AUTH|SKIP_AUTH|DISABLE_AUTH|AUTH_BYPASS|DEV_AUTH_BYPASS)$/;
+const AUTH_SENSITIVE_FILE_RE =
+  /(?:^|\/)(?:auth|session|middleware|proxy)\b|^src\/(?:controllers|app\/api|lib\/auth|lib\/security)\//i;
+const DEV_AUTH_BYPASS_BRANCH_RE =
+  /\b(?:userId|user_id|session|authenticated|authorized|bypass|skipAuth|authUser|mockUser|devUser|fakeUser|admin|role\s*:|sub\s*:|email\s*:|00000000-0000-0000-0000-000000000000)\b|\breturn\s+(?:true|next\s*\()/i;
+
+function isProcessEnvNodeEnv(expr, processEnvAliases = new Set(), nodeEnvAliases = new Set()) {
+  if (!expr) return false;
+  if (ts.isIdentifier(expr) && nodeEnvAliases.has(expr.text)) return true;
+  const isEnvObj = (e) =>
+    (ts.isPropertyAccessExpression(e) &&
+      ts.isIdentifier(e.expression) &&
+      e.expression.text === "process" &&
+      e.name.text === "env") ||
+    (ts.isIdentifier(e) && processEnvAliases.has(e.text));
+  if (ts.isPropertyAccessExpression(expr) && expr.name.text === "NODE_ENV" && isEnvObj(expr.expression)) {
+    return true;
+  }
+  if (
+    ts.isElementAccessExpression(expr) &&
+    ts.isStringLiteral(expr.argumentExpression) &&
+    expr.argumentExpression.text === "NODE_ENV" &&
+    isEnvObj(expr.expression)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function getDevEnvGuardKind(cond, devEnvAliases = new Map(), processEnvAliases = new Set(), nodeEnvAliases = new Set()) {
+  if (!cond) return null;
+  let cur = cond;
+  while (ts.isParenthesizedExpression(cur)) cur = cur.expression;
+
+  if (ts.isIdentifier(cur) && devEnvAliases.has(cur.text)) {
+    return devEnvAliases.get(cur.text);
+  }
+  if (ts.isPrefixUnaryExpression(cur) && cur.operator === ts.SyntaxKind.ExclamationToken) {
+    const inner = getDevEnvGuardKind(cur.operand, devEnvAliases, processEnvAliases, nodeEnvAliases);
+    if (inner === "then-is-dev") return "else-is-dev";
+    if (inner === "else-is-dev") return "then-is-dev";
+    return null;
+  }
+  if (!ts.isBinaryExpression(cur)) return null;
+  const op = cur.operatorToken.kind;
+
+  // Recursively inspect compound && / || predicates
+  if (
+    op === ts.SyntaxKind.AmpersandAmpersandToken ||
+    op === ts.SyntaxKind.BarBarToken
+  ) {
+    const leftKind = getDevEnvGuardKind(cur.left, devEnvAliases, processEnvAliases, nodeEnvAliases);
+    if (leftKind) return leftKind;
+    return getDevEnvGuardKind(cur.right, devEnvAliases, processEnvAliases, nodeEnvAliases);
+  }
+
+  const isEq =
+    op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+    op === ts.SyntaxKind.EqualsEqualsToken;
+  const isNeq =
+    op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+    op === ts.SyntaxKind.ExclamationEqualsToken;
+  if (!isEq && !isNeq) return null;
+
+  let lit = null;
+  if (isProcessEnvNodeEnv(cur.left, processEnvAliases, nodeEnvAliases) && ts.isStringLiteral(cur.right)) {
+    lit = cur.right.text.toLowerCase();
+  } else if (isProcessEnvNodeEnv(cur.right, processEnvAliases, nodeEnvAliases) && ts.isStringLiteral(cur.left)) {
+    lit = cur.left.text.toLowerCase();
+  }
+  if (!lit) return null;
+
+  if (isEq && (lit === "development" || lit === "dev" || lit === "test")) {
+    return "then-is-dev";
+  }
+  if (isNeq && lit === "production") {
+    return "then-is-dev";
+  }
+  if (isEq && lit === "production") {
+    return "else-is-dev";
+  }
+  return null;
+}
 
 function getScriptKind(filePath) {
   const ext = path.extname(filePath).toLowerCase();
@@ -312,6 +401,9 @@ export function analyzeProductionFileForStubs(filePath, content) {
 
   const serverNonJsx = isNonJsxServerFile(normalizedPath, sourceFile);
   const violations = [];
+  const devEnvAliases = new Map();
+  const processEnvAliases = new Set();
+  const nodeEnvAliases = new Set();
 
   // 1. Scan all comments (including JSX {/* ... */} comments)
   const comments = extractComments(sourceFile);
@@ -366,6 +458,29 @@ export function analyzeProductionFileForStubs(filePath, content) {
         severity: "error",
         message: `Stub "placeholder" string detected in non-JSX server file: "${preview}"`,
       });
+    }
+
+    if (NIL_UUID_RE.test(value)) {
+      const parent = node.parent;
+      const isRejectionGuard =
+        parent &&
+        ts.isBinaryExpression(parent) &&
+        (parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+          parent.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+          parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken ||
+          parent.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken) &&
+        parent.parent &&
+        ts.isIfStatement(parent.parent) &&
+        /\bthrow\b/.test(parent.parent.thenStatement.getText(sourceFile));
+      if (!isRejectionGuard) {
+        violations.push({
+          file: normalizedPath,
+          line,
+          rule: "stub-nil-uuid",
+          severity: "error",
+          message: `Hardcoded nil-UUID stub "00000000-0000-0000-0000-000000000000" is forbidden in production code.`,
+        });
+      }
     }
   }
 
@@ -496,6 +611,155 @@ export function analyzeProductionFileForStubs(filePath, content) {
       checkDeclaredIdentifier(node.name);
     }
 
+    // Track single-scope boolean aliases initialized from NODE_ENV checks (e.g., const isDev = process.env.NODE_ENV !== "production")
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const aliasKind = getDevEnvGuardKind(node.initializer, devEnvAliases, processEnvAliases, nodeEnvAliases);
+      if (aliasKind) {
+        devEnvAliases.set(node.name.text, aliasKind);
+      }
+    }
+
+    // Check process.env.BYPASS_AUTH / process.env["BYPASS_AUTH"] / const { BYPASS_AUTH } = process.env / const env = process.env
+    const isProcessEnvExpr = (expr) =>
+      expr &&
+      ((ts.isPropertyAccessExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        expr.expression.text === "process" &&
+        expr.name.text === "env") ||
+        (ts.isIdentifier(expr) && processEnvAliases.has(expr.text)));
+
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      if (isProcessEnvExpr(node.initializer)) {
+        processEnvAliases.add(node.name.text);
+      } else if (isProcessEnvNodeEnv(node.initializer, processEnvAliases, nodeEnvAliases)) {
+        nodeEnvAliases.add(node.name.text);
+      }
+    }
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isObjectBindingPattern(node.name) &&
+      isProcessEnvExpr(node.initializer)
+    ) {
+      for (const el of node.name.elements) {
+        const propName = el.propertyName
+          ? ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName)
+            ? el.propertyName.text
+            : null
+          : ts.isIdentifier(el.name)
+            ? el.name.text
+            : null;
+        if (propName === "NODE_ENV" && ts.isIdentifier(el.name)) {
+          nodeEnvAliases.add(el.name.text);
+        }
+      }
+    }
+
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      AUTH_BYPASS_ENV_RE.test(node.name.text) &&
+      isProcessEnvExpr(node.expression)
+    ) {
+      violations.push({
+        file: normalizedPath,
+        line: lineAt(sourceFile, node.getStart(sourceFile)),
+        rule: "stub-auth-bypass-flag",
+        severity: "error",
+        message: `Production auth bypass env flag "process.env.${node.name.text}" is forbidden.`,
+      });
+    } else if (
+      ts.isElementAccessExpression(node) &&
+      ts.isStringLiteral(node.argumentExpression) &&
+      AUTH_BYPASS_ENV_RE.test(node.argumentExpression.text) &&
+      isProcessEnvExpr(node.expression)
+    ) {
+      violations.push({
+        file: normalizedPath,
+        line: lineAt(sourceFile, node.getStart(sourceFile)),
+        rule: "stub-auth-bypass-flag",
+        severity: "error",
+        message: `Production auth bypass env flag 'process.env["${node.argumentExpression.text}"]' is forbidden.`,
+      });
+    } else if (
+      ts.isVariableDeclaration(node) &&
+      ts.isObjectBindingPattern(node.name) &&
+      isProcessEnvExpr(node.initializer)
+    ) {
+      for (const el of node.name.elements) {
+        const propName = el.propertyName
+          ? ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName)
+            ? el.propertyName.text
+            : null
+          : ts.isIdentifier(el.name)
+            ? el.name.text
+            : null;
+        if (propName && AUTH_BYPASS_ENV_RE.test(propName)) {
+          violations.push({
+            file: normalizedPath,
+            line: lineAt(sourceFile, el.getStart(sourceFile)),
+            rule: "stub-auth-bypass-flag",
+            severity: "error",
+            message: `Destructured production auth bypass env flag "${propName}" from process.env is forbidden.`,
+          });
+        }
+      }
+    }
+
+    // Check logical short-circuit NODE_ENV auth bypasses: `(NODE_ENV !== "production" && { userId: "dev" })`
+    if (
+      ts.isBinaryExpression(node) &&
+      (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+        node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    ) {
+      const leftGuard = getDevEnvGuardKind(node.left, devEnvAliases, processEnvAliases, nodeEnvAliases);
+      const isDevShortCircuit =
+        (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && leftGuard === "then-is-dev") ||
+        (node.operatorToken.kind === ts.SyntaxKind.BarBarToken && leftGuard === "else-is-dev");
+      if (isDevShortCircuit) {
+        const rightText = node.right.getText(sourceFile);
+        const isAuthFile = AUTH_SENSITIVE_FILE_RE.test(normalizedPath);
+        if (isAuthFile || AUTH_BYPASS_BODY_RE.test(rightText)) {
+          violations.push({
+            file: normalizedPath,
+            line: lineAt(sourceFile, node.getStart(sourceFile)),
+            rule: "stub-dev-auth-bypass",
+            severity: "error",
+            message: "Logical short-circuit NODE_ENV dev/non-prod auth bypass is forbidden in production code.",
+          });
+        }
+      }
+    }
+
+    // Check NODE_ENV === 'development' / !== 'production' auth or session bypasses (including compound && / || and aliases)
+    if (ts.isIfStatement(node) || ts.isConditionalExpression(node)) {
+      const guardKind = getDevEnvGuardKind(node.expression || node.condition, devEnvAliases, processEnvAliases, nodeEnvAliases);
+      if (guardKind) {
+        const devBranch = ts.isIfStatement(node)
+          ? guardKind === "then-is-dev"
+            ? node.thenStatement
+            : node.elseStatement
+          : guardKind === "then-is-dev"
+            ? node.whenTrue
+            : node.whenFalse;
+        if (devBranch) {
+          const branchText = devBranch.getText(sourceFile);
+          const isAuthFile = AUTH_SENSITIVE_FILE_RE.test(normalizedPath);
+          const hasEarlyReturn = /\breturn\b/.test(branchText);
+          if (
+            DEV_AUTH_BYPASS_BRANCH_RE.test(branchText) ||
+            (isAuthFile && hasEarlyReturn)
+          ) {
+            violations.push({
+              file: normalizedPath,
+              line: lineAt(sourceFile, node.getStart(sourceFile)),
+              rule: "stub-dev-auth-bypass",
+              severity: "error",
+              message: `NODE_ENV development/non-production auth or session bypass detected in "${normalizedPath}".`,
+            });
+          }
+        }
+      }
+    }
+
     // String & template literals
     if (
       ts.isStringLiteral(node) ||
@@ -549,6 +813,7 @@ function collectProductionFiles(rootDir) {
   }
 
   walk(srcDir);
+  walk(path.join(rootDir, "supabase", "functions"));
   return results;
 }
 

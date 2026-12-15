@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 
@@ -132,6 +133,193 @@ function extractNamedImportsFromModule(content, modulePatternStr) {
 
 function extractNamedDtoImports(content) {
   return extractNamedImportsFromModule(content, "@/dto(?:/[^\"']*)?");
+}
+
+const ZOD_SCHEMA_BUILDERS = new Set([
+  "object",
+  "string",
+  "number",
+  "enum",
+  "array",
+  "boolean",
+  "coerce",
+  "union",
+  "literal",
+  "record",
+  "tuple",
+  "discriminatedUnion",
+  "nativeEnum",
+  "bigint",
+  "date",
+  "unknown",
+  "any",
+  "never",
+  "null",
+  "undefined",
+  "void",
+  "set",
+  "map",
+  "intersection",
+  "lazy",
+  "custom",
+  "instanceof",
+  "preprocess",
+]);
+
+function getTsScriptKind(relPath) {
+  const ext = path.extname(relPath).toLowerCase();
+  if (ext === ".tsx") return ts.ScriptKind.TSX;
+  if (ext === ".jsx") return ts.ScriptKind.JSX;
+  if (ext === ".ts" || ext === ".mts" || ext === ".cts") return ts.ScriptKind.TS;
+  return ts.ScriptKind.JS;
+}
+
+/**
+ * Pure TypeScript AST inspection for Zod imports and schema builder calls.
+ * Immune to comments and string literals, while catching `import * as Z from "zod"`,
+ * aliased imports (`import { z as s }`), direct builder imports (`import { object }`),
+ * and `require("zod")` / dynamic `import("zod")`.
+ */
+function inspectZodUsage(relPath, content, existingSf = null) {
+  const sf =
+    existingSf ||
+    ts.createSourceFile(
+      relPath,
+      content,
+      ts.ScriptTarget.Latest,
+      true,
+      getTsScriptKind(relPath),
+    );
+  const imports = [];
+  const namespaceAliases = new Set();
+  const directBuilderAliases = new Set();
+  const schemaCalls = [];
+  let hasZodValidationDefaultHook = false;
+
+  const isZodSpec = (spec) => spec === "zod" || spec.startsWith("zod/");
+
+  for (const stmt of sf.statements) {
+    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      const spec = stmt.moduleSpecifier.text;
+      if (!isZodSpec(spec)) continue;
+      const clause = stmt.importClause;
+      const isTypeOnly = Boolean(clause?.isTypeOnly);
+      imports.push({ specifier: spec, isTypeOnly });
+      if (!clause || isTypeOnly) continue;
+      if (clause.name) {
+        namespaceAliases.add(clause.name.text);
+      }
+      if (clause.namedBindings) {
+        if (ts.isNamespaceImport(clause.namedBindings)) {
+          namespaceAliases.add(clause.namedBindings.name.text);
+        } else if (ts.isNamedImports(clause.namedBindings)) {
+          for (const el of clause.namedBindings.elements) {
+            if (el.isTypeOnly) continue;
+            const importedName = (el.propertyName || el.name).text;
+            const localName = el.name.text;
+            if (importedName === "z" || importedName === "default") {
+              namespaceAliases.add(localName);
+            } else if (ZOD_SCHEMA_BUILDERS.has(importedName)) {
+              directBuilderAliases.add(localName);
+            }
+          }
+        }
+      }
+    } else if (
+      ts.isExportDeclaration(stmt) &&
+      stmt.moduleSpecifier &&
+      ts.isStringLiteral(stmt.moduleSpecifier) &&
+      isZodSpec(stmt.moduleSpecifier.text)
+    ) {
+      imports.push({
+        specifier: stmt.moduleSpecifier.text,
+        isTypeOnly: Boolean(stmt.isTypeOnly),
+      });
+    }
+  }
+
+  const walk = (node) => {
+    // Dynamic import("zod")
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length >= 1 &&
+      ts.isStringLiteral(node.arguments[0]) &&
+      isZodSpec(node.arguments[0].text)
+    ) {
+      imports.push({ specifier: node.arguments[0].text, isTypeOnly: false });
+    }
+
+    // require("zod")
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "require" &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteral(node.arguments[0]) &&
+      isZodSpec(node.arguments[0].text)
+    ) {
+      imports.push({ specifier: node.arguments[0].text, isTypeOnly: false });
+      const parent = node.parent;
+      if (parent && ts.isVariableDeclaration(parent)) {
+        if (ts.isIdentifier(parent.name)) {
+          namespaceAliases.add(parent.name.text);
+        } else if (ts.isObjectBindingPattern(parent.name)) {
+          for (const el of parent.name.elements) {
+            if (!ts.isIdentifier(el.name)) continue;
+            const propName =
+              el.propertyName && ts.isIdentifier(el.propertyName)
+                ? el.propertyName.text
+                : el.name.text;
+            if (propName === "z" || propName === "default") {
+              namespaceAliases.add(el.name.text);
+            } else if (ZOD_SCHEMA_BUILDERS.has(propName)) {
+              directBuilderAliases.add(el.name.text);
+            }
+          }
+        }
+      }
+    }
+
+    if (ts.isIdentifier(node) && node.text === "zodValidationDefaultHook") {
+      hasZodValidationDefaultHook = true;
+    }
+
+    // Schema builder call expressions: z.object(...), Z.string(...), Z.z.object(...), z.coerce.number(...), object(...)
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+      if (ts.isIdentifier(expr) && directBuilderAliases.has(expr.text)) {
+        schemaCalls.push(node.getText(sf));
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const method = expr.name.text;
+        const recv = expr.expression;
+        if (ts.isIdentifier(recv) && namespaceAliases.has(recv.text) && ZOD_SCHEMA_BUILDERS.has(method)) {
+          schemaCalls.push(node.getText(sf));
+        } else if (
+          ts.isPropertyAccessExpression(recv) &&
+          ts.isIdentifier(recv.expression) &&
+          namespaceAliases.has(recv.expression.text) &&
+          (recv.name.text === "z" || recv.name.text === "coerce") &&
+          ZOD_SCHEMA_BUILDERS.has(method)
+        ) {
+          schemaCalls.push(node.getText(sf));
+        }
+      }
+    }
+
+    ts.forEachChild(node, walk);
+  };
+
+  walk(sf);
+
+  return {
+    sourceFile: sf,
+    imports,
+    namespaceAliases,
+    directBuilderAliases,
+    schemaCalls,
+    hasZodValidationDefaultHook,
+  };
 }
 
 function isUseClientFile(content) {
@@ -287,25 +475,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
   const testsDir = path.join(resolvedRoot, "tests");
   const violations = [];
 
-  // 0. no-zod-openapi in package.json
   const pkgPath = path.join(resolvedRoot, "package.json");
-  if (fs.existsSync(pkgPath)) {
-    try {
-      const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-      if (
-        pkg?.dependencies?.["@hono/zod-openapi"] ||
-        pkg?.devDependencies?.["@hono/zod-openapi"]
-      ) {
-        violations.push({
-          rule: "no-zod-openapi",
-          file: "package.json",
-          detail: "@hono/zod-openapi must not appear in package.json dependencies.",
-        });
-      }
-    } catch {
-      // Ignore malformed package.json in synthetic test fixtures
-    }
-  }
 
   // 1. Zero browser Supabase client module
   const browserClientPath = path.join(srcDir, "lib", "supabase", "client.ts");
@@ -410,6 +580,30 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           file: relEntry,
           detail: `Disallowed top-level directory "${relEntry}/" in src/components/; only ui/, shared/, and shell/ are permitted.`,
         });
+      } else {
+        // Depth-2 enforcement inside src/components/{ui,shared,shell}/
+        const allowedSubdirs =
+          entry.name === "ui" ? new Set(["utils"]) : new Set(["hooks", "utils"]);
+        const bucketDir = path.join(componentsDir, entry.name);
+        for (const sub of fs.readdirSync(bucketDir, { withFileTypes: true })) {
+          if (!sub.isDirectory()) continue;
+          const relSub = `${relEntry}/${sub.name}`;
+          if (!allowedSubdirs.has(sub.name)) {
+            if (appRouteNames.has(sub.name) || controllerDomainNames.has(sub.name)) {
+              violations.push({
+                rule: "components-colocation-boundary",
+                file: relSub,
+                detail: `Feature/route subdirectory "${relSub}/" is forbidden inside ${relEntry}/; colocate route components under src/app/.../${sub.name}/components/.`,
+              });
+            } else {
+              violations.push({
+                rule: "components-colocation-boundary",
+                file: relSub,
+                detail: `Disallowed subdirectory "${relSub}/" inside ${relEntry}/; only ${Array.from(allowedSubdirs).join(", ")} are permitted.`,
+              });
+            }
+          }
+        }
       }
     }
   }
@@ -529,15 +723,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     const cleanContent = stripComments(content);
     const specifiers = extractImportSpecifiers(content);
 
-    // 5c. no-zod-openapi & no-routes-directory imports in src/
+    // 5c. no-routes-directory, dynamic import bypass & ui-primitive-purity
     for (const spec of specifiers) {
-      if (spec === "@hono/zod-openapi" || spec.startsWith("@hono/zod-openapi/")) {
-        violations.push({
-          rule: "no-zod-openapi",
-          file: rel,
-          detail: `Forbidden import "${spec}"; @hono/zod-openapi is removed.`,
-        });
-      }
       if (spec === "@/routes" || spec.startsWith("@/routes/")) {
         violations.push({
           rule: "no-routes-directory",
@@ -545,25 +732,333 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           detail: `Forbidden import "${spec}"; src/routes/ is removed.`,
         });
       }
+      if (
+        rel.startsWith("src/components/ui/") &&
+        (spec === "next/navigation" ||
+          spec.startsWith("next/navigation/") ||
+          /(?:^|\/)hooks\//.test(spec))
+      ) {
+        violations.push({
+          rule: "ui-primitive-purity",
+          file: rel,
+          detail: `UI primitive "${rel}" must not import "${spec}"; keep src/components/ui/** pure and routing/hook-free.`,
+        });
+      }
+    }
+    if (/\b(?:import|require)\s*\(\s*(?!["'])/.test(cleanContent)) {
+      violations.push({
+        rule: "no-dynamic-import-bypass",
+        file: rel,
+        detail: "Dynamic non-literal import()/require() is forbidden in src/; use static module specifiers.",
+      });
+    }
+
+    // 5c-0. no-use-server-actions: ban both module-level and inline function-level "use server" directives across src/**
+    {
+      const sfUseServer = ts.createSourceFile(
+        rel,
+        content,
+        ts.ScriptTarget.Latest,
+        true,
+        getTsScriptKind(rel),
+      );
+      let foundUseServer = false;
+      function checkUseServer(node) {
+        if (foundUseServer) return;
+        if (
+          ts.isExpressionStatement(node) &&
+          ts.isStringLiteral(node.expression) &&
+          node.expression.text === "use server"
+        ) {
+          foundUseServer = true;
+          return;
+        }
+        ts.forEachChild(node, checkUseServer);
+      }
+      checkUseServer(sfUseServer);
+      if (foundUseServer) {
+        violations.push({
+          rule: "no-use-server-actions",
+          file: rel,
+          detail: `Next.js Server Actions ("use server") are forbidden in "${rel}"; route mutations through Hono API routes and controllers.`,
+        });
+      }
+    }
+
+    // 5c-1. no-network-io-in-ui-primitives: forbid fetch, fetchJson*, XMLHttpRequest in src/components/ui/**
+    if (rel.startsWith("src/components/ui/")) {
+      const sfUi = ts.createSourceFile(
+        rel,
+        content,
+        ts.ScriptTarget.Latest,
+        true,
+        getTsScriptKind(rel),
+      );
+      const networkHits = new Set();
+      function checkUiNetwork(node) {
+        if (ts.isCallExpression(node)) {
+          const expr = node.expression;
+          if (ts.isIdentifier(expr) && (expr.text === "fetch" || /^fetchJson/i.test(expr.text))) {
+            networkHits.add(expr.text);
+          } else if (
+            ts.isPropertyAccessExpression(expr) &&
+            (expr.name.text === "fetch" || /^fetchJson/i.test(expr.name.text))
+          ) {
+            networkHits.add(expr.getText(sfUi));
+          } else if (
+            ts.isElementAccessExpression(expr) &&
+            (ts.isStringLiteral(expr.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression)) &&
+            /^(?:fetch|fetchJson|sendBeacon)/i.test(expr.argumentExpression.text)
+          ) {
+            networkHits.add(expr.getText(sfUi));
+          }
+        } else if (
+          ts.isNewExpression(node) &&
+          ts.isIdentifier(node.expression) &&
+          ["XMLHttpRequest", "Request", "WebSocket", "EventSource"].includes(node.expression.text)
+        ) {
+          networkHits.add(`new ${node.expression.text}()`);
+        } else if (ts.isIdentifier(node) && node.text === "XMLHttpRequest") {
+          networkHits.add("XMLHttpRequest");
+        }
+        ts.forEachChild(node, checkUiNetwork);
+      }
+      checkUiNetwork(sfUi);
+      for (const hit of networkHits) {
+        violations.push({
+          rule: "no-network-io-in-ui-primitives",
+          file: rel,
+          detail: `Network I/O "${hit}" is forbidden inside presentational UI primitive "${rel}".`,
+        });
+      }
+    }
+
+    // 5c-2. proxy-and-middleware-purity: strict import & response/body/updateSession enforcement for src/proxy.ts & src/middleware.ts
+    if (rel === "src/proxy.ts" || rel === "src/middleware.ts") {
+      const ALLOWED_PROXY_IMPORTS = new Set([
+        "next/server",
+        "@/lib/supabase/middleware",
+        "@/types/common",
+        "@/lib/security/rate-limit",
+        "./lib/supabase/middleware",
+        "./types/common",
+        "./lib/security/rate-limit",
+      ]);
+      for (const spec of specifiers) {
+        if (!ALLOWED_PROXY_IMPORTS.has(spec)) {
+          violations.push({
+            rule: "proxy-and-middleware-purity",
+            file: rel,
+            detail: `Forbidden import "${spec}" in "${rel}"; only next/server, @/lib/supabase/middleware, @/types/common, and @/lib/security/rate-limit are allowed.`,
+          });
+        }
+      }
+      const sfProxy = ts.createSourceFile(
+        rel,
+        content,
+        ts.ScriptTarget.Latest,
+        true,
+        getTsScriptKind(rel),
+      );
+      let hasUnconditionalUpdateSession = false;
+      function hasUpdateSessionCall(node) {
+        let found = false;
+        function walk(n) {
+          if (found) return;
+          if (
+            ts.isIfStatement(n) ||
+            ts.isSwitchStatement(n) ||
+            ts.isConditionalExpression(n) ||
+            ts.isCatchClause(n) ||
+            (ts.isBinaryExpression(n) &&
+              (n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+                n.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+                n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken))
+          ) {
+            return;
+          }
+          if (
+            ts.isCallExpression(n) &&
+            ((ts.isIdentifier(n.expression) && n.expression.text === "updateSession") ||
+              (ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "updateSession"))
+          ) {
+            found = true;
+            return;
+          }
+          ts.forEachChild(n, walk);
+        }
+        walk(node);
+        return found;
+      }
+      function inspectProxyNode(node) {
+        if (ts.isCallExpression(node)) {
+          const expr = node.expression;
+          if (ts.isPropertyAccessExpression(expr)) {
+            const prop = expr.name.text;
+            const objText = expr.expression.getText(sfProxy);
+            if ((objText === "NextResponse" || objText === "Response" || objText === "globalThis.Response") && prop === "json") {
+              violations.push({
+                rule: "proxy-and-middleware-purity",
+                file: rel,
+                detail: `${objText}.json(...) is forbidden in "${rel}"; proxy/middleware must not act as an API gateway.`,
+              });
+            }
+            if (["json", "formData", "text", "arrayBuffer", "blob", "bytes"].includes(prop)) {
+              if (/^(?:req|request)$/i.test(objText)) {
+                violations.push({
+                  rule: "proxy-and-middleware-purity",
+                  file: rel,
+                  detail: `${objText}.${prop}() is forbidden in "${rel}"; do not parse request bodies in proxy/middleware.`,
+                });
+              }
+            }
+          }
+        } else if (
+          ts.isNewExpression(node) &&
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === "Response"
+        ) {
+          let allowedStatus = false;
+          const initArg = node.arguments?.[1];
+          if (initArg && ts.isObjectLiteralExpression(initArg)) {
+            for (const prop of initArg.properties) {
+              if (
+                ts.isPropertyAssignment(prop) &&
+                ts.isIdentifier(prop.name) &&
+                prop.name.text === "status" &&
+                ts.isNumericLiteral(prop.initializer) &&
+                (prop.initializer.text === "429" || prop.initializer.text === "403")
+              ) {
+                allowedStatus = true;
+              }
+            }
+          }
+          if (!allowedStatus) {
+            violations.push({
+              rule: "proxy-and-middleware-purity",
+              file: rel,
+              detail: `new Response(...) in "${rel}" is only allowed for 429/403 security blocks.`,
+            });
+          }
+        }
+        if (
+          (ts.isFunctionDeclaration(node) || ts.isVariableStatement(node)) &&
+          node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+        ) {
+          let body = null;
+          if (ts.isFunctionDeclaration(node) && node.body) {
+            body = node.body;
+          } else if (ts.isVariableStatement(node)) {
+            for (const decl of node.declarationList.declarations) {
+              if (
+                decl.initializer &&
+                (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer)) &&
+                ts.isBlock(decl.initializer.body)
+              ) {
+                body = decl.initializer.body;
+              }
+            }
+          }
+          if (body && ts.isBlock(body)) {
+            for (const stmt of body.statements) {
+              // Top-level statement (not wrapped in IfStatement / SwitchStatement / ConditionalExpression)
+              if (
+                !ts.isIfStatement(stmt) &&
+                !ts.isSwitchStatement(stmt) &&
+                hasUpdateSessionCall(stmt)
+              ) {
+                hasUnconditionalUpdateSession = true;
+              }
+            }
+          }
+        }
+        ts.forEachChild(node, inspectProxyNode);
+      }
+      inspectProxyNode(sfProxy);
+      if (!hasUnconditionalUpdateSession) {
+        violations.push({
+          rule: "proxy-and-middleware-purity",
+          file: rel,
+          detail: `"${rel}" must unconditionally invoke updateSession(request) on every request.`,
+        });
+      }
+    }
+
+    // 5c-bis. no-root-files-in-lib & explicit src/lib/ category allowlist + no-zod-schemas-in-lib
+    if (rel.startsWith("src/lib/")) {
+      const ALLOWED_LIB_CATEGORIES = new Set([
+        "supabase",
+        "errors",
+        "security",
+        "auth",
+        "api",
+        "validation",
+        "transform",
+      ]);
+      if (/^src\/lib\/[^/]+\.(ts|tsx|mts|cts|js|jsx)$/.test(rel)) {
+        violations.push({
+          rule: "no-root-files-in-lib",
+          file: rel,
+          detail: `Loose root-level file "${rel}" is forbidden in src/lib/; move into an allowed category subfolder (${Array.from(ALLOWED_LIB_CATEGORIES).join(", ")}) or src/utils/.`,
+        });
+      } else {
+        const libCategory = rel.slice("src/lib/".length).split("/")[0];
+        if (!ALLOWED_LIB_CATEGORIES.has(libCategory)) {
+          violations.push({
+            rule: "no-root-files-in-lib",
+            file: rel,
+            detail: `Disallowed src/lib/ category folder "src/lib/${libCategory}/" in "${rel}"; allowed src/lib/ categories are: ${Array.from(ALLOWED_LIB_CATEGORIES).join(", ")}. Move shared pure helpers to src/utils/.`,
+          });
+        }
+      }
+      for (const spec of specifiers) {
+        if (
+          spec === "@/services" ||
+          spec.startsWith("@/services/") ||
+          spec === "@/controllers" ||
+          spec.startsWith("@/controllers/")
+        ) {
+          violations.push({
+            rule: "no-lib-to-services-or-controllers",
+            file: rel,
+            detail: `src/lib/ module "${rel}" must not import or re-export "${spec}".`,
+          });
+        }
+      }
+      const allowZodTypeImport =
+        rel === "src/lib/validation/index.ts" ||
+        rel.startsWith("src/lib/validation/") ||
+        rel === "src/lib/errors/http.ts";
+      const zodUsage = inspectZodUsage(rel, content);
+      if (!allowZodTypeImport) {
+        for (const imp of zodUsage.imports) {
+          violations.push({
+            rule: "no-zod-schemas-in-lib",
+            file: rel,
+            detail: `Forbidden zod import "${imp.specifier}" in "${rel}"; Zod schemas must be declared inline inside src/controllers/*.controller.ts.`,
+          });
+        }
+      }
+      if (zodUsage.schemaCalls.length > 0) {
+        violations.push({
+          rule: "no-zod-schemas-in-lib",
+          file: rel,
+          detail: `Zod schema definition in "${rel}" is forbidden; declare unique request schemas inline inside src/controllers/*.controller.ts.`,
+        });
+      }
     }
 
     // 5d. no-validation-in-api-entrypoint & no-manual-error-json-in-catchall
     if (rel === "src/app/api/[[...route]]/route.ts") {
-      for (const spec of specifiers) {
-        if (spec === "zod" || spec.startsWith("zod/")) {
-          violations.push({
-            rule: "no-validation-in-api-entrypoint",
-            file: rel,
-            detail: `API entrypoint must not import "${spec}"; Zod validation belongs in src/controllers/*.controller.ts.`,
-          });
-        }
+      const zodUsage = inspectZodUsage(rel, content);
+      for (const imp of zodUsage.imports) {
+        violations.push({
+          rule: "no-validation-in-api-entrypoint",
+          file: rel,
+          detail: `API entrypoint must not import "${imp.specifier}"; Zod validation belongs in src/controllers/*.controller.ts.`,
+        });
       }
-      if (
-        /\bz\.(?:object|string|number|enum|array|boolean|coerce|union|literal)\s*\(/.test(
-          cleanContent,
-        ) ||
-        /\bzodValidationDefaultHook\b/.test(cleanContent)
-      ) {
+      if (zodUsage.schemaCalls.length > 0 || zodUsage.hasZodValidationDefaultHook) {
         violations.push({
           rule: "no-validation-in-api-entrypoint",
           file: rel,
@@ -576,7 +1071,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         cleanContent,
         /\bapp\.(?:onError|notFound)\s*\(/g,
       );
-      const manualErrJsonRe = /\bc\.json\s*\(\s*\{[^}]*\berror\s*:/g;
+      const manualErrJsonRe = /(?:\bc\.json\s*\(\s*\{|\bnew\s+Response\s*\(\s*JSON\.stringify\s*\(\s*\{)[^}]*\berror\s*:/g;
       let errJsonMatch;
       while ((errJsonMatch = manualErrJsonRe.exec(cleanContent)) !== null) {
         const idx = errJsonMatch.index;
@@ -607,12 +1102,32 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         }
       }
 
-      // no-controller-manual-mapper
+      const ctrlSf = ts.createSourceFile(rel, content, ts.ScriptTarget.Latest, true);
+      const localCtrlFns = new Map();
+      for (const stmt of ctrlSf.statements) {
+        if (ts.isFunctionDeclaration(stmt) && stmt.name && stmt.body) {
+          localCtrlFns.set(stmt.name.text, stmt);
+        } else if (ts.isVariableStatement(stmt)) {
+          for (const d of stmt.declarationList.declarations) {
+            if (
+              ts.isIdentifier(d.name) &&
+              d.initializer &&
+              (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))
+            ) {
+              localCtrlFns.set(d.name.text, d.initializer);
+            }
+          }
+        }
+      }
+
+      // no-controller-manual-mapper (SCN-188: name OR AST object-literal mapper helper)
+      let manualMapperFlagged = false;
       if (
         /\b(?:function\s+(?:to[A-Z][A-Za-z0-9_]*Resource|map[A-Z][A-Za-z0-9_]*ToResource)\b|(?:const|let)\s+(?:to[A-Z][A-Za-z0-9_]*Resource|map[A-Z][A-Za-z0-9_]*ToResource)\s*=)/.test(
           cleanContent,
         )
       ) {
+        manualMapperFlagged = true;
         violations.push({
           rule: "no-controller-manual-mapper",
           file: rel,
@@ -620,48 +1135,130 @@ export function auditLayerBoundaries(rootDir, options = {}) {
             "Controller defines ad-hoc `to*Resource` / `map*ToResource` helper; use co-located `TargetResource.from(...)` in `src/dto/*`.",
         });
       }
-
-      // no-duplicate-controller-parse-helper
-      if (
-        /\b(?:function\s+(?:parseInput|parseOrThrow|validateInput)\b|(?:const|let)\s+(?:parseInput|parseOrThrow|validateInput)\s*=)/.test(
-          cleanContent,
-        )
-      ) {
-        violations.push({
-          rule: "no-duplicate-controller-parse-helper",
-          file: rel,
-          detail:
-            "Controllers must import `parseInput` from `@/lib/validation` instead of defining local parseInput/parseOrThrow/validateInput helpers.",
-        });
+      const exportedCtrlMembers = extractControllerMemberNames(cleanContent);
+      if (!manualMapperFlagged) {
+        for (const [fnName, fnNode] of localCtrlFns.entries()) {
+          if (exportedCtrlMembers.has(fnName)) continue;
+          const isExported = fnNode.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+          if (isExported) continue;
+          if (!fnNode.parameters || fnNode.parameters.length === 0) continue;
+          const firstParam = ts.isIdentifier(fnNode.parameters[0].name)
+            ? fnNode.parameters[0].name.text
+            : null;
+          if (!firstParam) continue;
+          let returnsMappedObj = false;
+          const scanRet = (n) => {
+            if (returnsMappedObj) return;
+            const retObj = ts.isReturnStatement(n)
+              ? n.expression
+              : ts.isArrowFunction(n) && ts.isParenthesizedExpression(n.body)
+                ? n.body.expression
+                : ts.isArrowFunction(n) && ts.isObjectLiteralExpression(n.body)
+                  ? n.body
+                  : null;
+            if (retObj && ts.isObjectLiteralExpression(retObj) && retObj.properties.length >= 3) {
+              const propRe = new RegExp(`\\b${firstParam}\\.`);
+              const mappedCount = retObj.properties.filter((p) => propRe.test(p.getText(ctrlSf))).length;
+              if (mappedCount >= 3) returnsMappedObj = true;
+            }
+            ts.forEachChild(n, scanRet);
+          };
+          scanRet(fnNode);
+          if (returnsMappedObj) {
+            violations.push({
+              rule: "no-controller-manual-mapper",
+              file: rel,
+              detail: `Local helper "${fnName}()" manually maps object fields inside controller; use co-located \`TargetResource.from(...)\` in \`src/dto/*\`.`,
+            });
+            break;
+          }
+        }
       }
 
-      // no-hoisted-controller-schemas
-      if (
-        /^(?:export\s+)?const\s+[A-Za-z0-9_]*Schema\s*(?::[^=]+)?=\s*z\s*\./m.test(
-          cleanContent,
-        )
-      ) {
-        violations.push({
-          rule: "no-hoisted-controller-schemas",
-          file: rel,
-          detail:
-            "Controller Zod schemas must be declared inline inside controller functions, not hoisted at module top level.",
-        });
-      }
-
-      // no-controller-alias-fallbacks (intra-controller field alias fallbacks)
-      const aliasRe =
-        /\b(?:v|val|data|input|parsed|request)\.([A-Za-z0-9_]+)\s*\?\?\s*(?:v|val|data|input|parsed|request)\.([A-Za-z0-9_]+)\b/g;
-      let aliasMatch;
-      while ((aliasMatch = aliasRe.exec(cleanContent)) !== null) {
-        if (aliasMatch[1] !== aliasMatch[2]) {
+      // no-duplicate-controller-parse-helper (SCN-189: any local wrapper calling .safeParse/.parse)
+      for (const [fnName, fnNode] of localCtrlFns.entries()) {
+        if (exportedCtrlMembers.has(fnName)) continue;
+        const isExported = fnNode.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+        if (isExported) continue;
+        const bodyTxt = fnNode.getText(ctrlSf);
+        if (
+          /^(?:parseInput|parseOrThrow|validateInput)$/.test(fnName) ||
+          /\.(?:safeParse|parse)\s*\(/.test(bodyTxt)
+        ) {
           violations.push({
-            rule: "no-controller-alias-fallbacks",
+            rule: "no-duplicate-controller-parse-helper",
             file: rel,
-            detail: `Forbidden alias fallback "${aliasMatch[0]}" in controller; accept canonical DTO field names only.`,
+            detail: `Local parse helper "${fnName}()" in controller wraps Zod parsing; import \`parseInput\` from \`@/lib/validation\` instead.`,
           });
         }
       }
+
+      // no-hoisted-controller-schemas (SCN-178: ANY top-level zod schema builder regardless of variable or alias name)
+      const ctrlZod = inspectZodUsage(rel, content, ctrlSf);
+      const zodAliases = new Set(["z", ...ctrlZod.namespaceAliases]);
+      const isHoistedZodCall = (expr) => {
+        if (!expr) return false;
+        let curr = expr;
+        while (ts.isCallExpression(curr)) {
+          if (ts.isIdentifier(curr.expression) && ctrlZod.directBuilderAliases.has(curr.expression.text)) {
+            return true;
+          }
+          if (ts.isPropertyAccessExpression(curr.expression)) {
+            const recv = curr.expression.expression;
+            if (ts.isIdentifier(recv) && zodAliases.has(recv.text)) return true;
+            if (
+              ts.isPropertyAccessExpression(recv) &&
+              ts.isIdentifier(recv.expression) &&
+              zodAliases.has(recv.expression.text) &&
+              (recv.name.text === "z" || recv.name.text === "coerce")
+            ) {
+              return true;
+            }
+            curr = recv;
+            continue;
+          }
+          break;
+        }
+        return false;
+      };
+      for (const stmt of ctrlSf.statements) {
+        if (!ts.isVariableStatement(stmt)) continue;
+        for (const decl of stmt.declarationList.declarations) {
+          if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+          if (isHoistedZodCall(decl.initializer)) {
+            violations.push({
+              rule: "no-hoisted-controller-schemas",
+              file: rel,
+              detail: `Hoisted Zod schema "${decl.name.text}" at module top level is forbidden; declare unique request schemas inline inside controller functions.`,
+            });
+          }
+        }
+      }
+
+      // no-controller-alias-fallbacks (SCN-190: AST obj.a ?? obj.b or obj.a || obj.b where a !== b)
+      const scanAliasFallbacks = (n) => {
+        if (
+          ts.isBinaryExpression(n) &&
+          (n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+            n.operatorToken.kind === ts.SyntaxKind.BarBarToken) &&
+          ts.isPropertyAccessExpression(n.left) &&
+          ts.isPropertyAccessExpression(n.right)
+        ) {
+          const leftObj = n.left.expression.getText(ctrlSf);
+          const rightObj = n.right.expression.getText(ctrlSf);
+          const leftProp = n.left.name.text;
+          const rightProp = n.right.name.text;
+          if (leftObj === rightObj && leftProp !== rightProp) {
+            violations.push({
+              rule: "no-controller-alias-fallbacks",
+              file: rel,
+              detail: `Forbidden alias fallback "${n.getText(ctrlSf)}" in controller; accept canonical DTO field names only.`,
+            });
+          }
+        }
+        ts.forEachChild(n, scanAliasFallbacks);
+      };
+      scanAliasFallbacks(ctrlSf);
 
       // no-controller-returning-output & no-controller-returning-entity
       const importedEntityTypes = extractNamedImportsFromModule(
@@ -711,68 +1308,102 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         });
       }
 
-      // controller-zod-validation (recognizes .safeParse( or parseInput( from @/lib/validation)
-      if (hasExportedFunctionWithParams(cleanContent)) {
-        const importsZod = specifiers.some(
-          (spec) => spec === "zod" || spec.startsWith("zod/"),
-        );
-        const importsParseInput = specifiers.some(
-          (spec) => spec === "@/lib/validation",
-        );
-        const usesSafeParse = /\.safeParse\s*\(/.test(cleanContent);
-        const usesParseInput =
-          importsParseInput && /\bparseInput\s*\(/.test(cleanContent);
-        if (!importsZod || (!usesSafeParse && !usesParseInput)) {
-          violations.push({
-            rule: "controller-zod-validation",
-            file: rel,
-            detail:
-              "Controller with parameterized exports must import `zod` and validate inputs via `.safeParse(...)` or `parseInput(...)` from `@/lib/validation`.",
-          });
+      // controller-zod-validation (SCN-179: AST-check EVERY exported parameterized controller function)
+      const importsZod = specifiers.some(
+        (spec) => spec === "zod" || spec.startsWith("zod/"),
+      );
+      const importsParseInput = specifiers.some(
+        (spec) => spec === "@/lib/validation" || spec.startsWith("@/lib/validation/"),
+      );
+      const exportedParamFns = [];
+      for (const stmt of ctrlSf.statements) {
+        const isExp = stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+        if (ts.isFunctionDeclaration(stmt) && stmt.name && stmt.body && isExp && stmt.parameters.length > 0) {
+          exportedParamFns.push({ name: stmt.name.text, node: stmt });
+        } else if (ts.isVariableStatement(stmt) && isExp) {
+          for (const decl of stmt.declarationList.declarations) {
+            if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+            if (
+              (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer)) &&
+              decl.initializer.parameters.length > 0
+            ) {
+              exportedParamFns.push({ name: decl.name.text, node: decl.initializer });
+            } else if (ts.isObjectLiteralExpression(decl.initializer)) {
+              for (const prop of decl.initializer.properties) {
+                let mName = null;
+                let fnNode = null;
+                if (ts.isShorthandPropertyAssignment(prop)) {
+                  mName = prop.name.text;
+                  fnNode = localCtrlFns.get(mName);
+                } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+                  mName = prop.name.text;
+                  fnNode = ts.isIdentifier(prop.initializer)
+                    ? localCtrlFns.get(prop.initializer.text)
+                    : prop.initializer;
+                } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
+                  mName = prop.name.text;
+                  fnNode = prop;
+                }
+                if (mName && fnNode && fnNode.parameters && fnNode.parameters.length > 0) {
+                  exportedParamFns.push({ name: mName, node: fnNode });
+                }
+              }
+            }
+          }
+        }
+      }
+      if (exportedParamFns.length > 0 && !importsZod) {
+        violations.push({
+          rule: "controller-zod-validation",
+          file: rel,
+          detail:
+            "Controller with parameterized exports must import `zod` and validate every parameterized handler via `parseInput(z.object(...), ...)` from `@/lib/validation`.",
+        });
+      } else {
+        for (const fn of exportedParamFns) {
+          const fnBodyText = fn.node.getText(ctrlSf);
+          const hasValidation =
+            /\.safeParse\s*\(/.test(fnBodyText) ||
+            (importsParseInput && /\bparseInput\s*\(/.test(fnBodyText));
+          if (!hasValidation) {
+            violations.push({
+              rule: "controller-zod-validation",
+              file: rel,
+              detail: `Parameterized controller handler "${fn.name}" must validate its input inline via \`parseInput(z.object(...), ...)\` or \`.safeParse(...)\`.`,
+            });
+          }
         }
       }
     }
 
-    // 5f. no-http-json-in-services-or-lib
+    // 5f. no-http-json-in-services-or-lib (incl. custom error envelopes)
     if (rel.startsWith("src/services/") || rel.startsWith("src/lib/")) {
       if (
         /\b(?:NextResponse|Response)\s*\.\s*json\s*\(/.test(cleanContent) ||
         /\bnew\s+Response\s*\(/.test(cleanContent) ||
-        /\{\s*ok\s*:\s*false\s*,\s*(?:[^}]*\b)?status\s*:/.test(cleanContent)
+        /\{\s*(?:ok|success)\s*:\s*false\s*,\s*(?:[^}]*\b)?status\s*:/.test(cleanContent) ||
+        /\{\s*error\s*:[^}]*\bstatus\s*:\s*(?:4\d\d|5\d\d)\b/.test(cleanContent)
       ) {
         violations.push({
           rule: "no-http-json-in-services-or-lib",
           file: rel,
           detail:
-            "Services and lib modules must not construct HTTP Response/NextResponse.json or return `{ ok: false, status }` envelopes; throw typed AppError instead.",
+            "Services and lib modules must not construct HTTP Response/NextResponse.json or return `{ ok/success: false, status }` envelopes; throw typed AppError instead.",
         });
       }
     }
 
-    // 5g. no-raw-throw-error in services, controllers, and lib (excluding src/lib/errors.ts)
-    if (
-      (rel.startsWith("src/services/") ||
-        rel.startsWith("src/controllers/") ||
-        rel.startsWith("src/lib/")) &&
-      rel !== "src/lib/errors.ts"
-    ) {
-      if (/\bthrow\s+new\s+Error\s*\(/.test(cleanContent)) {
-        violations.push({
-          rule: "no-raw-throw-error",
-          file: rel,
-          detail:
-            "Raw `throw new Error(...)` is forbidden in services, controllers, and lib; throw a typed `AppError` subclass from `@/lib/errors`.",
-        });
-      }
-    }
-
-    // 5h. no-console-log-in-services-or-controllers
+    // 5h. no-console-log-in-services-or-controllers (all non-error console methods + bracket notation)
     if (rel.startsWith("src/services/") || rel.startsWith("src/controllers/")) {
-      if (/\bconsole\.log\s*\(/.test(cleanContent)) {
+      if (
+        /\bconsole\s*(?:\.\s*(?:log|warn|info|debug|dir|table|trace)|\[\s*["'`](?:log|warn|info|debug|dir|table|trace)["'`]\s*\])\s*\(/.test(
+          cleanContent,
+        )
+      ) {
         violations.push({
           rule: "no-console-log-in-services-or-controllers",
           file: rel,
-          detail: "Use structured logging or omit `console.log(` in services and controllers.",
+          detail: "Use structured logging or omit `console.*` calls in services and controllers.",
         });
       }
     }
@@ -1096,10 +1727,13 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     //     Detects both known client variable names AND arbitrary client aliases calling
     //     PostgREST query chains (.from("table").select/insert/update/delete/upsert),
     //     .storage.from(...), or .rpc("fn", ...).
+    const ALLOWED_SECURITY_SUPABASE_FILES = new Set([
+      "src/lib/security/rate-limit.ts",
+    ]);
     const isAllowedSupabaseQuery =
-      rel.startsWith("src/services/") || rel.startsWith("src/lib/security/");
+      rel.startsWith("src/services/") || ALLOWED_SECURITY_SUPABASE_FILES.has(rel);
     const hasDirectSupabaseCall =
-      /\b(?:supabase|admin|adminClient|serviceClient)\s*(?:\.\s*storage)?\s*\.\s*(?:from|rpc)\s*\(/.test(
+      /\b(?:supabase|admin|adminClient|serviceClient)\s*(?:\.\s*storage|\[\s*["'`]storage["'`]\s*\])?\s*(?:\.\s*(?:from|rpc)|\[\s*["'`](?:from|rpc)["'`]\s*\])\s*\(/.test(
         cleanContent,
       ) ||
       /\.\s*storage\s*\.\s*from\s*\(\s*["'`]/.test(cleanContent) ||
@@ -1112,7 +1746,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         rule: "supabase-from-boundary",
         file: rel,
         detail:
-          "Direct Supabase query (.from/.rpc/.storage.from) outside src/services/** and src/lib/security/**.",
+          "Direct Supabase query (.from/.rpc/.storage.from) outside src/services/** and allowlisted security infra (src/lib/security/rate-limit.ts).",
       });
     }
 
@@ -1162,7 +1796,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
           (spec.startsWith("@/types/") &&
             spec !== "@/types/database" &&
             !spec.startsWith("@/types/database/")) ||
-          spec === "@/lib/transform";
+          spec === "@/lib/transform" || spec.startsWith("@/lib/transform/");
         if (!isAllowedDtoImport) {
           violations.push({
             rule: "no-dto-to-runtime",
@@ -1172,50 +1806,94 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         }
       }
 
-      // no-silent-fallback-in-transformers (handle generic createTransformer<TSource, TTarget>(...))
-      const transformerBlocks = [];
-      const createTransformerHeadRe = /\bcreateTransformer\b/g;
-      let ctMatch;
-      while ((ctMatch = createTransformerHeadRe.exec(cleanContent)) !== null) {
-        let idx = ctMatch.index + ctMatch[0].length;
-        while (idx < cleanContent.length && /\s/.test(cleanContent[idx])) idx += 1;
-        if (cleanContent[idx] === "<") {
-          let angleDepth = 0;
-          while (idx < cleanContent.length) {
-            if (cleanContent[idx] === "<") angleDepth += 1;
-            else if (cleanContent[idx] === ">") {
-              angleDepth -= 1;
-              if (angleDepth === 0) {
-                idx += 1;
-                break;
-              }
-            }
-            idx += 1;
+      // no-silent-fallback-in-transformers: full-file AST walk across src/dto/**
+      {
+        const sfDto = ts.createSourceFile(
+          rel,
+          content,
+          ts.ScriptTarget.Latest,
+          true,
+          getTsScriptKind(rel),
+        );
+        function isFallbackLiteral(expr) {
+          if (!expr) return false;
+          if (ts.isParenthesizedExpression(expr)) return isFallbackLiteral(expr.expression);
+          if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return true;
+          if (ts.isNumericLiteral(expr)) return true;
+          if (
+            ts.isPrefixUnaryExpression(expr) &&
+            expr.operator === ts.SyntaxKind.MinusToken &&
+            ts.isNumericLiteral(expr.operand)
+          ) {
+            return true;
           }
-          while (idx < cleanContent.length && /\s/.test(cleanContent[idx])) idx += 1;
+          if (expr.kind === ts.SyntaxKind.TrueKeyword || expr.kind === ts.SyntaxKind.FalseKeyword) {
+            return true;
+          }
+          if (ts.isArrayLiteralExpression(expr) && expr.elements.length === 0) return true;
+          if (ts.isObjectLiteralExpression(expr) && expr.properties.length === 0) return true;
+          return false;
         }
-        if (cleanContent[idx] === "(") {
-          const closeIdx = findMatchingCloseParen(cleanContent, idx);
-          if (closeIdx !== -1) {
-            transformerBlocks.push({
-              start: ctMatch.index,
-              end: closeIdx + 1,
-              text: cleanContent.slice(idx + 1, closeIdx),
+        function isNullishLiteral(expr) {
+          if (!expr) return false;
+          if (expr.kind === ts.SyntaxKind.NullKeyword) return true;
+          if (ts.isIdentifier(expr) && expr.text === "undefined") return true;
+          return false;
+        }
+        function walkDtoFallbacks(node) {
+          if (
+            ts.isBinaryExpression(node) &&
+            (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+              node.operatorToken.kind === ts.SyntaxKind.BarBarToken) &&
+            isFallbackLiteral(node.right)
+          ) {
+            violations.push({
+              rule: "no-silent-fallback-in-transformers",
+              file: rel,
+              detail: `Silent fallback "${node.getText(sfDto)}" in DTO file "${rel}" is forbidden; throw AppError or map explicitly.`,
+            });
+          } else if (ts.isConditionalExpression(node)) {
+          if (isFallbackLiteral(node.whenFalse) && !isFallbackLiteral(node.whenTrue)) {
+            violations.push({
+              rule: "no-silent-fallback-in-transformers",
+              file: rel,
+              detail: `Silent ternary fallback "${node.getText(sfDto).slice(0, 80)}" in "${rel}" is forbidden.`,
+            });
+          } else if (isFallbackLiteral(node.whenTrue) && !isFallbackLiteral(node.whenFalse)) {
+            violations.push({
+              rule: "no-silent-fallback-in-transformers",
+              file: rel,
+              detail: `Silent ternary fallback "${node.getText(sfDto).slice(0, 80)}" in "${rel}" is forbidden.`,
             });
           }
         }
-      }
-      for (const block of transformerBlocks) {
-        const fallbackMatch = block.text.match(
-          /\?\?\s*(?:""|''|"[^"]*"|'[^']*'|(?:true|false|-?\d+)\b|\[\s*\]|\{\s*\})|\|\|\s*(?:""|''|"[^"]*"|'[^']*'|(?:true|false|-?\d+)\b|\[\s*\]|\{\s*\})/,
-        );
-        if (fallbackMatch) {
-          violations.push({
-            rule: "no-silent-fallback-in-transformers",
-            file: rel,
-            detail: `Silent fallback "${fallbackMatch[0]}" inside createTransformer(...) is forbidden; throw AppError or map explicitly.`,
-          });
+        if (false && ts.isConditionalExpression(node) && ts.isBinaryExpression(node.condition)) {
+            const op = node.condition.operatorToken.kind;
+            const isEq =
+              op === ts.SyntaxKind.EqualsEqualsToken ||
+              op === ts.SyntaxKind.EqualsEqualsEqualsToken;
+            const isNeq =
+              op === ts.SyntaxKind.ExclamationEqualsToken ||
+              op === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+            const checksNullish =
+              isNullishLiteral(node.condition.left) || isNullishLiteral(node.condition.right);
+            if (checksNullish && isEq && isFallbackLiteral(node.whenTrue)) {
+              violations.push({
+                rule: "no-silent-fallback-in-transformers",
+                file: rel,
+                detail: `Silent nullish ternary fallback "${node.getText(sfDto)}" in DTO file "${rel}" is forbidden; throw AppError or map explicitly.`,
+              });
+            } else if (checksNullish && isNeq && isFallbackLiteral(node.whenFalse)) {
+              violations.push({
+                rule: "no-silent-fallback-in-transformers",
+                file: rel,
+                detail: `Silent nullish ternary fallback "${node.getText(sfDto)}" in DTO file "${rel}" is forbidden; throw AppError or map explicitly.`,
+              });
+            }
+          }
+          ts.forEachChild(node, walkDtoFallbacks);
         }
+        walkDtoFallbacks(sfDto);
       }
 
       // dto-no-const-enums: domain `as const` objects/enums belong in src/types/, not src/dto/

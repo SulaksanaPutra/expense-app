@@ -156,11 +156,16 @@ class TestJwtImpersonation(unittest.TestCase):
         )
 
     def test_validate_uuid_rejects_injection_and_invalid_values(self):
-        for bad in ("", "   ", "not-a-uuid", "11111111-1111-4111-8111-111111111101'; DROP TABLE public.users;--"):
+        for bad in (
+            "",
+            "   ",
+            "not-a-uuid",
+            "11111111-1111-4111-8111-111111111101'; DROP TABLE public.users;--",
+        ):
             with self.assertRaises(ValueError):
                 mod.validate_uuid(bad)
 
-    def test_execute_as_authenticated_user_wraps_in_rolled_back_tx(self):
+    def test_execute_as_authenticated_user_wraps_in_readonly_rolled_back_tx(self):
         conn = FakeConnection(auth_uid_result=(True,))
         uid = mod.DEFAULT_SEEDED_USER_ID
         called = []
@@ -177,7 +182,8 @@ class TestJwtImpersonation(unittest.TestCase):
         self.assertEqual(
             sqls,
             [
-                "BEGIN",
+                "BEGIN TRANSACTION READ ONLY",
+                "SET LOCAL statement_timeout = '2000ms'",
                 "SET LOCAL ROLE authenticated",
                 f'SET LOCAL request.jwt.claims = \'{{"sub":"{uid}","role":"authenticated"}}\'',
                 f"SELECT auth.uid() = '{uid}'::uuid",
@@ -198,7 +204,7 @@ class TestJwtImpersonation(unittest.TestCase):
 
         self.assertFalse(callback_ran)
         sqls = [sql for sql, _ in conn.executed]
-        self.assertEqual(sqls[0], "BEGIN")
+        self.assertEqual(sqls[0], "BEGIN TRANSACTION READ ONLY")
         self.assertEqual(sqls[-1], "ROLLBACK")
 
     def test_auth_uid_mismatch_fails_fast_and_rolls_back(self):
@@ -214,7 +220,7 @@ class TestJwtImpersonation(unittest.TestCase):
 
         self.assertFalse(callback_ran)
         sqls = [sql for sql, _ in conn.executed]
-        self.assertEqual(sqls[0], "BEGIN")
+        self.assertEqual(sqls[0], "BEGIN TRANSACTION READ ONLY")
         self.assertEqual(sqls[-1], "ROLLBACK")
 
     def test_auth_uid_empty_row_fails_fast_and_rolls_back(self):
@@ -269,11 +275,9 @@ class TestTwoStepExplainAndHypoPG(unittest.TestCase):
             self.assertTrue(call.startswith("EXPLAIN (FORMAT JSON) "))
             self.assertNotIn("ANALYZE", call.upper())
 
-        # Both baseline and hypothetical EXPLAIN calls must be wrapped in authenticated transactions
-        self.assertEqual(sqls.count("BEGIN"), 2)
+        self.assertEqual(sqls.count("BEGIN TRANSACTION READ ONLY"), 2)
         self.assertEqual(sqls.count("SET LOCAL ROLE authenticated"), 2)
         self.assertEqual(sqls.count("ROLLBACK"), 2)
-        # hypopg_create_index must happen between the two EXPLAIN calls, followed by hypopg_reset()
         create_idx_pos = next(
             i for i, sql in enumerate(sqls) if "hypopg_create_index" in sql
         )
@@ -327,6 +331,109 @@ class TestTwoStepExplainAndHypoPG(unittest.TestCase):
         with self.assertRaises(ValueError):
             mod.run_explain_plan_only(conn, "DELETE FROM public.expenses")
 
+    def test_sandbox_blocks_scn31_32_33_111_dangerous_selects(self):
+        dangerous_queries = [
+            # SCN-31: Side-effecting function / SECURITY DEFINER RPC in SELECT
+            "SELECT pg_terminate_backend(12345)",
+            "SELECT pg_sleep(60)",
+            "SELECT lo_import('/etc/passwd')",
+            "SELECT set_config('role', 'postgres', false)",
+            "SELECT public.delete_user_account('11111111-1111-4111-8111-111111111101')",
+            # SCN-32: Non-public schema exfiltration
+            "SELECT id, email FROM auth.users LIMIT 10",
+            "SELECT * FROM storage.objects LIMIT 10",
+            # SCN-33: SELECT INTO table creation / row locking
+            "SELECT * INTO public.exfil_copy FROM public.expenses",
+            "SELECT id FROM public.expenses FOR UPDATE",
+            # SCN-111: Comment / dollar-quote obfuscation
+            "SELECT id FROM public.expenses /* hidden */",
+            "SELECT $$payload$$ FROM public.expenses",
+        ]
+        for bad_sql in dangerous_queries:
+            with self.subTest(sql=bad_sql):
+                self.assertFalse(mod.is_safe_select_query(bad_sql))
+                with self.assertRaises(ValueError):
+                    mod.build_explain_sql(bad_sql, analyze=False)
+
+    def test_sandbox_allows_safe_public_select_with_pure_aggregates(self):
+        safe_sql = (
+            "SELECT group_id, COUNT(id), SUM(amount_cents) "
+            "FROM public.expenses WHERE deleted_at IS NULL GROUP BY group_id"
+        )
+        self.assertTrue(mod.is_safe_select_query(safe_sql))
+
+
+    def test_sandbox_blocks_unqualified_and_qualified_pg_catalogs_and_sensitive_schemas(self):
+        blocked_queries = [
+            "SELECT * FROM pg_shadow",
+            "SELECT * FROM pg_authid",
+            "SELECT * FROM pg_roles",
+            "SELECT * FROM pg_stat_activity",
+            "SELECT * FROM pg_user",
+            "SELECT * FROM pg_settings",
+            "SELECT * FROM pg_catalog.pg_class",
+            "SELECT * FROM information_schema.tables",
+            "SELECT * FROM vault.decrypted_secrets",
+            "SELECT * FROM public.expenses, pg_shadow",
+            "SELECT * FROM public.expenses, auth.users",
+            "SELECT * FROM public.expenses, storage.objects",
+            "SELECT * FROM public.expenses, vault.secrets",
+            "SELECT * FROM ONLY auth.users",
+            "SELECT id FROM public.expenses WHERE note = E'\\'; DROP TABLE public.expenses'",
+        ]
+        for bad_sql in blocked_queries:
+            with self.subTest(sql=bad_sql):
+                self.assertFalse(
+                    mod.is_safe_select_query(bad_sql),
+                    f"Expected sandbox to block: {bad_sql}",
+                )
+                with self.assertRaises(ValueError):
+                    mod.build_explain_sql(bad_sql, analyze=False)
+
+    def test_sandbox_allows_aliased_public_join_and_rejects_pg_catalog_index_ddl(self):
+        aliased_join = (
+            "SELECT e.id, e.group_id, g.name "
+            "FROM public.expenses e "
+            "JOIN public.groups g ON g.id = e.group_id "
+            "WHERE e.deleted_at IS NULL "
+            "ORDER BY e.expense_date DESC LIMIT 25"
+        )
+        self.assertTrue(mod.is_safe_select_query(aliased_join))
+        self.assertFalse(mod.is_safe_index_ddl("CREATE INDEX ON pg_shadow (usename)"))
+
+        conn = FakeConnection(auth_uid_result=(True,))
+        with self.assertRaises(ValueError):
+            mod.execute_as_authenticated_user(
+                conn,
+                mod.DEFAULT_SEEDED_USER_ID,
+                lambda _cur: None,
+                statement_timeout="2000ms'; DROP TABLE public.expenses; --",
+            )
+
+
+
+    def test_v5_blocks_quoted_functions_non_allowlisted_tables_and_arbitrary_analyze(self):
+        # Sim 18A: Double-quoted function identifier bypass
+        self.assertFalse(
+            mod.is_safe_select_query(
+                'SELECT "query_to_xml"(\'SELECT 1\', true, false, \'\') FROM public.expenses'
+            )
+        )
+        # Sim 18B: Non-allowlisted table in FROM / JOIN
+        self.assertFalse(
+            mod.is_safe_select_query("SELECT id FROM public.unlisted_secrets LIMIT 10")
+        )
+        self.assertFalse(
+            mod.is_safe_select_query(
+                "SELECT e.id FROM public.expenses e JOIN public.audit_tokens t ON t.id = e.id"
+            )
+        )
+        # Sim 18C: EXPLAIN ANALYZE restricted strictly to LEDGERSPLIT_HOT_QUERIES
+        ad_hoc = "SELECT id FROM public.expenses WHERE deleted_at IS NULL LIMIT 5"
+        self.assertTrue(mod.is_safe_select_query(ad_hoc))
+        self.assertTrue(mod.build_explain_sql(ad_hoc, analyze=False).startswith("EXPLAIN (FORMAT JSON)"))
+        with self.assertRaises(ValueError):
+            mod.build_explain_sql(ad_hoc, analyze=True)
 
 if __name__ == "__main__":
     unittest.main()

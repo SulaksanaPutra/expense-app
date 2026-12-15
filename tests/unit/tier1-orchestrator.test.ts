@@ -339,7 +339,6 @@ describe("Tier 1 Two-Speed Orchestrator (run-tier1-local.mjs)", () => {
         "/eslint.config.mjs",
         "/knip.json",
         "/verifications/tier1/business-logic/stryker.config.mjs",
-        "/verifications/tier1/arch/ledger-atomicity-allowlist.json",
         "/verifications/tier1/semgrep/suppression-allowlist.json",
         "/verifications/shadow-audit-ledger.json",
         "/verifications/tier1/arch/.dependency-cruiser.mjs",

@@ -3,30 +3,66 @@ name: Unit Tests
 on:
   pull_request:
     branches: [main, staging]
+  push:
+    branches: [main, staging]
 
 permissions:
   contents: read
 
 concurrency:
-  group: unit-test-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: unit-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit-test:
+    name: unit-test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - name: Checkout trusted Tier 1 harness from base branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
           cache: npm
 
       - run: npm ci --ignore-scripts
 
-      - name: Run unit & component tests
+      - name: Enforce strict anti-mocking & test-integrity audit
+        env:
+          CI: "true"
+        run: node _trusted_verifications/verifications/tier1/semgrep/check-anti-mocking.mjs --strict
+
+      - name: Run unit & component tests with JSON report & zero-skip gate
+        env:
+          CI: "true"
         run: |
-          npm run test:unit
-          npm run test:components
+          mkdir -p reports/vitest
+          npx --no-install vitest run --reporter=default --reporter=json --outputFile=reports/vitest/unit-results.json
+          node _trusted_verifications/verifications/tier1/scripts/check-vitest-results.mjs --results=reports/vitest/unit-results.json
+
+      - name: Upload Vitest report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unit-test-report-${{ github.run_id }}
+          path: reports/vitest/
+          if-no-files-found: ignore
+          retention-days: 14

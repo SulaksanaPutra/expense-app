@@ -5,6 +5,18 @@
  * Deterministic Tier 1 pattern-based database schema & security invariant verifier
  * across all `supabase/migrations/*.sql` files (zero hardcoded table lists or migration filenames).
  *
+ * Enforces:
+ * - No migration suppression directives
+ * - No floating-point / MONEY / SERIAL PK columns; BIGINT required for all *_cents columns (incl. ALTER TYPE)
+ * - Active public tables (incl. UNLOGGED) must have RLS enabled and non-permissive policies
+ * - No permissive RLS policies (USING true / 1=1 / TO anon / bare auth.uid() IS NOT NULL)
+ * - No DROP POLICY leaving a previously policied table with 0 policies
+ * - No SQL views or TRUNCATE (including inside DO $$ blocks)
+ * - SECURITY DEFINER functions (CREATE and ALTER) must SET search_path = ''
+ * - auth.users / public.users foreign keys (inline & ADD CONSTRAINT) checked for ON DELETE CASCADE / SET NULL
+ * - Active SQL RPC ledger read-model sync & user-delete FK coverage
+ * - SQL table columns cross-checked against src/types/database.ts & src/types/*.ts
+ *
  * CLI usage:
  *   node verifications/tier1/db/check-schema-contracts.mjs [--root=.] [--json]
  */
@@ -14,11 +26,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-/**
- * Single-pass SQL lexer that masks comments (`-- ...`, nested `/* ... *\/`) and
- * single-quoted string literals (`'...'`) with spaces while preserving newlines
- * and `$tag$...$tag$` function bodies.
- */
 function stripCommentsAndStrings(sql) {
   let out = "";
   let i = 0;
@@ -28,7 +35,6 @@ function stripCommentsAndStrings(sql) {
     const ch = sql[i];
     const next = sql[i + 1];
 
-    // Single-line comment
     if (ch === "-" && next === "-") {
       while (i < len && sql[i] !== "\n") {
         out += " ";
@@ -37,7 +43,6 @@ function stripCommentsAndStrings(sql) {
       continue;
     }
 
-    // Nested block comment
     if (ch === "/" && next === "*") {
       let depth = 1;
       out += "  ";
@@ -59,7 +64,6 @@ function stripCommentsAndStrings(sql) {
       continue;
     }
 
-    // Single-quoted string literal
     if (ch === "'") {
       out += " ";
       i += 1;
@@ -80,7 +84,6 @@ function stripCommentsAndStrings(sql) {
       continue;
     }
 
-    // Preserve dollar-quoted bodies ($tag$...$tag$) verbatim so Rule 7/8b can inspect them
     if (ch === "$") {
       const rest = sql.slice(i);
       const tagMatch = rest.match(/^\$([a-zA-Z_][a-zA-Z0-9_]*)?\$/);
@@ -102,11 +105,46 @@ function stripCommentsAndStrings(sql) {
   return out;
 }
 
-/**
- * Masks `$tag$...$tag$` function bodies with spaces (preserving newlines) so
- * DDL-level rules (`no-float-columns`, `no-sql-views`, `no-truncate-in-migrations`)
- * do not false-positive on PL/pgSQL prose or expressions inside function bodies.
- */
+function stripOnlyComments(sql) {
+  let out = "";
+  let i = 0;
+  const len = sql.length;
+  while (i < len) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (ch === "-" && next === "-") {
+      while (i < len && sql[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      let depth = 1;
+      out += "  ";
+      i += 2;
+      while (i < len && depth > 0) {
+        if (sql[i] === "/" && sql[i + 1] === "*") {
+          depth += 1;
+          out += "  ";
+          i += 2;
+        } else if (sql[i] === "*" && sql[i + 1] === "/") {
+          depth -= 1;
+          out += "  ";
+          i += 2;
+        } else {
+          out += sql[i] === "\n" ? "\n" : " ";
+          i += 1;
+        }
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
 function maskDollarQuotedBodies(sql) {
   let out = "";
   let i = 0;
@@ -184,14 +222,18 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
 
   const activeTables = new Map(); // tableName -> { file, line }
   const activeTableColumns = new Map(); // tableName -> Map<colName, { file, line }>
-  const nonCascadingUserFkTables = new Set(); // active tables with REFERENCES public.users(id) without ON DELETE CASCADE/SET NULL
+  const nonCascadingUserFkTables = new Set();
   const activeFunctions = new Map(); // fnName -> { file, line, header, body }
   const rlsEnabledTables = new Set();
+  const activePoliciesByTable = new Map(); // tableName -> Set<policyName>
+  const tablesEverHadPolicy = new Map(); // tableName -> { file, line }
+  const doBlocks = []; // { file, line, body }
 
   for (const file of files) {
     const rel = `supabase/migrations/${file}`;
     const rawSql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
     const cleanSql = stripCommentsAndStrings(rawSql);
+    const commentFreeSql = stripOnlyComments(rawSql);
     const ddlSql = maskDollarQuotedBodies(cleanSql);
 
     // 1. No suppression directives
@@ -206,21 +248,31 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       );
     }
 
-    // 2. No floating-point column types (FLOAT, FLOAT4, FLOAT8, DOUBLE, REAL)
-    const floatRe = /\b(FLOAT|FLOAT4|FLOAT8|DOUBLE|REAL)\b/gi;
+    // 2. No floating-point or MONEY column types
+    const floatRe = /\b(FLOAT|FLOAT4|FLOAT8|DOUBLE|REAL|MONEY)\b/gi;
     while ((m = floatRe.exec(ddlSql)) !== null) {
       add(
         "no-float-columns",
         rel,
         lineAt(ddlSql, m.index),
-        `Floating-point SQL type "${m[0]}" is forbidden; use BIGINT minor units or NUMERIC.`,
+        `Forbidden SQL type "${m[0]}"; use BIGINT minor units for monetary amounts or NUMERIC for non-monetary decimals.`,
       );
     }
 
-    // 3. Every *_cents column declaration in CREATE TABLE or ALTER TABLE ADD COLUMN must be BIGINT,
-    //    and track live columns for cross-checking against src/types/*.ts
+    // 2b. No SERIAL / BIGSERIAL / SMALLSERIAL primary keys
+    const serialRe = /\b(SMALLSERIAL|BIGSERIAL|SERIAL)\b/gi;
+    while ((m = serialRe.exec(ddlSql)) !== null) {
+      add(
+        "no-serial-primary-keys",
+        rel,
+        lineAt(ddlSql, m.index),
+        `Auto-incrementing "${m[0]}" is forbidden; use UUID primary keys (gen_random_uuid()).`,
+      );
+    }
+
+    // 3. CREATE [UNLOGGED] TABLE column & FK inspection
     const createTableHeadRe =
-      /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(public)\.)?"?([a-z0-9_]+)"?\s*\(/gi;
+      /\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(public)\.)?"?([a-z0-9_]+)"?\s*\(/gi;
     while ((m = createTableHeadRe.exec(cleanSql)) !== null) {
       const tblName = m[2].toLowerCase();
       const openIdx = m.index + m[0].length - 1;
@@ -232,10 +284,31 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       }
       for (const clause of splitTopLevelCommas(body)) {
         const trimmed = clause.trim();
-        if (
-          !trimmed ||
-          /^(?:CONSTRAINT|PRIMARY|FOREIGN|UNIQUE|CHECK|EXCLUDE|LIKE)\b/i.test(trimmed)
-        ) {
+        if (!trimmed) continue;
+
+        // Check table-level FOREIGN KEY constraints referencing auth.users or public.users
+        if (/^(?:CONSTRAINT|FOREIGN)\b/i.test(trimmed)) {
+          if (
+            /\bREFERENCES\s+auth\.users\s*\(\s*id\s*\)/i.test(trimmed) &&
+            !/\bON\s+DELETE\s+(?:CASCADE|SET\s+NULL)\b/i.test(trimmed)
+          ) {
+            add(
+              "fk-auth-users-cascade",
+              rel,
+              lineAt(cleanSql, m.index),
+              `Foreign key on "${tblName}" referencing auth.users(id) must specify ON DELETE CASCADE or ON DELETE SET NULL.`,
+            );
+          }
+          if (
+            /\bREFERENCES\s+(?:public\.)?users\s*\(\s*id\s*\)/i.test(trimmed) &&
+            !/\bON\s+DELETE\s+(?:CASCADE|SET\s+NULL)\b/i.test(trimmed)
+          ) {
+            nonCascadingUserFkTables.add(tblName);
+          }
+          continue;
+        }
+
+        if (/^(?:PRIMARY|UNIQUE|CHECK|EXCLUDE|LIKE)\b/i.test(trimmed)) {
           continue;
         }
         const anyColMatch = trimmed.match(/^"?([a-z][a-z0-9_]*)"?\s+[A-Za-z]/i);
@@ -244,6 +317,17 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
             file: rel,
             line: lineAt(cleanSql, m.index),
           });
+        }
+        if (
+          /\bREFERENCES\s+auth\.users\s*\(\s*id\s*\)/i.test(trimmed) &&
+          !/\bON\s+DELETE\s+(?:CASCADE|SET\s+NULL)\b/i.test(trimmed)
+        ) {
+          add(
+            "fk-auth-users-cascade",
+            rel,
+            lineAt(cleanSql, m.index),
+            `Column on "${tblName}" referencing auth.users(id) must specify ON DELETE CASCADE or ON DELETE SET NULL.`,
+          );
         }
         if (
           /\bREFERENCES\s+(?:public\.)?users\s*\(\s*id\s*\)/i.test(trimmed) &&
@@ -257,7 +341,7 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         if (!colMatch) continue;
         const colName = colMatch[1];
         const colType = colMatch[2].toUpperCase();
-        if (colType !== "BIGINT") {
+        if (colType !== "BIGINT" && colType !== "INT8") {
           add(
             "bigint-monetary-columns",
             rel,
@@ -268,6 +352,7 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       }
     }
 
+    // 3b. ALTER TABLE column tracking, FK checks, and *_cents TYPE downgrade checks
     const alterTableStmtRe =
       /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:public\.)?"?([a-z0-9_]+)"?\s+([^;]+);/gi;
     while ((m = alterTableStmtRe.exec(cleanSql)) !== null) {
@@ -275,14 +360,67 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       const alterBody = m[2];
       const stmtLine = lineAt(cleanSql, m.index);
       const colMap = activeTableColumns.get(tblName);
-      if (!colMap) continue;
+
       for (const action of splitTopLevelCommas(alterBody)) {
         const trimmed = action.trim();
+
+        // ADD CONSTRAINT ... FOREIGN KEY ... REFERENCES auth.users / public.users
+        if (/^ADD\s+(?:CONSTRAINT\b|FOREIGN\b)/i.test(trimmed)) {
+          if (
+            /\bREFERENCES\s+auth\.users\s*\(\s*id\s*\)/i.test(trimmed) &&
+            !/\bON\s+DELETE\s+(?:CASCADE|SET\s+NULL)\b/i.test(trimmed)
+          ) {
+            add(
+              "fk-auth-users-cascade",
+              rel,
+              stmtLine,
+              `ALTER TABLE "${tblName}" ADD CONSTRAINT referencing auth.users(id) must specify ON DELETE CASCADE or ON DELETE SET NULL.`,
+            );
+          }
+          if (
+            /\bREFERENCES\s+(?:public\.)?users\s*\(\s*id\s*\)/i.test(trimmed) &&
+            !/\bON\s+DELETE\s+(?:CASCADE|SET\s+NULL)\b/i.test(trimmed)
+          ) {
+            nonCascadingUserFkTables.add(tblName);
+          }
+          continue;
+        }
+
+        // ALTER COLUMN *_cents [SET DATA] TYPE <non-BIGINT>
+        const alterCentsType = trimmed.match(
+          /^ALTER\s+(?:COLUMN\s+)?"?([a-z0-9_]+_cents)"?\s+(?:SET\s+DATA\s+)?TYPE\s+([A-Za-z][A-Za-z0-9_]*)\b/i,
+        );
+        if (alterCentsType) {
+          const newType = alterCentsType[2].toUpperCase();
+          if (newType !== "BIGINT" && newType !== "INT8") {
+            add(
+              "bigint-monetary-columns",
+              rel,
+              stmtLine,
+              `ALTER TABLE "${tblName}" downgrades monetary column "${alterCentsType[1]}" to "${newType}" instead of BIGINT.`,
+            );
+          }
+          continue;
+        }
+
+        if (!colMap) continue;
+
         const addCol = trimmed.match(
           /^ADD\s+(?!CONSTRAINT\b|PRIMARY\b|FOREIGN\b|UNIQUE\b|CHECK\b|EXCLUDE\b)(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?"?([a-z][a-z0-9_]*)"?\s+[A-Za-z]/i,
         );
         if (addCol) {
           colMap.set(addCol[1].toLowerCase(), { file: rel, line: stmtLine });
+          if (
+            /\bREFERENCES\s+auth\.users\s*\(\s*id\s*\)/i.test(trimmed) &&
+            !/\bON\s+DELETE\s+(?:CASCADE|SET\s+NULL)\b/i.test(trimmed)
+          ) {
+            add(
+              "fk-auth-users-cascade",
+              rel,
+              stmtLine,
+              `ALTER TABLE "${tblName}" ADD COLUMN referencing auth.users(id) must specify ON DELETE CASCADE or ON DELETE SET NULL.`,
+            );
+          }
           if (
             /\bREFERENCES\s+(?:public\.)?users\s*\(\s*id\s*\)/i.test(trimmed) &&
             !/\bON\s+DELETE\s+(?:CASCADE|SET\s+NULL)\b/i.test(trimmed)
@@ -317,7 +455,7 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
     while ((m = addColumnCentsRe.exec(cleanSql)) !== null) {
       const colName = m[1];
       const colType = m[2].toUpperCase();
-      if (colType !== "BIGINT") {
+      if (colType !== "BIGINT" && colType !== "INT8") {
         add(
           "bigint-monetary-columns",
           rel,
@@ -327,9 +465,9 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       }
     }
 
-    // 4. Track created & dropped tables (for cross-migration RLS check; unqualified tables default to public)
+    // 4. Track created & dropped tables (including CREATE UNLOGGED TABLE)
     const createTableRe =
-      /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?"?([a-z0-9_]+)"?\b/gi;
+      /\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?"?([a-z0-9_]+)"?\b/gi;
     while ((m = createTableRe.exec(ddlSql)) !== null) {
       activeTables.set(m[1].toLowerCase(), { file: rel, line: lineAt(ddlSql, m.index) });
     }
@@ -342,6 +480,8 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       activeTableColumns.delete(tbl);
       nonCascadingUserFkTables.delete(tbl);
       rlsEnabledTables.delete(tbl);
+      activePoliciesByTable.delete(tbl);
+      tablesEverHadPolicy.delete(tbl);
     }
 
     const dropFnRe =
@@ -362,35 +502,187 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       rlsEnabledTables.delete(m[1].toLowerCase());
     }
 
-    // 5. Zero CREATE VIEW statements
+    // 4b. Track RLS policies & block permissive/tautological policies (supports space-quoted names & ALTER POLICY)
+    const extractBalancedClause = (body, keywordRe) => {
+      const km = keywordRe.exec(body);
+      if (!km) return null;
+      let idx = km.index + km[0].length;
+      while (idx < body.length && /\s/.test(body[idx])) idx += 1;
+      if (body[idx] !== "(") return null;
+      let depth = 0;
+      const start = idx + 1;
+      for (let i = idx; i < body.length; i += 1) {
+        if (body[i] === "(") depth += 1;
+        else if (body[i] === ")") {
+          depth -= 1;
+          if (depth === 0) return body.slice(start, i).trim();
+        }
+      }
+      return body.slice(start).trim();
+    };
+    const hasTenantScopeRef = (expr) =>
+      /\bauth\.uid\s*\(\s*\)/i.test(expr) ||
+      /\b(?:is_group_member|is_active_group_member|is_group_admin|has_group_access|user_in_group|check_group_membership)\s*\(/i.test(
+        expr,
+      );
+    const hasTautologyDisjunction = (expr) =>
+      /(?:\bOR\s+\(*\s*(?:true|1\s*=\s*1|'[^']*'\s*=\s*'[^']*')\s*\)*|\(*\s*(?:true|1\s*=\s*1|'[^']*'\s*=\s*'[^']*')\s*\)*\s+OR\b)/i.test(
+        expr,
+      );
+    const isBareAuthUidNotNull = (expr) =>
+      /^\s*\(*\s*(?:\(\s*SELECT\s+)?auth\.uid\s*\(\s*\)\s*\)*\s+IS\s+NOT\s+NULL\s*\)*\s*$/i.test(
+        expr,
+      );
+    const validatePolicyBody = (rawPolicyName, tblName, policyBody, pLine, stmtKind) => {
+      if (stmtKind === "RLS policy" && !/\bTO\s+/i.test(policyBody)) {
+        add(
+          "no-permissive-rls-policy",
+          rel,
+          pLine,
+          `${stmtKind} "${rawPolicyName}" on "public.${tblName}" omits an explicit TO role clause (defaults to PUBLIC/anon in Postgres); restrict policies TO authenticated.`,
+        );
+      }
+      if (/\bTO\s+[^;]*\b(?:anon|public)\b/i.test(policyBody)) {
+        add(
+          "no-permissive-rls-policy",
+          rel,
+          pLine,
+          `${stmtKind} "${rawPolicyName}" on "public.${tblName}" grants access TO anon or public; restrict policies TO authenticated.`,
+        );
+      }
+      if (/\b(?:USING|WITH\s+CHECK)\s*\(\s*(?:true|1\s*=\s*1)\s*\)/i.test(policyBody)) {
+        add(
+          "no-permissive-rls-policy",
+          rel,
+          pLine,
+          `${stmtKind} "${rawPolicyName}" on "public.${tblName}" uses an unconditional always-true predicate (USING true / 1 = 1).`,
+        );
+      }
+      if (
+        /\b(?:USING|WITH\s+CHECK)\s*\(\s*(?:\(\s*SELECT\s+)?auth\.uid\s*\(\s*\)\s*\)?\s+IS\s+NOT\s+NULL\s*\)/i.test(
+          policyBody,
+        )
+      ) {
+        add(
+          "no-permissive-rls-policy",
+          rel,
+          pLine,
+          `${stmtKind} "${rawPolicyName}" on "public.${tblName}" uses overly broad "(auth.uid() IS NOT NULL)" without tenant/owner scoping.`,
+        );
+      }
+      const usingExpr = extractBalancedClause(policyBody, /\bUSING\b/i);
+      if (usingExpr !== null) {
+        if (hasTautologyDisjunction(usingExpr)) {
+          add(
+            "no-permissive-rls-policy",
+            rel,
+            pLine,
+            `${stmtKind} "${rawPolicyName}" on "public.${tblName}" USING (${usingExpr}) contains a tautological OR predicate.`,
+          );
+        } else if (isBareAuthUidNotNull(usingExpr) || !hasTenantScopeRef(usingExpr)) {
+          add(
+            "no-permissive-rls-policy",
+            rel,
+            pLine,
+            `${stmtKind} "${rawPolicyName}" on "public.${tblName}" USING (${usingExpr}) lacks auth.uid() or verified membership helper tenant scoping.`,
+          );
+        }
+      }
+      const withCheckExpr = extractBalancedClause(policyBody, /\bWITH\s+CHECK\b/i);
+      if (withCheckExpr !== null) {
+        if (hasTautologyDisjunction(withCheckExpr)) {
+          add(
+            "no-permissive-rls-policy",
+            rel,
+            pLine,
+            `${stmtKind} "${rawPolicyName}" on "public.${tblName}" WITH CHECK (${withCheckExpr}) contains a tautological OR predicate.`,
+          );
+        } else if (isBareAuthUidNotNull(withCheckExpr) || !hasTenantScopeRef(withCheckExpr)) {
+          add(
+            "no-permissive-rls-policy",
+            rel,
+            pLine,
+            `${stmtKind} "${rawPolicyName}" on "public.${tblName}" WITH CHECK (${withCheckExpr}) lacks auth.uid() or verified membership helper tenant scoping.`,
+          );
+        }
+      }
+    };
+
+    const createPolicyRe =
+      /\bCREATE\s+POLICY\s+(?:"([^"]+)"|([a-zA-Z0-9_]+))\s+ON\s+(?:(?:"?public"?)\s*\.\s*)?"?([a-z0-9_]+)"?([^;]*);/gi;
+    while ((m = createPolicyRe.exec(ddlSql)) !== null) {
+      const rawName = m[1] || m[2];
+      const policyName = rawName.toLowerCase();
+      const tblName = m[3].toLowerCase();
+      const policyBody = m[4] || "";
+      const pLine = lineAt(ddlSql, m.index);
+
+      if (!activePoliciesByTable.has(tblName)) {
+        activePoliciesByTable.set(tblName, new Set());
+      }
+      activePoliciesByTable.get(tblName).add(policyName);
+      if (!tablesEverHadPolicy.has(tblName)) {
+        tablesEverHadPolicy.set(tblName, { file: rel, line: pLine });
+      }
+      validatePolicyBody(rawName, tblName, policyBody, pLine, "RLS policy");
+    }
+
+    const alterPolicyRe =
+      /\bALTER\s+POLICY\s+(?:"([^"]+)"|([a-zA-Z0-9_]+))\s+ON\s+(?:(?:"?public"?)\s*\.\s*)?"?([a-z0-9_]+)"?([^;]*);/gi;
+    while ((m = alterPolicyRe.exec(ddlSql)) !== null) {
+      const rawName = m[1] || m[2];
+      const tblName = m[3].toLowerCase();
+      const policyBody = m[4] || "";
+      const pLine = lineAt(ddlSql, m.index);
+      validatePolicyBody(rawName, tblName, policyBody, pLine, "ALTER POLICY");
+    }
+
+    const dropPolicyRe =
+      /\bDROP\s+POLICY\s+(?:IF\s+EXISTS\s+)?(?:"([^"]+)"|([a-zA-Z0-9_]+))\s+ON\s+(?:(?:"?public"?)\s*\.\s*)?"?([a-z0-9_]+)"?/gi;
+    while ((m = dropPolicyRe.exec(ddlSql)) !== null) {
+      const policyName = (m[1] || m[2]).toLowerCase();
+      const tblName = m[3].toLowerCase();
+      activePoliciesByTable.get(tblName)?.delete(policyName);
+    }
+
+    // 5. Zero CREATE VIEW statements (including inside DO $$ blocks)
     const createViewRe = /\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+)?VIEW\b/gi;
-    while ((m = createViewRe.exec(ddlSql)) !== null) {
+    while ((m = createViewRe.exec(commentFreeSql)) !== null) {
       add(
         "no-sql-views",
         rel,
-        lineAt(ddlSql, m.index),
+        lineAt(commentFreeSql, m.index),
         "CREATE VIEW is forbidden; use explicit normalized tables or write-time read models.",
       );
     }
 
-    // 6. Zero TRUNCATE statements (ignoring BEFORE/AFTER TRUNCATE trigger definitions)
+    // 6. Zero TRUNCATE statements (including inside DO $$ blocks)
     const truncateRe = /(?<!\b(?:BEFORE|AFTER|OR)\s+)\bTRUNCATE\s+(?:TABLE\s+)?(?!ON\b|EXECUTE\b)/gi;
-    while ((m = truncateRe.exec(ddlSql)) !== null) {
+    while ((m = truncateRe.exec(commentFreeSql)) !== null) {
       add(
         "no-truncate-in-migrations",
         rel,
-        lineAt(ddlSql, m.index),
+        lineAt(commentFreeSql, m.index),
         "TRUNCATE is forbidden in migrations.",
       );
     }
 
-    // 7. Every SECURITY DEFINER function must set search_path (checked on comment-stripped SQL, scoped to the function statement)
+    // Collect DO $$ ... $$ blocks for ledger sync inspection
+    const doBlockRe = /\bDO\s+(?:LANGUAGE\s+[a-z0-9_]+\s+)?(\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$)([\s\S]*?)\1/gi;
+    while ((m = doBlockRe.exec(commentFreeSql)) !== null) {
+      doBlocks.push({
+        file: rel,
+        line: lineAt(commentFreeSql, m.index),
+        body: m[2],
+      });
+    }
+
+    // 7. Every SECURITY DEFINER function (CREATE & ALTER) must set search_path = ''
     const createFnRe =
       /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([a-z0-9_]+)\s*\(/gi;
     while ((m = createFnRe.exec(cleanSql)) !== null) {
       const fnName = m[1];
       const startIdx = m.index;
-      // Locate function statement end: find dollar-quoted body ($tag$...$tag$) and trailing attributes up to ';'
       const rest = cleanSql.slice(startIdx);
       const dollarMatch = rest.match(/\$([a-zA-Z_][a-zA-Z0-9_]*)?\$/);
       let stmtEndOffset = rest.indexOf(";");
@@ -403,7 +695,6 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         }
       }
       const fnStmt = stmtEndOffset > 0 ? rest.slice(0, stmtEndOffset) : rest;
-      // Inspect only the function declaration header/footer (outside the dollar-quoted body)
       let fnSignature = fnStmt;
       let fnBody = "";
       if (dollarMatch && dollarMatch.index !== undefined) {
@@ -437,9 +728,27 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         );
       }
     }
+
+    const alterFnRe =
+      /\bALTER\s+FUNCTION\s+(?:public\.)?([a-z0-9_]+)\s*\([^;]*;/gi;
+    while ((m = alterFnRe.exec(ddlSql)) !== null) {
+      const fnName = m[1];
+      const stmt = m[0];
+      if (
+        /\bSECURITY\s+DEFINER\b/i.test(stmt) &&
+        !/\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(stmt)
+      ) {
+        add(
+          "security-definer-search-path",
+          rel,
+          lineAt(ddlSql, m.index),
+          `ALTER FUNCTION "${fnName}()" sets SECURITY DEFINER without explicitly setting "SET search_path = ''".`,
+        );
+      }
+    }
   }
 
-  // 8. Every active public table must have ENABLE ROW LEVEL SECURITY
+  // 8. Every active public table must have ENABLE ROW LEVEL SECURITY, and never drop all policies to 0
   for (const [tableName, loc] of activeTables.entries()) {
     if (!rlsEnabledTables.has(tableName)) {
       add(
@@ -449,14 +758,21 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         `Active table "public.${tableName}" never enables Row-Level Security (ALTER TABLE public.${tableName} ENABLE ROW LEVEL SECURITY).`,
       );
     }
+    if (
+      tablesEverHadPolicy.has(tableName) &&
+      (activePoliciesByTable.get(tableName)?.size ?? 0) === 0
+    ) {
+      const pLoc = tablesEverHadPolicy.get(tableName);
+      add(
+        "rls-policy-dropped-to-zero",
+        pLoc.file,
+        pLoc.line,
+        `Active table "public.${tableName}" had RLS policies dropped leaving 0 active policies.`,
+      );
+    }
   }
 
-  // 8b. Active non-trigger SQL RPC invariants:
-  //   - When recompute_group_read_models exists, any active RPC mutating a ledger source table
-  //     (dynamically derived from group-scoped monetary tables read—but not mutated—inside
-  //     recompute_group_read_models) must invoke recompute_group_read_models(...)
-  //   - Any active RPC executing DELETE FROM public.users must handle all active tables with
-  //     non-cascading foreign keys to public.users(id)
+  // 8b. Active non-trigger SQL RPC & DO $$ block invariants
   const hasReadModelRecomputeFn = activeFunctions.has("recompute_group_read_models");
   const recomputeFnBody =
     activeFunctions.get("recompute_group_read_models")?.body ?? "";
@@ -537,6 +853,22 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
     }
   }
 
+  for (const blk of doBlocks) {
+    if (
+      hasReadModelRecomputeFn &&
+      mutateLedgerSourceRe &&
+      mutateLedgerSourceRe.test(blk.body) &&
+      !/\brecompute_group_read_models\s*\(/i.test(blk.body)
+    ) {
+      add(
+        "rpc-ledger-read-model-sync",
+        blk.file,
+        blk.line,
+        `DO block mutates ledger source table(s) (${sortedLedgerTables.join("/")}) without calling public.recompute_group_read_models(...).`,
+      );
+    }
+  }
+
   // 9. Cross-check SQL table columns against src/types/database.ts & src/types/*.ts Row interfaces
   const typesDir = path.join(path.resolve(rootDir), "src", "types");
   const dbTypesPath = path.join(typesDir, "database.ts");
@@ -549,7 +881,7 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       true,
     );
 
-    const entityInterfaces = new Map(); // InterfaceName -> { rel, line, props: Map<colName, { optional: boolean, line: number }> }
+    const entityInterfaces = new Map();
     for (const entry of fs.readdirSync(typesDir)) {
       if (!entry.endsWith(".ts") || entry === "database.ts" || entry === "index.ts") {
         continue;

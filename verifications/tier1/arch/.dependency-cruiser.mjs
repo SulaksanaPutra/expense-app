@@ -1,5 +1,5 @@
 // verifications/tier1/arch/.dependency-cruiser.mjs
-// Protected Tier 1 architecture boundary rules for LedgerSplit (ADR-0010 + Phase 1C).
+// Protected Tier 1 architecture boundary rules for LedgerSplit (ADR-0010 + Phase 1C + 003v5).
 
 /** @type {import("dependency-cruiser").IConfiguration} */
 const config = {
@@ -72,6 +72,18 @@ const config = {
       },
     },
     {
+      name: "no-components-to-app",
+      severity: "error",
+      comment:
+        "Shared, shell, and UI components under src/components/** must never import upward from src/app/**.",
+      from: {
+        path: "^src/components/",
+      },
+      to: {
+        path: "^src/app/",
+      },
+    },
+    {
       name: "no-app-to-supabase",
       severity: "error",
       comment:
@@ -107,6 +119,47 @@ const config = {
       },
       to: {
         path: "^src/services/",
+      },
+    },
+    {
+      name: "controllers-only-from-route-entrypoints",
+      severity: "error",
+      comment:
+        "Only src/app/**/page.tsx, src/app/**/layout.tsx, and src/app/api/[[...route]]/route.ts may import src/controllers/** (never src/app/**/utils/**, src/app/**/hooks/**, or client components).",
+      from: {
+        path: "^src/app/",
+        pathNot: [
+          "^src/app/(?:page|layout)\\.tsx$",
+          "^src/app/.+/(?:page|layout)\\.tsx$",
+          "^src/app/api/\\[\\[\\.\\.\\.route\\]\\]/route\\.ts$",
+        ],
+      },
+      to: {
+        path: "^src/controllers/",
+      },
+    },
+    {
+      name: "no-controllers-to-lib-security",
+      severity: "error",
+      comment:
+        "Controllers must not import src/lib/security/**; keep security middleware in src/app/api/[[...route]]/route.ts and src/proxy.ts.",
+      from: {
+        path: "^src/controllers/",
+      },
+      to: {
+        path: "^src/lib/security/",
+      },
+    },
+    {
+      name: "no-lib-to-services-or-controllers",
+      severity: "error",
+      comment:
+        "src/lib/** is foundational infrastructure and must never import upward from src/services/** or src/controllers/**.",
+      from: {
+        path: "^src/lib/",
+      },
+      to: {
+        path: ["^src/services/", "^src/controllers/"],
       },
     },
     {
@@ -154,7 +207,7 @@ const config = {
       name: "no-dto-to-runtime",
       severity: "error",
       comment:
-        "DTOs in src/dto/ may only import canonical entities in src/types/ (excluding database.ts), sibling src/dto/ files, or src/lib/transform.ts; never supabase/auth/security/services/controllers/app.",
+        "DTOs in src/dto/ may only import canonical entities in src/types/ (excluding database.ts), sibling src/dto/ files, or src/lib/transform/; never supabase/auth/security/services/controllers/app.",
       from: {
         path: "^src/dto/",
       },
@@ -162,7 +215,7 @@ const config = {
         pathNot: [
           "^src/dto/",
           "^src/types/(?!database(\\.ts)?$)",
-          "^src/lib/transform(\\.ts)?$",
+          "^src/lib/transform/",
         ],
       },
     },
@@ -182,37 +235,73 @@ const config = {
       name: "ui-primitives-must-be-pure",
       severity: "error",
       comment:
-        "Presentational UI primitives under src/components/ui/ must not import Supabase clients or Next.js route modules.",
+        "Presentational UI primitives under src/components/ui/ must not import DTOs, HTTP utils, shared/shell components, Supabase clients, hooks, Next.js navigation/link/router, or App Router modules.",
       from: {
         path: "^src/components/ui/",
       },
       to: {
-        path: "^src/(lib/supabase|app)/",
+        path: [
+          "^src/(lib/supabase|lib/api|app|hooks|stores)/",
+          "^src/app/.+/hooks/",
+          "^src/dto/",
+          "^src/utils/http",
+          "^src/components/(shared|shell)/",
+          "(^|/)next/(navigation|link|router)",
+        ],
+      },
+    },
+    {
+      name: "proxy-and-middleware-purity",
+      severity: "error",
+      comment:
+        "src/proxy.ts and src/middleware.ts must only import next/server, src/lib/supabase/middleware, src/types/common, or src/lib/security/rate-limit; never services, controllers, DTOs, app routes, or admin/server Supabase clients.",
+      from: {
+        path: "^src/(proxy|middleware)\\.ts$",
+      },
+      to: {
+        path: [
+          "^src/(services|controllers|dto|app)/",
+          "^src/lib/supabase/(admin|server)",
+          "(^|/)@supabase/",
+        ],
       },
     },
     {
       name: "no-service-role-in-client",
       severity: "error",
       comment:
-        "Client UI components under src/components/ must never import the privileged Supabase admin client.",
+        "Client UI components and non-API App Router modules must never import the privileged Supabase admin client.",
       from: {
-        path: "^src/components/",
+        path: "^src/(components|app)/",
+        pathNot: "^src/app/api/",
       },
       to: {
         path: "^src/lib/supabase/admin",
       },
     },
     {
-      name: "no-page-component-cross-import",
+      name: "no-cross-route-private-imports",
       severity: "error",
       comment:
-        "Page-colocated components under src/app/<route>/components/ must not import from sibling route components/ directories; promote shared code to src/components/shared/.",
+        "Route files (page.tsx, layout.tsx, components/, hooks/, utils/) must not import another route's private components/, hooks/, or utils/; promote shared code to src/components/shared/ or src/utils/.",
       from: {
-        path: "^src/app/(.+)/components/",
+        path: "^src/app/((?:(?!(?:^|/)(?:components|hooks|utils)/).)+)/(?:(?:components|hooks|utils)/|[^/]+\\.tsx?$)",
       },
       to: {
-        path: "^src/app/.+/components/",
-        pathNot: "^src/app/$1/components/",
+        path: "^src/app/.+/_?(components|hooks|utils)/",
+        pathNot: "^src/app/$1/_?(components|hooks|utils)/",
+      },
+    },
+    {
+      name: "no-root-app-to-nested-route-private-imports",
+      severity: "error",
+      comment:
+        "Root src/app/*.tsx files must not import nested route-private components/, hooks/, or utils/.",
+      from: {
+        path: "^src/app/[^/]+\\.tsx?$",
+      },
+      to: {
+        path: "^src/app/.+/_?(components|hooks|utils)/",
       },
     },
     {

@@ -2,15 +2,26 @@
 /**
  * verifications/tier1/api/verify-controller-auth-guards.mjs
  *
- * Deterministic Tier 1 AST security guard for `src/controllers/*.controller.ts`.
+ * Deterministic Tier 1 AST security guard for `src/controllers/**\/*.controller.ts`
+ * (and any `*.ts` handlers under `src/controllers/`).
  * Dynamically derives group-scoped services, token-lookup services, and genuinely
  * user-ownership-filtered service methods from `src/types/` + `src/services/*.service.ts`.
  *
+ * Enforces:
+ * - Recursive controller discovery + object, class, default, named, and re-exported handlers
+ * - Aliased import resolution & prohibition of local shadowing of auth/membership services
+ * - Strict `await` on async auth/membership calls, no optional chaining, no swallowed try/catch
+ * - No discarded `groupMembersService.getByGroupAndUser` results
+ * - Dead-branch elimination (`if (false)`, `false && ...`)
+ * - Ordering: auth & group guard must execute BEFORE group-scoped service calls
+ * - Group ID correlation between guard and service call
+ * - Renamed `groupId`/`userId` input detection and throwing `userId` ownership check
+ *
  * Exports:
- *   - auditControllerAuthGuards(rootDir)
+ *   - auditControllerAuthGuards(rootDir, options)
  *
  * CLI usage:
- *   node verifications/tier1/api/verify-controller-auth-guards.mjs [--root=.] [--json] [--verbose]
+ *   node verifications/tier1/api/verify-controller-auth-guards.mjs [--root=.] [--json] [--verbose] [--public-allowlist=<path>]
  */
 
 import fs from "node:fs";
@@ -20,7 +31,9 @@ import ts from "typescript";
 
 const NON_CHILD_ID_FIELDS = new Set([
   "groupId",
+  "group_id",
   "userId",
+  "user_id",
   "actorId",
   "payerId",
   "recipientId",
@@ -29,8 +42,141 @@ const NON_CHILD_ID_FIELDS = new Set([
   "memberId",
 ]);
 
+const GROUP_ID_FIELD_RE = /^(?:[a-z0-9_]*group_?id|groupId|[a-z][a-zA-Z0-9]*GroupId)$/;
+const USER_ID_FIELD_RE = /^(?:[a-z0-9_]*user_?id|userId|[a-z][a-zA-Z0-9]*UserId)$/;
+
 const OWNER_COLUMN_RE =
   /\.eq\(\s*["'](?:user_id|creditor_id|owner_id|recipient_id)["']\s*,/;
+
+const RESERVED_AUTH_NAMES = new Set([
+  "sessionService",
+  "groupMembersService",
+  "assertActiveGroupMember",
+  "assertActiveGroupAdmin",
+  "safeCompareSecret",
+  "verifyCronSecret",
+]);
+
+const ALLOWED_CRON_CONTROLLERS = new Set([
+  "src/controllers/cron.controller.ts",
+  "src/controllers/scheduled.controller.ts",
+]);
+
+function unwrapServiceContainer(expr) {
+  let cur = expr;
+  while (cur) {
+    if (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isSatisfiesExpression(cur) ||
+      ts.isNonNullExpression(cur)
+    ) {
+      cur = cur.expression;
+      continue;
+    }
+    if (
+      ts.isCallExpression(cur) &&
+      ts.isPropertyAccessExpression(cur.expression) &&
+      ts.isIdentifier(cur.expression.expression) &&
+      cur.expression.expression.text === "Object" &&
+      (cur.expression.name.text === "freeze" || cur.expression.name.text === "seal") &&
+      cur.arguments.length >= 1
+    ) {
+      cur = cur.arguments[0];
+      continue;
+    }
+    break;
+  }
+  return cur;
+}
+
+function isNegatedExpr(cond, targetPredicate) {
+  let cur = cond;
+  while (cur && ts.isParenthesizedExpression(cur)) cur = cur.expression;
+  if (!cur) return false;
+  if (ts.isPrefixUnaryExpression(cur) && cur.operator === ts.SyntaxKind.ExclamationToken) {
+    let matched = false;
+    walkAst(cur.operand, (n) => { if (targetPredicate(n)) matched = true; });
+    return matched;
+  }
+  if (ts.isBinaryExpression(cur)) {
+    const op = cur.operatorToken.kind;
+    if (
+      op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+      op === ts.SyntaxKind.EqualsEqualsToken ||
+      op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+      op === ts.SyntaxKind.ExclamationEqualsToken
+    ) {
+      const txt = cur.getText();
+      let matched = false;
+      walkAst(cur, (n) => { if (targetPredicate(n)) matched = true; });
+      if (!matched) return false;
+      if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken) {
+        return /(?:===|==)\s*(?:false|null|undefined)\b|\b(?:false|null|undefined)\s*(?:===|==)/.test(txt);
+      }
+      return /(?:!==|!=)\s*(?:true|["']active["'])|\b(?:true|["']active["'])\s*(?:!==|!=)/.test(txt);
+    }
+    if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return isNegatedExpr(cur.left, targetPredicate) || isNegatedExpr(cur.right, targetPredicate);
+    }
+  }
+  return false;
+}
+
+function isInsideThrowingIfGuard(callNode) {
+  let cur = callNode.parent;
+  while (cur) {
+    if (ts.isIfStatement(cur)) {
+      const isNegated = isNegatedExpr(cur.expression, (n) => n === callNode);
+      if (isNegated) {
+        let throwsOrErrors = false;
+        walkAst(cur.thenStatement, (n) => {
+          if (ts.isThrowStatement(n)) throwsOrErrors = true;
+          else if (ts.isReturnStatement(n) && n.expression) {
+            const retText = n.expression.getText();
+            if (/(?:401|403|unauthorized|forbidden|error|invalid)/i.test(retText)) {
+              throwsOrErrors = true;
+            }
+          }
+        });
+        if (throwsOrErrors) return true;
+      }
+    }
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function isCapturedVarGuardedByThrowingIf(callNode, enclosingFn) {
+  // Find `const m = await groupMembersService.getByGroupAndUser(...)`
+  let cur = callNode.parent;
+  while (cur && (ts.isAwaitExpression(cur) || ts.isParenthesizedExpression(cur))) {
+    cur = cur.parent;
+  }
+  if (!cur || !ts.isVariableDeclaration(cur) || !ts.isIdentifier(cur.name)) {
+    return false;
+  }
+  const varName = cur.name.text;
+  const callEnd = callNode.getEnd();
+  let guarded = false;
+  walkAst(enclosingFn, (n) => {
+    if (guarded) return;
+    if (ts.isIfStatement(n) && n.getStart() >= callEnd) {
+      const isFalsyCheck = isNegatedExpr(
+        n.expression,
+        (e) => ts.isIdentifier(e) && e.text === varName,
+      );
+      if (isFalsyCheck) {
+        let throwsErr = false;
+        walkAst(n.thenStatement, (t) => {
+          if (ts.isThrowStatement(t)) throwsErr = true;
+        });
+        if (throwsErr) guarded = true;
+      }
+    }
+  });
+  return guarded;
+}
 
 function walkAst(node, visitor) {
   visitor(node);
@@ -45,13 +191,147 @@ function kebabToCamel(slug) {
   return slug.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase());
 }
 
-/**
- * Dynamically inspects `src/types/` and `src/services/*.service.ts` to derive:
- *  - `groupScopedServices`: services whose DB table has `group_id` (or is `groups`)
- *  - `tokenLookupServices`: services whose DB table has a `token` or `slug` column
- *  - `userScopedServiceMethods`: `"<serviceVar>.<method>"` entries whose implementation
- *    explicitly filters its DB query by `.eq("user_id" | "creditor_id" | "owner_id" | "recipient_id", ...)`
- */
+function collectControllerFilesRecursive(dir) {
+  const results = [];
+  if (!fs.existsSync(dir)) return results;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectControllerFilesRecursive(full));
+    } else if (
+      entry.isFile() &&
+      entry.name.endsWith(".ts") &&
+      !entry.name.endsWith(".d.ts") &&
+      !entry.name.endsWith(".test.ts") &&
+      !entry.name.endsWith(".spec.ts") &&
+      entry.name !== "index.ts"
+    ) {
+      results.push(full);
+    }
+  }
+  return results.sort();
+}
+
+function isStaticFalsyExpr(expr) {
+  if (!expr) return false;
+  if (ts.isParenthesizedExpression(expr)) return isStaticFalsyExpr(expr.expression);
+  if (
+    expr.kind === ts.SyntaxKind.FalseKeyword ||
+    expr.kind === ts.SyntaxKind.NullKeyword ||
+    (ts.isIdentifier(expr) && expr.text === "undefined") ||
+    (ts.isNumericLiteral(expr) && Number(expr.text) === 0) ||
+    (ts.isStringLiteral(expr) && expr.text === "")
+  ) {
+    return true;
+  }
+  if (
+    ts.isPrefixUnaryExpression(expr) &&
+    expr.operator === ts.SyntaxKind.ExclamationToken
+  ) {
+    return isStaticTruthyExpr(expr.operand);
+  }
+  return false;
+}
+
+function isStaticTruthyExpr(expr) {
+  if (!expr) return false;
+  if (ts.isParenthesizedExpression(expr)) return isStaticTruthyExpr(expr.expression);
+  if (
+    expr.kind === ts.SyntaxKind.TrueKeyword ||
+    (ts.isNumericLiteral(expr) && Number(expr.text) !== 0) ||
+    (ts.isStringLiteral(expr) && expr.text.length > 0)
+  ) {
+    return true;
+  }
+  if (
+    ts.isPrefixUnaryExpression(expr) &&
+    expr.operator === ts.SyntaxKind.ExclamationToken
+  ) {
+    return isStaticFalsyExpr(expr.operand);
+  }
+  return false;
+}
+
+function isAwaitedCall(callNode) {
+  let parent = callNode.parent;
+  while (parent && ts.isParenthesizedExpression(parent)) {
+    parent = parent.parent;
+  }
+  return Boolean(parent && ts.isAwaitExpression(parent));
+}
+
+function hasOptionalChain(node) {
+  let found = false;
+  walkAst(node, (n) => {
+    if (
+      (ts.isCallExpression(n) ||
+        ts.isPropertyAccessExpression(n) ||
+        ts.isElementAccessExpression(n)) &&
+      n.questionDotToken
+    ) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function catchBlockAlwaysExitsWithError(catchClause) {
+  if (!catchClause || !catchClause.block) return false;
+  const stmts = catchClause.block.statements;
+  if (stmts.length === 0) return false;
+  const last = stmts[stmts.length - 1];
+  if (ts.isThrowStatement(last)) return true;
+  if (ts.isReturnStatement(last) && last.expression) {
+    const txt = last.expression.getText();
+    if (/\b(?:401|403|AppError|Unauthorized|Forbidden)\b/.test(txt)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isInsideSwallowedTry(node) {
+  let cur = node.parent;
+  while (cur) {
+    if (ts.isTryStatement(cur) && cur.catchClause) {
+      // Check if `node` is inside cur.tryBlock
+      if (
+        node.getStart() >= cur.tryBlock.getStart() &&
+        node.getEnd() <= cur.tryBlock.getEnd()
+      ) {
+        if (!catchBlockAlwaysExitsWithError(cur.catchClause)) {
+          return true;
+        }
+      }
+    }
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function isDiscardedExpression(callNode) {
+  let cur = callNode.parent;
+  while (cur && (ts.isParenthesizedExpression(cur) || ts.isAwaitExpression(cur))) {
+    cur = cur.parent;
+  }
+  return Boolean(cur && ts.isExpressionStatement(cur));
+}
+
+function blockContainsThrowOrErrorReturn(stmt) {
+  if (!stmt) return false;
+  let exits = false;
+  walkAst(stmt, (n) => {
+    if (ts.isThrowStatement(n)) exits = true;
+    if (ts.isReturnStatement(n) && n.expression) {
+      const txt = n.expression.getText();
+      if (/\b(?:401|403|Forbidden|Unauthorized|AppError|error)\b/i.test(txt)) {
+        exits = true;
+      }
+    }
+  });
+  return exits;
+}
+
 function discoverServiceMetadata(rootDir) {
   const groupTables = new Set(["groups"]);
   const tokenTables = new Set();
@@ -146,7 +426,6 @@ function discoverServiceMetadata(rootDir) {
         if (groupTables.has(match[1])) groupScopedServices.add(serviceVar);
         if (tokenTables.has(match[1])) tokenLookupServices.add(serviceVar);
       }
-      // Also detect RPC-only services whose RPC names or bodies reference group-scoped operations
       if (
         !groupScopedServices.has(serviceVar) &&
         /\.rpc\(\s*["'][a-z0-9_]+["']/i.test(content) &&
@@ -155,7 +434,6 @@ function discoverServiceMetadata(rootDir) {
         groupScopedServices.add(serviceVar);
       }
 
-      // Inspect each exported service method to see if it explicitly filters by an owner column
       const localFns = collectLocalFunctions(sf);
       for (const stmt of sf.statements) {
         if (!ts.isVariableStatement(stmt)) continue;
@@ -168,9 +446,9 @@ function discoverServiceMetadata(rootDir) {
             ts.isIdentifier(decl.name) &&
             decl.name.text === serviceVar &&
             decl.initializer &&
-            ts.isObjectLiteralExpression(decl.initializer)
+            ts.isObjectLiteralExpression(unwrapServiceContainer(decl.initializer))
           ) {
-            for (const prop of decl.initializer.properties) {
+            for (const prop of unwrapServiceContainer(decl.initializer).properties) {
               let exportMethodName = null;
               let fnNode = null;
               if (ts.isShorthandPropertyAssignment(prop)) {
@@ -227,12 +505,6 @@ function discoverServiceMetadata(rootDir) {
   };
 }
 
-/**
- * Resolves which `<controllerVar>.<method>` handlers are legitimately public by
- * cross-checking `src/app/api/[[...route]]/route.ts` route bindings against BOTH
- * `docs/architecture/openapi.json` (`security: []`) and the trusted
- * `public-endpoints-allowlist.json` manifest (preventing unreviewed self-exemption).
- */
 function discoverPublicControllerMethods(rootDir, options = {}) {
   const publicControllerMethods = new Set();
   const defaultAllowlistPath = path.join(
@@ -270,7 +542,6 @@ function discoverPublicControllerMethods(rootDir, options = {}) {
     return publicControllerMethods;
   }
 
-  // Intersect with OpenAPI `security: []` when openapi.json is present
   const specPath = path.join(rootDir, "docs", "architecture", "openapi.json");
   if (fs.existsSync(specPath)) {
     try {
@@ -288,7 +559,13 @@ function discoverPublicControllerMethods(rootDir, options = {}) {
             : hasGlobalSecurity
               ? spec.security
               : [];
-          if (effSec.length === 0) {
+          const isPublic =
+            effSec.length === 0 ||
+            effSec.some(
+              (entry) =>
+                !entry || typeof entry !== "object" || Object.keys(entry).length === 0,
+            );
+          if (isPublic) {
             specPublicOps.add(`${m.toUpperCase()} ${routePath}`);
           }
         }
@@ -323,8 +600,6 @@ function discoverPublicControllerMethods(rootDir, options = {}) {
   const basePathMatch = routeSrc.match(/\.basePath\(\s*["']([^"']+)["']\s*\)/);
   const basePath = basePathMatch ? basePathMatch[1].replace(/\/+$/, "") : "/api";
   const methodSet = new Set(["get", "post", "put", "patch", "delete"]);
-
-  // Map `${controllerVar}.${method}` -> Set<`${METHOD} ${openApiPath}`>
   const routesByControllerMethod = new Map();
 
   walkAst(routeSf, (node) => {
@@ -378,6 +653,56 @@ function discoverPublicControllerMethods(rootDir, options = {}) {
   return publicControllerMethods;
 }
 
+function collectImportAliases(sourceFile) {
+  const aliases = new Map();
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isImportDeclaration(stmt) || !stmt.importClause?.namedBindings) {
+      continue;
+    }
+    const spec = ts.isStringLiteral(stmt.moduleSpecifier) ? stmt.moduleSpecifier.text : "";
+    const isCanonicalAuthModule =
+      spec.startsWith("@/services/") ||
+      spec.startsWith("@/lib/auth") ||
+      spec.startsWith("@/lib/security") ||
+      spec.includes("/services/") ||
+      spec.includes("/lib/auth") ||
+      spec.includes("/lib/security") ||
+      spec.startsWith("./") ||
+      spec.startsWith("../");
+    const bindings = stmt.importClause.namedBindings;
+    if (ts.isNamedImports(bindings)) {
+      for (const el of bindings.elements) {
+        const canonical = el.propertyName ? el.propertyName.text : el.name.text;
+        if (RESERVED_AUTH_NAMES.has(canonical) && !isCanonicalAuthModule) {
+          continue; // Reject non-canonical auth imports like `@/utils/fake-auth`
+        }
+        aliases.set(el.name.text, canonical);
+      }
+    }
+  }
+  return aliases;
+}
+
+function detectShadowedAuthSymbols(sourceFile) {
+  const shadowed = [];
+  for (const stmt of sourceFile.statements) {
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && RESERVED_AUTH_NAMES.has(decl.name.text)) {
+          shadowed.push({ name: decl.name.text, node: decl });
+        }
+      }
+    } else if (
+      ts.isFunctionDeclaration(stmt) &&
+      stmt.name &&
+      RESERVED_AUTH_NAMES.has(stmt.name.text)
+    ) {
+      shadowed.push({ name: stmt.name.text, node: stmt });
+    }
+  }
+  return shadowed;
+}
+
 function collectLocalSchemas(sourceFile) {
   const schemas = new Map();
   for (const stmt of sourceFile.statements) {
@@ -416,44 +741,95 @@ function collectLocalFunctions(sourceFile) {
 
 function collectExportedControllerMethods(sourceFile, localFunctions) {
   const methods = [];
+  const seen = new Set();
+
+  function addMethod(exportName, node) {
+    if (!node) return;
+    const key = `${exportName}:${node.getStart(sourceFile)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    methods.push({ exportName, node });
+  }
+
+  function extractFromObjectLiteral(objLit) {
+    for (const prop of objLit.properties) {
+      if (ts.isShorthandPropertyAssignment(prop)) {
+        const fnNode = localFunctions.get(prop.name.text);
+        if (fnNode) addMethod(prop.name.text, fnNode);
+      } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+        const init = prop.initializer;
+        if (ts.isIdentifier(init)) {
+          const fnNode = localFunctions.get(init.text);
+          if (fnNode) addMethod(prop.name.text, fnNode);
+        } else if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+          addMethod(prop.name.text, init);
+        }
+      } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
+        addMethod(prop.name.text, prop);
+      }
+    }
+  }
 
   for (const stmt of sourceFile.statements) {
-    if (!ts.isVariableStatement(stmt)) continue;
     const isExported = stmt.modifiers?.some(
       (m) => m.kind === ts.SyntaxKind.ExportKeyword,
     );
-    if (!isExported) continue;
 
-    for (const decl of stmt.declarationList.declarations) {
-      if (
-        ts.isIdentifier(decl.name) &&
-        decl.name.text.endsWith("Controller") &&
-        decl.initializer &&
-        ts.isObjectLiteralExpression(decl.initializer)
-      ) {
-        for (const prop of decl.initializer.properties) {
-          if (ts.isShorthandPropertyAssignment(prop)) {
-            const fnNode = localFunctions.get(prop.name.text);
-            if (fnNode) {
-              methods.push({ exportName: prop.name.text, node: fnNode });
-            }
-          } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
-            const init = prop.initializer;
-            if (ts.isIdentifier(init)) {
-              const fnNode = localFunctions.get(init.text);
-              if (fnNode) {
-                methods.push({ exportName: prop.name.text, node: fnNode });
-              }
-            } else if (
-              ts.isArrowFunction(init) ||
-              ts.isFunctionExpression(init)
-            ) {
-              methods.push({ exportName: prop.name.text, node: init });
-            }
-          } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
-            methods.push({ exportName: prop.name.text, node: prop });
-          }
+    if (ts.isVariableStatement(stmt) && isExported) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+        const unwrapped = unwrapServiceContainer(decl.initializer);
+        if (unwrapped && ts.isObjectLiteralExpression(unwrapped)) {
+          extractFromObjectLiteral(unwrapped);
+        } else if (
+          unwrapped &&
+          (ts.isArrowFunction(unwrapped) || ts.isFunctionExpression(unwrapped))
+        ) {
+          addMethod(decl.name.text, unwrapped);
         }
+      }
+    } else if (ts.isFunctionDeclaration(stmt) && isExported && stmt.body) {
+      addMethod(stmt.name ? stmt.name.text : "default", stmt);
+    } else if (ts.isClassDeclaration(stmt) && isExported) {
+      for (const member of stmt.members) {
+        if (
+          ts.isMethodDeclaration(member) &&
+          member.body &&
+          ts.isIdentifier(member.name)
+        ) {
+          const isPrivate = member.modifiers?.some(
+            (m) => m.kind === ts.SyntaxKind.PrivateKeyword,
+          );
+          if (!isPrivate) addMethod(member.name.text, member);
+        } else if (
+          ts.isPropertyDeclaration(member) &&
+          ts.isIdentifier(member.name) &&
+          member.initializer &&
+          (ts.isArrowFunction(member.initializer) ||
+            ts.isFunctionExpression(member.initializer))
+        ) {
+          addMethod(member.name.text, member.initializer);
+        }
+      }
+    } else if (ts.isExportAssignment(stmt) && !stmt.isExportEquals) {
+      const expr = unwrapServiceContainer(stmt.expression);
+      if (ts.isObjectLiteralExpression(expr)) {
+        extractFromObjectLiteral(expr);
+      } else if (ts.isIdentifier(expr) && localFunctions.has(expr.text)) {
+        addMethod(expr.text, localFunctions.get(expr.text));
+      } else if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+        addMethod("default", expr);
+      }
+    } else if (
+      ts.isExportDeclaration(stmt) &&
+      stmt.exportClause &&
+      ts.isNamedExports(stmt.exportClause) &&
+      !stmt.moduleSpecifier
+    ) {
+      for (const el of stmt.exportClause.elements) {
+        const localName = el.propertyName ? el.propertyName.text : el.name.text;
+        const fnNode = localFunctions.get(localName);
+        if (fnNode) addMethod(el.name.text, fnNode);
       }
     }
   }
@@ -461,33 +837,48 @@ function collectExportedControllerMethods(sourceFile, localFunctions) {
   return methods;
 }
 
-function isGroupGuardCall(node) {
+function canonicalName(name, importAliases) {
+  return importAliases.get(name) || name;
+}
+
+function isGroupGuardCall(node, importAliases) {
   if (!ts.isCallExpression(node)) return false;
+  if (hasOptionalChain(node) || !isAwaitedCall(node) || isInsideSwallowedTry(node)) {
+    return false;
+  }
   const expr = node.expression;
   if (ts.isIdentifier(expr)) {
+    const canon = canonicalName(expr.text, importAliases);
     return (
-      expr.text === "assertActiveGroupMember" ||
-      expr.text === "assertActiveGroupAdmin"
+      canon === "assertActiveGroupMember" ||
+      canon === "assertActiveGroupAdmin"
     );
   }
   if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression)) {
-    return (
-      expr.expression.text === "groupMembersService" &&
+    const canonObj = canonicalName(expr.expression.text, importAliases);
+    if (
+      canonObj === "groupMembersService" &&
       (expr.name.text === "getByGroupAndUser" ||
         expr.name.text === "listByUser" ||
         expr.name.text === "listByUserAndGroups")
-    );
+    ) {
+      if (expr.name.text === "getByGroupAndUser" && isDiscardedExpression(node)) {
+        return false;
+      }
+      return true;
+    }
   }
   return false;
 }
 
-function isSyntheticMembershipGuardCall(node) {
+function isSyntheticMembershipGuardCall(node, importAliases) {
   if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) {
     return false;
   }
+  const canon = canonicalName(node.expression.text, importAliases);
   if (
-    node.expression.text !== "assertActiveGroupMember" &&
-    node.expression.text !== "assertActiveGroupAdmin"
+    canon !== "assertActiveGroupMember" &&
+    canon !== "assertActiveGroupAdmin"
   ) {
     return false;
   }
@@ -496,21 +887,49 @@ function isSyntheticMembershipGuardCall(node) {
   return /\bPromise\.resolve\s*\(/.test(secondArg.getText());
 }
 
-function subtreeHasGroupGuard(node) {
+function subtreeHasGroupGuard(node, importAliases) {
   if (!node) return false;
   let found = false;
   walkAst(node, (n) => {
-    if (isGroupGuardCall(n) && !isSyntheticMembershipGuardCall(n)) {
+    if (
+      isGroupGuardCall(n, importAliases) &&
+      !isSyntheticMembershipGuardCall(n, importAliases)
+    ) {
       found = true;
     }
   });
   return found;
 }
 
+function extractGroupIdArgText(argNode) {
+  if (!argNode) return null;
+  if (ts.isStringLiteral(argNode) || ts.isNoSubstitutionTemplateLiteral(argNode)) {
+    return JSON.stringify(argNode.text);
+  }
+  if (ts.isIdentifier(argNode)) return argNode.text;
+  if (ts.isPropertyAccessExpression(argNode)) return argNode.getText();
+  if (ts.isObjectLiteralExpression(argNode)) {
+    for (const p of argNode.properties) {
+      if (ts.isShorthandPropertyAssignment(p) && GROUP_ID_FIELD_RE.test(p.name.text)) {
+        return p.name.text;
+      }
+      if (
+        ts.isPropertyAssignment(p) &&
+        ts.isIdentifier(p.name) &&
+        GROUP_ID_FIELD_RE.test(p.name.text)
+      ) {
+        return p.initializer.getText();
+      }
+    }
+  }
+  return null;
+}
+
 function analyzeFunctionTree(
   fnNode,
   localFunctions,
   serviceMeta,
+  importAliases,
   localSchemas = new Map(),
   visited = new Set(),
 ) {
@@ -534,6 +953,16 @@ function analyzeFunctionTree(
     hasRootTenantCreateCall: false,
     hasUnverifiedGroupServiceCall: false,
     comparesUserIdToSession: false,
+    unawaitedAuthCalls: [],
+    optionalAuthCalls: [],
+    swallowedAuthCalls: [],
+    discardedMembershipCalls: [],
+    firstAuthPos: Infinity,
+    firstGroupGuardPos: Infinity,
+    firstUnverifiedGroupServicePos: Infinity,
+    guardedGroupIdExprs: new Set(),
+    serviceGroupIdExprs: new Set(),
+    userIdInputNames: new Set(["userId"]),
   };
   const sessionUserVars = new Set();
   const createdRootGroupVars = new Set();
@@ -544,6 +973,27 @@ function analyzeFunctionTree(
   const branchVisited = new Set(visited);
   branchVisited.add(fnNode);
 
+  // Inspect function parameter destructuring for renamed groupId/userId inputs
+  if (fnNode.parameters) {
+    for (const param of fnNode.parameters) {
+      if (ts.isObjectBindingPattern(param.name)) {
+        for (const el of param.name.elements) {
+          const propName = el.propertyName && ts.isIdentifier(el.propertyName)
+            ? el.propertyName.text
+            : ts.isIdentifier(el.name)
+              ? el.name.text
+              : null;
+          if (!propName) continue;
+          if (GROUP_ID_FIELD_RE.test(propName)) summary.hasGroupIdInInput = true;
+          if (USER_ID_FIELD_RE.test(propName)) {
+            summary.hasUserIdInInput = true;
+            if (ts.isIdentifier(el.name)) summary.userIdInputNames.add(el.name.text);
+          }
+        }
+      }
+    }
+  }
+
   walkAst(fnNode, (node) => {
     if (
       ts.isVariableDeclaration(node) &&
@@ -551,12 +1001,18 @@ function analyzeFunctionTree(
       node.initializer
     ) {
       const initText = node.initializer.getText();
-      if (/\bsessionService\.getUserId\s*\(/.test(initText)) {
-        sessionUserVars.add(node.name.text);
+      // Match direct or aliased sessionService.getUserId
+      if (/\b[A-Za-z_$][A-Za-z0-9_$]*\.getUserId\s*\(/.test(initText)) {
+        const m = initText.match(/\b([A-Za-z_$][A-Za-z0-9_$]*)\.getUserId\s*\(/);
+        if (m && canonicalName(m[1], importAliases) === "sessionService") {
+          sessionUserVars.add(node.name.text);
+        }
       }
       for (const rootCreateFq of serviceMeta.rootTenantCreateServiceMethods) {
-        const escaped = rootCreateFq.replace(/\./g, "\\s*\\.\\s*");
-        if (new RegExp(`\\b${escaped}\\s*\\(`).test(initText)) {
+        const [svc, meth] = rootCreateFq.split(".");
+        const re = new RegExp(`\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\.\\s*${meth}\\s*\\(`);
+        const rm = initText.match(re);
+        if (rm && canonicalName(rm[1], importAliases) === svc) {
           createdRootGroupVars.add(node.name.text);
         }
       }
@@ -566,52 +1022,145 @@ function analyzeFunctionTree(
   function visit(node, branchDepth) {
     if (!node) return;
 
-    // An if/else where BOTH branches contain a real group guard counts as unconditional
-    if (
-      branchDepth === 0 &&
-      ts.isIfStatement(node) &&
-      node.elseStatement &&
-      subtreeHasGroupGuard(node.thenStatement) &&
-      subtreeHasGroupGuard(node.elseStatement)
-    ) {
-      summary.hasGroupGuard = true;
-      summary.hasUnconditionalGroupGuard = true;
+    // Dead branch short-circuit: `false && expr` or `true || expr`
+    if (ts.isBinaryExpression(node)) {
+      if (
+        node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+        isStaticFalsyExpr(node.left)
+      ) {
+        return;
+      }
+      if (
+        node.operatorToken.kind === ts.SyntaxKind.BarBarToken &&
+        isStaticTruthyExpr(node.left)
+      ) {
+        visit(node.left, branchDepth);
+        return;
+      }
+    }
+
+    // Dead `if (false)` / `if (true)` handling
+    if (ts.isIfStatement(node)) {
+      if (isStaticFalsyExpr(node.expression)) {
+        if (node.elseStatement) visit(node.elseStatement, branchDepth);
+        return;
+      }
+      if (isStaticTruthyExpr(node.expression)) {
+        visit(node.thenStatement, branchDepth);
+        return;
+      }
+
+      // An if/else where BOTH branches contain a real group guard counts as unconditional
+      if (
+        branchDepth === 0 &&
+        node.elseStatement &&
+        subtreeHasGroupGuard(node.thenStatement, importAliases) &&
+        subtreeHasGroupGuard(node.elseStatement, importAliases)
+      ) {
+        summary.hasGroupGuard = true;
+        summary.hasUnconditionalGroupGuard = true;
+      }
+
+      visit(node.expression, branchDepth);
+      visit(node.thenStatement, branchDepth + 1);
+      if (node.elseStatement) {
+        visit(node.elseStatement, branchDepth + 1);
+      }
+      return;
+    }
+
+    if (ts.isConditionalExpression(node)) {
+      if (isStaticFalsyExpr(node.condition)) {
+        visit(node.whenFalse, branchDepth);
+        return;
+      }
+      if (isStaticTruthyExpr(node.condition)) {
+        visit(node.whenTrue, branchDepth);
+        return;
+      }
+      visit(node.condition, branchDepth);
+      visit(node.whenTrue, branchDepth + 1);
+      visit(node.whenFalse, branchDepth + 1);
+      return;
+    }
+
+    if (ts.isSwitchStatement(node)) {
+      visit(node.expression, branchDepth);
+      visit(node.caseBlock, branchDepth + 1);
+      return;
     }
 
     if (ts.isCallExpression(node)) {
       const expr = node.expression;
+      const callPos = node.getStart();
+      const optChain = hasOptionalChain(node);
+      const awaited = isAwaitedCall(node);
+      const swallowed = isInsideSwallowedTry(node);
 
       if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression)) {
-        const objName = expr.expression.text;
+        const objName = canonicalName(expr.expression.text, importAliases);
         const propName = expr.name.text;
 
-        if (
-          objName === "sessionService" &&
-          propName === "getUserId"
-        ) {
-          summary.hasSessionAuth = true;
+        if (objName === "sessionService" && propName === "getUserId") {
+          if (optChain) {
+            summary.optionalAuthCalls.push(node);
+          } else if (!awaited) {
+            summary.unawaitedAuthCalls.push(node);
+          } else if (swallowed) {
+            summary.swallowedAuthCalls.push(node);
+          } else {
+            summary.hasSessionAuth = true;
+            if (callPos < summary.firstAuthPos) summary.firstAuthPos = callPos;
+          }
         }
 
-        // Note: groupMembersService.listByUser() only lists the caller's own
-        // memberships; it does NOT verify membership for a caller-supplied
-        // groupId/childId. Track it separately so it only satisfies scoping
-        // when the method takes no groupId/childId input.
         if (
           objName === "groupMembersService" &&
           (propName === "getByGroupAndUser" ||
             propName === "listByUserAndGroups")
         ) {
-          summary.hasGroupGuard = true;
-          if (branchDepth === 0) {
-            summary.hasUnconditionalGroupGuard = true;
+          if (optChain) {
+            summary.optionalAuthCalls.push(node);
+          } else if (!awaited) {
+            summary.unawaitedAuthCalls.push(node);
+          } else if (swallowed) {
+            summary.swallowedAuthCalls.push(node);
+          } else if (
+            propName === "getByGroupAndUser" &&
+            isDiscardedExpression(node)
+          ) {
+            summary.discardedMembershipCalls.push(node);
+          } else if (!isCapturedVarGuardedByThrowingIf(node, fnNode)) {
+            summary.discardedMembershipCalls.push(node);
+          } else {
+            summary.hasGroupGuard = true;
+            if (callPos < summary.firstGroupGuardPos) {
+              summary.firstGroupGuardPos = callPos;
+            }
+            const gExpr = extractGroupIdArgText(node.arguments[0]);
+            if (gExpr) summary.guardedGroupIdExprs.add(gExpr);
+            if (branchDepth === 0) {
+              summary.hasUnconditionalGroupGuard = true;
+            }
           }
         } else if (
           objName === "groupMembersService" &&
           propName === "listByUser"
         ) {
-          summary.hasUserMembershipsLookup = true;
-          if (branchDepth === 0) {
-            summary.hasUnconditionalUserMembershipsLookup = true;
+          if (optChain) {
+            summary.optionalAuthCalls.push(node);
+          } else if (!awaited) {
+            summary.unawaitedAuthCalls.push(node);
+          } else if (swallowed) {
+            summary.swallowedAuthCalls.push(node);
+          } else {
+            summary.hasUserMembershipsLookup = true;
+            if (callPos < summary.firstGroupGuardPos) {
+              summary.firstGroupGuardPos = callPos;
+            }
+            if (branchDepth === 0) {
+              summary.hasUnconditionalUserMembershipsLookup = true;
+            }
           }
         }
 
@@ -648,6 +1197,19 @@ function analyzeFunctionTree(
             summary.hasRootTenantCreateCall = true;
           } else {
             summary.hasUnverifiedGroupServiceCall = true;
+            if (callPos < summary.firstUnverifiedGroupServicePos) {
+              summary.firstUnverifiedGroupServicePos = callPos;
+            }
+            for (const arg of node.arguments) {
+              const gExpr = extractGroupIdArgText(arg);
+              if (
+                gExpr &&
+                (GROUP_ID_FIELD_RE.test(gExpr.split(".").pop() || "") ||
+                  gExpr.startsWith('"'))
+              ) {
+                summary.serviceGroupIdExprs.add(gExpr);
+              }
+            }
             if (branchDepth === 0) {
               summary.hasUnconditionalGroupServiceCall = true;
             }
@@ -656,29 +1218,36 @@ function analyzeFunctionTree(
       }
 
       if (ts.isIdentifier(expr)) {
-        const fnName = expr.text;
+        const fnName = canonicalName(expr.text, importAliases);
 
-        if (fnName === "safeCompareSecret") {
-          summary.hasCronSecretCheck = true;
-        }
-
-        if (fnName === "assertActiveGroupMember") {
-          if (isSyntheticMembershipGuardCall(node)) {
-            summary.hasSyntheticGroupGuard = true;
-          } else {
-            summary.hasGroupGuard = true;
-            if (branchDepth === 0) {
-              summary.hasUnconditionalGroupGuard = true;
-            }
+        if (fnName === "safeCompareSecret" || fnName === "verifyCronSecret") {
+          if (isInsideThrowingIfGuard(node)) {
+            summary.hasCronSecretCheck = true;
           }
         }
 
-        if (fnName === "assertActiveGroupAdmin") {
-          if (isSyntheticMembershipGuardCall(node)) {
+        if (
+          fnName === "assertActiveGroupMember" ||
+          fnName === "assertActiveGroupAdmin"
+        ) {
+          if (isSyntheticMembershipGuardCall(node, importAliases)) {
             summary.hasSyntheticGroupGuard = true;
+          } else if (optChain) {
+            summary.optionalAuthCalls.push(node);
+          } else if (!awaited) {
+            summary.unawaitedAuthCalls.push(node);
+          } else if (swallowed) {
+            summary.swallowedAuthCalls.push(node);
           } else {
             summary.hasGroupGuard = true;
-            summary.hasAdminGuard = true;
+            if (fnName === "assertActiveGroupAdmin") {
+              summary.hasAdminGuard = true;
+            }
+            if (callPos < summary.firstGroupGuardPos) {
+              summary.firstGroupGuardPos = callPos;
+            }
+            const gExpr = extractGroupIdArgText(node.arguments[0]);
+            if (gExpr) summary.guardedGroupIdExprs.add(gExpr);
             if (branchDepth === 0) {
               summary.hasUnconditionalGroupGuard = true;
             }
@@ -687,9 +1256,12 @@ function analyzeFunctionTree(
 
         if (fnName === "parseInput" && node.arguments.length > 0) {
           let schemaArg = node.arguments[0];
-          // Resolve top-level named Zod schema declarations (e.g. `parseInput(CreateExpenseSchema, raw)`)
           const seenSchemas = new Set();
-          while (ts.isIdentifier(schemaArg) && localSchemas.has(schemaArg.text) && !seenSchemas.has(schemaArg.text)) {
+          while (
+            ts.isIdentifier(schemaArg) &&
+            localSchemas.has(schemaArg.text) &&
+            !seenSchemas.has(schemaArg.text)
+          ) {
             seenSchemas.add(schemaArg.text);
             schemaArg = localSchemas.get(schemaArg.text);
           }
@@ -703,7 +1275,11 @@ function analyzeFunctionTree(
             )
           ) {
             schemaArg = schemaArg.expression.expression;
-            while (ts.isIdentifier(schemaArg) && localSchemas.has(schemaArg.text) && !seenSchemas.has(schemaArg.text)) {
+            while (
+              ts.isIdentifier(schemaArg) &&
+              localSchemas.has(schemaArg.text) &&
+              !seenSchemas.has(schemaArg.text)
+            ) {
               seenSchemas.add(schemaArg.text);
               schemaArg = localSchemas.get(schemaArg.text);
             }
@@ -716,12 +1292,20 @@ function analyzeFunctionTree(
             for (const prop of schemaArg.arguments[0].properties) {
               if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
                 const key = prop.name.text;
-                if (key === "groupId") summary.hasGroupIdInInput = true;
-                if (key === "userId") summary.hasUserIdInInput = true;
+                if (GROUP_ID_FIELD_RE.test(key)) summary.hasGroupIdInInput = true;
+                if (USER_ID_FIELD_RE.test(key)) {
+                  summary.hasUserIdInInput = true;
+                  summary.userIdInputNames.add(key);
+                }
                 if (key === "token" || key === "slug" || key === "inviteToken") {
                   summary.hasInviteTokenOrSlugInInput = true;
                 }
-                if (key.endsWith("Id") && !NON_CHILD_ID_FIELDS.has(key)) {
+                if (
+                  key.endsWith("Id") &&
+                  !NON_CHILD_ID_FIELDS.has(key) &&
+                  !GROUP_ID_FIELD_RE.test(key) &&
+                  !USER_ID_FIELD_RE.test(key)
+                ) {
                   summary.hasChildIdInInput = true;
                 }
               }
@@ -729,18 +1313,25 @@ function analyzeFunctionTree(
           }
         }
 
-        const helperFn = localFunctions.get(fnName);
+        const helperFn = localFunctions.get(expr.text);
         if (helperFn && !branchVisited.has(helperFn)) {
           const nested = analyzeFunctionTree(
             helperFn,
             localFunctions,
             serviceMeta,
+            importAliases,
             localSchemas,
             branchVisited,
           );
           summary.hasSessionAuth ||= nested.hasSessionAuth;
+          if (nested.hasSessionAuth && callPos < summary.firstAuthPos) {
+            summary.firstAuthPos = callPos;
+          }
           summary.hasCronSecretCheck ||= nested.hasCronSecretCheck;
           summary.hasGroupGuard ||= nested.hasGroupGuard;
+          if (nested.hasGroupGuard && callPos < summary.firstGroupGuardPos) {
+            summary.firstGroupGuardPos = callPos;
+          }
           if (branchDepth === 0 && nested.hasUnconditionalGroupGuard) {
             summary.hasUnconditionalGroupGuard = true;
           }
@@ -753,27 +1344,35 @@ function analyzeFunctionTree(
           summary.hasGroupIdInInput ||= nested.hasGroupIdInInput;
           summary.hasUserIdInInput ||= nested.hasUserIdInInput;
           summary.hasChildIdInInput ||= nested.hasChildIdInInput;
-          summary.hasInviteTokenOrSlugInInput ||=
-            nested.hasInviteTokenOrSlugInInput;
-          summary.hasVerifiedUserScopedServiceCall ||=
-            nested.hasVerifiedUserScopedServiceCall;
+          summary.hasInviteTokenOrSlugInInput ||= nested.hasInviteTokenOrSlugInInput;
+          summary.hasVerifiedUserScopedServiceCall ||= nested.hasVerifiedUserScopedServiceCall;
           summary.hasRootTenantCreateCall ||= nested.hasRootTenantCreateCall;
-          summary.hasUnverifiedGroupServiceCall ||=
-            nested.hasUnverifiedGroupServiceCall;
+          summary.hasUnverifiedGroupServiceCall ||= nested.hasUnverifiedGroupServiceCall;
+          if (
+            nested.hasUnverifiedGroupServiceCall &&
+            callPos < summary.firstUnverifiedGroupServicePos
+          ) {
+            summary.firstUnverifiedGroupServicePos = callPos;
+          }
           if (branchDepth === 0 && nested.hasUnconditionalGroupServiceCall) {
             summary.hasUnconditionalGroupServiceCall = true;
           }
           summary.comparesUserIdToSession ||= nested.comparesUserIdToSession;
-          for (const s of nested.calledGroupServices) {
-            summary.calledGroupServices.add(s);
-          }
+          summary.unawaitedAuthCalls.push(...nested.unawaitedAuthCalls);
+          summary.optionalAuthCalls.push(...nested.optionalAuthCalls);
+          summary.swallowedAuthCalls.push(...nested.swallowedAuthCalls);
+          summary.discardedMembershipCalls.push(...nested.discardedMembershipCalls);
+          for (const s of nested.calledGroupServices) summary.calledGroupServices.add(s);
           for (const m of nested.calledGroupServiceMethods) {
             summary.calledGroupServiceMethods.add(m);
           }
+          for (const g of nested.guardedGroupIdExprs) summary.guardedGroupIdExprs.add(g);
+          for (const g of nested.serviceGroupIdExprs) summary.serviceGroupIdExprs.add(g);
         }
       }
     }
 
+    // Require throwing/error-returning guard on userId comparison
     if (
       ts.isBinaryExpression(node) &&
       (node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
@@ -789,33 +1388,26 @@ function analyzeFunctionTree(
         ) ||
         /\b(currentUserId|sessionUserId)\b/.test(leftText) ||
         /\b(currentUserId|sessionUserId)\b/.test(rightText);
-      const hasInputUserId =
-        /\buserId\b/.test(leftText) || /\buserId\b/.test(rightText);
+      const hasInputUserId = Array.from(summary.userIdInputNames).some(
+        (u) =>
+          new RegExp(`\\b${u}\\b`).test(leftText) ||
+          new RegExp(`\\b${u}\\b`).test(rightText),
+      );
       if (hasInputUserId && hasSessionVar) {
-        summary.comparesUserIdToSession = true;
+        // Must be inside an `if (...)` whose branch throws or returns an error
+        let cur = node.parent;
+        while (cur && !ts.isIfStatement(cur) && !ts.isBlock(cur)) {
+          cur = cur.parent;
+        }
+        if (
+          cur &&
+          ts.isIfStatement(cur) &&
+          (blockContainsThrowOrErrorReturn(cur.thenStatement) ||
+            blockContainsThrowOrErrorReturn(cur.elseStatement))
+        ) {
+          summary.comparesUserIdToSession = true;
+        }
       }
-    }
-
-    if (ts.isIfStatement(node)) {
-      visit(node.expression, branchDepth);
-      visit(node.thenStatement, branchDepth + 1);
-      if (node.elseStatement) {
-        visit(node.elseStatement, branchDepth + 1);
-      }
-      return;
-    }
-
-    if (ts.isConditionalExpression(node)) {
-      visit(node.condition, branchDepth);
-      visit(node.whenTrue, branchDepth + 1);
-      visit(node.whenFalse, branchDepth + 1);
-      return;
-    }
-
-    if (ts.isSwitchStatement(node)) {
-      visit(node.expression, branchDepth);
-      visit(node.caseBlock, branchDepth + 1);
-      return;
     }
 
     ts.forEachChild(node, (child) => visit(child, branchDepth));
@@ -837,17 +1429,15 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
     rootDir,
     options,
   );
-  const files = fs
-    .readdirSync(controllersDir)
-    .filter((f) => f.endsWith(".controller.ts"))
-    .sort();
-
+  const absFiles = collectControllerFilesRecursive(controllersDir);
   const violations = [];
 
-  for (const fileName of files) {
-    const absPath = path.join(controllersDir, fileName);
-    const relPath = `src/controllers/${fileName}`;
-    const slug = fileName.slice(0, -".controller.ts".length);
+  for (const absPath of absFiles) {
+    const relPath = path.relative(rootDir, absPath).replace(/\\/g, "/");
+    const fileName = path.basename(absPath);
+    const slug = fileName.endsWith(".controller.ts")
+      ? fileName.slice(0, -".controller.ts".length)
+      : fileName.slice(0, -".ts".length);
     const controllerVar = `${kebabToCamel(slug)}Controller`;
     const content = fs.readFileSync(absPath, "utf8");
     const sourceFile = ts.createSourceFile(
@@ -857,29 +1447,90 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
       true,
     );
 
+    const importAliases = collectImportAliases(sourceFile);
+    for (const sh of detectShadowedAuthSymbols(sourceFile)) {
+      violations.push({
+        ruleId: "controller-shadowed-auth-service",
+        file: relPath,
+        line: getLine(sourceFile, sh.node),
+        method: "<module>",
+        message: `Local declaration shadows reserved auth/guard symbol "${sh.name}". Import it from its canonical service/lib module.`,
+      });
+    }
+
     const localFunctions = collectLocalFunctions(sourceFile);
     const localSchemas = collectLocalSchemas(sourceFile);
     const methods = collectExportedControllerMethods(sourceFile, localFunctions);
 
     for (const { exportName, node } of methods) {
       const line = getLine(sourceFile, node);
-      const summary = analyzeFunctionTree(node, localFunctions, serviceMeta, localSchemas);
+      const summary = analyzeFunctionTree(
+        node,
+        localFunctions,
+        serviceMeta,
+        importAliases,
+        localSchemas,
+      );
       const callsGroupService = summary.calledGroupServices.size > 0;
       const isPublicControllerMethod = publicControllerMethods.has(
         `${controllerVar}.${exportName}`,
       );
 
+      for (const badNode of summary.unawaitedAuthCalls) {
+        violations.push({
+          ruleId: "controller-unawaited-auth-guard",
+          file: relPath,
+          line: getLine(sourceFile, badNode),
+          method: exportName,
+          message: `Controller method "${exportName}" invokes an async auth/membership guard without awaiting it.`,
+        });
+      }
+
+      for (const badNode of summary.optionalAuthCalls) {
+        violations.push({
+          ruleId: "controller-optional-auth-guard",
+          file: relPath,
+          line: getLine(sourceFile, badNode),
+          method: exportName,
+          message: `Controller method "${exportName}" uses optional chaining (?.) on an auth/membership guard, which can silently skip enforcement.`,
+        });
+      }
+
+      for (const badNode of summary.swallowedAuthCalls) {
+        violations.push({
+          ruleId: "controller-swallowed-auth-guard",
+          file: relPath,
+          line: getLine(sourceFile, badNode),
+          method: exportName,
+          message: `Controller method "${exportName}" wraps an auth/membership guard in a try/catch block that does not unconditionally throw or return 401/403.`,
+        });
+      }
+
+      for (const badNode of summary.discardedMembershipCalls) {
+        violations.push({
+          ruleId: "controller-discarded-membership-result",
+          file: relPath,
+          line: getLine(sourceFile, badNode),
+          method: exportName,
+          message: `Controller method "${exportName}" calls groupMembersService.getByGroupAndUser() without capturing or checking its return value.`,
+        });
+      }
+
+      const isAllowedCronController =
+        ALLOWED_CRON_CONTROLLERS.has(relPath) || path.basename(relPath).startsWith("cron");
+      const effectiveCronSecretCheck = isAllowedCronController && summary.hasCronSecretCheck;
+
       if (
         !isPublicControllerMethod &&
         !summary.hasSessionAuth &&
-        !summary.hasCronSecretCheck
+        !effectiveCronSecretCheck
       ) {
         violations.push({
           ruleId: "controller-auth-required",
           file: relPath,
           line,
           method: exportName,
-          message: `Controller method "${exportName}" does not authenticate the caller via sessionService.getUserId() / getOptionalUserId().`,
+          message: `Controller method "${exportName}" does not authenticate the caller via awaited sessionService.getUserId().`,
         });
       }
 
@@ -905,7 +1556,7 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
         onlyTokenLookupGroupServices;
 
       const isExemptGroupBootstrap =
-        summary.hasCronSecretCheck ||
+        effectiveCronSecretCheck ||
         isInviteTokenFlow ||
         isRootGroupCreate ||
         isPureUserScoped;
@@ -958,6 +1609,57 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
         });
       }
 
+      // Ordering checks: auth and group guard must precede group-scoped service calls
+      if (
+        !isPublicControllerMethod &&
+        summary.hasSessionAuth &&
+        summary.hasUnverifiedGroupServiceCall &&
+        summary.firstAuthPos > summary.firstUnverifiedGroupServicePos
+      ) {
+        violations.push({
+          ruleId: "controller-auth-after-service-call",
+          file: relPath,
+          line,
+          method: exportName,
+          message: `Controller method "${exportName}" invokes a group-scoped service before authenticating the caller via sessionService.getUserId().`,
+        });
+      }
+
+      if (
+        !isExemptGroupBootstrap &&
+        hasEffectiveGroupGuard &&
+        summary.hasUnverifiedGroupServiceCall &&
+        summary.firstGroupGuardPos > summary.firstUnverifiedGroupServicePos
+      ) {
+        violations.push({
+          ruleId: "controller-guard-after-service-call",
+          file: relPath,
+          line,
+          method: exportName,
+          message: `Controller method "${exportName}" invokes a group-scoped service before running the group membership/admin guard.`,
+        });
+      }
+
+      // Group ID correlation: if guard checks a literal/different groupId than service receives
+      if (
+        !isExemptGroupBootstrap &&
+        summary.guardedGroupIdExprs.size > 0 &&
+        summary.serviceGroupIdExprs.size > 0
+      ) {
+        const hasOverlap = Array.from(summary.serviceGroupIdExprs).some((sg) =>
+          summary.guardedGroupIdExprs.has(sg),
+        );
+        if (!hasOverlap) {
+          violations.push({
+            ruleId: "controller-group-guard-mismatch",
+            file: relPath,
+            line,
+            method: exportName,
+            message: `Controller method "${exportName}" guards groupId (${Array.from(summary.guardedGroupIdExprs).join(", ")}) but passes a different groupId (${Array.from(summary.serviceGroupIdExprs).join(", ")}) to the service call.`,
+          });
+        }
+      }
+
       if (
         summary.hasUserIdInInput &&
         !summary.hasAdminGuard &&
@@ -968,7 +1670,7 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
           file: relPath,
           line,
           method: exportName,
-          message: `Controller method "${exportName}" accepts an arbitrary "userId" input without comparing it to the authenticated session user or requiring assertActiveGroupAdmin().`,
+          message: `Controller method "${exportName}" accepts an arbitrary userId input without a throwing/error-returning comparison against the authenticated session user or requiring assertActiveGroupAdmin().`,
         });
       }
 
@@ -991,7 +1693,7 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
 
   return {
     ok: violations.length === 0,
-    filesScanned: files.length,
+    filesScanned: absFiles.length,
     violations,
   };
 }

@@ -1,0 +1,399 @@
+name: Tier 1 Verification
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main, staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tier1-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Parallel job: harness self-test runs independently so a harness failure never hides code diagnostics (F-03).
+  tier1-self-test:
+    name: Tier 1 Harness Self-Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+
+      - name: Checkout target revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Checkout trusted Tier 1 harness from base branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies (scripts disabled)
+        run: npm ci --ignore-scripts
+
+      - name: Run trusted Tier 1 & Tier 2 harness self-test suites (Node + Python)
+        run: |
+          node _trusted_verifications/verifications/tier1/verify-self-test.mjs
+          python3 -m unittest discover -s _trusted_verifications/verifications/tier1/tests -p "test_*.py" -v
+          python3 -m unittest _trusted_verifications/verifications/tier2/test_db_explain_hypopg.py -v
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -f verifications/tier1/verify-self-test.mjs ]; then
+            node verifications/tier1/verify-self-test.mjs
+          fi
+
+  # Parallel job: GitHub Actions workflow supply-chain security (Audit C-05).
+  workflow-security:
+    name: Workflow Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Run actionlint
+        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+
+      - name: Run zizmor workflow security audit
+        run: |
+          python3 -m pip install --quiet zizmor==1.4.1
+          zizmor .github/workflows
+
+  # Core deterministic Tier 1 static & architecture contract verification using dual-checkout trusted harness (C-02, C-04).
+  tier1-gates:
+    name: Tier 1 Deterministic Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+
+      - name: Checkout PR/target revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout trusted Tier 1 harness & baseline allowlists from base branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications
+            eslint.config.mjs
+            knip.json
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Setup pinned Supabase CLI
+        uses: supabase/setup-cli@3c2f5e2ae34c34e428e8e206e2c4d21fa2d20fbf # v2.1.1
+        with:
+          version: "2.22.6"
+
+      - name: Install dependencies (scripts disabled)
+        run: npm ci --ignore-scripts
+
+      - name: Run all Tier 1 gates via trusted harness (--strict enforced in CI)
+        env:
+          CI: "true"
+          TIER1_TRUSTED_ROOT: _trusted_verifications/verifications
+        run: |
+          mkdir -p reports/tier1
+          node _trusted_verifications/verifications/tier1/run-tier1-local.mjs \
+            --aspect=all \
+            --strict \
+            --root=. \
+            --baseline-allowlist=_trusted_verifications/verifications \
+            --json > reports/tier1/tier1-report.json
+
+      - name: Lint OpenAPI spec with Redocly CLI & check breaking diffs (oasdiff)
+        run: |
+          if [ -f "docs/architecture/openapi.json" ]; then
+            npx --yes @redocly/cli@1.28.0 lint docs/architecture/openapi.json --config=_trusted_verifications/verifications/tier1/api/redocly.yaml
+            if [ "${{ github.event_name }}" = "pull_request" ] && command -v oasdiff >/dev/null 2>&1; then
+              git show "origin/${{ github.base_ref }}:docs/architecture/openapi.json" > /tmp/base-openapi.json 2>/dev/null || true
+              if [ -s /tmp/base-openapi.json ]; then
+                oasdiff breaking /tmp/base-openapi.json docs/architecture/openapi.json --fail-on ERR
+              fi
+            fi
+          fi
+
+      - name: Verify Next.js production build (enforces server-only bundler boundary)
+        run: npm run build
+
+      - name: Upload Tier 1 verification reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tier1-reports-${{ github.run_id }}
+          path: reports/tier1/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Ephemeral PostgreSQL 17 / Supabase live verification: Squawk, Splinter, pg_catalog contracts, and pgTAP (C-20..C-25).
+  tier1-db-verify:
+    name: Tier 1 Ephemeral DB & pg_catalog Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout PR/target revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Checkout trusted DB harness from base branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier1/db
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Setup pinned Supabase CLI
+        uses: supabase/setup-cli@3c2f5e2ae34c34e428e8e206e2c4d21fa2d20fbf # v2.1.1
+        with:
+          version: "2.22.6"
+
+      - name: Validate supabase/config.jsonc
+        run: supabase config validate
+
+      - name: Run Squawk (--pg-version=17), AST migration policy, and pgfence trace
+        run: |
+          DB_DIR="_trusted_verifications/verifications/tier1/db"
+          npx --yes squawk-cli@2.71.0 --pg-version=17 --config "$DB_DIR/.squawk.toml" supabase/migrations/*.sql
+          python3 "$DB_DIR/check-migration-policy.py" --dir supabase/migrations
+          if command -v pgfence >/dev/null 2>&1; then
+            pgfence --mode=trace supabase/migrations/*.sql
+          fi
+
+      - name: Boot minimal ephemeral Supabase Postgres 17 instance
+        run: |
+          supabase start --exclude studio,inbucket,realtime,edge-runtime,storage
+          DB_URL=$(supabase status -o env | grep '^DB_URL=' | cut -d= -f2- | tr -d '"')
+          echo "SUPABASE_DB_URL=$DB_URL" >> "$GITHUB_ENV"
+
+      - name: Run fail-closed Splinter security & schema advisor
+        run: |
+          mkdir -p reports/tier1-db
+          DB_DIR="_trusted_verifications/verifications/tier1/db"
+          node "$DB_DIR/splinter-runner.mjs" \
+            --db-url="$SUPABASE_DB_URL" \
+            --sql="$DB_DIR/splinter.sql" \
+            --allowlist="verifications/tier1/db/splinter-allowlist.json" \
+            --baseline-allowlist="$DB_DIR/splinter-allowlist.json" \
+            --json > reports/tier1-db/splinter-report.json
+
+      - name: Run live pg_catalog contract assertions
+        run: |
+          DB_DIR="_trusted_verifications/verifications/tier1/db"
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$DB_DIR/pg-catalog-contracts.sql"
+
+      - name: Run pgTAP behavioral RLS & plpgsql_check tests
+        run: supabase test db
+
+      - name: Stop ephemeral Supabase stack
+        if: always()
+        run: supabase stop --no-backup || true
+
+      - name: Upload DB verification artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tier1-db-reports-${{ github.run_id }}
+          path: reports/tier1-db/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Diff-scoped incremental StrykerJS with >=70% per-file mutation score gate (C-34 / SCN-07).
+  tier1-mutation:
+    name: Tier 1 Diff-Scoped Mutation Testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [tier1-gates]
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout trusted Tier 1 harness from base branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies (scripts disabled)
+        run: npm ci --ignore-scripts
+
+      - name: Run diff-scoped incremental Stryker & enforce >=70% per-file score
+        run: |
+          mkdir -p reports/mutation
+          TRUSTED_STRYKER_CFG="_trusted_verifications/verifications/tier1/business-logic/stryker.config.mjs"
+          TRUSTED_STRYKER_CHECK="_trusted_verifications/verifications/tier1/business-logic/check-stryker-per-file.mjs"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_REF="origin/${{ github.base_ref }}"
+            CHANGED=$(git diff --diff-filter=d --name-only "$BASE_REF...HEAD" -- \
+              'src/utils/**/*.ts' 'src/lib/**/*.ts' 'src/services/**/*.ts' \
+              'src/controllers/**/*.ts' 'src/app/api/**/*.ts' \
+              ':!*test.ts' ':!*spec.ts' ':!*.d.ts' | paste -sd, -)
+            CHANGED_TESTS=$(git diff --diff-filter=d --name-only "$BASE_REF...HEAD" -- 'tests/**' | paste -sd, -)
+            if [ -n "$CHANGED" ]; then
+              npx --no-install stryker run "$TRUSTED_STRYKER_CFG" \
+                --incremental --mutate "$CHANGED"
+            elif [ -n "$CHANGED_TESTS" ]; then
+              echo "Test-only PR detected ($CHANGED_TESTS); running full incremental Stryker to prevent test-hollowing."
+              npx --no-install stryker run "$TRUSTED_STRYKER_CFG" --incremental
+            else
+              echo "No mutable production TS or tests/** files changed in this PR; skipping diff-scoped Stryker."
+              exit 0
+            fi
+          else
+            npx --no-install stryker run "$TRUSTED_STRYKER_CFG" --incremental
+          fi
+          node "$TRUSTED_STRYKER_CHECK" \
+            --report=reports/mutation/mutation.json --min-score=70
+
+      - name: Upload Stryker mutation reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tier1-stryker-reports-${{ github.run_id }}
+          path: reports/mutation/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tier1-semgrep:
+    name: Tier 1 Semgrep Security & Logic Taint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout PR/target revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Checkout trusted Semgrep rules from base branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: _trusted_verifications
+          sparse-checkout: |
+            verifications/tier1/semgrep
+          persist-credentials: false
+
+      - name: Run Semgrep taint rules (blocking)
+        run: |
+          mkdir -p reports/semgrep
+          docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep:1.104.0 \
+            semgrep scan \
+            --config _trusted_verifications/verifications/tier1/semgrep/tenant-taint-rules.yaml \
+            --error \
+            --sarif --output reports/semgrep/semgrep.sarif
+
+      - name: Upload Semgrep SARIF report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tier1-semgrep-sarif-${{ github.run_id }}
+          path: reports/semgrep/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  verification-gate-summary:
+    name: verification-gate-summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [tier1-self-test, workflow-security, tier1-gates, tier1-db-verify, tier1-mutation, tier1-semgrep]
+    if: always()
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+
+      - name: Verify all required Tier 1 jobs succeeded
+        env:
+          SELF_TEST_RESULT: ${{ needs.tier1-self-test.result }}
+          WORKFLOW_SEC_RESULT: ${{ needs.workflow-security.result }}
+          GATES_RESULT: ${{ needs.tier1-gates.result }}
+          DB_VERIFY_RESULT: ${{ needs.tier1-db-verify.result }}
+          MUTATION_RESULT: ${{ needs.tier1-mutation.result }}
+          SEMGREP_RESULT: ${{ needs.tier1-semgrep.result }}
+        run: |
+          echo "tier1-self-test  : $SELF_TEST_RESULT"
+          echo "workflow-security: $WORKFLOW_SEC_RESULT"
+          echo "tier1-gates      : $GATES_RESULT"
+          echo "tier1-db-verify  : $DB_VERIFY_RESULT"
+          echo "tier1-mutation   : $MUTATION_RESULT"
+          echo "tier1-semgrep    : $SEMGREP_RESULT"
+          if [ "$SELF_TEST_RESULT" != "success" ] || [ "$WORKFLOW_SEC_RESULT" != "success" ] || [ "$GATES_RESULT" != "success" ] || [ "$DB_VERIFY_RESULT" != "success" ] || [ "$MUTATION_RESULT" != "success" ] || [ "$SEMGREP_RESULT" != "success" ]; then
+            echo "::error::One or more required Tier 1 verification jobs failed or were skipped."
+            exit 1
+          fi
+          echo "All Tier 1 verification gates passed."

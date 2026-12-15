@@ -2,23 +2,21 @@
 """
 Tier 2 Grounded PostgreSQL 17 Performance Audit for LedgerSplit.
 
-Workflow:
-1. Capture PostgreSQL version, non-default pg_settings, top pg_stat_statements
-   rows, and real authenticated EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) plans
-   for LedgerSplit's hot queries (expenses, settlements, group_members) on a
-   VACUUM ANALYZEd database.
-2. Wrap EVERY query explanation in a rolled-back transaction impersonating a
-   seeded user via `SET LOCAL ROLE authenticated` and `SET LOCAL request.jwt.claims`,
-   asserting `SELECT auth.uid() = '<seeded-user-uuid>'::uuid` (failing fast on
-   null or mismatch).
-3. Split measurement into two explicit calls:
-   (a) EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) once for baseline execution time,
-       buffer hits/reads, and visibility-map (Heap Fetches) validation.
+4-Layer Sandbox Hardening (Audit C-26 / SCN-31..33 / SCN-111):
+1. Strict read-only SQL allowlist validator (`is_safe_select_query`):
+   - Rejects comments, semicolons, dollar-quoted strings, DML/DDL, `SELECT INTO`,
+     `FOR UPDATE`/`FOR SHARE`, non-`public` schema references (`auth.*`, `storage.*`,
+     `pg_catalog.*`, etc.), and any function call not in the pure-SQL read-only allowlist
+     (blocking `pg_terminate_backend`, `pg_sleep`, `lo_import`, `set_config`, RPCs, etc.).
+2. Transaction isolation: wraps EVERY query explanation in
+   `BEGIN TRANSACTION READ ONLY` + `SET LOCAL statement_timeout = '2000ms'` + `ROLLBACK`.
+3. Impersonates seeded user via `SET LOCAL ROLE authenticated` + `SET LOCAL request.jwt.claims`
+   and asserts `SELECT auth.uid() = '<seeded-user-uuid>'::uuid`.
+4. Splits measurement into:
+   (a) Optional baseline EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) only for validated safe SELECTs
+       (defaults to plain EXPLAIN when `explain_only=True` for untrusted inputs).
    (b) Plain EXPLAIN (FORMAT JSON) (strictly WITHOUT ANALYZE) before and after
-       hypopg_create_index(...), always resetting via hypopg_reset() in a finally
-       block, because PostgreSQL ignores HypoPG hypothetical indexes during
-       EXPLAIN ANALYZE.
-4. Emit advisory CREATE INDEX CONCURRENTLY proposals with explicit HypoPG caveats.
+       `hypopg_create_index(...)`, always resetting via `hypopg_reset()` in a `finally` block.
 """
 
 from __future__ import annotations
@@ -33,17 +31,109 @@ from typing import Any, Callable
 
 DEFAULT_SEEDED_USER_ID = "11111111-1111-4111-8111-111111111101"
 DEFAULT_SEEDED_GROUP_ID = "b0000000-0000-4000-8000-000000000001"
+DEFAULT_STATEMENT_TIMEOUT_MS = "2000ms"
 
 ALLOWED_INDEX_RE = re.compile(
-    r"^CREATE\s+INDEX\s+ON\s+[a-z_][a-z0-9_]*\s*\(\s*[a-z_][a-z0-9_]*"
+    r"^CREATE\s+INDEX\s+ON\s+(?:public\.)?[a-z_][a-z0-9_]*\s*\(\s*[a-z_][a-z0-9_]*"
     r"(\s+(ASC|DESC))?(\s*,\s*[a-z_][a-z0-9_]*(\s+(ASC|DESC))?)*\s*\)$",
     re.IGNORECASE,
 )
 
 SELECT_START_RE = re.compile(r"^\s*SELECT\b", re.IGNORECASE)
 DISALLOWED_SQL_RE = re.compile(
-    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|CALL|DO)\b",
+    r"\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|CALL|DO|INTO|EXECUTE|PREPARE|DEALLOCATE|LISTEN|NOTIFY|LOCK|VACUUM|ANALYZE|REINDEX|CLUSTER|CHECKPOINT|DISCARD|SET|RESET|SHOW)\b",
     re.IGNORECASE,
+)
+DISALLOWED_LOCKING_RE = re.compile(
+    r"\bFOR\s+(?:UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)\b",
+    re.IGNORECASE,
+)
+SQL_COMMENT_OR_DOLLAR_RE = re.compile(r"--|/\*|\*/|\$[a-zA-Z0-9_]*\$")
+ESCAPE_STRING_PREFIX_RE = re.compile(r"(?:^|[^a-zA-Z0-9_$])(?:[Ee]|[Uu]&)'")
+STATEMENT_TIMEOUT_RE = re.compile(r"^\d+(?:ms|s)$")
+
+# Statically block all PostgreSQL system catalogs/views (pg_shadow, pg_authid,
+# pg_roles, pg_stat_activity, pg_user, pg_settings, pg_catalog, etc.) and
+# information_schema whether qualified or unqualified.
+BLOCKED_SYSTEM_IDENT_RE = re.compile(
+    r'(?:^|[^a-zA-Z0-9_])"?(?:pg_[a-zA-Z0-9_]+|information_schema)"?(?=$|[^a-zA-Z0-9_])',
+    re.IGNORECASE,
+)
+
+# Statically block any schema-qualified access to sensitive / non-public schemas
+# anywhere in the query (including comma-joins, subqueries, and ONLY clauses).
+BLOCKED_SENSITIVE_SCHEMA_RE = re.compile(
+    r'(?:^|[^a-zA-Z0-9_])"?(?:auth|storage|vault|pg_catalog|information_schema|pg_toast|pg_temp[a-zA-Z0-9_]*|pgsodium|realtime|extensions|supabase_functions|supabase_migrations|graphql|graphql_public|net|cron)"?\s*\.',
+    re.IGNORECASE,
+)
+
+# Strict pure-SQL read-only function allowlist (blocks pg_terminate_backend,
+# pg_sleep, lo_import, set_config, query_to_xml, dblink, and SECURITY DEFINER RPCs)
+ALLOWED_SQL_FUNCTIONS: frozenset[str] = frozenset(
+    {
+        "abs",
+        "array_agg",
+        "avg",
+        "bool_and",
+        "bool_or",
+        "cast",
+        "ceil",
+        "ceiling",
+        "coalesce",
+        "count",
+        "date_trunc",
+        "extract",
+        "floor",
+        "greatest",
+        "jsonb_build_object",
+        "least",
+        "length",
+        "lower",
+        "max",
+        "min",
+        "now",
+        "nullif",
+        "round",
+        "sum",
+        "trim",
+        "upper",
+    }
+)
+
+SQL_KEYWORDS_BEFORE_PAREN: frozenset[str] = frozenset(
+    {
+        "and",
+        "any",
+        "all",
+        "as",
+        "between",
+        "case",
+        "distinct",
+        "else",
+        "exists",
+        "filter",
+        "from",
+        "group",
+        "having",
+        "in",
+        "is",
+        "join",
+        "left",
+        "not",
+        "on",
+        "or",
+        "order",
+        "over",
+        "partition",
+        "select",
+        "some",
+        "then",
+        "union",
+        "using",
+        "values",
+        "when",
+        "where",
+    }
 )
 
 # Canonical LedgerSplit hot queries grounded in public.expenses, public.settlements,
@@ -129,36 +219,161 @@ def build_impersonation_statements(user_id: str) -> tuple[str, str, str]:
 
 def is_safe_index_ddl(candidate_ddl: str) -> bool:
     """Enforces strict B-tree CREATE INDEX whitelist to block arbitrary SQL/DDL."""
+    if not isinstance(candidate_ddl, str):
+        return False
     cleaned = candidate_ddl.strip().rstrip(";")
-    return bool(ALLOWED_INDEX_RE.match(cleaned))
+    if not ALLOWED_INDEX_RE.match(cleaned):
+        return False
+    if BLOCKED_SYSTEM_IDENT_RE.search(cleaned):
+        return False
+    return True
+
+
+def _strip_single_quoted_literals(sql: str) -> str:
+    """Replaces single-quoted string literals with empty quotes so regexes inspect SQL tokens only."""
+    return re.sub(r"'(?:''|[^'])*'", "''", sql)
 
 
 def is_safe_select_query(query_sql: str) -> bool:
-    """Validates that query_sql is a single read-only SELECT statement (no DML/DDL)."""
+    """
+    4-Layer Sandbox SQL Validator:
+    Validates that query_sql is a single read-only SELECT statement targeting only
+    the `public` schema, with no comments, semicolons, dollar quotes, escape strings,
+    DML/DDL, `SELECT INTO`, row locking, PostgreSQL system catalogs (`pg_*`,
+    `information_schema`), sensitive schemas (`auth.*`, `storage.*`, `vault.*`),
+    or non-allowlisted function calls.
+    """
     if not isinstance(query_sql, str):
         return False
     cleaned = query_sql.strip().rstrip(";").strip()
     if not cleaned or ";" in cleaned:
         return False
-    if not SELECT_START_RE.match(cleaned):
+    if SQL_COMMENT_OR_DOLLAR_RE.search(cleaned):
         return False
-    if DISALLOWED_SQL_RE.search(cleaned):
+    if ESCAPE_STRING_PREFIX_RE.search(cleaned):
         return False
+
+    unquoted = _strip_single_quoted_literals(cleaned)
+    # Reject unbalanced single quotes
+    if unquoted.replace("''", "").count("'") != 0:
+        return False
+
+    if not SELECT_START_RE.match(unquoted):
+        return False
+    if DISALLOWED_SQL_RE.search(unquoted):
+        return False
+    if DISALLOWED_LOCKING_RE.search(unquoted):
+        return False
+
+    # Reject any PostgreSQL system catalog / sensitive table (qualified or unqualified)
+    # e.g. pg_shadow, pg_authid, pg_roles, pg_stat_activity, pg_user, pg_settings,
+    # pg_catalog, information_schema
+    if BLOCKED_SYSTEM_IDENT_RE.search(unquoted):
+        return False
+
+    # Reject any reference to sensitive schemas anywhere (auth.*, storage.*, vault.*, etc.)
+    if BLOCKED_SENSITIVE_SCHEMA_RE.search(unquoted):
+        return False
+
+    # Reject any non-public schema reference in FROM/JOIN (including ONLY and comma-joined FROM clauses)
+    for match in re.finditer(
+        r"\b(?:FROM|JOIN)(?:\s+ONLY)?\s+\"?([a-zA-Z_][a-zA-Z0-9_]*)\"?\s*\.\s*\"?([a-zA-Z_][a-zA-Z0-9_]*)\"?",
+        unquoted,
+        re.IGNORECASE,
+    ):
+        schema_name = match.group(1).lower()
+        if schema_name != "public":
+            return False
+
+    for from_clause in re.finditer(
+        r"\bFROM\s+(.*?)(?=\b(?:WHERE|GROUP|HAVING|ORDER|LIMIT|OFFSET|FETCH|UNION|INTERSECT|EXCEPT|WINDOW)\b|\)|$)",
+        unquoted,
+        re.IGNORECASE | re.DOTALL,
+    ):
+        clause_body = from_clause.group(1)
+        for comma_ref in re.finditer(
+            r",\s*(?:ONLY\s+)?\"?([a-zA-Z_][a-zA-Z0-9_]*)\"?\s*\.\s*\"?([a-zA-Z_][a-zA-Z0-9_]*)\"?",
+            clause_body,
+            re.IGNORECASE,
+        ):
+            if comma_ref.group(1).lower() != "public":
+                return False
+
+    # Reject schema-qualified function calls (e.g. pg_catalog.lo_import(), public.my_rpc(), auth.uid())
+    if re.search(
+        r"\"?[a-zA-Z_][a-zA-Z0-9_]*\"?\s*\.\s*\"?[a-zA-Z_][a-zA-Z0-9_]*\"?\s*\(",
+        unquoted,
+    ):
+        return False
+
+    # Reject any double-quoted function identifier (blocks "query_to_xml"(...), "pg_sleep"(...), etc.)
+    if re.search(r'"[^"]*"\s*\(', unquoted):
+        return False
+
+    # Enforce explicit FROM/JOIN table allowlist (public.expenses, public.settlements, public.group_members, public.groups)
+    allowed_tables = {"expenses", "settlements", "group_members", "groups"}
+    cte_names = {
+        m.group(1).lower()
+        for m in re.finditer(r"(?:\bWITH\s+(?:RECURSIVE\s+)?|,\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s+AS\s*\(", unquoted, re.IGNORECASE)
+    }
+    for tbl_match in re.finditer(
+        r'\b(?:FROM|JOIN)(?:\s+ONLY)?\s+(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?)',
+        unquoted,
+        re.IGNORECASE,
+    ):
+        tbl_schema = (tbl_match.group(1) or "public").lower()
+        tbl_name = tbl_match.group(2).lower()
+        if tbl_name in cte_names:
+            continue
+        if tbl_schema != "public" or tbl_name not in allowed_tables:
+            return False
+
+    # Also enforce allowed_tables on comma-joined relations inside FROM clauses
+    for from_clause in re.finditer(
+        r"\bFROM\s+(.*?)(?=\b(?:WHERE|GROUP|HAVING|ORDER|LIMIT|OFFSET|FETCH|UNION|INTERSECT|EXCEPT|WINDOW)\b|\)|$)",
+        unquoted,
+        re.IGNORECASE | re.DOTALL,
+    ):
+        for comma_tbl in re.finditer(
+            r',\s*(?:ONLY\s+)?(?:(?:"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?)',
+            from_clause.group(1),
+            re.IGNORECASE,
+        ):
+            c_schema = (comma_tbl.group(1) or "public").lower()
+            c_name = comma_tbl.group(2).lower()
+            if c_name in cte_names:
+                continue
+            if c_schema != "public" or c_name not in allowed_tables:
+                return False
+
+    # Reject non-allowlisted bare function calls (blocks pg_terminate_backend, pg_sleep, lo_import, set_config, etc.)
+    for match in re.finditer(r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\(", unquoted):
+        ident = match.group(1).lower()
+        if ident in SQL_KEYWORDS_BEFORE_PAREN:
+            continue
+        if ident not in ALLOWED_SQL_FUNCTIONS:
+            return False
+
     return True
 
 
 def _require_safe_select(query_sql: str) -> str:
     if not is_safe_select_query(query_sql):
         raise ValueError(
-            "query_sql must be a single read-only SELECT statement without DML/DDL."
+            "query_sql must be a single read-only public-schema SELECT statement without DML/DDL, SELECT INTO, non-public schemas, or unapproved functions."
         )
     return query_sql.strip().rstrip(";")
 
 
-def build_explain_sql(query_sql: str, *, analyze: bool) -> str:
+def build_explain_sql(query_sql: str, *, analyze: bool = False) -> str:
     """Builds either EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) or plain EXPLAIN (FORMAT JSON)."""
     safe_sql = _require_safe_select(query_sql)
     if analyze:
+        normalized_hot = {q.strip().rstrip(";") for q in LEDGERSPLIT_HOT_QUERIES.values()}
+        if safe_sql not in normalized_hot:
+            raise ValueError(
+                "EXPLAIN ANALYZE is restricted strictly to hardcoded LEDGERSPLIT_HOT_QUERIES."
+            )
         return f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {safe_sql}"
     return f"EXPLAIN (FORMAT JSON) {safe_sql}"
 
@@ -167,20 +382,25 @@ def execute_as_authenticated_user(
     conn: Any,
     user_id: str,
     callback: Callable[[Any], Any],
+    *,
+    statement_timeout: str = DEFAULT_STATEMENT_TIMEOUT_MS,
 ) -> Any:
     """
-    Executes `callback(cur)` inside a rolled-back transaction impersonating
-    `user_id` as PostgreSQL role `authenticated` with JWT claims, asserting
-    `SELECT auth.uid() = '<user_id>'::uuid` before running the callback.
+    Executes `callback(cur)` inside a rolled-back READ ONLY transaction with a strict
+    local statement_timeout, impersonating `user_id` as PostgreSQL role `authenticated`
+    with JWT claims, asserting `SELECT auth.uid() = '<user_id>'::uuid` before running.
     """
     normalized = validate_uuid(user_id)
+    if not isinstance(statement_timeout, str) or not STATEMENT_TIMEOUT_RE.match(statement_timeout):
+        raise ValueError(f"Invalid statement_timeout value: {statement_timeout!r}")
     set_role_sql, set_claims_sql, assert_uid_sql = build_impersonation_statements(
         normalized
     )
 
     with conn.cursor() as cur:
-        cur.execute("BEGIN")
+        cur.execute("BEGIN TRANSACTION READ ONLY")
         try:
+            cur.execute(f"SET LOCAL statement_timeout = '{statement_timeout}'")
             cur.execute(set_role_sql)
             cur.execute(set_claims_sql)
             cur.execute(assert_uid_sql)
@@ -201,7 +421,7 @@ def run_explain_analyze_buffers(
 ) -> dict:
     """
     Step 1: Runs EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) inside a rolled-back
-    authenticated transaction for actual baseline timing, buffers, and visibility map.
+    READ ONLY authenticated transaction for actual baseline timing, buffers, and visibility map.
     """
     explain_sql = build_explain_sql(query_sql, analyze=True)
 
@@ -219,7 +439,7 @@ def run_explain_plan_only(
 ) -> dict:
     """
     Step 2: Runs plain EXPLAIN (FORMAT JSON) WITHOUT ANALYZE inside a rolled-back
-    authenticated transaction so HypoPG hypothetical indexes are evaluated by the planner.
+    READ ONLY authenticated transaction so HypoPG hypothetical indexes are evaluated safely.
     """
     explain_sql = build_explain_sql(query_sql, analyze=False)
 
@@ -265,10 +485,12 @@ def collect_grounded_context(
     conn: Any,
     query_sql: str,
     user_id: str = DEFAULT_SEEDED_USER_ID,
+    *,
+    explain_only: bool = False,
 ) -> dict:
     """
-    Captures deterministic PG17 runtime metadata and authenticated Step 1
-    EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON).
+    Captures deterministic PG17 runtime metadata and authenticated Step 1 EXPLAIN.
+    Set `explain_only=True` to force plain EXPLAIN (no ANALYZE execution).
     """
     safe_sql = _require_safe_select(query_sql)
     with conn.cursor() as cur:
@@ -295,7 +517,11 @@ def collect_grounded_context(
         except Exception as exc:  # pragma: no cover - defensive when extension not preloaded
             pg_stat_statements_error = str(exc)
 
-    actual_plan = run_explain_analyze_buffers(conn, safe_sql, user_id=user_id)
+    actual_plan = (
+        run_explain_plan_only(conn, safe_sql, user_id=user_id)
+        if explain_only
+        else run_explain_analyze_buffers(conn, safe_sql, user_id=user_id)
+    )
     return {
         "pg_version": pg_version,
         "impersonated_user_id": validate_uuid(user_id),
@@ -316,7 +542,7 @@ def validate_index_with_hypopg(
     """
     Step 2: Tests a candidate index strictly in session memory via HypoPG using
     plain EXPLAIN (FORMAT JSON) (without ANALYZE) inside authenticated rolled-back
-    transactions, and always resets via hypopg_reset() in a finally block.
+    READ ONLY transactions, and always resets via hypopg_reset() in a finally block.
     """
     safe_sql = _require_safe_select(query_sql)
     normalized_user = validate_uuid(user_id)
@@ -376,6 +602,8 @@ def run_db_audit(
     query_sql: str,
     propose_indexes_fn: Callable[[dict], list[str]],
     user_id: str = DEFAULT_SEEDED_USER_ID,
+    *,
+    explain_only: bool = True,
 ) -> dict:
     """Runs the full grounded Capture -> Hypothesize -> HypoPG Validate -> Report loop."""
     safe_sql = _require_safe_select(query_sql)
@@ -384,7 +612,9 @@ def run_db_audit(
 
     with psycopg.connect(db_uri, autocommit=True) as conn:
         conn.read_only = True
-        context = collect_grounded_context(conn, safe_sql, user_id=normalized_user)
+        context = collect_grounded_context(
+            conn, safe_sql, user_id=normalized_user, explain_only=explain_only
+        )
         candidates = propose_indexes_fn(context)
         validations = [
             validate_index_with_hypopg(conn, safe_sql, ddl, user_id=normalized_user)
@@ -425,6 +655,11 @@ def main() -> int:
         or "reports/tier2-db-explain-hypopg.json",
         help="Output JSON report path (defaults to OUTPUT_PATH env var or reports/tier2-db-explain-hypopg.json).",
     )
+    parser.add_argument(
+        "--allow-analyze",
+        action="store_true",
+        help="Allow EXPLAIN (ANALYZE, BUFFERS) on validated hot queries (default: plain EXPLAIN only).",
+    )
     args = parser.parse_args()
 
     out_path = Path(args.output)
@@ -451,6 +686,7 @@ def main() -> int:
             sql,
             lambda _ctx, c=candidates: c,
             user_id=normalized_user,
+            explain_only=not args.allow_analyze,
         )
 
     report = {

@@ -2,23 +2,28 @@
 /**
  * verifications/tier1/api/openapi-contract-check.mjs
  *
- * Zero-dependency deterministic OpenAPI contract auditor verifying
+ * Deterministic AST-based OpenAPI contract auditor verifying
  * `docs/architecture/openapi.json` against `src/app/api/[[...route]]/route.ts`
- * (including mounted Hono sub-routers via `.route(...)` and chained handlers).
+ * (including mounted Hono sub-routers, factory routers, `.on()`, `.all()`,
+ * bracket notation, per-router `.basePath()`, and strict security/4xx contracts).
  *
  * Exports:
  *   - auditOpenApiContract(rootDir, options)
  *
  * CLI usage:
- *   node verifications/tier1/api/openapi-contract-check.mjs [--root=.] [--json] [--strict]
+ *   node verifications/tier1/api/openapi-contract-check.mjs [--root=.] [--json] [--strict] [--public-allowlist=<path>]
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+const HTTP_METHOD_SET = new Set(HTTP_METHODS);
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const STANDARD_4XX_CODES = new Set(["400", "401", "403", "422"]);
+const AUTH_ERROR_CODES = new Set(["401", "403"]);
 
 function joinRoutePaths(prefix, subPath) {
   const cleanPrefix = (prefix || "").replace(/\/+$/, "");
@@ -36,54 +41,9 @@ function toOpenApiPath(rawPath, basePath) {
   return fullPath.replace(/:([A-Za-z0-9_]+)(?:\{[^}]+\})?/g, "{$1}");
 }
 
-function stripTsComments(sourceText) {
-  let out = "";
-  let i = 0;
-  const len = sourceText.length;
-  while (i < len) {
-    const ch = sourceText[i];
-    const next = sourceText[i + 1];
-    if (ch === "'" || ch === '"' || ch === "`") {
-      const quote = ch;
-      out += ch;
-      i += 1;
-      while (i < len) {
-        if (sourceText[i] === "\\" && i + 1 < len) {
-          out += sourceText[i] + sourceText[i + 1];
-          i += 2;
-          continue;
-        }
-        out += sourceText[i];
-        const ended = sourceText[i] === quote;
-        i += 1;
-        if (ended) break;
-      }
-      continue;
-    }
-    if (ch === "/" && next === "/") {
-      while (i < len && sourceText[i] !== "\n") {
-        out += " ";
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === "/" && next === "*") {
-      out += "  ";
-      i += 2;
-      while (i < len && !(sourceText[i] === "*" && sourceText[i + 1] === "/")) {
-        out += sourceText[i] === "\n" ? "\n" : " ";
-        i += 1;
-      }
-      if (i < len) {
-        out += "  ";
-        i += 2;
-      }
-      continue;
-    }
-    out += ch;
-    i += 1;
-  }
-  return out;
+function walkAst(node, visitor) {
+  visitor(node);
+  ts.forEachChild(node, (child) => walkAst(child, visitor));
 }
 
 function resolveImportFile(root, fromFile, spec) {
@@ -100,7 +60,9 @@ function resolveImportFile(root, fromFile, spec) {
     candidateBase,
     `${candidateBase}.ts`,
     `${candidateBase}.tsx`,
+    `${candidateBase}.mts`,
     path.join(candidateBase, "index.ts"),
+    path.join(candidateBase, "index.tsx"),
   ];
   for (const c of candidates) {
     if (fs.existsSync(c) && fs.statSync(c).isFile()) {
@@ -110,106 +72,523 @@ function resolveImportFile(root, fromFile, spec) {
   return null;
 }
 
-function collectImports(cleanSource) {
+function collectImportsAst(sourceFile) {
   const imports = new Map();
-  // default import: import foo from "..."
-  const defaultRe = /\bimport\s+([A-Za-z_$][A-Za-z0-9_$]*)\s+from\s+["']([^"']+)["']/g;
-  let m;
-  while ((m = defaultRe.exec(cleanSource)) !== null) {
-    imports.set(m[1], m[2]);
-  }
-  // named imports: import { a, b as c } from "..."
-  const namedRe = /\bimport\s*\{([^}]+)\}\s*from\s+["']([^"']+)["']/g;
-  while ((m = namedRe.exec(cleanSource)) !== null) {
-    const spec = m[2];
-    for (const part of m[1].split(",")) {
-      const cleaned = part.replace(/\btype\s+/, "").trim();
-      if (!cleaned) continue;
-      const asMatch = cleaned.match(/^([A-Za-z_$][A-Za-z0-9_$]*)\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)$/);
-      const localName = asMatch ? asMatch[2] : cleaned;
-      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(localName)) {
-        imports.set(localName, spec);
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) {
+      continue;
+    }
+    const spec = stmt.moduleSpecifier.text;
+    const clause = stmt.importClause;
+    if (!clause) continue;
+    if (clause.name) {
+      imports.set(clause.name.text, { spec, importedName: "default" });
+    }
+    if (clause.namedBindings) {
+      if (ts.isNamedImports(clause.namedBindings)) {
+        for (const el of clause.namedBindings.elements) {
+          imports.set(el.name.text, {
+            spec,
+            importedName: el.propertyName ? el.propertyName.text : el.name.text,
+          });
+        }
+      } else if (ts.isNamespaceImport(clause.namedBindings)) {
+        imports.set(clause.namedBindings.name.text, { spec, importedName: "*" });
       }
     }
   }
   return imports;
 }
 
+function resolveStringExpr(node, constStrings) {
+  if (!node) return null;
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return node.text;
+  }
+  if (ts.isIdentifier(node) && constStrings.has(node.text)) {
+    return constStrings.get(node.text);
+  }
+  if (ts.isTemplateExpression(node)) {
+    let acc = node.head.text;
+    for (const span of node.templateSpans) {
+      const part = resolveStringExpr(span.expression, constStrings);
+      if (part === null) return null;
+      acc += part + span.literal.text;
+    }
+    return acc;
+  }
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.PlusToken
+  ) {
+    const left = resolveStringExpr(node.left, constStrings);
+    const right = resolveStringExpr(node.right, constStrings);
+    if (left !== null && right !== null) return left + right;
+  }
+  return null;
+}
+
+function getRootReceiverIdentifier(expr) {
+  let cur = expr;
+  while (cur) {
+    if (ts.isIdentifier(cur)) return cur.text;
+    if (ts.isCallExpression(cur)) {
+      cur = cur.expression;
+    } else if (ts.isPropertyAccessExpression(cur) || ts.isElementAccessExpression(cur)) {
+      cur = cur.expression;
+    } else if (ts.isParenthesizedExpression(cur)) {
+      cur = cur.expression;
+    } else {
+      return null;
+    }
+  }
+  return null;
+}
+
+function collectChainedBasePaths(expr, constStrings) {
+  const paths = [];
+  let cur = expr;
+  while (cur) {
+    if (ts.isCallExpression(cur)) {
+      if (
+        ts.isPropertyAccessExpression(cur.expression) &&
+        cur.expression.name.text === "basePath" &&
+        cur.arguments.length >= 1
+      ) {
+        const bp = resolveStringExpr(cur.arguments[0], constStrings);
+        if (bp) paths.unshift(bp);
+      }
+      cur = ts.isPropertyAccessExpression(cur.expression) || ts.isElementAccessExpression(cur.expression)
+        ? cur.expression.expression
+        : null;
+    } else if (ts.isParenthesizedExpression(cur)) {
+      cur = cur.expression;
+    } else {
+      break;
+    }
+  }
+  return paths;
+}
+
+function isNewHonoExpr(expr, honoCtors = new Set(["Hono"])) {
+  let cur = expr;
+  while (cur) {
+    if (ts.isNewExpression(cur) && ts.isIdentifier(cur.expression) && honoCtors.has(cur.expression.text)) {
+      return true;
+    }
+    if (ts.isCallExpression(cur)) {
+      if (ts.isPropertyAccessExpression(cur.expression) || ts.isElementAccessExpression(cur.expression)) {
+        cur = cur.expression.expression;
+        continue;
+      }
+    }
+    if (ts.isParenthesizedExpression(cur)) {
+      cur = cur.expression;
+      continue;
+    }
+    break;
+  }
+  return false;
+}
+
+function isEffectivePublicSecurity(effectiveSecurity) {
+  if (!Array.isArray(effectiveSecurity) || effectiveSecurity.length === 0) {
+    return true;
+  }
+  return effectiveSecurity.some(
+    (entry) =>
+      !entry || typeof entry !== "object" || Object.keys(entry).length === 0,
+  );
+}
+
 /**
- * Extracts Hono routes from an entrypoint file, handling:
- * - arbitrary router variable names (any `new Hono(...)` or `.basePath(...)`)
- * - chained `.get(...).post(...)` registrations
- * - single/double-quoted and static template literal paths
- * - mounted sub-routers via `.route("/prefix", subRouter)` (in-file or imported)
+ * Extracts Hono routes from a TS file using the TypeScript AST:
+ * - per-router variable `.basePath(...)` scoping
+ * - `.get/post/put/patch/delete(...)`, `.all(...)`, `.on(method | methods[], path, ...)`
+ * - bracket calls `app["get"](...)` and dynamic `app[m](...)` detection
+ * - variable/template path resolution and unresolvable dynamic path flagging
+ * - mounted sub-routers via `.route("/prefix", subRouter)` and factory `.route("/prefix", createSubRouter())`
  */
-function extractHonoRoutesFromFile(root, filePath, inheritedBasePath, visitedFiles, filesChecked) {
+function extractHonoRoutesFromFile(
+  root,
+  filePath,
+  inheritedBasePath,
+  visitedKeys,
+  filesChecked,
+  extractionFindings,
+) {
   const absPath = path.resolve(filePath);
-  if (visitedFiles.has(absPath) || !fs.existsSync(absPath)) {
+  const visitKey = `${absPath}::${inheritedBasePath}`;
+  if (visitedKeys.has(visitKey) || !fs.existsSync(absPath)) {
     return [];
   }
-  visitedFiles.add(absPath);
+  visitedKeys.add(visitKey);
   filesChecked.add(absPath);
 
+  const relSource = path.relative(root, absPath).replace(/\\/g, "/");
   const sourceText = fs.readFileSync(absPath, "utf8");
-  const cleanSource = stripTsComments(sourceText);
+  const sourceFile = ts.createSourceFile(
+    absPath,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+  );
 
-  const basePathMatch = cleanSource.match(/\.basePath\(\s*["'`]([^"'`${}]+)["'`]\s*\)/);
-  const localBasePath = basePathMatch
-    ? joinRoutePaths(inheritedBasePath, basePathMatch[1])
-    : inheritedBasePath;
+  const imports = collectImportsAst(sourceFile);
+  const constStrings = new Map();
+  const routerBasePaths = new Map();
+  const localRouterVars = new Set();
+  const localFunctions = new Map();
 
-  const imports = collectImports(cleanSource);
-  const routes = [];
+  // First pass: collect const string bindings, local functions, and router variables with their scoped basePaths
+  walkAst(sourceFile, (node) => {
+    if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+      localFunctions.set(node.name.text, node);
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const name = node.name.text;
+      if (
+        ts.isArrowFunction(node.initializer) ||
+        ts.isFunctionExpression(node.initializer)
+      ) {
+        localFunctions.set(name, node.initializer);
+      }
+      const strVal = resolveStringExpr(node.initializer, constStrings);
+      if (strVal !== null) {
+        constStrings.set(name, strVal);
+      }
+      const honoCtors = new Set(["Hono"]);
+      for (const imp of imports) {
+        if (imp.spec === "hono" && imp.importedName === "Hono" && imp.localName) {
+          honoCtors.add(imp.localName);
+        }
+      }
+      if (isNewHonoExpr(node.initializer, honoCtors)) {
+        localRouterVars.add(name);
+        const bps = collectChainedBasePaths(node.initializer, constStrings);
+        let scoped = inheritedBasePath;
+        for (const bp of bps) {
+          scoped = joinRoutePaths(scoped, bp);
+        }
+        routerBasePaths.set(name, scoped);
+      } else if (
+        ts.isCallExpression(node.initializer) &&
+        ts.isPropertyAccessExpression(node.initializer.expression) &&
+        node.initializer.expression.name.text === "basePath"
+      ) {
+        const rootVar = getRootReceiverIdentifier(node.initializer.expression.expression);
+        const parentBase =
+          (rootVar && routerBasePaths.get(rootVar)) || inheritedBasePath;
+        const bps = collectChainedBasePaths(node.initializer, constStrings);
+        let scoped = parentBase;
+        for (const bp of bps) {
+          scoped = joinRoutePaths(scoped, bp);
+        }
+        localRouterVars.add(name);
+        routerBasePaths.set(name, scoped);
+      } else if (ts.isIdentifier(node.initializer) && localRouterVars.has(node.initializer.text)) {
+        localRouterVars.add(name);
+        routerBasePaths.set(name, routerBasePaths.get(node.initializer.text) ?? inheritedBasePath);
+      }
+    }
+  });
 
-  // 1. Identify local Hono router variable names (e.g. `const app = new Hono()`, `const sub = new Hono().basePath(...)`)
-  const honoVars = new Set(["app"]);
-  const varRe =
-    /\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:new\s+Hono\b|[A-Za-z_$][A-Za-z0-9_$]*\.basePath\s*\()/g;
-  let vm;
-  while ((vm = varRe.exec(cleanSource)) !== null) {
-    honoVars.add(vm[1]);
+  if (localRouterVars.size === 0) {
+    localRouterVars.add("app");
+    routerBasePaths.set("app", inheritedBasePath);
   }
 
-  // 2. Match `.get/post/put/patch/delete("path", ...)` on Hono instances or chained calls
-  //    (avoids matching `searchParams.get(...)` or `headers.get(...)` by requiring path to start with `/`)
-  const routeRe =
-    /\.(get|post|put|patch|delete)\s*\(\s*["'`](\/[^"'`${}]*)["'`]\s*,/gi;
-  let match;
-  while ((match = routeRe.exec(cleanSource)) !== null) {
-    const method = match[1].toUpperCase();
-    const rawPath = match[2];
-    const openApiPath = toOpenApiPath(rawPath, localBasePath);
-    routes.push({
-      method,
-      openApiPath,
-      source: path.relative(root, absPath).replace(/\\/g, "/"),
+  const routes = [];
+  const inspectedLocalRouters = new Set();
+
+  function getScopedBasePathForCall(callNode) {
+    const callee = callNode.expression;
+    const recv =
+      ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)
+        ? callee.expression
+        : null;
+    if (!recv) return inheritedBasePath;
+    const rootVar = getRootReceiverIdentifier(recv);
+    let base = (rootVar && routerBasePaths.get(rootVar)) || inheritedBasePath;
+    const inlineBps = collectChainedBasePaths(recv, constStrings);
+    for (const bp of inlineBps) {
+      base = joinRoutePaths(base, bp);
+    }
+    return base;
+  }
+
+  function extractMethodsFromOnArg(argNode) {
+    if (!argNode) return [];
+    const single = resolveStringExpr(argNode, constStrings);
+    if (single) {
+      const upper = single.toUpperCase();
+      return HTTP_METHOD_SET.has(upper) ? [upper] : [];
+    }
+    if (ts.isArrayLiteralExpression(argNode)) {
+      const out = [];
+      for (const el of argNode.elements) {
+        const s = resolveStringExpr(el, constStrings);
+        if (s && HTTP_METHOD_SET.has(s.toUpperCase())) {
+          out.push(s.toUpperCase());
+        }
+      }
+      return out;
+    }
+    return null;
+  }
+
+  function scanNode(rootNode, overrideBasePath = null) {
+    walkAst(rootNode, (node) => {
+      if (!ts.isCallExpression(node)) return;
+      const callee = node.expression;
+      let methodName = null;
+      let isDynamicMethod = false;
+
+      if (ts.isPropertyAccessExpression(callee)) {
+        methodName = callee.name.text;
+      } else if (ts.isElementAccessExpression(callee)) {
+        const recvVar = getRootReceiverIdentifier(callee.expression);
+        const resolvedProp = resolveStringExpr(callee.argumentExpression, constStrings);
+        if (resolvedProp) {
+          methodName = resolvedProp;
+        } else if (recvVar && localRouterVars.has(recvVar) && node.arguments.length >= 2) {
+          isDynamicMethod = true;
+        }
+      }
+
+      const recvVar =
+        ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)
+          ? getRootReceiverIdentifier(callee.expression)
+          : null;
+      const isKnownRouter =
+        (recvVar && localRouterVars.has(recvVar)) ||
+        (ts.isPropertyAccessExpression(callee) && isNewHonoExpr(callee.expression));
+
+      const base = overrideBasePath ?? getScopedBasePathForCall(node);
+
+      if (isDynamicMethod) {
+        const line =
+          sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+        extractionFindings.push({
+          severity: "error",
+          rule: "no-dynamic-route-registration",
+          path: `${relSource}:${line}`,
+          source: relSource,
+          message: `Dynamic bracket HTTP method registration on router "${recvVar}" at ${relSource}:${line} cannot be statically verified against OpenAPI.`,
+        });
+        return;
+      }
+
+      if (!methodName) return;
+      const lowerMethod = methodName.toLowerCase();
+
+      // Standard `.get/post/put/patch/delete(path, ...handlers)`
+      if (HTTP_METHOD_SET.has(methodName.toUpperCase()) && node.arguments.length >= 2) {
+        const pathArg = node.arguments[0];
+        const rawPath = resolveStringExpr(pathArg, constStrings);
+        if (rawPath !== null) {
+          if (rawPath.startsWith("/")) {
+            const fullOpenApiPath = toOpenApiPath(rawPath, base);
+            routes.push({
+              method: methodName.toUpperCase(),
+              openApiPath: fullOpenApiPath,
+              source: relSource,
+            });
+            // Forbid inline non-controller route handlers in src/app/api/[[...route]]/route.ts outside /api/health
+            if (
+              relSource === "src/app/api/[[...route]]/route.ts" &&
+              fullOpenApiPath !== "/api/health" &&
+              fullOpenApiPath !== "/health"
+            ) {
+              const handlerArg = node.arguments[node.arguments.length - 1];
+              const handlerText = handlerArg.getText(sourceFile);
+              const delegatesToController =
+                /Controller\s*\./.test(handlerText) ||
+                /Controller\b/.test(handlerText) ||
+                ts.isIdentifier(handlerArg);
+              if (!delegatesToController) {
+                const line =
+                  sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+                extractionFindings.push({
+                  severity: "error",
+                  rule: "no-inline-non-controller-route-handler",
+                  path: fullOpenApiPath,
+                  method: methodName.toUpperCase(),
+                  source: relSource,
+                  message: `Inline non-controller handler on ${methodName.toUpperCase()} ${fullOpenApiPath} at ${relSource}:${line} is forbidden; delegate to a src/controllers/*.controller.ts method.`,
+                });
+              }
+            }
+          } else if (isKnownRouter) {
+            const line =
+              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+            extractionFindings.push({
+              severity: "error",
+              rule: "no-relative-route-path",
+              path: `${relSource}:${line}`,
+              method: methodName.toUpperCase(),
+              source: relSource,
+              message: `Relative route path "${rawPath}" in ${recvVar}.${methodName}(...) at ${relSource}:${line} must start with "/" so it can be verified against OpenAPI.`,
+            });
+          }
+        } else if (isKnownRouter) {
+          const line =
+            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+          extractionFindings.push({
+            severity: "error",
+            rule: "no-dynamic-route-path",
+            path: `${relSource}:${line}`,
+            method: methodName.toUpperCase(),
+            source: relSource,
+            message: `Dynamic/non-static route path in ${recvVar}.${methodName}(...) at ${relSource}:${line} cannot be verified against OpenAPI.`,
+          });
+        }
+        return;
+      }
+
+      // `.all(path, ...handlers)`
+      if (lowerMethod === "all" && isKnownRouter && node.arguments.length >= 2) {
+        const rawPath = resolveStringExpr(node.arguments[0], constStrings);
+        if (rawPath && rawPath.startsWith("/")) {
+          for (const m of HTTP_METHODS) {
+            routes.push({
+              method: m,
+              openApiPath: toOpenApiPath(rawPath, base),
+              source: relSource,
+            });
+          }
+        } else {
+          const line =
+            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+          extractionFindings.push({
+            severity: "error",
+            rule: "no-dynamic-route-path",
+            path: `${relSource}:${line}`,
+            source: relSource,
+            message: `Dynamic/non-static route path in ${recvVar}.all(...) at ${relSource}:${line} cannot be verified against OpenAPI.`,
+          });
+        }
+        return;
+      }
+
+      // `.on(method | methods[], path, ...handlers)`
+      if (lowerMethod === "on" && isKnownRouter && node.arguments.length >= 3) {
+        const methods = extractMethodsFromOnArg(node.arguments[0]);
+        const rawPath = resolveStringExpr(node.arguments[1], constStrings);
+        if (!methods || methods.length === 0 || !rawPath || !rawPath.startsWith("/")) {
+          const line =
+            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+          extractionFindings.push({
+            severity: "error",
+            rule: "no-dynamic-route-registration",
+            path: `${relSource}:${line}`,
+            source: relSource,
+            message: `Dynamic/non-static .on(...) route registration at ${relSource}:${line} cannot be verified against OpenAPI.`,
+          });
+          return;
+        }
+        for (const m of methods) {
+          routes.push({
+            method: m,
+            openApiPath: toOpenApiPath(rawPath, base),
+            source: relSource,
+          });
+        }
+        return;
+      }
+
+      // `.route("/prefix", subRouter | createSubRouter() | new Hono()...)`
+      if (lowerMethod === "route" && node.arguments.length >= 2) {
+        const prefixStr = resolveStringExpr(node.arguments[0], constStrings);
+        if (!prefixStr || !prefixStr.startsWith("/")) {
+          if (isKnownRouter) {
+            const line =
+              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+            extractionFindings.push({
+              severity: "error",
+              rule: "no-dynamic-route-path",
+              path: `${relSource}:${line}`,
+              source: relSource,
+              message: `Dynamic mount prefix in .route(...) at ${relSource}:${line} cannot be verified against OpenAPI.`,
+            });
+          }
+          return;
+        }
+        const mountPrefix = joinRoutePaths(base, prefixStr);
+        const targetArg = node.arguments[1];
+
+        if (ts.isIdentifier(targetArg)) {
+          const imp = imports.get(targetArg.text);
+          if (imp) {
+            const targetFile = resolveImportFile(root, absPath, imp.spec);
+            if (targetFile) {
+              routes.push(
+                ...extractHonoRoutesFromFile(
+                  root,
+                  targetFile,
+                  mountPrefix,
+                  visitedKeys,
+                  filesChecked,
+                  extractionFindings,
+                ),
+              );
+            }
+          } else if (
+            localRouterVars.has(targetArg.text) &&
+            !inspectedLocalRouters.has(`${targetArg.text}::${mountPrefix}`)
+          ) {
+            inspectedLocalRouters.add(`${targetArg.text}::${mountPrefix}`);
+            routerBasePaths.set(targetArg.text, mountPrefix);
+          }
+        } else if (ts.isCallExpression(targetArg) && ts.isIdentifier(targetArg.expression)) {
+          // Factory sub-router: `.route("/p", createSubRouter())`
+          const factoryName = targetArg.expression.text;
+          const imp = imports.get(factoryName);
+          if (imp) {
+            const targetFile = resolveImportFile(root, absPath, imp.spec);
+            if (targetFile) {
+              routes.push(
+                ...extractHonoRoutesFromFile(
+                  root,
+                  targetFile,
+                  mountPrefix,
+                  visitedKeys,
+                  filesChecked,
+                  extractionFindings,
+                ),
+              );
+            }
+          } else if (localFunctions.has(factoryName)) {
+            scanNode(localFunctions.get(factoryName), mountPrefix);
+          } else if (isKnownRouter) {
+            const line =
+              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+            extractionFindings.push({
+              severity: "error",
+              rule: "no-unresolvable-subrouter-mount",
+              path: `${relSource}:${line}`,
+              source: relSource,
+              message: `Unresolvable sub-router factory call "${targetArg.getText(sourceFile)}" in .route("${prefixStr}", ...) at ${relSource}:${line}.`,
+            });
+          }
+        } else if (isNewHonoExpr(targetArg)) {
+          scanNode(targetArg, mountPrefix);
+        } else if (isKnownRouter) {
+          const line =
+            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+          extractionFindings.push({
+            severity: "error",
+            rule: "no-unresolvable-subrouter-mount",
+            path: `${relSource}:${line}`,
+            source: relSource,
+            message: `Unresolvable sub-router mount target "${targetArg.getText(sourceFile)}" in .route("${prefixStr}", ...) at ${relSource}:${line}; mount a statically imported router, local Hono identifier, factory call, or inline new Hono().`,
+          });
+        }
+      }
     });
   }
 
-  // 3. Follow `.route("/prefix", subRouter)` mounts to imported sub-router files
-  const mountRe =
-    /\.route\s*\(\s*["'`](\/[^"'`${}]*)["'`]\s*,\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\)/g;
-  let mm;
-  while ((mm = mountRe.exec(cleanSource)) !== null) {
-    const mountPrefix = joinRoutePaths(localBasePath, mm[1]);
-    const subRouterVar = mm[2];
-    const importSpec = imports.get(subRouterVar);
-    if (importSpec) {
-      const targetFile = resolveImportFile(root, absPath, importSpec);
-      if (targetFile) {
-        routes.push(
-          ...extractHonoRoutesFromFile(
-            root,
-            targetFile,
-            mountPrefix,
-            visitedFiles,
-            filesChecked,
-          ),
-        );
-      }
-    }
-  }
-
+  scanNode(sourceFile);
   return routes;
 }
 
@@ -232,9 +611,7 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
   );
   const publicAllowlistPath = options?.publicAllowlistPath
     ? path.resolve(root, options.publicAllowlistPath)
-    : fs.existsSync(defaultPublicAllowlistPath)
-      ? defaultPublicAllowlistPath
-      : null;
+    : defaultPublicAllowlistPath;
   const catchAllPath = path.join(
     root,
     "src",
@@ -244,6 +621,29 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     "route.ts",
   );
   const findings = [];
+  const apiRootDir = path.join(root, "src", "app", "api");
+  if (fs.existsSync(apiRootDir)) {
+    const findSiblingRoutes = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (ent.name.startsWith(".") || ent.name === "node_modules") continue;
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          findSiblingRoutes(full);
+        } else if (ent.isFile() && /^route\.(?:ts|tsx|mts|js)$/.test(ent.name)) {
+          const relApi = path.relative(root, full).split(path.sep).join("/");
+          if (relApi !== "src/app/api/[[...route]]/route.ts") {
+            findings.push({
+              severity: "error",
+              rule: "no-shadow-nextjs-api-route",
+              path: relApi,
+              message: `Shadow Next.js App Router API file "${relApi}" bypasses the canonical Hono OpenAPI gateway (src/app/api/[[...route]]/route.ts).`,
+            });
+          }
+        }
+      }
+    };
+    findSiblingRoutes(apiRootDir);
+  }
 
   if (!fs.existsSync(specPath)) {
     findings.push({
@@ -331,14 +731,15 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     };
   }
 
-  const visitedFiles = new Set();
+  const visitedKeys = new Set();
   const filesChecked = new Set();
   const declaredRoutes = extractHonoRoutesFromFile(
     root,
     catchAllPath,
     "/api",
-    visitedFiles,
+    visitedKeys,
     filesChecked,
+    findings,
   );
   const relSource = "src/app/api/[[...route]]/route.ts";
 
@@ -371,62 +772,58 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     }
   }
 
-  let approvedPublicOps = null;
-  if (publicAllowlistPath) {
-    if (!fs.existsSync(publicAllowlistPath)) {
-      findings.push({
-        severity: "error",
-        rule: "public-allowlist-exists",
-        path: publicAllowlistPath,
-        message: `Public endpoints allowlist not found at "${publicAllowlistPath}".`,
-      });
-      approvedPublicOps = new Set();
-    } else {
-      try {
-        const rawAllowlist = JSON.parse(fs.readFileSync(publicAllowlistPath, "utf8"));
-        const entries = Array.isArray(rawAllowlist?.operations)
-          ? rawAllowlist.operations
-          : null;
-        approvedPublicOps = new Set();
-        if (!entries) {
-          findings.push({
-            severity: "error",
-            rule: "public-allowlist-valid",
-            path: publicAllowlistPath,
-            message: `Public endpoints allowlist must contain an "operations" array.`,
-          });
-        } else {
-          for (const entry of entries) {
-            const m = typeof entry?.method === "string" ? entry.method.toUpperCase() : "";
-            const p = typeof entry?.path === "string" ? entry.path : "";
-            const r = typeof entry?.reason === "string" ? entry.reason.trim() : "";
-            if (
-              !HTTP_METHODS.includes(m) ||
-              !p.startsWith("/api/") ||
-              p.includes("*") ||
-              !r
-            ) {
-              findings.push({
-                severity: "error",
-                rule: "public-allowlist-valid",
-                path: p || publicAllowlistPath,
-                method: m || undefined,
-                message: `Invalid public-endpoints-allowlist entry (${m} ${p}): wildcards are forbidden and method, /api/* path, and non-empty reason are required.`,
-              });
-              continue;
-            }
-            approvedPublicOps.add(`${m} ${p}`);
-          }
-        }
-      } catch (err) {
+  // Fail closed when public-endpoints-allowlist.json is missing or invalid
+  const approvedPublicOps = new Set();
+  if (!fs.existsSync(publicAllowlistPath)) {
+    findings.push({
+      severity: "error",
+      rule: "public-allowlist-exists",
+      path: publicAllowlistPath,
+      message: `Public endpoints allowlist not found at "${publicAllowlistPath}". Failing closed — unauthenticated routes cannot be verified.`,
+    });
+  } else {
+    try {
+      const rawAllowlist = JSON.parse(fs.readFileSync(publicAllowlistPath, "utf8"));
+      const entries = Array.isArray(rawAllowlist?.operations)
+        ? rawAllowlist.operations
+        : null;
+      if (!entries) {
         findings.push({
           severity: "error",
           rule: "public-allowlist-valid",
           path: publicAllowlistPath,
-          message: `Failed to parse public-endpoints-allowlist.json: ${err instanceof Error ? err.message : String(err)}`,
+          message: `Public endpoints allowlist must contain an "operations" array.`,
         });
-        approvedPublicOps = new Set();
+      } else {
+        for (const entry of entries) {
+          const m = typeof entry?.method === "string" ? entry.method.toUpperCase() : "";
+          const p = typeof entry?.path === "string" ? entry.path : "";
+          const r = typeof entry?.reason === "string" ? entry.reason.trim() : "";
+          if (
+            !HTTP_METHODS.includes(m) ||
+            !p.startsWith("/api/") ||
+            p.includes("*") ||
+            !r
+          ) {
+            findings.push({
+              severity: "error",
+              rule: "public-allowlist-valid",
+              path: p || publicAllowlistPath,
+              method: m || undefined,
+              message: `Invalid public-endpoints-allowlist entry (${m} ${p}): wildcards are forbidden and method, /api/* path, and non-empty reason are required.`,
+            });
+            continue;
+          }
+          approvedPublicOps.add(`${m} ${p}`);
+        }
       }
+    } catch (err) {
+      findings.push({
+        severity: "error",
+        rule: "public-allowlist-valid",
+        path: publicAllowlistPath,
+        message: `Failed to parse public-endpoints-allowlist.json: ${err instanceof Error ? err.message : String(err)}`,
+      });
     }
   }
 
@@ -468,33 +865,88 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
         continue;
       }
 
+      const effectiveSecurity = Array.isArray(op.security)
+        ? op.security
+        : hasGlobalSecurity
+          ? spec.security
+          : [];
+      const isPublicInSpec = isEffectivePublicSecurity(effectiveSecurity);
+
+      if (isPublicInSpec && !approvedPublicOps.has(`${method} ${routePath}`)) {
+        findings.push({
+          severity: "error",
+          rule: "unapproved-public-route",
+          path: routePath,
+          method,
+          message: `Operation ${method} ${routePath} is unauthenticated (empty security or security: [{}]) in docs/architecture/openapi.json without approval in public-endpoints-allowlist.json.`,
+        });
+      }
+
       if (MUTATING_METHODS.has(method)) {
-        const has4xx = statusCodes.some((code) => /^4\d\d$/.test(code));
-        if (!has4xx) {
+        const hasStandard4xx = statusCodes.some((code) => STANDARD_4XX_CODES.has(code));
+        if (!hasStandard4xx) {
           findings.push({
             severity: "error",
             rule: "mutating-route-documents-4xx",
             path: routePath,
             method,
-            message: `Mutating operation ${method} ${routePath} does not document any 4xx error response (found: ${statusCodes.join(", ")}).`,
+            message: `Mutating operation ${method} ${routePath} must document a standard 4xx error response (400, 401, 403, or 422; found: ${statusCodes.join(", ")}).`,
           });
         }
       }
 
-      if (approvedPublicOps !== null) {
-        const effectiveSecurity = Array.isArray(op.security)
-          ? op.security
-          : hasGlobalSecurity
-            ? spec.security
-            : [];
-        const isPublicInSpec = effectiveSecurity.length === 0;
-        if (isPublicInSpec && !approvedPublicOps.has(`${method} ${routePath}`)) {
+      // Authenticated operations (including GET) must document 401 or 403
+      if (!isPublicInSpec) {
+        const hasAuthError = statusCodes.some((code) => AUTH_ERROR_CODES.has(code));
+        if (!hasAuthError) {
           findings.push({
             severity: "error",
-            rule: "unapproved-public-route",
+            rule: "authenticated-route-documents-401-403",
             path: routePath,
             method,
-            message: `Operation ${method} ${routePath} is unauthenticated (security: []) in docs/architecture/openapi.json without approval in public-endpoints-allowlist.json.`,
+            message: `Authenticated operation ${method} ${routePath} must document a 401 or 403 response (found: ${statusCodes.join(", ")}).`,
+          });
+        }
+      }
+
+      // POST/PUT/PATCH requestBody schema validation
+      if (method === "POST" || method === "PUT" || method === "PATCH") {
+        const rb = op.requestBody;
+        if (rb && typeof rb === "object") {
+          const content = rb.content && typeof rb.content === "object" ? rb.content : {};
+          const mediaEntries = Object.values(content);
+          const hasSchema = mediaEntries.some(
+            (m) =>
+              m &&
+              typeof m === "object" &&
+              m.schema &&
+              typeof m.schema === "object" &&
+              Object.keys(m.schema).length > 0,
+          );
+          if (!hasSchema) {
+            findings.push({
+              severity: "error",
+              rule: "mutating-route-request-schema",
+              path: routePath,
+              method,
+              message: `Operation ${method} ${routePath} defines requestBody without a non-empty schema.`,
+            });
+          }
+        } else if (method === "PUT" || method === "PATCH") {
+          findings.push({
+            severity: "error",
+            rule: "mutating-route-request-schema",
+            path: routePath,
+            method,
+            message: `Operation ${method} ${routePath} is missing a requestBody schema definition.`,
+          });
+        } else if (strict && !approvedPublicOps.has(`${method} ${routePath}`)) {
+          findings.push({
+            severity: "warn",
+            rule: "mutating-route-request-schema",
+            path: routePath,
+            method,
+            message: `Operation ${method} ${routePath} has no requestBody schema definition.`,
           });
         }
       }
@@ -551,12 +1003,13 @@ function main() {
   const argv = process.argv.slice(2);
   let rootDir = process.cwd();
   let json = false;
-  let strict = false;
+  let strict = process.env.CI === "true";
   let publicAllowlistPath;
 
   for (const arg of argv) {
     if (arg === "--json") json = true;
     else if (arg === "--strict") strict = true;
+    else if (arg === "--no-strict") strict = false;
     else if (arg.startsWith("--root=")) rootDir = arg.slice("--root=".length);
     else if (arg.startsWith("--public-allowlist=")) {
       publicAllowlistPath = arg.slice("--public-allowlist=".length);

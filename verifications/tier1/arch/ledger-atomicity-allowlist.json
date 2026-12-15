@@ -1,6 +1,0 @@
-{
-  "schemaVersion": 1,
-  "description": "Zero-exemption ledger atomicity policy (ADR-0014). No multi-mutation controller/service flows are whitelisted.",
-  "maxTotalCount": 0,
-  "entries": []
-}

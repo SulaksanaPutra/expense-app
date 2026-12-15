@@ -1,18 +1,19 @@
 {
   "name": "ledgersplit-main-verification-perimeter",
   "target": "branch",
-  "enforcement": "evaluate",
+  "enforcement": "active",
   "bypass_actors": [
     {
       "actor_id": 5,
       "actor_type": "RepositoryRole",
-      "bypass_mode": "always"
+      "bypass_mode": "pull_request"
     }
   ],
   "conditions": {
     "ref_name": {
       "include": [
         "refs/heads/main",
+        "refs/heads/staging",
         "refs/heads/release/*"
       ],
       "exclude": []
@@ -42,6 +43,18 @@
         "required_status_checks": [
           {
             "context": "verification-gate-summary",
+            "integration_id": 15368
+          },
+          {
+            "context": "unit-test",
+            "integration_id": 15368
+          },
+          {
+            "context": "api-pr-ephemeral-db",
+            "integration_id": 15368
+          },
+          {
+            "context": "e2e-pr-demo",
             "integration_id": 15368
           }
         ]

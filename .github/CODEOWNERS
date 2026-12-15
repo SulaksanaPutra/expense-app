@@ -1,44 +1,59 @@
 # Canonical LedgerSplit CODEOWNERS (no root or docs/ CODEOWNERS).
 # Last-match wins: global fallback first, strictest verification & control-plane rules last.
-# Currently scoped to @bayuaksana; refine to @bayuaksana/<team> once org teams are created and verified.
-# Every listed owner/team must hold explicit Write or Maintain permission on the repository.
+# Separation of duties (F-88, SCN-120, C-05):
+# - Application engineers own /src/ and /supabase/migrations/.
+# - An independent platform-security team owns specs, root execution configs,
+#   verification harnesses, allowlists, and .github/ control-plane files so
+#   application authors cannot self-approve perimeter weakening.
+# Every listed team must hold explicit Write or Maintain permission on the repository.
 
 # 1. Global fallback
-*                                                   @bayuaksana
+*                                                         @ledgersplit/app-engineers
 
 # 2. Application code (untrusted relative to verification gates)
-/src/                                               @bayuaksana
-/src/app/api/                                       @bayuaksana
-/src/components/                                    @bayuaksana
-/src/lib/                                           @bayuaksana
-/supabase/migrations/                               @bayuaksana
+/src/                                                     @ledgersplit/app-engineers
+/src/app/api/                                             @ledgersplit/app-engineers
+/src/components/                                          @ledgersplit/app-engineers
+/src/lib/                                                 @ledgersplit/app-engineers
+/supabase/migrations/                                     @ledgersplit/app-engineers
 
 # 3. Protected behavioral specifications & API contracts (prevents silent spec weakening / drift)
-/docs/specs/                                        @bayuaksana
-/docs/specs/tenant-isolation.md                     @bayuaksana
-/docs/architecture/openapi.json                     @bayuaksana
+/docs/specs/                                              @ledgersplit/platform-security
+/docs/specs/tenant-isolation.md                           @ledgersplit/platform-security
+/docs/architecture/openapi.json                           @ledgersplit/platform-security
 
-# 4. Protected verification harnesses, scripts, checklists, tool configs, and ratchet baselines (last-match wins)
-/scripts/                                           @bayuaksana
-/eslint.config.mjs                                  @bayuaksana
-/knip.json                                          @bayuaksana
-/verifications/shadow-audit-ledger.json             @bayuaksana
-/verifications/checklists/                          @bayuaksana
-/verifications/tier1/                               @bayuaksana
-/verifications/tier1/api/public-endpoints-allowlist.json @bayuaksana
-/verifications/tier1/arch/.dependency-cruiser.mjs   @bayuaksana
-/verifications/tier1/arch/ledger-atomicity-allowlist.json @bayuaksana
-/verifications/tier1/business-logic/stryker.config.mjs @bayuaksana
-/verifications/tier1/db/                            @bayuaksana
-/verifications/tier1/db/splinter-allowlist.json     @bayuaksana
-/verifications/tier1/semgrep/                       @bayuaksana
-/verifications/tier1/semgrep/suppression-allowlist.json @bayuaksana
-/verifications/tier2/                               @bayuaksana
-/verifications/tier2/security-triage.mjs            @bayuaksana
-/verifications/tier3/                               @bayuaksana
+# 4. Protected root execution & security configs (SCN-120, C-05)
+/package.json                                             @ledgersplit/platform-security
+/package-lock.json                                        @ledgersplit/platform-security
+/tsconfig.json                                            @ledgersplit/platform-security
+/eslint.config.mjs                                        @ledgersplit/platform-security
+/knip.json                                                @ledgersplit/platform-security
+/vitest.config.ts                                         @ledgersplit/platform-security
+/playwright.config.ts                                     @ledgersplit/platform-security
+/next.config.ts                                           @ledgersplit/platform-security
+/next.config.mjs                                          @ledgersplit/platform-security
+/middleware.ts                                            @ledgersplit/platform-security
+/src/proxy.ts                                             @ledgersplit/platform-security
+/supabase/config.jsonc                                    @ledgersplit/platform-security
+/scripts/                                                 @ledgersplit/platform-security
 
-# 5. Control plane & CODEOWNERS self-protection
-/.github/actions/                                  @bayuaksana
-/.github/workflows/                                 @bayuaksana
-/.github/CODEOWNERS                                 @bayuaksana
-/.github/ruleset-main-verification-perimeter.json   @bayuaksana
+# 5. Protected verification harnesses, scripts, checklists, and ratchet baselines (last-match wins)
+/verifications/                                           @ledgersplit/platform-security
+/verifications/shadow-audit-ledger.json                   @ledgersplit/platform-security
+/verifications/checklists/                                @ledgersplit/platform-security
+/verifications/tier1/                                     @ledgersplit/platform-security
+/verifications/tier1/api/public-endpoints-allowlist.json  @ledgersplit/platform-security
+/verifications/tier1/arch/.dependency-cruiser.mjs         @ledgersplit/platform-security
+/verifications/tier1/business-logic/stryker.config.mjs    @ledgersplit/platform-security
+/verifications/tier1/db/                                  @ledgersplit/platform-security
+/verifications/tier1/db/splinter-allowlist.json           @ledgersplit/platform-security
+/verifications/tier1/semgrep/                             @ledgersplit/platform-security
+/verifications/tier2/                                     @ledgersplit/platform-security
+/verifications/tier2/security-triage.mjs                  @ledgersplit/platform-security
+/verifications/tier3/                                     @ledgersplit/platform-security
+
+# 6. Control plane & CODEOWNERS self-protection
+/.github/actions/                                         @ledgersplit/platform-security
+/.github/workflows/                                       @ledgersplit/platform-security
+/.github/CODEOWNERS                                       @ledgersplit/platform-security
+/.github/ruleset-main-verification-perimeter.json         @ledgersplit/platform-security

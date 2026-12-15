@@ -20,8 +20,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
-const SCAN_DIRS = ["src", "tests", "scripts"];
+const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+const SCAN_DIRS = ["src", "tests", "scripts", "supabase/functions"];
+const ROOT_CONFIG_RE = /^(?:eslint\.config\.|tsconfig(?:\.[^.]+)?\.json$|next\.config\.|vitest\.config\.|playwright\.config\.|biome\.json$)/i;
+const UNTYPED_JS_IN_SRC_RE = /\.(?:js|jsx|mjs|cjs)$/i;
 const IGNORED_DIRS = new Set([
   "node_modules",
   ".next",
@@ -43,22 +45,22 @@ const DEFAULT_ALLOWLIST_REL = path.join(
 export const SUPPRESSION_RULES = [
   {
     id: "eslint-disable",
-    pattern: /(?:\beslint-disable(?:-next-line|-line)?\b|\/\*\s*eslint\s+[^*]*:\s*(?:["']?off["']?|0)\b)/i,
-    label: "ESLint disable directive",
+    pattern: /(?:\beslint-disable(?:-next-line|-line)?\b|\/\*\s*eslint\s+[^*]*:\s*(?:\[\s*)?(?:["']?(?:off|warn)["']?|[01])\b)/i,
+    label: "ESLint disable/downgrade directive",
   },
   {
     id: "ts-expect-error",
-    pattern: /@ts-expect-error\b/,
+    pattern: /@ts-expect-error\b/i,
     label: "TypeScript @ts-expect-error directive",
   },
   {
     id: "ts-ignore",
-    pattern: /@ts-ignore\b/,
+    pattern: /@ts-ignore\b/i,
     label: "TypeScript @ts-ignore directive",
   },
   {
     id: "ts-nocheck",
-    pattern: /@ts-nocheck\b/,
+    pattern: /@ts-nocheck\b/i,
     label: "TypeScript @ts-nocheck directive",
   },
   {
@@ -75,6 +77,21 @@ export const SUPPRESSION_RULES = [
     id: "coverage-ignore",
     pattern: /\b(?:(?:v8|c8|istanbul)\s+ignore|node:coverage\s+(?:disable|ignore))\b/i,
     label: "Coverage ignore directive",
+  },
+  {
+    id: "biome-ignore",
+    pattern: /\bbiome-ignore\b/i,
+    label: "Biome ignore directive",
+  },
+  {
+    id: "oxlint-disable",
+    pattern: /\boxlint-disable(?:-next-line|-line)?\b/i,
+    label: "Oxlint disable directive",
+  },
+  {
+    id: "bundler-ignore",
+    pattern: /\b(?:webpackIgnore|@vite-ignore)\b/i,
+    label: "Bundler ignore directive",
   },
 ];
 
@@ -97,31 +114,52 @@ function getScriptKind(filePath) {
  */
 function extractComments(sourceFile) {
   const fullText = sourceFile.getFullText();
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    /* skipTrivia */ false,
-    sourceFile.languageVariant,
-    fullText,
-  );
+  const seenPos = new Set();
   const comments = [];
-  let token = scanner.scan();
-  while (token !== ts.SyntaxKind.EndOfFileToken) {
-    if (
-      token === ts.SyntaxKind.SingleLineCommentTrivia ||
-      token === ts.SyntaxKind.MultiLineCommentTrivia
-    ) {
-      const pos = scanner.getTokenPos();
-      const end = scanner.getTextPos();
-      const { line } = sourceFile.getLineAndCharacterOfPosition(pos);
+
+  const recordRanges = (ranges) => {
+    if (!ranges) return;
+    for (const r of ranges) {
+      if (seenPos.has(r.pos)) continue;
+      seenPos.add(r.pos);
+      const { line } = sourceFile.getLineAndCharacterOfPosition(r.pos);
       comments.push({
-        pos,
-        end,
+        pos: r.pos,
+        end: r.end,
         line: line + 1,
-        text: fullText.slice(pos, end),
+        text: fullText.slice(r.pos, r.end),
       });
     }
-    token = scanner.scan();
+  };
+
+  function visit(node) {
+    recordRanges(ts.getLeadingCommentRanges(fullText, node.pos));
+    recordRanges(ts.getTrailingCommentRanges(fullText, node.end));
+
+    // Handle comments inside empty blocks, JSX expressions, object/array literals, classes, or interfaces
+    if (
+      (ts.isBlock(node) && node.statements.length === 0) ||
+      (ts.isJsxExpression(node) && !node.expression) ||
+      (ts.isObjectLiteralExpression(node) && node.properties.length === 0) ||
+      (ts.isArrayLiteralExpression(node) && node.elements.length === 0) ||
+      (ts.isClassDeclaration(node) && node.members.length === 0) ||
+      (ts.isInterfaceDeclaration(node) && node.members.length === 0)
+    ) {
+      const innerStart = node.getStart(sourceFile) + 1;
+      recordRanges(ts.getLeadingCommentRanges(fullText, innerStart));
+      recordRanges(ts.getTrailingCommentRanges(fullText, innerStart));
+    }
+
+    ts.forEachChild(node, visit);
   }
+
+  visit(sourceFile);
+  if (sourceFile.endOfFileToken) {
+    recordRanges(ts.getLeadingCommentRanges(fullText, sourceFile.endOfFileToken.pos));
+    recordRanges(ts.getTrailingCommentRanges(fullText, sourceFile.endOfFileToken.end));
+  }
+
+  comments.sort((a, b) => a.pos - b.pos);
   return comments;
 }
 
@@ -194,6 +232,19 @@ function collectCodeFiles(rootDir) {
 
   for (const relDir of SCAN_DIRS) {
     walk(path.join(rootDir, relDir));
+  }
+
+  // Also scan root-level config files for suppression directives
+  if (fs.existsSync(rootDir)) {
+    for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+      if (
+        entry.isFile() &&
+        ROOT_CONFIG_RE.test(entry.name) &&
+        CODE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())
+      ) {
+        results.push(path.join(rootDir, entry.name));
+      }
+    }
   }
 
   return results;
@@ -421,8 +472,21 @@ export function auditSuppressions(rootDir = process.cwd(), options = {}) {
     ? path.resolve(root, options.allowlistPath)
     : path.join(root, DEFAULT_ALLOWLIST_REL);
 
-  const allowlist = loadAllowlistFile(allowlistPath, explicitAllowlist, root);
+  const allowlist = explicitAllowlist
+    ? loadAllowlistFile(allowlistPath, true, root)
+    : parseAllowlistData({ schemaVersion: 1, maxTotalCount: 0, entries: [] }, DEFAULT_ALLOWLIST_REL);
   const violations = [...allowlist.violations];
+
+  // Zero-tolerance policy (SCN-186): default suppression-allowlist.json must not exist
+  if (!explicitAllowlist && fs.existsSync(allowlistPath)) {
+    violations.push({
+      file: DEFAULT_ALLOWLIST_REL.replace(/\\/g, "/"),
+      line: 1,
+      rule: "suppression-allowlist-forbidden",
+      severity: "error",
+      message: `Suppression allowlist "${DEFAULT_ALLOWLIST_REL}" is forbidden under zero-tolerance clean-code policy (SCN-186); delete it and fix the underlying issue.`,
+    });
+  }
 
   // Shrink-only comparison against a trusted baseline allowlist when provided
   if (options.baselineAllowlistPath) {
@@ -483,6 +547,15 @@ export function auditSuppressions(rootDir = process.cwd(), options = {}) {
 
   for (const fullPath of files) {
     const relPath = path.relative(root, fullPath).replace(/\\/g, "/");
+    if (relPath.startsWith("src/") && UNTYPED_JS_IN_SRC_RE.test(relPath)) {
+      violations.push({
+        file: relPath,
+        line: 1,
+        rule: "no-untyped-js-in-src",
+        severity: "error",
+        message: `Untyped JavaScript file "${relPath}" under src/ bypasses TypeScript strict checking; convert to .ts/.tsx.`,
+      });
+    }
     const content = fs.readFileSync(fullPath, "utf8");
     const findings = analyzeFileForSuppressions(relPath, content);
     for (const finding of findings) {

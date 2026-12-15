@@ -1,12 +1,11 @@
 name: Tier 3 Isolated Playwright MCP Evaluator
 
 on:
-  # Schedule and tag triggers disabled until ledgersplit/tier3-evaluator image is built and owner signs off.
-  # schedule:
-  #   - cron: "0 2 * * 1-5"
-  # push:
-  #   tags:
-  #     - "rc-*"
+  schedule:
+    - cron: "0 2 * * 1-5"
+  push:
+    tags:
+      - "rc-*"
   workflow_dispatch:
     inputs:
       target_ref:
@@ -25,15 +24,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - name: Checkout target app revision into isolated preview directory
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ inputs.target_ref || github.sha }}
           path: target-app
           persist-credentials: false
 
       - name: Checkout protected Tier 3 harness strictly from main
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: main
           path: trusted-harness
@@ -52,7 +56,6 @@ jobs:
 
       - name: Execute isolated read-only Playwright MCP evaluator container
         id: eval
-        continue-on-error: true
         env:
           TARGET_SHA: ${{ github.sha }}
           SCENARIO_ID: ${{ inputs.scenario_id || 'expense-split-settlement-e2e' }}
@@ -86,7 +89,10 @@ jobs:
           docker start -a "$CID"
           rc=$?
           echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
-          exit "$rc"
+          if [ "$rc" -gt 2 ]; then
+            echo "::warning title=Tier 3 Infrastructure Crash::Evaluator container exited with unexpected infra code $rc."
+          fi
+          exit 0
 
       - name: Tear down ephemeral preview stack
         if: always()
@@ -96,15 +102,15 @@ jobs:
           docker compose -f trusted-harness/verifications/tier3/docker-compose.preview.yaml down -v
 
       - name: Upload immutable Tier 3 evidence bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: tier3-evidence-${{ github.run_id }}
           path: artifacts/tier3/
           retention-days: 30
 
-      - name: Open structured triage issue on FAIL (exit 1) or UNKNOWN_FLAG_HUMAN (exit 2)
-        if: steps.eval.outputs.exit_code == '1' || steps.eval.outputs.exit_code == '2'
+      - name: Open structured triage issue on FAIL (exit 1), UNKNOWN (exit 2), or infra crash (>2)
+        if: steps.eval.outputs.exit_code != '0' && steps.eval.outputs.exit_code != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXIT_CODE: ${{ steps.eval.outputs.exit_code }}

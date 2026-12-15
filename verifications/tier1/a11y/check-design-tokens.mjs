@@ -6,6 +6,9 @@
  * `tailwind.config.ts`, and `src/app/globals.css`.
  * Verifies token parity and format without hardcoding literal hex/px values.
  *
+ * SECURITY (C-03 / SCN-48): Uses pure static TypeScript AST evaluation ONLY —
+ * NEVER executes untrusted PR code via `new Function()`, `eval()`, `vm`, or `import()`.
+ *
  * CLI usage:
  *   node verifications/tier1/a11y/check-design-tokens.mjs [--root=.] [--json]
  */
@@ -18,19 +21,217 @@ import ts from "typescript";
 const CSS_COLOR_RE = /^(?:#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)|oklch\([^)]+\))$/;
 const CSS_LENGTH_RE = /^(?:\d+(?:\.\d+)?(?:px|rem|em|%)|0)$/;
 
-function loadTsModule(filePath, customRequire) {
-  const source = fs.readFileSync(filePath, "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-      esModuleInterop: true,
-    },
-  });
-  const mod = { exports: {} };
-  const fn = new Function("exports", "require", "module", "__filename", "__dirname", outputText);
-  fn(mod.exports, customRequire, mod, filePath, path.dirname(filePath));
-  return mod.exports;
+const UNRESOLVABLE = Symbol("UNRESOLVABLE");
+
+function unwrapStaticExpr(node) {
+  let cur = node;
+  while (cur) {
+    if (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isSatisfiesExpression(cur) ||
+      ts.isNonNullExpression(cur) ||
+      ts.isTypeAssertionExpression(cur)
+    ) {
+      cur = cur.expression;
+    } else {
+      break;
+    }
+  }
+  return cur;
+}
+
+function getPropertyKeyName(nameNode, scope) {
+  if (!nameNode) return UNRESOLVABLE;
+  if (
+    ts.isIdentifier(nameNode) ||
+    ts.isStringLiteral(nameNode) ||
+    ts.isNoSubstitutionTemplateLiteral(nameNode) ||
+    ts.isNumericLiteral(nameNode)
+  ) {
+    return nameNode.text;
+  }
+  if (ts.isComputedPropertyName(nameNode)) {
+    const val = evaluateStaticNode(nameNode.expression, scope);
+    return val === UNRESOLVABLE ? UNRESOLVABLE : String(val);
+  }
+  return UNRESOLVABLE;
+}
+
+/**
+ * Pure static AST evaluator supporting only literals, arrays, objects, spreads,
+ * template strings, property lookups, and the canonical `Object.fromEntries(Object.entries(x).map(([k, v]) => [`prefix-${k}`, v]))`
+ * helper pattern used in Tailwind spacing token mapping.
+ * Never executes arbitrary user/PR code.
+ */
+function evaluateStaticNode(rawNode, scope) {
+  const node = unwrapStaticExpr(rawNode);
+  if (!node) return UNRESOLVABLE;
+
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return node.text;
+  }
+  if (ts.isNumericLiteral(node)) {
+    return Number(node.text);
+  }
+  if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
+  if (node.kind === ts.SyntaxKind.NullKeyword) return null;
+  if (node.kind === ts.SyntaxKind.UndefinedKeyword) return undefined;
+
+  if (ts.isPrefixUnaryExpression(node)) {
+    const val = evaluateStaticNode(node.operand, scope);
+    if (val === UNRESOLVABLE) return UNRESOLVABLE;
+    if (node.operator === ts.SyntaxKind.MinusToken && typeof val === "number") return -val;
+    if (node.operator === ts.SyntaxKind.PlusToken && typeof val === "number") return +val;
+    if (node.operator === ts.SyntaxKind.ExclamationToken) return !val;
+    return UNRESOLVABLE;
+  }
+
+  if (ts.isTemplateExpression(node)) {
+    let out = node.head.text;
+    for (const span of node.templateSpans) {
+      const part = evaluateStaticNode(span.expression, scope);
+      if (part === UNRESOLVABLE) return UNRESOLVABLE;
+      out += String(part) + span.literal.text;
+    }
+    return out;
+  }
+
+  if (ts.isIdentifier(node)) {
+    if (Object.prototype.hasOwnProperty.call(scope, node.text)) {
+      return scope[node.text];
+    }
+    return UNRESOLVABLE;
+  }
+
+  if (ts.isPropertyAccessExpression(node)) {
+    const base = evaluateStaticNode(node.expression, scope);
+    if (base && typeof base === "object" && Object.prototype.hasOwnProperty.call(base, node.name.text)) {
+      return base[node.name.text];
+    }
+    return UNRESOLVABLE;
+  }
+
+  if (ts.isElementAccessExpression(node)) {
+    const base = evaluateStaticNode(node.expression, scope);
+    const key = evaluateStaticNode(node.argumentExpression, scope);
+    if (
+      base &&
+      typeof base === "object" &&
+      key !== UNRESOLVABLE &&
+      Object.prototype.hasOwnProperty.call(base, key)
+    ) {
+      return base[key];
+    }
+    return UNRESOLVABLE;
+  }
+
+  if (ts.isArrayLiteralExpression(node)) {
+    const out = [];
+    for (const el of node.elements) {
+      if (ts.isSpreadElement(el)) {
+        const spreadVal = evaluateStaticNode(el.expression, scope);
+        if (!Array.isArray(spreadVal)) return UNRESOLVABLE;
+        out.push(...spreadVal);
+      } else {
+        const val = evaluateStaticNode(el, scope);
+        if (val === UNRESOLVABLE) return UNRESOLVABLE;
+        out.push(val);
+      }
+    }
+    return out;
+  }
+
+  if (ts.isObjectLiteralExpression(node)) {
+    const out = Object.create(null);
+    for (const prop of node.properties) {
+      if (ts.isSpreadAssignment(prop)) {
+        const spreadVal = evaluateStaticNode(prop.expression, scope);
+        if (!spreadVal || typeof spreadVal !== "object" || Array.isArray(spreadVal)) {
+          continue;
+        }
+        Object.assign(out, spreadVal);
+      } else if (ts.isPropertyAssignment(prop)) {
+        const key = getPropertyKeyName(prop.name, scope);
+        if (key === UNRESOLVABLE) continue;
+        const val = evaluateStaticNode(prop.initializer, scope);
+        if (val !== UNRESOLVABLE) {
+          out[key] = val;
+        }
+      } else if (ts.isShorthandPropertyAssignment(prop)) {
+        const key = prop.name.text;
+        if (Object.prototype.hasOwnProperty.call(scope, key)) {
+          out[key] = scope[key];
+        }
+      }
+    }
+    return out;
+  }
+
+  // Support static Object.fromEntries(Object.entries(obj).map(([k, v]) => [`ds-${k}`, v]))
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    ts.isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === "Object" &&
+    node.expression.name.text === "fromEntries" &&
+    node.arguments.length === 1
+  ) {
+    const entriesExpr = unwrapStaticExpr(node.arguments[0]);
+    if (
+      entriesExpr &&
+      ts.isCallExpression(entriesExpr) &&
+      ts.isPropertyAccessExpression(entriesExpr.expression) &&
+      entriesExpr.expression.name.text === "map" &&
+      entriesExpr.arguments.length >= 1
+    ) {
+      const targetCall = unwrapStaticExpr(entriesExpr.expression.expression);
+      const mapCb = unwrapStaticExpr(entriesExpr.arguments[0]);
+      if (
+        targetCall &&
+        ts.isCallExpression(targetCall) &&
+        ts.isPropertyAccessExpression(targetCall.expression) &&
+        ts.isIdentifier(targetCall.expression.expression) &&
+        targetCall.expression.expression.text === "Object" &&
+        targetCall.expression.name.text === "entries" &&
+        targetCall.arguments.length === 1 &&
+        mapCb &&
+        ts.isArrowFunction(mapCb) &&
+        !ts.isBlock(mapCb.body) &&
+        mapCb.parameters.length >= 1
+      ) {
+        const sourceObj = evaluateStaticNode(targetCall.arguments[0], scope);
+        if (sourceObj && typeof sourceObj === "object" && !Array.isArray(sourceObj)) {
+          const p0 = mapCb.parameters[0].name;
+          if (ts.isArrayBindingPattern(p0) && p0.elements.length >= 2) {
+            const kName = ts.isBindingElement(p0.elements[0]) && ts.isIdentifier(p0.elements[0].name)
+              ? p0.elements[0].name.text
+              : null;
+            const vName = ts.isBindingElement(p0.elements[1]) && ts.isIdentifier(p0.elements[1].name)
+              ? p0.elements[1].name.text
+              : null;
+            if (kName && vName) {
+              const out = Object.create(null);
+              for (const [k, v] of Object.entries(sourceObj)) {
+                const localScope = Object.assign(Object.create(null), scope, {
+                  [kName]: k,
+                  [vName]: v,
+                });
+                const pair = evaluateStaticNode(mapCb.body, localScope);
+                if (Array.isArray(pair) && pair.length >= 2) {
+                  out[String(pair[0])] = pair[1];
+                }
+              }
+              return out;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return UNRESOLVABLE;
 }
 
 function isDesignTokensImport(spec, rootDir, fromFile) {
@@ -47,6 +248,85 @@ function isDesignTokensImport(spec, rootDir, fromFile) {
   return false;
 }
 
+function parseStaticTsExports(filePath, rootDir, externalModules = {}) {
+  const source = fs.readFileSync(filePath, "utf8");
+  const sf = ts.createSourceFile(
+    filePath,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+
+  const scope = Object.create(null);
+  const exportsObj = Object.create(null);
+
+  // Bind imported symbols from statically-evaluated sibling modules (e.g., DESIGN_TOKENS)
+  for (const stmt of sf.statements) {
+    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      const spec = stmt.moduleSpecifier.text;
+      let modExports = null;
+      if (isDesignTokensImport(spec, rootDir, filePath) && externalModules.designTokens) {
+        modExports = externalModules.designTokens;
+      }
+      if (!modExports || !stmt.importClause) continue;
+      if (stmt.importClause.name && Object.prototype.hasOwnProperty.call(modExports, "default")) {
+        scope[stmt.importClause.name.text] = modExports.default;
+      }
+      const nb = stmt.importClause.namedBindings;
+      if (nb && ts.isNamespaceImport(nb)) {
+        scope[nb.name.text] = modExports;
+      } else if (nb && ts.isNamedImports(nb)) {
+        for (const el of nb.elements) {
+          const orig = el.propertyName ? el.propertyName.text : el.name.text;
+          if (Object.prototype.hasOwnProperty.call(modExports, orig)) {
+            scope[el.name.text] = modExports[orig];
+          }
+        }
+      }
+    }
+  }
+
+  // Evaluate top-level variable statements and export assignments statically
+  for (const stmt of sf.statements) {
+    if (ts.isVariableStatement(stmt)) {
+      const isExported = Boolean(
+        stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+      );
+      for (const decl of stmt.declarationList.declarations) {
+        if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+        const val = evaluateStaticNode(decl.initializer, scope);
+        if (val !== UNRESOLVABLE) {
+          scope[decl.name.text] = val;
+          if (isExported) {
+            exportsObj[decl.name.text] = val;
+          }
+        }
+      }
+    } else if (ts.isExportAssignment(stmt) && !stmt.isExportEquals && stmt.expression) {
+      const val = evaluateStaticNode(stmt.expression, scope);
+      if (val !== UNRESOLVABLE) {
+        exportsObj.default = val;
+      }
+    } else if (
+      ts.isExportDeclaration(stmt) &&
+      !stmt.moduleSpecifier &&
+      stmt.exportClause &&
+      ts.isNamedExports(stmt.exportClause)
+    ) {
+      for (const el of stmt.exportClause.elements) {
+        const local = el.propertyName ? el.propertyName.text : el.name.text;
+        const exported = el.name.text;
+        if (Object.prototype.hasOwnProperty.call(scope, local)) {
+          exportsObj[exported] = scope[local];
+        }
+      }
+    }
+  }
+
+  return exportsObj;
+}
+
 export function auditDesignTokens(rootDir = process.cwd()) {
   const root = path.resolve(rootDir);
   const violations = [];
@@ -61,16 +341,15 @@ export function auditDesignTokens(rootDir = process.cwd()) {
     return { ok: false, totalViolations: violations.length, violations };
   }
 
-  const designTokensMod = loadTsModule(tokensPath, () => ({}));
+  const designTokensMod = parseStaticTsExports(tokensPath, root);
   const DESIGN_TOKENS = designTokensMod.DESIGN_TOKENS;
-  const tailwindMod = loadTsModule(tailwindPath, (spec) => {
-    if (isDesignTokensImport(spec, root, tailwindPath)) return designTokensMod;
-    return {};
+  const tailwindMod = parseStaticTsExports(tailwindPath, root, {
+    designTokens: designTokensMod,
   });
   const tailwindConfig = tailwindMod.default ?? tailwindMod;
 
   if (!DESIGN_TOKENS || typeof DESIGN_TOKENS !== "object") {
-    add("design-tokens-export", "src/utils/design-tokens.ts", "Missing exported DESIGN_TOKENS object.");
+    add("design-tokens-export", "src/utils/design-tokens.ts", "Missing statically-analyzable exported DESIGN_TOKENS object.");
     return { ok: false, totalViolations: violations.length, violations };
   }
 
@@ -150,24 +429,99 @@ export function auditDesignTokens(rootDir = process.cwd()) {
       add("globals-css-tabular-nums", "src/app/globals.css", "src/app/globals.css must declare tabular-nums for financial numeral alignment.");
     }
     const cssColorVars = new Map();
+    const seenColorDecls = new Map();
+    const walkCssFiles = (dir, out = []) => {
+      if (!fs.existsSync(dir)) return out;
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (ent.name.startsWith(".") || ent.name === "node_modules") continue;
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) walkCssFiles(full, out);
+        else if (ent.isFile() && ent.name.endsWith(".css")) out.push(full);
+      }
+      return out.sort();
+    };
+    const allCssFiles = walkCssFiles(path.join(root, "src"));
     const cssVarRe = /--color-([a-z0-9-]+)\s*:\s*([^;]+?)\s*;/g;
+    const functionalColorRe = /:\s*[^;{}]*?\b((?:rgba?|hsla?|oklch|color-mix)\s*\([^)]*\))/gi;
     let m;
-    while ((m = cssVarRe.exec(commentFreeCss)) !== null) {
-      const [, name, rawVal] = m;
-      const val = rawVal.trim();
-      if (val.startsWith("var(")) continue;
-      cssColorVars.set(name, val);
-      if (!Object.prototype.hasOwnProperty.call(tokenColors, name)) {
+
+    for (const cssFilePath of allCssFiles) {
+      const cssRel = path.relative(root, cssFilePath).split(path.sep).join("/");
+      const rawCss = fs.readFileSync(cssFilePath, "utf8");
+      const cleanCss = rawCss.replace(/\/\*[\s\S]*?\*\//g, (c) =>
+        c.replace(/[^\n]/g, " "),
+      );
+
+      cssVarRe.lastIndex = 0;
+      while ((m = cssVarRe.exec(cleanCss)) !== null) {
+        const [, name, rawVal] = m;
+        const val = rawVal.trim();
+        if (seenColorDecls.has(name)) {
+          add(
+            "css-duplicate-color-token",
+            cssRel,
+            `Duplicate "--color-${name}" declaration in ${cssRel} (already declared in ${seenColorDecls.get(name)}); token shadowing is forbidden.`,
+          );
+        } else {
+          seenColorDecls.set(name, cssRel);
+        }
+
+        if (val.startsWith("var(")) {
+          const refMatch = val.match(/^var\(\s*--color-([a-z0-9-]+)\s*\)$/);
+          if (!refMatch || !Object.prototype.hasOwnProperty.call(tokenColors, refMatch[1])) {
+            add(
+              "globals-css-token-drift",
+              cssRel,
+              `CSS variable "--color-${name}: ${val}" references a non-token variable; only canonical DESIGN_TOKENS.colors values or var(--color-<token>) aliases are allowed.`,
+            );
+          } else {
+            cssColorVars.set(name, tokenColors[refMatch[1]]);
+          }
+          continue;
+        }
+        cssColorVars.set(name, val);
+        if (!Object.prototype.hasOwnProperty.call(tokenColors, name)) {
+          add(
+            "globals-css-orphan-color-token",
+            cssRel,
+            `CSS variable "--color-${name}: ${val}" is not declared in DESIGN_TOKENS.colors.`,
+          );
+        } else if (tokenColors[name].toLowerCase() !== val.toLowerCase()) {
+          add(
+            "globals-css-token-drift",
+            cssRel,
+            `CSS variable "--color-${name}: ${val}" drifted from DESIGN_TOKENS.colors["${name}"] ("${tokenColors[name]}").`,
+          );
+        }
+      }
+
+      // Ban raw #hex and functional colors (rgb/rgba/hsl/hsla/oklch/color-mix) outside :root and @theme blocks across all src/**/*.css
+      const strippedBlocks =
+        cssRel === "src/app/globals.css"
+          ? cleanCss
+              .replace(/:root\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "))
+              .replace(/@theme(?:\s+inline)?\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "))
+          : cleanCss;
+      if (cssRel !== "src/app/globals.css") {
+        const extraHexRe = /:\s*[^;{}]*?(#[0-9a-fA-F]{3,8})\b/g;
+        let hm;
+        while ((hm = extraHexRe.exec(strippedBlocks)) !== null) {
+          const line = strippedBlocks.slice(0, hm.index).split("\n").length;
+          add(
+            "globals-css-hardcoded-hex",
+            cssRel,
+            `Hardcoded color literal "${hm[1]}" at line ${line}; reference a design token via var(--color-...) instead.`,
+          );
+        }
+      }
+      functionalColorRe.lastIndex = 0;
+      let fm;
+      while ((fm = functionalColorRe.exec(strippedBlocks)) !== null) {
+        const line = strippedBlocks.slice(0, fm.index).split("\n").length;
         add(
-          "globals-css-orphan-color-token",
-          "src/app/globals.css",
-          `CSS variable "--color-${name}: ${val}" is not declared in DESIGN_TOKENS.colors.`,
-        );
-      } else if (tokenColors[name].toLowerCase() !== val.toLowerCase()) {
-        add(
-          "globals-css-token-drift",
-          "src/app/globals.css",
-          `CSS variable "--color-${name}: ${val}" drifted from DESIGN_TOKENS.colors["${name}"] ("${tokenColors[name]}").`,
+          "css-hardcoded-functional-color",
+          cssRel,
+          `Hardcoded functional color "${fm[1]}" at line ${line}; reference a design token via var(--color-...) instead.`,
         );
       }
     }
@@ -182,7 +536,6 @@ export function auditDesignTokens(rootDir = process.cwd()) {
     }
 
     // 5b. Verify every DESIGN_TOKENS.spacing key is declared in :root as --space-<key>
-    //     (parsed from commentFreeCss so commented-out :root blocks cannot mask missing tokens)
     const rootBlockRe = /:root\s*\{([\s\S]*?)\}/g;
     const rootBlocks = [];
     while ((m = rootBlockRe.exec(commentFreeCss)) !== null) {
@@ -212,7 +565,7 @@ export function auditDesignTokens(rootDir = process.cwd()) {
     const withoutTokenBlocks = commentFreeCss
       .replace(/:root\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "))
       .replace(/@theme(?:\s+inline)?\s*\{[\s\S]*?\}/g, (b) => b.replace(/[^\n]/g, " "));
-    const rawHexRe = /:\s*[^;{}\n]*?(#[0-9a-fA-F]{3,8})\b/g;
+    const rawHexRe = /:\s*[^;{}]*?(#[0-9a-fA-F]{3,8})\b/g;
     while ((m = rawHexRe.exec(withoutTokenBlocks)) !== null) {
       const hexLiteral = m[1];
       const line = withoutTokenBlocks.slice(0, m.index).split("\n").length;

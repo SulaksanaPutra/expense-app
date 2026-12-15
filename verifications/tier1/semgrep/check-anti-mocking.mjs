@@ -25,7 +25,7 @@ const BENCHMARK_HUMAN_MOCK_RATIO = 0.26;
 const BENCHMARK_AGENT_MOCK_RATIO = 0.36;
 
 const FOCUSED_TEST_RE = /(?:\.only(?:\.\w+)?|\b(?:fit|fdescribe))\s*\(/g;
-const SKIPPED_TEST_RE = /\b(?:(?:describe|it|test)\.(?:skip|fixme)|xit|xdescribe|xtest)\s*\(/g;
+const SKIPPED_TEST_RE = /\b(?:(?:describe|it|test)\.(?:skip|fixme|todo)|(?:describe|it|test)\.skipIf\s*\(\s*true\s*\)|xit|xdescribe|xtest)\s*\(/g;
 const TEST_BLOCK_RE = /\b(?:it|test)(?:\.(?:each|concurrent|sequential|for))?\s*\(/g;
 const ASSERTION_CALL_RE = /\b(?:expect|assert|expectTypeOf)\w*\s*\(/;
 const MOCK_CALL_RE =
@@ -38,9 +38,9 @@ const HANDLES_404_CONTRACT_RE =
   /\bRECORD_NOT_FOUND\b|\bstatus\s*:\s*404\b|\bemptyCollectionResponse\b/;
 const E2E_ERROR_GUARD_SPEC_RE = /^(?:\.\/|\.\.\/)+helpers\/error-guard(?:\.ts)?$/;
 const TAUTOLOGY_RE =
-  /\bexpect\s*\(\s*(?:(true|false|null|undefined|-?\d+(?:\.\d+)?)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)|true\s*\)\s*\.\s*toBeTruthy\s*\(\s*\)|false\s*\)\s*\.\s*toBeFalsy\s*\(\s*\)|null\s*\)\s*\.\s*toBeNull\s*\(\s*\)|undefined\s*\)\s*\.\s*toBeUndefined\s*\(\s*\))/g;
+  /\bexpect\s*\(\s*(?:(true|false|null|undefined|-?\d+(?:\.\d+)?|[A-Za-z_$][A-Za-z0-9_$]*)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)|true\s*\)\s*\.\s*toBeTruthy\s*\(\s*\)|false\s*\)\s*\.\s*toBeFalsy\s*\(\s*\)|null\s*\)\s*\.\s*toBeNull\s*\(\s*\)|undefined\s*\)\s*\.\s*toBeUndefined\s*\(\s*\))/g;
 const DISABLED_VERIFICATION_RE =
-  /\bexpect\.assertions\s*\(\s*0\s*\)|\bvi\.stubGlobal\s*\(\s*["']expect["']|anti-mock-disable/g;
+  /\bexpect\.assertions\s*\(\s*0\s*\)|\b(?:vi|jest)\.(?:stubGlobal|spyOn)\s*\(\s*(?:globalThis\s*,\s*)?["']expect["']|\bObject\.defineProperty\s*\(\s*(?:globalThis|window)\s*,\s*["']expect["']|\bvi\.mock\s*\(\s*["']vitest["']|anti-mock-disable/g;
 
 function getScriptKind(filePath) {
   const ext = path.extname(String(filePath)).toLowerCase();
@@ -141,7 +141,7 @@ export function analyzeTestFile(filePath, content, options = {}) {
     });
   }
 
-  // 2. Hard violation: tautological assertions like expect(true).toBe(true), expect(1).toBe(1)
+  // 2. Hard violation: tautological assertions like expect(true).toBe(true), expect(1).toBe(1), expect("a").toBe("a")
   TAUTOLOGY_RE.lastIndex = 0;
   while ((m = TAUTOLOGY_RE.exec(code)) !== null) {
     violations.push({
@@ -152,6 +152,41 @@ export function analyzeTestFile(filePath, content, options = {}) {
       message: `Tautological assertion "${m[0].trim()}" proves nothing about system behavior.`,
     });
   }
+
+  // 2b. AST string-literal tautology check (codeMasked blanks string literals before regex)
+  const inspectStringTautologies = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isCallExpression(node.expression.expression) &&
+      ts.isIdentifier(node.expression.expression.expression) &&
+      node.expression.expression.expression.text === "expect" &&
+      node.expression.expression.arguments.length === 1 &&
+      node.arguments.length === 1
+    ) {
+      const matcher = node.expression.name.text;
+      const lhs = node.expression.expression.arguments[0];
+      const rhs = node.arguments[0];
+      if (
+        (matcher === "toBe" || matcher === "toEqual" || matcher === "toStrictEqual") &&
+        (ts.isStringLiteral(lhs) || ts.isNoSubstitutionTemplateLiteral(lhs)) &&
+        (ts.isStringLiteral(rhs) || ts.isNoSubstitutionTemplateLiteral(rhs)) &&
+        lhs.text === rhs.text
+      ) {
+        violations.push({
+          file: filePath,
+          line:
+            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+              .line + 1,
+          rule: "no-tautological-assertion",
+          severity: "error",
+          message: `Tautological string assertion "${node.getText(sourceFile)}" proves nothing about system behavior.`,
+        });
+      }
+    }
+    ts.forEachChild(node, inspectStringTautologies);
+  };
+  inspectStringTautologies(sourceFile);
 
   // 3. Hard violation: disabled/bypassed verification checks
   DISABLED_VERIFICATION_RE.lastIndex = 0;
@@ -195,6 +230,61 @@ export function analyzeTestFile(filePath, content, options = {}) {
     return false;
   }
 
+  let conditionalOnlyAssertionCount = 0;
+  let firstConditionalAssertionLine = 1;
+
+  function blockHasUnconditionalAssertion(bodyNode) {
+    if (!bodyNode) return false;
+    if (!ts.isBlock(bodyNode)) {
+      const exprSlice = code.slice(bodyNode.getStart(sourceFile), bodyNode.getEnd());
+      return ASSERTION_CALL_RE.test(exprSlice);
+    }
+    let seenEarlyReturn = false;
+    for (const stmt of bodyNode.statements) {
+      if (ts.isReturnStatement(stmt)) {
+        const retSlice = code.slice(stmt.getStart(sourceFile), stmt.getEnd());
+        if (!seenEarlyReturn && ASSERTION_CALL_RE.test(retSlice)) return true;
+        seenEarlyReturn = true;
+        continue;
+      }
+      if (seenEarlyReturn) continue;
+      if (ts.isTryStatement(stmt)) {
+        if (stmt.catchClause) {
+          let catchThrows = false;
+          const findThrow = (n) => {
+            if (catchThrows) return;
+            if (ts.isThrowStatement(n)) catchThrows = true;
+            else if (!ts.isFunctionLike(n)) ts.forEachChild(n, findThrow);
+          };
+          findThrow(stmt.catchClause.block);
+          if (!catchThrows) {
+            continue; // Assertions inside try { ... } catch {} without rethrow are swallowed
+          }
+        }
+      }
+      if (ts.isIfStatement(stmt) || ts.isSwitchStatement(stmt)) {
+        // Check if this if-statement is an early-return guard (`if (!env) return;`)
+        let hasReturn = false;
+        const findRet = (n) => {
+          if (hasReturn) return;
+          if (ts.isReturnStatement(n)) hasReturn = true;
+          else if (!ts.isFunctionLike(n)) ts.forEachChild(n, findRet);
+        };
+        findRet(stmt.thenStatement || stmt);
+        if (hasReturn) {
+          seenEarlyReturn = true;
+        }
+        continue;
+      }
+      // Top-level unconditional statement (not an if/switch, not after an early return)
+      const stmtSlice = code.slice(stmt.getStart(sourceFile), stmt.getEnd());
+      if (ASSERTION_CALL_RE.test(stmtSlice)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function inspectTestCallbacks(node) {
     if (
       ts.isCallExpression(node) &&
@@ -208,6 +298,13 @@ export function analyzeTestFile(filePath, content, options = {}) {
           perTestEmptyCount += 1;
           if (perTestEmptyCount === 1) {
             firstEmptyTestLine =
+              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+                .line + 1;
+          }
+        } else if (!blockHasUnconditionalAssertion(cb.body)) {
+          conditionalOnlyAssertionCount += 1;
+          if (conditionalOnlyAssertionCount === 1) {
+            firstConditionalAssertionLine =
               sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
                 .line + 1;
           }
@@ -239,6 +336,16 @@ export function analyzeTestFile(filePath, content, options = {}) {
     }
   }
 
+  if (conditionalOnlyAssertionCount > 0) {
+    violations.push({
+      file: filePath,
+      line: firstConditionalAssertionLine,
+      rule: "no-conditional-only-assertions",
+      severity: "error",
+      message: `Test file contains ${conditionalOnlyAssertionCount} test case(s) whose expect()/assert() calls only execute conditionally or after an early return.`,
+    });
+  }
+
   // 5. Advisory metrics: mock usage & .skip() counts
   const mockMatches = code.match(MOCK_CALL_RE) || [];
   const skipMatches = code.match(SKIPPED_TEST_RE) || [];
@@ -255,13 +362,35 @@ export function analyzeTestFile(filePath, content, options = {}) {
     else warnings.push(entry);
   }
 
-  if (mockMatches.length >= 6) {
+  const isSetupFile = /(?:^|\/)tests\/setup(?:\/|[^/]*\.)/i.test(String(filePath).replace(/\\/g, "/"));
+  if (isSetupFile && mockMatches.length > 0) {
+    violations.push({
+      file: filePath,
+      line: 1,
+      rule: "no-global-mocks-in-setup",
+      severity: "error",
+      message: `Global setup file "${filePath}" contains ${mockMatches.length} vi.mock/vi.stubGlobal call(s); global test-suite mocking in setup files is forbidden.`,
+    });
+  } else if (mockMatches.length >= 6) {
     violations.push({
       file: filePath,
       line: 1,
       rule: "max-mock-density-per-file",
       severity: "error",
       message: `File contains ${mockMatches.length} vi.mock/vi.spyOn calls (max allowed: 5); split tests or test real pure modules/contracts instead of over-mocking.`,
+    });
+  }
+
+  // Negated literal tautology: expect(true).not.toBe(false), expect(1).not.toEqual(2), etc.
+  const NEGATED_LITERAL_TAUTOLOGY_RE =
+    /\bexpect\s*\(\s*(?:true|false|null|undefined|-?\d+(?:\.\d+)?|"[^"]*"|'[^']*')\s*\)\s*\.not\.(?:toBe|toEqual|toStrictEqual)\s*\(\s*(?:true|false|null|undefined|-?\d+(?:\.\d+)?|"[^"]*"|'[^']*')\s*\)/g;
+  for (const tm of code.matchAll(NEGATED_LITERAL_TAUTOLOGY_RE)) {
+    violations.push({
+      file: filePath,
+      line: lineNumberAt(code, tm.index ?? 0),
+      rule: "no-tautological-assertion",
+      severity: "error",
+      message: "Tautological negated literal assertion (e.g. expect(true).not.toBe(false)) proves nothing.",
     });
   }
 
@@ -402,10 +531,25 @@ export function auditTestSuite(rootDir = process.cwd(), options = {}) {
   const root = path.resolve(rootDir);
   const testsDir = path.join(root, "tests");
   const e2eDir = path.join(root, "tests", "e2e");
-  const testFiles = [
-    ...collectTestFiles(testsDir, /\.test\.(?:ts|tsx)$/),
-    ...collectTestFiles(e2eDir, /\.spec\.ts$/),
-  ];
+  const srcDir = path.join(root, "src");
+  const helpersDir = path.join(root, "tests", "helpers");
+  const fixturesDir = path.join(root, "tests", "fixtures");
+  const setupFiles = fs.existsSync(testsDir)
+    ? fs
+        .readdirSync(testsDir, { withFileTypes: true })
+        .filter((e) => e.isFile() && /^setup.*\.(?:ts|tsx|mts|mjs|js)$/.test(e.name))
+        .map((e) => path.join(testsDir, e.name))
+    : [];
+  const testFiles = Array.from(
+    new Set([
+      ...collectTestFiles(testsDir, /\.(?:ts|tsx|mts|mjs|js)$/),
+      ...collectTestFiles(srcDir, /\.(?:test|spec)\.(?:ts|tsx)$/),
+      ...collectTestFiles(e2eDir, /\.spec\.ts$/),
+      ...collectTestFiles(helpersDir, /\.(?:ts|tsx)$/),
+      ...collectTestFiles(fixturesDir, /\.(?:ts|tsx)$/),
+      ...setupFiles,
+    ]),
+  ).sort();
 
   const fileReports = [];
   const allViolations = [];
@@ -469,11 +613,12 @@ function main() {
   let rootDir = process.cwd();
   let json = false;
   let failOnViolation = false;
-  let strict = false;
+  let strict = process.env.CI === "true";
 
   for (const arg of argv) {
     if (arg === "--json") json = true;
     else if (arg === "--strict") strict = true;
+    else if (arg === "--no-strict") strict = false;
     else if (arg === "--fail-on-violation") failOnViolation = true;
     else if (arg.startsWith("--root=")) rootDir = arg.slice("--root=".length);
   }

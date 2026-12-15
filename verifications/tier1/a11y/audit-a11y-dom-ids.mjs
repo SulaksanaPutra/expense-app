@@ -80,14 +80,20 @@ function discoverUiInteractivePrimitives(rootDir) {
         scanUiDir(full);
       } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
         const src = fs.readFileSync(full, "utf8");
+        const rendersInteractiveDom =
+          /<(?:button|input|select|textarea|a)\b/.test(src) ||
+          INTERACTIVE_ROLE_RE.test(src) ||
+          /\b(?:onClick|onKeyDown)\s*=/.test(src);
         let m;
         while ((m = exportRe.exec(src)) !== null) {
-          if (CUSTOM_INTERACTIVE_TAG_RE.test(m[1])) primitives.add(m[1]);
+          if (CUSTOM_INTERACTIVE_TAG_RE.test(m[1]) || rendersInteractiveDom) primitives.add(m[1]);
         }
         while ((m = namedExportRe.exec(src)) !== null) {
           for (const part of m[1].split(",")) {
             const name = part.replace(/\btype\s+/, "").trim().split(/\s+as\s+/).pop()?.trim();
-            if (name && CUSTOM_INTERACTIVE_TAG_RE.test(name)) primitives.add(name);
+            if (name && (CUSTOM_INTERACTIVE_TAG_RE.test(name) || rendersInteractiveDom)) {
+              primitives.add(name);
+            }
           }
         }
       }
@@ -106,6 +112,7 @@ function isInteractiveTag(tagName, attrs, uiPrimitives) {
     return true;
   }
   if (INTERACTIVE_ROLE_RE.test(attrs)) return true;
+  if (/\b(?:onClick|onKeyDown|tabIndex)\s*=/.test(attrs)) return true;
   return false;
 }
 
@@ -117,8 +124,7 @@ function walk(dir, rootDir) {
     if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      // Skip ui primitive internals (they expose & forward id/aria props to callers)
-      if (full === uiPrimitivesDir) continue;
+      // Audit src/components/ui/ interactive DOM as well (Sim 17)
       out.push(...walk(full, rootDir));
     } else if (entry.name.endsWith(".tsx")) {
       out.push(full);
@@ -132,8 +138,83 @@ function walk(dir, rootDir) {
  * TypeScript generics (`useState<Foo<Bar>>()`), comments, and arrow functions
  * never corrupt JSX tag boundaries.
  */
+function extractAstAttrValue(attr) {
+  if (!attr.initializer) return { present: true, isStatic: false, staticValue: null, isEmpty: false };
+  if (ts.isStringLiteral(attr.initializer)) {
+    const val = attr.initializer.text;
+    return { present: true, isStatic: true, staticValue: val, isEmpty: val.trim().length === 0 };
+  }
+  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
+    let expr = attr.initializer.expression;
+    while (
+      expr &&
+      (ts.isParenthesizedExpression(expr) ||
+        ts.isAsExpression(expr) ||
+        ts.isSatisfiesExpression(expr) ||
+        ts.isNonNullExpression(expr))
+    ) {
+      expr = expr.expression;
+    }
+    if (
+      expr.kind === ts.SyntaxKind.NullKeyword ||
+      expr.kind === ts.SyntaxKind.FalseKeyword ||
+      (ts.isIdentifier(expr) && expr.text === "undefined")
+    ) {
+      return { present: true, isStatic: true, staticValue: "", isEmpty: true };
+    }
+    if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+      const val = expr.text;
+      return { present: true, isStatic: true, staticValue: val, isEmpty: val.trim().length === 0 };
+    }
+    return { present: true, isStatic: false, staticValue: null, isEmpty: false };
+  }
+  return { present: true, isStatic: false, staticValue: null, isEmpty: false };
+}
+
+function jsxElementHasRealVisibleText(jsxElement) {
+  if (!jsxElement || !ts.isJsxElement(jsxElement)) return false;
+  let found = false;
+  function walkChildren(children) {
+    for (const child of children) {
+      if (found) return;
+      if (ts.isJsxText(child) && child.text.trim().length > 0) {
+        found = true;
+        return;
+      }
+      if (ts.isJsxExpression(child) && child.expression) {
+        if (
+          (ts.isStringLiteral(child.expression) ||
+            ts.isNoSubstitutionTemplateLiteral(child.expression)) &&
+          child.expression.text.trim().length > 0
+        ) {
+          found = true;
+          return;
+        }
+      }
+      if (ts.isJsxElement(child)) {
+        const isAriaHidden = child.openingElement.attributes.properties.some((p) => {
+          if (!ts.isJsxAttribute(p) || !ts.isIdentifier(p.name) || p.name.text !== "aria-hidden") return false;
+          if (!p.initializer) return true;
+          if (ts.isStringLiteral(p.initializer)) return p.initializer.text === "true";
+          if (ts.isJsxExpression(p.initializer) && p.initializer.expression) {
+            return p.initializer.expression.kind === ts.SyntaxKind.TrueKeyword ||
+              (ts.isStringLiteral(p.initializer.expression) && p.initializer.expression.text === "true");
+          }
+          return false;
+        });
+        if (!isAriaHidden) walkChildren(child.children);
+      } else if (ts.isJsxFragment(child)) {
+        walkChildren(child.children);
+      }
+    }
+  }
+  walkChildren(jsxElement.children);
+  return found;
+}
+
 function findJsxOpeningTags(source, filePath = "component.tsx", uiPrimitives = null) {
   const tags = [];
+  const staticIdLines = new Map();
   const sf = ts.createSourceFile(
     filePath,
     source,
@@ -146,24 +227,40 @@ function findJsxOpeningTags(source, filePath = "component.tsx", uiPrimitives = n
     if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
       const tagName = node.tagName.getText(sf);
       const attrs = node.attributes.getText(sf);
-      if (isInteractiveTag(tagName, attrs, uiPrimitives)) {
-        const line =
-          sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-        const selfClosing = ts.isJsxSelfClosingElement(node);
-        let innerPreview = "";
-        if (!selfClosing && node.parent && ts.isJsxElement(node.parent)) {
-          const start = node.getEnd();
-          const end = node.parent.closingElement.getStart(sf);
-          if (end > start) {
-            innerPreview = source.slice(start, Math.min(end, start + 600));
+      const line =
+        sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+
+      const attrMap = new Map();
+      let hasSpreadProps = false;
+      for (const prop of node.attributes.properties) {
+        if (ts.isJsxSpreadAttribute(prop)) {
+          hasSpreadProps = true;
+        } else if (ts.isJsxAttribute(prop)) {
+          const pName = prop.name.getText(sf);
+          const info = extractAstAttrValue(prop);
+          attrMap.set(pName, info);
+          if (pName === "id" && info.isStatic && info.staticValue && !info.isEmpty) {
+            const lines = staticIdLines.get(info.staticValue) ?? [];
+            lines.push(line);
+            staticIdLines.set(info.staticValue, lines);
           }
         }
+      }
+
+      if (isInteractiveTag(tagName, attrs, uiPrimitives)) {
+        const selfClosing = ts.isJsxSelfClosingElement(node);
+        const hasRealText =
+          !selfClosing && node.parent && ts.isJsxElement(node.parent)
+            ? jsxElementHasRealVisibleText(node.parent)
+            : false;
         tags.push({
           tagName,
           line,
           attrs,
+          attrMap,
+          hasSpreadProps,
           selfClosing,
-          innerPreview,
+          hasRealText,
         });
       }
     }
@@ -171,7 +268,7 @@ function findJsxOpeningTags(source, filePath = "component.tsx", uiPrimitives = n
   }
 
   visit(sf);
-  return tags;
+  return { tags, staticIdLines };
 }
 
 function hasProp(attrs, propName) {
@@ -222,19 +319,10 @@ export function auditA11yDomIds(rootDir = process.cwd()) {
   for (const absPath of files) {
     const relPath = path.relative(root, absPath).split(path.sep).join("/");
     const source = fs.readFileSync(absPath, "utf8");
-    const tags = findJsxOpeningTags(source, absPath, uiPrimitives);
+    const { tags, staticIdLines } = findJsxOpeningTags(source, absPath, uiPrimitives);
     const labelHtmlForIds = collectLabelHtmlForIds(source);
+    const isUiPrimitiveFile = relPath.startsWith("src/components/ui/");
 
-    const staticIdLines = new Map();
-    const staticIdRe = /\bid="([a-zA-Z0-9_-]+)"/g;
-    let idMatch;
-    while ((idMatch = staticIdRe.exec(source)) !== null) {
-      const idVal = idMatch[1];
-      const idLine = source.slice(0, idMatch.index).split("\n").length;
-      const lines = staticIdLines.get(idVal) ?? [];
-      lines.push(idLine);
-      staticIdLines.set(idVal, lines);
-    }
     for (const [idVal, lines] of staticIdLines.entries()) {
       if (lines.length > 1) {
         violations.push({
@@ -246,33 +334,48 @@ export function auditA11yDomIds(rootDir = process.cwd()) {
       }
     }
 
+    const hasNonEmptyAttr = (attrMap, name) => {
+      const info = attrMap.get(name);
+      return Boolean(info && info.present && !info.isEmpty);
+    };
+
     for (const tag of tags) {
       totalInteractive += 1;
-      const { tagName, line, attrs, innerPreview } = tag;
+      const { tagName, line, attrMap, hasSpreadProps, hasRealText } = tag;
+
+      // UI primitive files that forward `{...props}` to a native element expose id/aria to callers,
+      // unless they explicitly pass an empty aria-label=""!
+      const ariaLabelInfo = attrMap.get("aria-label");
+      const hasEmptyAriaLabel = Boolean(ariaLabelInfo && ariaLabelInfo.isEmpty);
+      if (isUiPrimitiveFile && hasSpreadProps && !hasEmptyAriaLabel) {
+        continue;
+      }
 
       const hasId =
-        hasProp(attrs, "id") ||
-        hasProp(attrs, "data-testid") ||
-        (tagName === "SegmentedControl" && hasProp(attrs, "idPrefix"));
+        hasNonEmptyAttr(attrMap, "id") ||
+        hasNonEmptyAttr(attrMap, "data-testid") ||
+        (tagName === "SegmentedControl" && hasNonEmptyAttr(attrMap, "idPrefix"));
 
       const isFormField = FORM_FIELD_TAG_RE.test(tagName);
-      const staticId = getStaticPropValue(attrs, "id");
+      const idInfo = attrMap.get("id");
+      const staticId = idInfo && idInfo.isStatic && !idInfo.isEmpty ? idInfo.staticValue : null;
 
       let hasAccessibleName =
-        hasProp(attrs, "aria-label") ||
-        hasProp(attrs, "aria-labelledby") ||
-        hasProp(attrs, "ariaLabel") ||
-        hasProp(attrs, "triggerAriaLabel") ||
-        hasProp(attrs, "label") ||
+        hasNonEmptyAttr(attrMap, "aria-label") ||
+        hasNonEmptyAttr(attrMap, "aria-labelledby") ||
+        hasNonEmptyAttr(attrMap, "ariaLabel") ||
+        hasNonEmptyAttr(attrMap, "triggerAriaLabel") ||
+        hasNonEmptyAttr(attrMap, "label") ||
         (staticId !== null && labelHtmlForIds.has(staticId));
 
       if (!hasAccessibleName && !isFormField) {
-        hasAccessibleName = hasVisibleText(innerPreview);
+        hasAccessibleName = hasRealText;
       }
 
       const missing = [];
       if (!hasId) missing.push("id/data-testid");
-      if (!hasAccessibleName) missing.push("aria-label/label");
+      if (hasEmptyAriaLabel) missing.push("non-empty aria-label");
+      else if (!hasAccessibleName) missing.push("aria-label/label");
 
       if (missing.length > 0) {
         violations.push({
@@ -305,7 +408,7 @@ function main() {
   const args = process.argv.slice(2);
   let rootDir = process.cwd();
   const asJson = args.includes("--json");
-  const failOnViolation = args.includes("--fail-on-violation");
+  const failOnViolation = args.includes("--fail-on-violation") || process.env.CI === "true";
   for (const arg of args) {
     if (arg.startsWith("--root=")) rootDir = arg.slice("--root=".length);
   }

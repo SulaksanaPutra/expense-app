@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const TARGET_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 
@@ -23,6 +24,30 @@ const TARGET_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 // preceded by a valid Tailwind utility prefix (optional variant prefixes like `sm:`, `hover:`, etc.).
 const ARBITRARY_TOKEN_RE =
   /(?<![A-Za-z0-9_])((?:[a-z0-9-]+:)*-?[a-z][a-z0-9-]*-\[[^\]\s"'`]+\])/g;
+
+// Matches Tailwind arbitrary CSS property tokens like `[background:#ff00aa]` or `hover:[color:red]`
+const ARBITRARY_PROP_RE =
+  /(?<![A-Za-z0-9_])((?:[a-z0-9-]+:)*\[[a-z][a-z0-9-]*:[^\]\s"'`]+\])/g;
+
+const VISUAL_INLINE_STYLE_KEYS = new Set([
+  "color",
+  "background",
+  "backgroundColor",
+  "backgroundImage",
+  "fontSize",
+  "borderRadius",
+  "padding",
+  "paddingTop",
+  "paddingBottom",
+  "paddingLeft",
+  "paddingRight",
+  "margin",
+  "marginTop",
+  "marginBottom",
+  "marginLeft",
+  "marginRight",
+  "boxShadow",
+]);
 
 function walk(dir) {
   const results = [];
@@ -71,7 +96,11 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
 
   for (const absPath of files) {
     const relPath = path.relative(root, absPath).split(path.sep).join("/");
-    const lines = fs.readFileSync(absPath, "utf8").split(/\r?\n/);
+    const rawText = fs.readFileSync(absPath, "utf8");
+    const commentStripped = rawText.replace(/\/\*[\s\S]*?\*\//g, (c) =>
+      c.replace(/[^\n]/g, " "),
+    );
+    const lines = commentStripped.split(/\r?\n/);
 
     lines.forEach((line, i) => {
       ARBITRARY_TOKEN_RE.lastIndex = 0;
@@ -92,7 +121,121 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
           category,
         });
       }
+
+      ARBITRARY_PROP_RE.lastIndex = 0;
+      let propMatch;
+      while ((propMatch = ARBITRARY_PROP_RE.exec(line)) !== null) {
+        const token = propMatch[1];
+        if (!isLikelyCssClassContext(line, propMatch.index)) continue;
+        const category = "arbitrary-property";
+        if (allowedCategories && !allowedCategories.has(category)) continue;
+        occurrences.push({
+          file: relPath,
+          line: i + 1,
+          token,
+          category,
+        });
+      }
     });
+
+    // TSX AST pass: flag static visual keys inside JSX style={{ ... }}
+    if (absPath.endsWith(".tsx")) {
+      const sf = ts.createSourceFile(
+        absPath,
+        rawText,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX,
+      );
+      const unwrapStyleExpr = (expr) => {
+        let cur = expr;
+        while (
+          cur &&
+          (ts.isParenthesizedExpression(cur) ||
+            ts.isAsExpression(cur) ||
+            ts.isSatisfiesExpression(cur) ||
+            ts.isNonNullExpression(cur))
+        ) {
+          cur = cur.expression;
+        }
+        return cur;
+      };
+      const localStyleObjects = new Map();
+      const collectLocalStyles = (node) => {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+          const u = unwrapStyleExpr(node.initializer);
+          if (u && ts.isObjectLiteralExpression(u)) {
+            localStyleObjects.set(node.name.text, u);
+          }
+        }
+        ts.forEachChild(node, collectLocalStyles);
+      };
+      collectLocalStyles(sf);
+
+      const inspectStyleObj = (objLit) => {
+        for (const prop of objLit.properties) {
+          if (ts.isSpreadAssignment(prop)) {
+            const sp = unwrapStyleExpr(prop.expression);
+            if (sp && ts.isIdentifier(sp) && localStyleObjects.has(sp.text)) {
+              inspectStyleObj(localStyleObjects.get(sp.text));
+            }
+            continue;
+          }
+          if (!ts.isPropertyAssignment(prop)) continue;
+          let key = null;
+          if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) {
+            key = prop.name.text;
+          } else if (ts.isComputedPropertyName(prop.name)) {
+            const kExpr = unwrapStyleExpr(prop.name.expression);
+            if (kExpr && (ts.isStringLiteral(kExpr) || ts.isNoSubstitutionTemplateLiteral(kExpr))) {
+              key = kExpr.text;
+            }
+          }
+          const valNode = unwrapStyleExpr(prop.initializer);
+          const isStaticVal =
+            valNode &&
+            (ts.isStringLiteral(valNode) ||
+              ts.isNoSubstitutionTemplateLiteral(valNode) ||
+              ts.isNumericLiteral(valNode));
+          if (!key || !isStaticVal) continue;
+          const isCssVarColor =
+            key.startsWith("--") &&
+            (ts.isStringLiteral(valNode) || ts.isNoSubstitutionTemplateLiteral(valNode)) &&
+            /(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|oklch|color-mix)\s*\()/i.test(valNode.text);
+          if (!VISUAL_INLINE_STYLE_KEYS.has(key) && !isCssVarColor) continue;
+          const category = "inline-style";
+          if (allowedCategories && !allowedCategories.has(category)) continue;
+          const lineNum =
+            sf.getLineAndCharacterOfPosition(prop.getStart(sf)).line + 1;
+          occurrences.push({
+            file: relPath,
+            line: lineNum,
+            token: `style={{ ${key}: ${prop.initializer.getText(sf)} }}`,
+            category,
+          });
+        }
+      };
+
+      const visitStyle = (node) => {
+        if (
+          ts.isJsxAttribute(node) &&
+          ts.isIdentifier(node.name) &&
+          node.name.text === "style" &&
+          node.initializer &&
+          ts.isJsxExpression(node.initializer) &&
+          node.initializer.expression
+        ) {
+          const expr = unwrapStyleExpr(node.initializer.expression);
+          if (expr && ts.isObjectLiteralExpression(expr)) {
+            inspectStyleObj(expr);
+          } else if (expr && ts.isIdentifier(expr) && localStyleObjects.has(expr.text)) {
+            inspectStyleObj(localStyleObjects.get(expr.text));
+          }
+        }
+        ts.forEachChild(node, visitStyle);
+      };
+      visitStyle(sf);
+    }
   }
 
   // Aggregate deterministically

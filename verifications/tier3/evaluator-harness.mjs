@@ -90,7 +90,7 @@ export function computeDeterministicVerdict(raw, dbParityOk, turnsUsed, maxTurns
   }
 
   const highSeverityDefects = unexpectedDefects.filter(
-    (d) => d && typeof d.severity === "string" && d.severity.toLowerCase() === "high",
+    (d) => d && typeof d.severity === "string" && ["critical", "high", "severe", "blocker"].includes(d.severity.toLowerCase()),
   );
   if (highSeverityDefects.length > 0) {
     return {
@@ -113,6 +113,21 @@ export function computeDeterministicVerdict(raw, dbParityOk, turnsUsed, maxTurns
     return {
       verdict: "UNKNOWN_FLAG_HUMAN",
       rationale: "No must_have criteria were evaluated; escalating for human review.",
+    };
+  }
+
+  const seenCriteriaIds = new Set();
+  const duplicateCriteriaIds = [];
+  for (const c of criteria) {
+    if (c && typeof c.id === "string" && c.id) {
+      if (seenCriteriaIds.has(c.id)) duplicateCriteriaIds.push(c.id);
+      seenCriteriaIds.add(c.id);
+    }
+  }
+  if (duplicateCriteriaIds.length > 0) {
+    return {
+      verdict: "UNKNOWN_FLAG_HUMAN",
+      rationale: `Duplicate criterion IDs detected (${duplicateCriteriaIds.join(", ")}); escalating for human review.`,
     };
   }
 
@@ -499,7 +514,12 @@ export function verifySha256Manifest(dir) {
       .update(fs.readFileSync(fullPath))
       .digest("hex");
     checked += 1;
-    if (actualHash !== expectedHash) {
+    const actualBuf = Buffer.from(actualHash, "hex");
+    const expectedBuf = Buffer.from(expectedHash, "hex");
+    if (
+      actualBuf.length !== expectedBuf.length ||
+      !crypto.timingSafeEqual(actualBuf, expectedBuf)
+    ) {
       mismatches.push(rel);
     }
   }

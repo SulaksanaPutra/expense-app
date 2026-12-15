@@ -7,7 +7,7 @@
  *     error text directly (in error constructors, constants/maps, URL search params,
  *     invalid/error payloads, or Zod validation messages).
  *  2. Custom error classes and internal APP error text live strictly in the error lib
- *     (`src/lib/errors.ts`), which defines transport-agnostic APP errors only (never HTTP
+ *     (`src/lib/errors/index.ts`), which defines transport-agnostic APP errors only (never HTTP
  *     status codes or client response contracts).
  *  3. Errors consumed by the client must be mapped and written strictly in the HTTP
  *     middleware / error mapper layer (`src/lib/errors/http.ts` wired via `app.onError`
@@ -401,12 +401,12 @@ function checkServiceOrControllerFile(sf, rel, add) {
   };
 
   function visit(node, inCatchBlock = false) {
-    // 1. Custom error class definitions belong strictly in src/lib/errors.ts
+    // 1. Custom error class definitions belong strictly in src/lib/errors/index.ts
     if (ts.isClassDeclaration(node) && node.name && node.name.text.endsWith("Error")) {
       reportOnce(
         "error-definition-only-in-error-lib",
         node,
-        `Custom error class "${node.name.text}" must be defined in src/lib/errors.ts, not in ${rel}.`,
+        `Custom error class "${node.name.text}" must be defined in src/lib/errors/index.ts, not in ${rel}.`,
       );
     }
 
@@ -417,6 +417,54 @@ function checkServiceOrControllerFile(sf, rel, add) {
           "no-error-text-in-service-or-controller",
           node.expression,
           `Throwing inline error text directly in ${rel} is forbidden; throw a canonical app error from @/lib/errors.`,
+        );
+      }
+    }
+
+    // 2b. `Object.create(Error.prototype)` evasion
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "Object" &&
+      node.expression.name.text === "create" &&
+      node.arguments.length >= 1 &&
+      /Error\.prototype/.test(node.arguments[0].getText(sf))
+    ) {
+      reportOnce(
+        "no-error-text-in-service-or-controller",
+        node,
+        `Constructing errors via "Object.create(Error.prototype)" is forbidden in ${rel}; throw a canonical app error from @/lib/errors.`,
+      );
+    }
+
+    // 2c. HTTP status codes in controllers/services (canonical owner per SCN-181)
+    if (
+      ts.isNumericLiteral(node) &&
+      HTTP_STATUS_CODES.has(Number(node.text))
+    ) {
+      const parent = node.parent;
+      const isStatusProp =
+        (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) &&
+        parent.initializer === node &&
+        ["status", "statusCode", "httpStatus"].includes(parent.name.getText(sf));
+      const isStatusAssign =
+        ts.isBinaryExpression(parent) &&
+        parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        parent.right === node &&
+        ts.isPropertyAccessExpression(parent.left) &&
+        ["status", "statusCode", "httpStatus"].includes(parent.left.name.text);
+      const isErrorOrResponseCtorArg =
+        (ts.isNewExpression(parent) || ts.isCallExpression(parent)) &&
+        Boolean(parent.arguments?.includes(node)) &&
+        (parent.expression.kind === ts.SyntaxKind.SuperKeyword ||
+          /(?:Error|Response|json|status)$/i.test(parent.expression.getText(sf)));
+
+      if (isStatusProp || isStatusAssign || isErrorOrResponseCtorArg) {
+        reportOnce(
+          "no-http-status-in-domain",
+          node,
+          `HTTP status code ${node.text} is forbidden in ${rel}; HTTP status mapping belongs strictly in HTTP middleware (src/lib/errors/http.ts).`,
         );
       }
     }
@@ -444,7 +492,7 @@ function checkServiceOrControllerFile(sf, rel, add) {
             reportOnce(
               "no-error-text-in-service-or-controller",
               arg,
-              `Writing error text directly in "new ${exprText}(...)" is forbidden in ${rel}; define app error text only in src/lib/errors.ts and map client-facing messages in middleware.`,
+              `Writing error text directly in "new ${exprText}(...)" is forbidden in ${rel}; define app error text only in src/lib/errors/index.ts and map client-facing messages in middleware.`,
             );
             continue;
           }
@@ -464,7 +512,7 @@ function checkServiceOrControllerFile(sf, rel, add) {
                   reportOnce(
                     "no-error-text-in-service-or-controller",
                     prop.initializer,
-                    `Writing inline error text in "new ${exprText}({ ${key}: ... })" is forbidden in ${rel}; define app error text only in src/lib/errors.ts.`,
+                    `Writing inline error text in "new ${exprText}({ ${key}: ... })" is forbidden in ${rel}; define app error text only in src/lib/errors/index.ts.`,
                   );
                 }
               } else if (key === "code") {
@@ -472,7 +520,7 @@ function checkServiceOrControllerFile(sf, rel, add) {
                   reportOnce(
                     "no-error-text-in-service-or-controller",
                     prop.initializer,
-                    `Prose error text in "new ${exprText}({ code: ... })" is forbidden in ${rel}; pass a canonical code and define error text in src/lib/errors.ts / middleware.`,
+                    `Prose error text in "new ${exprText}({ code: ... })" is forbidden in ${rel}; pass a canonical code and define error text in src/lib/errors/index.ts / middleware.`,
                   );
                 }
               }
@@ -505,7 +553,7 @@ function checkServiceOrControllerFile(sf, rel, add) {
         reportOnce(
           "no-error-text-in-service-or-controller",
           init,
-          `Error text constant "${varName}" must not be written in ${rel}; define app error text only in src/lib/errors.ts and map client-facing text in middleware.`,
+          `Error text constant "${varName}" must not be written in ${rel}; define app error text only in src/lib/errors/index.ts and map client-facing text in middleware.`,
         );
       } else if (init && ts.isObjectLiteralExpression(init)) {
         for (const prop of init.properties) {
@@ -513,7 +561,7 @@ function checkServiceOrControllerFile(sf, rel, add) {
             reportOnce(
               "no-error-text-in-service-or-controller",
               prop.initializer,
-              `Error message map "${varName}" must not define error text in ${rel}; define app error text only in src/lib/errors.ts and map client-facing text in middleware.`,
+              `Error message map "${varName}" must not define error text in ${rel}; define app error text only in src/lib/errors/index.ts and map client-facing text in middleware.`,
             );
           }
         }
@@ -537,7 +585,7 @@ function checkServiceOrControllerFile(sf, rel, add) {
               reportOnce(
                 "no-error-text-in-service-or-controller",
                 pair.elements[1],
-                `Error message Map "${varName}" must not define error text in ${rel}; define app error text only in src/lib/errors.ts and map client-facing text in middleware.`,
+                `Error message Map "${varName}" must not define error text in ${rel}; define app error text only in src/lib/errors/index.ts and map client-facing text in middleware.`,
               );
             }
           }
@@ -690,10 +738,26 @@ function checkServiceOrControllerFile(sf, rel, add) {
             for (const prop of unwrapped.properties) {
               if (!ts.isPropertyAssignment(prop)) continue;
               const key = getPropNameText(prop.name);
+              const isZodCallbackProse = (initNode) => {
+                const fn = unwrapExpr(initNode);
+                if (!fn || (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn))) return false;
+                if (!ts.isBlock(fn.body)) return isErrorProseExpr(fn.body);
+                let foundProse = false;
+                const scan = (n) => {
+                  if (foundProse) return;
+                  if (ts.isReturnStatement(n) && n.expression && isErrorProseExpr(n.expression)) {
+                    foundProse = true;
+                    return;
+                  }
+                  ts.forEachChild(n, scan);
+                };
+                scan(fn.body);
+                return foundProse;
+              };
               if (
                 key &&
                 ZOD_OBJECT_MESSAGE_KEYS.has(key) &&
-                isErrorProseExpr(prop.initializer)
+                (isErrorProseExpr(prop.initializer) || isZodCallbackProse(prop.initializer))
               ) {
                 reportOnce(
                   "no-error-text-in-service-or-controller",
@@ -721,7 +785,7 @@ function checkOtherLibFilesForErrorClasses(sf, rel, add) {
         "error-definition-only-in-error-lib",
         rel,
         getLine(sf, node),
-        `Custom error class "${node.name.text}" must be defined strictly in src/lib/errors.ts, not in ${rel}.`,
+        `Custom error class "${node.name.text}" must be defined strictly in src/lib/errors/index.ts, not in ${rel}.`,
       );
     }
     ts.forEachChild(node, visit);
@@ -800,12 +864,44 @@ function checkErrorLibAppErrorOnly(sf, rel, add) {
           "error-lib-app-error-only",
           rel,
           getLine(sf, node),
-          `HTTP status code ${node.text} is forbidden in ${rel}; src/lib/errors.ts defines APP errors only — map HTTP status codes in middleware (src/lib/errors/http.ts).`,
+          `HTTP status code ${node.text} is forbidden in ${rel}; src/lib/errors/index.ts defines APP errors only — map HTTP status codes in middleware (src/lib/errors/http.ts).`,
         );
       }
     }
 
-    // Forbid HTTP response / header constructs in src/lib/errors.ts
+    // Forbid raw `new Error(...)` inside src/lib/errors/index.ts (use AppError subclasses)
+    if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "Error"
+    ) {
+      add(
+        "error-lib-app-error-only",
+        rel,
+        getLine(sf, node),
+        `Raw "new Error(...)" is forbidden in ${rel}; instantiate a structured AppError subclass instead.`,
+      );
+    }
+
+    // Forbid toJSON() exposing stack or cause in src/lib/errors/index.ts
+    if (
+      ts.isMethodDeclaration(node) &&
+      node.name &&
+      getPropNameText(node.name) === "toJSON" &&
+      node.body
+    ) {
+      const bodyText = node.body.getText(sf);
+      if (/\bthis\.(?:stack|cause)\b/.test(bodyText)) {
+        add(
+          "error-lib-app-error-only",
+          rel,
+          getLine(sf, node),
+          `Error.toJSON() in ${rel} must never serialize "this.stack" or "this.cause" into client-bound JSON.`,
+        );
+      }
+    }
+
+    // Forbid HTTP response / header constructs in src/lib/errors/index.ts
     if (ts.isIdentifier(node)) {
       if (node.text === "NextResponse" || node.text === "ApiErrorResponse") {
         add(
@@ -825,7 +921,7 @@ function checkErrorLibAppErrorOnly(sf, rel, add) {
         "error-lib-app-error-only",
         rel,
         getLine(sf, node),
-        `HTTP "new Response(...)" is forbidden in ${rel}; src/lib/errors.ts defines APP errors only.`,
+        `HTTP "new Response(...)" is forbidden in ${rel}; src/lib/errors/index.ts defines APP errors only.`,
       );
     }
     if (
@@ -839,7 +935,7 @@ function checkErrorLibAppErrorOnly(sf, rel, add) {
         "error-lib-app-error-only",
         rel,
         getLine(sf, node),
-        `HTTP "Response.json(...)" is forbidden in ${rel}; src/lib/errors.ts defines APP errors only.`,
+        `HTTP "Response.json(...)" is forbidden in ${rel}; src/lib/errors/index.ts defines APP errors only.`,
       );
     }
     if (
@@ -863,10 +959,22 @@ function checkErrorLibAppErrorOnly(sf, rel, add) {
 
 function isErrMessageOrStackAccess(node, taintedVars = new Set()) {
   const expr = unwrapExpr(node);
-  if (!expr || !ts.isPropertyAccessExpression(expr)) return false;
-  const propName = expr.name.text;
-  if (propName !== "message" && propName !== "stack") return false;
-  const target = unwrapExpr(expr.expression);
+  if (!expr) return false;
+  let propName = null;
+  let target = null;
+  if (ts.isPropertyAccessExpression(expr)) {
+    propName = expr.name.text;
+    target = unwrapExpr(expr.expression);
+  } else if (
+    ts.isElementAccessExpression(expr) &&
+    (ts.isStringLiteral(expr.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression))
+  ) {
+    propName = expr.argumentExpression.text;
+    target = unwrapExpr(expr.expression);
+  } else {
+    return false;
+  }
+  if (propName !== "message" && propName !== "stack" && propName !== "cause") return false;
   return (
     Boolean(target) &&
     ts.isIdentifier(target) &&
@@ -884,7 +992,7 @@ function expressionContainsErrMessagePassthrough(expr, taintedVars = new Set()) 
     const unwrapped = unwrapExpr(node);
     if (!unwrapped) return;
 
-    if (isErrMessageOrStackAccess(unwrapped)) {
+    if (isErrMessageOrStackAccess(unwrapped, taintedVars)) {
       found = unwrapped;
       return;
     }
@@ -892,6 +1000,81 @@ function expressionContainsErrMessagePassthrough(expr, taintedVars = new Set()) 
     if (ts.isIdentifier(unwrapped) && taintedVars.has(unwrapped.text)) {
       found = unwrapped;
       return;
+    }
+
+    // String(err) or err.toString()
+    if (ts.isCallExpression(unwrapped)) {
+      if (
+        ts.isIdentifier(unwrapped.expression) &&
+        unwrapped.expression.text === "String" &&
+        unwrapped.arguments.length >= 1
+      ) {
+        const arg0 = unwrapExpr(unwrapped.arguments[0]);
+        if (
+          arg0 &&
+          ts.isIdentifier(arg0) &&
+          (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(arg0.text) ||
+            taintedVars.has(arg0.text))
+        ) {
+          found = unwrapped;
+          return;
+        }
+      }
+      if (
+        ts.isPropertyAccessExpression(unwrapped.expression) &&
+        ts.isIdentifier(unwrapped.expression.expression) &&
+        unwrapped.expression.expression.text === "JSON" &&
+        unwrapped.expression.name.text === "stringify" &&
+        unwrapped.arguments.length >= 1
+      ) {
+        const arg0 = unwrapExpr(unwrapped.arguments[0]);
+        if (
+          arg0 &&
+          ((ts.isIdentifier(arg0) &&
+            (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(arg0.text) ||
+              taintedVars.has(arg0.text))) ||
+            expressionContainsErrMessagePassthrough(arg0, taintedVars))
+        ) {
+          found = unwrapped;
+          return;
+        }
+      }
+      if (
+        ts.isPropertyAccessExpression(unwrapped.expression) &&
+        ts.isIdentifier(unwrapped.expression.expression) &&
+        unwrapped.expression.expression.text === "Object" &&
+        unwrapped.expression.name.text === "assign" &&
+        unwrapped.arguments.length >= 2
+      ) {
+        for (const arg of unwrapped.arguments.slice(1)) {
+          const uArg = unwrapExpr(arg);
+          if (
+            uArg &&
+            ((ts.isIdentifier(uArg) &&
+              (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(uArg.text) ||
+                taintedVars.has(uArg.text))) ||
+              expressionContainsErrMessagePassthrough(uArg, taintedVars))
+          ) {
+            found = unwrapped;
+            return;
+          }
+        }
+      }
+      if (
+        ts.isPropertyAccessExpression(unwrapped.expression) &&
+        unwrapped.expression.name.text === "toString"
+      ) {
+        const recv = unwrapExpr(unwrapped.expression.expression);
+        if (
+          recv &&
+          ts.isIdentifier(recv) &&
+          (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(recv.text) ||
+            taintedVars.has(recv.text))
+        ) {
+          found = unwrapped;
+          return;
+        }
+      }
     }
 
     if (ts.isConditionalExpression(unwrapped)) {
@@ -921,10 +1104,41 @@ function expressionContainsErrMessagePassthrough(expr, taintedVars = new Set()) 
   return found;
 }
 
+const LEAK_RESPONSE_KEYS = new Set(["error", "message", "stack", "detail", "cause"]);
+
+function seedErrorHandlerParams(fnNode, taintedVars) {
+  if (!fnNode || !Array.isArray(fnNode.parameters)) return;
+  for (let i = 0; i < fnNode.parameters.length; i += 1) {
+    const param = fnNode.parameters[i];
+    if (ts.isIdentifier(param.name)) {
+      const name = param.name.text;
+      // First parameter of error mapper / onError is the error object (unless explicitly a context/request/status param)
+      if (i === 0 && !/^(?:c|ctx|context|req|request|res|response|status|code)$/i.test(name)) {
+        taintedVars.add(name);
+      } else if (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason|failure|fault)$/i.test(name)) {
+        taintedVars.add(name);
+      }
+    }
+  }
+}
+
 function checkHttpErrorMapper(sf, rel, domainCodes, add) {
   const mappedCodes = new Set();
   const taintedVars = new Set();
   const reportedLeaks = new WeakSet();
+
+  // Pre-seed error parameters of top-level/exported functions in http.ts
+  for (const stmt of sf.statements) {
+    if (ts.isFunctionDeclaration(stmt)) {
+      seedErrorHandlerParams(stmt, taintedVars);
+    } else if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (decl.initializer && (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer))) {
+          seedErrorHandlerParams(decl.initializer, taintedVars);
+        }
+      }
+    }
+  }
 
   function visit(node) {
     // 1. Inspect DOMAIN_ERROR_HTTP_MAP entries for completeness & explicit client message
@@ -991,6 +1205,65 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
       }
     }
 
+    // 2a. Track destructured `const { message, stack } = err`
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isObjectBindingPattern(node.name) &&
+      node.initializer
+    ) {
+      const init = unwrapExpr(node.initializer);
+      if (
+        init &&
+        ts.isIdentifier(init) &&
+        (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(init.text) ||
+          taintedVars.has(init.text))
+      ) {
+        for (const el of node.name.elements) {
+          const prop = el.propertyName ? getPropNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
+          if ((prop === "message" || prop === "stack" || prop === "cause" || prop === "detail") && ts.isIdentifier(el.name)) {
+            taintedVars.add(el.name.text);
+          }
+        }
+      }
+    }
+
+    // 2b. Forbid `c.text(err.message)` / `new Response(err.message)`
+    if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "Response" &&
+      node.arguments &&
+      node.arguments.length >= 1
+    ) {
+      const leak = expressionContainsErrMessagePassthrough(node.arguments[0], taintedVars);
+      if (leak && !reportedLeaks.has(leak)) {
+        reportedLeaks.add(leak);
+        add(
+          "middleware-owns-client-error-mapping",
+          rel,
+          getLine(sf, node),
+          `Raw error leak "${leak.getText(sf)}" passed into new Response(...); return sanitized static error text instead.`,
+        );
+      }
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      (node.expression.name.text === "text" || node.expression.name.text === "html") &&
+      node.arguments.length >= 1
+    ) {
+      const leak = expressionContainsErrMessagePassthrough(node.arguments[0], taintedVars);
+      if (leak && !reportedLeaks.has(leak)) {
+        reportedLeaks.add(leak);
+        add(
+          "middleware-owns-client-error-mapping",
+          rel,
+          getLine(sf, leak),
+          `HTTP response .${node.expression.name.text}() must not pass through app error "${leak.getText(sf)}"; return explicit client-mapped text.`,
+        );
+      }
+    }
+
     // 2. Track local aliases of `err.message` / `err.stack` and forbid forwarding into client-facing `message` / `error`
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       const leak = expressionContainsErrMessagePassthrough(node.initializer, taintedVars);
@@ -1013,7 +1286,7 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
 
     if (ts.isPropertyAssignment(node)) {
       const key = getPropNameText(node.name);
-      if (key === "message" || key === "error") {
+      if (LEAK_RESPONSE_KEYS.has(key) || rel === "src/lib/errors/http.ts") {
         const leak = expressionContainsErrMessagePassthrough(node.initializer, taintedVars);
         if (leak && !reportedLeaks.has(leak)) {
           reportedLeaks.add(leak);
@@ -1024,6 +1297,30 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
             `Client HTTP error field "${key}" must not pass through app error "${leak.getText(sf)}"; client-consumed error messages must come from explicit middleware mappings.`,
           );
         }
+      }
+    } else if (ts.isShorthandPropertyAssignment(node)) {
+      const key = node.name.text;
+      if (LEAK_RESPONSE_KEYS.has(key) && taintedVars.has(key)) {
+        if (!reportedLeaks.has(node.name)) {
+          reportedLeaks.add(node.name);
+          add(
+            "middleware-owns-client-error-mapping",
+            rel,
+            getLine(sf, node),
+            `Client HTTP error shorthand field "${key}" must not pass through tainted app error data; use explicit middleware mappings.`,
+          );
+        }
+      }
+    } else if (ts.isSpreadAssignment(node)) {
+      const leak = expressionContainsErrMessagePassthrough(node.expression, taintedVars);
+      if (leak && !reportedLeaks.has(leak)) {
+        reportedLeaks.add(leak);
+        add(
+          "middleware-owns-client-error-mapping",
+          rel,
+          getLine(sf, leak),
+          `Client HTTP error object spread "...${leak.getText(sf)}" must not forward tainted app error fields.`,
+        );
       }
     }
 
@@ -1038,7 +1335,7 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
         "middleware-owns-client-error-mapping",
         rel,
         1,
-        `Canonical app error code "${code}" from src/lib/errors.ts is missing a client HTTP mapping entry in DOMAIN_ERROR_HTTP_MAP (${rel}).`,
+        `Canonical app error code "${code}" from src/lib/errors/index.ts is missing a client HTTP mapping entry in DOMAIN_ERROR_HTTP_MAP (${rel}).`,
       );
     }
   }
@@ -1050,6 +1347,9 @@ function checkApiMiddlewareErrorHandler(sf, rel, add) {
 
   function inspectOnErrorCallback(cbNode) {
     const taintedVars = new Set();
+    if (ts.isArrowFunction(cbNode) || ts.isFunctionExpression(cbNode) || ts.isFunctionDeclaration(cbNode)) {
+      seedErrorHandlerParams(cbNode, taintedVars);
+    }
     function walk(node) {
       if (
         ts.isCallExpression(node) &&
@@ -1057,6 +1357,23 @@ function checkApiMiddlewareErrorHandler(sf, rel, add) {
         node.expression.text === "mapDomainErrorToHttp"
       ) {
         callsMapperInOnError = true;
+      }
+
+      if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer) {
+        const init = unwrapExpr(node.initializer);
+        if (
+          init &&
+          ts.isIdentifier(init) &&
+          (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason|failure|fault)$/i.test(init.text) ||
+            taintedVars.has(init.text))
+        ) {
+          for (const el of node.name.elements) {
+            const prop = el.propertyName ? getPropNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
+            if ((prop === "message" || prop === "stack" || prop === "cause" || prop === "detail") && ts.isIdentifier(el.name)) {
+              taintedVars.add(el.name.text);
+            }
+          }
+        }
       }
 
       if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
@@ -1067,7 +1384,7 @@ function checkApiMiddlewareErrorHandler(sf, rel, add) {
 
       if (ts.isPropertyAssignment(node)) {
         const key = getPropNameText(node.name);
-        if (key === "error" || key === "message") {
+        if (LEAK_RESPONSE_KEYS.has(key)) {
           const leak = expressionContainsErrMessagePassthrough(node.initializer, taintedVars);
           if (leak) {
             add(
@@ -1077,6 +1394,26 @@ function checkApiMiddlewareErrorHandler(sf, rel, add) {
               `app.onError must not pass app error "${leak.getText(sf)}" directly to the client; use mapped client error text from mapDomainErrorToHttp.`,
             );
           }
+        }
+      } else if (ts.isShorthandPropertyAssignment(node)) {
+        const key = node.name.text;
+        if (LEAK_RESPONSE_KEYS.has(key) && taintedVars.has(key)) {
+          add(
+            "middleware-owns-client-error-mapping",
+            rel,
+            getLine(sf, node),
+            `app.onError shorthand field "${key}" must not pass tainted app error data directly to the client; use mapDomainErrorToHttp.`,
+          );
+        }
+      } else if (ts.isSpreadAssignment(node)) {
+        const leak = expressionContainsErrMessagePassthrough(node.expression, taintedVars);
+        if (leak) {
+          add(
+            "middleware-owns-client-error-mapping",
+            rel,
+            getLine(sf, leak),
+            `app.onError object spread "...${leak.getText(sf)}" must not forward tainted app error fields.`,
+          );
         }
       }
 
@@ -1148,22 +1485,29 @@ export function auditErrorContracts(rootDir = process.cwd(), options = {}) {
 
   // 2. Audit src/lib/** (error lib vs other lib modules)
   const libDir = path.join(srcDir, "lib");
-  const errorLibPath = path.join(libDir, "errors.ts");
+  const canonicalErrorLibCandidates = [
+    { full: path.join(libDir, "errors", "index.ts"), rel: "src/lib/errors/index.ts" },
+    { full: path.join(libDir, "errors", "app-errors.ts"), rel: "src/lib/errors/app-errors.ts" },
+  ];
+  const canonicalErrorLibSet = new Set(canonicalErrorLibCandidates.map((c) => c.rel));
   const httpMapperPath = path.join(libDir, "errors", "http.ts");
-  let domainCodes = new Set();
+  const domainCodes = new Set();
 
-  if (fs.existsSync(errorLibPath)) {
-    filesScanned.errorLib += 1;
-    domainCodes = checkErrorLibAppErrorOnly(
-      parseSourceFile(errorLibPath),
-      "src/lib/errors.ts",
-      add,
-    );
+  for (const cand of canonicalErrorLibCandidates) {
+    if (fs.existsSync(cand.full)) {
+      filesScanned.errorLib += 1;
+      const foundCodes = checkErrorLibAppErrorOnly(
+        parseSourceFile(cand.full),
+        cand.rel,
+        add,
+      );
+      for (const code of foundCodes) domainCodes.add(code);
+    }
   }
 
   for (const full of walkTsFiles(libDir).sort()) {
     const rel = toPosixRel(resolvedRoot, full);
-    if (rel === "src/lib/errors.ts") continue;
+    if (canonicalErrorLibSet.has(rel)) continue;
     checkOtherLibFilesForErrorClasses(parseSourceFile(full), rel, add);
   }
 
@@ -1181,7 +1525,7 @@ export function auditErrorContracts(rootDir = process.cwd(), options = {}) {
       "middleware-owns-client-error-mapping",
       "src/lib/errors/http.ts",
       1,
-      "Missing centralized middleware HTTP error mapper src/lib/errors/http.ts to map app errors from src/lib/errors.ts into client-consumed errors.",
+      "Missing centralized middleware HTTP error mapper src/lib/errors/http.ts to map app errors from src/lib/errors/index.ts into client-consumed errors.",
     );
   }
 
@@ -1199,6 +1543,46 @@ export function auditErrorContracts(rootDir = process.cwd(), options = {}) {
       "src/app/api/[[...route]]/route.ts",
       add,
     );
+  }
+
+  // 4. Scan src/middleware/** and src/app/api/** for catch-block error message/stack leaks
+  const extraHttpDirs = [
+    path.join(srcDir, "middleware"),
+    path.join(srcDir, "app", "api"),
+  ];
+  for (const dir of extraHttpDirs) {
+    for (const full of walkTsFiles(dir).sort()) {
+      const rel = toPosixRel(resolvedRoot, full);
+      const sf = parseSourceFile(full);
+      const scanCatchLeaks = (node, inCatch, tainted) => {
+        if (ts.isCatchClause(node)) {
+          const nextTainted = new Set(tainted);
+          if (node.variableDeclaration && ts.isIdentifier(node.variableDeclaration.name)) {
+            nextTainted.add(node.variableDeclaration.name.text);
+          }
+          ts.forEachChild(node.block, (c) => scanCatchLeaks(c, true, nextTainted));
+          return;
+        }
+        if (inCatch) {
+          if (ts.isPropertyAssignment(node)) {
+            const key = getPropNameText(node.name);
+            if (key === "error" || key === "message" || key === "stack" || key === "detail") {
+              const leak = expressionContainsErrMessagePassthrough(node.initializer, tainted);
+              if (leak) {
+                add(
+                  "middleware-owns-client-error-mapping",
+                  rel,
+                  getLine(sf, leak),
+                  `Route/middleware catch block leaks raw error "${leak.getText(sf)}" in "${key}"; delegate to mapDomainErrorToHttp().`,
+                );
+              }
+            }
+          }
+        }
+        ts.forEachChild(node, (c) => scanCatchLeaks(c, inCatch, tainted));
+      };
+      scanCatchLeaks(sf, false, new Set());
+    }
   }
 
   const ruleFilter = options.rule ?? null;

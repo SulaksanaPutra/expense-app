@@ -200,13 +200,22 @@ function isTypeofComparison(node) {
   return ts.isTypeOfExpression(other);
 }
 
-function isSupabaseSchemaString(node) {
+function isSupabaseSchemaString(node, sf) {
   const p = node.parent;
   if (ts.isCallExpression(p) && ts.isPropertyAccessExpression(p.expression)) {
     const method = p.expression.name.text;
     if (SUPABASE_QUERY_METHODS.has(method)) {
-      if (p.arguments[0] === node) return true;
-      if (method === "not" && p.arguments[1] === node) return true;
+      const recvText = p.expression.expression.getText(sf);
+      const looksLikeSupabaseChain =
+        method === "from" ||
+        method === "rpc" ||
+        /(?:supabase|client|db|query|builder|\.from\s*\(|\.select\s*\(|\.insert\s*\(|\.update\s*\(|\.delete\s*\(|\.eq\s*\()/i.test(
+          recvText,
+        );
+      if (looksLikeSupabaseChain) {
+        if (p.arguments[0] === node) return true;
+        if (method === "not" && p.arguments[1] === node) return true;
+      }
     }
   }
   if (ts.isPropertyAssignment(p) && p.initializer === node) {
@@ -238,10 +247,8 @@ function isStringDelimiterArg(node) {
   if (p.arguments[0] === node) {
     // Only exempt punctuation / short non-alphabetic delimiters (e.g. ",", "-", "/", " ")
     // so domain strings like status.includes("ACTIVE") are not bypassed.
-    if (m === "includes" || m === "startsWith" || m === "endsWith" || m === "indexOf" || m === "lastIndexOf") {
-      return !/[A-Za-z]{2,}/.test(node.text);
-    }
-    return true;
+    // Only exempt non-alphabetic delimiters or 1-char tokens so domain strings like .split("ACTIVE") are not bypassed
+    return !/[A-Za-z]{2,}/.test(node.text);
   }
   if (
     (m === "padStart" || m === "padEnd") &&
@@ -286,7 +293,15 @@ function isFetchProtocolOption(node) {
 }
 
 function isUrlPathOrSearchParamKey(node, sf) {
-  if (/^\/[a-z0-9/_\-:.{}?=&%]*$/i.test(node.text)) return true;
+  // Only exempt genuine URL paths (lowercase path segments, 2+ segments, or inside URL/fetch/redirect calls), not "/ACTIVE"
+  if (
+    /^\/(?:[a-z0-9_\-:.{}?=&%]+(?:\/[a-z0-9_\-:.{}?=&%]*)+|(?:api|auth|login|logout|groups|expenses|settlements|settings|dashboard|invites|health|webhooks)(?:\/.*)?)$/i.test(
+      node.text,
+    ) &&
+    !/^\/[A-Z][A-Z0-9_]{2,}$/.test(node.text)
+  ) {
+    return true;
+  }
   const p = node.parent;
   if (
     ts.isNewExpression(p) &&
@@ -312,11 +327,19 @@ function isUrlPathOrSearchParamKey(node, sf) {
 
 function isRegExpArg(node) {
   const p = node.parent;
-  return (
-    (ts.isNewExpression(p) || ts.isCallExpression(p)) &&
-    ts.isIdentifier(p.expression) &&
-    p.expression.text === "RegExp"
-  );
+  if (
+    !(
+      (ts.isNewExpression(p) || ts.isCallExpression(p)) &&
+      ts.isIdentifier(p.expression) &&
+      p.expression.text === "RegExp"
+    )
+  ) {
+    return false;
+  }
+  if (p.arguments?.[1] === node) {
+    return /^[gimsuydv]*$/.test(node.text);
+  }
+  return /[\\^$.*+?()[\]{}|]/.test(node.text);
 }
 
 function isExemptTechnicalString(node, sf) {
@@ -324,7 +347,7 @@ function isExemptTechnicalString(node, sf) {
     isEmptyOrPunctuation(node.text) ||
     isPropertyKey(node) ||
     isTypeofComparison(node) ||
-    isSupabaseSchemaString(node) ||
+    isSupabaseSchemaString(node, sf) ||
     isEncodingArg(node) ||
     isStringDelimiterArg(node) ||
     isConsoleDiagnosticArg(node) ||
@@ -383,7 +406,13 @@ function isValidAsConstInitializer(init) {
   if (!init) return false;
   if (ts.isAsExpression(init)) {
     const typeText = init.type.getText();
-    return typeText === "const";
+    if (typeText !== "const") return false;
+    let inner = init.expression;
+    while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+    if (ts.isCallExpression(inner) || ts.isNewExpression(inner)) {
+      return false;
+    }
+    return true;
   }
   if (ts.isSatisfiesExpression(init)) {
     return isValidAsConstInitializer(init.expression);

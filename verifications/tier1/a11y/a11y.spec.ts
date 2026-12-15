@@ -230,3 +230,27 @@ test("UI-01: /login with safe error query param renders accessible alert state",
     "axe-login-error-banner-results.json",
   );
 });
+
+
+// 003v5 Sim 17: Authenticated route accessibility coverage (/dashboard, /groups/[id], /settlements)
+const AUTHENTICATED_A11Y_ROUTES = [
+  { name: "dashboard", path: "/dashboard" },
+  { name: "settlements", path: "/settlements" },
+  ...(process.env.PLAYWRIGHT_GROUP_ID
+    ? [{ name: "group-detail", path: `/groups/${process.env.PLAYWRIGHT_GROUP_ID}` }]
+    : []),
+];
+
+for (const route of AUTHENTICATED_A11Y_ROUTES) {
+  test(`UI-01: ${route.path} meets WCAG AA accessibility & DOM contracts`, async ({
+    page,
+  }, testInfo) => {
+    const response = await page.goto(route.path, { waitUntil: "networkidle" });
+    if (page.url().includes("/login") && !process.env.PLAYWRIGHT_STORAGE_STATE) {
+      test.skip(true, `Authenticated storage state required for ${route.path}`);
+    }
+    expect(response?.status() ?? 200).toBeLessThan(400);
+    await assertCoreDomAccessibility(page);
+    await runOptionalAxeScan(page, testInfo, `axe-${route.name}.json`);
+  });
+}

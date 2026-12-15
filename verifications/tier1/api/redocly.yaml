@@ -1,0 +1,19 @@
+# verifications/tier1/api/redocly.yaml
+# Protected Tier 1 OpenAPI contract linter configuration (C-17).
+# Replaces custom openapi-contract-check.mjs regex/JSON scanner with Redocly CLI.
+
+extends:
+  - recommended
+
+rules:
+  spec: error
+  no-unresolved-refs: error
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-2xx-response: error
+  operation-4xx-response: error
+  security-defined: error
+  no-empty-servers: warn
+  info-license: off
+  info-contact: off
+  tag-description: off

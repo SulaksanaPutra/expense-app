@@ -289,12 +289,14 @@ function isResJsonCall(expr) {
 function isNullishLiteral(expr) {
   const node = unwrapExpr(expr);
   if (!node) return false;
-  if (node.kind === ts.SyntaxKind.NullKeyword) return true;
+  if (node.kind === ts.SyntaxKind.NullKeyword || node.kind === ts.SyntaxKind.FalseKeyword) return true;
   if (ts.isIdentifier(node) && node.text === "undefined") return true;
+  if (ts.isArrayLiteralExpression(node) && node.elements.length === 0) return true;
+  if (ts.isObjectLiteralExpression(node) && node.properties.length === 0) return true;
   return false;
 }
 
-function containsFetchCall(node) {
+function containsFetchCall(node, fetchAliases = new Set()) {
   let found = false;
   function walk(n) {
     if (found) return;
@@ -306,11 +308,42 @@ function containsFetchCall(node) {
         (callee.text === "fetch" ||
           callee.text === "fetchJson" ||
           callee.text === "fetchJsonOrEmptyList" ||
-          callee.text === "fetchJsonOrNull")
+          callee.text === "fetchJsonOrNull" ||
+          callee.text === "axios" ||
+          fetchAliases.has(callee.text))
       ) {
         found = true;
         return;
       }
+      if (
+        callee &&
+        ts.isPropertyAccessExpression(callee) &&
+        ((ts.isIdentifier(callee.expression) &&
+          (callee.expression.text === "axios" ||
+            callee.expression.text === "window" ||
+            callee.expression.text === "globalThis") &&
+          (callee.name.text === "fetch" ||
+            callee.name.text === "get" ||
+            callee.name.text === "post" ||
+            callee.name.text === "put" ||
+            callee.name.text === "patch" ||
+            callee.name.text === "delete" ||
+            callee.name.text === "request")) ||
+          (ts.isIdentifier(callee.expression) &&
+            callee.expression.text === "navigator" &&
+            callee.name.text === "sendBeacon"))
+      ) {
+        found = true;
+        return;
+      }
+    }
+    if (
+      ts.isNewExpression(n) &&
+      ts.isIdentifier(n.expression) &&
+      n.expression.text === "XMLHttpRequest"
+    ) {
+      found = true;
+      return;
     }
     ts.forEachChild(n, walk);
   }
@@ -333,8 +366,9 @@ function isSilentCatchBlock(block) {
 }
 
 function inspectFile(sf, rel, add, endpointPatterns) {
-  // Collect local const URL variables so `const url = "/api/expenses?..."; fetchJson(url)` is also caught
+  // Collect local const URL variables and aliased fetch references
   const localUrlSamples = new Map();
+  const fetchAliases = new Set();
 
   function collectUrls(node) {
     if (
@@ -342,6 +376,15 @@ function inspectFile(sf, rel, add, endpointPatterns) {
       ts.isIdentifier(node.name) &&
       node.initializer
     ) {
+      const init = unwrapExpr(node.initializer);
+      if (
+        init &&
+        ((ts.isIdentifier(init) &&
+          (init.text === "fetch" || init.text === "fetchJson")) ||
+          (ts.isPropertyAccessExpression(init) && init.name.text === "fetch"))
+      ) {
+        fetchAliases.add(node.name.text);
+      }
       const sample = extractUrlSample(node.initializer);
       if (sample && sample.includes("/api/")) {
         localUrlSamples.set(node.name.text, sample);
@@ -390,6 +433,36 @@ function inspectFile(sf, rel, add, endpointPatterns) {
       }
     }
 
+    // Rule 1b: `if (!res.ok) return null/undefined` or `if (res.status >= 400) return null/undefined`
+    if (ts.isIfStatement(node)) {
+      const cond = unwrapExpr(node.expression);
+      const isStatusFailureCheck =
+        isNegatedResOkAccess(cond) ||
+        (cond &&
+          ts.isBinaryExpression(cond) &&
+          (cond.operatorToken.kind === ts.SyntaxKind.GreaterThanEqualsToken ||
+            cond.operatorToken.kind === ts.SyntaxKind.GreaterThanToken) &&
+          ts.isPropertyAccessExpression(unwrapExpr(cond.left)) &&
+          unwrapExpr(cond.left).name.text === "status" &&
+          ts.isNumericLiteral(unwrapExpr(cond.right)) &&
+          Number(unwrapExpr(cond.right).text) >= 400);
+      if (isStatusFailureCheck) {
+        const thenStmt = node.thenStatement;
+        const returnsNullish =
+          (ts.isReturnStatement(thenStmt) &&
+            (!thenStmt.expression || isNullishLiteral(thenStmt.expression))) ||
+          (ts.isBlock(thenStmt) && isSilentCatchBlock(thenStmt));
+        if (returnsNullish) {
+          add(
+            "no-unsafe-res-ok-null-fallback",
+            rel,
+            getLine(sf, node),
+            `Unsafe "if (!res.ok / res.status >= 400) return null" silently swallows 401/403/500 errors; use fetchJsonOrNull() or fetchJsonOrEmptyList() from @/utils/http.`,
+          );
+        }
+      }
+    }
+
     // Rule 2: `fetch(...)` or `fetchJson(...)` called on 404-for-empty collection/report/search
     //         or optional-singleton GET endpoints instead of `fetchJsonOrEmptyList` / `fetchJsonOrNull`
     if (ts.isCallExpression(node)) {
@@ -397,7 +470,7 @@ function inspectFile(sf, rel, add, endpointPatterns) {
       if (
         callee &&
         ts.isIdentifier(callee) &&
-        (callee.text === "fetchJson" || callee.text === "fetch")
+        (callee.text === "fetchJson" || callee.text === "fetch" || fetchAliases.has(callee.text))
       ) {
         const urlArg = node.arguments[0];
         const initArg = node.arguments[1];
@@ -422,10 +495,10 @@ function inspectFile(sf, rel, add, endpointPatterns) {
       }
     }
 
-    // Rule 3: Empty catch {} or `catch { return null; }` wrapping fetch/fetchJson*, or `.catch(() => null/{})`
+    // Rule 3: Empty catch {} or `catch { return null; }` wrapping fetch/fetchJson*, `.catch(() => null/{})`, or `.then(ok, () => null)`
     if (ts.isTryStatement(node) && node.catchClause) {
       if (
-        containsFetchCall(node.tryBlock) &&
+        containsFetchCall(node.tryBlock, fetchAliases) &&
         isSilentCatchBlock(node.catchClause.block)
       ) {
         add(
@@ -440,9 +513,35 @@ function inspectFile(sf, rel, add, endpointPatterns) {
     if (
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "then" &&
+      node.arguments.length >= 2 &&
+      containsFetchCall(node.expression.expression, fetchAliases)
+    ) {
+      const rejectHandler = unwrapExpr(node.arguments[1]);
+      if (
+        rejectHandler &&
+        (ts.isArrowFunction(rejectHandler) || ts.isFunctionExpression(rejectHandler))
+      ) {
+        const isSilentHandler = ts.isBlock(rejectHandler.body)
+          ? isSilentCatchBlock(rejectHandler.body)
+          : isNullishLiteral(rejectHandler.body);
+        if (isSilentHandler) {
+          add(
+            "no-silent-fetch-catch",
+            rel,
+            getLine(sf, node),
+            `Silent .then(onFulfilled, () => null) rejection handler on fetch/fetchJson masks HTTP 401/403/500 errors; handle errors explicitly.`,
+          );
+        }
+      }
+    }
+
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
       node.expression.name.text === "catch" &&
       node.arguments.length >= 1 &&
-      containsFetchCall(node.expression.expression)
+      containsFetchCall(node.expression.expression, fetchAliases)
     ) {
       const handler = unwrapExpr(node.arguments[0]);
       if (
@@ -466,6 +565,70 @@ function inspectFile(sf, rel, add, endpointPatterns) {
     ts.forEachChild(node, visit);
   }
 
+  if (rel.startsWith("src/utils/") && rel !== "src/utils/http.ts") {
+    const checkUtilsNetwork = (node) => {
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression;
+        if (ts.isIdentifier(callee) && (callee.text === "fetch" || callee.text === "axios")) {
+          add(
+            "no-network-io-outside-http-util",
+            rel,
+            getLine(sf, node),
+            `Direct network call "${callee.text}()" is forbidden in "${rel}"; route all client HTTP calls through src/utils/http.ts.`,
+          );
+        } else if (
+          ts.isPropertyAccessExpression(callee) &&
+          ((ts.isIdentifier(callee.expression) && callee.expression.text === "axios") ||
+            callee.name.text === "fetch")
+        ) {
+          add(
+            "no-network-io-outside-http-util",
+            rel,
+            getLine(sf, node),
+            `Direct network call "${callee.getText(sf)}()" is forbidden in "${rel}"; route all client HTTP calls through src/utils/http.ts.`,
+          );
+        } else if (
+          ts.isElementAccessExpression(callee) &&
+          (ts.isStringLiteral(callee.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(callee.argumentExpression)) &&
+          ["fetch", "axios", "sendBeacon"].includes(callee.argumentExpression.text)
+        ) {
+          add(
+            "no-network-io-outside-http-util",
+            rel,
+            getLine(sf, node),
+            `Direct bracket network call "${callee.getText(sf)}()" is forbidden in "${rel}"; route all client HTTP calls through src/utils/http.ts.`,
+          );
+        }
+      } else if (
+        ts.isNewExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        (node.expression.text === "XMLHttpRequest" ||
+          node.expression.text === "EventSource" ||
+          node.expression.text === "WebSocket")
+      ) {
+        add(
+          "no-network-io-outside-http-util",
+          rel,
+          getLine(sf, node),
+          `Direct network primitive "new ${node.expression.text}()" is forbidden in "${rel}"; route all client HTTP calls through src/utils/http.ts.`,
+        );
+      } else if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        (node.moduleSpecifier.text === "axios" || node.moduleSpecifier.text.startsWith("axios/"))
+      ) {
+        add(
+          "no-network-io-outside-http-util",
+          rel,
+          getLine(sf, node),
+          `Importing "axios" is forbidden in "${rel}"; route all client HTTP calls through src/utils/http.ts.`,
+        );
+      }
+      ts.forEachChild(node, checkUtilsNetwork);
+    };
+    checkUtilsNetwork(sf);
+  }
+
   visit(sf);
 }
 
@@ -479,6 +642,10 @@ export function auditClientHttpContracts(rootDir = process.cwd()) {
   const targetDirs = [
     path.join(root, "src", "app"),
     path.join(root, "src", "components"),
+    path.join(root, "src", "hooks"),
+    path.join(root, "src", "stores"),
+    path.join(root, "src", "lib", "api"),
+    path.join(root, "src", "utils"),
   ];
 
   const files = [];
@@ -487,7 +654,9 @@ export function auditClientHttpContracts(rootDir = process.cwd()) {
   }
   const clientFiles = files.filter((f) => {
     const rel = toPosixRel(root, f);
-    return !rel.startsWith("src/app/api/");
+    if (rel.startsWith("src/app/api/")) return false;
+    if (rel === "src/utils/http.ts") return false;
+    return true;
   });
 
   const violations = [];

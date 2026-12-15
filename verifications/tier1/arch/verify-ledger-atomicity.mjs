@@ -128,6 +128,52 @@ function collectLocalFunctions(sourceFile) {
  * @param {string} fallbackNamespace
  * @returns {Array<{ id: string, objName: string, methodName: string, node: ts.Node }>}
  */
+function unwrapServiceContainer(expr) {
+  let cur = expr;
+  while (cur) {
+    if (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isSatisfiesExpression(cur) ||
+      ts.isNonNullExpression(cur)
+    ) {
+      cur = cur.expression;
+      continue;
+    }
+    if (
+      ts.isCallExpression(cur) &&
+      ts.isPropertyAccessExpression(cur.expression) &&
+      ts.isIdentifier(cur.expression.expression) &&
+      cur.expression.expression.text === "Object" &&
+      (cur.expression.name.text === "freeze" || cur.expression.name.text === "seal") &&
+      cur.arguments.length >= 1
+    ) {
+      cur = cur.arguments[0];
+      continue;
+    }
+    break;
+  }
+  return cur;
+}
+
+function collectQueryBuilderHelperNames(localFunctions) {
+  const helpers = new Set();
+  for (const [fnName, fnNode] of localFunctions.entries()) {
+    let returnsFrom = false;
+    walkAst(fnNode, (n) => {
+      if (returnsFrom) return;
+      if (ts.isCallExpression(n) && getCallMethodName(n.expression)?.methodName === "from") {
+        const recv = n.expression.expression;
+        if (!(ts.isIdentifier(recv) && NON_SUPABASE_FROM_RECEIVERS.has(recv.text))) {
+          returnsFrom = true;
+        }
+      }
+    });
+    if (returnsFrom) helpers.add(fnName);
+  }
+  return helpers;
+}
+
 function collectExportedMethods(
   sourceFile,
   localFunctions,
@@ -150,6 +196,51 @@ function collectExportedMethods(
       continue;
     }
 
+    if (ts.isClassDeclaration(stmt) && hasExportModifier(stmt)) {
+      const clsName = stmt.name?.text ?? fallbackNamespace;
+      for (const member of stmt.members) {
+        if (ts.isMethodDeclaration(member) && member.name && member.body) {
+          const mName = ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
+            ? member.name.text
+            : null;
+          if (mName && mName !== "constructor") {
+            addMethod(clsName, mName, member);
+          }
+        } else if (ts.isPropertyDeclaration(member) && member.name && member.initializer) {
+          const mName = ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
+            ? member.name.text
+            : null;
+          const unwrappedProp = unwrapServiceContainer(member.initializer);
+          if (mName && unwrappedProp && (ts.isArrowFunction(unwrappedProp) || ts.isFunctionExpression(unwrappedProp))) {
+            addMethod(clsName, mName, unwrappedProp);
+          }
+        }
+      }
+      continue;
+    }
+
+    if (ts.isExportAssignment(stmt) && !stmt.isExportEquals && stmt.expression) {
+      const expr = unwrapServiceContainer(stmt.expression);
+      if (ts.isObjectLiteralExpression(expr)) {
+        for (const prop of expr.properties) {
+          if (ts.isShorthandPropertyAssignment(prop)) {
+            const fnNode = localFunctions.get(prop.name.text);
+            if (fnNode) addMethod(fallbackNamespace, prop.name.text, fnNode);
+          } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+            const init = prop.initializer;
+            if (ts.isIdentifier(init) && localFunctions.has(init.text)) {
+              addMethod(fallbackNamespace, prop.name.text, localFunctions.get(init.text));
+            } else if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+              addMethod(fallbackNamespace, prop.name.text, init);
+            }
+          } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
+            addMethod(fallbackNamespace, prop.name.text, prop);
+          }
+        }
+      }
+      continue;
+    }
+
     if (!ts.isVariableStatement(stmt) || !hasExportModifier(stmt)) {
       continue;
     }
@@ -158,11 +249,12 @@ function collectExportedMethods(
       if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
       const exportName = decl.name.text;
 
+      const unwrappedInit = unwrapServiceContainer(decl.initializer);
       if (
-        exportName.endsWith(objectSuffix) &&
-        ts.isObjectLiteralExpression(decl.initializer)
+        unwrappedInit &&
+        ts.isObjectLiteralExpression(unwrappedInit)
       ) {
-        for (const prop of decl.initializer.properties) {
+        for (const prop of unwrappedInit.properties) {
           if (ts.isShorthandPropertyAssignment(prop)) {
             const fnNode = localFunctions.get(prop.name.text);
             if (fnNode) {
@@ -186,10 +278,10 @@ function collectExportedMethods(
           }
         }
       } else if (
-        ts.isArrowFunction(decl.initializer) ||
-        ts.isFunctionExpression(decl.initializer)
+        unwrappedInit &&
+        (ts.isArrowFunction(unwrappedInit) || ts.isFunctionExpression(unwrappedInit))
       ) {
-        addMethod(fallbackNamespace, exportName, decl.initializer);
+        addMethod(fallbackNamespace, exportName, unwrappedInit);
       }
     }
   }
@@ -206,7 +298,7 @@ function collectExportedMethods(
  * @param {Set<string>} fromBuilderVars
  * @returns {boolean}
  */
-function isSupabaseFromChain(expr, fromBuilderVars) {
+function isSupabaseFromChain(expr, fromBuilderVars, queryBuilderHelpers = new Set()) {
   let cur = expr;
   while (cur) {
     if (ts.isParenthesizedExpression(cur) || ts.isAwaitExpression(cur) || ts.isAsExpression(cur) || ts.isNonNullExpression(cur)) {
@@ -218,8 +310,11 @@ function isSupabaseFromChain(expr, fromBuilderVars) {
       return fromBuilderVars.has(cur.text);
     }
 
-    if (ts.isCallExpression(cur) && ts.isPropertyAccessExpression(cur.expression)) {
-      const propName = cur.expression.name.text;
+    if (
+      ts.isCallExpression(cur) &&
+      (ts.isPropertyAccessExpression(cur.expression) || ts.isElementAccessExpression(cur.expression))
+    ) {
+      const propName = getCallMethodName(cur.expression)?.methodName;
       const receiver = cur.expression.expression;
       if (propName === "from") {
         if (ts.isIdentifier(receiver) && NON_SUPABASE_FROM_RECEIVERS.has(receiver.text)) {
@@ -229,6 +324,14 @@ function isSupabaseFromChain(expr, fromBuilderVars) {
       }
       cur = receiver;
       continue;
+    }
+
+    if (
+      ts.isCallExpression(cur) &&
+      ts.isIdentifier(cur.expression) &&
+      queryBuilderHelpers.has(cur.expression.text)
+    ) {
+      return true;
     }
 
     if (ts.isPropertyAccessExpression(cur)) {
@@ -249,14 +352,14 @@ function isSupabaseFromChain(expr, fromBuilderVars) {
  * @param {ts.Node} fnNode
  * @returns {Set<string>}
  */
-function collectFromBuilderVars(fnNode) {
+function collectFromBuilderVars(fnNode, queryBuilderHelpers = new Set()) {
   const vars = new Set();
   walkAst(fnNode, (node) => {
     if (
       ts.isVariableDeclaration(node) &&
       ts.isIdentifier(node.name) &&
       node.initializer &&
-      isSupabaseFromChain(node.initializer, vars)
+      isSupabaseFromChain(node.initializer, vars, queryBuilderHelpers)
     ) {
       vars.add(node.name.text);
     }
@@ -276,6 +379,44 @@ function collectFromBuilderVars(fnNode) {
  * @param {string[]} [viaPath]
  * @returns {Array<{ target: string, line: number, via?: string[] }>}
  */
+function getCallMethodName(expr) {
+  if (ts.isPropertyAccessExpression(expr)) {
+    return { methodName: expr.name.text, receiver: expr.expression };
+  }
+  if (
+    ts.isElementAccessExpression(expr) &&
+    expr.argumentExpression &&
+    (ts.isStringLiteral(expr.argumentExpression) ||
+      ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression))
+  ) {
+    return { methodName: expr.argumentExpression.text, receiver: expr.expression };
+  }
+  return null;
+}
+
+function isLoopOrIteratorNode(node) {
+  if (
+    ts.isForStatement(node) ||
+    ts.isForOfStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isWhileStatement(node) ||
+    ts.isDoStatement(node)
+  ) {
+    return true;
+  }
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    (node.expression.name.text === "map" ||
+      node.expression.name.text === "forEach" ||
+      node.expression.name.text === "flatMap" ||
+      node.expression.name.text === "reduce")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function collectServiceMutations(
   sourceFile,
   fnNode,
@@ -290,25 +431,38 @@ function collectServiceMutations(
   const nextStack = new Set(callStack);
   nextStack.add(fnNode);
 
-  const fromBuilderVars = collectFromBuilderVars(fnNode);
+  const queryBuilderHelpers = collectQueryBuilderHelperNames(localFunctions);
+  const fromBuilderVars = collectFromBuilderVars(fnNode, queryBuilderHelpers);
   const mutations = [];
 
-  walkAst(fnNode, (node) => {
-    if (!ts.isCallExpression(node)) return;
-    const expr = node.expression;
+  function recordMutation(entry, inLoop) {
+    mutations.push(entry);
+    if (inLoop) {
+      mutations.push({
+        ...entry,
+        target: `${entry.target} (inside loop/iterator)`,
+      });
+    }
+  }
 
-    if (ts.isPropertyAccessExpression(expr)) {
-      const methodName = expr.name.text;
-      if (
-        selfObjName &&
-        selfMethodMap &&
-        ts.isIdentifier(expr.expression) &&
-        expr.expression.text === selfObjName
-      ) {
-        const selfTarget = selfMethodMap.get(methodName);
-        if (selfTarget && !nextStack.has(selfTarget)) {
-          mutations.push(
-            ...collectServiceMutations(
+  function walk(node, inLoop) {
+    const nextInLoop = inLoop || isLoopOrIteratorNode(node);
+
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+      const member = getCallMethodName(expr);
+
+      if (member) {
+        const { methodName, receiver } = member;
+        if (
+          selfObjName &&
+          selfMethodMap &&
+          (ts.isIdentifier(receiver) && receiver.text === selfObjName ||
+            receiver.kind === ts.SyntaxKind.ThisKeyword)
+        ) {
+          const selfTarget = selfMethodMap.get(methodName);
+          if (selfTarget && !nextStack.has(selfTarget)) {
+            const nested = collectServiceMutations(
               sourceFile,
               selfTarget,
               localFunctions,
@@ -316,48 +470,58 @@ function collectServiceMutations(
               selfMethodMap,
               nextStack,
               [...viaPath, `${selfObjName}.${methodName}`],
-            ),
+            );
+            for (const n of nested) recordMutation(n, inLoop);
+            return;
+          }
+        }
+        if (
+          SUPABASE_MUTATION_METHODS.has(methodName) &&
+          isSupabaseFromChain(receiver, fromBuilderVars, queryBuilderHelpers)
+        ) {
+          recordMutation(
+            {
+              target: `supabase.from(...).${methodName}`,
+              line: getLine(sourceFile, node),
+              ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
+            },
+            inLoop,
           );
           return;
         }
-      }
-      if (
-        SUPABASE_MUTATION_METHODS.has(methodName) &&
-        isSupabaseFromChain(expr.expression, fromBuilderVars)
-      ) {
-        mutations.push({
-          target: `supabase.from(...).${methodName}`,
-          line: getLine(sourceFile, node),
-          ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
-        });
-        return;
-      }
-      if (methodName === "rpc") {
-        mutations.push({
-          target: "supabase.rpc",
-          line: getLine(sourceFile, node),
-          ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
-        });
-        return;
-      }
-    } else if (ts.isIdentifier(expr)) {
-      const helperName = expr.text;
-      const helperFn = localFunctions.get(helperName);
-      if (helperFn && !nextStack.has(helperFn)) {
-        const nested = collectServiceMutations(
-          sourceFile,
-          helperFn,
-          localFunctions,
-          selfObjName,
-          selfMethodMap,
-          nextStack,
-          [...viaPath, helperName],
-        );
-        mutations.push(...nested);
+        if (methodName === "rpc") {
+          recordMutation(
+            {
+              target: "supabase.rpc",
+              line: getLine(sourceFile, node),
+              ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
+            },
+            inLoop,
+          );
+          return;
+        }
+      } else if (ts.isIdentifier(expr)) {
+        const helperName = expr.text;
+        const helperFn = localFunctions.get(helperName);
+        if (helperFn && !nextStack.has(helperFn)) {
+          const nested = collectServiceMutations(
+            sourceFile,
+            helperFn,
+            localFunctions,
+            selfObjName,
+            selfMethodMap,
+            nextStack,
+            [...viaPath, helperName],
+          );
+          for (const n of nested) recordMutation(n, inLoop);
+        }
       }
     }
-  });
 
+    ts.forEachChild(node, (child) => walk(child, nextInLoop));
+  }
+
+  walk(fnNode, false);
   return mutations;
 }
 
@@ -406,6 +570,27 @@ function isMutatingServiceCall(
  * @param {string[]} [viaPath]
  * @returns {Array<{ target: string, line: number, via?: string[] }>}
  */
+function collectServiceAliases(sourceFile) {
+  const aliases = new Map();
+  for (const stmt of sourceFile.statements) {
+    if (
+      ts.isImportDeclaration(stmt) &&
+      ts.isStringLiteral(stmt.moduleSpecifier) &&
+      stmt.importClause?.namedBindings &&
+      ts.isNamedImports(stmt.importClause.namedBindings)
+    ) {
+      for (const el of stmt.importClause.namedBindings.elements) {
+        const imported = el.propertyName ? el.propertyName.text : el.name.text;
+        const local = el.name.text;
+        if (imported.endsWith("Service")) {
+          aliases.set(local, imported);
+        }
+      }
+    }
+  }
+  return aliases;
+}
+
 function collectControllerMutations(
   sourceFile,
   fnNode,
@@ -414,78 +599,108 @@ function collectControllerMutations(
   mutatingServiceMethods,
   callStack = new Set(),
   viaPath = [],
+  serviceAliases = null,
 ) {
   if (!fnNode || callStack.has(fnNode)) return [];
 
   const nextStack = new Set(callStack);
   nextStack.add(fnNode);
 
-  const fromBuilderVars = collectFromBuilderVars(fnNode);
+  const aliases = serviceAliases ?? collectServiceAliases(sourceFile);
+  const queryBuilderHelpers = collectQueryBuilderHelperNames(localFunctions);
+  const fromBuilderVars = collectFromBuilderVars(fnNode, queryBuilderHelpers);
   const mutations = [];
 
-  walkAst(fnNode, (node) => {
-    if (!ts.isCallExpression(node)) return;
-    const expr = node.expression;
+  function recordMutation(entry, inLoop) {
+    mutations.push(entry);
+    if (inLoop) {
+      mutations.push({
+        ...entry,
+        target: `${entry.target} (inside loop/iterator)`,
+      });
+    }
+  }
 
-    if (ts.isPropertyAccessExpression(expr)) {
-      const methodName = expr.name.text;
-      if (ts.isIdentifier(expr.expression)) {
-        const objName = expr.expression.text;
+  function walk(node, inLoop) {
+    const nextInLoop = inLoop || isLoopOrIteratorNode(node);
+
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+      const member = getCallMethodName(expr);
+
+      if (member) {
+        const { methodName, receiver } = member;
+        if (ts.isIdentifier(receiver)) {
+          const objName = aliases.get(receiver.text) ?? receiver.text;
+          if (
+            isMutatingServiceCall(
+              objName,
+              methodName,
+              analyzedServices,
+              mutatingServiceMethods,
+            )
+          ) {
+            recordMutation(
+              {
+                target: `${objName}.${methodName}`,
+                line: getLine(sourceFile, node),
+                ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
+              },
+              inLoop,
+            );
+            return;
+          }
+        }
+
         if (
-          isMutatingServiceCall(
-            objName,
-            methodName,
-            analyzedServices,
-            mutatingServiceMethods,
-          )
+          SUPABASE_MUTATION_METHODS.has(methodName) &&
+          isSupabaseFromChain(receiver, fromBuilderVars, queryBuilderHelpers)
         ) {
-          mutations.push({
-            target: `${objName}.${methodName}`,
-            line: getLine(sourceFile, node),
-            ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
-          });
+          recordMutation(
+            {
+              target: `supabase.from(...).${methodName}`,
+              line: getLine(sourceFile, node),
+              ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
+            },
+            inLoop,
+          );
           return;
         }
-      }
 
-      if (
-        SUPABASE_MUTATION_METHODS.has(methodName) &&
-        isSupabaseFromChain(expr.expression, fromBuilderVars)
-      ) {
-        mutations.push({
-          target: `supabase.from(...).${methodName}`,
-          line: getLine(sourceFile, node),
-          ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
-        });
-        return;
-      }
-
-      if (methodName === "rpc") {
-        mutations.push({
-          target: "supabase.rpc",
-          line: getLine(sourceFile, node),
-          ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
-        });
-        return;
-      }
-    } else if (ts.isIdentifier(expr)) {
-      const helperName = expr.text;
-      const helperFn = localFunctions.get(helperName);
-      if (helperFn && !nextStack.has(helperFn)) {
-        const nested = collectControllerMutations(
-          sourceFile,
-          helperFn,
-          localFunctions,
-          analyzedServices,
-          mutatingServiceMethods,
-          nextStack,
-          [...viaPath, helperName],
-        );
-        mutations.push(...nested);
+        if (methodName === "rpc") {
+          recordMutation(
+            {
+              target: "supabase.rpc",
+              line: getLine(sourceFile, node),
+              ...(viaPath.length > 0 ? { via: [...viaPath] } : {}),
+            },
+            inLoop,
+          );
+          return;
+        }
+      } else if (ts.isIdentifier(expr)) {
+        const helperName = expr.text;
+        const helperFn = localFunctions.get(helperName);
+        if (helperFn && !nextStack.has(helperFn)) {
+          const nested = collectControllerMutations(
+            sourceFile,
+            helperFn,
+            localFunctions,
+            analyzedServices,
+            mutatingServiceMethods,
+            nextStack,
+            [...viaPath, helperName],
+            aliases,
+          );
+          for (const n of nested) recordMutation(n, inLoop);
+        }
       }
     }
-  });
 
+    ts.forEachChild(node, (child) => walk(child, nextInLoop));
+  }
+
+  walk(fnNode, false);
   return mutations;
 }
 
@@ -782,19 +997,26 @@ export function auditLedgerAtomicity(rootDir = process.cwd(), options = {}) {
   let serviceFilesScanned = 0;
   let controllerFilesScanned = 0;
 
+  const collectServiceTsRecursive = (dir, out = []) => {
+    if (!fs.existsSync(dir)) return out;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.name.startsWith(".") || ent.name === "node_modules") continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) collectServiceTsRecursive(full, out);
+      else if (ent.isFile() && ent.name.endsWith(".service.ts")) out.push(full);
+    }
+    return out.sort();
+  };
+
   if (fs.existsSync(servicesDir)) {
-    const serviceFiles = fs
-      .readdirSync(servicesDir)
-      .filter((f) => f.endsWith(".service.ts"))
-      .sort();
+    const serviceFiles = collectServiceTsRecursive(servicesDir);
     serviceFilesScanned = serviceFiles.length;
 
-    for (const fileName of serviceFiles) {
-      const absPath = path.join(servicesDir, fileName);
-      const relPath = `src/services/${fileName}`;
+    for (const absPath of serviceFiles) {
+      const fileName = path.basename(absPath);
+      const relPath = path.relative(root, absPath).split(path.sep).join("/");
       const slug = fileName.slice(0, -".service.ts".length);
       const defaultObjName = `${kebabToCamel(slug)}Service`;
-      analyzedServices.add(defaultObjName);
 
       const content = fs.readFileSync(absPath, "utf8");
       const sourceFile = ts.createSourceFile(
@@ -812,6 +1034,30 @@ export function auditLedgerAtomicity(rootDir = process.cwd(), options = {}) {
         defaultObjName,
       );
 
+      // Fail closed per exported *Service declaration if it yields 0 analyzable methods (never poison analyzedServices)
+      const extractedObjNames = new Set(methods.map((m) => m.objName));
+      for (const stmt of sourceFile.statements) {
+        if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
+          for (const decl of stmt.declarationList.declarations) {
+            if (ts.isIdentifier(decl.name) && decl.name.text.endsWith("Service")) {
+              const svcName = decl.name.text;
+              if (!extractedObjNames.has(svcName)) {
+                violations.push({
+                  ruleId: "service-export-unanalyzable",
+                  id: `${svcName}.*`,
+                  file: relPath,
+                  line: getLine(sourceFile, decl),
+                  message: `Exported service container "${svcName}" in "${relPath}" yielded 0 analyzable methods; export a plain object literal, class, or named functions.`,
+                });
+              }
+            }
+          }
+        }
+      }
+      if (methods.length > 0) {
+        analyzedServices.add(defaultObjName);
+      }
+
       const methodMap = new Map(methods.map((m) => [m.methodName, m.node]));
 
       for (const m of methods) {
@@ -826,6 +1072,46 @@ export function auditLedgerAtomicity(rootDir = process.cwd(), options = {}) {
         if (mutations.length > 0) {
           mutatingServiceMethods.add(m.id);
         }
+        if (mutations.length > 1) {
+          findings.push({
+            id: m.id,
+            file: relPath,
+            line: getLine(sourceFile, m.node),
+            layer: "service",
+            method: m.methodName,
+            mutationCount: mutations.length,
+            mutations,
+          });
+        }
+      }
+    }
+  }
+
+  // Audit any src/lib/** file that directly calls .from() or .rpc() (closes src/lib/security/ shadow-service bypass)
+  const libDir = path.join(root, "src", "lib");
+  if (fs.existsSync(libDir)) {
+    const libFiles = [];
+    const walkLib = (d) => {
+      for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, ent.name);
+        if (ent.isDirectory()) walkLib(full);
+        else if (ent.isFile() && ent.name.endsWith(".ts") && !ent.name.endsWith(".d.ts")) libFiles.push(full);
+      }
+    };
+    walkLib(libDir);
+    for (const absPath of libFiles.sort()) {
+      const content = fs.readFileSync(absPath, "utf8");
+      if (!/\.(?:from|rpc)\s*\(/.test(content)) continue;
+      const relPath = toPosixRel(root, absPath);
+      const slug = path.basename(absPath, ".ts");
+      const defaultObjName = `${kebabToCamel(slug)}Lib`;
+      const sourceFile = ts.createSourceFile(absPath, content, ts.ScriptTarget.Latest, true);
+      const localFunctions = collectLocalFunctions(sourceFile);
+      const methods = collectExportedMethods(sourceFile, localFunctions, "Service", defaultObjName);
+      // Also inspect exported functions even if not suffixed with Service
+      const methodMap = new Map(methods.map((m) => [m.methodName, m.node]));
+      for (const m of methods) {
+        const mutations = collectServiceMutations(sourceFile, m.node, localFunctions, m.objName, methodMap);
         if (mutations.length > 1) {
           findings.push({
             id: m.id,

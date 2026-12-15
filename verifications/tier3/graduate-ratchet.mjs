@@ -33,7 +33,9 @@ function sanitizeSingleLine(value, fallback = "") {
  * @returns {string}
  */
 function sanitizeQuoted(value, fallback = "") {
-  return sanitizeSingleLine(value, fallback).replace(/"/g, "'");
+  return sanitizeSingleLine(value, fallback)
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, "'");
 }
 
 /**
@@ -149,15 +151,15 @@ export function buildGraduationPlan(verdictBundle) {
     const regressionStub = isUi
       ? [
           `// Suggested Tier 1 Playwright regression stub (${suggestedId})`,
-          `import { test, expect } from "@playwright/test";`,
+          `import { test, expect } from "./helpers/error-guard";`,
           ``,
           `test("${suggestedId}: graduated from ${scenarioId}", async ({ page }) => {`,
           `  await page.setViewportSize({ width: 390, height: 844 });`,
           `  // Repro steps from Tier 3 evidence:`,
           ...safeReproSteps.map((s) => `  // - ${s}`),
           `  await page.goto("/dashboard");`,
-          `  // Replace with exact locator & bounding-box assertion from aria-snapshots`,
-          `  await expect(page.locator("main")).toBeVisible();`,
+          `  // Fail closed until replaced with exact locator & bounding-box assertion from aria-snapshots`,
+          `  test.fail(true, "TODO: replace with exact locator & bounding-box assertion from aria-snapshots");`,
           `});`,
         ].join("\n")
       : [

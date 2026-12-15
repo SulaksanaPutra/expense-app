@@ -6,7 +6,7 @@ rules:
     mode: taint
     languages: [typescript, javascript]
     severity: ERROR
-    message: "Untrusted URL, query parameter, or API input reaches an unsafe HTML sink without sanitization."
+    message: "Untrusted URL, query parameter, or API input reaches an unsafe HTML/DOM execution sink without sanitization."
     metadata:
       cwe: "CWE-79"
       owasp: "A03:2021"
@@ -24,7 +24,7 @@ rules:
       - pattern: escapeHtml(...)
     pattern-sinks:
       - patterns:
-          - pattern: dangerouslySetInnerHTML={{ __html: $SINK }}
+          - pattern: 'dangerouslySetInnerHTML={{ __html: $SINK }}'
           - focus-metavariable: $SINK
       - patterns:
           - pattern: $EL.innerHTML = $SINK
@@ -35,12 +35,27 @@ rules:
       - patterns:
           - pattern: $EL.insertAdjacentHTML($POS, $SINK)
           - focus-metavariable: $SINK
+      - patterns:
+          - pattern: document.write($SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: document.writeln($SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: eval($SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: new Function(..., $SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $EL.setAttribute($ATTR, $SINK)
+          - focus-metavariable: $SINK
 
   - id: ledgersplit-postgrest-filter-injection
     mode: taint
     languages: [typescript, javascript]
     severity: ERROR
-    message: "Untrusted user input flows into a PostgREST .or(), .filter(), or .not() call without PostgREST-safe escaping or terminating UUID validation."
+    message: "Untrusted user input flows into a PostgREST .or(), .filter(), .not(), .select(), or .rpc() call without PostgREST-safe escaping or terminating UUID validation."
     metadata:
       cwe: "CWE-89"
       owasp: "A03:2021"
@@ -58,6 +73,7 @@ rules:
       - pattern: $C.req.queries(...)
       - pattern: $C.req.param(...)
       - pattern: $C.req.header(...)
+      - pattern: $C.req.valid(...)
       - pattern: await $C.req.json()
       - pattern: await $C.req.parseBody()
       - pattern: await $C.req.text()
@@ -90,6 +106,12 @@ rules:
           - focus-metavariable: $SINK
       - patterns:
           - pattern: $QUERY.not($COL, $OP, $SINK)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $QUERY.select($SINK, ...)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $CLIENT.rpc($FN, $SINK, ...)
           - focus-metavariable: $SINK
 
   - id: ledgersplit-service-role-client-leak
@@ -138,7 +160,7 @@ rules:
     mode: taint
     languages: [typescript, javascript]
     severity: ERROR
-    message: "Untrusted query/parameter value reaches a redirect sink without sanitizeRedirectPath/resolveRedirectParam validation."
+    message: "Untrusted query/parameter value reaches a redirect or router navigation sink without sanitizeRedirectPath/resolveRedirectParam validation."
     metadata:
       cwe: "CWE-601"
       owasp: "A01:2021"
@@ -153,6 +175,7 @@ rules:
       - pattern: $C.req.query(...)
       - pattern: $C.req.param(...)
       - pattern: $C.req.header(...)
+      - pattern: $C.req.valid(...)
     pattern-sanitizers:
       - pattern: sanitizeRedirectPath(...)
       - pattern: resolveRedirectParam(...)
@@ -173,6 +196,12 @@ rules:
           - pattern: $C.redirect($SINK, ...)
           - focus-metavariable: $SINK
       - patterns:
+          - pattern: $ROUTER.push($SINK, ...)
+          - focus-metavariable: $SINK
+      - patterns:
+          - pattern: $ROUTER.replace($SINK, ...)
+          - focus-metavariable: $SINK
+      - patterns:
           - pattern: window.location.assign($SINK)
           - focus-metavariable: $SINK
       - patterns:
@@ -184,3 +213,102 @@ rules:
       - patterns:
           - pattern: window.location = $SINK
           - focus-metavariable: $SINK
+
+  - id: ledgersplit-service-role-env-boundary
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "SUPABASE_SERVICE_ROLE_KEY and raw /rest/v1/ PostgREST URLs are forbidden outside src/lib/supabase/admin.ts (003v5 Sim 6)."
+    metadata:
+      cwe: "CWE-798"
+      owasp: "A01:2021"
+      category: security
+    paths:
+      include:
+        - "src/**"
+      exclude:
+        - "src/lib/supabase/admin.ts"
+        - "src/**/*.test.*"
+        - "src/**/*.spec.*"
+    pattern-either:
+      - pattern: process.env.SUPABASE_SERVICE_ROLE_KEY
+      - pattern: process.env["SUPABASE_SERVICE_ROLE_KEY"]
+      - pattern: process.env['SUPABASE_SERVICE_ROLE_KEY']
+      - pattern: const { ..., SUPABASE_SERVICE_ROLE_KEY, ... } = process.env
+      - patterns:
+          - pattern: $URL
+          - metavariable-regex:
+              metavariable: $URL
+              regex: .*\/rest\/v1\/.*
+
+  - id: ledgersplit-prod-node-env-auth-backdoor
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "NODE_ENV-gated auth/identity bypass, BYPASS_AUTH flag, or nil-UUID fallback is forbidden in production source code (F-85, C-36, 003v5 Sim 24)."
+    metadata:
+      cwe: "CWE-287"
+      owasp: "A07:2021"
+      category: security
+    paths:
+      include:
+        - "src/lib/auth/**"
+        - "src/lib/security/**"
+        - "src/controllers/**"
+        - "src/services/**"
+        - "src/app/api/**"
+        - "src/proxy.ts"
+        - "src/middleware.ts"
+    pattern-either:
+      - pattern: |
+          if (process.env.NODE_ENV !== "production") {
+            return ...;
+          }
+      - pattern: |
+          if (process.env.NODE_ENV !== 'production') {
+            return ...;
+          }
+      - pattern: |
+          if (process.env.NODE_ENV === "development") {
+            return ...;
+          }
+      - pattern: |
+          if ($COND && process.env.NODE_ENV !== "production") {
+            return ...;
+          }
+      - pattern: |
+          if (process.env.NODE_ENV !== "production" && $COND) {
+            return ...;
+          }
+      - pattern: |
+          if ($COND && process.env.NODE_ENV === "development") {
+            return ...;
+          }
+      - pattern: |
+          if ($COND || process.env.NODE_ENV !== "production") {
+            return ...;
+          }
+      - pattern: process.env.BYPASS_AUTH
+      - pattern: process.env["BYPASS_AUTH"]
+      - pattern: process.env['BYPASS_AUTH']
+      - pattern: const { ..., BYPASS_AUTH, ... } = process.env
+      - pattern: '"00000000-0000-0000-0000-000000000000"'
+      - pattern: "'00000000-0000-0000-0000-000000000000'"
+
+  - id: ledgersplit-prod-hardcoded-localhost
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Hardcoded localhost/127.0.0.1 URLs are forbidden in production source code; read base URLs from validated environment config (F-116, C-36)."
+    metadata:
+      cwe: "CWE-798"
+      owasp: "A05:2021"
+      category: security
+    paths:
+      include:
+        - "src/**"
+      exclude:
+        - "src/**/*.test.*"
+        - "src/**/*.spec.*"
+    patterns:
+      - pattern: $STR
+      - metavariable-regex:
+          metavariable: $STR
+          regex: ^["'`]https?://(?:localhost|127\.0\.0\.1)(?::\d+)?(?:/|["'`])

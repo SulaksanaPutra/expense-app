@@ -71,10 +71,11 @@ const VALID_CLASSIFICATIONS = new Set([
  */
 function extractAffectedCallSites(diffText, srcRoot) {
   const symbolSet = new Set();
-  const fnRe = /\+\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)/g;
+  const fnRe = /\+\s*(?:export\s+)?(?:(?:async\s+)?function\s+([A-Za-z0-9_]+)|const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?(?:\(|[A-Za-z0-9_]+\s*=>))/g;
   let match = fnRe.exec(diffText);
   while (match) {
-    symbolSet.add(match[1]);
+    const sym = match[1] || match[2];
+    if (sym) symbolSet.add(sym);
     match = fnRe.exec(diffText);
   }
 
@@ -101,7 +102,8 @@ function extractAffectedCallSites(diffText, srcRoot) {
   /** @type {Array<{ symbol: string, call_sites: string[] }>} */
   const callGraph = [];
   for (const symbol of symbolSet) {
-    const callRe = new RegExp(`\\b${symbol}\\s*\\(`);
+    const escapedSym = symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const callRe = new RegExp(`\\b${escapedSym}\\s*\\(`);
     /** @type {string[]} */
     const sites = [];
     for (const filePath of sourceFiles) {
@@ -189,7 +191,11 @@ export function buildTriageBundle(options = {}) {
 
   return {
     base_ref: baseRef,
-    diff_excerpt: diffText.slice(0, 16_000),
+    diff_truncated: diffText.length > 16_000,
+    diff_excerpt:
+      diffText.length > 16_000
+        ? `${diffText.slice(0, 16_000)}\n/* NEEDS_HUMAN_REVIEW: DIFF_TRUNCATED */`
+        : diffText,
     sarif_findings: sarifFindings,
     affected_call_sites: callSites,
   };
@@ -351,12 +357,15 @@ export async function runSecurityTriage(options = {}) {
     triageResult = normalizeSecurityTriageResponse(null, fallbackIds);
   } else {
     const apiKey = process.env.GEMINI_API_KEY;
-    const res = await fetch(GEMINI_ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
+    let res;
+    try {
+      res = await fetch(GEMINI_ENDPOINT, {
+        method: "POST",
+        signal: AbortSignal.timeout(60_000),
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
       body: JSON.stringify({
         systemInstruction: {
           parts: [{ text: SECURITY_TRIAGE_SYSTEM_INSTRUCTION }],
@@ -384,9 +393,12 @@ export async function runSecurityTriage(options = {}) {
           temperature: 0.1,
         },
       }),
-    });
+      });
+    } catch {
+      res = null;
+    }
 
-    if (!res.ok) {
+    if (!res || !res.ok) {
       triageResult = normalizeSecurityTriageResponse(null, fallbackIds);
     } else {
       triageResult = normalizeSecurityTriageResponse(await res.json(), fallbackIds);
