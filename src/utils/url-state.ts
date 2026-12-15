@@ -53,7 +53,11 @@ export function sanitizeRedirectPath(
 
   try {
     const parsed = new URL(trimmed, "http://localhost");
-    if (parsed.origin !== "http://localhost") {
+    if (
+      parsed.origin !== "http://localhost" ||
+      !parsed.pathname.startsWith("/") ||
+      parsed.pathname.startsWith("//")
+    ) {
       return fallback;
     }
 

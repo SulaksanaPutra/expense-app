@@ -18,8 +18,10 @@ export async function checkRateLimit(
   params: { key: string; limit: number; windowSeconds: number; nowMs?: number },
 ): Promise<{ allowed: boolean; remaining: number; retryAfterSeconds: number; backend: "supabase" | "memory" }> {
   const { key, limit, windowSeconds, nowMs } = params;
-  const safeLimit = Math.max(1, limit);
-  const safeWindowSeconds = Math.max(1, windowSeconds);
+  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 1;
+  const safeWindowSeconds = Number.isFinite(windowSeconds)
+    ? Math.max(1, windowSeconds)
+    : 1;
   const hasCustomNowMs =
     typeof nowMs === "number" && Number.isFinite(nowMs);
 

@@ -1,12 +1,12 @@
 import type { ReadinessProbeOutput } from "@/dto/services";
 
-export interface CachedReadinessProbe {
+interface CachedReadinessProbe {
   cacheKey: string;
   result: ReadinessProbeOutput;
   expiresAt: number;
 }
 
-export interface InFlightReadinessProbe {
+interface InFlightReadinessProbe {
   cacheKey: string;
   promise: Promise<ReadinessProbeOutput>;
 }
