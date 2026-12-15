@@ -45,20 +45,13 @@ async function create(
   );
 
   const userId = await sessionService.getUserId();
-  const created = await settlementHandlesService.create(userId, {
-    ...request,
-    isDefault: false,
+  const created = await transactionsService.createSettlementHandleAtomic({
+    userId,
+    provider: request.provider,
+    handle: request.handle,
+    displayNote: request.displayNote,
+    isDefault: request.isDefault,
   });
-
-  if (request.isDefault) {
-    await transactionsService.setDefaultSettlementHandle({
-      handleId: created.id,
-    });
-    const updated = await settlementHandlesService.getById(created.id, userId);
-    return {
-      data: SettlementHandleResource.from(updated),
-    };
-  }
 
   return {
     data: SettlementHandleResource.from(created),
@@ -91,29 +84,15 @@ async function update(
   );
 
   const userId = await sessionService.getUserId();
-  const updated = await settlementHandlesService.update(
-    request.handleId,
+  const updated = await transactionsService.updateSettlementHandleAtomic({
+    handleId: request.handleId,
     userId,
-    {
-      provider: request.provider,
-      handle: request.handle,
-      displayNote: request.displayNote,
-      isDefault: request.isDefault === false ? false : undefined,
-    },
-  );
-
-  if (request.isDefault === true) {
-    await transactionsService.setDefaultSettlementHandle({
-      handleId: request.handleId,
-    });
-    const refreshed = await settlementHandlesService.getById(
-      request.handleId,
-      userId,
-    );
-    return {
-      data: SettlementHandleResource.from(refreshed),
-    };
-  }
+    provider: request.provider,
+    handle: request.handle,
+    displayNote: request.displayNote,
+    clearDisplayNote: request.displayNote === null,
+    isDefault: request.isDefault,
+  });
 
   return {
     data: SettlementHandleResource.from(updated),

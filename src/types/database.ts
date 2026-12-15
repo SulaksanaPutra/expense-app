@@ -756,6 +756,55 @@ export type Database = {
         };
         Returns: Json;
       };
+      accept_group_invite_atomic: {
+        Args: {
+          p_group_id: string;
+          p_user_id: string;
+          p_invite_id?: string | null;
+        };
+        Returns: AsRow<GroupMember>;
+      };
+      update_group_settings_atomic: {
+        Args: {
+          p_group_id: string;
+          p_user_id: string;
+          p_auto_settle_on_reset?: boolean | null;
+          p_allow_any_member_add_expense?: boolean | null;
+          p_require_receipt_over_100?: boolean | null;
+          p_send_cycle_close_reminders?: boolean | null;
+          p_default_settlement_handle_id?: string | null;
+        };
+        Returns: AsRow<GroupSetting>;
+      };
+      process_report_outbox_batch_atomic: {
+        Args: {
+          p_batch_size?: number;
+          p_lease_timeout_seconds?: number;
+        };
+        Returns: Json;
+      };
+      create_settlement_handle_atomic: {
+        Args: {
+          p_user_id: string;
+          p_provider: string;
+          p_handle: string;
+          p_display_note?: string | null;
+          p_is_default?: boolean;
+        };
+        Returns: AsRow<SettlementHandle>;
+      };
+      update_settlement_handle_atomic: {
+        Args: {
+          p_handle_id: string;
+          p_user_id: string;
+          p_provider?: string | null;
+          p_handle?: string | null;
+          p_display_note?: string | null;
+          p_clear_display_note?: boolean;
+          p_is_default?: boolean | null;
+        };
+        Returns: AsRow<SettlementHandle>;
+      };
       claim_report_outbox_batch: {
         Args: {
           p_batch_size?: number;

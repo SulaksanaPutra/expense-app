@@ -11,10 +11,18 @@ import {
   type UserSetting,
 } from "@/types";
 
-const { getClientMock, getUserIdMock, setDefaultSettlementHandleMock } = vi.hoisted(() => ({
+const {
+  getClientMock,
+  getUserIdMock,
+  setDefaultSettlementHandleMock,
+  createSettlementHandleAtomicMock,
+  updateSettlementHandleAtomicMock,
+} = vi.hoisted(() => ({
   getClientMock: vi.fn(),
   getUserIdMock: vi.fn(),
   setDefaultSettlementHandleMock: vi.fn(),
+  createSettlementHandleAtomicMock: vi.fn(),
+  updateSettlementHandleAtomicMock: vi.fn(),
 }));
 
 vi.mock("@/services/session.service", () => ({
@@ -24,6 +32,8 @@ vi.mock("@/services/session.service", () => ({
 vi.mock("@/services/transactions.service", () => ({
   transactionsService: {
     setDefaultSettlementHandle: setDefaultSettlementHandleMock,
+    createSettlementHandleAtomic: createSettlementHandleAtomicMock,
+    updateSettlementHandleAtomic: updateSettlementHandleAtomicMock,
   },
 }));
 
@@ -167,6 +177,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   getUserIdMock.mockResolvedValue(USER_ID);
   setDefaultSettlementHandleMock.mockResolvedValue({ handleId: HANDLE_ID });
+  createSettlementHandleAtomicMock.mockResolvedValue(MOCK_HANDLE);
+  updateSettlementHandleAtomicMock.mockResolvedValue(MOCK_HANDLE);
 });
 
 describe("userSettingsController", () => {
@@ -231,12 +243,6 @@ describe("settlementHandlesController", () => {
   });
 
   it("creates handle and sets default atomically via transactionsService", async () => {
-    const nonDefault: SettlementHandle = { ...MOCK_HANDLE, is_default: false };
-    const calls = mockClientWith([
-      { data: nonDefault, error: null },
-      { data: MOCK_HANDLE, error: null },
-    ]);
-
     const response = await settlementHandlesController.create({
       provider: SETTLEMENT_HANDLE_PROVIDER.VENMO,
       handle: "@alice-venmo",
@@ -244,20 +250,31 @@ describe("settlementHandlesController", () => {
       isDefault: true,
     });
 
-    expect(hasCall(calls, "from", "settlement_handles")).toBe(true);
-    expect(setDefaultSettlementHandleMock).toHaveBeenCalledWith({ handleId: HANDLE_ID });
+    expect(createSettlementHandleAtomicMock).toHaveBeenCalledWith({
+      userId: USER_ID,
+      provider: SETTLEMENT_HANDLE_PROVIDER.VENMO,
+      handle: "@alice-venmo",
+      displayNote: "Primary Venmo",
+      isDefault: true,
+    });
     expect(response.data.isDefault).toBe(true);
     expect(response.data.handle).toBe("@alice-venmo");
   });
 
   it("enforces userId IDOR scoping on update, delete, and setDefault", async () => {
-    const calls = mockClientWith([{ data: MOCK_HANDLE, error: null }]);
     const updated = await settlementHandlesController.update({
       handleId: HANDLE_ID,
       displayNote: "Updated note",
     });
-    expect(hasCall(calls, "eq", "id", HANDLE_ID)).toBe(true);
-    expect(hasCall(calls, "eq", "user_id", USER_ID)).toBe(true);
+    expect(updateSettlementHandleAtomicMock).toHaveBeenCalledWith({
+      handleId: HANDLE_ID,
+      userId: USER_ID,
+      provider: undefined,
+      handle: undefined,
+      displayNote: "Updated note",
+      clearDisplayNote: false,
+      isDefault: undefined,
+    });
     expect(updated.data.id).toBe(HANDLE_ID);
 
     mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);

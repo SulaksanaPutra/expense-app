@@ -522,21 +522,17 @@ export const groupInvitesController = { accept };
   });
 
   describe("Repository baseline smoke check", () => {
-    it("exits 0 against the real repository with exactly the 5 audited legacy controller flows baselined", () => {
+    it("exits 0 against the real repository with zero multi-mutation atomicity findings", () => {
       const cli = runCli([`--root=${REPO_ROOT}`, "--json"]);
       expect(cli.status).toBe(0);
       expect(cli.json?.ok).toBe(true);
 
       const summary = cli.json?.summary as {
         totalFindings: number;
-        baselinedFindings: number;
-        maxTotalCount: number;
         staleAllowlistEntries: number;
         errors: number;
       };
-      expect(summary.totalFindings).toBe(5);
-      expect(summary.baselinedFindings).toBe(5);
-      expect(summary.maxTotalCount).toBe(5);
+      expect(summary.totalFindings).toBe(0);
       expect(summary.staleAllowlistEntries).toBe(0);
       expect(summary.errors).toBe(0);
 
@@ -545,13 +541,7 @@ export const groupInvitesController = { accept };
       )
         .map((f) => f.id)
         .sort();
-      expect(findingIds).toEqual([
-        "groupInvitesController.accept",
-        "groupSettingsController.update",
-        "reportOutboxController.runCron",
-        "settlementHandlesController.create",
-        "settlementHandlesController.update",
-      ]);
+      expect(findingIds).toEqual([]);
     });
   });
 });

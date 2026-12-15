@@ -1,4 +1,5 @@
 import type {
+  AcceptGroupInviteAtomicRequest,
   ClaimReportOutboxBatchRequest,
   CloseBillingCycleAtomicOutput,
   CloseBillingCycleAtomicRequest,
@@ -8,11 +9,14 @@ import type {
   CreateGroupAtomicOutput,
   CreateGroupAtomicRequest,
   CreateSettlementAtomicRequest,
+  CreateSettlementHandleAtomicRequest,
   DeleteExpenseAtomicRequest,
   DeleteSettlementAtomicRequest,
   SetDefaultSettlementHandleAtomicOutput,
   SetDefaultSettlementHandleAtomicRequest,
   UpdateExpenseAtomicRequest,
+  UpdateGroupSettingsAtomicRequest,
+  UpdateSettlementHandleAtomicRequest,
 } from "@/dto/transactions";
 import {
   DatabaseOperationError,
@@ -29,6 +33,8 @@ import {
   TRANSACTION_RPC_NAME,
   type Expense,
   type ExpenseAdjustment,
+  type GroupMember,
+  type GroupSetting,
   type ReportGroupBy,
   type ReportKpiKey,
   type ReportMetric,
@@ -36,6 +42,7 @@ import {
   type ReportSortDirection,
   type ReportSortField,
   type Settlement,
+  type SettlementHandle,
 } from "@/types";
 
 async function createExpenseAtomic(
@@ -173,6 +180,72 @@ async function setDefaultSettlementHandle(
   return {
     handleId: data.handle_id,
   };
+}
+
+async function acceptGroupInviteAtomic(
+  request: AcceptGroupInviteAtomicRequest,
+): Promise<GroupMember> {
+  const supabase = await sessionService.getClient();
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.ACCEPT_GROUP_INVITE_ATOMIC, {
+    p_group_id: request.groupId.trim(),
+    p_user_id: request.userId.trim(),
+    p_invite_id: request.inviteId ?? null,
+  })) as unknown as GroupMember;
+}
+
+async function updateGroupSettingsAtomic(
+  request: UpdateGroupSettingsAtomicRequest,
+): Promise<GroupSetting> {
+  const supabase = await sessionService.getClient();
+  return (await supabase.rpc(TRANSACTION_RPC_NAME.UPDATE_GROUP_SETTINGS_ATOMIC, {
+    p_group_id: request.groupId.trim(),
+    p_user_id: request.userId.trim(),
+    p_auto_settle_on_reset: request.autoSettleOnReset ?? null,
+    p_allow_any_member_add_expense: request.allowAnyMemberAddExpense ?? null,
+    p_require_receipt_over_100: request.requireReceiptOver100 ?? null,
+    p_send_cycle_close_reminders: request.sendCycleCloseReminders ?? null,
+    p_default_settlement_handle_id: request.defaultSettlementHandleId ?? null,
+  })) as unknown as GroupSetting;
+}
+
+async function createSettlementHandleAtomic(
+  request: CreateSettlementHandleAtomicRequest,
+): Promise<SettlementHandle> {
+  const supabase = await sessionService.getClient();
+  return (await supabase.rpc(
+    TRANSACTION_RPC_NAME.CREATE_SETTLEMENT_HANDLE_ATOMIC,
+    {
+      p_user_id: request.userId.trim(),
+      p_provider: request.provider,
+      p_handle: request.handle.trim(),
+      p_display_note:
+        request.displayNote !== undefined
+          ? request.displayNote?.trim() || null
+          : null,
+      p_is_default: Boolean(request.isDefault),
+    },
+  )) as unknown as SettlementHandle;
+}
+
+async function updateSettlementHandleAtomic(
+  request: UpdateSettlementHandleAtomicRequest,
+): Promise<SettlementHandle> {
+  const supabase = await sessionService.getClient();
+  return (await supabase.rpc(
+    TRANSACTION_RPC_NAME.UPDATE_SETTLEMENT_HANDLE_ATOMIC,
+    {
+      p_handle_id: request.handleId.trim(),
+      p_user_id: request.userId.trim(),
+      p_provider: request.provider ?? null,
+      p_handle: request.handle !== undefined ? request.handle.trim() : null,
+      p_display_note:
+        request.displayNote !== undefined
+          ? request.displayNote?.trim() || null
+          : null,
+      p_clear_display_note: Boolean(request.clearDisplayNote),
+      p_is_default: request.isDefault ?? null,
+    },
+  )) as unknown as SettlementHandle;
 }
 
 async function claimReportOutboxBatch(
@@ -327,6 +400,10 @@ export const transactionsService = {
   closeBillingCycleAtomic,
   createGroupWithAdmin,
   setDefaultSettlementHandle,
+  acceptGroupInviteAtomic,
+  updateGroupSettingsAtomic,
+  createSettlementHandleAtomic,
+  updateSettlementHandleAtomic,
   claimReportOutboxBatch,
   deleteAccountAtomic,
   runExpenseReportQuery,

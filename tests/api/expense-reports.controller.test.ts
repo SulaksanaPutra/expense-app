@@ -7,14 +7,11 @@ import {
   GROUP_TYPE,
   MEMBER_ROLE,
   MEMBER_STATUS,
-  REPORT_OUTBOX_EVENT_TYPE,
-  REPORT_OUTBOX_STATUS,
   SPLIT_METHOD,
   SPLIT_MODE,
   type ExpenseReport,
   type Group,
   type GroupMember,
-  type ReportOutboxEvent,
   type User,
 } from "@/types";
 
@@ -70,7 +67,6 @@ function createWrappedMockClient(resultQueue: MockSupabaseResult[]) {
 const GROUP_ID = "11111111-1111-4111-8111-111111111111";
 const USER_ID = "22222222-2222-4222-8222-222222222222";
 const EXPENSE_1_ID = "33333333-3333-4333-8333-333333333333";
-const EXPENSE_2_ID = "44444444-4444-4444-8444-444444444444";
 
 const SAMPLE_REPORT: ExpenseReport = {
   expense_id: EXPENSE_1_ID,
@@ -189,69 +185,20 @@ describe("expenseReportsController", () => {
     await expect(reportOutboxController.runCron({ bearerToken: "wrong-secret" })).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
-  it("claims outbox events, projects valid deltas, and marks bad events failed", async () => {
-    const claimedEvents: ReportOutboxEvent[] = [
-      {
-        id: 10,
-        event_type: REPORT_OUTBOX_EVENT_TYPE.EXPENSE_CREATED,
-        payload: {
-          expense_id: EXPENSE_1_ID,
-          group_id: GROUP_ID,
-          cycle_slug: "2026-12",
-          expense_date: "2026-12-05T10:00:00Z",
-          description: "Groceries",
-          category: "Food",
-          paid_by: USER_ID,
-          amount_cents: 4500,
-          currency: "USD",
-          split_method: SPLIT_METHOD.EQUAL,
-          is_locked: false,
-        },
-        status: REPORT_OUTBOX_STATUS.PROCESSING,
-        claimed_at: "2026-12-08T10:00:00Z",
-        created_at: "2026-12-08T09:59:00Z",
-        processed_at: null,
-        last_error: null,
-      },
-      {
-        id: 11,
-        event_type: REPORT_OUTBOX_EVENT_TYPE.EXPENSE_DELETED,
-        payload: { expense_id: EXPENSE_2_ID },
-        status: REPORT_OUTBOX_STATUS.PROCESSING,
-        claimed_at: "2026-12-08T10:00:00Z",
-        created_at: "2026-12-08T09:59:01Z",
-        processed_at: null,
-        last_error: null,
-      },
-      {
-        id: 12,
-        event_type: REPORT_OUTBOX_EVENT_TYPE.EXPENSES_LOCKED,
-        payload: { expense_ids: [EXPENSE_1_ID] },
-        status: REPORT_OUTBOX_STATUS.PROCESSING,
-        claimed_at: "2026-12-08T10:00:00Z",
-        created_at: "2026-12-08T09:59:02Z",
-        processed_at: null,
-        last_error: null,
-      },
-      {
-        id: 13,
-        event_type: REPORT_OUTBOX_EVENT_TYPE.EXPENSE_UPDATED,
-        payload: { invalid: true },
-        status: REPORT_OUTBOX_STATUS.PROCESSING,
-        claimed_at: "2026-12-08T10:00:00Z",
-        created_at: "2026-12-08T09:59:03Z",
-        processed_at: null,
-        last_error: null,
-      },
-    ];
-
+  it("processes outbox batch atomically via process_report_outbox_batch_atomic RPC", async () => {
     const adminMock = createWrappedMockClient([
-      { data: claimedEvents, error: null },
-      { data: [SAMPLE_REPORT], error: null },
-      { data: [{ ...SAMPLE_REPORT, expense_id: EXPENSE_2_ID }], error: null },
-      { data: [{ ...SAMPLE_REPORT, is_locked: true }], error: null },
-      { data: null, error: null },
-      { data: null, error: null },
+      {
+        data: {
+          claimed_count: 4,
+          processed_count: 3,
+          failed_count: 1,
+          upserted_count: 1,
+          deleted_count: 1,
+          locked_count: 1,
+          last_synced_at: "2026-12-08T10:00:00Z",
+        },
+        error: null,
+      },
     ]);
     getAdminClientMock.mockResolvedValue(adminMock.client);
 
@@ -264,6 +211,11 @@ describe("expenseReportsController", () => {
       deletedCount: 1,
       lockedCount: 1,
     });
-    expect(res.data.lastSyncedAt).not.toBeNull();
+    expect(res.data.lastSyncedAt).toBe("2026-12-08T10:00:00Z");
+    expect(
+      adminMock.calls.some(
+        (c) => c.method === "rpc" && c.args[0] === "process_report_outbox_batch_atomic",
+      ),
+    ).toBe(true);
   });
 });

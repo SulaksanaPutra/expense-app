@@ -15,6 +15,7 @@ import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
+import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
   GROUP_AUDIT_EVENT_TYPE,
@@ -24,7 +25,6 @@ import {
   GROUP_INVITE_STATUS,
   GROUP_MEMBER_ERROR_CODES,
   GROUP_STATUS,
-  MEMBER_ROLE,
   MEMBER_STATUS,
   SPLIT_MODE,
   type Group,
@@ -307,25 +307,11 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
     throw new DomainConflictError({ code: GROUP_INVITE_ERROR_CODES.INVITE_NOT_PENDING });
   }
 
-  let member: GroupMember;
-  try {
-    member = await groupMembersService.getByGroupAndUser(group.id, userId);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) {
-      member = await groupMembersService.add({
-        group_id: group.id,
-        user_id: userId,
-        role: MEMBER_ROLE.MEMBER,
-        status: MEMBER_STATUS.ACTIVE,
-      });
-    } else {
-      throw err;
-    }
-  }
-
-  if (invite) {
-    await groupInvitesService.accept(invite.id);
-  }
+  const member = await transactionsService.acceptGroupInviteAtomic({
+    groupId: group.id,
+    userId,
+    inviteId: invite?.id ?? null,
+  });
 
   return {
     data: JoinGroupResource.from({

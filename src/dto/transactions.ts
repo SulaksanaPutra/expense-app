@@ -1,4 +1,4 @@
-import type { SplitMode } from "@/types";
+import type { SettlementHandleProvider, SplitMode } from "@/types";
 
 export interface CreateExpenseAtomicRequest {
   p_group_id: string;
@@ -79,6 +79,21 @@ export interface ClaimReportOutboxBatchRequest {
   p_lease_timeout_seconds?: number;
 }
 
+export interface ProcessReportOutboxBatchAtomicRequest {
+  batchSize?: number;
+  leaseTimeoutSeconds?: number;
+}
+
+export interface ProcessReportOutboxBatchAtomicOutput {
+  claimedCount: number;
+  processedCount: number;
+  failedCount: number;
+  upsertedCount: number;
+  deletedCount: number;
+  lockedCount: number;
+  lastSyncedAt: string | null;
+}
+
 export interface CloseBillingCycleAtomicRequest {
   groupId: string;
   periodStart: string;
@@ -118,4 +133,38 @@ export interface SetDefaultSettlementHandleAtomicRequest {
 
 export interface SetDefaultSettlementHandleAtomicOutput {
   handleId: string;
+}
+
+export interface AcceptGroupInviteAtomicRequest {
+  groupId: string;
+  userId: string;
+  inviteId?: string | null;
+}
+
+export interface UpdateGroupSettingsAtomicRequest {
+  groupId: string;
+  userId: string;
+  autoSettleOnReset?: boolean;
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  sendCycleCloseReminders?: boolean;
+  defaultSettlementHandleId?: string | null;
+}
+
+export interface CreateSettlementHandleAtomicRequest {
+  userId: string;
+  provider: SettlementHandleProvider;
+  handle: string;
+  displayNote?: string | null;
+  isDefault?: boolean;
+}
+
+export interface UpdateSettlementHandleAtomicRequest {
+  handleId: string;
+  userId: string;
+  provider?: SettlementHandleProvider;
+  handle?: string;
+  displayNote?: string | null;
+  clearDisplayNote?: boolean;
+  isDefault?: boolean;
 }
