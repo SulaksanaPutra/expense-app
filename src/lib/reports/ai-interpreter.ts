@@ -60,6 +60,20 @@ export interface InterpretReportPromptInput {
   timeoutMs?: number;
 }
 
+export interface ParseAndNormalizeAiReportResponseInput {
+  rawText: string | undefined;
+  mode: AiChatMode;
+  verifiedUserIds: ReadonlySet<string>;
+  verifiedGroupIds: ReadonlySet<string>;
+  hasUnresolvedEntity: boolean;
+  resolvedEntities: AiReportInterpretationOutput["resolvedEntities"];
+  unresolvedCandidates: AiReportInterpretationOutput["clarificationCandidates"];
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function trimNonEmpty(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -75,6 +89,159 @@ function filterStringArray(value: unknown, allowed?: Set<string>): string[] {
     if (!result.includes(trimmed)) result.push(trimmed);
   }
   return result;
+}
+
+export function parseAndNormalizeAiReportResponse(
+  input: ParseAndNormalizeAiReportResponseInput,
+): AiReportInterpretationOutput {
+  const trimmedText = trimNonEmpty(input.rawText);
+  if (!trimmedText) {
+    throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
+  }
+  const fenced = JSON_FENCE_REGEX.exec(trimmedText);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fenced ? fenced[1].trim() : trimmedText);
+  } catch {
+    throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
+  }
+  if (!isPlainRecord(parsed)) {
+    throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
+  }
+
+  const rawStatus =
+    typeof parsed.status === "string" && VALID_STATUSES.has(parsed.status)
+      ? (parsed.status as AiChatStatus)
+      : null;
+  const assistantMessage = trimNonEmpty(parsed.assistantMessage);
+  if (!rawStatus || !assistantMessage) {
+    throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
+  }
+
+  let finalStatus: AiChatStatus =
+    input.hasUnresolvedEntity && rawStatus === AI_CHAT_STATUS.READY
+      ? AI_CHAT_STATUS.CLARIFY
+      : rawStatus;
+  let spec: ReportSpecRequest | null = null;
+
+  if (finalStatus === AI_CHAT_STATUS.READY) {
+    if (!isPlainRecord(parsed.spec)) {
+      throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
+    }
+    const rawSpec = parsed.spec;
+    const rawFilters = isPlainRecord(rawSpec.filters) ? rawSpec.filters : {};
+    const rawPaidByIds = filterStringArray(rawFilters.paidByIds);
+    if (rawPaidByIds.some((id) => !UUID_REGEX.test(id) || !input.verifiedUserIds.has(id))) {
+      finalStatus = AI_CHAT_STATUS.CLARIFY;
+      spec = null;
+    } else {
+      const groupBy = filterStringArray(rawSpec.groupBy, VALID_GROUP_BYS).slice(
+        0,
+        REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS,
+      ) as ReportGroupBy[];
+      const rawMetrics = filterStringArray(rawSpec.metrics, VALID_METRICS).slice(
+        0,
+        AI_REPORT_LIMITS.MAX_METRICS,
+      ) as ReportMetric[];
+      const metrics: ReportMetric[] =
+        rawMetrics.length > 0 ? rawMetrics : [REPORT_METRIC.SUM_AMOUNT];
+      const rawSort = isPlainRecord(rawSpec.sort) ? rawSpec.sort : {};
+
+      let allowedSortFields: Set<string>;
+      let defaultSortField: ReportSortField;
+      if (groupBy.length > 0) {
+        allowedSortFields = new Set<string>([REPORT_SORT_FIELD.CURRENCY, ...metrics]);
+        for (const dimension of groupBy) {
+          if (GROUPED_SORT_FIELDS.has(dimension)) {
+            allowedSortFields.add(dimension);
+          }
+        }
+        defaultSortField = metrics[0] as ReportSortField;
+      } else {
+        allowedSortFields = UNGROUPED_SORT_FIELDS;
+        defaultSortField = REPORT_SORT_FIELD.EXPENSE_DATE;
+      }
+
+      const rawSearch = trimNonEmpty(rawFilters.search);
+      const search = rawSearch ? rawSearch.slice(0, AI_REPORT_LIMITS.MAX_SEARCH_LENGTH) : null;
+      const categories: string[] = [];
+      for (const rawCategory of filterStringArray(rawFilters.categories)) {
+        const normalized = rawCategory.slice(0, AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH).trim();
+        if (normalized.length > 0 && !categories.includes(normalized)) {
+          categories.push(normalized);
+          if (categories.length >= AI_REPORT_LIMITS.MAX_CATEGORIES) {
+            break;
+          }
+        }
+      }
+
+      spec = {
+        schemaVersion: 1,
+        dataset: REPORT_DATASET.EXPENSE_REPORTS,
+        timeWindow:
+          typeof rawSpec.timeWindow === "string" && VALID_TIME_WINDOWS.has(rawSpec.timeWindow)
+            ? (rawSpec.timeWindow as ReportTimeWindow)
+            : REPORT_TIME_WINDOW.SINGLE_CYCLE,
+        groupBy,
+        metrics,
+        filters: {
+          categories,
+          paidByIds: rawPaidByIds,
+          splitMethods: filterStringArray(rawFilters.splitMethods, VALID_SPLIT_METHODS) as SplitMethod[],
+          isLocked: typeof rawFilters.isLocked === "boolean" ? rawFilters.isLocked : null,
+          ...(search ? { search } : {}),
+        },
+        sort: {
+          field:
+            typeof rawSort.field === "string" && allowedSortFields.has(rawSort.field)
+              ? (rawSort.field as ReportSortField)
+              : defaultSortField,
+          direction:
+            typeof rawSort.direction === "string" && VALID_SORT_DIRECTIONS.has(rawSort.direction)
+              ? (rawSort.direction as ReportSortDirection)
+              : REPORT_SORT_DIRECTION.DESC,
+        },
+        kpis: filterStringArray(rawSpec.kpis, VALID_KPIS).slice(
+          0,
+          REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS,
+        ) as ReportKpiKey[],
+      };
+    }
+  }
+
+  let scopeOverride: AiReportInterpretationOutput["scopeOverride"] = null;
+  if (
+    finalStatus === AI_CHAT_STATUS.READY &&
+    input.mode === AI_CHAT_MODE.QUICK_CHAT &&
+    isPlainRecord(parsed.scopeOverride)
+  ) {
+    const rawOverride = parsed.scopeOverride;
+    const nextOverride: NonNullable<AiReportInterpretationOutput["scopeOverride"]> = {};
+    if (
+      typeof rawOverride.groupId === "string" &&
+      UUID_REGEX.test(rawOverride.groupId) &&
+      input.verifiedGroupIds.has(rawOverride.groupId)
+    ) {
+      nextOverride.groupId = rawOverride.groupId;
+    }
+    if (typeof rawOverride.cycleSlug === "string" && CYCLE_SLUG_REGEX.test(rawOverride.cycleSlug)) {
+      nextOverride.cycleSlug = rawOverride.cycleSlug;
+    }
+    if (nextOverride.groupId || nextOverride.cycleSlug) {
+      scopeOverride = nextOverride;
+    }
+  }
+
+  return {
+    status: finalStatus,
+    assistantMessage,
+    suggestedName: trimNonEmpty(parsed.suggestedName),
+    suggestedDescription: trimNonEmpty(parsed.suggestedDescription),
+    spec,
+    scopeOverride,
+    resolvedEntities: input.resolvedEntities,
+    clarificationCandidates: finalStatus === AI_CHAT_STATUS.CLARIFY ? input.unresolvedCandidates : [],
+  };
 }
 
 export async function interpretReportPrompt(
@@ -232,91 +399,19 @@ export async function interpretReportPrompt(
         continue;
       }
 
-      const trimmedText = trimNonEmpty(response.text);
-      if (!trimmedText) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
-      const fenced = JSON_FENCE_REGEX.exec(trimmedText);
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(fenced ? fenced[1].trim() : trimmedText);
-      } catch {
-        throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
-      }
-      if (!parsed || typeof parsed !== "object") throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
-
-      const payload = parsed as { status?: unknown; assistantMessage?: unknown; suggestedName?: unknown; suggestedDescription?: unknown; spec?: unknown; scopeOverride?: unknown };
-      const rawStatus = typeof payload.status === "string" && VALID_STATUSES.has(payload.status) ? (payload.status as AiChatStatus) : null;
-      if (!rawStatus || typeof payload.assistantMessage !== "string") throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
-
-      let finalStatus: AiChatStatus = hasUnresolvedEntity && rawStatus === AI_CHAT_STATUS.READY ? AI_CHAT_STATUS.CLARIFY : rawStatus;
-      let spec: ReportSpecRequest | null = null;
-
-      if (finalStatus === AI_CHAT_STATUS.READY) {
-        if (!payload.spec || typeof payload.spec !== "object") throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
-        const rawSpec = payload.spec as { timeWindow?: unknown; groupBy?: unknown; metrics?: unknown; filters?: unknown; sort?: unknown; kpis?: unknown };
-        const rawFilters = rawSpec.filters && typeof rawSpec.filters === "object"
-          ? (rawSpec.filters as { categories?: unknown; paidByIds?: unknown; splitMethods?: unknown; isLocked?: unknown; search?: unknown })
-          : {};
-        const rawPaidByIds = filterStringArray(rawFilters.paidByIds);
-        if (rawPaidByIds.some((id) => !UUID_REGEX.test(id) || !verifiedUserIds.has(id))) {
-          finalStatus = AI_CHAT_STATUS.CLARIFY;
-          spec = null;
-        } else {
-          const groupBy = filterStringArray(rawSpec.groupBy, VALID_GROUP_BYS).slice(0, REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS) as ReportGroupBy[];
-          const rawMetrics = filterStringArray(rawSpec.metrics, VALID_METRICS).slice(0, AI_REPORT_LIMITS.MAX_METRICS) as ReportMetric[];
-          const rawSort = rawSpec.sort && typeof rawSpec.sort === "object" ? (rawSpec.sort as { field?: unknown; direction?: unknown }) : {};
-          const allowedSortFields = groupBy.length > 0 ? GROUPED_SORT_FIELDS : UNGROUPED_SORT_FIELDS;
-          const defaultSortField = groupBy.length > 0 ? REPORT_SORT_FIELD.SUM_AMOUNT : REPORT_SORT_FIELD.EXPENSE_DATE;
-          const rawSearch = trimNonEmpty(rawFilters.search);
-          const search = rawSearch ? rawSearch.slice(0, AI_REPORT_LIMITS.MAX_SEARCH_LENGTH) : null;
-          const categories = filterStringArray(rawFilters.categories).map((c) => c.slice(0, AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH)).slice(0, AI_REPORT_LIMITS.MAX_CATEGORIES);
-
-          spec = {
-            schemaVersion: 1,
-            dataset: REPORT_DATASET.EXPENSE_REPORTS,
-            timeWindow: typeof rawSpec.timeWindow === "string" && VALID_TIME_WINDOWS.has(rawSpec.timeWindow) ? (rawSpec.timeWindow as ReportTimeWindow) : REPORT_TIME_WINDOW.SINGLE_CYCLE,
-            groupBy,
-            metrics: rawMetrics.length > 0 ? rawMetrics : [REPORT_METRIC.SUM_AMOUNT],
-            filters: {
-              categories,
-              paidByIds: rawPaidByIds,
-              splitMethods: filterStringArray(rawFilters.splitMethods, VALID_SPLIT_METHODS) as SplitMethod[],
-              isLocked: typeof rawFilters.isLocked === "boolean" ? rawFilters.isLocked : null,
-              ...(search ? { search } : {}),
-            },
-            sort: {
-              field: typeof rawSort.field === "string" && allowedSortFields.has(rawSort.field) ? (rawSort.field as ReportSortField) : defaultSortField,
-              direction: typeof rawSort.direction === "string" && VALID_SORT_DIRECTIONS.has(rawSort.direction) ? (rawSort.direction as ReportSortDirection) : REPORT_SORT_DIRECTION.DESC,
-            },
-            kpis: filterStringArray(rawSpec.kpis, VALID_KPIS).slice(0, REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS) as ReportKpiKey[],
-          };
-        }
-      }
-
-      let scopeOverride: AiReportInterpretationOutput["scopeOverride"] = null;
-      if (finalStatus === AI_CHAT_STATUS.READY && input.mode === AI_CHAT_MODE.QUICK_CHAT && payload.scopeOverride && typeof payload.scopeOverride === "object") {
-        const rawOverride = payload.scopeOverride as { groupId?: unknown; cycleSlug?: unknown };
-        const nextOverride: NonNullable<AiReportInterpretationOutput["scopeOverride"]> = {};
-        if (typeof rawOverride.groupId === "string" && UUID_REGEX.test(rawOverride.groupId) && verifiedGroupIds.has(rawOverride.groupId)) {
-          nextOverride.groupId = rawOverride.groupId;
-        }
-        if (typeof rawOverride.cycleSlug === "string" && CYCLE_SLUG_REGEX.test(rawOverride.cycleSlug)) {
-          nextOverride.cycleSlug = rawOverride.cycleSlug;
-        }
-        if (nextOverride.groupId || nextOverride.cycleSlug) scopeOverride = nextOverride;
-      }
-
-      console.info(JSON.stringify({ event: AI_GEMINI_CONFIG.TELEMETRY_EVENT, mode: input.mode, status: finalStatus, toolRounds, durationMs: Math.max(0, Date.now() - startedAt), promptTokens: usage?.promptTokenCount ?? null, candidateTokens: usage?.candidatesTokenCount ?? null, totalTokens: usage?.totalTokenCount ?? null }));
-
-      return {
-        status: finalStatus,
-        assistantMessage: payload.assistantMessage.trim(),
-        suggestedName: trimNonEmpty(payload.suggestedName),
-        suggestedDescription: trimNonEmpty(payload.suggestedDescription),
-        spec,
-        scopeOverride,
+      const normalized = parseAndNormalizeAiReportResponse({
+        rawText: response.text,
+        mode: input.mode,
+        verifiedUserIds,
+        verifiedGroupIds,
+        hasUnresolvedEntity,
         resolvedEntities,
-        clarificationCandidates: finalStatus === AI_CHAT_STATUS.CLARIFY ? unresolvedCandidates : [],
-      };
+        unresolvedCandidates,
+      });
+
+      console.info(JSON.stringify({ event: AI_GEMINI_CONFIG.TELEMETRY_EVENT, mode: input.mode, status: normalized.status, toolRounds, durationMs: Math.max(0, Date.now() - startedAt), promptTokens: usage?.promptTokenCount ?? null, candidateTokens: usage?.candidatesTokenCount ?? null, totalTokens: usage?.totalTokenCount ?? null }));
+
+      return normalized;
     }
 
     throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MAX_TOOL_ROUNDS_EXCEEDED });

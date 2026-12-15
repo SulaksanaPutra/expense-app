@@ -1,0 +1,877 @@
+import { describe, expect, it } from "vitest";
+import {
+  addExpenseAdjustmentPayloadSchema,
+  addSettlementHandlePayloadSchema,
+  buildHelperRedirectProposal,
+  closeBillingCyclePayloadSchema,
+  createExpensePayloadSchema,
+  createGroupPayloadSchema,
+  DANGER_ZONE_EXCLUDED_ENDPOINTS,
+  HELPER_ACTION_PAYLOAD_SCHEMAS,
+  HELPER_ACTION_REGISTRY,
+  HELPER_PAGE_REGISTRY,
+  helperChatRequestSchema,
+  helperPageSnapshotSchema,
+  inviteGroupMemberPayloadSchema,
+  isAllowlistedHelperActionType,
+  isDangerZoneAction,
+  recordSettlementPayloadSchema,
+  updateExpensePayloadSchema,
+  updateGroupPayloadSchema,
+  updateSettlementHandlePayloadSchema,
+  validateHelperActionProposal,
+} from "@/lib/ai-helper/registry";
+import { AiServiceUnavailableError } from "@/lib/errors";
+import { parseAndNormalizeAiReportResponse } from "@/lib/reports/ai-interpreter";
+import {
+  deriveReportColumns,
+  deriveReportFilters,
+  getDatasetDefinition,
+  REPORT_DATASET_REGISTRY,
+  type ReportSpec,
+} from "@/lib/reports/dataset-registry";
+import {
+  AI_CHAT_MODE,
+  AI_CHAT_STATUS,
+  AI_REPORT_LIMITS,
+  AI_SERVICE_ERROR_REASON,
+  GROUP_CATEGORY,
+  GROUP_STATUS,
+  GROUP_TYPE,
+  HELPER_ACTION_TYPE,
+  HELPER_CHAT_ROLE,
+  HELPER_HTTP_METHOD,
+  HELPER_PAGE_ID,
+  HELPER_PAGE_PATH,
+  HELPER_PROPOSAL_REJECT_REASON,
+  MEMBER_ROLE,
+  PAYMENT_RAIL,
+  REPORT_DATASET,
+  REPORT_ENTITY_TYPE,
+  REPORT_GROUP_BY,
+  REPORT_KPI_KEY,
+  REPORT_METRIC,
+  REPORT_SORT_DIRECTION,
+  REPORT_SORT_FIELD,
+  REPORT_TEMPLATE_LIMITS,
+  REPORT_TIME_WINDOW,
+  SETTLEMENT_HANDLE_PROVIDER,
+  SPLIT_METHOD,
+  SPLIT_MODE,
+  type HelperActionType,
+  type ReportDataset,
+  type ReportGroupBy,
+  type ReportMetric,
+} from "@/types";
+
+const UUID_A = "11111111-1111-4111-8111-111111111111";
+const UUID_B = "22222222-2222-4222-8222-222222222222";
+const UUID_C = "33333333-3333-4333-8333-333333333333";
+
+function makeBaseReportSpec(overrides?: Partial<ReportSpec>): ReportSpec {
+  return {
+    schemaVersion: 1,
+    dataset: REPORT_DATASET.EXPENSE_REPORTS,
+    timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+    groupBy: [],
+    metrics: [REPORT_METRIC.SUM_AMOUNT],
+    filters: {},
+    sort: {
+      field: REPORT_SORT_FIELD.EXPENSE_DATE,
+      direction: REPORT_SORT_DIRECTION.DESC,
+    },
+    kpis: [],
+    ...overrides,
+  };
+}
+
+describe("AI Helper Registry — Integrity & Danger-Zone Matching", () => {
+  it("keeps HELPER_ACTION_REGISTRY, HELPER_ACTION_PAYLOAD_SCHEMAS, and HELPER_PAGE_REGISTRY in strict 1:1 sync", () => {
+    const allActionTypes = Object.values(HELPER_ACTION_TYPE);
+
+    expect(Object.keys(HELPER_ACTION_REGISTRY).sort()).toEqual([...allActionTypes].sort());
+    expect(Object.keys(HELPER_ACTION_PAYLOAD_SCHEMAS).sort()).toEqual([...allActionTypes].sort());
+
+    const pageAllowlisted = new Set<HelperActionType>();
+    for (const page of Object.values(HELPER_PAGE_REGISTRY)) {
+      if (!page.isOperationalPage) {
+        expect(page.allowlistedActionTypes).toEqual([]);
+        expect(page.quickChips).toEqual([]);
+        continue;
+      }
+      for (const actionType of page.allowlistedActionTypes) {
+        expect(pageAllowlisted.has(actionType)).toBe(false);
+        pageAllowlisted.add(actionType);
+        expect(HELPER_ACTION_REGISTRY[actionType].owningPageId).toBe(page.pageId);
+      }
+    }
+
+    expect(pageAllowlisted.size).toBe(allActionTypes.length);
+
+    for (const entry of Object.values(HELPER_ACTION_REGISTRY)) {
+      expect([HELPER_HTTP_METHOD.POST, HELPER_HTTP_METHOD.PATCH]).toContain(entry.targetMethod);
+      expect(isDangerZoneAction(entry.actionType)).toBe(false);
+      expect(isDangerZoneAction(`${entry.targetMethod} ${entry.endpointTemplate}`)).toBe(false);
+    }
+  });
+
+  it("rejects unknown, whitespace-padded, and Object.prototype keys in isAllowlistedHelperActionType", () => {
+    expect(isAllowlistedHelperActionType(HELPER_ACTION_TYPE.CREATE_EXPENSE)).toBe(true);
+    expect(isAllowlistedHelperActionType(" CREATE_EXPENSE ")).toBe(false);
+    expect(isAllowlistedHelperActionType("create_expense")).toBe(false);
+    expect(isAllowlistedHelperActionType("DELETE_EXPENSE")).toBe(false);
+    expect(isAllowlistedHelperActionType("toString")).toBe(false);
+    expect(isAllowlistedHelperActionType("constructor")).toBe(false);
+    expect(isAllowlistedHelperActionType("__proto__")).toBe(false);
+  });
+
+  it("matches all danger-zone endpoints and action variants including query strings and REVOKE_ALL_SESSIONS", () => {
+    for (const template of DANGER_ZONE_EXCLUDED_ENDPOINTS) {
+      const concrete = template.replace(":id", UUID_A).replace(":userId", UUID_B);
+      expect(isDangerZoneAction(concrete)).toBe(true);
+      expect(isDangerZoneAction(`  ${concrete.toLowerCase()}  `)).toBe(true);
+    }
+
+    const mustBlock = [
+      "DELETE /api/account/",
+      "DELETE /api/account?confirm=true",
+      "DELETE /api/account/?confirm=true",
+      `DELETE /api/groups/${UUID_A}?force=1`,
+      `DELETE /api/groups/${UUID_A}/?force=1`,
+      `DELETE /api/expenses/${UUID_A}?hard=true`,
+      `DELETE /api/expenses/${UUID_A}/?hard=true`,
+      `DELETE /api/group-members/${UUID_B}?groupId=${UUID_A}`,
+      `DELETE /api/group-members/${UUID_B}/?groupId=${UUID_A}`,
+      "POST   /api/settings/sessions/revoke?all=true",
+      "DELETE_ACCOUNT",
+      "REMOVE_ACCOUNT",
+      "DELETE_GROUP",
+      "REMOVE_GROUP",
+      "DELETE_EXPENSE",
+      "REMOVE_EXPENSE",
+      "DELETE_GROUP_MEMBER",
+      "REMOVE_GROUP_MEMBER",
+      "REVOKE_SESSION",
+      "REVOKE_SESSIONS",
+      "REVOKE_OTHER_SESSIONS",
+      "REVOKE_ALL_SESSIONS",
+      "revoke_all_session",
+    ];
+    for (const candidate of mustBlock) {
+      expect(isDangerZoneAction(candidate)).toBe(true);
+    }
+
+    const mustNotMatch = [
+      "",
+      "   ",
+      "DELETE /api/groups/",
+      "DELETE /api/groups/?force=1",
+      "POST /api/expenses",
+      "PATCH /api/groups/123",
+      "CREATE_EXPENSE",
+    ];
+    for (const candidate of mustNotMatch) {
+      expect(isDangerZoneAction(candidate)).toBe(false);
+    }
+  });
+
+  it("builds redirect proposals with clean query params and page-specific labels", () => {
+    const reportsRedirect = buildHelperRedirectProposal(
+      HELPER_PAGE_ID.REPORTS,
+      "View analytics on Reports.",
+      { activeGroupId: `  ${UUID_A}  `, cycleSlug: " 2026-12 " },
+    );
+    expect(reportsRedirect).toEqual({
+      targetPageId: HELPER_PAGE_ID.REPORTS,
+      targetPath: `${HELPER_PAGE_PATH.REPORTS}?group=${UUID_A}&cycle=2026-12`,
+      label: "Open Reports →",
+      reason: "View analytics on Reports.",
+    });
+
+    const expensesRedirect = buildHelperRedirectProposal(
+      HELPER_PAGE_ID.EXPENSES,
+      "Manage expenses here.",
+      { activeGroupId: "   ", cycleSlug: null },
+    );
+    expect(expensesRedirect).toEqual({
+      targetPageId: HELPER_PAGE_ID.EXPENSES,
+      targetPath: HELPER_PAGE_PATH.EXPENSES,
+      label: "Go to Expenses →",
+      reason: "Manage expenses here.",
+    });
+  });
+});
+
+describe("AI Helper Registry — Zod Payload & Snapshot Boundary Validation", () => {
+  it("rejects self-settlements and non-positive amounts in recordSettlementPayloadSchema", () => {
+    expect(
+      recordSettlementPayloadSchema.safeParse({
+        groupId: UUID_A,
+        payerId: UUID_B,
+        recipientId: UUID_C,
+        amountCents: 2500,
+        paymentRail: PAYMENT_RAIL.VENMO,
+      }).success,
+    ).toBe(true);
+
+    const selfSettlement = recordSettlementPayloadSchema.safeParse({
+      groupId: UUID_A,
+      payerId: UUID_B,
+      recipientId: UUID_B,
+      amountCents: 2500,
+    });
+    expect(selfSettlement.success).toBe(false);
+
+    expect(
+      recordSettlementPayloadSchema.safeParse({
+        groupId: UUID_A,
+        payerId: UUID_B,
+        recipientId: UUID_C,
+        amountCents: 0,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      recordSettlementPayloadSchema.safeParse({
+        groupId: UUID_A,
+        payerId: UUID_B,
+        recipientId: UUID_C,
+        amountCents: 12.5,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates calendar dates and splitBreakdown bounds on expense and adjustment schemas", () => {
+    expect(
+      createExpensePayloadSchema.safeParse({
+        groupId: UUID_A,
+        description: "Utilities",
+        category: "Home",
+        amountCents: 10000,
+        expenseDate: "2024-02-29",
+        splitMethod: SPLIT_METHOD.PERCENTAGE,
+        splitBreakdown: [
+          { userId: UUID_B, shareCents: 5000, percentage: 50, shares: 1 },
+          { userId: UUID_C, shareCents: 5000, percentage: 50, shares: 1 },
+        ],
+      }).success,
+    ).toBe(true);
+
+    for (const invalidDate of ["2026-02-29", "2026-04-31", "2026-13-01", "2026-00-10"]) {
+      expect(
+        createExpensePayloadSchema.safeParse({
+          groupId: UUID_A,
+          description: "Utilities",
+          category: "Home",
+          amountCents: 1000,
+          expenseDate: invalidDate,
+        }).success,
+      ).toBe(false);
+
+      expect(
+        updateExpensePayloadSchema.safeParse({
+          groupId: UUID_A,
+          expenseId: UUID_B,
+          expenseDate: invalidDate,
+        }).success,
+      ).toBe(false);
+    }
+
+    expect(
+      createExpensePayloadSchema.safeParse({
+        groupId: UUID_A,
+        description: "Dinner",
+        category: "Dining",
+        amountCents: 5000,
+        splitBreakdown: [{ userId: UUID_B, shareCents: 5000, percentage: 101 }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createExpensePayloadSchema.safeParse({
+        groupId: UUID_A,
+        description: "Dinner",
+        category: "Dining",
+        amountCents: 5000,
+        splitBreakdown: [{ userId: UUID_B, shareCents: 5000, percentage: -1 }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createExpensePayloadSchema.safeParse({
+        groupId: UUID_A,
+        description: "Dinner",
+        category: "Dining",
+        amountCents: 5000,
+        splitBreakdown: [{ userId: UUID_B, shareCents: 5000, shares: -0.5 }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      addExpenseAdjustmentPayloadSchema.safeParse({
+        groupId: UUID_A,
+        expenseId: UUID_B,
+        reason: "Refund credit",
+        deltaCents: -500,
+        splitBreakdown: [{ userId: UUID_C, shareCents: -500, percentage: 100, shares: 0 }],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      addExpenseAdjustmentPayloadSchema.safeParse({
+        groupId: UUID_A,
+        expenseId: UUID_B,
+        reason: "No-op",
+        deltaCents: 0,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("enforces ISO currency codes, cycleResetDay bounds, and valid cycleSlug months", () => {
+    const parsedGroup = createGroupPayloadSchema.safeParse({
+      name: "  Bali Villa  ",
+      category: GROUP_CATEGORY.HOME,
+      groupType: GROUP_TYPE.RESIDENTIAL,
+      baseCurrency: " idr ",
+      splitMode: SPLIT_MODE.EQUAL,
+      operationalBudgetCents: 0,
+      billingCycleAnchorDay: 28,
+    });
+    expect(parsedGroup.success).toBe(true);
+    if (parsedGroup.success) {
+      expect(parsedGroup.data.name).toBe("Bali Villa");
+      expect(parsedGroup.data.baseCurrency).toBe("IDR");
+    }
+
+    for (const badCurrency of ["123", "U$D", "$$$", "US", "USDX"]) {
+      expect(
+        createGroupPayloadSchema.safeParse({
+          name: "Villa",
+          category: GROUP_CATEGORY.HOME,
+          baseCurrency: badCurrency,
+          splitMode: SPLIT_MODE.EQUAL,
+          billingCycleAnchorDay: 1,
+        }).success,
+      ).toBe(false);
+    }
+
+    expect(
+      updateGroupPayloadSchema.safeParse({ groupId: UUID_A, cycleResetDay: 0 }).success,
+    ).toBe(false);
+    expect(
+      updateGroupPayloadSchema.safeParse({ groupId: UUID_A, cycleResetDay: 29 }).success,
+    ).toBe(false);
+
+    expect(
+      closeBillingCyclePayloadSchema.safeParse({ groupId: UUID_A, cycleSlug: "2026-01" }).success,
+    ).toBe(true);
+    expect(
+      closeBillingCyclePayloadSchema.safeParse({ groupId: UUID_A, cycleSlug: "2026-12" }).success,
+    ).toBe(true);
+    expect(
+      closeBillingCyclePayloadSchema.safeParse({ groupId: UUID_A, cycleSlug: "2026-00" }).success,
+    ).toBe(false);
+    expect(
+      closeBillingCyclePayloadSchema.safeParse({ groupId: UUID_A, cycleSlug: "2026-13" }).success,
+    ).toBe(false);
+
+    expect(
+      inviteGroupMemberPayloadSchema.safeParse({ groupId: UUID_A, email: "  user@example.com " }).success,
+    ).toBe(true);
+    expect(
+      inviteGroupMemberPayloadSchema.safeParse({ groupId: UUID_A, email: "not-an-email" }).success,
+    ).toBe(false);
+
+    expect(
+      addSettlementHandlePayloadSchema.safeParse({
+        provider: SETTLEMENT_HANDLE_PROVIDER.WISE,
+        handle: "@alice",
+        displayNote: "a".repeat(121),
+      }).success,
+    ).toBe(false);
+    expect(
+      updateSettlementHandlePayloadSchema.safeParse({
+        handleId: UUID_A,
+        handle: "   ",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("enforces strict mode and field boundaries on helperPageSnapshotSchema and helperChatRequestSchema", () => {
+    const validSnapshot = {
+      pageId: HELPER_PAGE_ID.DASHBOARD,
+      pathname: HELPER_PAGE_PATH.DASHBOARD,
+      activeGroupId: UUID_A,
+      activeGroupName: "Home",
+      activeGroupStatus: GROUP_STATUS.ACTIVE,
+      currentUserRole: MEMBER_ROLE.ADMIN,
+      cycleSlug: "2026-12",
+      currency: "usd",
+      isCycleLocked: false,
+      visibleKpis: [{ label: "Net Balance", value: "$0.00" }],
+      activeFilterSummary: null,
+    };
+
+    const parsedSnapshot = helperPageSnapshotSchema.safeParse(validSnapshot);
+    expect(parsedSnapshot.success).toBe(true);
+    if (parsedSnapshot.success) {
+      expect(parsedSnapshot.data.currency).toBe("USD");
+    }
+
+    expect(
+      helperPageSnapshotSchema.safeParse({ ...validSnapshot, extraField: true }).success,
+    ).toBe(false);
+    expect(
+      helperPageSnapshotSchema.safeParse({ ...validSnapshot, cycleSlug: "2026-13" }).success,
+    ).toBe(false);
+    expect(
+      helperPageSnapshotSchema.safeParse({ ...validSnapshot, currency: "999" }).success,
+    ).toBe(false);
+    expect(
+      helperPageSnapshotSchema.safeParse({ ...validSnapshot, pageId: HELPER_PAGE_ID.REPORTS }).success,
+    ).toBe(false);
+
+    expect(
+      helperChatRequestSchema.safeParse({
+        message: "How much do I owe?",
+        pageSnapshot: validSnapshot,
+        history: Array.from({ length: 10 }, () => ({
+          role: HELPER_CHAT_ROLE.USER,
+          content: "hi",
+        })),
+      }).success,
+    ).toBe(true);
+
+    expect(
+      helperChatRequestSchema.safeParse({
+        message: "How much do I owe?",
+        pageSnapshot: validSnapshot,
+        history: Array.from({ length: 11 }, () => ({
+          role: HELPER_CHAT_ROLE.USER,
+          content: "hi",
+        })),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates proposals end-to-end across danger-zone, unknown, off-page, invalid payload, and valid extraction", () => {
+    const danger = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SETTINGS,
+      actionType: "REVOKE_ALL_SESSIONS",
+      rawPayload: {},
+      previewFields: [],
+    });
+    expect(danger.ok).toBe(false);
+    if (!danger.ok) {
+      expect(danger.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.DANGER_ZONE);
+    }
+
+    const unknown = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.DASHBOARD,
+      actionType: "NON_EXISTENT_ACTION",
+      rawPayload: {},
+      previewFields: [],
+    });
+    expect(unknown.ok).toBe(false);
+    if (!unknown.ok) {
+      expect(unknown.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.UNKNOWN_ACTION);
+    }
+
+    const offPage = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.DASHBOARD,
+      actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+      rawPayload: {},
+      previewFields: [],
+      activeGroupId: UUID_A,
+      cycleSlug: "2026-12",
+    });
+    expect(offPage.ok).toBe(false);
+    if (!offPage.ok && offPage.reason === HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
+      expect(offPage.redirectProposal.targetPageId).toBe(HELPER_PAGE_ID.EXPENSES);
+      expect(offPage.redirectProposal.targetPath).toBe(
+        `${HELPER_PAGE_PATH.EXPENSES}?group=${UUID_A}&cycle=2026-12`,
+      );
+    }
+
+    const badPreview = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SETTINGS,
+      actionType: HELPER_ACTION_TYPE.SET_DEFAULT_SETTLEMENT_HANDLE,
+      rawPayload: { handleId: UUID_A },
+      previewFields: Array.from({ length: 13 }, (_, idx) => ({
+        label: `Field ${idx}`,
+        value: "Value",
+      })),
+    });
+    expect(badPreview.ok).toBe(false);
+    if (!badPreview.ok) {
+      expect(badPreview.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD);
+    }
+
+    const validUpdate = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.EXPENSES,
+      actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+      rawPayload: {
+        groupId: UUID_A,
+        expenseId: UUID_B,
+        description: "  Updated Lunch  ",
+        untrustedExtra: "should-be-stripped",
+      },
+      previewFields: [{ label: "Description", value: "Updated Lunch" }],
+    });
+    expect(validUpdate.ok).toBe(true);
+    if (validUpdate.ok) {
+      expect(validUpdate.proposal.targetMethod).toBe(HELPER_HTTP_METHOD.PATCH);
+      expect(validUpdate.proposal.targetEndpoint).toBe(`/api/expenses/${UUID_B}`);
+      expect(JSON.parse(validUpdate.proposal.payloadJson)).toEqual({
+        groupId: UUID_A,
+        description: "Updated Lunch",
+      });
+    }
+  });
+});
+
+describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", () => {
+  it("throws explicitly for unknown or prototype dataset keys in getDatasetDefinition", () => {
+    expect(getDatasetDefinition(REPORT_DATASET.EXPENSE_REPORTS).executionRpc).toBe(
+      "run_expense_report_query",
+    );
+    expect(() => getDatasetDefinition("UNKNOWN_DATASET" as ReportDataset)).toThrow(
+      /Unknown report dataset/,
+    );
+    expect(() => getDatasetDefinition("toString" as ReportDataset)).toThrow(
+      /Unknown report dataset/,
+    );
+  });
+
+  it("derives itemized, grouped, default-metric, and IS_LOCKED-grouped columns accurately", () => {
+    const itemized = deriveReportColumns(makeBaseReportSpec({ groupBy: [] }));
+    expect(itemized.map((c) => c.key)).toEqual(
+      REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS].columns.map((c) => c.key),
+    );
+
+    const groupedWithDefaultMetrics = deriveReportColumns(
+      makeBaseReportSpec({
+        groupBy: [REPORT_GROUP_BY.CATEGORY],
+        metrics: [],
+      }),
+    );
+    expect(groupedWithDefaultMetrics.map((c) => c.key)).toEqual([
+      "category",
+      "currency",
+      "sumAmountCents",
+      "count",
+      "lockState",
+    ]);
+
+    const groupedByIsLocked = deriveReportColumns(
+      makeBaseReportSpec({
+        groupBy: [REPORT_GROUP_BY.IS_LOCKED],
+        metrics: [REPORT_METRIC.COUNT],
+      }),
+    );
+    expect(groupedByIsLocked.map((c) => c.key)).toEqual(["isLocked", "currency", "count"]);
+  });
+
+  it("deduplicates and ignores invalid or prototype groupBy/metric keys in deriveReportColumns", () => {
+    const deduped = deriveReportColumns(
+      makeBaseReportSpec({
+        groupBy: [
+          REPORT_GROUP_BY.CATEGORY,
+          REPORT_GROUP_BY.CATEGORY,
+          "bogus_dim" as ReportGroupBy,
+          "constructor" as ReportGroupBy,
+        ],
+        metrics: [
+          REPORT_METRIC.AVG_AMOUNT,
+          REPORT_METRIC.AVG_AMOUNT,
+          "bogus_metric" as ReportMetric,
+          "toString" as ReportMetric,
+        ],
+      }),
+    );
+    expect(deduped.map((c) => c.key)).toEqual([
+      "category",
+      "currency",
+      "avgAmountCents",
+      "lockState",
+    ]);
+
+    const allInvalidGroupBy = deriveReportColumns(
+      makeBaseReportSpec({
+        groupBy: ["bogus_dim" as ReportGroupBy],
+        metrics: ["bogus_metric" as ReportMetric],
+      }),
+    );
+    expect(allInvalidGroupBy.map((c) => c.key)).toEqual(
+      REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS].columns.map((c) => c.key),
+    );
+
+    const allInvalidMetrics = deriveReportColumns(
+      makeBaseReportSpec({
+        groupBy: [REPORT_GROUP_BY.PAID_BY],
+        metrics: ["bogus_metric" as ReportMetric],
+      }),
+    );
+    expect(allInvalidMetrics.map((c) => c.key)).toEqual([
+      "paidById",
+      "currency",
+      "sumAmountCents",
+      "count",
+      "lockState",
+    ]);
+  });
+
+  it("normalizes empty/whitespace search and filter arrays to null in deriveReportFilters", () => {
+    const blankFilters = deriveReportFilters(
+      makeBaseReportSpec({
+        filters: {
+          categories: ["  ", ""],
+          paidByIds: [],
+          splitMethods: [],
+          isLocked: false,
+          search: "   ",
+        },
+      }),
+    );
+    expect(blankFilters.find((f) => f.key === "categories")?.activeValue).toBeNull();
+    expect(blankFilters.find((f) => f.key === "paidByIds")?.activeValue).toBeNull();
+    expect(blankFilters.find((f) => f.key === "splitMethods")?.activeValue).toBeNull();
+    expect(blankFilters.find((f) => f.key === "isLocked")?.activeBoolean).toBe(false);
+    expect(blankFilters.find((f) => f.key === "search")?.activeValue).toBeNull();
+
+    const populated = deriveReportFilters(
+      makeBaseReportSpec({
+        filters: {
+          categories: [" Groceries ", "Dining"],
+          paidByIds: [UUID_A],
+          splitMethods: [SPLIT_METHOD.EQUAL],
+          isLocked: true,
+          search: "  coffee  ",
+        },
+      }),
+    );
+    expect(populated.find((f) => f.key === "categories")?.activeValue).toBe("Groceries, Dining");
+    expect(populated.find((f) => f.key === "paidByIds")?.activeValue).toBe(UUID_A);
+    expect(populated.find((f) => f.key === "splitMethods")?.activeValue).toBe(SPLIT_METHOD.EQUAL);
+    expect(populated.find((f) => f.key === "isLocked")?.activeBoolean).toBe(true);
+    expect(populated.find((f) => f.key === "search")?.activeValue).toBe("coffee");
+  });
+});
+
+describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
+  it("rejects malformed JSON, non-object arrays, array specs, invalid status, and blank assistantMessage", () => {
+    const invalidPayloads = [
+      undefined,
+      "   ",
+      "{not-json",
+      "[]",
+      JSON.stringify({ status: "INVALID", assistantMessage: "hi" }),
+      JSON.stringify({ status: AI_CHAT_STATUS.READY, assistantMessage: "   ", spec: {} }),
+      JSON.stringify({ status: AI_CHAT_STATUS.READY, assistantMessage: "ok", spec: [] }),
+      JSON.stringify({ status: AI_CHAT_STATUS.READY, assistantMessage: "ok", spec: null }),
+    ];
+
+    for (const rawText of invalidPayloads) {
+      let caught: unknown;
+      try {
+        parseAndNormalizeAiReportResponse({
+          rawText,
+          mode: AI_CHAT_MODE.BUILDER,
+          verifiedUserIds: new Set<string>(),
+          verifiedGroupIds: new Set<string>(),
+          hasUnresolvedEntity: false,
+          resolvedEntities: [],
+          unresolvedCandidates: [],
+        });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(AiServiceUnavailableError);
+      expect((caught as AiServiceUnavailableError).details?.reason).toBe(
+        AI_SERVICE_ERROR_REASON.INVALID_RESPONSE,
+      );
+    }
+  });
+
+  it("unwraps fenced JSON and enforces grouped sort fields strictly against active groupBy and metrics", () => {
+    const rawText = [
+      "```json",
+      JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "  Count by category  ",
+        suggestedName: "  Category Count  ",
+        suggestedDescription: "   ",
+        spec: {
+          timeWindow: "UNKNOWN_WINDOW",
+          groupBy: [
+            REPORT_GROUP_BY.CATEGORY,
+            REPORT_GROUP_BY.CATEGORY,
+            REPORT_GROUP_BY.CYCLE_SLUG,
+            REPORT_GROUP_BY.SPLIT_METHOD,
+            REPORT_GROUP_BY.IS_LOCKED,
+            "invalid_dim",
+          ],
+          metrics: [REPORT_METRIC.COUNT, "INVALID_METRIC"],
+          filters: {
+            categories: [
+              `${"a".repeat(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH)}1`,
+              `${"a".repeat(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH)}2`,
+              "Dining",
+            ],
+            paidByIds: [UUID_A],
+            splitMethods: [SPLIT_METHOD.EXACT, "BOGUS_SPLIT"],
+            isLocked: "yes",
+            search: "x".repeat(AI_REPORT_LIMITS.MAX_SEARCH_LENGTH + 25),
+          },
+          sort: {
+            field: REPORT_SORT_FIELD.AVG_AMOUNT,
+            direction: "SIDEWAYS",
+          },
+          kpis: [
+            REPORT_KPI_KEY.TOTAL_SPEND,
+            REPORT_KPI_KEY.TOP_SPENDER,
+            REPORT_KPI_KEY.LOCK_COVERAGE,
+            "BOGUS_KPI",
+          ],
+        },
+      }),
+      "```",
+    ].join("\n");
+
+    const result = parseAndNormalizeAiReportResponse({
+      rawText,
+      mode: AI_CHAT_MODE.BUILDER,
+      verifiedUserIds: new Set<string>([UUID_A]),
+      verifiedGroupIds: new Set<string>(),
+      hasUnresolvedEntity: false,
+      resolvedEntities: [{ entityType: REPORT_ENTITY_TYPE.USER, id: UUID_A, label: "Alice" }],
+      unresolvedCandidates: [],
+    });
+
+    expect(result.status).toBe(AI_CHAT_STATUS.READY);
+    expect(result.assistantMessage).toBe("Count by category");
+    expect(result.suggestedName).toBe("Category Count");
+    expect(result.suggestedDescription).toBeNull();
+    expect(result.spec).not.toBeNull();
+    expect(result.spec?.timeWindow).toBe(REPORT_TIME_WINDOW.SINGLE_CYCLE);
+    expect(result.spec?.groupBy).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS);
+    expect(result.spec?.metrics).toEqual([REPORT_METRIC.COUNT]);
+    // AVG_AMOUNT is not in active metrics, so sort.field falls back to metrics[0] (COUNT)
+    expect(result.spec?.sort).toEqual({
+      field: REPORT_SORT_FIELD.COUNT,
+      direction: REPORT_SORT_DIRECTION.DESC,
+    });
+    // Truncated duplicate categories are deduplicated
+    expect(result.spec?.filters.categories).toEqual([
+      "a".repeat(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH),
+      "Dining",
+    ]);
+    expect(result.spec?.filters.splitMethods).toEqual([SPLIT_METHOD.EXACT]);
+    expect(result.spec?.filters.isLocked).toBeNull();
+    expect(result.spec?.filters.search).toHaveLength(AI_REPORT_LIMITS.MAX_SEARCH_LENGTH);
+    expect(result.spec?.kpis).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS);
+  });
+
+  it("rejects non-grouped dimensions as grouped sort fields while allowing active grouped dimensions and currency", () => {
+    const disallowedDimSort = parseAndNormalizeAiReportResponse({
+      rawText: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Grouped by category",
+        spec: {
+          groupBy: [REPORT_GROUP_BY.CATEGORY],
+          metrics: [REPORT_METRIC.COUNT],
+          sort: { field: REPORT_SORT_FIELD.SPLIT_METHOD, direction: REPORT_SORT_DIRECTION.ASC },
+        },
+      }),
+      mode: AI_CHAT_MODE.BUILDER,
+      verifiedUserIds: new Set<string>(),
+      verifiedGroupIds: new Set<string>(),
+      hasUnresolvedEntity: false,
+      resolvedEntities: [],
+      unresolvedCandidates: [],
+    });
+    expect(disallowedDimSort.spec?.sort).toEqual({
+      field: REPORT_SORT_FIELD.COUNT,
+      direction: REPORT_SORT_DIRECTION.ASC,
+    });
+
+    const allowedDimSort = parseAndNormalizeAiReportResponse({
+      rawText: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Grouped by category",
+        spec: {
+          groupBy: [REPORT_GROUP_BY.CATEGORY],
+          metrics: [REPORT_METRIC.COUNT],
+          sort: { field: REPORT_SORT_FIELD.CATEGORY, direction: REPORT_SORT_DIRECTION.ASC },
+        },
+      }),
+      mode: AI_CHAT_MODE.BUILDER,
+      verifiedUserIds: new Set<string>(),
+      verifiedGroupIds: new Set<string>(),
+      hasUnresolvedEntity: false,
+      resolvedEntities: [],
+      unresolvedCandidates: [],
+    });
+    expect(allowedDimSort.spec?.sort).toEqual({
+      field: REPORT_SORT_FIELD.CATEGORY,
+      direction: REPORT_SORT_DIRECTION.ASC,
+    });
+  });
+
+  it("downgrades READY to CLARIFY on unverified paidByIds or unresolved entities, and validates QUICK_CHAT scopeOverride", () => {
+    const unverifiedUser = parseAndNormalizeAiReportResponse({
+      rawText: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Showing expenses",
+        spec: {
+          filters: { paidByIds: [UUID_B] },
+        },
+      }),
+      mode: AI_CHAT_MODE.QUICK_CHAT,
+      verifiedUserIds: new Set<string>([UUID_A]),
+      verifiedGroupIds: new Set<string>([UUID_C]),
+      hasUnresolvedEntity: false,
+      resolvedEntities: [],
+      unresolvedCandidates: [{ entityType: REPORT_ENTITY_TYPE.USER, id: UUID_B, label: "Bob" }],
+    });
+    expect(unverifiedUser.status).toBe(AI_CHAT_STATUS.CLARIFY);
+    expect(unverifiedUser.spec).toBeNull();
+    expect(unverifiedUser.scopeOverride).toBeNull();
+    expect(unverifiedUser.clarificationCandidates).toHaveLength(1);
+
+    const validQuickChatOverride = parseAndNormalizeAiReportResponse({
+      rawText: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Quick chat answer",
+        spec: {},
+        scopeOverride: { groupId: UUID_C, cycleSlug: "2026-12" },
+      }),
+      mode: AI_CHAT_MODE.QUICK_CHAT,
+      verifiedUserIds: new Set<string>(),
+      verifiedGroupIds: new Set<string>([UUID_C]),
+      hasUnresolvedEntity: false,
+      resolvedEntities: [],
+      unresolvedCandidates: [],
+    });
+    expect(validQuickChatOverride.scopeOverride).toEqual({
+      groupId: UUID_C,
+      cycleSlug: "2026-12",
+    });
+
+    const invalidQuickChatOverride = parseAndNormalizeAiReportResponse({
+      rawText: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Quick chat answer",
+        spec: {},
+        scopeOverride: { groupId: UUID_A, cycleSlug: "2026-13" },
+      }),
+      mode: AI_CHAT_MODE.QUICK_CHAT,
+      verifiedUserIds: new Set<string>(),
+      verifiedGroupIds: new Set<string>([UUID_C]),
+      hasUnresolvedEntity: false,
+      resolvedEntities: [],
+      unresolvedCandidates: [],
+    });
+    expect(invalidQuickChatOverride.scopeOverride).toBeNull();
+  });
+});

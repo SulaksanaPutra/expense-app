@@ -112,6 +112,22 @@ function copyDefinedEntries(
   return result;
 }
 
+function isValidIsoCalendarDate(value: string): boolean {
+  const [yearStr, monthStr, dayStr] = value.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const candidate = new Date(Date.UTC(year, month - 1, day));
+  return (
+    candidate.getUTCFullYear() === year &&
+    candidate.getUTCMonth() === month - 1 &&
+    candidate.getUTCDate() === day
+  );
+}
+
 export const HELPER_PAGE_REGISTRY: Readonly<
   Record<HelperPageId, HelperPageRegistryEntry>
 > = Object.freeze({
@@ -441,16 +457,16 @@ export const DANGER_ZONE_EXCLUDED_ENDPOINTS: readonly string[] = Object.freeze([
 ]);
 
 export const DANGER_ZONE_EXCLUDED_PATTERNS: readonly RegExp[] = Object.freeze([
-  /^DELETE\s+\/api\/account\/?$/i,
-  /^DELETE\s+\/api\/groups\/[^/\s]+\/?$/i,
-  /^DELETE\s+\/api\/expenses\/[^/\s]+\/?$/i,
-  /^DELETE\s+\/api\/group-members\/[^/\s]+\/?$/i,
+  /^DELETE\s+\/api\/account\/?(?:\?[^\s]*)?$/i,
+  /^DELETE\s+\/api\/groups\/[^/\s?]+\/?(?:\?[^\s]*)?$/i,
+  /^DELETE\s+\/api\/expenses\/[^/\s?]+\/?(?:\?[^\s]*)?$/i,
+  /^DELETE\s+\/api\/group-members\/[^/\s?]+\/?(?:\?[^\s]*)?$/i,
   /^POST\s+\/api\/settings\/sessions\/revoke[^\s]*$/i,
   /^(?:DELETE|REMOVE)_ACCOUNT$/i,
   /^(?:DELETE|REMOVE)_GROUP$/i,
   /^(?:DELETE|REMOVE)_EXPENSE$/i,
   /^(?:DELETE|REMOVE)_GROUP_MEMBER$/i,
-  /^REVOKE_(?:OTHER_)?SESSIONS?$/i,
+  /^REVOKE_(?:ALL_|OTHER_)?SESSIONS?$/i,
 ]);
 
 export function isDangerZoneAction(actionOrEndpoint: string): boolean {
@@ -569,27 +585,40 @@ const memberRoleSchema = z.enum([MEMBER_ROLE.ADMIN, MEMBER_ROLE.MEMBER]);
 const splitBreakdownItemSchema = z.object({
   userId: z.uuid(),
   shareCents: z.number().int(),
-  percentage: z.number().optional(),
-  shares: z.number().optional(),
+  percentage: z.number().min(0).max(100).optional(),
+  shares: z.number().min(0).optional(),
 });
 
 const isoCurrencySchema = z
   .string()
   .trim()
-  .length(3)
+  .regex(/^[A-Za-z]{3}$/, "Currency must be a 3-letter ISO code")
   .transform((value: string): string => value.toUpperCase());
 
-const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const cycleSlugSchema = z.string().regex(/^\d{4}-\d{2}$/);
+const isoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isValidIsoCalendarDate, {
+    message: "Invalid calendar date",
+  });
+const cycleSlugSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
-export const recordSettlementPayloadSchema = z.object({
-  groupId: z.uuid(),
-  payerId: z.uuid(),
-  recipientId: z.uuid(),
-  amountCents: z.number().int().positive(),
-  paymentRail: paymentRailSchema.optional(),
-  settlementHandleId: z.uuid().nullable().optional(),
-});
+export const recordSettlementPayloadSchema = z
+  .object({
+    groupId: z.uuid(),
+    payerId: z.uuid(),
+    recipientId: z.uuid(),
+    amountCents: z.number().int().positive(),
+    paymentRail: paymentRailSchema.optional(),
+    settlementHandleId: z.uuid().nullable().optional(),
+  })
+  .refine(
+    (data): boolean => data.payerId !== data.recipientId,
+    {
+      message: "payerId and recipientId must be different",
+      path: ["recipientId"],
+    },
+  );
 
 export const confirmSettlementPayloadSchema = z.object({
   groupId: z.uuid(),
@@ -765,7 +794,7 @@ export const helperPageSnapshotSchema = z
     activeGroupStatus: groupStatusSchema.nullable(),
     currentUserRole: memberRoleSchema.nullable(),
     cycleSlug: cycleSlugSchema.nullable(),
-    currency: z.string().trim().length(3).nullable(),
+    currency: isoCurrencySchema.nullable(),
     isCycleLocked: z.boolean(),
     visibleKpis: z.array(helperKpiSnapshotItemSchema).max(8),
     activeFilterSummary: z.string().trim().max(200).nullable(),

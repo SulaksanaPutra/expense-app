@@ -163,6 +163,9 @@ export const REPORT_DATASET_REGISTRY: ReportDatasetRegistry = {
 };
 
 export function getDatasetDefinition(dataset: ReportDataset): ReportDatasetDefinition {
+  if (!Object.prototype.hasOwnProperty.call(REPORT_DATASET_REGISTRY, dataset)) {
+    throw new Error(`Unknown report dataset: ${String(dataset)}`);
+  }
   return REPORT_DATASET_REGISTRY[dataset];
 }
 
@@ -180,28 +183,58 @@ function toColumnResource(
   };
 }
 
+function joinNonEmptyValues(values: readonly string[] | undefined): string | null {
+  if (!values || values.length === 0) {
+    return null;
+  }
+  const normalized = values
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+  return normalized.length > 0 ? normalized.join(", ") : null;
+}
+
 export function deriveReportColumns(spec: ReportSpec): ReportExecutionDataResource["columns"] {
   const definition = getDatasetDefinition(spec.dataset);
 
-  if (spec.groupBy.length === 0) {
+  const uniqueGroupBy: ReportGroupBy[] = [];
+  for (const dimension of spec.groupBy) {
+    if (
+      Object.prototype.hasOwnProperty.call(GROUP_BY_COLUMN_MAP, dimension) &&
+      !uniqueGroupBy.includes(dimension)
+    ) {
+      uniqueGroupBy.push(dimension);
+    }
+  }
+
+  if (uniqueGroupBy.length === 0) {
     return definition.columns.map(toColumnResource);
   }
 
-  const columns: ReportDatasetColumnDefinition[] = spec.groupBy.map(
+  const columns: ReportDatasetColumnDefinition[] = uniqueGroupBy.map(
     (dimension) => GROUP_BY_COLUMN_MAP[dimension],
   );
   columns.push(GROUPED_CURRENCY_COLUMN);
 
+  const uniqueMetrics: ReportMetric[] = [];
+  for (const metric of spec.metrics) {
+    if (
+      Object.prototype.hasOwnProperty.call(METRIC_COLUMN_MAP, metric) &&
+      !uniqueMetrics.includes(metric)
+    ) {
+      uniqueMetrics.push(metric);
+    }
+  }
+
   const metrics: readonly ReportMetric[] =
-    spec.metrics.length > 0
-      ? spec.metrics
+    uniqueMetrics.length > 0
+      ? uniqueMetrics
       : [REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT];
 
   for (const metric of metrics) {
     columns.push(METRIC_COLUMN_MAP[metric]);
   }
 
-  if (!spec.groupBy.includes(REPORT_GROUP_BY.IS_LOCKED)) {
+  if (!uniqueGroupBy.includes(REPORT_GROUP_BY.IS_LOCKED)) {
     columns.push(GROUPED_LOCK_STATUS_COLUMN);
   }
 
@@ -210,7 +243,7 @@ export function deriveReportColumns(spec: ReportSpec): ReportExecutionDataResour
 
 export function deriveReportFilters(spec: ReportSpec): ReportExecutionDataResource["filters"] {
   const definition = getDatasetDefinition(spec.dataset);
-  const activeFilters = spec.filters;
+  const activeFilters = spec.filters ?? {};
 
   return definition.filters.map((filterDef): ReportExecutionDataResource["filters"][number] => {
     if (filterDef.key === "categories") {
@@ -218,7 +251,7 @@ export function deriveReportFilters(spec: ReportSpec): ReportExecutionDataResour
         key: filterDef.key,
         label: filterDef.label,
         control: filterDef.control,
-        activeValue: activeFilters.categories?.length ? activeFilters.categories.join(", ") : null,
+        activeValue: joinNonEmptyValues(activeFilters.categories),
       };
     }
     if (filterDef.key === "paidByIds") {
@@ -226,7 +259,7 @@ export function deriveReportFilters(spec: ReportSpec): ReportExecutionDataResour
         key: filterDef.key,
         label: filterDef.label,
         control: filterDef.control,
-        activeValue: activeFilters.paidByIds?.length ? activeFilters.paidByIds.join(", ") : null,
+        activeValue: joinNonEmptyValues(activeFilters.paidByIds),
       };
     }
     if (filterDef.key === "splitMethods") {
@@ -234,7 +267,7 @@ export function deriveReportFilters(spec: ReportSpec): ReportExecutionDataResour
         key: filterDef.key,
         label: filterDef.label,
         control: filterDef.control,
-        activeValue: activeFilters.splitMethods?.length ? activeFilters.splitMethods.join(", ") : null,
+        activeValue: joinNonEmptyValues(activeFilters.splitMethods),
       };
     }
     if (filterDef.key === "isLocked") {
@@ -245,11 +278,12 @@ export function deriveReportFilters(spec: ReportSpec): ReportExecutionDataResour
         activeBoolean: activeFilters.isLocked ?? null,
       };
     }
+    const trimmedSearch = activeFilters.search?.trim();
     return {
       key: filterDef.key,
       label: filterDef.label,
       control: filterDef.control,
-      activeValue: activeFilters.search ?? null,
+      activeValue: trimmedSearch ? trimmedSearch : null,
     };
   });
 }
