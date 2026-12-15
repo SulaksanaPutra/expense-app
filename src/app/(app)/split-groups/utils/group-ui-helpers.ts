@@ -29,7 +29,9 @@ export function getReminderCooldownKey(
 }
 
 export function formatCooldownLabel(remainingHours: number): string {
-  const hours = Math.max(1, Math.ceil(remainingHours));
+  const hours = Number.isFinite(remainingHours)
+    ? Math.max(1, Math.ceil(remainingHours))
+    : 1;
   return `Reminded · ${hours}h`;
 }
 
@@ -121,10 +123,11 @@ export function computeEqualSharePercentages(
   userIds: readonly string[],
 ): Map<string, number> {
   const result = new Map<string, number>();
-  if (userIds.length === 0) return result;
-  const baseBps = Math.floor(10_000 / userIds.length);
-  let remainder = 10_000 - baseBps * userIds.length;
-  for (const userId of userIds) {
+  const uniqueUserIds = Array.from(new Set(userIds));
+  if (uniqueUserIds.length === 0) return result;
+  const baseBps = Math.floor(10_000 / uniqueUserIds.length);
+  let remainder = 10_000 - baseBps * uniqueUserIds.length;
+  for (const userId of uniqueUserIds) {
     const bps = baseBps + (remainder > 0 ? 1 : 0);
     if (remainder > 0) remainder -= 1;
     result.set(userId, Number((bps / 100).toFixed(2)));
@@ -239,12 +242,13 @@ export function validateShareUnits(
     };
   }
 
+  const uniqueActiveIds = Array.from(activeSet);
   const percentagesByUser = new Map<string, number>();
   let assignedBps = 0;
-  for (let idx = 0; idx < activeMemberIds.length; idx += 1) {
-    const uid = activeMemberIds[idx];
+  for (let idx = 0; idx < uniqueActiveIds.length; idx += 1) {
+    const uid = uniqueActiveIds[idx];
     const units = unitsByUser.get(uid) ?? 1;
-    if (idx === activeMemberIds.length - 1) {
+    if (idx === uniqueActiveIds.length - 1) {
       percentagesByUser.set(
         uid,
         Number(((10_000 - assignedBps) / 100).toFixed(2)),
