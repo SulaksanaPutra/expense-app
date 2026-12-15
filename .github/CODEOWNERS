@@ -44,6 +44,7 @@
 /verifications/tier1/                                     @ledgersplit/platform-security
 /verifications/tier1/api/public-endpoints-allowlist.json  @ledgersplit/platform-security
 /verifications/tier1/arch/.dependency-cruiser.mjs         @ledgersplit/platform-security
+/verifications/tier1/arch/ledger-atomicity-allowlist.json @ledgersplit/platform-security
 /verifications/tier1/business-logic/stryker.config.mjs    @ledgersplit/platform-security
 /verifications/tier1/db/                                  @ledgersplit/platform-security
 /verifications/tier1/db/splinter-allowlist.json           @ledgersplit/platform-security

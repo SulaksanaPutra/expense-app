@@ -1,0 +1,21 @@
+name: Setup Ephemeral Supabase Postgres 17 Stack
+description: Installs pinned Supabase CLI, starts minimal local Postgres 17 stack, and exports SUPABASE_DB_URL.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pinned Supabase CLI
+      uses: supabase/setup-cli@3c2f5e2ae34c34e428e8e206e2c4d21fa2d20fbf # v2.1.1
+      with:
+        version: "2.22.6"
+
+    - name: Boot minimal ephemeral Supabase Postgres 17 instance
+      shell: bash
+      run: |
+        supabase start --exclude studio,inbucket,realtime,edge-runtime,storage
+        DB_URL=$(supabase status -o env | grep '^DB_URL=' | cut -d= -f2- | tr -d '"')
+        if [ -z "$DB_URL" ]; then
+          echo "::error::Failed to resolve DB_URL from ephemeral Supabase stack."
+          exit 1
+        fi
+        echo "SUPABASE_DB_URL=$DB_URL" >> "$GITHUB_ENV"

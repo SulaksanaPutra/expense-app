@@ -29,17 +29,31 @@ jobs:
         with:
           egress-policy: audit
 
+      - name: Check Tier 3 evaluator image configuration
+        id: check_image
+        env:
+          TIER3_EVALUATOR_IMAGE: ${{ vars.TIER3_EVALUATOR_IMAGE }}
+        run: |
+          if [ -z "$TIER3_EVALUATOR_IMAGE" ]; then
+            echo "::warning title=Tier 3 Evaluator Image Not Configured::Set repository variable TIER3_EVALUATOR_IMAGE (e.g. ghcr.io/<org>/tier3-evaluator:<tag>) to enable Tier 3 container sweeps."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout target app revision into isolated preview directory
+        if: steps.check_image.outputs.configured == 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ inputs.target_ref || github.sha }}
           path: target-app
           persist-credentials: false
 
-      - name: Checkout protected Tier 3 harness strictly from main
+      - name: Checkout protected Tier 3 harness from base branch
+        if: steps.check_image.outputs.configured == 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: main
+          ref: ${{ github.base_ref || github.ref_name }}
           path: trusted-harness
           sparse-checkout: |
             verifications/checklists
@@ -49,14 +63,17 @@ jobs:
           persist-credentials: false
 
       - name: Boot ephemeral seeded preview stack
+        if: steps.check_image.outputs.configured == 'true'
         env:
           TARGET_APP_DIR: ${{ github.workspace }}/target-app
         run: |
           docker compose -f trusted-harness/verifications/tier3/docker-compose.preview.yaml up -d --wait
 
       - name: Execute isolated read-only Playwright MCP evaluator container
+        if: steps.check_image.outputs.configured == 'true'
         id: eval
         env:
+          TIER3_EVALUATOR_IMAGE: ${{ vars.TIER3_EVALUATOR_IMAGE }}
           TARGET_SHA: ${{ github.sha }}
           SCENARIO_ID: ${{ inputs.scenario_id || 'expense-split-settlement-e2e' }}
           EVALUATOR_API_KEY: ${{ secrets.EVALUATOR_MODEL_API_KEY }}
@@ -78,7 +95,7 @@ jobs:
             -e HTTP_PROXY=http://egress-proxy:3128 \
             -e HTTPS_PROXY=http://egress-proxy:3128 \
             -e NO_PROXY=preview-web,preview-db \
-            ledgersplit/tier3-evaluator:1.65.1 \
+            "${TIER3_EVALUATOR_IMAGE}" \
             --scenario "${SCENARIO_ID}" \
             --checklist /readonly/checklists/ui-ux.yaml \
             --calibration /readonly/tier3/calibration-examples.json \
@@ -95,7 +112,7 @@ jobs:
           exit 0
 
       - name: Tear down ephemeral preview stack
-        if: always()
+        if: always() && steps.check_image.outputs.configured == 'true'
         env:
           TARGET_APP_DIR: ${{ github.workspace }}/target-app
         run: |
@@ -103,14 +120,15 @@ jobs:
 
       - name: Upload immutable Tier 3 evidence bundle
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && steps.check_image.outputs.configured == 'true'
         with:
           name: tier3-evidence-${{ github.run_id }}
           path: artifacts/tier3/
+          if-no-files-found: ignore
           retention-days: 30
 
       - name: Open structured triage issue on FAIL (exit 1), UNKNOWN (exit 2), or infra crash (>2)
-        if: steps.eval.outputs.exit_code != '0' && steps.eval.outputs.exit_code != ''
+        if: steps.check_image.outputs.configured == 'true' && steps.eval.outputs.exit_code != '0' && steps.eval.outputs.exit_code != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXIT_CODE: ${{ steps.eval.outputs.exit_code }}

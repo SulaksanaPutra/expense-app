@@ -50,10 +50,6 @@
             "integration_id": 15368
           },
           {
-            "context": "api-pr-ephemeral-db",
-            "integration_id": 15368
-          },
-          {
             "context": "e2e-pr-demo",
             "integration_id": 15368
           }

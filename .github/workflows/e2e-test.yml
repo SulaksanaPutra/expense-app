@@ -4,11 +4,19 @@ on:
   pull_request:
     branches: [main, staging]
   push:
-    branches: [main]
+    branches: [main, staging]
   workflow_dispatch:
     inputs:
+      test_mode:
+        description: "Test mode to run (mock or live)"
+        required: true
+        default: "live"
+        type: choice
+        options:
+          - mock
+          - live
       base_url:
-        description: "Target website URL (defaults to STAGING_PREVIEW_URL)"
+        description: "Target website URL for live mode (defaults to STAGING_PREVIEW_URL)"
         required: false
         default: ""
         type: string
@@ -21,8 +29,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Runs Playwright E2E in mock mode against local dev:demo on PRs and pushes to staging.
   e2e-pr-demo:
-    if: github.event_name == 'pull_request'
+    name: e2e-pr-demo
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/staging') || (github.event_name == 'workflow_dispatch' && inputs.test_mode == 'mock')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -45,12 +55,8 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Run headless E2E against local npm run dev:demo
+      - name: Run headless E2E (mock mode) against local npm run dev:demo
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
           E2E_BASE_URL: http://127.0.0.1:3000
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
@@ -79,17 +85,20 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: playwright-e2e-pr-report-${{ github.run_id }}
+          name: playwright-e2e-mock-report-${{ github.run_id }}
           path: playwright-report/e2e/
           if-no-files-found: ignore
           retention-days: 7
 
-  e2e-main-staging:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+  # Runs Playwright E2E in live mode against STAGING_PREVIEW_URL on push/merge to main; auto-reverts main on failure.
+  e2e-main-live:
+    name: e2e-main-live
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.test_mode == 'live')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -111,16 +120,15 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Run headless E2E against real website (STAGING_PREVIEW_URL or base_url)
+      - name: Run headless E2E (live mode) against STAGING_PREVIEW_URL
         env:
           RAW_BASE_URL: ${{ inputs.base_url || vars.STAGING_PREVIEW_URL }}
           E2E_SKIP_WEBSERVER: "1"
           E2E_USE_REAL_SITE: "1"
-          E2E_USER_EMAIL: ${{ secrets.E2E_USER_EMAIL }}
-          E2E_USER_PASSWORD: ${{ secrets.E2E_USER_PASSWORD }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           TARGET_URL="${RAW_BASE_URL%/}"
           if [ -z "$TARGET_URL" ]; then
@@ -142,21 +150,36 @@ jobs:
             exit 1
           fi
 
-          npm run test:e2e
+          npm run test:e2e:live
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: playwright-e2e-staging-report-${{ github.run_id }}
+          name: playwright-e2e-live-report-${{ github.run_id }}
           path: playwright-report/e2e/
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Hard-reset main to pre-merge commit on E2E failure
-        if: failure() && github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+      - name: Auto-revert main on live E2E failure
+        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before != '0000000000000000000000000000000000000000'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_SHA_SHORT: ${{ github.sha }}
         run: |
-          AUTH_HEADER=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}"             push --force-with-lease origin "${GITHUB_BEFORE}:refs/heads/main"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            git revert -m 1 --no-edit HEAD
+          else
+            git revert --no-edit HEAD
+          fi
+          AUTH_HEADER=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" push origin HEAD:refs/heads/main; then
+            REVERT_BRANCH="auto-revert/live-e2e-${GITHUB_SHA_SHORT:0:8}"
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" push origin "HEAD:refs/heads/${REVERT_BRANCH}"
+            gh pr create \
+              --base main \
+              --head "${REVERT_BRANCH}" \
+              --title "Revert ${GITHUB_SHA_SHORT:0:8}: live E2E tests failed on main" \
+              --body "Automated revert triggered because \`e2e-main-live\` failed on commit \`${GITHUB_SHA_SHORT}\` (Run #${GITHUB_RUN_NUMBER}). Direct push to \`main\` was blocked by branch protection; merge this PR to restore \`main\`."
+          fi
