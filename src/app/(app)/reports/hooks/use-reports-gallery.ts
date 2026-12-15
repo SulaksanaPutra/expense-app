@@ -12,7 +12,7 @@ import {
   listReportTemplatesApi,
   patchReportTemplateApi,
   runReportTemplateApi,
-} from "../utils/reports-gallery-api";
+} from "@/components/shared/reports/utils/reports-gallery-api";
 
 const SEARCH_DEBOUNCE_MS = 300;
 

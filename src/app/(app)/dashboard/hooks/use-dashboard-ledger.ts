@@ -3,6 +3,7 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
+import { computeDashboardKpiSummary } from "@/components/shared/dashboard/utils/dashboard-rollup";
 import { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
@@ -14,21 +15,13 @@ import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { fetchDashboardFlatSnapshot } from "../utils/dashboard-api";
-import { computeDashboardKpiSummary } from "../utils/dashboard-rollup";
 
-export { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
 export { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
 export {
-  computeDashboardKpiSummary,
-  createEmptyKpiSummary,
   formatCycleRangePill,
   formatShortCycleLabel,
-  getBillingCycleDateRange,
-  getBillingCycleWindow,
-  getUserShareCents,
-  isBillingCycleClosedForWindow,
   stepCycleSlugSafe,
-} from "../utils/dashboard-rollup";
+} from "@/components/shared/dashboard/utils/dashboard-rollup";
 
 export function useDashboardLedgerState(params: {
   initialExpenses: ExpenseResource[];

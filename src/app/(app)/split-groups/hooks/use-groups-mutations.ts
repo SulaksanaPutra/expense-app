@@ -1,5 +1,5 @@
 "use client";
-import type { composeSplitGroupViewModel } from "../utils/types";
+import type { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
@@ -8,7 +8,7 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { GroupResource } from "@/dto/groups";
 import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
-import { buildOptimisticGroupViewModel } from "@/app/(app)/split-groups/utils/group-ui-helpers";
+import { buildOptimisticGroupViewModel } from "@/components/shared/split-groups/utils/group-ui-helpers";
 
 export function useGroupsMutations({
   allGroups,

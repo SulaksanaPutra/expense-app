@@ -8,7 +8,12 @@ import {
   type SendGroupInviteResponse,
 } from "@/dto/group-invites";
 import { assertActiveGroupAdmin, assertActiveGroupMember } from "@/lib/auth/guards";
-import { DomainConflictError, RecordNotFoundError, ValidationDomainError } from "@/lib/errors";
+import {
+  DomainConflictError,
+  RecordNotFoundError,
+  UnauthenticatedError,
+  ValidationDomainError,
+} from "@/lib/errors";
 import { createSignedInviteToken, verifySignedInviteToken } from "@/lib/security/invite-token";
 import { parseInput } from "@/lib/validation";
 import { groupInvitesService } from "@/services/group-invites.service";
@@ -50,7 +55,12 @@ async function findOptionalInviteByToken(token: string): Promise<GroupInvite | n
 async function preview(
   rawInput: unknown,
 ): Promise<ApiResponse<GroupInvitePreviewStatusResource>> {
-  const currentUserId = await sessionService.getOptionalUserId();
+  let currentUserId: string | null = null;
+  try {
+    currentUserId = await sessionService.getUserId();
+  } catch (err) {
+    if (!(err instanceof UnauthenticatedError)) throw err;
+  }
   const request = parseInput(
     z.object({
       slug: z.string().trim().min(1),

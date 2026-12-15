@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { notificationsController } from "@/controllers/notifications.controller";
 import { shellController } from "@/controllers/shell.controller";
+import { UnauthenticatedError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import type { GroupMember, User, UserSetting } from "@/types";
 
@@ -245,6 +246,7 @@ describe("Shell context controller", () => {
     });
 
     getClientMock.mockResolvedValue(mockClient);
+    getUserIdMock.mockResolvedValue("u-1");
     getOptionalUserIdMock.mockResolvedValue("u-1");
 
     const result = await shellController.getContext({ includeNotifications: true });
@@ -282,6 +284,7 @@ describe("Shell context controller", () => {
 
   it("returns empty unauthenticated shell context when no user session exists", async () => {
     getClientMock.mockResolvedValue(createMockSupabase(() => ({ data: [], error: null })));
+    getUserIdMock.mockRejectedValue(new UnauthenticatedError());
     getOptionalUserIdMock.mockResolvedValue(null);
 
     const result = await shellController.getContext();

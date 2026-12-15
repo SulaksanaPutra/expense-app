@@ -13,7 +13,7 @@ import { loadOrEmptyList, loadOrFallback } from "@/lib/ssr-helpers";
 import { GROUP_STATUS } from "@/types";
 import { parseCycleParam } from "@/utils/url-state";
 import { SplitGroupsClient } from "./components/split-groups-client";
-import { composeSplitGroupViewModel } from "./utils/types";
+import { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
 
 interface SplitGroupsPageProps {
   searchParams?: Promise<{

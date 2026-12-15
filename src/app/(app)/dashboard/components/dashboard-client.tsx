@@ -1,6 +1,16 @@
 "use client";
 
 import * as React from "react";
+import { DashboardCategoryBreakdownCard } from "@/components/shared/dashboard/dashboard-category-breakdown-card";
+import {
+  DashboardHeaderSection,
+  DashboardMobileActionBar,
+} from "@/components/shared/dashboard/dashboard-header-section";
+import { DashboardKpiRow } from "@/components/shared/dashboard/dashboard-kpi-row";
+import { DashboardMobileInsightsCard } from "@/components/shared/dashboard/dashboard-mobile-insights-card";
+import { DashboardModals } from "@/components/shared/dashboard/dashboard-modals";
+import { DashboardPeerBalancesCard } from "@/components/shared/dashboard/dashboard-peer-balances-card";
+import { DashboardRecentTransactionsCard } from "@/components/shared/dashboard/dashboard-recent-transactions-card";
 import { getSettlementDebtKey } from "@/components/shared/RecordSettlementModal";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
 import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
@@ -17,16 +27,6 @@ import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
-import { DashboardCategoryBreakdownCard } from "./dashboard-category-breakdown-card";
-import {
-  DashboardHeaderSection,
-  DashboardMobileActionBar,
-} from "./dashboard-header-section";
-import { DashboardKpiRow } from "./dashboard-kpi-row";
-import { DashboardMobileInsightsCard } from "./dashboard-mobile-insights-card";
-import { DashboardModals } from "./dashboard-modals";
-import { DashboardPeerBalancesCard } from "./dashboard-peer-balances-card";
-import { DashboardRecentTransactionsCard } from "./dashboard-recent-transactions-card";
 import { useDashboardActions } from "../hooks/use-dashboard-actions";
 import {
   resolveLedgerGroups,
@@ -39,7 +39,6 @@ import {
   useDashboardLedgerState,
   useIsDesktop,
 } from "../hooks/use-dashboard-ledger";
-
 
 export interface DashboardClientProps {
   initialExpenses: ExpenseResource[];

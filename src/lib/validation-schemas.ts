@@ -22,20 +22,19 @@ export function isValidIsoDate(value: string): boolean {
   return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
 }
 
-export function isValidIsoDateOrDateTime(value: string): boolean {
-  if (isValidIsoDate(value)) return true;
-  const dtMatch = ISO_DATETIME_REGEX.exec(value);
-  if (!dtMatch) return false;
-  return isValidIsoDate(dtMatch[1]) && Number.isFinite(Date.parse(value));
-}
-
 export const isoDateSchema = z.string().trim().refine(isValidIsoDate, {
   message: "Invalid ISO date (expected YYYY-MM-DD)",
 });
 
-export const isoDateOrDateTimeSchema = z.string().trim().refine(isValidIsoDateOrDateTime, {
-  message: "Invalid ISO date or timestamp",
-});
+const isoDateOrDateTimeSchema = z.string().trim().refine(
+  (value: string): boolean => {
+    if (isValidIsoDate(value)) return true;
+    const dtMatch = ISO_DATETIME_REGEX.exec(value);
+    if (!dtMatch) return false;
+    return isValidIsoDate(dtMatch[1]) && Number.isFinite(Date.parse(value));
+  },
+  { message: "Invalid ISO date or timestamp" },
+);
 
 export const currencyCodeSchema = z
   .string()

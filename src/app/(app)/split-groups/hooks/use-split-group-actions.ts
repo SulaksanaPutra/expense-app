@@ -1,28 +1,17 @@
 "use client";
-import type { composeSplitGroupViewModel } from "../utils/types";
+import type { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import type { ToastItemProps } from "@/components/ui/Toast";
-import type { GroupResource } from "@/dto/groups";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { ShellGroupResource } from "@/dto/shell";
 import { useGroupsLifecycle } from "@/app/(app)/split-groups/hooks/use-groups-lifecycle";
 import { useGroupsMembership } from "@/app/(app)/split-groups/hooks/use-groups-membership";
 import { useGroupsMutations } from "@/app/(app)/split-groups/hooks/use-groups-mutations";
 import { useGroupsReminders } from "@/app/(app)/split-groups/hooks/use-groups-reminders";
-import { buildInviteJoinUrl } from "../utils/group-ui-helpers";
+import { buildInvitePath } from "@/components/shared/split-groups/utils/group-ui-helpers";
 
-export function buildInvitePath(
-  group: Pick<GroupResource, "slug" | "inviteToken">,
-): string {
-  if (!group.inviteToken) return "";
-  const origin =
-    typeof window !== "undefined" && window.location?.origin
-      ? window.location.origin
-      : "https://ledgersplit.app";
-  return buildInviteJoinUrl(group.slug, group.inviteToken, origin);
-}
 
 export function useSplitGroupActions(params: {
   allGroups: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })[];

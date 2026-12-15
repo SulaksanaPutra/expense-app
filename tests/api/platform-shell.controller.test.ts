@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DatabaseOperationError, ValidationError } from "@/lib/errors";
+import {
+  DatabaseOperationError,
+  UnauthenticatedError,
+  ValidationError,
+} from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_CATEGORY,
@@ -19,16 +23,16 @@ import {
 } from "@/types";
 
 const {
-  getOptionalUserIdMock,
+  getUserIdMock,
   getClientMock,
 } = vi.hoisted(() => ({
-  getOptionalUserIdMock: vi.fn(),
+  getUserIdMock: vi.fn(),
   getClientMock: vi.fn(),
 }));
 
 vi.mock("@/services/session.service", () => ({
   sessionService: {
-    getOptionalUserId: getOptionalUserIdMock,
+    getUserId: getUserIdMock,
     getClient: getClientMock,
   },
 }));
@@ -161,11 +165,11 @@ const MOCK_NOTIFICATION: Notification = {
 describe("shellController", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getOptionalUserIdMock.mockResolvedValue(USER_ID);
+    getUserIdMock.mockResolvedValue(USER_ID);
   });
 
   it("returns empty shell context when unauthenticated", async () => {
-    getOptionalUserIdMock.mockResolvedValueOnce(null);
+    getUserIdMock.mockRejectedValueOnce(new UnauthenticatedError());
     const res = await shellController.getContext();
     expect(res.data).toEqual({ user: null, groups: [], notifications: [] });
   });

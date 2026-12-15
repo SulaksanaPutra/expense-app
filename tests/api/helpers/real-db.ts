@@ -40,7 +40,11 @@ export function getRealDbConfig(): RealDbConfig {
     );
   }
 
-  const shouldRunRealDb = flag === "true" || (flag !== "false" && hasEnv);
+  const isStrykerSandbox =
+    Boolean(process.env.STRYKER_MUTATOR_RUNNER) ||
+    process.cwd().includes(".stryker-tmp");
+  const shouldRunRealDb =
+    !isStrykerSandbox && (flag === "true" || (flag !== "false" && hasEnv));
   return { url, anonKey, serviceKey, hasEnv, shouldRunRealDb };
 }
 

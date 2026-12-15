@@ -50,7 +50,7 @@ import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { UserSettingResource } from "@/dto/user-settings";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
-import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
 import type { SettingsClientProps } from "@/app/(app)/settings/components/settings-client";
 
 const originalFetch = globalThis.fetch;

@@ -19,13 +19,13 @@ import type {
   ReportTemplateResource,
 } from "@/dto/report-templates";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { AiReportBuilderModal } from "@/components/shared/reports/ai-report-builder-modal";
+import { QuickReportChatDrawer } from "@/components/shared/reports/quick-report-chat-drawer";
+import { ReportTemplateCard } from "@/components/shared/reports/report-template-card";
+import { ReportsGalleryModals } from "@/components/shared/reports/reports-gallery-modals";
+import { toReportSpecRequest } from "@/components/shared/reports/utils/ai-report-builder-helpers";
+import { REPORT_TEMPLATE_LIMITS } from "@/components/shared/reports/utils/report-labels";
 import { useReportsGallery } from "../hooks/use-reports-gallery";
-import { toReportSpecRequest } from "../utils/ai-report-builder-helpers";
-import { REPORT_TEMPLATE_LIMITS } from "../utils/report-labels";
-import { AiReportBuilderModal } from "./ai-report-builder-modal";
-import { QuickReportChatDrawer } from "./quick-report-chat-drawer";
-import { ReportTemplateCard } from "./report-template-card";
-import { ReportsGalleryModals } from "./reports-gallery-modals";
 
 export interface ReportsGalleryClientProps {
   initialTemplates: ReportTemplateResource[];

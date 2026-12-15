@@ -35,7 +35,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
-import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/dashboard-mobile-insights-card";
+import { DashboardMobileInsightsCard } from "@/components/shared/dashboard/dashboard-mobile-insights-card";
 import { AppShell } from "@/components/shell/AppShell";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -43,7 +43,7 @@ import type { SettlementResource } from "@/dto/settlements";
 import type { UserResource } from "@/dto/users";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
-import type { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
+import type { computeDashboardKpiSummary } from "@/components/shared/dashboard/utils/dashboard-rollup";
 
 const USERS: Record<string, UserResource> = {
   "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },

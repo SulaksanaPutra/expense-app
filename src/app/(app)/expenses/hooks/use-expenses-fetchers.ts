@@ -24,7 +24,7 @@ import type {
 } from "@/dto/group-debts";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { stepCycleSlugSafe } from "@/app/(app)/expenses/utils/expenses-rollup";
+import { stepCycleSlugSafe } from "@/components/shared/expenses/utils/expenses-rollup";
 
 export function useExpensesListFetch(params: {
   activeGroupId: string;

@@ -13,6 +13,8 @@
   },
   // Standalone verification configs & Tier 3 CLI scripts invoked by CI / Tier 1 runner rather than static imports
   "entry": [
+    "scripts/seed-demo.mjs",
+    "scripts/seed-schemathesis.mjs",
     "verifications/tier1/arch/.dependency-cruiser.mjs",
     "verifications/tier3/evaluator-harness.mjs",
     "verifications/tier3/graduate-ratchet.mjs"

@@ -11,7 +11,7 @@ import * as React from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useExpensesLedgerState } from "@/app/(app)/expenses/hooks/use-expenses-ledger";
-import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
+import { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import { GROUP_STATUS, MEMBER_STATUS, SPLIT_MODE } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";

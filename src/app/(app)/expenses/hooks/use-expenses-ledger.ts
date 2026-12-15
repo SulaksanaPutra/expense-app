@@ -13,7 +13,7 @@ import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
+import { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
 import {
   useExpensesGroupMetricsFetch,
   useExpensesListFetch,
@@ -381,17 +381,11 @@ export function useExpensesLedgerState(params: {
 
 export {
   computeExpensesKpiSummary,
-  createEmptyKpiSummary,
-  getExpensePermissions,
-  getUserShareCents,
-  isBillingCycleClosedForWindow,
   isGroupSettledForUser,
   matchesExpenseCategory,
-  parseCategoryParam,
   parseOwnershipParam,
-  parsePageParam,
   parseSortParam,
   parseStatusParam,
   stepCycleSlugSafe,
-} from "../utils/expenses-rollup";
+} from "@/components/shared/expenses/utils/expenses-rollup";
 export { useExpensesFilters } from "./use-expenses-filters";

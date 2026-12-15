@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { ToastItemProps } from "@/components/ui/Toast";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { parseJsonResponse } from "@/components/shared/settings/utils/constants";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type {
@@ -14,7 +15,6 @@ import type {
 } from "@/dto/user-settings";
 import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
 import { fetchJsonOrEmptyList } from "@/utils/http";
-import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
 import { useSettingsHandles } from "./use-settings-handles";
 
 export function useSettings({

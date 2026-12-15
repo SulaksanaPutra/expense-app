@@ -6,6 +6,7 @@ import {
   ShellContextResource,
 } from "@/dto/shell";
 import { UserResource } from "@/dto/users";
+import { UnauthenticatedError } from "@/lib/errors";
 import { loadOptionalRecord } from "@/lib/optional-record";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
@@ -23,7 +24,12 @@ import {
 async function getContext(
   rawInput: unknown = {},
 ): Promise<GetShellContextResponse> {
-  const userId = await sessionService.getOptionalUserId();
+  let userId: string | null = null;
+  try {
+    userId = await sessionService.getUserId();
+  } catch (err) {
+    if (!(err instanceof UnauthenticatedError)) throw err;
+  }
   const request = parseInput(
     z
       .object({
@@ -43,16 +49,21 @@ async function getContext(
     };
   }
 
+  const authenticatedUserId = userId;
   const includeNotifications = request.includeNotifications !== false;
 
   const [user, userSettings, membershipsResult, notificationsResult] =
     await Promise.all([
-      loadOptionalRecord(() => usersService.getById(userId)),
-      loadOptionalRecord(() => userSettingsService.getByUserId(userId)),
-      loadOptionalRecord(() => groupMembersService.listByUser(userId)),
+      loadOptionalRecord(() => usersService.getById(authenticatedUserId)),
+      loadOptionalRecord(() =>
+        userSettingsService.getByUserId(authenticatedUserId),
+      ),
+      loadOptionalRecord(() =>
+        groupMembersService.listByUser(authenticatedUserId),
+      ),
       includeNotifications
         ? loadOptionalRecord(() =>
-            notificationsService.list(userId, { pageSize: 25 }),
+            notificationsService.list(authenticatedUserId, { pageSize: 25 }),
           )
         : Promise.resolve(null),
     ]);
