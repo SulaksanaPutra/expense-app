@@ -12,40 +12,22 @@ import {
 } from "@/dto/report-templates";
 import { buildPaginationMeta } from "@/lib/pagination";
 import { parseInput } from "@/lib/validation";
+import {
+  createReportTemplateSchema,
+  listReportTemplatesSchema,
+  reportTemplateIdSchema,
+  updateReportTemplateSchema,
+} from "@/lib/validation-schemas";
 import { reportTemplatesService } from "@/services/report-templates.service";
 import { sessionService } from "@/services/session.service";
 import {
-  BOOLEAN_STRING,
-  REPORT_DATASET,
-  REPORT_GROUP_BY,
-  REPORT_KPI_KEY,
-  REPORT_METRIC,
-  REPORT_SORT_DIRECTION,
-  REPORT_SORT_FIELD,
   REPORT_TEMPLATE_DEFAULTS,
   REPORT_TEMPLATE_LIMITS,
-  REPORT_TEMPLATE_SORT,
-  REPORT_TIME_WINDOW,
-  SPLIT_METHOD,
 } from "@/types";
 
 async function list(rawInput: unknown = {}): Promise<ListReportTemplatesResponse> {
   const request: ListReportTemplatesRequest = parseInput(
-    z
-      .object({
-        page: z.coerce.number().int().positive().optional(),
-        pageSize: z.coerce.number().int().min(1).max(REPORT_TEMPLATE_LIMITS.MAX_PAGE_SIZE).optional(),
-        search: z.string().trim().max(120).optional(),
-        pinned: z
-          .union([
-            z.boolean(),
-            z.enum([BOOLEAN_STRING.TRUE, BOOLEAN_STRING.FALSE]).transform((v) => v === BOOLEAN_STRING.TRUE),
-          ])
-          .optional(),
-        sort: z.enum([REPORT_TEMPLATE_SORT.RECENT, REPORT_TEMPLATE_SORT.NAME, REPORT_TEMPLATE_SORT.ROWS]).optional(),
-      })
-      .optional()
-      .default({}),
+    z.unknown().pipe(listReportTemplatesSchema),
     rawInput,
   );
 
@@ -65,7 +47,7 @@ async function list(rawInput: unknown = {}): Promise<ListReportTemplatesResponse
 }
 
 async function get(rawInput: unknown): Promise<GetReportTemplateResponse> {
-  const request = parseInput(z.object({ templateId: z.uuid() }), rawInput);
+  const request = parseInput(z.unknown().pipe(reportTemplateIdSchema), rawInput);
   const userId = await sessionService.getUserId();
   const template = await reportTemplatesService.get(request.templateId, userId);
 
@@ -74,72 +56,7 @@ async function get(rawInput: unknown): Promise<GetReportTemplateResponse> {
 
 async function create(rawInput: unknown): Promise<CreateReportTemplateResponse> {
   const request: CreateReportTemplateRequest = parseInput(
-    z.object({
-      name: z.string().trim().min(1).max(120),
-      description: z.string().trim().max(500).nullable().optional(),
-      isPinned: z.boolean().optional(),
-      spec: z
-        .object({
-          schemaVersion: z.literal(1).optional().default(1),
-          dataset: z.enum([REPORT_DATASET.EXPENSE_REPORTS]),
-          timeWindow: z.enum([
-            REPORT_TIME_WINDOW.SINGLE_CYCLE, REPORT_TIME_WINDOW.TRAILING_3_CYCLES,
-            REPORT_TIME_WINDOW.TRAILING_6_CYCLES, REPORT_TIME_WINDOW.YEAR_TO_DATE,
-          ]),
-          groupBy: z
-            .array(z.enum([
-              REPORT_GROUP_BY.GROUP_ID, REPORT_GROUP_BY.PAID_BY, REPORT_GROUP_BY.CATEGORY,
-              REPORT_GROUP_BY.CYCLE_SLUG, REPORT_GROUP_BY.SPLIT_METHOD, REPORT_GROUP_BY.IS_LOCKED,
-            ]))
-            .max(REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS)
-            .refine((items) => new Set(items).size === items.length)
-            .default([]),
-          metrics: z
-            .array(z.enum([
-              REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT,
-              REPORT_METRIC.AVG_AMOUNT, REPORT_METRIC.MAX_EXPENSE_DATE,
-            ]))
-            .max(4)
-            .refine((items) => new Set(items).size === items.length)
-            .default([]),
-          filters: z
-            .object({
-              categories: z.array(z.string().trim().min(1).max(80)).optional(),
-              paidByIds: z.array(z.uuid()).optional(),
-              splitMethods: z
-                .array(z.enum([
-                  SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE,
-                  SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES,
-                ]))
-                .optional(),
-              isLocked: z.boolean().nullable().optional(),
-              search: z.string().trim().max(200).optional(),
-            })
-            .strict()
-            .default({}),
-          sort: z
-            .object({
-              field: z.enum([
-                REPORT_SORT_FIELD.EXPENSE_DATE, REPORT_SORT_FIELD.AMOUNT_CENTS, REPORT_SORT_FIELD.CATEGORY,
-                REPORT_SORT_FIELD.DESCRIPTION, REPORT_SORT_FIELD.CYCLE_SLUG, REPORT_SORT_FIELD.SPLIT_METHOD,
-                REPORT_SORT_FIELD.IS_LOCKED, REPORT_SORT_FIELD.CURRENCY, REPORT_SORT_FIELD.SUM_AMOUNT,
-                REPORT_SORT_FIELD.COUNT, REPORT_SORT_FIELD.AVG_AMOUNT, REPORT_SORT_FIELD.MAX_EXPENSE_DATE,
-              ]),
-              direction: z.enum([REPORT_SORT_DIRECTION.ASC, REPORT_SORT_DIRECTION.DESC]),
-            })
-            .strict()
-            .default({ field: REPORT_SORT_FIELD.EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.DESC }),
-          kpis: z
-            .array(z.enum([
-              REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.TOP_SPENDER, REPORT_KPI_KEY.LOCK_COVERAGE,
-            ]))
-            .max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS)
-            .refine((items) => new Set(items).size === items.length)
-            .default([]),
-        })
-        .strict()
-        .refine((spec) => spec.groupBy.length === 0 || spec.metrics.length >= 1),
-    }),
+    z.unknown().pipe(createReportTemplateSchema),
     rawInput,
   );
 
@@ -151,82 +68,7 @@ async function create(rawInput: unknown): Promise<CreateReportTemplateResponse> 
 
 async function update(rawInput: unknown): Promise<UpdateReportTemplateResponse> {
   const request: UpdateReportTemplateRequest = parseInput(
-    z
-      .object({
-        templateId: z.uuid(),
-        name: z.string().trim().min(1).max(120).optional(),
-        description: z.string().trim().max(500).nullable().optional(),
-        isPinned: z.boolean().optional(),
-        spec: z
-          .object({
-            schemaVersion: z.literal(1).optional().default(1),
-            dataset: z.enum([REPORT_DATASET.EXPENSE_REPORTS]),
-            timeWindow: z.enum([
-              REPORT_TIME_WINDOW.SINGLE_CYCLE, REPORT_TIME_WINDOW.TRAILING_3_CYCLES,
-              REPORT_TIME_WINDOW.TRAILING_6_CYCLES, REPORT_TIME_WINDOW.YEAR_TO_DATE,
-            ]),
-            groupBy: z
-              .array(z.enum([
-                REPORT_GROUP_BY.GROUP_ID, REPORT_GROUP_BY.PAID_BY, REPORT_GROUP_BY.CATEGORY,
-                REPORT_GROUP_BY.CYCLE_SLUG, REPORT_GROUP_BY.SPLIT_METHOD, REPORT_GROUP_BY.IS_LOCKED,
-              ]))
-              .max(REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS)
-              .refine((items) => new Set(items).size === items.length)
-              .default([]),
-            metrics: z
-              .array(z.enum([
-                REPORT_METRIC.SUM_AMOUNT, REPORT_METRIC.COUNT,
-                REPORT_METRIC.AVG_AMOUNT, REPORT_METRIC.MAX_EXPENSE_DATE,
-              ]))
-              .max(4)
-              .refine((items) => new Set(items).size === items.length)
-              .default([]),
-            filters: z
-              .object({
-                categories: z.array(z.string().trim().min(1).max(80)).optional(),
-                paidByIds: z.array(z.uuid()).optional(),
-                splitMethods: z
-                  .array(z.enum([
-                    SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE,
-                    SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES,
-                  ]))
-                  .optional(),
-                isLocked: z.boolean().nullable().optional(),
-                search: z.string().trim().max(200).optional(),
-              })
-              .strict()
-              .default({}),
-            sort: z
-              .object({
-                field: z.enum([
-                  REPORT_SORT_FIELD.EXPENSE_DATE, REPORT_SORT_FIELD.AMOUNT_CENTS, REPORT_SORT_FIELD.CATEGORY,
-                  REPORT_SORT_FIELD.DESCRIPTION, REPORT_SORT_FIELD.CYCLE_SLUG, REPORT_SORT_FIELD.SPLIT_METHOD,
-                  REPORT_SORT_FIELD.IS_LOCKED, REPORT_SORT_FIELD.CURRENCY, REPORT_SORT_FIELD.SUM_AMOUNT,
-                  REPORT_SORT_FIELD.COUNT, REPORT_SORT_FIELD.AVG_AMOUNT, REPORT_SORT_FIELD.MAX_EXPENSE_DATE,
-                ]),
-                direction: z.enum([REPORT_SORT_DIRECTION.ASC, REPORT_SORT_DIRECTION.DESC]),
-              })
-              .strict()
-              .default({ field: REPORT_SORT_FIELD.EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.DESC }),
-            kpis: z
-              .array(z.enum([
-                REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.TOP_SPENDER, REPORT_KPI_KEY.LOCK_COVERAGE,
-              ]))
-              .max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS)
-              .refine((items) => new Set(items).size === items.length)
-              .default([]),
-          })
-          .strict()
-          .refine((spec) => spec.groupBy.length === 0 || spec.metrics.length >= 1)
-          .optional(),
-      })
-      .refine(
-        (data) =>
-          data.name !== undefined ||
-          data.description !== undefined ||
-          data.isPinned !== undefined ||
-          data.spec !== undefined,
-      ),
+    z.unknown().pipe(updateReportTemplateSchema),
     rawInput,
   );
 
@@ -242,7 +84,7 @@ async function update(rawInput: unknown): Promise<UpdateReportTemplateResponse> 
 }
 
 async function duplicate(rawInput: unknown): Promise<CreateReportTemplateResponse> {
-  const request = parseInput(z.object({ templateId: z.uuid() }), rawInput);
+  const request = parseInput(z.unknown().pipe(reportTemplateIdSchema), rawInput);
   const userId = await sessionService.getUserId();
   const existing = await reportTemplatesService.get(request.templateId, userId);
   const suffix = REPORT_TEMPLATE_DEFAULTS.COPY_SUFFIX;
@@ -258,7 +100,7 @@ async function duplicate(rawInput: unknown): Promise<CreateReportTemplateRespons
 }
 
 async function remove(rawInput: unknown): Promise<DeleteReportTemplateResponse> {
-  const request = parseInput(z.object({ templateId: z.uuid() }), rawInput);
+  const request = parseInput(z.unknown().pipe(reportTemplateIdSchema), rawInput);
   const userId = await sessionService.getUserId();
   const deleted = await reportTemplatesService.remove(request.templateId, userId);
 

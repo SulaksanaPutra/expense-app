@@ -4,7 +4,7 @@ import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import { parseCycleParam } from "@/utils/cycles";
-import { convertMinorUnitsToCurrency } from "@/utils/money";
+import { convertMinorUnitsToCurrency, safeInt } from "@/utils/money";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { getNextSettlementDate } from "./dashboard-cycles";
 
@@ -17,11 +17,6 @@ export {
   isBillingCycleClosedForWindow,
   stepCycleSlugSafe,
 } from "./dashboard-cycles";
-
-function safeInt(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.trunc(value) || 0;
-}
 
 export function createEmptyKpiSummary(
   displayCurrency = "USD",

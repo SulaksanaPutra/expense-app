@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   addExpenseAdjustmentPayloadSchema,
   addSettlementHandlePayloadSchema,
@@ -22,7 +22,6 @@ import {
   validateHelperActionProposal,
 } from "@/lib/ai-helper/registry";
 import { AiServiceUnavailableError } from "@/lib/errors";
-import { parseAndNormalizeAiReportResponse } from "@/lib/reports/ai-interpreter";
 import {
   deriveReportColumns,
   deriveReportFilters,
@@ -30,11 +29,13 @@ import {
   REPORT_DATASET_REGISTRY,
   type ReportSpec,
 } from "@/lib/reports/dataset-registry";
+import { aiReportsService } from "@/services/ai-reports.service";
 import {
-  AI_CHAT_MODE,
+  AI_CHAT_ROLE,
   AI_CHAT_STATUS,
   AI_REPORT_LIMITS,
   AI_SERVICE_ERROR_REASON,
+  AI_TOOL_NAME,
   GROUP_CATEGORY,
   GROUP_STATUS,
   GROUP_TYPE,
@@ -82,6 +83,54 @@ function makeBaseReportSpec(overrides?: Partial<ReportSpec>): ReportSpec {
     },
     kpis: [],
     ...overrides,
+  };
+}
+
+function stubGeminiResponses(responses: Array<Record<string, unknown>>): void {
+  let index = 0;
+  globalThis.fetch = (async () => {
+    const body = responses[Math.min(index, responses.length - 1)];
+    index += 1;
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+}
+
+function geminiTextBody(text: string | undefined): Record<string, unknown> {
+  return {
+    candidates: [
+      {
+        content: {
+          role: "model",
+          parts: text === undefined ? [] : [{ text }],
+        },
+      },
+    ],
+  };
+}
+
+function geminiToolCallBody(
+  entityType: string,
+  query: string,
+): Record<string, unknown> {
+  return {
+    candidates: [
+      {
+        content: {
+          role: "model",
+          parts: [
+            {
+              functionCall: {
+                name: AI_TOOL_NAME.RESOLVE_ENTITIES,
+                args: { entityType, query },
+              },
+            },
+          ],
+        },
+      },
+    ],
   };
 }
 
@@ -659,7 +708,23 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
 });
 
 describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
-  it("rejects malformed JSON, non-object arrays, array specs, invalid status, and blank assistantMessage", () => {
+  const originalFetch = globalThis.fetch;
+  const originalGeminiKey = process.env.GEMINI_API_KEY;
+
+  beforeEach(() => {
+    process.env.GEMINI_API_KEY = "test-gemini-key";
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    if (originalGeminiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalGeminiKey;
+    }
+  });
+
+  it("rejects malformed JSON, non-object arrays, array specs, invalid status, and blank assistantMessage", async () => {
     const invalidPayloads = [
       undefined,
       "   ",
@@ -672,16 +737,12 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
     ];
 
     for (const rawText of invalidPayloads) {
+      stubGeminiResponses([geminiTextBody(rawText)]);
       let caught: unknown;
       try {
-        parseAndNormalizeAiReportResponse({
-          rawText,
-          mode: AI_CHAT_MODE.BUILDER,
-          verifiedUserIds: new Set<string>(),
-          verifiedGroupIds: new Set<string>(),
-          hasUnresolvedEntity: false,
-          resolvedEntities: [],
-          unresolvedCandidates: [],
+        await aiReportsService.interpretBuilderPrompt({
+          messages: [{ role: AI_CHAT_ROLE.USER, content: "Show expenses" }],
+          resolveEntities: async () => [],
         });
       } catch (err) {
         caught = err;
@@ -693,7 +754,7 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
     }
   });
 
-  it("unwraps fenced JSON and enforces grouped sort fields strictly against active groupBy and metrics", () => {
+  it("unwraps fenced JSON and enforces grouped sort fields strictly against active groupBy and metrics", async () => {
     const rawText = [
       "```json",
       JSON.stringify({
@@ -738,30 +799,31 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
       "```",
     ].join("\n");
 
-    const result = parseAndNormalizeAiReportResponse({
-      rawText,
-      mode: AI_CHAT_MODE.BUILDER,
-      verifiedUserIds: new Set<string>([UUID_A]),
-      verifiedGroupIds: new Set<string>(),
-      hasUnresolvedEntity: false,
-      resolvedEntities: [{ entityType: REPORT_ENTITY_TYPE.USER, id: UUID_A, label: "Alice" }],
-      unresolvedCandidates: [],
+    stubGeminiResponses([
+      geminiToolCallBody(REPORT_ENTITY_TYPE.USER, "Alice"),
+      geminiTextBody(rawText),
+    ]);
+
+    const result = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Count expenses paid by Alice by category" }],
+      resolveEntities: async () => [{ id: UUID_A, name: "Alice" }],
     });
 
     expect(result.status).toBe(AI_CHAT_STATUS.READY);
     expect(result.assistantMessage).toBe("Count by category");
     expect(result.suggestedName).toBe("Category Count");
     expect(result.suggestedDescription).toBeNull();
+    expect(result.resolvedEntities).toEqual([
+      { entityType: REPORT_ENTITY_TYPE.USER, id: UUID_A, label: "Alice" },
+    ]);
     expect(result.spec).not.toBeNull();
     expect(result.spec?.timeWindow).toBe(REPORT_TIME_WINDOW.SINGLE_CYCLE);
     expect(result.spec?.groupBy).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS);
     expect(result.spec?.metrics).toEqual([REPORT_METRIC.COUNT]);
-    // AVG_AMOUNT is not in active metrics, so sort.field falls back to metrics[0] (COUNT)
     expect(result.spec?.sort).toEqual({
       field: REPORT_SORT_FIELD.COUNT,
       direction: REPORT_SORT_DIRECTION.DESC,
     });
-    // Truncated duplicate categories are deduplicated
     expect(result.spec?.filters.categories).toEqual([
       "a".repeat(AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH),
       "Dining",
@@ -772,45 +834,45 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
     expect(result.spec?.kpis).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS);
   });
 
-  it("rejects non-grouped dimensions as grouped sort fields while allowing active grouped dimensions and currency", () => {
-    const disallowedDimSort = parseAndNormalizeAiReportResponse({
-      rawText: JSON.stringify({
-        status: AI_CHAT_STATUS.READY,
-        assistantMessage: "Grouped by category",
-        spec: {
-          groupBy: [REPORT_GROUP_BY.CATEGORY],
-          metrics: [REPORT_METRIC.COUNT],
-          sort: { field: REPORT_SORT_FIELD.SPLIT_METHOD, direction: REPORT_SORT_DIRECTION.ASC },
-        },
-      }),
-      mode: AI_CHAT_MODE.BUILDER,
-      verifiedUserIds: new Set<string>(),
-      verifiedGroupIds: new Set<string>(),
-      hasUnresolvedEntity: false,
-      resolvedEntities: [],
-      unresolvedCandidates: [],
+  it("rejects non-grouped dimensions as grouped sort fields while allowing active grouped dimensions and currency", async () => {
+    stubGeminiResponses([
+      geminiTextBody(
+        JSON.stringify({
+          status: AI_CHAT_STATUS.READY,
+          assistantMessage: "Grouped by category",
+          spec: {
+            groupBy: [REPORT_GROUP_BY.CATEGORY],
+            metrics: [REPORT_METRIC.COUNT],
+            sort: { field: REPORT_SORT_FIELD.SPLIT_METHOD, direction: REPORT_SORT_DIRECTION.ASC },
+          },
+        }),
+      ),
+    ]);
+    const disallowedDimSort = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Group by category" }],
+      resolveEntities: async () => [],
     });
     expect(disallowedDimSort.spec?.sort).toEqual({
       field: REPORT_SORT_FIELD.COUNT,
       direction: REPORT_SORT_DIRECTION.ASC,
     });
 
-    const allowedDimSort = parseAndNormalizeAiReportResponse({
-      rawText: JSON.stringify({
-        status: AI_CHAT_STATUS.READY,
-        assistantMessage: "Grouped by category",
-        spec: {
-          groupBy: [REPORT_GROUP_BY.CATEGORY],
-          metrics: [REPORT_METRIC.COUNT],
-          sort: { field: REPORT_SORT_FIELD.CATEGORY, direction: REPORT_SORT_DIRECTION.ASC },
-        },
-      }),
-      mode: AI_CHAT_MODE.BUILDER,
-      verifiedUserIds: new Set<string>(),
-      verifiedGroupIds: new Set<string>(),
-      hasUnresolvedEntity: false,
-      resolvedEntities: [],
-      unresolvedCandidates: [],
+    stubGeminiResponses([
+      geminiTextBody(
+        JSON.stringify({
+          status: AI_CHAT_STATUS.READY,
+          assistantMessage: "Grouped by category",
+          spec: {
+            groupBy: [REPORT_GROUP_BY.CATEGORY],
+            metrics: [REPORT_METRIC.COUNT],
+            sort: { field: REPORT_SORT_FIELD.CATEGORY, direction: REPORT_SORT_DIRECTION.ASC },
+          },
+        }),
+      ),
+    ]);
+    const allowedDimSort = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Group by category" }],
+      resolveEntities: async () => [],
     });
     expect(allowedDimSort.spec?.sort).toEqual({
       field: REPORT_SORT_FIELD.CATEGORY,
@@ -818,59 +880,84 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
     });
   });
 
-  it("downgrades READY to CLARIFY on unverified paidByIds or unresolved entities, and validates QUICK_CHAT scopeOverride", () => {
-    const unverifiedUser = parseAndNormalizeAiReportResponse({
-      rawText: JSON.stringify({
-        status: AI_CHAT_STATUS.READY,
-        assistantMessage: "Showing expenses",
-        spec: {
-          filters: { paidByIds: [UUID_B] },
-        },
-      }),
-      mode: AI_CHAT_MODE.QUICK_CHAT,
-      verifiedUserIds: new Set<string>([UUID_A]),
-      verifiedGroupIds: new Set<string>([UUID_C]),
-      hasUnresolvedEntity: false,
-      resolvedEntities: [],
-      unresolvedCandidates: [{ entityType: REPORT_ENTITY_TYPE.USER, id: UUID_B, label: "Bob" }],
+  it("downgrades READY to CLARIFY on unverified paidByIds or unresolved entities, and validates QUICK_CHAT scopeOverride", async () => {
+    stubGeminiResponses([
+      geminiTextBody(
+        JSON.stringify({
+          status: AI_CHAT_STATUS.READY,
+          assistantMessage: "Showing expenses",
+          spec: {
+            filters: { paidByIds: [UUID_B] },
+          },
+        }),
+      ),
+    ]);
+    const unverifiedUser = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Show Bob's expenses" }],
+      currentSpec: makeBaseReportSpec({ filters: { paidByIds: [UUID_A] } }),
+      activeGroupId: UUID_C,
+      resolveEntities: async () => [],
     });
     expect(unverifiedUser.status).toBe(AI_CHAT_STATUS.CLARIFY);
     expect(unverifiedUser.spec).toBeNull();
     expect(unverifiedUser.scopeOverride).toBeNull();
-    expect(unverifiedUser.clarificationCandidates).toHaveLength(1);
 
-    const validQuickChatOverride = parseAndNormalizeAiReportResponse({
-      rawText: JSON.stringify({
-        status: AI_CHAT_STATUS.READY,
-        assistantMessage: "Quick chat answer",
-        spec: {},
-        scopeOverride: { groupId: UUID_C, cycleSlug: "2026-12" },
-      }),
-      mode: AI_CHAT_MODE.QUICK_CHAT,
-      verifiedUserIds: new Set<string>(),
-      verifiedGroupIds: new Set<string>([UUID_C]),
-      hasUnresolvedEntity: false,
-      resolvedEntities: [],
-      unresolvedCandidates: [],
+    stubGeminiResponses([
+      geminiToolCallBody(REPORT_ENTITY_TYPE.USER, "Bob"),
+      geminiTextBody(
+        JSON.stringify({
+          status: AI_CHAT_STATUS.READY,
+          assistantMessage: "Showing expenses",
+          spec: {},
+        }),
+      ),
+    ]);
+    const ambiguousUser = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Show Bob's expenses" }],
+      activeGroupId: UUID_C,
+      resolveEntities: async () => [
+        { id: UUID_A, name: "Bob A" },
+        { id: UUID_B, name: "Bob B" },
+      ],
+    });
+    expect(ambiguousUser.status).toBe(AI_CHAT_STATUS.CLARIFY);
+    expect(ambiguousUser.spec).toBeNull();
+    expect(ambiguousUser.clarificationCandidates).toHaveLength(2);
+
+    stubGeminiResponses([
+      geminiTextBody(
+        JSON.stringify({
+          status: AI_CHAT_STATUS.READY,
+          assistantMessage: "Quick chat answer",
+          spec: {},
+          scopeOverride: { groupId: UUID_C, cycleSlug: "2026-12" },
+        }),
+      ),
+    ]);
+    const validQuickChatOverride = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Show December expenses" }],
+      activeGroupId: UUID_C,
+      resolveEntities: async () => [],
     });
     expect(validQuickChatOverride.scopeOverride).toEqual({
       groupId: UUID_C,
       cycleSlug: "2026-12",
     });
 
-    const invalidQuickChatOverride = parseAndNormalizeAiReportResponse({
-      rawText: JSON.stringify({
-        status: AI_CHAT_STATUS.READY,
-        assistantMessage: "Quick chat answer",
-        spec: {},
-        scopeOverride: { groupId: UUID_A, cycleSlug: "2026-13" },
-      }),
-      mode: AI_CHAT_MODE.QUICK_CHAT,
-      verifiedUserIds: new Set<string>(),
-      verifiedGroupIds: new Set<string>([UUID_C]),
-      hasUnresolvedEntity: false,
-      resolvedEntities: [],
-      unresolvedCandidates: [],
+    stubGeminiResponses([
+      geminiTextBody(
+        JSON.stringify({
+          status: AI_CHAT_STATUS.READY,
+          assistantMessage: "Quick chat answer",
+          spec: {},
+          scopeOverride: { groupId: UUID_A, cycleSlug: "2026-13" },
+        }),
+      ),
+    ]);
+    const invalidQuickChatOverride = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: AI_CHAT_ROLE.USER, content: "Show invalid scope" }],
+      activeGroupId: UUID_C,
+      resolveEntities: async () => [],
     });
     expect(invalidQuickChatOverride.scopeOverride).toBeNull();
   });

@@ -1,83 +1,68 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { FxRateCacheOutput } from "@/dto/fx";
-import {
-  clearCacheForTests,
-  deleteFxInFlight,
-  getFxCache,
-  getFxInFlight,
-  setFxCache,
-  setFxInFlight,
-  type FxInFlightResult,
-} from "@/lib/fx/cache";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FX_RATE_SOURCE } from "@/types/fx";
 
-function makeEntry(pair: string, rate = 1.08): FxRateCacheOutput {
-  const [from, to] = pair.split(":");
-  return {
-    pair,
-    from: from ?? "USD",
-    to: to ?? "EUR",
-    rate,
-    isFallback: false,
-    expiresAt: Date.now() + 60_000,
-  };
+let fxService: (typeof import("@/services/fx.service"))["fxService"];
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
-describe("lib/fx/cache", () => {
-  beforeEach(() => {
-    clearCacheForTests();
+describe("fxService caching", () => {
+  beforeEach(async () => {
+    vi.resetModules();
+    ({ fxService } = await import("@/services/fx.service"));
   });
 
   afterEach(() => {
-    clearCacheForTests();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it("stores, reads, and clears cached FX entries", () => {
-    const entry = makeEntry("USD:EUR", 0.92);
-    expect(getFxCache("USD:EUR")).toBeUndefined();
+  it("caches live FX rates and refetches after TTL expiry", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-15T00:00:00.000Z"));
 
-    setFxCache("USD:EUR", entry);
-    expect(getFxCache("USD:EUR")).toEqual(entry);
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ rates: { EUR: 0.92 } }))
+      .mockResolvedValueOnce(jsonResponse({ rates: { EUR: 0.94 } }));
 
-    clearCacheForTests();
-    expect(getFxCache("USD:EUR")).toBeUndefined();
+    const first = await fxService.getRate({ from: "USD", to: "EUR" });
+    expect(first.source).toBe(FX_RATE_SOURCE.API);
+    expect(first.rate).toBe(0.92);
+
+    const cached = await fxService.getRate({ from: "USD", to: "EUR" });
+    expect(cached.source).toBe(FX_RATE_SOURCE.CACHE);
+    expect(cached.rate).toBe(0.92);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(5 * 60 * 1000 + 1);
+
+    const refetched = await fxService.getRate({ from: "USD", to: "EUR" });
+    expect(refetched.source).toBe(FX_RATE_SOURCE.API);
+    expect(refetched.rate).toBe(0.94);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("evicts the oldest entry when exceeding the 500-entry cache limit", () => {
-    for (let i = 0; i < 500; i += 1) {
-      setFxCache(`PAIR:${i}`, makeEntry(`PAIR:${i}`, 1 + i / 1000));
-    }
-    expect(getFxCache("PAIR:0")).toBeDefined();
+  it("deduplicates concurrent in-flight FX requests", async () => {
+    let resolveFetch: ((res: Response) => void) | null = null;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
 
-    // Updating an existing key should not evict PAIR:0
-    setFxCache("PAIR:499", makeEntry("PAIR:499", 9.99));
-    expect(getFxCache("PAIR:0")).toBeDefined();
-    expect(getFxCache("PAIR:499")?.rate).toBe(9.99);
+    const p1 = fxService.getRate({ from: "USD", to: "IDR" });
+    const p2 = fxService.getRate({ from: "USD", to: "IDR" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-    // Inserting a 501st distinct key evicts the oldest key (PAIR:0)
-    setFxCache("PAIR:500", makeEntry("PAIR:500", 2.5));
-    expect(getFxCache("PAIR:0")).toBeUndefined();
-    expect(getFxCache("PAIR:1")).toBeDefined();
-    expect(getFxCache("PAIR:500")?.rate).toBe(2.5);
-  });
-
-  it("tracks, deletes, and resets in-flight FX promises", async () => {
-    const pending: Promise<FxInFlightResult> = Promise.resolve({
-      rate: 15800,
-      isFallback: false,
-    });
-
-    setFxInFlight("USD:IDR", pending);
-    expect(getFxInFlight("USD:IDR")).toBe(pending);
-    await expect(getFxInFlight("USD:IDR")).resolves.toEqual({
-      rate: 15800,
-      isFallback: false,
-    });
-
-    deleteFxInFlight("USD:IDR");
-    expect(getFxInFlight("USD:IDR")).toBeUndefined();
-
-    setFxInFlight("USD:JPY", pending);
-    clearCacheForTests();
-    expect(getFxInFlight("USD:JPY")).toBeUndefined();
+    resolveFetch!(jsonResponse({ rates: { IDR: 15800 } }));
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.rate).toBe(15800);
+    expect(r2.rate).toBe(15800);
   });
 });

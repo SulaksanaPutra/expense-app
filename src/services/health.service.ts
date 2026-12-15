@@ -1,13 +1,6 @@
 import type { ReadinessProbeOutput } from "@/dto/services";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
-  clearInFlightReadinessProbeIfMatch,
-  getCachedReadinessProbe,
-  getInFlightReadinessProbe,
-  setCachedReadinessProbe,
-  setInFlightReadinessProbe,
-} from "@/lib/health/probe-cache";
-import {
   COMMON_FETCH_CACHE,
   COMMON_HEALTH_LOG_EVENT,
   COMMON_HEALTH_PROBE,
@@ -16,6 +9,17 @@ import {
 } from "@/types";
 
 const READY_CACHE_TTL_MS = 2000;
+
+let cachedProbe: {
+  cacheKey: string;
+  result: ReadinessProbeOutput;
+  expiresAt: number;
+} | null = null;
+
+let inFlightProbe: {
+  cacheKey: string;
+  promise: Promise<ReadinessProbeOutput>;
+} | null = null;
 
 async function cancelBodySafely(response: Response): Promise<void> {
   if (!response.body) {
@@ -52,7 +56,6 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
   const cacheKey = `${supabaseUrl}:${supabaseAnonKey}`;
   const now = Date.now();
 
-  const cachedProbe = getCachedReadinessProbe();
   if (
     cachedProbe &&
     cachedProbe.cacheKey === cacheKey &&
@@ -61,7 +64,7 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
     return cachedProbe.result;
   }
 
-  let currentInFlight = getInFlightReadinessProbe();
+  let currentInFlight = inFlightProbe;
   if (!currentInFlight || currentInFlight.cacheKey !== cacheKey) {
     const promise: Promise<ReadinessProbeOutput> = (async (): Promise<ReadinessProbeOutput> => {
       const controller = new AbortController();
@@ -130,19 +133,21 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
       }
     })()
       .then((result) => {
-        setCachedReadinessProbe({
+        cachedProbe = {
           cacheKey,
           result,
           expiresAt: Date.now() + READY_CACHE_TTL_MS,
-        });
+        };
         return result;
       })
       .finally(() => {
-        clearInFlightReadinessProbeIfMatch(promise);
+        if (inFlightProbe?.promise === promise) {
+          inFlightProbe = null;
+        }
       });
 
     currentInFlight = { cacheKey, promise };
-    setInFlightReadinessProbe(currentInFlight);
+    inFlightProbe = currentInFlight;
   }
 
   return currentInFlight.promise;

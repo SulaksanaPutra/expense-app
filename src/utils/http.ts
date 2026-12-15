@@ -41,7 +41,7 @@ export async function fetchJson<T>(
   let parsed: unknown = null;
   if (typeof res.text === "function") {
     const raw = await res.text();
-    if (raw) {
+    if (raw.trim().length > 0) {
       try {
         parsed = JSON.parse(raw) as unknown;
       } catch (err) {

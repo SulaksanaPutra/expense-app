@@ -5,12 +5,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { ListExpensesRequest } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupDebtResource } from "@/dto/group-debts";
-import { parseCycleParam } from "@/utils/cycles";
-
-function clampAnchorDay(anchorDay: number): number {
-  if (!Number.isFinite(anchorDay)) return 1;
-  return Math.min(Math.max(Math.trunc(anchorDay), 1), 28);
-}
+import { clampAnchorDay, parseCycleParam } from "@/utils/cycles";
 
 export function getUserShareCents(
   expense: Pick<ExpenseResource, "splitBreakdown">,

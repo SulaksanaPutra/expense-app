@@ -3,8 +3,8 @@ import type { GroupResource } from "@/dto/groups";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
-import { parseCycleParam } from "@/utils/cycles";
-import { convertMinorUnitsToCurrency } from "@/utils/money";
+import { clampAnchorDay, parseCycleParam } from "@/utils/cycles";
+import { convertMinorUnitsToCurrency, safeInt } from "@/utils/money";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 export {
@@ -21,17 +21,10 @@ export {
   stepCycleSlugSafe,
 } from "./expenses-helpers";
 
-function safeInt(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.trunc(value) || 0;
-}
-
 function getNextSettlementDate(cycleSlug: string, anchorDay = 1) {
   const safeCycle = parseCycleParam(cycleSlug);
   const [yStr, mStr] = safeCycle.split("-");
-  const clamped = Number.isFinite(anchorDay)
-    ? Math.min(Math.max(Math.trunc(anchorDay), 1), 28)
-    : 1;
+  const clamped = clampAnchorDay(anchorDay);
   const nextMonth = new Date(
     Date.UTC(Number.parseInt(yStr, 10), Number.parseInt(mStr, 10), clamped),
   );

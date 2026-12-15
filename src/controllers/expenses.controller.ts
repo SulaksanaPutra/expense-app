@@ -8,6 +8,12 @@ import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
 import { requireGroup, resolveLedgerSplit, toSplitBreakdownItems } from "@/lib/ledger-guards";
 import { buildPaginationMeta } from "@/lib/pagination";
 import { parseInput } from "@/lib/validation";
+import {
+  createExpenseSchema,
+  expenseTargetSchema,
+  listExpensesSchema,
+  updateExpenseSchema,
+} from "@/lib/validation-schemas";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
@@ -16,49 +22,13 @@ import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
   EXPENSE_DEFAULTS,
-  EXPENSE_OWNERSHIP_FILTER,
-  EXPENSE_SORT_BY,
-  EXPENSE_STATUS_FILTER,
   MEMBER_STATUS,
   SPLIT_METHOD,
 } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
 async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
-  const request = parseInput(
-    z.object({
-      groupId: z.string().optional(),
-      cycleSlug: z.string().optional(),
-      category: z.string().optional(),
-      ownership: z
-        .enum([
-          EXPENSE_OWNERSHIP_FILTER.ALL,
-          EXPENSE_OWNERSHIP_FILTER.PAID_BY_ME,
-          EXPENSE_OWNERSHIP_FILTER.SPLIT_WITH_ME,
-        ])
-        .optional(),
-      status: z
-        .enum([
-          EXPENSE_STATUS_FILTER.ALL,
-          EXPENSE_STATUS_FILTER.SETTLED,
-          EXPENSE_STATUS_FILTER.PENDING,
-        ])
-        .optional(),
-      searchQuery: z.string().optional(),
-      sortBy: z
-        .enum([
-          EXPENSE_SORT_BY.DATE_DESC,
-          EXPENSE_SORT_BY.DATE_ASC,
-          EXPENSE_SORT_BY.AMOUNT_DESC,
-          EXPENSE_SORT_BY.AMOUNT_ASC,
-          EXPENSE_SORT_BY.SHARE_DESC,
-        ])
-        .optional(),
-      page: z.coerce.number().int().positive().optional(),
-      pageSize: z.coerce.number().int().positive().optional(),
-    }),
-    rawInput,
-  );
+  const request = parseInput(z.unknown().pipe(listExpensesSchema), rawInput);
 
   const userId = await sessionService.getUserId();
   const requestedGroupId = request.groupId?.trim();
@@ -123,28 +93,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
 
 async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
   const request: CreateExpenseRequest = parseInput(
-    z.object({
-      groupId: z.uuid(),
-      paidBy: z.uuid().optional(),
-      description: z.string().min(1),
-      category: z.string().min(1),
-      amountCents: z.number().int().positive(),
-      expenseDate: z.string().optional(),
-      splitMethod: z
-        .enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES])
-        .optional(),
-      splitBreakdown: z
-        .array(
-          z.object({
-            userId: z.uuid(),
-            shareCents: z.number().int(),
-            percentage: z.number().optional(),
-            shares: z.number().optional(),
-          }),
-        )
-        .optional(),
-      receiptUrl: z.string().nullable().optional(),
-    }),
+    z.unknown().pipe(createExpenseSchema),
     rawInput,
   );
 
@@ -202,29 +151,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
 
 async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
   const request: UpdateExpenseRequest = parseInput(
-    z.object({
-      groupId: z.uuid(),
-      expenseId: z.uuid(),
-      paidBy: z.uuid().optional(),
-      description: z.string().min(1).optional(),
-      category: z.string().min(1).optional(),
-      amountCents: z.number().int().positive().optional(),
-      expenseDate: z.string().optional(),
-      splitMethod: z
-        .enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES])
-        .optional(),
-      splitBreakdown: z
-        .array(
-          z.object({
-            userId: z.uuid(),
-            shareCents: z.number().int(),
-            percentage: z.number().optional(),
-            shares: z.number().optional(),
-          }),
-        )
-        .optional(),
-      receiptUrl: z.string().nullable().optional(),
-    }),
+    z.unknown().pipe(updateExpenseSchema),
     rawInput,
   );
 
@@ -310,7 +237,7 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
 }
 
 async function remove(rawInput: unknown): Promise<DeleteExpenseResponse> {
-  const request = parseInput(z.object({ groupId: z.uuid(), expenseId: z.uuid() }), rawInput);
+  const request = parseInput(z.unknown().pipe(expenseTargetSchema), rawInput);
   const userId = await sessionService.getUserId();
   await assertActiveGroupMember(
     async () => userId,

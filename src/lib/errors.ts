@@ -15,6 +15,10 @@ export const DOMAIN_ERROR_CODES = {
   TRANSFORM_MISSING_KEY: "TRANSFORM_MISSING_KEY",
 } as const;
 
+export const DOMAIN_ERROR_MESSAGES = {
+  UNKNOWN_REPORT_DATASET: "Unknown report dataset",
+} as const;
+
 export const AUTH_ERROR_CODES = {
   ACCESS_DENIED: "access_denied",
   OTP_EXPIRED: "otp_expired",

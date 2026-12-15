@@ -1,19 +1,13 @@
 import { z } from "zod";
 import { FxRateResource, type GetFxRateResponse } from "@/dto/fx";
 import { parseInput } from "@/lib/validation";
+import { fxRateQuerySchema } from "@/lib/validation-schemas";
 import { fxService } from "@/services/fx.service";
 import { sessionService } from "@/services/session.service";
-import { FX_CONSTANTS } from "@/types";
 
 async function getRate(rawInput: unknown): Promise<GetFxRateResponse> {
   await sessionService.getUserId();
-  const request = parseInput(
-    z.object({
-      from: z.string().min(3).max(3).default(FX_CONSTANTS.DEFAULT_CURRENCY),
-      to: z.string().min(3).max(3).default(FX_CONSTANTS.DEFAULT_CURRENCY),
-    }),
-    rawInput,
-  );
+  const request = parseInput(z.unknown().pipe(fxRateQuerySchema), rawInput);
   const result = await fxService.getRate(request);
 
   return {

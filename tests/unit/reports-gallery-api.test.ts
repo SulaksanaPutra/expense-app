@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deleteReportTemplateApi,
   duplicateReportTemplateApi,
@@ -51,7 +51,19 @@ function makeTemplate(
   };
 }
 
+const fetchMock = vi.fn<
+  (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+>(async () => {
+  throw new Error("Unexpected fetch call");
+});
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -110,14 +122,12 @@ describe("reports-gallery-api edge cases", () => {
     it("builds query parameters cleanly, passes AbortSignal, and derives pagination fallbacks", async () => {
       const template = makeTemplate();
       const controller = new AbortController();
-      const fetchSpy = vi
-        .spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(
-          jsonResponse({
-            data: [template],
-            meta: { totalCount: 25 },
-          }),
-        );
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({
+          data: [template],
+          meta: { totalCount: 25 },
+        }),
+      );
 
       const res = await listReportTemplatesApi(
         {
@@ -130,7 +140,7 @@ describe("reports-gallery-api edge cases", () => {
         controller.signal,
       );
 
-      expect(fetchSpy).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         "/api/report-templates?page=2&pageSize=10&sort=name&search=groceries&pinned=true",
         { method: "GET", signal: controller.signal },
       );
@@ -154,7 +164,7 @@ describe("reports-gallery-api edge cases", () => {
     });
 
     it("normalizes canonical 404 RECORD_NOT_FOUND responses into an empty list", async () => {
-      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      fetchMock.mockResolvedValueOnce(
         jsonResponse(
           { error: "Record not found.", code: "RECORD_NOT_FOUND" },
           404,
@@ -169,7 +179,7 @@ describe("reports-gallery-api edge cases", () => {
         pinnedOnly: false,
       });
 
-      expect(fetchSpy).toHaveBeenCalledWith(
+      expect(fetchMock).toHaveBeenCalledWith(
         "/api/report-templates?page=1&pageSize=12&sort=recent",
         { method: "GET", signal: undefined },
       );
@@ -193,7 +203,7 @@ describe("reports-gallery-api edge cases", () => {
     });
 
     it("surfaces route-level 404 NOT_FOUND and 500 server failures without swallowing them", async () => {
-      vi.spyOn(globalThis, "fetch")
+      fetchMock
         .mockResolvedValueOnce(
           jsonResponse({ error: "Not found", code: "NOT_FOUND" }, 404),
         )
@@ -253,7 +263,7 @@ describe("reports-gallery-api edge cases", () => {
         "The operation was aborted.",
         "AbortError",
       );
-      vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(abortErr);
+      fetchMock.mockRejectedValueOnce(abortErr);
 
       await expect(
         listReportTemplatesApi({
@@ -269,8 +279,7 @@ describe("reports-gallery-api edge cases", () => {
 
   describe("duplicateReportTemplateApi", () => {
     it("uses the 50-template cap fallback on 409 without an explicit server message", async () => {
-      const fetchSpy = vi
-        .spyOn(globalThis, "fetch")
+      fetchMock
         .mockResolvedValueOnce(jsonResponse({}, 409))
         .mockResolvedValueOnce(
           jsonResponse(
@@ -286,7 +295,7 @@ describe("reports-gallery-api edge cases", () => {
         );
 
       const capFallback = await duplicateReportTemplateApi("tpl/with space");
-      expect(fetchSpy).toHaveBeenNthCalledWith(
+      expect(fetchMock).toHaveBeenNthCalledWith(
         1,
         "/api/report-templates/tpl%2Fwith%20space/duplicate",
         { method: "POST" },
@@ -321,7 +330,7 @@ describe("reports-gallery-api edge cases", () => {
         id: "tpl-copy",
         name: "Monthly Groceries (Copy)",
       });
-      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      fetchMock.mockResolvedValueOnce(
         jsonResponse({ data: duplicated }, 201),
       );
 
@@ -337,8 +346,7 @@ describe("reports-gallery-api edge cases", () => {
 
   describe("runReportTemplateApi", () => {
     it("applies rowCount fallback precedence: meta.totalCount > data.rowCount > data.rows.length > 0", async () => {
-      const fetchSpy = vi
-        .spyOn(globalThis, "fetch")
+      fetchMock
         .mockResolvedValueOnce(
           jsonResponse({
             data: {
@@ -371,7 +379,7 @@ describe("reports-gallery-api edge cases", () => {
         groupId: "grp-1",
         cycleSlug: "2026-12",
       });
-      expect(fetchSpy).toHaveBeenNthCalledWith(
+      expect(fetchMock).toHaveBeenNthCalledWith(
         1,
         "/api/report-templates/tpl-1/run",
         {
@@ -408,7 +416,7 @@ describe("reports-gallery-api edge cases", () => {
     });
 
     it("returns structured error responses for failed report runs", async () => {
-      vi.spyOn(globalThis, "fetch")
+      fetchMock
         .mockResolvedValueOnce(
           jsonResponse(
             {
@@ -444,7 +452,7 @@ describe("reports-gallery-api edge cases", () => {
   describe("patchReportTemplateApi and deleteReportTemplateApi", () => {
     it("handles fallback messages on non-JSON failure and returns payloads on success", async () => {
       const updated = makeTemplate({ isPinned: true });
-      vi.spyOn(globalThis, "fetch")
+      fetchMock
         .mockResolvedValueOnce(jsonResponse({ data: updated }, 200))
         .mockResolvedValueOnce(
           new Response("Bad Gateway", {

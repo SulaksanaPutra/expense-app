@@ -2,7 +2,7 @@
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useDashboardFxRates,
   useFxRate,
@@ -55,32 +55,44 @@ function DashboardFxRatesHarness({
   );
 }
 
+const fetchMock = vi.fn<
+  (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+>(async () => {
+  throw new Error("Unexpected fetch call");
+});
+let warnSpy: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("useFxRate", () => {
   it("skips fetching when currencies match or when enabled is false", () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-
     const { rerender } = render(
       <FxRateHarness fromCurrency="USD" toCurrency="USD" enabled />,
     );
     expect(screen.getByTestId("rate")).toHaveTextContent("1");
     expect(screen.getByTestId("loading")).toHaveTextContent("false");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
 
     rerender(
       <FxRateHarness fromCurrency="EUR" toCurrency="USD" enabled={false} />,
     );
     expect(screen.getByTestId("rate")).toHaveTextContent("1.085");
     expect(screen.getByTestId("loading")).toHaveTextContent("false");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("loads a live 200 rate and clears loading state", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    fetchMock.mockResolvedValueOnce(
       jsonResponse({
         data: {
           from: "EUR",
@@ -99,15 +111,14 @@ describe("useFxRate", () => {
       expect(screen.getByTestId("loading")).toHaveTextContent("false");
     });
     expect(screen.getByTestId("rate")).toHaveTextContent("1.1234");
-    expect(fetchSpy).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       "/api/fx?from=EUR&to=USD",
       undefined,
     );
   });
 
   it("handles canonical 404 RECORD_NOT_FOUND silently with static fallback rate", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    fetchMock.mockResolvedValueOnce(
       jsonResponse(
         { error: "Record not found.", code: "RECORD_NOT_FOUND" },
         404,
@@ -124,8 +135,7 @@ describe("useFxRate", () => {
   });
 
   it("logs a warning and settles to static fallback rate on 500 server error", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    fetchMock.mockResolvedValueOnce(
       jsonResponse(
         { error: "An unexpected error occurred.", code: "INTERNAL_ERROR" },
         500,
@@ -148,7 +158,6 @@ describe("useFxRate", () => {
 
 describe("useDashboardFxRates", () => {
   it("returns undefined without fetching when scoped to a single group or matching currency", () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
     const foreignGroups = [{ baseCurrency: "EUR" }, { baseCurrency: "JPY" }];
     const domesticGroups = [{ baseCurrency: "USD" }];
 
@@ -160,7 +169,7 @@ describe("useDashboardFxRates", () => {
       />,
     );
     expect(screen.getByTestId("dashboard-rates")).toHaveTextContent("undefined");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
 
     rerender(
       <DashboardFxRatesHarness
@@ -170,31 +179,28 @@ describe("useDashboardFxRates", () => {
       />,
     );
     expect(screen.getByTestId("dashboard-rates")).toHaveTextContent("undefined");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("deduplicates foreign currencies and silently omits canonical 404 RECORD_NOT_FOUND pairs", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async (input) => {
-        const url = String(input);
-        if (url.includes("from=EUR")) {
-          return jsonResponse({
-            data: {
-              from: "EUR",
-              to: "USD",
-              rate: 1.12,
-              source: "API",
-              isFallback: false,
-            },
-          });
-        }
-        return jsonResponse(
-          { error: "Record not found.", code: "RECORD_NOT_FOUND" },
-          404,
-        );
-      });
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("from=EUR")) {
+        return jsonResponse({
+          data: {
+            from: "EUR",
+            to: "USD",
+            rate: 1.12,
+            source: "API",
+            isFallback: false,
+          },
+        });
+      }
+      return jsonResponse(
+        { error: "Record not found.", code: "RECORD_NOT_FOUND" },
+        404,
+      );
+    });
 
     const groups = [
       { baseCurrency: "EUR" },
@@ -217,15 +223,14 @@ describe("useDashboardFxRates", () => {
       );
     });
 
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
   it("aborts in-flight FX requests on unmount without logging AbortError warnings", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const capturedSignals: AbortSignal[] = [];
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(
+    fetchMock.mockImplementation(
       (_input, init) =>
         new Promise<Response>((_resolve, reject) => {
           const signal = init?.signal;

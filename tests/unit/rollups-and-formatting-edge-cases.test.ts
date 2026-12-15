@@ -4,6 +4,8 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
+import type { GroupMemberResource } from "@/dto/group-members";
+import type { GroupResource } from "@/dto/groups";
 import type { UserResource } from "@/dto/users";
 import {
   computeDashboardKpiSummary,
@@ -42,6 +44,25 @@ import {
   parseSignedCurrencyInputToMinorUnits,
 } from "@/utils/money";
 
+interface TestScopedGroup {
+  id: string;
+  name: string;
+  slug: string;
+  status: GroupResource["status"];
+  baseCurrency: string;
+  splitMode: GroupResource["splitMode"];
+  operationalBudgetCents: number | null;
+  billingCycleAnchorDay: number;
+  cycleResetDay: number;
+  currentUserRole: GroupMemberResource["role"] | null;
+  currentUserStatus?: GroupMemberResource["status"] | null;
+  members: Array<{
+    userId: string;
+    fullName: string;
+    status: GroupMemberResource["status"];
+  }>;
+}
+
 function makeUser(id: string, fullName: string): UserResource {
   return {
     id,
@@ -51,41 +72,22 @@ function makeUser(id: string, fullName: string): UserResource {
   };
 }
 
-function makeGroup(
-  overrides: Partial<{
-    id: string;
-    name: string;
-    slug: string;
-    status: "ACTIVE" | "ARCHIVED";
-    baseCurrency: string;
-    splitMode: "EQUAL" | "WEIGHTED" | "SHARES";
-    operationalBudgetCents: number | null;
-    billingCycleAnchorDay: number;
-    cycleResetDay: number;
-    currentUserRole: "ADMIN" | "MEMBER" | null;
-    currentUserStatus: "ACTIVE" | "INVITED" | "REMOVED" | null;
-    members: Array<{
-      userId: string;
-      fullName: string;
-      status: "ACTIVE" | "INVITED" | "REMOVED";
-    }>;
-  }> = {},
-) {
+function makeGroup(overrides: Partial<TestScopedGroup> = {}): TestScopedGroup {
   return {
     id: "g1",
     name: "Household",
     slug: "household",
-    status: "ACTIVE" as const,
+    status: "ACTIVE",
     baseCurrency: "USD",
-    splitMode: "EQUAL" as const,
+    splitMode: "EQUAL",
     operationalBudgetCents: 100_000,
     billingCycleAnchorDay: 1,
     cycleResetDay: 1,
-    currentUserRole: "MEMBER" as const,
-    currentUserStatus: "ACTIVE" as const,
+    currentUserRole: "MEMBER",
+    currentUserStatus: "ACTIVE",
     members: [
-      { userId: "u1", fullName: "Alice", status: "ACTIVE" as const },
-      { userId: "u2", fullName: "Bob", status: "ACTIVE" as const },
+      { userId: "u1", fullName: "Alice", status: "ACTIVE" },
+      { userId: "u2", fullName: "Bob", status: "ACTIVE" },
     ],
     ...overrides,
   };
@@ -335,7 +337,7 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
       operationalBudgetCents: 50_000,
       members: [
         { userId: "u1", fullName: "Alice", status: "ACTIVE" },
-        { userId: "u3", fullName: "Cara", status: "INVITED" },
+        { userId: "u3", fullName: "Cara", status: "FORMER_MEMBER" },
       ],
     });
 
@@ -650,10 +652,10 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
       getExpensePermissions({ expense: lockedByBob, group: archivedGroup, currentUserId: "u2" }),
     ).toEqual({ canEdit: false, canDelete: false, canLogAdjustment: false });
 
-    // INVITED / REMOVED user or missing group blocks all actions
-    const removedGroup = makeGroup({ currentUserRole: "ADMIN", currentUserStatus: "REMOVED" });
+    // FORMER_MEMBER user or missing group blocks all actions
+    const formerMemberGroup = makeGroup({ currentUserRole: "ADMIN", currentUserStatus: "FORMER_MEMBER" });
     expect(
-      getExpensePermissions({ expense: unlockedByBob, group: removedGroup, currentUserId: "u2" }),
+      getExpensePermissions({ expense: unlockedByBob, group: formerMemberGroup, currentUserId: "u2" }),
     ).toEqual({ canEdit: false, canDelete: false, canLogAdjustment: false });
     expect(
       getExpensePermissions({ expense: lockedByBob, group: null, currentUserId: "u1" }),

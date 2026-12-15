@@ -1,11 +1,6 @@
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
-import { parseCycleParam } from "@/utils/cycles";
-
-function clampAnchorDay(anchorDay: number): number {
-  if (!Number.isFinite(anchorDay)) return 1;
-  return Math.min(Math.max(Math.trunc(anchorDay), 1), 28);
-}
+import { clampAnchorDay, parseCycleParam } from "@/utils/cycles";
 
 export function getBillingCycleWindow(
   cycleSlug: string,

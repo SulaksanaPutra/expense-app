@@ -10,7 +10,7 @@ CREATE OR REPLACE FUNCTION public.accept_group_invite_atomic(
 RETURNS public.group_members
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_member public.group_members;
@@ -54,7 +54,8 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.accept_group_invite_atomic(UUID, UUID, UUID) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.accept_group_invite_atomic(UUID, UUID, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.accept_group_invite_atomic(UUID, UUID, UUID) TO service_role;
 
 -- 2. update_group_settings_atomic (groupSettingsController.update)
 CREATE OR REPLACE FUNCTION public.update_group_settings_atomic(
@@ -69,7 +70,7 @@ CREATE OR REPLACE FUNCTION public.update_group_settings_atomic(
 RETURNS public.group_settings
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_setting public.group_settings;
@@ -92,7 +93,7 @@ BEGIN
     COALESCE(p_allow_any_member_add_expense, TRUE),
     COALESCE(p_require_receipt_over_100, FALSE),
     COALESCE(p_send_cycle_close_reminders, TRUE),
-    NOW()
+    pg_catalog.now()
   )
   ON CONFLICT (group_id) DO UPDATE
   SET
@@ -100,14 +101,15 @@ BEGIN
     allow_any_member_add_expense = COALESCE(p_allow_any_member_add_expense, public.group_settings.allow_any_member_add_expense),
     require_receipt_over_100 = COALESCE(p_require_receipt_over_100, public.group_settings.require_receipt_over_100),
     send_cycle_close_reminders = COALESCE(p_send_cycle_close_reminders, public.group_settings.send_cycle_close_reminders),
-    updated_at = NOW()
+    updated_at = pg_catalog.now()
   RETURNING * INTO v_setting;
 
   RETURN v_setting;
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.update_group_settings_atomic(UUID, UUID, BOOLEAN, BOOLEAN, BOOLEAN, BOOLEAN, UUID) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.update_group_settings_atomic(UUID, UUID, BOOLEAN, BOOLEAN, BOOLEAN, BOOLEAN, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.update_group_settings_atomic(UUID, UUID, BOOLEAN, BOOLEAN, BOOLEAN, BOOLEAN, UUID) TO service_role;
 
 -- 3. create_settlement_handle_atomic (settlementHandlesController.create)
 CREATE OR REPLACE FUNCTION public.create_settlement_handle_atomic(
@@ -120,7 +122,7 @@ CREATE OR REPLACE FUNCTION public.create_settlement_handle_atomic(
 RETURNS public.settlement_handles
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_created public.settlement_handles;
@@ -128,7 +130,7 @@ BEGIN
   IF COALESCE(p_is_default, FALSE) THEN
     UPDATE public.settlement_handles
     SET is_default = FALSE,
-        updated_at = NOW()
+        updated_at = pg_catalog.now()
     WHERE user_id = p_user_id
       AND is_default = TRUE;
   END IF;
@@ -143,8 +145,8 @@ BEGIN
   VALUES (
     p_user_id,
     p_provider,
-    TRIM(p_handle),
-    NULLIF(TRIM(COALESCE(p_display_note, '')), ''),
+    pg_catalog.btrim(p_handle),
+    NULLIF(pg_catalog.btrim(COALESCE(p_display_note, '')), ''),
     COALESCE(p_is_default, FALSE)
   )
   RETURNING * INTO v_created;
@@ -153,7 +155,8 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.create_settlement_handle_atomic(UUID, TEXT, TEXT, TEXT, BOOLEAN) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.create_settlement_handle_atomic(UUID, TEXT, TEXT, TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_settlement_handle_atomic(UUID, TEXT, TEXT, TEXT, BOOLEAN) TO service_role;
 
 -- 4. update_settlement_handle_atomic (settlementHandlesController.update)
 CREATE OR REPLACE FUNCTION public.update_settlement_handle_atomic(
@@ -168,7 +171,7 @@ CREATE OR REPLACE FUNCTION public.update_settlement_handle_atomic(
 RETURNS public.settlement_handles
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_updated public.settlement_handles;
@@ -176,7 +179,7 @@ BEGIN
   IF p_is_default IS TRUE THEN
     UPDATE public.settlement_handles
     SET is_default = FALSE,
-        updated_at = NOW()
+        updated_at = pg_catalog.now()
     WHERE user_id = p_user_id
       AND id <> p_handle_id
       AND is_default = TRUE;
@@ -185,14 +188,14 @@ BEGIN
   UPDATE public.settlement_handles
   SET
     provider = COALESCE(p_provider, provider),
-    handle = COALESCE(NULLIF(TRIM(p_handle), ''), handle),
+    handle = COALESCE(NULLIF(pg_catalog.btrim(p_handle), ''), handle),
     display_note = CASE
       WHEN COALESCE(p_clear_display_note, FALSE) THEN NULL
-      WHEN p_display_note IS NOT NULL THEN NULLIF(TRIM(p_display_note), '')
+      WHEN p_display_note IS NOT NULL THEN NULLIF(pg_catalog.btrim(p_display_note), '')
       ELSE display_note
     END,
     is_default = COALESCE(p_is_default, is_default),
-    updated_at = NOW()
+    updated_at = pg_catalog.now()
   WHERE id = p_handle_id
     AND user_id = p_user_id
   RETURNING * INTO v_updated;
@@ -205,7 +208,8 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.update_settlement_handle_atomic(UUID, UUID, TEXT, TEXT, TEXT, BOOLEAN, BOOLEAN) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.update_settlement_handle_atomic(UUID, UUID, TEXT, TEXT, TEXT, BOOLEAN, BOOLEAN) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.update_settlement_handle_atomic(UUID, UUID, TEXT, TEXT, TEXT, BOOLEAN, BOOLEAN) TO service_role;
 
 -- 5. process_report_outbox_batch_atomic (reportOutboxController.runCron)
 CREATE OR REPLACE FUNCTION public.process_report_outbox_batch_atomic(
@@ -215,10 +219,10 @@ CREATE OR REPLACE FUNCTION public.process_report_outbox_batch_atomic(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
-  v_synced_at TIMESTAMPTZ := NOW();
+  v_synced_at TIMESTAMPTZ := pg_catalog.now();
   v_event RECORD;
   v_payload JSONB;
   v_claimed_count INTEGER := 0;
@@ -240,7 +244,7 @@ BEGIN
     v_claimed_count := v_claimed_count + 1;
     BEGIN
       v_payload := v_event.payload::JSONB;
-      IF v_payload IS NULL OR jsonb_typeof(v_payload) <> 'object' THEN
+      IF v_payload IS NULL OR pg_catalog.jsonb_typeof(v_payload) <> 'object' THEN
         RAISE EXCEPTION 'INVALID_OUTBOX_PAYLOAD';
       END IF;
 
@@ -305,21 +309,21 @@ BEGIN
         v_deleted_count := v_deleted_count + 1;
 
       ELSIF v_event.event_type = 'EXPENSES_LOCKED' THEN
-        IF jsonb_typeof(v_payload->'expense_ids') <> 'array' THEN
+        IF pg_catalog.jsonb_typeof(v_payload->'expense_ids') <> 'array' THEN
           RAISE EXCEPTION 'INVALID_OUTBOX_PAYLOAD: expense_ids';
         END IF;
         SELECT ARRAY(
           SELECT elem::UUID
-          FROM jsonb_array_elements_text(v_payload->'expense_ids') AS elem
-          WHERE LENGTH(TRIM(elem)) > 0
+          FROM pg_catalog.jsonb_array_elements_text(v_payload->'expense_ids') AS elem
+          WHERE pg_catalog.length(pg_catalog.btrim(elem)) > 0
         ) INTO v_lock_ids;
 
-        IF COALESCE(array_length(v_lock_ids, 1), 0) > 0 THEN
+        IF COALESCE(pg_catalog.array_length(v_lock_ids, 1), 0) > 0 THEN
           UPDATE public.expense_reports
           SET is_locked = TRUE,
               synced_at = v_synced_at
           WHERE expense_id = ANY(v_lock_ids);
-          v_locked_count := v_locked_count + array_length(v_lock_ids, 1);
+          v_locked_count := v_locked_count + pg_catalog.array_length(v_lock_ids, 1);
         END IF;
 
       ELSE
@@ -334,7 +338,7 @@ BEGIN
       v_processed_count := v_processed_count + 1;
 
     EXCEPTION WHEN OTHERS THEN
-      v_err := LEFT(COALESCE(SQLERRM, 'OUTBOX_PROCESSING_FAILED'), 1000);
+      v_err := pg_catalog.left(COALESCE(SQLERRM, 'OUTBOX_PROCESSING_FAILED'), 1000);
       UPDATE public.report_outbox
       SET status = 'FAILED',
           last_error = v_err
@@ -343,7 +347,7 @@ BEGIN
     END;
   END LOOP;
 
-  RETURN jsonb_build_object(
+  RETURN pg_catalog.jsonb_build_object(
     'claimed_count', v_claimed_count,
     'processed_count', v_processed_count,
     'failed_count', v_failed_count,
@@ -355,4 +359,5 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.process_report_outbox_batch_atomic(INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.process_report_outbox_batch_atomic(INTEGER, INTEGER) TO service_role;

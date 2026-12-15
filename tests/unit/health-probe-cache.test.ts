@@ -1,73 +1,75 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ReadinessProbeOutput } from "@/dto/services";
-import {
-  clearInFlightReadinessProbeIfMatch,
-  getCachedReadinessProbe,
-  getInFlightReadinessProbe,
-  resetReadyProbeCacheForTests,
-  setCachedReadinessProbe,
-  setInFlightReadinessProbe,
-} from "@/lib/health/probe-cache";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-function makeProbeOutput(ready = true): ReadinessProbeOutput {
-  return {
-    ready,
-    dbReachable: ready,
-    timestamp: "2026-12-15T00:00:00.000Z",
-    checks: {
-      env: "ok",
-      supabase: ready ? "ok" : "error",
-    },
-  };
-}
+let healthService: (typeof import("@/services/health.service"))["healthService"];
 
-describe("lib/health/probe-cache", () => {
-  beforeEach(() => {
-    resetReadyProbeCacheForTests();
+describe("healthService readiness cache", () => {
+  const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  beforeEach(async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
+    vi.resetModules();
+    ({ healthService } = await import("@/services/health.service"));
   });
 
   afterEach(() => {
-    resetReadyProbeCacheForTests();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    if (originalUrl === undefined) {
+      delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    } else {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+    }
+    if (originalKey === undefined) {
+      delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    } else {
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+    }
   });
 
-  it("stores, reads, and resets cached readiness probe results", () => {
-    expect(getCachedReadinessProbe()).toBeNull();
+  it("caches readiness probe results and refetches after TTL expiry", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-15T00:00:00.000Z"));
 
-    const entry = {
-      cacheKey: "https://example.supabase.co:anon",
-      result: makeProbeOutput(true),
-      expiresAt: Date.now() + 2000,
-    };
-    setCachedReadinessProbe(entry);
-    expect(getCachedReadinessProbe()).toEqual(entry);
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(null, { status: 200 }));
 
-    resetReadyProbeCacheForTests();
-    expect(getCachedReadinessProbe()).toBeNull();
+    const first = await healthService.checkReadiness();
+    expect(first.ready).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    const cached = await healthService.checkReadiness();
+    expect(cached).toEqual(first);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(2001);
+
+    const refetched = await healthService.checkReadiness();
+    expect(refetched.ready).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
   });
 
-  it("only clears the in-flight probe when the promise reference matches", () => {
-    const firstPromise = Promise.resolve(makeProbeOutput(true));
-    const secondPromise = Promise.resolve(makeProbeOutput(false));
+  it("deduplicates concurrent in-flight readiness probes", async () => {
+    const resolvers: Array<(res: Response) => void> = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
 
-    setInFlightReadinessProbe({
-      cacheKey: "k1",
-      promise: firstPromise,
-    });
-    expect(getInFlightReadinessProbe()?.promise).toBe(firstPromise);
+    const p1 = healthService.checkReadiness();
+    const p2 = healthService.checkReadiness();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
 
-    // Non-matching promise must not clear the active in-flight entry
-    clearInFlightReadinessProbeIfMatch(secondPromise);
-    expect(getInFlightReadinessProbe()?.promise).toBe(firstPromise);
+    for (const resolve of resolvers) {
+      resolve(new Response(null, { status: 200 }));
+    }
 
-    // Matching promise clears the active in-flight entry
-    clearInFlightReadinessProbeIfMatch(firstPromise);
-    expect(getInFlightReadinessProbe()).toBeNull();
-
-    setInFlightReadinessProbe({
-      cacheKey: "k2",
-      promise: secondPromise,
-    });
-    resetReadyProbeCacheForTests();
-    expect(getInFlightReadinessProbe()).toBeNull();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toEqual(r2);
+    expect(r1.ready).toBe(true);
   });
 });

@@ -112,22 +112,6 @@ function copyDefinedEntries(
   return result;
 }
 
-function isValidIsoCalendarDate(value: string): boolean {
-  const [yearStr, monthStr, dayStr] = value.split("-");
-  const year = Number(yearStr);
-  const month = Number(monthStr);
-  const day = Number(dayStr);
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
-    return false;
-  }
-  const candidate = new Date(Date.UTC(year, month - 1, day));
-  return (
-    candidate.getUTCFullYear() === year &&
-    candidate.getUTCMonth() === month - 1 &&
-    candidate.getUTCDate() === day
-  );
-}
-
 export const HELPER_PAGE_REGISTRY: Readonly<
   Record<HelperPageId, HelperPageRegistryEntry>
 > = Object.freeze({
@@ -598,9 +582,26 @@ const isoCurrencySchema = z
 const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine(isValidIsoCalendarDate, {
-    message: "Invalid calendar date",
-  });
+  .refine(
+    (value: string): boolean => {
+      const [yearStr, monthStr, dayStr] = value.split("-");
+      const year = Number(yearStr);
+      const month = Number(monthStr);
+      const day = Number(dayStr);
+      if (month < 1 || month > 12 || day < 1 || day > 31) {
+        return false;
+      }
+      const candidate = new Date(Date.UTC(year, month - 1, day));
+      return (
+        candidate.getUTCFullYear() === year &&
+        candidate.getUTCMonth() === month - 1 &&
+        candidate.getUTCDate() === day
+      );
+    },
+    {
+      message: "Invalid calendar date",
+    },
+  );
 const cycleSlugSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
 export const recordSettlementPayloadSchema = z

@@ -1,4 +1,5 @@
 import type { ReportExecutionDataResource } from "@/dto/reports";
+import { DOMAIN_ERROR_MESSAGES, ValidationError } from "@/lib/errors";
 import {
   EXPENSE_REPORT_TABLE,
   REPORT_COLUMN_ALIGN,
@@ -164,7 +165,9 @@ export const REPORT_DATASET_REGISTRY: ReportDatasetRegistry = {
 
 export function getDatasetDefinition(dataset: ReportDataset): ReportDatasetDefinition {
   if (!Object.prototype.hasOwnProperty.call(REPORT_DATASET_REGISTRY, dataset)) {
-    throw new Error(`Unknown report dataset: ${String(dataset)}`);
+    throw new ValidationError(DOMAIN_ERROR_MESSAGES.UNKNOWN_REPORT_DATASET, {
+      dataset: String(dataset),
+    });
   }
   return REPORT_DATASET_REGISTRY[dataset];
 }

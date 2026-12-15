@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ValidationDomainError } from "@/lib/errors";
-import { clearCacheForTests } from "@/lib/fx/cache";
-import { fxService } from "@/services/fx.service";
 import { FX_ERROR_CODES, FX_RATE_SOURCE } from "@/types/fx";
 import {
   convertMinorUnitsToCurrency,
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
 } from "@/utils/money";
+
+let fxService: (typeof import("@/services/fx.service"))["fxService"];
+let ValidationDomainError: (typeof import("@/lib/errors"))["ValidationDomainError"];
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -32,12 +32,13 @@ function generateDistinctCurrencyCodes(count: number, exclude: Set<string>): str
   return codes;
 }
 
-beforeEach(() => {
-  clearCacheForTests();
+beforeEach(async () => {
+  vi.resetModules();
+  ({ ValidationDomainError } = await import("@/lib/errors"));
+  ({ fxService } = await import("@/services/fx.service"));
 });
 
 afterEach(() => {
-  clearCacheForTests();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });

@@ -36,7 +36,10 @@ export function mapReportToExportRow(
 const FORMULA_INJECTION_RE = /^[\t\r\n]|^\s*[=+\-@|]/;
 
 function escapeCsvCell(value: unknown): string {
-  const str = value === null || value === undefined ? "" : String(value);
+  const str =
+    value === null || value === undefined
+      ? ""
+      : String(value).replaceAll("\0", "");
   const neutralized = FORMULA_INJECTION_RE.test(str) ? `'${str}` : str;
   if (/[",\n\r]/.test(neutralized)) {
     return `"${neutralized.replaceAll('"', '""')}"`;
@@ -106,7 +109,8 @@ function sanitizeExportFilenameSegment(raw: string): string {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/\.{2,}/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "");
   return cleaned || "report";
 }
 
