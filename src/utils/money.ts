@@ -41,7 +41,7 @@ export function isValidCurrencyCode(code: string): boolean {
 }
 
 export function getCurrencyMinorDigits(currency = "USD"): number {
-  const normalized = currency.toUpperCase();
+  const normalized = currency.trim().toUpperCase();
   const known = CURRENCY_META_MAP.get(normalized);
   if (known) return known.minorDigits;
 
@@ -58,7 +58,7 @@ export function getCurrencyMinorDigits(currency = "USD"): number {
 }
 
 export function getCurrencySymbol(currency = "USD"): string {
-  const normalized = currency.toUpperCase();
+  const normalized = currency.trim().toUpperCase();
   const known = CURRENCY_META_MAP.get(normalized);
   if (known) return known.symbol;
 
@@ -108,7 +108,7 @@ export function convertMinorUnitsToCurrency(
   const sign = truncated < 0 ? -1 : 1;
   const absMinor = Math.abs(truncated);
   const convertedAbs = Math.round((absMinor / fromScale) * rate * toScale);
-  if (convertedAbs === 0) return 0;
+  if (!Number.isFinite(convertedAbs) || convertedAbs === 0) return 0;
   return sign * convertedAbs;
 }
 
@@ -125,8 +125,9 @@ export function formatMinorUnitsDecimal(
 ): string {
   const zero = BigInt(0);
   const safeUnits = toSafeBigIntMinorUnits(minorUnits);
-  const normalizedCurrency = isValidCurrencyCode(currency.toUpperCase())
-    ? currency.toUpperCase()
+  const trimmedCurrency = currency.trim().toUpperCase();
+  const normalizedCurrency = isValidCurrencyCode(trimmedCurrency)
+    ? trimmedCurrency
     : "USD";
   const digits = getCurrencyMinorDigits(normalizedCurrency);
 
@@ -159,8 +160,9 @@ export function formatMinorUnits(
 ): string {
   const zero = BigInt(0);
   const safeUnits = toSafeBigIntMinorUnits(minorUnits);
-  const normalizedCurrency = isValidCurrencyCode(currency.toUpperCase())
-    ? currency.toUpperCase()
+  const trimmedCurrency = currency.trim().toUpperCase();
+  const normalizedCurrency = isValidCurrencyCode(trimmedCurrency)
+    ? trimmedCurrency
     : "USD";
   const digits = getCurrencyMinorDigits(normalizedCurrency);
   const isNegative = safeUnits < zero && !options.absolute;

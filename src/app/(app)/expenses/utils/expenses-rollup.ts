@@ -21,10 +21,17 @@ export {
   stepCycleSlugSafe,
 } from "./expenses-helpers";
 
+function safeInt(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.trunc(value) || 0;
+}
+
 function getNextSettlementDate(cycleSlug: string, anchorDay = 1) {
   const safeCycle = parseCycleParam(cycleSlug);
   const [yStr, mStr] = safeCycle.split("-");
-  const clamped = Math.min(Math.max(Math.trunc(anchorDay), 1), 28);
+  const clamped = Number.isFinite(anchorDay)
+    ? Math.min(Math.max(Math.trunc(anchorDay), 1), 28)
+    : 1;
   const nextMonth = new Date(
     Date.UTC(Number.parseInt(yStr, 10), Number.parseInt(mStr, 10), clamped),
   );
@@ -119,15 +126,18 @@ export function computeExpensesKpiSummary(params: {
     isAllGroups &&
     Array.from(uniqueCurrencies).some((code) => code !== targetCurrency);
 
-  const convert = (cents: number, fromCurrency: string): number =>
-    isAllGroups
-      ? convertMinorUnitsToCurrency(
-          cents,
-          fromCurrency,
-          targetCurrency,
-          fxRatesToTarget,
-        )
-      : Math.trunc(cents);
+  const convert = (cents: number, fromCurrency: string): number => {
+    if (!Number.isFinite(cents)) return 0;
+    if (isAllGroups) {
+      return convertMinorUnitsToCurrency(
+        cents,
+        fromCurrency,
+        targetCurrency,
+        fxRatesToTarget,
+      );
+    }
+    return Math.trunc(cents) || 0;
+  };
 
   let totalGroupExpensesCents = 0;
   let transactionCount = 0;
@@ -140,22 +150,23 @@ export function computeExpensesKpiSummary(params: {
       summary.totalExpensesCents,
       summary.currency,
     );
-    transactionCount += summary.transactionCount;
+    transactionCount += safeInt(summary.transactionCount);
     const myTotal = summary.memberTotals.find((m) => m.userId === currentUserId);
     if (myTotal) {
       personalShareCents += convert(myTotal.shareCents, summary.currency);
     }
     for (const cat of summary.categoryTotals) {
       const converted = convert(cat.amountCents, summary.currency);
+      const catCount = safeInt(cat.transactionCount);
       const existing = categoryMap.get(cat.category);
       if (existing) {
         existing.amountCents += converted;
-        existing.transactionCount += cat.transactionCount;
+        existing.transactionCount += catCount;
       } else {
         categoryMap.set(cat.category, {
           category: cat.category,
           amountCents: converted,
-          transactionCount: cat.transactionCount,
+          transactionCount: catCount,
         });
       }
     }
@@ -176,7 +187,12 @@ export function computeExpensesKpiSummary(params: {
         )
       : null;
 
-  const scopedDebts = debts.filter((d) => scopedGroupIds.has(d.groupId));
+  const scopedDebts = debts.filter(
+    (d) =>
+      scopedGroupIds.has(d.groupId) &&
+      Number.isFinite(d.amountCents) &&
+      d.amountCents > 0,
+  );
   const youOweDebts = scopedDebts.filter((d) => d.payerId === currentUserId);
   const owedToYouDebts = scopedDebts.filter(
     (d) => d.recipientId === currentUserId,
@@ -198,7 +214,7 @@ export function computeExpensesKpiSummary(params: {
       ? myBalances.reduce((sum, b) => sum + convert(b.balanceCents, b.currency), 0)
       : owedToYouCents - youOweCents;
   const pendingItemsCount = myBalances.reduce(
-    (sum, b) => sum + b.unsettledExpenseCount,
+    (sum, b) => sum + safeInt(b.unsettledExpenseCount),
     0,
   );
 
@@ -211,12 +227,22 @@ export function computeExpensesKpiSummary(params: {
   let budgetSum = 0;
   let hasBudget = false;
   for (const group of scopedGroups) {
-    if (group.operationalBudgetCents && group.operationalBudgetCents > 0) {
+    if (
+      group.operationalBudgetCents !== null &&
+      Number.isFinite(group.operationalBudgetCents) &&
+      group.operationalBudgetCents > 0
+    ) {
       hasBudget = true;
       budgetSum += convert(group.operationalBudgetCents, group.baseCurrency);
     }
   }
-  const operationalBudgetCents = hasBudget ? budgetSum : null;
+  const operationalBudgetCents = hasBudget && budgetSum > 0 ? budgetSum : null;
+
+  const safePersonalShareCapCents =
+    personalShareCapCents !== null && Number.isFinite(personalShareCapCents)
+      ? Math.trunc(personalShareCapCents) || 0
+      : null;
+
   const activeMemberIds = new Set<string>();
   for (const group of scopedGroups) {
     for (const member of group.members) {
@@ -242,10 +268,10 @@ export function computeExpensesKpiSummary(params: {
       totalGroupExpensesCents > 0
         ? (personalShareCents / totalGroupExpensesCents) * 100
         : 0,
-    personalShareCapCents,
+    personalShareCapCents: safePersonalShareCapCents,
     personalCapPercent:
-      personalShareCapCents && personalShareCapCents > 0
-        ? (personalShareCents / personalShareCapCents) * 100
+      safePersonalShareCapCents !== null && safePersonalShareCapCents > 0
+        ? (personalShareCents / safePersonalShareCapCents) * 100
         : null,
     unsettledTotalCents: youOweCents + owedToYouCents,
     pendingItemsCount,

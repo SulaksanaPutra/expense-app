@@ -7,12 +7,18 @@ import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import { parseCycleParam } from "@/utils/cycles";
 
+function clampAnchorDay(anchorDay: number): number {
+  if (!Number.isFinite(anchorDay)) return 1;
+  return Math.min(Math.max(Math.trunc(anchorDay), 1), 28);
+}
+
 export function getUserShareCents(
   expense: Pick<ExpenseResource, "splitBreakdown">,
   userId: string,
 ): number {
   const entry = expense.splitBreakdown.find((item) => item.userId === userId);
-  return entry ? Math.trunc(entry.shareCents) : 0;
+  if (!entry || !Number.isFinite(entry.shareCents)) return 0;
+  return Math.trunc(entry.shareCents) || 0;
 }
 
 export function matchesExpenseCategory(
@@ -93,10 +99,11 @@ export function stepCycleSlugSafe(
 ): string {
   const safe = parseCycleParam(cycleSlug);
   const [yStr, mStr] = safe.split("-");
+  const safeDelta = Number.isFinite(deltaMonths) ? Math.trunc(deltaMonths) : 0;
   const d = new Date(
     Date.UTC(
       Number.parseInt(yStr, 10),
-      Number.parseInt(mStr, 10) - 1 + deltaMonths,
+      Number.parseInt(mStr, 10) - 1 + safeDelta,
       1,
     ),
   );
@@ -113,7 +120,7 @@ export function isBillingCycleClosedForWindow(
   const [yearStr, monthStr] = safeCycle.split("-");
   const year = Number.parseInt(yearStr, 10);
   const monthIdx = Number.parseInt(monthStr, 10) - 1;
-  const clampedAnchor = Math.min(Math.max(Math.trunc(anchorDay), 1), 28);
+  const clampedAnchor = clampAnchorDay(anchorDay);
   const windowStartIso = new Date(
     Date.UTC(year, monthIdx, clampedAnchor, 0, 0, 0, 0),
   )

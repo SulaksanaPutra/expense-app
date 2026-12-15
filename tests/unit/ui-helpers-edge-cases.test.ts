@@ -691,7 +691,7 @@ describe("ai-report-builder-helpers edge cases", () => {
         "2026-12",
       );
       expect(emptyPreview.data.rows).toEqual([]);
-      expect(emptyPreview.meta.totalCount).toBe(0);
+      expect(emptyPreview.meta?.totalCount).toBe(0);
     });
 
     it("normalizes AI builder chat payload to preview execution with meta fallbacks and falsy preservation", () => {
