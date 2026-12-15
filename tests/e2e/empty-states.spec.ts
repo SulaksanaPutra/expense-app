@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "./helpers/error-guard";
-import { loginAsDemo, suppressOnboarding } from "./helpers/demo-auth";
+import { deleteSupabaseAuthUser, loginAsFreshEmptyUser, suppressOnboarding } from "./helpers/demo-auth";
 
 function resolveScreenshotDir(): string {
   return path.resolve(process.cwd(), ".verification", "screenshots");
@@ -32,8 +32,9 @@ test.describe("Issue #261 — Fresh User Empty-States E2E (Desktop & Mobile)", (
     const isMobile = testInfo.project.name.includes("mobile");
     const screenshotDir = resolveScreenshotDir();
 
-    const userId = await loginAsDemo(page);
+    const { userId, isFreshAdminUser } = await loginAsFreshEmptyUser(page);
     await suppressOnboarding(page, userId);
+    try {
 
     // Mock 404 RECORD_NOT_FOUND empty responses so empty-state UI can be verified
     // against any seeded account without touching the database.
@@ -179,5 +180,10 @@ test.describe("Issue #261 — Fresh User Empty-States E2E (Desktop & Mobile)", (
     await assertNoHorizontalOverflow(page, "settings-empty");
 
     errorGuard.assertNoErrors();
+    } finally {
+      if (isFreshAdminUser) {
+        await deleteSupabaseAuthUser(userId);
+      }
+    }
   });
 });

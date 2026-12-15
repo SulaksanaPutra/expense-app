@@ -339,3 +339,41 @@ export async function deleteGroupViaApi(
   if (!groupId) return;
   await page.request.delete(`/api/groups/${groupId}`).catch(() => {});
 }
+
+
+/**
+ * Authenticates as a brand-new unseeded user via Supabase Admin magic link so
+ * SSR pages render genuine empty states. Falls back to loginAsDemo when admin
+ * credentials are unavailable.
+ */
+export async function loginAsFreshEmptyUser(
+  page: Page,
+  nextPath = "/dashboard",
+): Promise<{ userId: string; isFreshAdminUser: boolean }> {
+  const uniqueEmail = `e2e-empty-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@ledgersplit.test`;
+  const ok = await loginViaSupabaseAdminMagicLink(page, uniqueEmail, nextPath);
+  if (ok) {
+    const me = await getCurrentUser(page);
+    if (me.id) {
+      return { userId: me.id, isFreshAdminUser: true };
+    }
+  }
+  const userId = await loginAsDemo(page, nextPath);
+  return { userId, isFreshAdminUser: false };
+}
+
+/**
+ * Deletes a temporary Supabase Auth user created by loginAsFreshEmptyUser.
+ */
+export async function deleteSupabaseAuthUser(userId: string): Promise<void> {
+  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  if (!supabaseUrl || !serviceKey || !userId) return;
+  await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+    },
+  }).catch(() => {});
+}

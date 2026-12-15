@@ -144,4 +144,50 @@ describe("Strict Fail-Fast Transformer (src/lib/transform.ts)", () => {
     expect(typeof GroupMemberResource.from).toBe("function");
     expect(typeof EmailInviteResource.from).toBe("function");
   });
+
+  it("preserves explicit falsy values (null, 0, empty string, false) without throwing", () => {
+    interface Src {
+      note: string | null;
+      count: number;
+      label: string;
+      active: boolean;
+    }
+    const T = createTransformer<Src, Src>("FalsyTarget", {
+      note: "note",
+      count: "count",
+      label: "label",
+      active: "active",
+    });
+
+    expect(
+      T.from({ note: null, count: 0, label: "", active: false }),
+    ).toEqual({ note: null, count: 0, label: "", active: false });
+    expect(T.fromMany([])).toEqual([]);
+  });
+
+  it("throws InternalServerError with TRANSFORM_MISSING_KEY when a function mapper returns undefined", () => {
+    interface Src {
+      raw?: string;
+    }
+    interface Dst {
+      computed: string;
+    }
+    const T = createTransformer<Src, Dst>("ComputedTarget", {
+      computed: (s) => s.raw as string,
+    });
+
+    try {
+      T.from({});
+      expect.unreachable("Expected function mapper returning undefined to throw");
+    } catch (err) {
+      expect(err).toBeInstanceOf(InternalServerError);
+      if (isAppError(err)) {
+        expect(err.code).toBe("TRANSFORM_MISSING_KEY");
+        expect(err.details).toEqual({
+          target: "ComputedTarget",
+          missingKey: "computed",
+        });
+      }
+    }
+  });
 });
