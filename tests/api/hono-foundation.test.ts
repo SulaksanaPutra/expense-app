@@ -4,13 +4,13 @@ const {
   getUserMock,
   fxGetRateMock,
   authSendMagicLinkMock,
-  claimReportOutboxBatchMock,
+  processReportOutboxBatchAtomicMock,
   expenseReportsListMock,
 } = vi.hoisted(() => ({
   getUserMock: vi.fn(),
   fxGetRateMock: vi.fn(),
   authSendMagicLinkMock: vi.fn(),
-  claimReportOutboxBatchMock: vi.fn(),
+  processReportOutboxBatchAtomicMock: vi.fn(),
   expenseReportsListMock: vi.fn(),
 }));
 
@@ -27,9 +27,7 @@ vi.mock("@/lib/supabase/server", () => {
     return builder;
   };
   const client = {
-    auth: {
-      getUser: getUserMock,
-    },
+    auth: { getUser: getUserMock },
     from: vi.fn((table: string) => {
       if (table === "group_members") {
         return makeQueryBuilder([
@@ -54,27 +52,19 @@ vi.mock("@/lib/supabase/server", () => {
 });
 
 vi.mock("@/services/fx.service", () => ({
-  fxService: {
-    getRate: fxGetRateMock,
-  },
+  fxService: { getRate: fxGetRateMock },
 }));
 
 vi.mock("@/services/auth.service", () => ({
-  authService: {
-    sendMagicLink: authSendMagicLinkMock,
-  },
+  authService: { sendMagicLink: authSendMagicLinkMock },
 }));
 
-vi.mock("@/services/transactions.service", () => ({
-  transactionsService: {
-    claimReportOutboxBatch: claimReportOutboxBatchMock,
-  },
+vi.mock("@/services/report-outbox.service", () => ({
+  reportOutboxService: { processBatchAtomic: processReportOutboxBatchAtomicMock },
 }));
 
 vi.mock("@/services/expense-reports.service", () => ({
-  expenseReportsService: {
-    list: expenseReportsListMock,
-  },
+  expenseReportsService: { list: expenseReportsListMock },
 }));
 
 import {
@@ -96,7 +86,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     getUserMock.mockReset();
     fxGetRateMock.mockReset();
     authSendMagicLinkMock.mockReset();
-    claimReportOutboxBatchMock.mockReset();
+    processReportOutboxBatchAtomicMock.mockReset();
     expenseReportsListMock.mockReset();
     getUserMock.mockResolvedValue({ data: { user: null }, error: null });
     resetInMemoryRateLimitsForTests();
@@ -106,8 +96,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     vi.restoreAllMocks();
     if (originalUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     else process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
-    if (originalAnon === undefined)
-      delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (originalAnon === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnon;
     if (originalCronSecret === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = originalCronSecret;
@@ -118,10 +107,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     const healthRes = await app.request("/api/health");
     expect(healthRes.status).toBe(200);
     expect(healthRes.headers.get("cache-control")).toBe("no-store");
-    const healthBody = (await healthRes.json()) as {
-      ok: boolean;
-      status: string;
-    };
+    const healthBody = (await healthRes.json()) as { ok: boolean; status: string };
     expect(healthBody.ok).toBe(true);
     expect(healthBody.status).toBe("ok");
 
@@ -130,7 +116,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     const readyMissing = await app.request("/api/ready");
     expect(readyMissing.status).toBe(503);
 
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_URL = `https://hono-ready-${Date.now()}.supabase.co`;
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
     globalThis.fetch = vi.fn(
       async () => new Response("{}", { status: 200 }),
@@ -143,10 +129,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   it("returns 404 NOT_FOUND for unknown /api routes and deleted legacy routes", async () => {
     const missingRes = await app.request("/api/does-not-exist");
     expect(missingRes.status).toBe(404);
-    expect(await missingRes.json()).toEqual({
-      error: "Not found",
-      code: "NOT_FOUND",
-    });
+    expect(await missingRes.json()).toEqual({ error: "Not found", code: "NOT_FOUND" });
 
     const dashboardRes = await app.request("/api/dashboard");
     expect(dashboardRes.status).toBe(404);
@@ -156,10 +139,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   });
 
   it("maps ValidationError and malformed JSON to 400 VALIDATION_ERROR", async () => {
-    getUserMock.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-      error: null,
-    });
+    getUserMock.mockResolvedValue({ data: { user: { id: "user-123" } }, error: null });
 
     const zodRes = await app.request("/api/expenses", {
       method: "POST",
@@ -181,10 +161,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   });
 
   it("maps DomainError subclasses and redacts unexpected 500 errors", async () => {
-    getUserMock.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-      error: null,
-    });
+    getUserMock.mockResolvedValue({ data: { user: { id: "user-123" } }, error: null });
     fxGetRateMock.mockRejectedValueOnce(new RecordNotFoundError());
     const notFoundRes = await app.request("/api/fx?from=USD&to=EUR");
     expect(notFoundRes.status).toBe(404);
@@ -226,10 +203,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     );
     const internalRes = await app.request("/api/fx?from=USD&to=EUR");
     expect(internalRes.status).toBe(500);
-    const internalBody = (await internalRes.json()) as {
-      error: string;
-      code: string;
-    };
+    const internalBody = (await internalRes.json()) as { error: string; code: string };
     expect(internalBody).toEqual({
       error: "An unexpected error occurred.",
       code: "INTERNAL_ERROR",
@@ -238,9 +212,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   });
 
   it("enforces middleware-only rate limits on sensitive routes with Retry-After", async () => {
-    authSendMagicLinkMock.mockResolvedValue({
-      sent: true,
-    });
+    authSendMagicLinkMock.mockResolvedValue({ sent: true });
 
     for (let i = 0; i < 20; i += 1) {
       const okRes = await app.request("/api/auth/magic-link", {
@@ -269,19 +241,12 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
   });
 
   it("serves GET /api/shell for unauthenticated callers", async () => {
-    getUserMock.mockResolvedValue({
-      data: { user: null },
-      error: null,
-    });
+    getUserMock.mockResolvedValue({ data: { user: null }, error: null });
 
     const res = await app.request("/api/shell");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      data: {
-        user: null,
-        groups: [],
-        notifications: [],
-      },
+      data: { user: null, groups: [], notifications: [] },
     });
   });
 
@@ -294,7 +259,15 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     });
     expect(forbiddenCron.status).toBe(403);
 
-    claimReportOutboxBatchMock.mockResolvedValueOnce([]);
+    processReportOutboxBatchAtomicMock.mockResolvedValueOnce({
+      claimedCount: 0,
+      processedCount: 0,
+      failedCount: 0,
+      upsertedCount: 0,
+      deletedCount: 0,
+      lockedCount: 0,
+      lastSyncedAt: null,
+    });
     const okCron = await app.request("/api/cron/reports", {
       method: "POST",
       headers: {
@@ -316,10 +289,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
       },
     });
 
-    getUserMock.mockResolvedValue({
-      data: { user: null },
-      error: null,
-    });
+    getUserMock.mockResolvedValue({ data: { user: null }, error: null });
     const unauthReport = await app.request("/api/expenses/report");
     expect(unauthReport.status).toBe(401);
 

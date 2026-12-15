@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();
@@ -47,7 +48,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { SettlementResource } from "@/dto/settlements";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
-import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
 
 const TS = "2026-11-27T12:00:00.000Z";
 
@@ -553,10 +554,7 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
-        return new Response(
-          JSON.stringify({ data: [] }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+        return emptyCollectionResponse();
       });
 
       render(

@@ -10,6 +10,7 @@ import { sessionService } from "@/services/session.service";
 import {
   COMMON_DB_COUNT,
   COMMON_DB_SELECT,
+  COMMON_POSTGREST_FILTER,
   REPORT_TEMPLATE_COLUMN,
   REPORT_TEMPLATE_LIMITS,
   REPORT_TEMPLATE_SORT,
@@ -49,8 +50,15 @@ async function list(
     const sanitizedSearch = trimmedSearch.replace(/[,()]/g, " ").trim();
     if (sanitizedSearch.length > 0) {
       const escapedSearch = sanitizedSearch.replace(/[\\%_*]/g, "\\$&");
+      const ilikeClause =
+        COMMON_POSTGREST_FILTER.ILIKE_PREFIX +
+        escapedSearch +
+        COMMON_POSTGREST_FILTER.ILIKE_SUFFIX;
       query = query.or(
-        `${REPORT_TEMPLATE_COLUMN.NAME}.ilike.%${escapedSearch}%,${REPORT_TEMPLATE_COLUMN.DESCRIPTION}.ilike.%${escapedSearch}%`,
+        [
+          REPORT_TEMPLATE_COLUMN.NAME + ilikeClause,
+          REPORT_TEMPLATE_COLUMN.DESCRIPTION + ilikeClause,
+        ].join(COMMON_POSTGREST_FILTER.OR_SEPARATOR),
       );
     }
   }

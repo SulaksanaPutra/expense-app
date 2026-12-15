@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { accountService } from "@/services/account.service";
 import { ValidationDomainError } from "@/lib/errors";
 import { resetInMemoryRateLimitsForTests } from "@/lib/security/rate-limit";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
+import { accountService } from "@/services/account.service";
 import { auditLogsService } from "@/services/audit-logs.service";
 import { authService } from "@/services/auth.service";
 import { fxService } from "@/services/fx.service";
@@ -225,7 +225,6 @@ function createTableMock(
 describe("ADR-0011 Namespaced Platform & Support Services", () => {
   beforeEach(() => {
     resetInMemoryRateLimitsForTests();
-    fxService.clearCacheForTests();
     mockSession.hasEnv = true;
     mockSession.adminClient = null;
     mockSession.userId = USER_ID;

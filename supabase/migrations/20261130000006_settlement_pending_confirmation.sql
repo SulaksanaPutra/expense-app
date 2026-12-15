@@ -8,7 +8,7 @@ ALTER TABLE public.settlements
   ADD COLUMN IF NOT EXISTS confirmed_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
 
-CREATE INDEX IF NOT EXISTS idx_settlements_group_status
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_settlements_group_status
   ON public.settlements(group_id, status);
 
 -- Allow creditor/admin to insert CONFIRMED or PENDING_CONFIRMATION,

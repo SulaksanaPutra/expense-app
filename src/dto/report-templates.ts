@@ -159,3 +159,5 @@ export type UpdateReportTemplateResponse = ApiResponse<ReportTemplateResource>;
 export type DeleteReportTemplateResponse = ApiResponse<{
   deletedTemplateId: string;
 }>;
+
+export { REPORT_TEMPLATE_LIMITS } from "@/types";

@@ -13,6 +13,11 @@ import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
 import { requireGroup } from "@/lib/ledger-guards";
 import { buildPaginationMeta } from "@/lib/pagination";
 import { parseInput } from "@/lib/validation";
+import {
+  createSettlementSchema,
+  listSettlementsSchema,
+  settlementActionSchema,
+} from "@/lib/validation-schemas";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
@@ -22,15 +27,7 @@ import { usersService } from "@/services/users.service";
 import { PAYMENT_RAIL } from "@/types";
 
 async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
-  const request = parseInput(
-    z.object({
-      groupId: z.string().min(1),
-      cycleSlug: z.string().optional(),
-      page: z.coerce.number().int().positive().optional(),
-      pageSize: z.coerce.number().int().positive().optional(),
-    }),
-    rawInput,
-  );
+  const request = parseInput(z.unknown().pipe(listSettlementsSchema), rawInput);
 
   await assertActiveGroupMember(
     () => sessionService.getUserId(),
@@ -71,25 +68,7 @@ async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
 
 async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
   const request: CreateSettlementRequest = parseInput(
-    z.object({
-      groupId: z.string().min(1),
-      payerId: z.string().min(1),
-      recipientId: z.string().min(1),
-      amountCents: z.number().int().positive(),
-      paymentRail: z
-        .enum([
-          PAYMENT_RAIL.VENMO,
-          PAYMENT_RAIL.ZELLE,
-          PAYMENT_RAIL.CASH_APP,
-          PAYMENT_RAIL.CASH,
-          PAYMENT_RAIL.BANK_SETTLEMENT,
-          PAYMENT_RAIL.AUTO_SETTLED,
-          PAYMENT_RAIL.APPLE_CARD,
-          PAYMENT_RAIL.OTHER,
-        ])
-        .optional(),
-      settlementHandleId: z.string().nullable().optional(),
-    }),
+    z.unknown().pipe(createSettlementSchema),
     rawInput,
   );
 
@@ -135,10 +114,7 @@ async function parseAndAuthorizeSettlementAction(
   rawInput: unknown,
 ): Promise<{ groupId: string; settlementId: string; userId: string }> {
   const request = parseInput(
-    z.object({
-      groupId: z.string().min(1),
-      settlementId: z.string().min(1),
-    }),
+    z.unknown().pipe(settlementActionSchema),
     rawInput,
   );
 

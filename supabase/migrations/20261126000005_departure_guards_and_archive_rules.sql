@@ -50,7 +50,7 @@ RETURNS BIGINT
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   SELECT
     COALESCE((
@@ -87,6 +87,8 @@ AS $$
     ), 0);
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.get_member_net_balance_cents(UUID, UUID) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.user_has_unsettled_group_balance(
   p_user_id UUID DEFAULT auth.uid()
 )
@@ -94,7 +96,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -103,6 +105,8 @@ AS $$
       AND public.get_member_net_balance_cents(gm.group_id, p_user_id) <> 0
   );
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.user_has_unsettled_group_balance(UUID) FROM PUBLIC, anon, authenticated;
 
 -- 4. Update RLS policies for departure balance guards & ARCHIVED read-only enforcement
 DROP POLICY IF EXISTS "users_delete_self" ON public.users;
@@ -239,7 +243,7 @@ DECLARE
 BEGIN
   IF TG_OP = 'DELETE' THEN
     -- Allow cascading deletes when parent group row itself is being deleted
-    IF pg_trigger_depth() > 0 THEN
+    IF pg_trigger_depth() > 1 THEN
       RETURN OLD;
     END IF;
     v_group_id := OLD.group_id;
@@ -288,7 +292,7 @@ AS $$
 DECLARE
   v_balance BIGINT;
 BEGIN
-  IF pg_trigger_depth() > 0 THEN
+  IF pg_trigger_depth() > 1 THEN
     RETURN OLD;
   END IF;
 

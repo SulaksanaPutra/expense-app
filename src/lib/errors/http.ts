@@ -82,6 +82,11 @@ export const DOMAIN_ERROR_HTTP_MAP: Record<(typeof DOMAIN_ERROR_CODES)[keyof typ
     code: DOMAIN_ERROR_CODES.RATE_LIMIT_EXCEEDED,
     message: "Too many requests.",
   },
+  [DOMAIN_ERROR_CODES.TRANSFORM_MISSING_KEY]: {
+    status: 500,
+    code: DOMAIN_ERROR_CODES.TRANSFORM_MISSING_KEY,
+    message: "Response transformation failed.",
+  },
 };
 
 export const LEGACY_ERROR_HTTP_MAP: Record<string, { status: number; code: string; message: string }> = {
@@ -175,7 +180,7 @@ function buildRateLimitHeaders(
       ? err.retryAfterSeconds
       : err.details?.retryAfterSeconds;
   if (typeof retryAfter === "number" && Number.isFinite(retryAfter) && retryAfter > 0) {
-    return { "Retry-After": String(retryAfter) };
+    return { "Retry-After": String(Math.ceil(retryAfter)) };
   }
   return undefined;
 }
@@ -256,16 +261,20 @@ export function mapDomainErrorToHttp(err: unknown): { status: number; code: stri
       err.status !== undefined &&
       typeof err.status === "number" &&
       Number.isInteger(err.status) &&
-      err.status >= 100 &&
+      err.status >= 400 &&
       err.status <= 599
     ) {
       const isServerError = err.status >= 500;
-      const headers = isRateLimitError(err) ? buildRateLimitHeaders(err) : undefined;
-      const message = isServerError
-        ? FALLBACK_HTTP_ERROR.message
-        : Object.prototype.hasOwnProperty.call(STATUS_ERROR_MESSAGE_MAP, err.status)
-          ? STATUS_ERROR_MESSAGE_MAP[err.status]
-          : FALLBACK_HTTP_ERROR.message;
+      const headers =
+        isRateLimitError(err) || err.status === 429
+          ? buildRateLimitHeaders(err)
+          : undefined;
+      const message = Object.prototype.hasOwnProperty.call(
+        STATUS_ERROR_MESSAGE_MAP,
+        err.status,
+      )
+        ? STATUS_ERROR_MESSAGE_MAP[err.status]
+        : FALLBACK_HTTP_ERROR.message;
       return {
         status: err.status,
         code: isServerError ? FALLBACK_HTTP_ERROR.code : err.code,

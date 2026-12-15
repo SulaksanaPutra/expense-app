@@ -45,7 +45,7 @@ CREATE OR REPLACE FUNCTION public.create_settlement_atomic(
 RETURNS public.settlements
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -316,9 +316,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_settlement_atomic(
-  UUID, UUID, UUID, UUID, BIGINT, VARCHAR, TEXT, UUID, TEXT, TIMESTAMPTZ
-) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.create_settlement_atomic(UUID, UUID, UUID, UUID, BIGINT, VARCHAR(3), TEXT, UUID, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_settlement_atomic(
   UUID, UUID, UUID, UUID, BIGINT, VARCHAR, TEXT, UUID, TEXT, TIMESTAMPTZ
 ) TO authenticated, service_role;
@@ -335,7 +333,7 @@ CREATE OR REPLACE FUNCTION public.confirm_settlement_atomic(
 RETURNS public.settlements
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -510,7 +508,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.confirm_settlement_atomic(UUID, UUID, UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.confirm_settlement_atomic(UUID, UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.confirm_settlement_atomic(UUID, UUID, UUID) TO authenticated, service_role;
 
 -- ============================================================================
@@ -525,7 +523,7 @@ CREATE OR REPLACE FUNCTION public.delete_settlement_atomic(
 RETURNS public.settlements
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -638,7 +636,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.delete_settlement_atomic(UUID, UUID, UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_settlement_atomic(UUID, UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.delete_settlement_atomic(UUID, UUID, UUID) TO authenticated, service_role;
 
 -- ============================================================================
@@ -655,7 +653,7 @@ CREATE OR REPLACE FUNCTION public.close_billing_cycle_atomic(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -924,7 +922,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.close_billing_cycle_atomic(UUID, DATE, DATE, UUID, JSONB) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.close_billing_cycle_atomic(UUID, DATE, DATE, UUID, JSONB) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.close_billing_cycle_atomic(UUID, DATE, DATE, UUID, JSONB) TO authenticated, service_role;
 
 -- ============================================================================
@@ -950,7 +948,7 @@ CREATE OR REPLACE FUNCTION public.create_group_with_admin(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -1124,9 +1122,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_group_with_admin(
-  TEXT, TEXT, TEXT, TEXT, VARCHAR, TEXT, INTEGER, UUID, BIGINT, TEXT, BOOLEAN, BOOLEAN, BOOLEAN, BOOLEAN
-) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.create_group_with_admin(TEXT, TEXT, TEXT, TEXT, VARCHAR(3), TEXT, INTEGER, UUID, BIGINT, TEXT, BOOLEAN, BOOLEAN, BOOLEAN, BOOLEAN) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_group_with_admin(
   TEXT, TEXT, TEXT, TEXT, VARCHAR, TEXT, INTEGER, UUID, BIGINT, TEXT, BOOLEAN, BOOLEAN, BOOLEAN, BOOLEAN
 ) TO authenticated, service_role;
@@ -1142,7 +1138,7 @@ CREATE OR REPLACE FUNCTION public.set_default_settlement_handle(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -1204,7 +1200,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.set_default_settlement_handle(UUID, UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.set_default_settlement_handle(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.set_default_settlement_handle(UUID, UUID) TO authenticated, service_role;
 
 -- ============================================================================
@@ -1218,7 +1214,7 @@ CREATE OR REPLACE FUNCTION public.claim_report_outbox_batch(
 RETURNS SETOF public.report_outbox
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_jwt_role TEXT;
@@ -1278,7 +1274,7 @@ CREATE OR REPLACE FUNCTION public.delete_account_atomic(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_auth_uid UUID;
@@ -1447,6 +1443,20 @@ BEGIN
     v_anonymized := TRUE;
   ELSE
     BEGIN
+      DELETE FROM public.expense_adjustments WHERE created_by = v_target_user_id OR paid_by = v_target_user_id;
+      DELETE FROM public.expense_reports WHERE paid_by = v_target_user_id;
+      DELETE FROM public.expense_revisions WHERE updated_by = v_target_user_id;
+      DELETE FROM public.expenses WHERE created_by = v_target_user_id OR paid_by = v_target_user_id;
+      DELETE FROM public.group_invites WHERE invited_by = v_target_user_id;
+      DELETE FROM public.reminder_logs WHERE creditor_id = v_target_user_id OR debtor_id = v_target_user_id;
+      DELETE FROM public.settlements WHERE payer_id = v_target_user_id OR recipient_id = v_target_user_id;
+
+      FOR v_group_rec IN
+        SELECT group_id FROM public.group_members WHERE user_id = v_target_user_id
+      LOOP
+        PERFORM public.recompute_group_read_models(v_group_rec.group_id);
+      END LOOP;
+
       DELETE FROM public.users
       WHERE id = v_target_user_id;
       v_anonymized := FALSE;
@@ -1472,5 +1482,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.delete_account_atomic(UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_account_atomic(UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.delete_account_atomic(UUID) TO authenticated, service_role;

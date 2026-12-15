@@ -10,7 +10,7 @@ CREATE OR REPLACE FUNCTION public.lock_expenses_on_settlement_watermark()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF NEW.status IS DISTINCT FROM 'CONFIRMED'
@@ -46,6 +46,8 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.lock_expenses_on_settlement_watermark() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS trg_settlements_lock_watermark_expenses ON public.settlements;
 CREATE TRIGGER trg_settlements_lock_watermark_expenses
@@ -94,7 +96,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -102,6 +104,8 @@ AS $$
     WHERE gm.group_id = p_group_id
   );
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.group_has_members(UUID) FROM PUBLIC, anon, authenticated;
 
 DROP POLICY IF EXISTS "groups_select_members" ON public.groups;
 CREATE POLICY "groups_select_members"
@@ -199,7 +203,7 @@ CREATE OR REPLACE FUNCTION public.claim_group_guest_member(
 RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_caller UUID := auth.uid();
@@ -353,13 +357,13 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.claim_group_guest_member(UUID, UUID) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.claim_group_guest_member(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_group_guest_member(UUID, UUID) TO authenticated;
 
 -- ============================================================================
 -- 5. PERF-003: Index on notifications(group_id, type)
 -- ============================================================================
 
-CREATE INDEX IF NOT EXISTS idx_notifications_group_type
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_group_type
   ON public.notifications(group_id, type)
   WHERE group_id IS NOT NULL;

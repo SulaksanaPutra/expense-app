@@ -40,7 +40,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { UserResource } from "@/dto/users";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
-import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
 
 const USERS: Record<string, UserResource> = {
   "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },

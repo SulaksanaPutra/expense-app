@@ -4,6 +4,7 @@ import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { hydrateMapById } from "@/lib/hydration";
+import { loadOptionalRecord } from "@/lib/optional-record";
 import { executeLiveReportQuery } from "@/lib/reports/live-execution";
 import { generateSampleReportPreview } from "@/lib/reports/sample-preview";
 import { getDefaultAnchorCycleSlug } from "@/lib/reports/time-window";
@@ -30,15 +31,9 @@ function createEntityResolver(
 
   const getMemberships = (): Promise<GroupMember[]> => {
     if (!membershipsPromise) {
-      membershipsPromise = (async (): Promise<GroupMember[]> => {
-        let rows: GroupMember[] = [];
-        try {
-          rows = await groupMembersService.listByUser(userId);
-        } catch (err) {
-          if (!(err instanceof RecordNotFoundError)) throw err;
-        }
-        return rows;
-      })();
+      membershipsPromise = loadOptionalRecord(() =>
+        groupMembersService.listByUser(userId),
+      ).then((rows) => rows ?? []);
     }
     return membershipsPromise;
   };
@@ -56,14 +51,12 @@ function createEntityResolver(
     if (!usersPromise) {
       usersPromise = getMemberships().then(async (memberships) => {
         const accessibleGroupIds = memberships.map((m) => m.group_id);
-        let coMembers: GroupMember[] = [];
-        if (accessibleGroupIds.length > 0) {
-          try {
-            coMembers = await groupMembersService.listByGroups(accessibleGroupIds);
-          } catch (err) {
-            if (!(err instanceof RecordNotFoundError)) throw err;
-          }
-        }
+        const coMembers =
+          accessibleGroupIds.length > 0
+            ? ((await loadOptionalRecord(() =>
+                groupMembersService.listByGroups(accessibleGroupIds),
+              )) ?? [])
+            : [];
         return hydrateMapById(Array.from(new Set([userId, ...coMembers.map((m) => m.user_id)])), (ids) => usersService.listByIds(ids));
       });
     }

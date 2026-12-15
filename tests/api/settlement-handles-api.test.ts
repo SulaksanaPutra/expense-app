@@ -47,7 +47,18 @@ function createInMemorySupabase(db: InMemoryDb) {
     auth: {
       getUser: getUserMock,
     },
-    async rpc(fn: string, args: { p_user_id?: string; p_handle_id?: string }) {
+    async rpc(
+      fn: string,
+      args: {
+        p_user_id?: string;
+        p_handle_id?: string;
+        p_provider?: SettlementHandleProvider | null;
+        p_handle?: string | null;
+        p_display_note?: string | null;
+        p_clear_display_note?: boolean;
+        p_is_default?: boolean | null;
+      },
+    ) {
       if (fn === "set_default_settlement_handle") {
         const target = db.settlement_handles.find((r) => r.id === args.p_handle_id && r.user_id === args.p_user_id);
         if (!target) return { data: null, error: { code: "PGRST116", message: "No rows" } };
@@ -58,7 +69,65 @@ function createInMemorySupabase(db: InMemoryDb) {
         }
         return { data: { handle_id: target.id }, error: null };
       }
-      return { data: null, error: null };
+
+      if (fn === "create_settlement_handle_atomic") {
+        if (args.p_is_default) {
+          for (const r of db.settlement_handles) {
+            if (r.user_id === args.p_user_id) {
+              r.is_default = false;
+            }
+          }
+        }
+        idCounter += 1;
+        const now = new Date(
+          Date.UTC(2026, 10, 28, 12, 0, idCounter),
+        ).toISOString();
+        const created: InMemoryHandleRow = {
+          id: `11111111-1111-4111-8111-1111111111${String(idCounter).padStart(2, "0")}`,
+          user_id: args.p_user_id ?? "",
+          provider: args.p_provider ?? "CUSTOM",
+          handle: args.p_handle ?? "",
+          display_note: args.p_display_note ?? null,
+          is_default: Boolean(args.p_is_default),
+          created_at: now,
+          updated_at: now,
+        };
+        db.settlement_handles.push(created);
+        return { data: { ...created }, error: null };
+      }
+
+      if (fn === "update_settlement_handle_atomic") {
+        const target = db.settlement_handles.find(
+          (r) => r.id === args.p_handle_id && r.user_id === args.p_user_id,
+        );
+        if (!target) {
+          return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        }
+        if (args.p_provider != null) {
+          target.provider = args.p_provider;
+        }
+        if (args.p_handle != null) {
+          target.handle = args.p_handle;
+        }
+        if (args.p_clear_display_note) {
+          target.display_note = null;
+        } else if (args.p_display_note != null) {
+          target.display_note = args.p_display_note;
+        }
+        if (args.p_is_default === true) {
+          for (const r of db.settlement_handles) {
+            if (r.user_id === args.p_user_id) {
+              r.is_default = r.id === target.id;
+            }
+          }
+        } else if (args.p_is_default === false) {
+          target.is_default = false;
+        }
+        target.updated_at = new Date().toISOString();
+        return { data: { ...target }, error: null };
+      }
+
+      return { data: null, error: { code: "PGRST202", message: `Unknown rpc ${fn}` } };
     },
     from(table: keyof InMemoryDb) {
       const rows = db[table];

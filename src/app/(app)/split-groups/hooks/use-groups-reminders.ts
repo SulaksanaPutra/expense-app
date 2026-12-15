@@ -1,5 +1,5 @@
 "use client";
-import type { composeSplitGroupViewModel } from "../utils/types";
+import type { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
@@ -12,7 +12,7 @@ import {
   formatCooldownLabel,
   getReminderCooldownKey,
   REMINDER_COOLDOWN_MS,
-} from "@/app/(app)/split-groups/utils/group-ui-helpers";
+} from "@/components/shared/split-groups/utils/group-ui-helpers";
 import { parseJsonSafe } from "@/utils/http";
 
 export function useGroupsReminders({

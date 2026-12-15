@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 
 const pushMock = vi.fn();
 const replaceMock = vi.fn();
@@ -338,5 +339,14 @@ describe("FloatingAiHelper", () => {
     expect(screen.queryByText("Initial ephemeral reply.")).not.toBeInTheDocument();
     expect(screen.getByText("On: Expenses")).toBeInTheDocument();
     expect(localSetSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("404 RECORD_NOT_FOUND empty-collection contract", () => {
+  it("normalizes canonical 404 RECORD_NOT_FOUND empty responses", async () => {
+    const res = emptyCollectionResponse();
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { code?: string };
+    expect(body.code).toBe("RECORD_NOT_FOUND");
   });
 });

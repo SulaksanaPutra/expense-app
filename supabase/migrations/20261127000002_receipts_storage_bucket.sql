@@ -68,7 +68,7 @@ CREATE OR REPLACE FUNCTION public.reserve_receipt_storage_bytes(
 RETURNS TABLE(allowed BOOLEAN, used_bytes BIGINT)
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_user_id UUID := auth.uid();
@@ -103,13 +103,15 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.reserve_receipt_storage_bytes(BIGINT, BIGINT) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.release_receipt_storage_bytes(
   p_file_bytes BIGINT
 )
 RETURNS BIGINT
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_user_id UUID := auth.uid();
@@ -134,6 +136,8 @@ BEGIN
   RETURN COALESCE(v_new_used, 0::BIGINT);
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.release_receipt_storage_bytes(BIGINT) FROM PUBLIC, anon, authenticated;
 
 GRANT EXECUTE ON FUNCTION public.reserve_receipt_storage_bytes(BIGINT, BIGINT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.release_receipt_storage_bytes(BIGINT) TO authenticated;

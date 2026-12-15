@@ -19,6 +19,7 @@ import {
   COMMON_SESSION_BROWSER,
   COMMON_SESSION_DEVICE_LABEL,
   COMMON_SESSION_HARDWARE,
+  COMMON_SESSION_ID,
   COMMON_SESSION_OS,
   COMMON_SSO_LABEL,
   COMMON_SSO_STATUS_LABEL,
@@ -81,7 +82,7 @@ function buildCurrentDeviceSession(
   },
   currentSessionId: string | null,
 ): ActiveDeviceSessionOutput {
-  const id = currentSessionId?.trim() || `session-current-${userId.slice(0, 8)}`;
+  const id = currentSessionId?.trim() || COMMON_SESSION_ID.CURRENT_PREFIX + userId.slice(0, 8);
   const nowIso = new Date().toISOString();
   const ua = (meta.userAgent ?? "").trim();
 
@@ -212,7 +213,7 @@ async function revoke(
   if (!request.scope && !trimmedSessionId) {
     throw new ValidationDomainError();
   }
-  const currentFallbackId = `session-current-${userId.slice(0, 8)}`;
+  const currentFallbackId = COMMON_SESSION_ID.CURRENT_PREFIX + userId.slice(0, 8);
   const resolvedScope:
     | typeof SESSION_REVOKE_SCOPE.OTHERS
     | typeof SESSION_REVOKE_SCOPE.LOCAL =

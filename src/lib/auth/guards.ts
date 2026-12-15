@@ -6,8 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 
 export function hasSupabaseEnv(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim(),
   );
 }
 
@@ -22,7 +22,12 @@ export const getAuthenticatedUser = cache(async (): Promise<User | null> => {
     const supabase = await createClient();
     const {
       data: { user },
+      error,
     } = await supabase.auth.getUser();
+
+    if (error) {
+      return null;
+    }
 
     return user ?? null;
   } catch (err) {
@@ -45,7 +50,11 @@ export async function assertActiveGroupAdmin(
     throw err;
   }
 
-  if (membership.status !== "ACTIVE" || membership.role !== "ADMIN") {
+  if (
+    !membership ||
+    membership.status !== "ACTIVE" ||
+    membership.role !== "ADMIN"
+  ) {
     throw new AccessDeniedError({ code: errorCode });
   }
 }
@@ -56,8 +65,12 @@ export async function assertActiveGroupMember<T extends { status: string }>(
   errorCode = "GROUP_MEMBER_REQUIRED",
 ): Promise<T> {
   const userId = await loadUserId();
+  if (typeof userId !== "string" || !userId.trim()) {
+    throw new AccessDeniedError({ code: errorCode });
+  }
+
   const membership = await loadMembership(userId);
-  if (membership.status !== "ACTIVE") {
+  if (!membership || membership.status !== "ACTIVE") {
     throw new AccessDeniedError({ code: errorCode });
   }
   return membership;

@@ -136,6 +136,26 @@ vi.mock("@/services/session.service", () => ({
 vi.mock("@/services/transactions.service", () => ({
   transactionsService: {
     setDefaultSettlementHandle: vi.fn(async () => ({ handleId: HANDLE_ID })),
+    createSettlementHandleAtomic: vi.fn(async () => ({
+      id: HANDLE_ID,
+      user_id: USER_ID,
+      provider: PAYMENT_RAIL.VENMO,
+      handle: "@jordan",
+      display_note: null,
+      is_default: true,
+      created_at: NOW_ISO,
+      updated_at: NOW_ISO,
+    })),
+    updateSettlementHandleAtomic: vi.fn(async () => ({
+      id: HANDLE_ID,
+      user_id: USER_ID,
+      provider: PAYMENT_RAIL.VENMO,
+      handle: "@jordan",
+      display_note: null,
+      is_default: true,
+      created_at: NOW_ISO,
+      updated_at: NOW_ISO,
+    })),
   },
 }));
 

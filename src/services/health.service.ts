@@ -3,6 +3,7 @@ import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   COMMON_FETCH_CACHE,
   COMMON_HEALTH_LOG_EVENT,
+  COMMON_HEALTH_PROBE,
   COMMON_HTTP_METHOD,
   HEALTH_STATUS,
 } from "@/types";
@@ -19,11 +20,6 @@ let inFlightProbe: {
   cacheKey: string;
   promise: Promise<ReadinessProbeOutput>;
 } | null = null;
-
-function resetReadyProbeCacheForTests(): void {
-  cachedProbe = null;
-  inFlightProbe = null;
-}
 
 async function cancelBodySafely(response: Response): Promise<void> {
   if (!response.body) {
@@ -68,14 +64,15 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
     return cachedProbe.result;
   }
 
-  if (!inFlightProbe || inFlightProbe.cacheKey !== cacheKey) {
+  let currentInFlight = inFlightProbe;
+  if (!currentInFlight || currentInFlight.cacheKey !== cacheKey) {
     const promise: Promise<ReadinessProbeOutput> = (async (): Promise<ReadinessProbeOutput> => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2000);
 
       try {
         const [authRes, restRes] = await Promise.all([
-          fetch(`${supabaseUrl}/auth/v1/health`, {
+          fetch(supabaseUrl + COMMON_HEALTH_PROBE.AUTH_HEALTH_PATH, {
             method: COMMON_HTTP_METHOD.GET,
             headers: {
               apikey: supabaseAnonKey,
@@ -83,11 +80,11 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
             cache: COMMON_FETCH_CACHE.NO_STORE,
             signal: controller.signal,
           }),
-          fetch(`${supabaseUrl}/rest/v1/`, {
+          fetch(supabaseUrl + COMMON_HEALTH_PROBE.REST_ROOT_PATH, {
             method: COMMON_HTTP_METHOD.HEAD,
             headers: {
               apikey: supabaseAnonKey,
-              Authorization: `Bearer ${supabaseAnonKey}`,
+              Authorization: COMMON_HEALTH_PROBE.BEARER_PREFIX + supabaseAnonKey,
             },
             cache: COMMON_FETCH_CACHE.NO_STORE,
             signal: controller.signal,
@@ -149,13 +146,13 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
         }
       });
 
-    inFlightProbe = { cacheKey, promise };
+    currentInFlight = { cacheKey, promise };
+    inFlightProbe = currentInFlight;
   }
 
-  return inFlightProbe.promise;
+  return currentInFlight.promise;
 }
 
 export const healthService = {
   checkReadiness,
-  resetReadyProbeCacheForTests,
 };

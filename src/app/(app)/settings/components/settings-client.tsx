@@ -5,6 +5,9 @@ import { ToastContainer } from "@/components/ui/Toast";
 import { useOptionalActiveGroup } from "@/components/shell/ActiveGroupContext";
 import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
 import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
+import { DesktopSettingsView } from "@/components/shared/settings/desktop-settings-view";
+import { MobileSettingsView } from "@/components/shared/settings/mobile-settings-view";
+import { SettlementHandleModal } from "@/components/shared/settings/settlement-handle-modal";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { AccountStatusResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
@@ -13,9 +16,6 @@ import type { UserSettingResource } from "@/dto/user-settings";
 import { useSettings } from "@/app/(app)/settings/hooks/use-settings";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { DesktopSettingsView } from "./desktop-settings-view";
-import { MobileSettingsView } from "./mobile-settings-view";
-import { SettlementHandleModal } from "./settlement-handle-modal";
 
 export interface SettingsClientProps {
   profileSummary: {

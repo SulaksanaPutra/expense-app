@@ -59,17 +59,14 @@ async function update(rawInput: unknown): Promise<UpdateGroupSettingsResponse> {
     });
   }
 
-  if (request.defaultSettlementHandleId) {
-    await transactionsService.setDefaultSettlementHandle({
-      handleId: request.defaultSettlementHandleId,
-    });
-  }
-
-  const setting = await groupSettingsService.upsert(request.groupId, {
+  const setting = await transactionsService.updateGroupSettingsAtomic({
+    groupId: request.groupId,
+    userId,
     autoSettleOnReset: request.autoSettleOnReset,
     allowAnyMemberAddExpense: request.allowAnyMemberAddExpense,
     requireReceiptOver100: request.requireReceiptOver100,
     sendCycleCloseReminders: request.sendCycleCloseReminders,
+    defaultSettlementHandleId: request.defaultSettlementHandleId ?? null,
   });
 
   return {

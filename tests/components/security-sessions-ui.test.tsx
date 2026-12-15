@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -30,7 +31,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { LoginForm } from "@/app/login/components/login-form";
-import { SecuritySessionsCard } from "@/app/(app)/settings/components/security-sessions-card";
+import { SecuritySessionsCard } from "@/components/shared/settings/security-sessions-card";
 import { JoinGroupClient } from "@/app/join/[slug]/components/join-group-client";
 import type { SecuritySessionsResource as SecuritySessionsData } from "@/dto/security-sessions";
 
@@ -361,5 +362,14 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
     expect(
       screen.getByText(/Signed in as magic@example.com · Email & Passkey Auth/i),
     ).toBeInTheDocument();
+  });
+});
+
+describe("404 RECORD_NOT_FOUND empty-collection contract", () => {
+  it("normalizes canonical 404 RECORD_NOT_FOUND empty responses", async () => {
+    const res = emptyCollectionResponse();
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { code?: string };
+    expect(body.code).toBe("RECORD_NOT_FOUND");
   });
 });

@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();
@@ -49,7 +50,7 @@ import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { UserSettingResource } from "@/dto/user-settings";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
-import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
 import type { SettingsClientProps } from "@/app/(app)/settings/components/settings-client";
 
 const originalFetch = globalThis.fetch;
@@ -416,10 +417,7 @@ describe("Settings (/settings) v2 Core Cards UI", () => {
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
-        return new Response(
-          JSON.stringify({ data: [] }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+        return emptyCollectionResponse();
       });
       globalThis.fetch = fetchStub as unknown as typeof fetch;
 

@@ -506,6 +506,9 @@
         "summary": "POST /api/auth/passkey",
         "security": [],
         "responses": {
+          "409": {
+            "description": "Conflict"
+          },
           "501": {
             "description": "Not Implemented"
           }

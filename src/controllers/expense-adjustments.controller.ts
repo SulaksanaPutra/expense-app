@@ -11,22 +11,22 @@ import { computeEqualSplit, resolveSplitBreakdown } from "@/lib/expense-splits";
 import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
 import { resolveLedgerSplit } from "@/lib/ledger-guards";
 import { parseInput } from "@/lib/validation";
+import {
+  createExpenseAdjustmentSchema,
+  listExpenseAdjustmentsSchema,
+} from "@/lib/validation-schemas";
 import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
-import { SPLIT_METHOD } from "@/types";
 
 async function list(
   rawInput: unknown,
 ): Promise<ListExpenseAdjustmentsResponse> {
   const request = parseInput(
-    z.object({
-      groupId: z.uuid(),
-      expenseId: z.uuid().optional(),
-    }),
+    z.unknown().pipe(listExpenseAdjustmentsSchema),
     rawInput,
   );
 
@@ -67,34 +67,7 @@ async function create(
   rawInput: unknown,
 ): Promise<CreateExpenseAdjustmentResponse> {
   const request: CreateExpenseAdjustmentRequest = parseInput(
-    z.object({
-      groupId: z.uuid(),
-      expenseId: z.uuid(),
-      paidBy: z.uuid().optional(),
-      reason: z.string().min(1),
-      deltaCents: z
-        .number()
-        .int()
-        .refine((value) => value !== 0),
-      splitMethod: z
-        .enum([
-          SPLIT_METHOD.EQUAL,
-          SPLIT_METHOD.PERCENTAGE,
-          SPLIT_METHOD.EXACT,
-          SPLIT_METHOD.SHARES,
-        ])
-        .optional(),
-      splitBreakdown: z
-        .array(
-          z.object({
-            userId: z.uuid(),
-            shareCents: z.number().int(),
-            percentage: z.number().optional(),
-            shares: z.number().optional(),
-          }),
-        )
-        .optional(),
-    }),
+    z.unknown().pipe(createExpenseAdjustmentSchema),
     rawInput,
   );
 

@@ -374,8 +374,11 @@ describe("Tier 1 Offline Supabase Config Validation & CLI v3 Guardrail", () => {
     expect(res.json?.valid).toBe(false);
   });
 
-  it("documents the Supabase CLI v3 --yes / SUPABASE_YES hosted guardrail in AGENTS.md and CLAUDE.md", () => {
-    for (const filename of ["AGENTS.md", "CLAUDE.md"]) {
+  it("documents the Supabase CLI v3 --yes / SUPABASE_YES hosted guardrail in ADR-0015", () => {
+    const guardrailDocs = [
+      "docs/adr/0015-verification-harness-ephemeral-supabase-ci-and-two-speed-loop.md",
+    ];
+    for (const filename of guardrailDocs) {
       const fullPath = path.join(REPO_ROOT, filename);
       expect(fs.existsSync(fullPath)).toBe(true);
       const content = fs.readFileSync(fullPath, "utf8");

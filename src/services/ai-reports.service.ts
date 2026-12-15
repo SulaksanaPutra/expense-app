@@ -1,15 +1,15 @@
 import { GoogleGenAI, Type, type Content, type FunctionDeclaration } from "@google/genai";
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import type { ReportSpecRequest } from "@/dto/report-templates";
+import type { InterpretReportPromptRequest } from "@/dto/service-internals";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import { REPORT_DATASET_REGISTRY } from "@/lib/reports/dataset-registry";
 import {
   AI_CHAT_MODE, AI_CHAT_STATUS, AI_ENTITY_RESOLUTION_STATUS, AI_GEMINI_CONFIG, AI_GEMINI_ROLE,
-  AI_REPORT_LIMITS, AI_REPORT_SECURITY_DIRECTIVE, AI_SERVICE_ERROR_REASON, AI_TOOL_NAME,
-  AI_TOOL_PARAM, REPORT_DATASET, REPORT_ENTITY_TYPE, REPORT_GROUP_BY, REPORT_KPI_KEY,
-  REPORT_METRIC, REPORT_SORT_DIRECTION, REPORT_SORT_FIELD, REPORT_TEMPLATE_LIMITS,
-  REPORT_TIME_WINDOW, SPLIT_METHOD, type AiChatMode, type AiChatRole, type AiChatStatus,
-  type ReportEntityType, type ReportGroupBy, type ReportKpiKey, type ReportMetric,
+  AI_REPORT_LIMITS, AI_REPORT_SECURITY_DIRECTIVE, AI_SERVICE_ERROR_REASON, AI_TOOL_NAME, AI_TOOL_PARAM,
+  REPORT_DATASET, REPORT_ENTITY_TYPE, REPORT_GROUP_BY, REPORT_KPI_KEY, REPORT_METRIC,
+  REPORT_SORT_DIRECTION, REPORT_SORT_FIELD, REPORT_TEMPLATE_LIMITS, REPORT_TIME_WINDOW, SPLIT_METHOD,
+  type AiChatStatus, type ReportEntityType, type ReportGroupBy, type ReportKpiKey, type ReportMetric,
   type ReportSortDirection, type ReportSortField, type ReportTimeWindow, type SplitMethod,
 } from "@/types";
 
@@ -17,25 +17,23 @@ const MAX_TOOL_CALLS_PER_ROUND = 5;
 const CYCLE_SLUG_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const JSON_FENCE_REGEX = /^```(?:json)?\s*([\s\S]*?)\s*```$/i;
-
-const VALID_TIME_WINDOWS = new Set<string>(Object.values(REPORT_TIME_WINDOW));
-const VALID_GROUP_BYS = new Set<string>(Object.values(REPORT_GROUP_BY));
-const VALID_METRICS = new Set<string>(Object.values(REPORT_METRIC));
-const VALID_KPIS = new Set<string>(Object.values(REPORT_KPI_KEY));
-const VALID_SORT_DIRECTIONS = new Set<string>(Object.values(REPORT_SORT_DIRECTION));
-const VALID_SPLIT_METHODS = new Set<string>(Object.values(SPLIT_METHOD));
-const VALID_STATUSES = new Set<string>(Object.values(AI_CHAT_STATUS));
-const GROUPED_SORT_FIELDS = new Set<string>([
+const VALID_TIME_WINDOWS: readonly string[] = Object.values(REPORT_TIME_WINDOW);
+const VALID_GROUP_BYS: readonly string[] = Object.values(REPORT_GROUP_BY);
+const VALID_METRICS: readonly string[] = Object.values(REPORT_METRIC);
+const VALID_KPIS: readonly string[] = Object.values(REPORT_KPI_KEY);
+const VALID_SORT_DIRECTIONS: readonly string[] = Object.values(REPORT_SORT_DIRECTION);
+const VALID_SPLIT_METHODS: readonly string[] = Object.values(SPLIT_METHOD);
+const VALID_STATUSES: readonly string[] = Object.values(AI_CHAT_STATUS);
+const GROUPED_SORT_FIELDS: readonly string[] = [
   REPORT_SORT_FIELD.SUM_AMOUNT, REPORT_SORT_FIELD.COUNT, REPORT_SORT_FIELD.AVG_AMOUNT,
   REPORT_SORT_FIELD.MAX_EXPENSE_DATE, REPORT_SORT_FIELD.CATEGORY, REPORT_SORT_FIELD.CYCLE_SLUG,
   REPORT_SORT_FIELD.SPLIT_METHOD, REPORT_SORT_FIELD.IS_LOCKED, REPORT_SORT_FIELD.CURRENCY,
-]);
-const UNGROUPED_SORT_FIELDS = new Set<string>([
+];
+const UNGROUPED_SORT_FIELDS: readonly string[] = [
   REPORT_SORT_FIELD.EXPENSE_DATE, REPORT_SORT_FIELD.AMOUNT_CENTS, REPORT_SORT_FIELD.CATEGORY,
   REPORT_SORT_FIELD.DESCRIPTION, REPORT_SORT_FIELD.CYCLE_SLUG, REPORT_SORT_FIELD.SPLIT_METHOD,
   REPORT_SORT_FIELD.IS_LOCKED, REPORT_SORT_FIELD.CURRENCY,
-]);
-
+];
 const RESOLVE_ENTITIES_TOOL: FunctionDeclaration = {
   name: AI_TOOL_NAME.RESOLVE_ENTITIES,
   description: AI_GEMINI_CONFIG.TOOL_DESCRIPTION,
@@ -49,32 +47,32 @@ const RESOLVE_ENTITIES_TOOL: FunctionDeclaration = {
   },
 };
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function trimNonEmpty(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function filterStringArray(value: unknown, allowed?: Set<string>): string[] {
+function filterStringArray(value: unknown, allowed?: readonly string[]): string[] {
   if (!Array.isArray(value)) return [];
   const result: string[] = [];
   for (const item of value) {
     const trimmed = trimNonEmpty(item);
-    if (!trimmed || (allowed && !allowed.has(trimmed))) continue;
+    if (!trimmed || (allowed && !allowed.includes(trimmed))) continue;
     if (!result.includes(trimmed)) result.push(trimmed);
   }
   return result;
 }
 
-async function interpretReportPrompt(input: {
-  mode: AiChatMode;
-  messages: Array<{ role: AiChatRole; content: string }>;
-  currentSpec?: ReportSpecRequest | null;
-  activeGroupId?: string | null;
-  anchorCycleSlug?: string;
-  resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
-  timeoutMs?: number;
-}): Promise<AiReportInterpretationOutput> {
+async function interpretReportPrompt(
+  input: InterpretReportPromptRequest & {
+    resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
+  },
+): Promise<AiReportInterpretationOutput> {
   const startedAt = Date.now();
   let toolRounds = 0;
   let usage: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } | undefined;
@@ -94,16 +92,11 @@ async function interpretReportPrompt(input: {
       AI_REPORT_SECURITY_DIRECTIVE,
       `${AI_GEMINI_CONFIG.MODE_LABEL}${input.mode}`,
       `${AI_GEMINI_CONFIG.CAPABILITIES_LABEL}${JSON.stringify({
-        dataset: dataset.dataset,
-        timeWindows: Object.values(REPORT_TIME_WINDOW),
-        allowedGroupBy: dataset.allowedGroupBy,
-        maxGroupByDimensions: REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS,
-        allowedMetrics: dataset.allowedMetrics,
-        allowedSortFields: dataset.allowedSortFields,
-        sortDirections: Object.values(REPORT_SORT_DIRECTION),
-        supportedKpis: dataset.supportedKpis,
-        maxKpis: REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS,
-        splitMethods: Object.values(SPLIT_METHOD),
+        dataset: dataset.dataset, timeWindows: Object.values(REPORT_TIME_WINDOW),
+        allowedGroupBy: dataset.allowedGroupBy, maxGroupByDimensions: REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS,
+        allowedMetrics: dataset.allowedMetrics, allowedSortFields: dataset.allowedSortFields,
+        sortDirections: Object.values(REPORT_SORT_DIRECTION), supportedKpis: dataset.supportedKpis,
+        maxKpis: REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS, splitMethods: Object.values(SPLIT_METHOD),
         filters: dataset.filters.map((f) => ({ key: f.key, control: f.control })),
       })}`,
     ];
@@ -133,10 +126,7 @@ async function interpretReportPrompt(input: {
       let modelTimer: ReturnType<typeof setTimeout> | null = null;
       try {
         const timeoutPromise = new Promise<never>((_, reject) => {
-          modelTimer = setTimeout(() => {
-            controller.abort();
-            reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT }));
-          }, remainingForModel);
+          modelTimer = setTimeout(() => { controller.abort(); reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT })); }, remainingForModel);
         });
         response = await Promise.race([
           client.models.generateContent({
@@ -180,10 +170,7 @@ async function interpretReportPrompt(input: {
           let matches: Array<{ id: string; name: string }>;
           try {
             const toolTimeout = new Promise<never>((_, reject) => {
-              toolTimer = setTimeout(() => {
-                controller.abort();
-                reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT }));
-              }, remainingForTool);
+              toolTimer = setTimeout(() => { controller.abort(); reject(new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.TIMEOUT })); }, remainingForTool);
             });
             matches = await Promise.race([input.resolveEntities({ entityType, query }), toolTimeout]);
           } catch (err) {
@@ -197,15 +184,11 @@ async function interpretReportPrompt(input: {
             const match = matches[0];
             if (entityType === REPORT_ENTITY_TYPE.USER) verifiedUserIds.add(match.id);
             else verifiedGroupIds.add(match.id);
-            if (!resolvedEntities.some((i) => i.id === match.id && i.entityType === entityType)) {
-              resolvedEntities.push({ entityType, id: match.id, label: match.name });
-            }
+            if (!resolvedEntities.some((i) => i.id === match.id && i.entityType === entityType)) resolvedEntities.push({ entityType, id: match.id, label: match.name });
           } else {
             hasUnresolvedEntity = true;
             for (const c of matches) {
-              if (!unresolvedCandidates.some((i) => i.id === c.id && i.entityType === entityType)) {
-                unresolvedCandidates.push({ entityType, id: c.id, label: c.name });
-              }
+              if (!unresolvedCandidates.some((i) => i.id === c.id && i.entityType === entityType)) unresolvedCandidates.push({ entityType, id: c.id, label: c.name });
             }
           }
 
@@ -213,8 +196,7 @@ async function interpretReportPrompt(input: {
             functionResponse: {
               name: call.name,
               response: {
-                entityType,
-                query,
+                entityType, query,
                 resolutionStatus: matches.length === 1 ? AI_ENTITY_RESOLUTION_STATUS.RESOLVED : matches.length === 0 ? AI_ENTITY_RESOLUTION_STATUS.NOT_FOUND : AI_ENTITY_RESOLUTION_STATUS.AMBIGUOUS,
                 matches,
               },
@@ -236,21 +218,19 @@ async function interpretReportPrompt(input: {
       } catch {
         throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
       }
-      if (!parsed || typeof parsed !== "object") throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
+      if (!isPlainRecord(parsed)) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
 
-      const payload = parsed as { status?: unknown; assistantMessage?: unknown; suggestedName?: unknown; suggestedDescription?: unknown; spec?: unknown; scopeOverride?: unknown };
-      const rawStatus = typeof payload.status === "string" && VALID_STATUSES.has(payload.status) ? (payload.status as AiChatStatus) : null;
-      if (!rawStatus || typeof payload.assistantMessage !== "string") throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
+      const rawStatus = typeof parsed.status === "string" && VALID_STATUSES.includes(parsed.status) ? (parsed.status as AiChatStatus) : null;
+      const assistantMessage = trimNonEmpty(parsed.assistantMessage);
+      if (!rawStatus || !assistantMessage) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
 
       let finalStatus: AiChatStatus = hasUnresolvedEntity && rawStatus === AI_CHAT_STATUS.READY ? AI_CHAT_STATUS.CLARIFY : rawStatus;
       let spec: ReportSpecRequest | null = null;
 
       if (finalStatus === AI_CHAT_STATUS.READY) {
-        if (!payload.spec || typeof payload.spec !== "object") throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
-        const rawSpec = payload.spec as { timeWindow?: unknown; groupBy?: unknown; metrics?: unknown; filters?: unknown; sort?: unknown; kpis?: unknown };
-        const rawFilters = rawSpec.filters && typeof rawSpec.filters === "object"
-          ? (rawSpec.filters as { categories?: unknown; paidByIds?: unknown; splitMethods?: unknown; isLocked?: unknown; search?: unknown })
-          : {};
+        if (!isPlainRecord(parsed.spec)) throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.INVALID_RESPONSE });
+        const rawSpec = parsed.spec;
+        const rawFilters = isPlainRecord(rawSpec.filters) ? rawSpec.filters : {};
         const rawPaidByIds = filterStringArray(rawFilters.paidByIds);
         if (rawPaidByIds.some((id) => !UUID_REGEX.test(id) || !verifiedUserIds.has(id))) {
           finalStatus = AI_CHAT_STATUS.CLARIFY;
@@ -258,19 +238,39 @@ async function interpretReportPrompt(input: {
         } else {
           const groupBy = filterStringArray(rawSpec.groupBy, VALID_GROUP_BYS).slice(0, REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS) as ReportGroupBy[];
           const rawMetrics = filterStringArray(rawSpec.metrics, VALID_METRICS).slice(0, AI_REPORT_LIMITS.MAX_METRICS) as ReportMetric[];
-          const rawSort = rawSpec.sort && typeof rawSpec.sort === "object" ? (rawSpec.sort as { field?: unknown; direction?: unknown }) : {};
-          const allowedSortFields = groupBy.length > 0 ? GROUPED_SORT_FIELDS : UNGROUPED_SORT_FIELDS;
-          const defaultSortField = groupBy.length > 0 ? REPORT_SORT_FIELD.SUM_AMOUNT : REPORT_SORT_FIELD.EXPENSE_DATE;
+          const metrics: ReportMetric[] = rawMetrics.length > 0 ? rawMetrics : [REPORT_METRIC.SUM_AMOUNT];
+          const rawSort = isPlainRecord(rawSpec.sort) ? rawSpec.sort : {};
+
+          let allowedSortFields: Set<string>;
+          let defaultSortField: ReportSortField;
+          if (groupBy.length > 0) {
+            allowedSortFields = new Set<string>([REPORT_SORT_FIELD.CURRENCY, ...metrics]);
+            for (const dimension of groupBy) {
+              if (GROUPED_SORT_FIELDS.includes(dimension)) allowedSortFields.add(dimension);
+            }
+            defaultSortField = metrics[0] as ReportSortField;
+          } else {
+            allowedSortFields = new Set<string>(UNGROUPED_SORT_FIELDS);
+            defaultSortField = REPORT_SORT_FIELD.EXPENSE_DATE;
+          }
+
           const rawSearch = trimNonEmpty(rawFilters.search);
           const search = rawSearch ? rawSearch.slice(0, AI_REPORT_LIMITS.MAX_SEARCH_LENGTH) : null;
-          const categories = filterStringArray(rawFilters.categories).map((c) => c.slice(0, AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH)).slice(0, AI_REPORT_LIMITS.MAX_CATEGORIES);
+          const categories: string[] = [];
+          for (const rawCategory of filterStringArray(rawFilters.categories)) {
+            const normalizedCategory = rawCategory.slice(0, AI_REPORT_LIMITS.MAX_CATEGORY_LENGTH).trim();
+            if (normalizedCategory.length > 0 && !categories.includes(normalizedCategory)) {
+              categories.push(normalizedCategory);
+              if (categories.length >= AI_REPORT_LIMITS.MAX_CATEGORIES) break;
+            }
+          }
 
           spec = {
             schemaVersion: 1,
             dataset: REPORT_DATASET.EXPENSE_REPORTS,
-            timeWindow: typeof rawSpec.timeWindow === "string" && VALID_TIME_WINDOWS.has(rawSpec.timeWindow) ? (rawSpec.timeWindow as ReportTimeWindow) : REPORT_TIME_WINDOW.SINGLE_CYCLE,
+            timeWindow: typeof rawSpec.timeWindow === "string" && VALID_TIME_WINDOWS.includes(rawSpec.timeWindow) ? (rawSpec.timeWindow as ReportTimeWindow) : REPORT_TIME_WINDOW.SINGLE_CYCLE,
             groupBy,
-            metrics: rawMetrics.length > 0 ? rawMetrics : [REPORT_METRIC.SUM_AMOUNT],
+            metrics,
             filters: {
               categories,
               paidByIds: rawPaidByIds,
@@ -280,7 +280,7 @@ async function interpretReportPrompt(input: {
             },
             sort: {
               field: typeof rawSort.field === "string" && allowedSortFields.has(rawSort.field) ? (rawSort.field as ReportSortField) : defaultSortField,
-              direction: typeof rawSort.direction === "string" && VALID_SORT_DIRECTIONS.has(rawSort.direction) ? (rawSort.direction as ReportSortDirection) : REPORT_SORT_DIRECTION.DESC,
+              direction: typeof rawSort.direction === "string" && VALID_SORT_DIRECTIONS.includes(rawSort.direction) ? (rawSort.direction as ReportSortDirection) : REPORT_SORT_DIRECTION.DESC,
             },
             kpis: filterStringArray(rawSpec.kpis, VALID_KPIS).slice(0, REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS) as ReportKpiKey[],
           };
@@ -288,30 +288,27 @@ async function interpretReportPrompt(input: {
       }
 
       let scopeOverride: AiReportInterpretationOutput["scopeOverride"] = null;
-      if (finalStatus === AI_CHAT_STATUS.READY && input.mode === AI_CHAT_MODE.QUICK_CHAT && payload.scopeOverride && typeof payload.scopeOverride === "object") {
-        const rawOverride = payload.scopeOverride as { groupId?: unknown; cycleSlug?: unknown };
+      if (finalStatus === AI_CHAT_STATUS.READY && input.mode === AI_CHAT_MODE.QUICK_CHAT && isPlainRecord(parsed.scopeOverride)) {
+        const rawOverride = parsed.scopeOverride;
         const nextOverride: NonNullable<AiReportInterpretationOutput["scopeOverride"]> = {};
-        if (typeof rawOverride.groupId === "string" && UUID_REGEX.test(rawOverride.groupId) && verifiedGroupIds.has(rawOverride.groupId)) {
-          nextOverride.groupId = rawOverride.groupId;
-        }
-        if (typeof rawOverride.cycleSlug === "string" && CYCLE_SLUG_REGEX.test(rawOverride.cycleSlug)) {
-          nextOverride.cycleSlug = rawOverride.cycleSlug;
-        }
+        if (typeof rawOverride.groupId === "string" && UUID_REGEX.test(rawOverride.groupId) && verifiedGroupIds.has(rawOverride.groupId)) nextOverride.groupId = rawOverride.groupId;
+        if (typeof rawOverride.cycleSlug === "string" && CYCLE_SLUG_REGEX.test(rawOverride.cycleSlug)) nextOverride.cycleSlug = rawOverride.cycleSlug;
         if (nextOverride.groupId || nextOverride.cycleSlug) scopeOverride = nextOverride;
       }
 
-      console.info(JSON.stringify({ event: AI_GEMINI_CONFIG.TELEMETRY_EVENT, mode: input.mode, status: finalStatus, toolRounds, durationMs: Math.max(0, Date.now() - startedAt), promptTokens: usage?.promptTokenCount ?? null, candidateTokens: usage?.candidatesTokenCount ?? null, totalTokens: usage?.totalTokenCount ?? null }));
-
-      return {
+      const normalized: AiReportInterpretationOutput = {
         status: finalStatus,
-        assistantMessage: payload.assistantMessage.trim(),
-        suggestedName: trimNonEmpty(payload.suggestedName),
-        suggestedDescription: trimNonEmpty(payload.suggestedDescription),
+        assistantMessage,
+        suggestedName: trimNonEmpty(parsed.suggestedName),
+        suggestedDescription: trimNonEmpty(parsed.suggestedDescription),
         spec,
         scopeOverride,
         resolvedEntities,
         clarificationCandidates: finalStatus === AI_CHAT_STATUS.CLARIFY ? unresolvedCandidates : [],
       };
+
+      console.info(JSON.stringify({ event: AI_GEMINI_CONFIG.TELEMETRY_EVENT, mode: input.mode, status: normalized.status, toolRounds, durationMs: Math.max(0, Date.now() - startedAt), promptTokens: usage?.promptTokenCount ?? null, candidateTokens: usage?.candidatesTokenCount ?? null, totalTokens: usage?.totalTokenCount ?? null }));
+      return normalized;
     }
 
     throw new AiServiceUnavailableError({ reason: AI_SERVICE_ERROR_REASON.MAX_TOOL_ROUNDS_EXCEEDED });
@@ -322,11 +319,18 @@ async function interpretReportPrompt(input: {
 }
 
 export const aiReportsService = {
-  interpretReportPrompt,
-  interpretBuilderPrompt(input: Omit<Parameters<typeof interpretReportPrompt>[0], "mode">): Promise<AiReportInterpretationOutput> {
+  interpretBuilderPrompt(
+    input: Omit<InterpretReportPromptRequest, "mode"> & {
+      resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
+    },
+  ): Promise<AiReportInterpretationOutput> {
     return interpretReportPrompt({ ...input, mode: AI_CHAT_MODE.BUILDER });
   },
-  interpretQuickChatPrompt(input: Omit<Parameters<typeof interpretReportPrompt>[0], "mode">): Promise<AiReportInterpretationOutput> {
+  interpretQuickChatPrompt(
+    input: Omit<InterpretReportPromptRequest, "mode"> & {
+      resolveEntities: (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>>;
+    },
+  ): Promise<AiReportInterpretationOutput> {
     return interpretReportPrompt({ ...input, mode: AI_CHAT_MODE.QUICK_CHAT });
   },
 };

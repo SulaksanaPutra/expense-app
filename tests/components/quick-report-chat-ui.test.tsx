@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import type { AiQuickChatDataResource } from "@/dto/ai-reports";
 import * as exportUtils from "@/utils/export";
-import { QuickReportChatDrawer } from "@/app/(app)/reports/components/quick-report-chat-drawer";
+import { QuickReportChatDrawer } from "@/components/shared/reports/quick-report-chat-drawer";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

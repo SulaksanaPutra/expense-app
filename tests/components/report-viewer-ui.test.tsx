@@ -42,7 +42,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { ReportKpiStrip } from "@/app/(app)/reports/components/report-kpi-strip";
+import { ReportKpiStrip } from "@/components/shared/reports/report-kpi-strip";
 import { ReportViewerClient } from "@/app/(app)/reports/components/report-viewer-client";
 
 const TEMPLATE_ID = "11111111-1111-4111-8111-111111111111";
@@ -655,13 +655,14 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
       );
     });
 
+    const truncatedExecution = {
+      ...SAMPLE_EXECUTION,
+      meta: { ...SAMPLE_EXECUTION.meta!, truncated: true },
+    };
     fetchMock.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({
-        ...SAMPLE_EXECUTION,
-        meta: { ...SAMPLE_EXECUTION.meta!, truncated: true },
-      }),
-      text: async () => "",
+      json: async () => truncatedExecution,
+      text: async () => JSON.stringify(truncatedExecution),
     });
 
     await user.click(screen.getByTestId("report-viewer-export-csv-btn"));

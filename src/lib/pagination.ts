@@ -8,15 +8,18 @@ function normalizePositiveInt(
   fallback: number,
   max?: number,
 ): number {
+  const safeMax =
+    max !== undefined ? Math.min(max, Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+  const safeFallback = Math.min(Math.max(Math.trunc(fallback), 1), safeMax);
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    return fallback;
+    return safeFallback;
   }
   const truncated = Math.trunc(value);
   if (truncated < 1) {
     return 1;
   }
-  if (max !== undefined && truncated > max) {
-    return max;
+  if (truncated > safeMax) {
+    return safeMax;
   }
   return truncated;
 }
@@ -25,20 +28,25 @@ export function getPaginationRange(
   request?: PaginationRequest,
   options?: { defaultPageSize?: number; maxPageSize?: number },
 ): { page: number; pageSize: number; from: number; to: number } {
-  const defaultPageSize = normalizePositiveInt(
-    options?.defaultPageSize,
-    DEFAULT_PAGE_SIZE,
-  );
   const maxPageSize = normalizePositiveInt(
     options?.maxPageSize,
     MAX_PAGE_SIZE,
   );
-  const page = normalizePositiveInt(request?.page, 1);
+  const defaultPageSize = normalizePositiveInt(
+    options?.defaultPageSize,
+    DEFAULT_PAGE_SIZE,
+    maxPageSize,
+  );
   const pageSize = normalizePositiveInt(
     request?.pageSize,
     defaultPageSize,
     maxPageSize,
   );
+  const maxSafePage = Math.max(
+    1,
+    Math.floor(Number.MAX_SAFE_INTEGER / pageSize),
+  );
+  const page = normalizePositiveInt(request?.page, 1, maxSafePage);
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
@@ -65,15 +73,16 @@ export function buildPaginationMeta(
 } {
   const safeTotalItems =
     typeof totalItems === "number" && Number.isFinite(totalItems)
-      ? Math.max(0, Math.trunc(totalItems))
+      ? Math.min(Math.max(0, Math.trunc(totalItems)), Number.MAX_SAFE_INTEGER)
       : 0;
-  const defaultPageSize = normalizePositiveInt(
-    options?.defaultPageSize,
-    DEFAULT_PAGE_SIZE,
-  );
   const maxPageSize = normalizePositiveInt(
     options?.maxPageSize,
     MAX_PAGE_SIZE,
+  );
+  const defaultPageSize = normalizePositiveInt(
+    options?.defaultPageSize,
+    DEFAULT_PAGE_SIZE,
+    maxPageSize,
   );
   const pageSize = normalizePositiveInt(
     requestedPageSize,

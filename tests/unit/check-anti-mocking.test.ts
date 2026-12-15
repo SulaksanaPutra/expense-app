@@ -29,7 +29,7 @@ afterEach(() => {
 describe("check-anti-mocking", () => {
   it("rejects e2e/*.spec.ts files that do not import ./helpers/error-guard", () => {
     const dir = createFixtureProject({
-      "e2e/sample.spec.ts": `
+      "tests/e2e/sample.spec.ts": `
         import { test, expect } from "@playwright/test";
         test("loads dashboard", async ({ page }) => {
           await page.goto("/dashboard");
@@ -45,7 +45,7 @@ describe("check-anti-mocking", () => {
 
   it("passes e2e/*.spec.ts files that import ./helpers/error-guard", () => {
     const dir = createFixtureProject({
-      "e2e/sample.spec.ts": `
+      "tests/e2e/sample.spec.ts": `
         import { test, expect } from "./helpers/error-guard";
         test("loads dashboard", async ({ page }) => {
           await page.goto("/dashboard");

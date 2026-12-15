@@ -1,5 +1,5 @@
+import { QueryTimeoutError } from "@/lib/errors";
 import { createAdminClient, hasSupabaseAdminEnv } from "@/lib/supabase/admin";
-
 
 export const MAX_IN_MEMORY_BUCKETS = 10_000;
 const RATE_LIMIT_RPC_TIMEOUT_MS = 1000;
@@ -14,12 +14,25 @@ export function resetInMemoryRateLimitsForTests(): void {
   inMemoryBuckets.clear();
 }
 
+function touchInMemoryBucket(key: string, timestamps: number[]): void {
+  inMemoryBuckets.delete(key);
+  inMemoryBuckets.set(key, timestamps);
+}
+
 export async function checkRateLimit(
   params: { key: string; limit: number; windowSeconds: number; nowMs?: number },
-): Promise<{ allowed: boolean; remaining: number; retryAfterSeconds: number; backend: "supabase" | "memory" }> {
+): Promise<{
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds: number;
+  backend: "supabase" | "memory";
+}> {
   const { key, limit, windowSeconds, nowMs } = params;
-  const safeLimit = Math.max(1, limit);
-  const safeWindowSeconds = Math.max(1, windowSeconds);
+  const normalizedKey = key.trim().toLowerCase();
+  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 1;
+  const safeWindowSeconds = Number.isFinite(windowSeconds)
+    ? Math.max(1, Math.trunc(windowSeconds))
+    : 1;
   const hasCustomNowMs =
     typeof nowMs === "number" && Number.isFinite(nowMs);
 
@@ -56,14 +69,17 @@ export async function checkRateLimit(
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutId = setTimeout(
-          () => reject(new Error("consume_rate_limit RPC timeout")),
+          () =>
+            reject(
+              new QueryTimeoutError({ code: "RATE_LIMIT_RPC_TIMEOUT" }),
+            ),
           RATE_LIMIT_RPC_TIMEOUT_MS,
         );
       });
 
       const { data, error } = await Promise.race([
         admin.rpc("consume_rate_limit", {
-          p_bucket_key: key,
+          p_bucket_key: normalizedKey,
           p_limit: safeLimit,
           p_window_seconds: safeWindowSeconds,
         }),
@@ -101,7 +117,7 @@ export async function checkRateLimit(
   const windowStart = now - windowMs;
 
   if (
-    !inMemoryBuckets.has(key) &&
+    !inMemoryBuckets.has(normalizedKey) &&
     inMemoryBuckets.size >= MAX_IN_MEMORY_BUCKETS
   ) {
     const oldestKey = inMemoryBuckets.keys().next().value;
@@ -110,12 +126,12 @@ export async function checkRateLimit(
     }
   }
 
-  const recent = (inMemoryBuckets.get(key) ?? []).filter(
+  const recent = (inMemoryBuckets.get(normalizedKey) ?? []).filter(
     (ts) => ts > windowStart,
   );
 
   if (recent.length >= safeLimit) {
-    inMemoryBuckets.set(key, recent);
+    touchInMemoryBucket(normalizedKey, recent);
     const retryAfterSeconds = Math.max(
       1,
       Math.ceil((recent[0] + windowMs - now) / 1000),
@@ -129,7 +145,7 @@ export async function checkRateLimit(
   }
 
   recent.push(now);
-  inMemoryBuckets.set(key, recent);
+  touchInMemoryBucket(normalizedKey, recent);
   return {
     allowed: true,
     remaining: Math.max(0, safeLimit - recent.length),

@@ -54,6 +54,8 @@ export const DESIGN_TOKENS = {
     danger: "#dc2626",
     success: "#22c55e",
     warning: "#f59e0b",
+    "info-tint": "#f0f7ff",
+    "info-tint-border": "#d0e5fc",
 
     canvas: "#ffffff",
     "canvas-parchment": "#f9f9fb",

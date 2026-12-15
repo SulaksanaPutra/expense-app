@@ -146,3 +146,26 @@ export const COMMON_SSO_STATUS_LABEL = {
   ACTIVE: "Active",
   AVAILABLE: "Available",
 } as const;
+
+export const COMMON_DEMO_AUTH = {
+  DEFAULT_EMAIL: "demo@ledgersplit.test",
+  DEFAULT_PASSWORD: "LedgerSplitDemo!2026",
+  NODE_ENV_PRODUCTION: "production",
+  ENABLED_FLAG: "true",
+} as const;
+
+export const COMMON_HEALTH_PROBE = {
+  AUTH_HEALTH_PATH: "/auth/v1/health",
+  REST_ROOT_PATH: "/rest/v1/",
+  BEARER_PREFIX: "Bearer ",
+} as const;
+
+export const COMMON_POSTGREST_FILTER = {
+  ILIKE_PREFIX: ".ilike.%",
+  ILIKE_SUFFIX: "%",
+  OR_SEPARATOR: ",",
+} as const;
+
+export const COMMON_SESSION_ID = {
+  CURRENT_PREFIX: "session-current-",
+} as const;

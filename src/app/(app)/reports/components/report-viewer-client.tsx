@@ -4,21 +4,21 @@ import * as React from "react";
 import Link from "next/link";
 import { Download, RefreshCw, Sparkles } from "lucide-react";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { AiReportBuilderModal } from "@/components/shared/reports/ai-report-builder-modal";
+import { ReportDataTable } from "@/components/shared/reports/report-data-table";
+import { ReportFilterBar } from "@/components/shared/reports/report-filter-bar";
+import { ReportKpiStrip } from "@/components/shared/reports/report-kpi-strip";
+import {
+  formatGroupingSummary,
+  formatSyncedTimestamp,
+  formatTimeWindowLabel,
+} from "@/components/shared/reports/utils/report-viewer-helpers";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Button } from "@/components/ui/Button";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { formatCycleLabel } from "@/utils/url-state";
 import { useReportViewerState } from "../hooks/use-report-viewer-state";
-import {
-  formatGroupingSummary,
-  formatSyncedTimestamp,
-  formatTimeWindowLabel,
-} from "../utils/report-viewer-helpers";
-import { AiReportBuilderModal } from "./ai-report-builder-modal";
-import { ReportDataTable } from "./report-data-table";
-import { ReportFilterBar } from "./report-filter-bar";
-import { ReportKpiStrip } from "./report-kpi-strip";
 
 export interface ReportViewerClientProps {
   template: ReportTemplateResource;

@@ -11,7 +11,7 @@ import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
-import type { computeExpensesKpiSummary } from "../utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -19,9 +19,9 @@ import type { SettlementResource } from "@/dto/settlements";
 import { useExpensesClientController } from "@/app/(app)/expenses/hooks/use-expenses-client-controller";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
-import { ExpensesClientModals } from "./expenses-client-modals";
-import { ExpensesDesktopView } from "./expenses-desktop-view";
-import { ExpensesMobileList } from "./expenses-mobile-list";
+import { ExpensesClientModals } from "@/components/shared/expenses/expenses-client-modals";
+import { ExpensesDesktopView } from "@/components/shared/expenses/expenses-desktop-view";
+import { ExpensesMobileList } from "@/components/shared/expenses/expenses-mobile-list";
 import {
   isGroupSettledForUser,
   parseOwnershipParam,

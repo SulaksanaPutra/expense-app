@@ -36,14 +36,20 @@ const CURRENCY_META_MAP = new Map<string, { code: string; label: string; symbol:
   SUPPORTED_CURRENCIES.map((c) => [c.code, c]),
 );
 
+export function safeInt(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.trunc(value) || 0;
+}
+
 export function isValidCurrencyCode(code: string): boolean {
   return /^[A-Z]{3}$/.test(code);
 }
 
 export function getCurrencyMinorDigits(currency = "USD"): number {
-  const normalized = currency.toUpperCase();
+  const normalized = currency.trim().toUpperCase();
   const known = CURRENCY_META_MAP.get(normalized);
   if (known) return known.minorDigits;
+  if (!isValidCurrencyCode(normalized)) return 2;
 
   try {
     const resolved = new Intl.NumberFormat("en-US", {
@@ -58,9 +64,10 @@ export function getCurrencyMinorDigits(currency = "USD"): number {
 }
 
 export function getCurrencySymbol(currency = "USD"): string {
-  const normalized = currency.toUpperCase();
+  const normalized = currency.trim().toUpperCase();
   const known = CURRENCY_META_MAP.get(normalized);
   if (known) return known.symbol;
+  if (!isValidCurrencyCode(normalized)) return normalized;
 
   try {
     const parts = new Intl.NumberFormat("en-US", {
@@ -89,7 +96,10 @@ export function convertMinorUnitsToCurrency(
     return truncated === 0 ? 0 : truncated;
   }
 
-  const suppliedRate = fxRatesToTarget?.[normFrom];
+  const suppliedRate =
+    fxRatesToTarget && Object.hasOwn(fxRatesToTarget, normFrom)
+      ? fxRatesToTarget[normFrom]
+      : undefined;
   const fallbackRate = Number(
     ((DEFAULT_USD_PER_UNIT[normFrom] ?? 1) / (DEFAULT_USD_PER_UNIT[normTo] ?? 1)).toFixed(6),
   );
@@ -102,13 +112,18 @@ export function convertMinorUnitsToCurrency(
 
   const fromDigits = getCurrencyMinorDigits(normFrom);
   const toDigits = getCurrencyMinorDigits(normTo);
-  const fromScale = 10 ** fromDigits;
-  const toScale = 10 ** toDigits;
+  const digitDiff = toDigits - fromDigits;
 
   const sign = truncated < 0 ? -1 : 1;
   const absMinor = Math.abs(truncated);
-  const convertedAbs = Math.round((absMinor / fromScale) * rate * toScale);
-  if (convertedAbs === 0) return 0;
+  const scaled =
+    digitDiff === 0
+      ? absMinor * rate
+      : digitDiff > 0
+        ? absMinor * rate * 10 ** digitDiff
+        : (absMinor * rate) / 10 ** -digitDiff;
+  const convertedAbs = Math.round(scaled);
+  if (!Number.isFinite(convertedAbs) || convertedAbs === 0) return 0;
   return sign * convertedAbs;
 }
 
@@ -125,8 +140,9 @@ export function formatMinorUnitsDecimal(
 ): string {
   const zero = BigInt(0);
   const safeUnits = toSafeBigIntMinorUnits(minorUnits);
-  const normalizedCurrency = isValidCurrencyCode(currency.toUpperCase())
-    ? currency.toUpperCase()
+  const trimmedCurrency = currency.trim().toUpperCase();
+  const normalizedCurrency = isValidCurrencyCode(trimmedCurrency)
+    ? trimmedCurrency
     : "USD";
   const digits = getCurrencyMinorDigits(normalizedCurrency);
 
@@ -159,8 +175,9 @@ export function formatMinorUnits(
 ): string {
   const zero = BigInt(0);
   const safeUnits = toSafeBigIntMinorUnits(minorUnits);
-  const normalizedCurrency = isValidCurrencyCode(currency.toUpperCase())
-    ? currency.toUpperCase()
+  const trimmedCurrency = currency.trim().toUpperCase();
+  const normalizedCurrency = isValidCurrencyCode(trimmedCurrency)
+    ? trimmedCurrency
     : "USD";
   const digits = getCurrencyMinorDigits(normalizedCurrency);
   const isNegative = safeUnits < zero && !options.absolute;

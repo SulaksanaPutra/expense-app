@@ -324,7 +324,7 @@ function extractControllerRefFromHandler(handlerNode, sourceFile) {
 function defaultStatusesForOperation(method, openApiPath, handlerNode) {
   if (openApiPath === "/api/health") return [200];
   if (openApiPath === "/api/ready") return [200, 503];
-  if (openApiPath === "/api/auth/passkey") return [501];
+  if (openApiPath === "/api/auth/passkey") return [409, 501];
 
   const handlerText = handlerNode ? handlerNode.getText() : "";
   const explicitStatuses = new Set();

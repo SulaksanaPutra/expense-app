@@ -83,9 +83,20 @@ SET
   notification_prefs = EXCLUDED.notification_prefs,
   updated_at = EXCLUDED.updated_at;
 
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'auto_include_in_expenses') THEN
+    ALTER TABLE public.users RENAME COLUMN auto_include_in_expenses TO drop_auto_include_in_expenses;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'notification_prefs') THEN
+    ALTER TABLE public.users RENAME COLUMN notification_prefs TO drop_notification_prefs;
+  END IF;
+END;
+$$;
+
 ALTER TABLE public.users
-  DROP COLUMN IF EXISTS auto_include_in_expenses,
-  DROP COLUMN IF EXISTS notification_prefs;
+  DROP COLUMN IF EXISTS drop_auto_include_in_expenses,
+  DROP COLUMN IF EXISTS drop_notification_prefs;
 
 -- ============================================================================
 -- 2. Create public.group_settings, backfill from public.groups,
@@ -280,11 +291,28 @@ ALTER TABLE public.groups
     split_mode IN ('EQUAL', 'PERCENTAGE', 'SHARES', 'CUSTOM')
   );
 
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'auto_settle_on_reset') THEN
+    ALTER TABLE public.groups RENAME COLUMN auto_settle_on_reset TO drop_auto_settle_on_reset;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'allow_any_member_add_expense') THEN
+    ALTER TABLE public.groups RENAME COLUMN allow_any_member_add_expense TO drop_allow_any_member_add_expense;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'require_receipt_over_100') THEN
+    ALTER TABLE public.groups RENAME COLUMN require_receipt_over_100 TO drop_require_receipt_over_100;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'groups' AND column_name = 'send_cycle_close_reminders') THEN
+    ALTER TABLE public.groups RENAME COLUMN send_cycle_close_reminders TO drop_send_cycle_close_reminders;
+  END IF;
+END;
+$$;
+
 ALTER TABLE public.groups
-  DROP COLUMN IF EXISTS auto_settle_on_reset,
-  DROP COLUMN IF EXISTS allow_any_member_add_expense,
-  DROP COLUMN IF EXISTS require_receipt_over_100,
-  DROP COLUMN IF EXISTS send_cycle_close_reminders;
+  DROP COLUMN IF EXISTS drop_auto_settle_on_reset,
+  DROP COLUMN IF EXISTS drop_allow_any_member_add_expense,
+  DROP COLUMN IF EXISTS drop_require_receipt_over_100,
+  DROP COLUMN IF EXISTS drop_send_cycle_close_reminders;
 
 -- ============================================================================
 -- 3. Create append-only public.expense_adjustments, migrate legacy adjustment
@@ -392,8 +420,18 @@ DROP INDEX IF EXISTS public.idx_expenses_adjustment_for;
 
 ALTER TABLE public.expenses
   DROP CONSTRAINT IF EXISTS expenses_adjustment_for_expense_id_fkey,
-  DROP COLUMN IF EXISTS adjustment_for_expense_id,
   DROP CONSTRAINT IF EXISTS expenses_amount_non_zero_chk;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'adjustment_for_expense_id') THEN
+    ALTER TABLE public.expenses RENAME COLUMN adjustment_for_expense_id TO drop_adjustment_for_expense_id;
+  END IF;
+END;
+$$;
+
+ALTER TABLE public.expenses
+  DROP COLUMN IF EXISTS drop_adjustment_for_expense_id;
 
 -- Pre-flight check before enforcing expenses_amount_pos_chk
 DO $$
@@ -536,7 +574,7 @@ RETURNS BIGINT
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF auth.uid() IS NOT NULL AND NOT public.is_group_member(p_group_id) THEN
@@ -601,6 +639,8 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.get_member_net_balance_cents(UUID, UUID) FROM PUBLIC, anon, authenticated;
+
 -- ============================================================================
 -- 4. Add expense_revisions.is_latest, backfill latest rows, partial unique index
 -- ============================================================================
@@ -623,7 +663,7 @@ FROM ranked_revisions rr
 WHERE er.id = rr.id
   AND er.is_latest IS DISTINCT FROM (rr.rn = 1);
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_expense_revisions_latest
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_expense_revisions_latest
   ON public.expense_revisions(expense_id)
   WHERE is_latest = TRUE;
 
@@ -635,7 +675,7 @@ CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF NEW.email IS NOT NULL THEN
@@ -659,6 +699,8 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.handle_new_auth_user() FROM PUBLIC, anon, authenticated;
 
 -- ============================================================================
 -- 6. Sync supabase_realtime publication with newly created tables

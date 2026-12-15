@@ -1,5 +1,5 @@
 "use client";
-import type { composeSplitGroupViewModel } from "../utils/types";
+import type { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 

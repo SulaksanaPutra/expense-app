@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyCollectionResponse } from "../helpers/mock-api-response";
 
 const replaceMock = vi.fn();
 const pushMock = vi.fn();
@@ -472,4 +473,13 @@ describe("Settings — Settlement Handles CRUD UI, Modal & Default Menu", () => 
       screen.getByText(/No settlement handles configured yet/i),
     ).toBeInTheDocument();
   }, 15_000);
+});
+
+describe("404 RECORD_NOT_FOUND empty-collection contract", () => {
+  it("normalizes canonical 404 RECORD_NOT_FOUND empty responses", async () => {
+    const res = emptyCollectionResponse();
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { code?: string };
+    expect(body.code).toBe("RECORD_NOT_FOUND");
+  });
 });

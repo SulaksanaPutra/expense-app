@@ -169,20 +169,19 @@ describe("groupsController", () => {
 });
 
 describe("groupSettingsController", () => {
-  it("requires active membership on get and updates settings", async () => {
+  it("requires active membership on get and updates settings atomically via RPC", async () => {
     mockClientWith([{ data: MOCK_FORMER_MEMBER, error: null }]);
     await expect(groupSettingsController.get({ groupId: GROUP_ID })).rejects.toBeInstanceOf(AccessDeniedError);
 
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: { handle_id: HANDLE_ID }, error: null },
       { data: { ...MOCK_SETTING, auto_settle_on_reset: false }, error: null },
     ]);
     const res = await groupSettingsController.update({
       groupId: GROUP_ID, autoSettleOnReset: false, defaultSettlementHandleId: HANDLE_ID,
     });
     expect(res.data.autoSettleOnReset).toBe(false);
-    expect(hasCall(calls, "rpc", "set_default_settlement_handle")).toBe(true);
+    expect(hasCall(calls, "rpc", "update_group_settings_atomic")).toBe(true);
   });
 
   it("rejects non-admin updates with AccessDeniedError", async () => {
@@ -238,7 +237,7 @@ describe("groupInvitesController", () => {
     ).rejects.toBeInstanceOf(DomainConflictError);
   });
 
-  it("creates and accepts a signed invite", async () => {
+  it("creates and accepts a signed invite atomically via RPC", async () => {
     const token = makeSignedInviteToken({
       groupId: GROUP_ID, slug: MOCK_GROUP.slug, version: MOCK_GROUP.invite_token_version,
     });
@@ -254,15 +253,14 @@ describe("groupInvitesController", () => {
     expect(created.data.invitePath).toContain(MOCK_GROUP.slug);
 
     getUserIdMock.mockResolvedValue(MEMBER_ID);
-    mockClientWith([
+    const acceptCalls = mockClientWith([
       { data: MOCK_GROUP, error: null },
       { data: createdInvite, error: null },
-      { data: null, error: { code: "PGRST116", message: "No rows" } },
       { data: MOCK_REGULAR_MEMBER, error: null },
-      { data: { ...createdInvite, status: GROUP_INVITE_STATUS.ACCEPTED }, error: null },
     ]);
     const joined = await groupInvitesController.accept({ slug: MOCK_GROUP.slug, token });
     expect(joined.data.groupId).toBe(GROUP_ID);
     expect(joined.data.joinedSharePercentage).toBe(50);
+    expect(hasCall(acceptCalls, "rpc", "accept_group_invite_atomic")).toBe(true);
   });
 });

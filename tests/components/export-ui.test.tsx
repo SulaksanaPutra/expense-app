@@ -387,11 +387,16 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     );
     expect(exportCalls[0]?.[0]).toBe("/api/expenses/report");
     expect(exportCalls[1]?.[0]).toBe("/api/expenses/report");
-    expect(revokeObjectURLMock).toHaveBeenCalledWith(
-      "blob:https://ledgersplit.local/csv-1",
-    );
-    expect(revokeObjectURLMock).toHaveBeenCalledWith(
-      "blob:https://ledgersplit.local/json-2",
+    await waitFor(
+      () => {
+        expect(revokeObjectURLMock).toHaveBeenCalledWith(
+          "blob:https://ledgersplit.local/csv-1",
+        );
+        expect(revokeObjectURLMock).toHaveBeenCalledWith(
+          "blob:https://ledgersplit.local/json-2",
+        );
+      },
+      { timeout: 2500 },
     );
   });
 

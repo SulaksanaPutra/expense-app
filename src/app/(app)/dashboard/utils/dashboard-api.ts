@@ -1,3 +1,4 @@
+import { stepCycleSlugSafe } from "@/components/shared/dashboard/utils/dashboard-cycles";
 import type { ListBillingCyclesResponse } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { ListGroupBalancesResponse } from "@/dto/group-balances";
@@ -10,7 +11,6 @@ import type {
 import type { ListSettlementsResponse } from "@/dto/settlements";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { stepCycleSlugSafe } from "./dashboard-cycles";
 
 export async function fetchDashboardFlatSnapshot(params: {
   groupIds: readonly string[];

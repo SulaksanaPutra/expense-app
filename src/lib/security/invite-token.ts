@@ -1,33 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type {
+  InviteTokenResource,
+  VerifyInviteTokenResponse,
+} from "@/dto/service-internals";
 import { ServiceNotConfiguredError, ValidationDomainError } from "@/lib/errors";
 import { GROUP_INVITE_STATUS } from "@/types";
 
 const DEV_FALLBACK_SECRET = "ledgersplit-dev-invite-signing-secret-v1";
-
-export interface InviteTokenPayload {
-  g: string;
-  s: string;
-  v: number;
-  iat: number;
-  exp?: number;
-}
-
-export type VerifyInviteTokenResult =
-  | {
-      ok: true;
-      payload: InviteTokenPayload;
-    }
-  | {
-      ok: false;
-      code:
-        | "MISSING_TOKEN"
-        | "MALFORMED_TOKEN"
-        | "INVALID_SIGNATURE"
-        | "MISMATCHED_SLUG"
-        | "EXPIRED"
-        | "REVOKED";
-      message: string;
-    };
 
 function getInviteSigningSecret(explicitSecret?: string): string {
   if (explicitSecret) {
@@ -61,17 +40,18 @@ export function createSignedInviteToken(params: {
   secret?: string;
 }): string {
   const version = Math.trunc(params.version);
+  const issuedAtMs = params.issuedAtMs ?? Date.now();
   if (
     !params.groupId ||
     !params.slug ||
     !Number.isInteger(version) ||
-    version < 1
+    version < 1 ||
+    !Number.isFinite(issuedAtMs)
   ) {
     throw new ValidationDomainError({ code: "INVALID_INVITE_TOKEN_PARAMS" });
   }
 
-  const issuedAtMs = params.issuedAtMs ?? Date.now();
-  const payload: InviteTokenPayload = {
+  const payload: InviteTokenResource = {
     g: params.groupId,
     s: params.slug,
     v: version,
@@ -104,7 +84,7 @@ export function verifySignedInviteToken(params: {
   nowMs?: number;
   maxAgeMs?: number;
   secret?: string;
-}): VerifyInviteTokenResult {
+}): VerifyInviteTokenResponse {
   const rawToken = typeof params.token === "string" ? params.token.trim() : "";
   if (!rawToken) {
     return {
@@ -150,8 +130,22 @@ export function verifySignedInviteToken(params: {
 
   let parsed: unknown;
   try {
-    const decoded = Buffer.from(payloadB64, "base64url").toString("utf8");
-    parsed = JSON.parse(decoded);
+    if (!payloadB64 || payloadB64.length % 4 === 1) {
+      return {
+        ok: false,
+        code: "MALFORMED_TOKEN",
+        message: "This invite token could not be decoded.",
+      };
+    }
+    const decodedBuf = Buffer.from(payloadB64, "base64url");
+    if (decodedBuf.toString("base64url") !== payloadB64) {
+      return {
+        ok: false,
+        code: "MALFORMED_TOKEN",
+        message: "This invite token could not be decoded.",
+      };
+    }
+    parsed = JSON.parse(decodedBuf.toString("utf8"));
   } catch (err) {
     console.warn("[invite-token] Token decode failed:", err);
     return {
@@ -161,7 +155,7 @@ export function verifySignedInviteToken(params: {
     };
   }
 
-  if (!parsed || typeof parsed !== "object") {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return {
       ok: false,
       code: "MALFORMED_TOKEN",
@@ -169,7 +163,7 @@ export function verifySignedInviteToken(params: {
     };
   }
 
-  const candidate = parsed as Partial<InviteTokenPayload>;
+  const candidate = parsed as Partial<InviteTokenResource>;
   if (
     typeof candidate.g !== "string" ||
     !candidate.g ||
@@ -188,6 +182,17 @@ export function verifySignedInviteToken(params: {
     };
   }
 
+  if (
+    candidate.exp !== undefined &&
+    (typeof candidate.exp !== "number" || !Number.isFinite(candidate.exp))
+  ) {
+    return {
+      ok: false,
+      code: "MALFORMED_TOKEN",
+      message: "This invite token payload is invalid.",
+    };
+  }
+
   if (candidate.s !== params.expectedSlug) {
     return {
       ok: false,
@@ -196,7 +201,10 @@ export function verifySignedInviteToken(params: {
     };
   }
 
-  const nowMs = params.nowMs ?? Date.now();
+  const nowMs =
+    typeof params.nowMs === "number" && Number.isFinite(params.nowMs)
+      ? params.nowMs
+      : Date.now();
   if (typeof candidate.exp === "number" && nowMs > candidate.exp) {
     return {
       ok: false,

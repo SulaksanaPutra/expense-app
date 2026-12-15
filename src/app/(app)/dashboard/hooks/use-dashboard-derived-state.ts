@@ -3,16 +3,16 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
+import {
+  getBillingCycleWindow,
+  isBillingCycleClosedForWindow,
+} from "@/components/shared/dashboard/utils/dashboard-cycles";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import {
-  getBillingCycleWindow,
-  isBillingCycleClosedForWindow,
-} from "../utils/dashboard-cycles";
 
 const RECENT_TX_PAGE_SIZE = 5;
 

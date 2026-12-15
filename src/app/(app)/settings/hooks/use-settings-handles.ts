@@ -3,15 +3,15 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { ToastItemProps } from "@/components/ui/Toast";
+import {
+  PROVIDER_LABELS,
+  parseJsonResponse,
+} from "@/components/shared/settings/utils/constants";
 import type {
   DeleteSettlementHandleResponse,
   SettlementHandleResource,
   UpdateSettlementHandleResponse,
 } from "@/dto/settlement-handles";
-import {
-  PROVIDER_LABELS,
-  parseJsonResponse,
-} from "@/app/(app)/settings/utils/constants";
 
 function mergeSavedHandle(
   current: SettlementHandleResource[],
