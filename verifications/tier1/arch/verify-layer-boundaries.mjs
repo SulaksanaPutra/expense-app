@@ -602,6 +602,18 @@ export function auditLayerBoundaries(rootDir, options = {}) {
                 detail: `Disallowed subdirectory "${relSub}/" inside ${relEntry}/; only ${Array.from(allowedSubdirs).join(", ")} are permitted.`,
               });
             }
+          } else {
+            // Depth-3 enforcement: no nested subdirectories inside hooks/ or utils/
+            const subDir = path.join(bucketDir, sub.name);
+            for (const nested of fs.readdirSync(subDir, { withFileTypes: true })) {
+              if (!nested.isDirectory()) continue;
+              const relNested = `${relSub}/${nested.name}`;
+              violations.push({
+                rule: "components-colocation-boundary",
+                file: relNested,
+                detail: `Nested subdirectory "${relNested}/" is forbidden inside ${relSub}/; keep ${sub.name}/ flat.`,
+              });
+            }
           }
         }
       }
