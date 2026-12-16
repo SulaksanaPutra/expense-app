@@ -646,8 +646,15 @@ function computeTypeNestingDepth(typeNode, interfaceMap, visited = new Set()) {
       const nextVisited = new Set(visited);
       nextVisited.add(name);
       const decl = interfaceMap.get(name);
+      if (
+        ts.isTypeAliasDeclaration(decl) &&
+        !ts.isTypeLiteralNode(decl.type) &&
+        !ts.isIntersectionTypeNode(decl.type)
+      ) {
+        return computeTypeNestingDepth(decl.type, interfaceMap, nextVisited);
+      }
       let maxProp = 0;
-      for (const member of decl.members) {
+      for (const member of getDtoTypeMembers(decl)) {
         if (ts.isPropertySignature(member) && member.type) {
           const d = computeTypeNestingDepth(member.type, interfaceMap, nextVisited);
           if (d > maxProp) maxProp = d;

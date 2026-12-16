@@ -78,6 +78,10 @@ function isLikelyCssClassContext(line, matchIndex) {
   if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
     return false;
   }
+  // Ignore console/logger prefix tags like `console.warn("[module:fn] ...")`
+  if (/\bconsole\.(?:log|warn|error|info|debug)\s*\(/.test(line)) {
+    return false;
+  }
   // Ignore URLs or regex literals
   const prefix = line.slice(Math.max(0, matchIndex - 12), matchIndex);
   if (prefix.includes("http://") || prefix.includes("https://")) {
@@ -139,6 +143,7 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
     });
 
     // TSX AST pass: flag static visual keys inside JSX style={{ ... }}
+    // Skip stylesheet-less root document error boundaries (components rendering <html> without importing CSS)
     if (absPath.endsWith(".tsx")) {
       const sf = ts.createSourceFile(
         absPath,
@@ -147,6 +152,29 @@ export function auditArbitraryClasses(rootDir = process.cwd(), options = {}) {
         true,
         ts.ScriptKind.TSX,
       );
+      let importsCss = false;
+      let rendersHtmlRoot = false;
+      const detectRootDocBoundary = (node) => {
+        if (
+          ts.isImportDeclaration(node) &&
+          ts.isStringLiteral(node.moduleSpecifier) &&
+          /\.css(?:$|\?)/.test(node.moduleSpecifier.text)
+        ) {
+          importsCss = true;
+        }
+        if (
+          (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+          ts.isIdentifier(node.tagName) &&
+          node.tagName.text === "html"
+        ) {
+          rendersHtmlRoot = true;
+        }
+        ts.forEachChild(node, detectRootDocBoundary);
+      };
+      detectRootDocBoundary(sf);
+      if (rendersHtmlRoot && !importsCss) {
+        continue;
+      }
       const unwrapStyleExpr = (expr) => {
         let cur = expr;
         while (

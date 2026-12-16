@@ -717,7 +717,7 @@ export function analyzeProductionFileForStubs(filePath, content) {
       if (isDevShortCircuit) {
         const rightText = node.right.getText(sourceFile);
         const isAuthFile = AUTH_SENSITIVE_FILE_RE.test(normalizedPath);
-        if (isAuthFile || AUTH_BYPASS_BODY_RE.test(rightText)) {
+        if (isAuthFile || DEV_AUTH_BYPASS_BRANCH_RE.test(rightText)) {
           violations.push({
             file: normalizedPath,
             line: lineAt(sourceFile, node.getStart(sourceFile)),

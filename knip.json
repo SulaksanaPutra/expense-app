@@ -22,15 +22,16 @@
     "verifications/tier1/arch/verify-architecture-patterns.mjs",
     "verifications/tier1/arch/verify-layer-boundaries.mjs",
     "verifications/tier1/business-logic/stryker.config.mjs",
-    "verifications/tier1/configs/eslint.config.recommended.mjs",
-    "verifications/tier1/configs/stylelint.config.recommended.mjs",
-    "verifications/tier1/configs/vitest.config.recommended.ts",
     "verifications/tier1/semgrep/check-production-stubs.mjs",
     "verifications/tier1/semgrep/check-suppressions.mjs",
     "verifications/tier2/security-triage.mjs",
     "verifications/tier2/visual-audit.mjs",
     "verifications/tier3/evaluator-harness.mjs",
     "verifications/tier3/graduate-ratchet.mjs"
+  ],
+  // Reference config templates are not active workspace entrypoints
+  "ignore": [
+    "verifications/tier1/configs/**"
   ],
   // Documented ignore entries — every entry carries an explicit reason
   "ignoreDependencies": [

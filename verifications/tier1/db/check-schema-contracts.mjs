@@ -465,23 +465,79 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       }
     }
 
-    // 4. Track created & dropped tables (including CREATE UNLOGGED TABLE)
+    // 4. Track created, renamed, & dropped tables in execution order (including CREATE UNLOGGED TABLE and DO $$ renames/drops)
+    const tableEvents = [];
     const createTableRe =
       /\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?"?([a-z0-9_]+)"?\b/gi;
     while ((m = createTableRe.exec(ddlSql)) !== null) {
-      activeTables.set(m[1].toLowerCase(), { file: rel, line: lineAt(ddlSql, m.index) });
+      tableEvents.push({
+        type: "create",
+        index: m.index,
+        table: m[1].toLowerCase(),
+        line: lineAt(ddlSql, m.index),
+      });
+    }
+
+    const renameTableRe =
+      /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:public\.)?"?([a-z0-9_]+)"?\s+RENAME\s+TO\s+"?([a-z0-9_]+)"?\b/gi;
+    while ((m = renameTableRe.exec(cleanSql)) !== null) {
+      tableEvents.push({
+        type: "rename",
+        index: m.index,
+        from: m[1].toLowerCase(),
+        to: m[2].toLowerCase(),
+      });
     }
 
     const dropTableRe =
       /\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:public\.)?"?([a-z0-9_]+)"?\b/gi;
-    while ((m = dropTableRe.exec(ddlSql)) !== null) {
-      const tbl = m[1].toLowerCase();
-      activeTables.delete(tbl);
-      activeTableColumns.delete(tbl);
-      nonCascadingUserFkTables.delete(tbl);
-      rlsEnabledTables.delete(tbl);
-      activePoliciesByTable.delete(tbl);
-      tablesEverHadPolicy.delete(tbl);
+    while ((m = dropTableRe.exec(cleanSql)) !== null) {
+      tableEvents.push({
+        type: "drop",
+        index: m.index,
+        table: m[1].toLowerCase(),
+      });
+    }
+
+    tableEvents.sort((a, b) => a.index - b.index);
+    for (const ev of tableEvents) {
+      if (ev.type === "create") {
+        activeTables.set(ev.table, { file: rel, line: ev.line });
+      } else if (ev.type === "rename") {
+        const { from, to } = ev;
+        if (activeTables.has(from)) {
+          activeTables.set(to, activeTables.get(from));
+          activeTables.delete(from);
+        }
+        if (activeTableColumns.has(from)) {
+          activeTableColumns.set(to, activeTableColumns.get(from));
+          activeTableColumns.delete(from);
+        }
+        if (nonCascadingUserFkTables.has(from)) {
+          nonCascadingUserFkTables.add(to);
+          nonCascadingUserFkTables.delete(from);
+        }
+        if (rlsEnabledTables.has(from)) {
+          rlsEnabledTables.add(to);
+          rlsEnabledTables.delete(from);
+        }
+        if (activePoliciesByTable.has(from)) {
+          activePoliciesByTable.set(to, activePoliciesByTable.get(from));
+          activePoliciesByTable.delete(from);
+        }
+        if (tablesEverHadPolicy.has(from)) {
+          tablesEverHadPolicy.set(to, tablesEverHadPolicy.get(from));
+          tablesEverHadPolicy.delete(from);
+        }
+      } else if (ev.type === "drop") {
+        const tbl = ev.table;
+        activeTables.delete(tbl);
+        activeTableColumns.delete(tbl);
+        nonCascadingUserFkTables.delete(tbl);
+        rlsEnabledTables.delete(tbl);
+        activePoliciesByTable.delete(tbl);
+        tablesEverHadPolicy.delete(tbl);
+      }
     }
 
     const dropFnRe =
@@ -542,7 +598,10 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
           `${stmtKind} "${rawPolicyName}" on "public.${tblName}" omits an explicit TO role clause (defaults to PUBLIC/anon in Postgres); restrict policies TO authenticated.`,
         );
       }
-      if (/\bTO\s+[^;]*\b(?:anon|public)\b/i.test(policyBody)) {
+      const toRoleClauseMatch = policyBody.match(
+        /\bTO\s+((?:(?!\b(?:USING|WITH\s+CHECK)\b)[^;])*)/i,
+      );
+      if (toRoleClauseMatch && /\b(?:anon|public)\b/i.test(toRoleClauseMatch[1])) {
         add(
           "no-permissive-rls-policy",
           rel,
@@ -608,41 +667,61 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       }
     };
 
+    const policyEvents = [];
     const createPolicyRe =
       /\bCREATE\s+POLICY\s+(?:"([^"]+)"|([a-zA-Z0-9_]+))\s+ON\s+(?:(?:"?public"?)\s*\.\s*)?"?([a-z0-9_]+)"?([^;]*);/gi;
     while ((m = createPolicyRe.exec(ddlSql)) !== null) {
-      const rawName = m[1] || m[2];
-      const policyName = rawName.toLowerCase();
-      const tblName = m[3].toLowerCase();
-      const policyBody = m[4] || "";
-      const pLine = lineAt(ddlSql, m.index);
-
-      if (!activePoliciesByTable.has(tblName)) {
-        activePoliciesByTable.set(tblName, new Set());
-      }
-      activePoliciesByTable.get(tblName).add(policyName);
-      if (!tablesEverHadPolicy.has(tblName)) {
-        tablesEverHadPolicy.set(tblName, { file: rel, line: pLine });
-      }
-      validatePolicyBody(rawName, tblName, policyBody, pLine, "RLS policy");
+      policyEvents.push({
+        type: "create",
+        index: m.index,
+        rawName: m[1] || m[2],
+        policyName: (m[1] || m[2]).toLowerCase(),
+        tblName: m[3].toLowerCase(),
+        policyBody: m[4] || "",
+        pLine: lineAt(ddlSql, m.index),
+      });
     }
 
     const alterPolicyRe =
       /\bALTER\s+POLICY\s+(?:"([^"]+)"|([a-zA-Z0-9_]+))\s+ON\s+(?:(?:"?public"?)\s*\.\s*)?"?([a-z0-9_]+)"?([^;]*);/gi;
     while ((m = alterPolicyRe.exec(ddlSql)) !== null) {
-      const rawName = m[1] || m[2];
-      const tblName = m[3].toLowerCase();
-      const policyBody = m[4] || "";
-      const pLine = lineAt(ddlSql, m.index);
-      validatePolicyBody(rawName, tblName, policyBody, pLine, "ALTER POLICY");
+      policyEvents.push({
+        type: "alter",
+        index: m.index,
+        rawName: m[1] || m[2],
+        tblName: m[3].toLowerCase(),
+        policyBody: m[4] || "",
+        pLine: lineAt(ddlSql, m.index),
+      });
     }
 
     const dropPolicyRe =
       /\bDROP\s+POLICY\s+(?:IF\s+EXISTS\s+)?(?:"([^"]+)"|([a-zA-Z0-9_]+))\s+ON\s+(?:(?:"?public"?)\s*\.\s*)?"?([a-z0-9_]+)"?/gi;
     while ((m = dropPolicyRe.exec(ddlSql)) !== null) {
-      const policyName = (m[1] || m[2]).toLowerCase();
-      const tblName = m[3].toLowerCase();
-      activePoliciesByTable.get(tblName)?.delete(policyName);
+      policyEvents.push({
+        type: "drop",
+        index: m.index,
+        policyName: (m[1] || m[2]).toLowerCase(),
+        tblName: m[3].toLowerCase(),
+      });
+    }
+
+    policyEvents.sort((a, b) => a.index - b.index);
+    for (const ev of policyEvents) {
+      if (ev.type === "create") {
+        if (!activePoliciesByTable.has(ev.tblName)) {
+          activePoliciesByTable.set(ev.tblName, new Set());
+        }
+        activePoliciesByTable.get(ev.tblName).add(ev.policyName);
+        if (!tablesEverHadPolicy.has(ev.tblName)) {
+          tablesEverHadPolicy.set(ev.tblName, { file: rel, line: ev.pLine });
+        }
+        validatePolicyBody(ev.rawName, ev.tblName, ev.policyBody, ev.pLine, "RLS policy");
+      } else if (ev.type === "alter") {
+        validatePolicyBody(ev.rawName, ev.tblName, ev.policyBody, ev.pLine, "ALTER POLICY");
+      } else if (ev.type === "drop") {
+        activePoliciesByTable.get(ev.tblName)?.delete(ev.policyName);
+      }
     }
 
     // 5. Zero CREATE VIEW statements (including inside DO $$ blocks)
@@ -695,7 +774,9 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         }
       }
       const fnStmt = stmtEndOffset > 0 ? rest.slice(0, stmtEndOffset) : rest;
+      const rawFnStmt = commentFreeSql.slice(startIdx, startIdx + fnStmt.length);
       let fnSignature = fnStmt;
+      let rawFnSignature = rawFnStmt;
       let fnBody = "";
       if (dollarMatch && dollarMatch.index !== undefined) {
         const tag = dollarMatch[0];
@@ -706,6 +787,10 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
             fnStmt.slice(0, dollarMatch.index) +
             " " +
             fnStmt.slice(closeBodyIdx + tag.length);
+          rawFnSignature =
+            rawFnStmt.slice(0, dollarMatch.index) +
+            " " +
+            rawFnStmt.slice(closeBodyIdx + tag.length);
         }
       }
       activeFunctions.set(fnName.toLowerCase(), {
@@ -715,9 +800,9 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         body: fnBody,
       });
       if (
-        /\bSECURITY\s+DEFINER\b/i.test(fnSignature) &&
+        /\bSECURITY\s+DEFINER\b/i.test(rawFnSignature) &&
         !/\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(
-          fnSignature,
+          rawFnSignature,
         )
       ) {
         add(
@@ -734,9 +819,10 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
     while ((m = alterFnRe.exec(ddlSql)) !== null) {
       const fnName = m[1];
       const stmt = m[0];
+      const rawAlterStmt = commentFreeSql.slice(m.index, m.index + stmt.length);
       if (
-        /\bSECURITY\s+DEFINER\b/i.test(stmt) &&
-        !/\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(stmt)
+        /\bSECURITY\s+DEFINER\b/i.test(rawAlterStmt) &&
+        !/\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(rawAlterStmt)
       ) {
         add(
           "security-definer-search-path",
