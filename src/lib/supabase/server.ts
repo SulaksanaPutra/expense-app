@@ -6,7 +6,7 @@ import {
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
 import { getSupabaseEnv } from "./env";
-import { createMockSupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
+import { createInMemorySupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
 import { wrapSupabaseClient } from "./wrapper";
 
 export async function createClient(
@@ -14,7 +14,7 @@ export async function createClient(
 ): Promise<SupabaseClient<Database>> {
   if (isE2EMockSupabaseEnabled()) {
     const cookieStore = await cookies();
-    return createMockSupabaseClient({
+    return createInMemorySupabaseClient({
       get(name) {
         return cookieStore.get(name)?.value;
       },

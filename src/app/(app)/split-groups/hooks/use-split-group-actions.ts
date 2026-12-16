@@ -1,5 +1,5 @@
 "use client";
-import type { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
+import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
@@ -10,7 +10,7 @@ import { useGroupsLifecycle } from "@/app/(app)/split-groups/hooks/use-groups-li
 import { useGroupsMembership } from "@/app/(app)/split-groups/hooks/use-groups-membership";
 import { useGroupsMutations } from "@/app/(app)/split-groups/hooks/use-groups-mutations";
 import { useGroupsReminders } from "@/app/(app)/split-groups/hooks/use-groups-reminders";
-import { buildInvitePath } from "@/components/shared/split-groups/utils/group-ui-helpers";
+import { buildInvitePath } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 
 
 export function useSplitGroupActions(params: {

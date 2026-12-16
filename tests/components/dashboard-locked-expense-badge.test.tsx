@@ -28,7 +28,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { DashboardRecentTransactionsCard } from "@/components/shared/dashboard/dashboard-recent-transactions-card";
+import { DashboardRecentTransactionsCard } from "@/app/(app)/dashboard/components/dashboard-recent-transactions-card";
 
 afterEach(() => {
   cleanup();

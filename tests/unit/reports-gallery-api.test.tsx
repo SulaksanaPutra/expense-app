@@ -7,7 +7,7 @@ import {
   parseJsonResponse,
   patchReportTemplateApi,
   runReportTemplateApi,
-} from "@/components/shared/reports/utils/reports-gallery-api";
+} from "@/app/(app)/reports/utils/reports-gallery-api";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 
 function jsonResponse(body: unknown, status = 200): Response {

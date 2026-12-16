@@ -54,7 +54,7 @@ import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import type { UserResource } from "@/dto/users";
 import { ValidationDomainError } from "@/lib/errors";
-import { resolveSplitBreakdown } from "@/lib/expense-splits";
+import { resolveSplitBreakdown } from "@/lib/transform/expense-splits";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
 import type { ListExpensesRequest } from "@/dto/expenses";

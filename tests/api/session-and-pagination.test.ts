@@ -9,7 +9,7 @@ import {
   MAX_PAGE_SIZE,
   buildPaginationMeta,
   getPaginationRange,
-} from "@/lib/pagination";
+} from "@/lib/api/pagination";
 
 const { createWrappedClientMock, createWrappedAdminClientMock } = vi.hoisted(
   () => ({

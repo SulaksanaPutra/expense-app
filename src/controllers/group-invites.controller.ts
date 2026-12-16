@@ -23,7 +23,6 @@ import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
   GROUP_AUDIT_EVENT_TYPE,
-  GROUP_INVITE_DEFAULTS,
   GROUP_INVITE_ERROR_CODES,
   GROUP_INVITE_PREVIEW_STATUS,
   GROUP_INVITE_STATUS,
@@ -136,16 +135,18 @@ async function preview(
   }
 
   let existingMember: GroupMember | null = null;
-  try {
-    const candidate = await groupMembersService.getByGroupAndUser(
-      group.id,
-      currentUserId ?? GROUP_INVITE_DEFAULTS.NIL_UUID,
-    );
-    if (candidate.status === MEMBER_STATUS.ACTIVE) {
-      existingMember = candidate;
+  if (currentUserId) {
+    try {
+      const candidate = await groupMembersService.getByGroupAndUser(
+        group.id,
+        currentUserId,
+      );
+      if (candidate.status === MEMBER_STATUS.ACTIVE) {
+        existingMember = candidate;
+      }
+    } catch (err) {
+      if (!(err instanceof RecordNotFoundError)) throw err;
     }
-  } catch (err) {
-    if (!(err instanceof RecordNotFoundError)) throw err;
   }
 
   const { members } = await groupMembersService.listByGroup(group.id, { page: 1, pageSize: 100 });

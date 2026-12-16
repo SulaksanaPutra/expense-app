@@ -7,7 +7,7 @@ import {
 } from "@/dto/shell";
 import { UserResource } from "@/dto/users";
 import { UnauthenticatedError } from "@/lib/errors";
-import { loadOptionalRecord } from "@/lib/optional-record";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";

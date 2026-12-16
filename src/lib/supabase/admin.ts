@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { AdminServiceNotConfiguredError } from "@/lib/errors";
 import type { Database } from "@/types/database";
-import { createMockSupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
+import { createInMemorySupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
 import { wrapSupabaseClient } from "./wrapper";
 
 export function hasSupabaseAdminEnv(): boolean {
@@ -16,7 +16,7 @@ export function hasSupabaseAdminEnv(): boolean {
 
 export function createAdminClient(): SupabaseClient<Database> {
   if (isE2EMockSupabaseEnabled()) {
-    return createMockSupabaseClient();
+    return createInMemorySupabaseClient();
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

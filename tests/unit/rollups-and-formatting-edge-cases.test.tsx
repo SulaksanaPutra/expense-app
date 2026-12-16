@@ -17,7 +17,7 @@ import {
   getUserShareCents as getDashboardUserShareCents,
   isBillingCycleClosedForWindow as isDashboardBillingCycleClosedForWindow,
   stepCycleSlugSafe as stepDashboardCycleSlugSafe,
-} from "@/components/shared/dashboard/utils/dashboard-rollup";
+} from "@/app/(app)/dashboard/utils/dashboard-rollup";
 import {
   computeExpensesKpiSummary,
   createEmptyKpiSummary as createEmptyExpensesKpiSummary,
@@ -32,7 +32,7 @@ import {
   parseSortParam,
   parseStatusParam,
   stepCycleSlugSafe as stepExpensesCycleSlugSafe,
-} from "@/components/shared/expenses/utils/expenses-rollup";
+} from "@/app/(app)/expenses/utils/expenses-rollup";
 import {
   convertMinorUnitsToCurrency,
   formatMinorUnits,

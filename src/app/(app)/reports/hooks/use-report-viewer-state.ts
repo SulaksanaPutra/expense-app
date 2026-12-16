@@ -11,7 +11,7 @@ import {
   DEFAULT_REPORT_CATEGORIES,
   fetchReportTemplateRun,
   parseReportUrlFilters,
-} from "@/components/shared/reports/utils/report-viewer-helpers";
+} from "@/app/(app)/reports/utils/report-viewer-helpers";
 
 const SEARCH_DEBOUNCE_MS = 300;
 

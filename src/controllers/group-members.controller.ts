@@ -10,7 +10,7 @@ import {
   assertActiveGroupMember,
 } from "@/lib/auth/guards";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
+import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";

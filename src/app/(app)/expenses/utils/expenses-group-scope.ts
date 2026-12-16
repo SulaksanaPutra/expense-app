@@ -4,7 +4,7 @@ import type { ShellGroupResource } from "@/dto/shell";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { isBillingCycleClosedForWindow } from "@/components/shared/expenses/utils/expenses-helpers";
+import { isBillingCycleClosedForWindow } from "@/app/(app)/expenses/utils/expenses-helpers";
 
 export function buildModalGroups(
   initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[],

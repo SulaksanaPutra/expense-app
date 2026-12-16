@@ -1,5 +1,5 @@
 import type { ListSettlementsOutput, ListSettlementsRequest } from "@/dto/settlements";
-import { getPaginationRange } from "@/lib/pagination";
+import { getPaginationRange } from "@/lib/api/pagination";
 import { sessionService } from "@/services/session.service";
 import type { Settlement } from "@/types";
 import { isValidCycleSlug } from "@/utils/cycles";

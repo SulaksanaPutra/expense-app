@@ -48,7 +48,7 @@ import type { ExpenseResource } from "@/dto/expenses";
 import type { SettlementResource } from "@/dto/settlements";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
-import type { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
+import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 const TS = "2026-11-27T12:00:00.000Z";
 

@@ -8,12 +8,12 @@ import {
   getUserShareCents,
   isBillingCycleClosedForWindow,
   stepCycleSlugSafe,
-} from "@/components/shared/dashboard/utils/dashboard-cycles";
+} from "@/app/(app)/dashboard/utils/dashboard-cycles";
 import {
   computeDashboardKpiSummary,
   createEmptyKpiSummary,
-} from "@/components/shared/dashboard/utils/dashboard-rollup";
-import { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
+} from "@/app/(app)/dashboard/utils/dashboard-rollup";
+import { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { SplitBreakdownOutput } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
@@ -26,8 +26,8 @@ import {
   computePercentageSplit,
   computeSharesSplit,
   resolveSplitBreakdown,
-} from "@/lib/expense-splits";
-import { resolveLedgerSplit } from "@/lib/ledger-guards";
+} from "@/lib/transform/expense-splits";
+import { resolveLedgerSplit } from "@/lib/security/ledger-guards";
 import { MEMBER_STATUS, SPLIT_METHOD } from "@/types";
 import {
   ALL_GROUPS_VALUE,

@@ -466,7 +466,9 @@ describe("aiReportsService (#239)", () => {
   });
 
   it("emits non-PII usage/latency telemetry on success and failure, and sets responseMimeType on final synthesis turn", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation(() => true);
     const resolveEntities = vi
       .fn()
       .mockResolvedValue([{ id: ALICE_UUID, name: "Alice SecretName" }]);
@@ -522,8 +524,8 @@ describe("aiReportsService (#239)", () => {
     expect(finalTurnCall.config?.responseMimeType).toBe("application/json");
     expect(finalTurnCall.config?.tools).toBeUndefined();
 
-    expect(infoSpy).toHaveBeenCalledTimes(1);
-    const rawLog = String(infoSpy.mock.calls[0]?.[0] ?? "");
+    expect(stdoutSpy).toHaveBeenCalledTimes(1);
+    const rawLog = String(stdoutSpy.mock.calls[0]?.[0] ?? "").trim();
     expect(rawLog).not.toContain("Private prompt");
     expect(rawLog).not.toContain("Alice SecretName");
     const parsed = JSON.parse(rawLog) as Record<string, unknown>;
@@ -538,7 +540,7 @@ describe("aiReportsService (#239)", () => {
     });
     expect(typeof parsed.durationMs).toBe("number");
 
-    infoSpy.mockClear();
+    stdoutSpy.mockClear();
     mockGenerateContent.mockRejectedValueOnce(new Error("upstream down"));
     await expect(
       aiReportsService.interpretQuickChatPrompt({
@@ -547,8 +549,8 @@ describe("aiReportsService (#239)", () => {
       }),
     ).rejects.toThrow(AiServiceUnavailableError);
 
-    expect(infoSpy).toHaveBeenCalledTimes(1);
-    const errorLog = String(infoSpy.mock.calls[0]?.[0] ?? "");
+    expect(stdoutSpy).toHaveBeenCalledTimes(1);
+    const errorLog = String(stdoutSpy.mock.calls[0]?.[0] ?? "").trim();
     expect(errorLog).not.toContain("Sensitive query text");
     expect(JSON.parse(errorLog)).toMatchObject({
       event: "ai_report_interpretation",
@@ -559,6 +561,7 @@ describe("aiReportsService (#239)", () => {
       candidateTokens: null,
       totalTokens: null,
     });
+    stdoutSpy.mockRestore();
   });
 
   it("aborts and throws AiServiceUnavailableError when the 15s timeout is exceeded", async () => {

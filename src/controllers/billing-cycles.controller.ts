@@ -9,7 +9,7 @@ import {
   assertActiveGroupAdmin,
   assertActiveGroupMember,
 } from "@/lib/auth/guards";
-import { requireGroup } from "@/lib/ledger-guards";
+import { requireGroup } from "@/lib/security/ledger-guards";
 import { parseInput } from "@/lib/validation";
 import { billingCyclesService } from "@/services/billing-cycles.service";
 import { groupMembersService } from "@/services/group-members.service";

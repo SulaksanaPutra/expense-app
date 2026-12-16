@@ -6,7 +6,7 @@ import type { ToastItemProps } from "@/components/ui/Toast";
 import {
   PROVIDER_LABELS,
   parseJsonResponse,
-} from "@/components/shared/settings/utils/constants";
+} from "@/app/(app)/settings/utils/constants";
 import type {
   DeleteSettlementHandleResponse,
   SettlementHandleResource,

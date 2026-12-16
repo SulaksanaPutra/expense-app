@@ -6,7 +6,7 @@ import {
 import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
+import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { expenseReportsService } from "@/services/expense-reports.service";
 import { groupMembersService } from "@/services/group-members.service";

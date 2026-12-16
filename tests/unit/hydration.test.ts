@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DatabaseOperationError, RecordNotFoundError } from "@/lib/errors";
-import { HYDRATION_BATCH_SIZE, hydrateMapById } from "@/lib/hydration";
+import { HYDRATION_BATCH_SIZE, hydrateMapById } from "@/lib/transform/hydration";
 
 describe("hydrateMapById chunked batching (src/lib/hydration.ts)", () => {
   it("exports HYDRATION_BATCH_SIZE as 100", () => {

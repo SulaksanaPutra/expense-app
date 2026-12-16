@@ -1,20 +1,5 @@
 import { z } from "zod";
-import {
-  ExpenseAdjustmentResource,
-  type CreateExpenseAdjustmentRequest,
-  type CreateExpenseAdjustmentResponse,
-  type ListExpenseAdjustmentsResponse,
-} from "@/dto/expense-adjustments";
-import { UserResource } from "@/dto/users";
-import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { computeEqualSplit, resolveSplitBreakdown } from "@/lib/expense-splits";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
-import { resolveLedgerSplit } from "@/lib/ledger-guards";
-import { parseInput } from "@/lib/validation";
-import {
-  createExpenseAdjustmentSchema,
-  listExpenseAdjustmentsSchema,
-} from "@/lib/validation-schemas";
+import { SPLIT_METHOD } from "@/types";
 import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -26,7 +11,7 @@ async function list(
   rawInput: unknown,
 ): Promise<ListExpenseAdjustmentsResponse> {
   const request = parseInput(
-    z.unknown().pipe(listExpenseAdjustmentsSchema),
+    z.object({ groupId: z.uuid(), expenseId: z.uuid().optional() }),
     rawInput,
   );
 
@@ -67,7 +52,20 @@ async function create(
   rawInput: unknown,
 ): Promise<CreateExpenseAdjustmentResponse> {
   const request: CreateExpenseAdjustmentRequest = parseInput(
-    z.unknown().pipe(createExpenseAdjustmentSchema),
+    z.object({
+      groupId: z.uuid(),
+      expenseId: z.uuid(),
+      paidBy: z.uuid().optional(),
+      reason: z.string().trim().min(1).max(500),
+      deltaCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v) && v !== 0),
+      splitMethod: z.enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES]).optional(),
+      splitBreakdown: z.array(z.object({
+        userId: z.uuid(),
+        shareCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v)),
+        percentage: z.number().min(0).max(100).optional(),
+        shares: z.number().min(0).optional(),
+      })).optional(),
+    }),
     rawInput,
   );
 

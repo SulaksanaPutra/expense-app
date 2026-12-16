@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import { OnboardingProvider } from "@/components/shared/onboarding/OnboardingContext";
-import { TourSpotlightOverlay } from "@/components/shared/onboarding/TourSpotlightOverlay";
+import { OnboardingProvider } from "@/components/shared/OnboardingContext";
+import { TourSpotlightOverlay } from "@/components/shared/TourSpotlightOverlay";
 import { CurrentUserAvatarProvider } from "@/components/ui/Avatar";
 import { ActiveGroupProvider } from "./ActiveGroupContext";
 import { FloatingAiHelper } from "./FloatingAiHelper";

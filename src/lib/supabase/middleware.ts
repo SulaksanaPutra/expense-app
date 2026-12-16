@@ -6,7 +6,7 @@ import {
   resolveRedirectParam,
   sanitizeRedirectPath,
 } from "@/lib/auth/redirects";
-import { createMockSupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
+import { createInMemorySupabaseClient, isE2EMockSupabaseEnabled } from "./mock";
 
 const PROTECTED_ROUTE_PREFIXES = [
   "/dashboard",
@@ -59,7 +59,7 @@ export async function updateSession(
   }
 
   const supabase = useMock
-    ? createMockSupabaseClient({
+    ? createInMemorySupabaseClient({
         get(name) {
           return request.cookies.get(name)?.value;
         },

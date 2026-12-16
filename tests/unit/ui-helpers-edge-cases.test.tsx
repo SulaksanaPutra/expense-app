@@ -13,7 +13,7 @@ import {
   toShellGroupSummary as toSplitShellGroupSummary,
   validateCustomRatios,
   validateShareUnits,
-} from "@/components/shared/split-groups/utils/group-ui-helpers";
+} from "@/app/(app)/split-groups/utils/group-ui-helpers";
 import {
   BuilderApiError,
   MAX_CHAT_HISTORY_TURNS,
@@ -23,7 +23,7 @@ import {
   readBuilderErrorMessage,
   toPreviewExecution,
   toReportSpecRequest,
-} from "@/components/shared/reports/utils/ai-report-builder-helpers";
+} from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 import {
   CURRENCY_OPTIONS,
   EMAIL_REGEX,

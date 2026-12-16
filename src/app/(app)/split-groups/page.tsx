@@ -9,11 +9,11 @@ import { groupsController } from "@/controllers/groups.controller";
 import { remindersController } from "@/controllers/reminders.controller";
 import { shellController } from "@/controllers/shell.controller";
 import { handleSsrError } from "@/lib/errors/ssr";
-import { loadOrEmptyList, loadOrFallback } from "@/lib/ssr-helpers";
+import { loadOrEmptyList, loadOrFallback } from "@/lib/api/ssr-helpers";
 import { GROUP_STATUS } from "@/types";
 import { parseCycleParam } from "@/utils/url-state";
 import { SplitGroupsClient } from "./components/split-groups-client";
-import { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
+import { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 
 interface SplitGroupsPageProps {
   searchParams?: Promise<{

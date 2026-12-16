@@ -1,23 +1,17 @@
 import { z } from "zod";
 import {
-  SettlementResource,
   type ConfirmSettlementResponse,
   type CreateSettlementRequest,
   type CreateSettlementResponse,
   type DeleteSettlementResponse,
   type ListSettlementsResponse,
+  SettlementResource,
 } from "@/dto/settlements";
-import { UserResource } from "@/dto/users";
-import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
-import { requireGroup } from "@/lib/ledger-guards";
-import { buildPaginationMeta } from "@/lib/pagination";
+import { UserResource, buildFallbackUserResource } from "@/dto/users";
+import { buildPaginationMeta } from "@/lib/api/pagination";
+import { assertActiveGroupMember, requireGroup } from "@/lib/security/ledger-guards";
+import { hydrateMapById } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
-import {
-  createSettlementSchema,
-  listSettlementsSchema,
-  settlementActionSchema,
-} from "@/lib/validation-schemas";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
@@ -27,7 +21,12 @@ import { usersService } from "@/services/users.service";
 import { PAYMENT_RAIL } from "@/types";
 
 async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
-  const request = parseInput(z.unknown().pipe(listSettlementsSchema), rawInput);
+  const request = parseInput(z.object({
+      groupId: z.string().trim().min(1).max(128),
+      cycleSlug: z.string().optional(),
+      page: z.coerce.number().int().positive().optional(),
+      pageSize: z.coerce.number().int().positive().optional(),
+    }), rawInput);
 
   await assertActiveGroupMember(
     () => sessionService.getUserId(),
@@ -68,7 +67,14 @@ async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
 
 async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
   const request: CreateSettlementRequest = parseInput(
-    z.unknown().pipe(createSettlementSchema),
+    z.object({
+      groupId: z.string().trim().min(1).max(128),
+      payerId: z.string().trim().min(1).max(128),
+      recipientId: z.string().trim().min(1).max(128),
+      amountCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v) && v > 0),
+      paymentRail: z.enum([PAYMENT_RAIL.VENMO, PAYMENT_RAIL.ZELLE, PAYMENT_RAIL.CASH_APP, PAYMENT_RAIL.CASH, PAYMENT_RAIL.BANK_SETTLEMENT, PAYMENT_RAIL.AUTO_SETTLED, PAYMENT_RAIL.APPLE_CARD, PAYMENT_RAIL.OTHER]).optional(),
+      settlementHandleId: z.string().trim().max(128).nullable().optional(),
+    }),
     rawInput,
   );
 
@@ -121,7 +127,7 @@ async function authorizeSettlementMember(groupId: string): Promise<string> {
 
 async function confirm(rawInput: unknown): Promise<ConfirmSettlementResponse> {
   const request = parseInput(
-    z.unknown().pipe(settlementActionSchema),
+    z.object({ groupId: z.string().trim().min(1).max(128), settlementId: z.string().trim().min(1).max(128) }),
     rawInput,
   );
   const userId = await authorizeSettlementMember(request.groupId);
@@ -153,7 +159,7 @@ async function remove(
   rawInput: unknown,
 ): Promise<DeleteSettlementResponse> {
   const request = parseInput(
-    z.unknown().pipe(settlementActionSchema),
+    z.object({ groupId: z.string().trim().min(1).max(128), settlementId: z.string().trim().min(1).max(128) }),
     rawInput,
   );
   const userId = await authorizeSettlementMember(request.groupId);

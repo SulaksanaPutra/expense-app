@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { ReportExecutionResponse, ReportPreviewRequest } from "@/dto/reports";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import type { ReportSpec } from "@/lib/reports/dataset-registry";
-import { executeLiveReportQuery } from "@/lib/reports/live-execution";
-import { generateSampleReportPreview } from "@/lib/reports/sample-preview";
-import { getDefaultAnchorCycleSlug } from "@/lib/reports/time-window";
+import type { ReportSpec } from "@/lib/transform/report-dataset-registry";
+import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
+import { generateSampleReportPreview } from "@/lib/transform/report-sample-preview";
+import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";

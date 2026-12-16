@@ -42,7 +42,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { ReportKpiStrip } from "@/components/shared/reports/report-kpi-strip";
+import { ReportKpiStrip } from "@/app/(app)/reports/components/report-kpi-strip";
 import { ReportViewerClient } from "@/app/(app)/reports/components/report-viewer-client";
 
 const TEMPLATE_ID = "11111111-1111-4111-8111-111111111111";

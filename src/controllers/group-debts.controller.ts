@@ -5,7 +5,7 @@ import {
 } from "@/dto/group-debts";
 import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
+import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupDebtsService } from "@/services/group-debts.service";
 import { groupMembersService } from "@/services/group-members.service";

@@ -5,7 +5,7 @@ import type {
   MarkNotificationsReadOutput,
   MarkNotificationsReadRequest,
 } from "@/dto/notifications";
-import { getPaginationRange } from "@/lib/pagination";
+import { getPaginationRange } from "@/lib/api/pagination";
 import { sessionService } from "@/services/session.service";
 import {
   COMMON_DB_COUNT,

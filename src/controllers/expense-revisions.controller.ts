@@ -6,7 +6,7 @@ import {
 } from "@/dto/expense-revisions";
 import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { buildFallbackUserResource, hydrateMapById } from "@/lib/hydration";
+import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { expenseRevisionsService } from "@/services/expense-revisions.service";
 import { expensesService } from "@/services/expenses.service";

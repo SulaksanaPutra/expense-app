@@ -1,6 +1,6 @@
 import type { PaginationRequest } from "@/dto/common";
 import type { ListGroupsOutput, ListGroupsRequest } from "@/dto/groups";
-import { getPaginationRange } from "@/lib/pagination";
+import { getPaginationRange } from "@/lib/api/pagination";
 import { sessionService } from "@/services/session.service";
 import { GROUP_STATUS, type Group, type GroupStatus, type GroupUpdate } from "@/types";
 

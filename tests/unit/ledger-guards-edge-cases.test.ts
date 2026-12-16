@@ -5,12 +5,12 @@ import {
   RecordNotFoundError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { computeEqualSplit, resolveSplitBreakdown } from "@/lib/expense-splits";
+import { computeEqualSplit, resolveSplitBreakdown } from "@/lib/transform/expense-splits";
 import {
   requireGroup,
   resolveLedgerSplit,
   toSplitBreakdownItems,
-} from "@/lib/ledger-guards";
+} from "@/lib/security/ledger-guards";
 import { MEMBER_STATUS, SPLIT_METHOD } from "@/types";
 
 const REAL_HANDLERS = {

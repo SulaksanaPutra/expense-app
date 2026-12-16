@@ -1,16 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { DashboardCategoryBreakdownCard } from "@/components/shared/dashboard/dashboard-category-breakdown-card";
+import { DashboardCategoryBreakdownCard } from "@/app/(app)/dashboard/components/dashboard-category-breakdown-card";
 import {
   DashboardHeaderSection,
   DashboardMobileActionBar,
-} from "@/components/shared/dashboard/dashboard-header-section";
-import { DashboardKpiRow } from "@/components/shared/dashboard/dashboard-kpi-row";
-import { DashboardMobileInsightsCard } from "@/components/shared/dashboard/dashboard-mobile-insights-card";
-import { DashboardModals } from "@/components/shared/dashboard/dashboard-modals";
-import { DashboardPeerBalancesCard } from "@/components/shared/dashboard/dashboard-peer-balances-card";
-import { DashboardRecentTransactionsCard } from "@/components/shared/dashboard/dashboard-recent-transactions-card";
+} from "@/app/(app)/dashboard/components/dashboard-header-section";
+import { DashboardKpiRow } from "@/app/(app)/dashboard/components/dashboard-kpi-row";
+import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/dashboard-mobile-insights-card";
+import { DashboardModals } from "@/app/(app)/dashboard/components/dashboard-modals";
+import { DashboardPeerBalancesCard } from "@/app/(app)/dashboard/components/dashboard-peer-balances-card";
+import { DashboardRecentTransactionsCard } from "@/app/(app)/dashboard/components/dashboard-recent-transactions-card";
 import { getSettlementDebtKey } from "@/components/shared/RecordSettlementModal";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
 import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";

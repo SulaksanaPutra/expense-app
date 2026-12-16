@@ -3,7 +3,7 @@ import type {
   ListGroupAuditLogsRequest,
 } from "@/dto/audit-logs";
 import type { PaginationRequest } from "@/dto/common";
-import { getPaginationRange } from "@/lib/pagination";
+import { getPaginationRange } from "@/lib/api/pagination";
 import { sessionService } from "@/services/session.service";
 import {
   AUDIT_LOG_FILTERS,

@@ -11,7 +11,7 @@ import {
   indexReportEntities,
   parseReportUrlFilters,
   resolveReportSortField,
-} from "@/components/shared/reports/utils/report-viewer-helpers";
+} from "@/app/(app)/reports/utils/report-viewer-helpers";
 
 const DEFAULT_FILTERS = {
   categories: ["Groceries", "Dining & Social"],

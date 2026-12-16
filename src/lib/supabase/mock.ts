@@ -24,7 +24,6 @@ export interface MockCookieAdapter {
   set(name: string, value: string, options?: Record<string, unknown>): void;
 }
 
-type Row = Record<string, unknown>;
 
 interface MockSession {
   access_token: string;
@@ -35,7 +34,7 @@ interface MockSession {
 }
 
 interface MockDbState {
-  tables: Record<string, Row[]>;
+  tables: Record<string, Record<string, unknown>[]>;
   authUsers: Map<string, User>;
 }
 
@@ -82,7 +81,7 @@ function createSeedState(): MockDbState {
     [ALEX_USER_ID, makeAuthUser(ALEX_USER_ID, "demo-alex@ledgersplit.test", "Alex Lee")],
   ]);
 
-  const tables: Record<string, Row[]> = {
+  const tables: Record<string, Record<string, unknown>[]> = {
     users: [
       {
         id: DEMO_USER_ID,
@@ -148,11 +147,16 @@ function createSeedState(): MockDbState {
     user_settings: [
       {
         user_id: DEMO_USER_ID,
-        email_reminders: true,
-        settlement_notifications: true,
-        weekly_digest: false,
-        default_split_mode: "EQUAL",
-        onboarding_completed: true,
+        auto_include_in_expenses: true,
+        notification_prefs: {
+          new_expense_added: true,
+          settlement_recorded: true,
+          cycle_close_reminder: true,
+          monthly_summary_digest: false,
+          sms_nudges_opt_in: false,
+          auto_settlement_reminders: true,
+          default_split_method: "EQUAL",
+        },
         updated_at: nowIso,
       },
     ],
@@ -336,7 +340,7 @@ function getMockDb(): MockDbState {
   return g[GLOBAL_KEY] as MockDbState;
 }
 
-type FilterPredicate = (row: Row) => boolean;
+type FilterPredicate = (row: Record<string, unknown>) => boolean;
 
 function matchLike(value: unknown, pattern: string, caseInsensitive: boolean): boolean {
   if (typeof value !== "string") return false;
@@ -348,7 +352,7 @@ function matchLike(value: unknown, pattern: string, caseInsensitive: boolean): b
   return regex.test(value);
 }
 
-function evalOrCondition(row: Row, rawOr: string): boolean {
+function evalOrCondition(row: Record<string, unknown>, rawOr: string): boolean {
   const parts = rawOr.split(",").map((p) => p.trim()).filter(Boolean);
   return parts.some((part) => {
     const firstDot = part.indexOf(".");
@@ -388,7 +392,7 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
     this.table = table;
   }
 
-  private getTable(): Row[] {
+  private getTable(): Record<string, unknown>[] {
     if (!this.db.tables[this.table]) {
       this.db.tables[this.table] = [];
     }
@@ -404,19 +408,19 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
     return this;
   }
 
-  insert(rows: Row | Row[]): this {
+  insert(rows: Record<string, unknown> | Record<string, unknown>[]): this {
     this.op = "insert";
     this.payload = Array.isArray(rows) ? rows : [rows];
     return this;
   }
 
-  update(patch: Row): this {
+  update(patch: Record<string, unknown>): this {
     this.op = "update";
     this.payload = patch;
     return this;
   }
 
-  upsert(rows: Row | Row[], options?: { onConflict?: string }): this {
+  upsert(rows: Record<string, unknown> | Record<string, unknown>[], options?: { onConflict?: string }): this {
     this.op = "upsert";
     this.payload = Array.isArray(rows) ? rows : [rows];
     if (options?.onConflict) this.upsertConflictCol = options.onConflict;
@@ -551,7 +555,7 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
     const nowIso = new Date().toISOString();
 
     if (this.op === "insert") {
-      const incoming = (this.payload as Row[]).map((r) => ({
+      const incoming = (this.payload as Record<string, unknown>[]).map((r) => ({
         id: r.id ?? randomUUID(),
         created_at: r.created_at ?? nowIso,
         updated_at: r.updated_at ?? nowIso,
@@ -563,7 +567,7 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
 
     if (this.op === "upsert") {
       const conflictKeys = this.upsertConflictCol.split(",").map((s) => s.trim());
-      const incoming = (this.payload as Row[]).map((r) => {
+      const incoming = (this.payload as Record<string, unknown>[]).map((r) => {
         const idx = table.findIndex((existing) =>
           conflictKeys.every((k) => existing[k] === r[k]),
         );
@@ -583,11 +587,11 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
       return this.formatResult(incoming, incoming.length);
     }
 
-    const matches = (row: Row): boolean => this.filters.every((fn) => fn(row));
+    const matches = (row: Record<string, unknown>): boolean => this.filters.every((fn) => fn(row));
 
     if (this.op === "update") {
-      const patch = this.payload as Row;
-      const updated: Row[] = [];
+      const patch = this.payload as Record<string, unknown>;
+      const updated: Record<string, unknown>[] = [];
       for (let i = 0; i < table.length; i++) {
         if (matches(table[i])) {
           table[i] = { ...table[i], ...patch, updated_at: nowIso };
@@ -598,8 +602,8 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
     }
 
     if (this.op === "delete") {
-      const removed: Row[] = [];
-      const kept: Row[] = [];
+      const removed: Record<string, unknown>[] = [];
+      const kept: Record<string, unknown>[] = [];
       for (const row of table) {
         if (matches(row)) removed.push(row);
         else kept.push(row);
@@ -637,7 +641,7 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
   }
 
   private formatResult(
-    rows: Row[],
+    rows: Record<string, unknown>[],
     totalCount: number,
   ): { data: unknown; error: { message: string; code?: string } | null; count?: number | null } {
     const count = this.countMode ? totalCount : undefined;
@@ -737,7 +741,7 @@ function handleMockRpc(
 
     case "create_expense_atomic": {
       const expenseId = randomUUID();
-      const expense: Row = {
+      const expense: Record<string, unknown> = {
         id: expenseId,
         group_id: args.p_group_id,
         paid_by: args.p_paid_by ?? DEMO_USER_ID,
@@ -791,7 +795,7 @@ function handleMockRpc(
     }
 
     case "create_settlement_atomic": {
-      const settlement: Row = {
+      const settlement: Record<string, unknown> = {
         id: randomUUID(),
         group_id: args.p_group_id,
         from_user_id: args.p_from_user_id,
@@ -834,7 +838,7 @@ function handleMockRpc(
     }
 
     case "create_settlement_handle_atomic": {
-      const row: Row = {
+      const row: Record<string, unknown> = {
         id: randomUUID(),
         user_id: args.p_user_id ?? DEMO_USER_ID,
         provider: args.p_provider ?? "VENMO",
@@ -886,7 +890,7 @@ function handleMockRpc(
   }
 }
 
-export function createMockSupabaseClient(
+export function createInMemorySupabaseClient(
   cookieAdapter?: MockCookieAdapter,
 ): SupabaseClient<Database> {
   const db = getMockDb();

@@ -7,13 +7,13 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { GroupInvitePreviewResource } from "@/dto/group-invites";
-import { InvalidInviteCard } from "@/components/shared/join/invalid-invite-card";
-import { InviteSummaryCard } from "@/components/shared/join/invite-summary-card";
-import { UnauthenticatedJoinActions } from "@/components/shared/join/unauthenticated-join-actions";
+import { InvalidInviteCard } from "@/app/join/[slug]/components/invalid-invite-card";
+import { InviteSummaryCard } from "@/app/join/[slug]/components/invite-summary-card";
+import { UnauthenticatedJoinActions } from "@/app/join/[slug]/components/unauthenticated-join-actions";
 import {
   buildInviteJoinPath,
   GROUP_TYPE_LABEL,
-} from "@/components/shared/join/utils/join-group-helpers";
+} from "@/app/join/[slug]/utils/join-group-helpers";
 import { useJoinGroupActions } from "../hooks/use-join-group-actions";
 
 export interface JoinGroupClientProps {

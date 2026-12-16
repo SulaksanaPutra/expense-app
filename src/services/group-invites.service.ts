@@ -1,5 +1,5 @@
 import type { PaginationRequest } from "@/dto/common";
-import { getPaginationRange } from "@/lib/pagination";
+import { getPaginationRange } from "@/lib/api/pagination";
 import {
   createSignedInviteToken,
   verifySignedInviteToken,

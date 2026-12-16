@@ -1,5 +1,5 @@
 import { RecordNotFoundError } from "@/lib/errors";
-import { getPaginationRange } from "@/lib/pagination";
+import { getPaginationRange } from "@/lib/api/pagination";
 import { sessionService } from "@/services/session.service";
 import {
   COMMON_DB_COUNT,

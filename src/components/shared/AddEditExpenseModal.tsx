@@ -7,7 +7,7 @@ import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import {
   ModalGuideReplayButton,
   ModalSpotlightOverlay,
-} from "@/components/shared/onboarding/ModalInlineGuide";
+} from "@/components/shared/ModalInlineGuide";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseResource } from "@/dto/expenses";

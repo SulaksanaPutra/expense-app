@@ -3,7 +3,7 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import { computeDashboardKpiSummary } from "@/components/shared/dashboard/utils/dashboard-rollup";
+import { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 import { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
@@ -21,7 +21,7 @@ export {
   formatCycleRangePill,
   formatShortCycleLabel,
   stepCycleSlugSafe,
-} from "@/components/shared/dashboard/utils/dashboard-rollup";
+} from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
 export function useDashboardLedgerState(params: {
   initialExpenses: ExpenseResource[];

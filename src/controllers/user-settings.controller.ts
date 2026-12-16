@@ -14,6 +14,7 @@ import { SPLIT_METHOD, type UserSetting } from "@/types";
 function withDefaultSplitMethod(setting: UserSetting): UserSetting {
   return {
     ...setting,
+    auto_include_in_expenses: setting.auto_include_in_expenses ?? true,
     notification_prefs: {
       ...setting.notification_prefs,
       default_split_method:

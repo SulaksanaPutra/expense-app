@@ -39,7 +39,7 @@ import {
   computeEqualSplit,
   computePercentageSplit,
   computeSharesSplit,
-} from "@/lib/expense-splits";
+} from "@/lib/transform/expense-splits";
 import { expensesService } from "@/services/expenses.service";
 import { groupBalancesService } from "@/services/group-balances.service";
 import { groupDebtsService } from "@/services/group-debts.service";

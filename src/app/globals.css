@@ -909,3 +909,11 @@ button[role="switch"]:not(:disabled):active .motion-switch-thumb-checked {
     scroll-behavior: auto !important;
   }
 }
+
+.tour-spotlight-scrim-soft {
+  box-shadow: 0 0 0 9999px var(--color-backdrop-scrim);
+}
+
+.tour-spotlight-scrim {
+  box-shadow: 0 0 0 9999px var(--color-backdrop-scrim);
+}

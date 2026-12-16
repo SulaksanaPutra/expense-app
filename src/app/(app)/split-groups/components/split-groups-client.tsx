@@ -9,13 +9,13 @@ import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { ReminderCooldownResource } from "@/dto/reminders";
-import type { composeSplitGroupViewModel } from "@/components/shared/split-groups/utils/types";
+import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import { useGroupsState } from "@/app/(app)/split-groups/hooks/use-groups-state";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
-import { DesktopSplitGroupsView } from "@/components/shared/split-groups/desktop-split-groups-view";
-import { MobileSplitGroupsView } from "@/components/shared/split-groups/mobile-split-groups-view";
-import { SplitGroupsModals } from "@/components/shared/split-groups/split-groups-modals";
+import { DesktopSplitGroupsView } from "@/app/(app)/split-groups/components/desktop-split-groups-view";
+import { MobileSplitGroupsView } from "@/app/(app)/split-groups/components/mobile-split-groups-view";
+import { SplitGroupsModals } from "@/app/(app)/split-groups/components/split-groups-modals";
 import { useSplitGroupActions } from "../hooks/use-split-group-actions";
 
 export interface SplitGroupsClientProps {

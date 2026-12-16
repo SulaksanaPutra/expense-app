@@ -28,14 +28,14 @@ import {
   MODAL_GUIDES,
   PAGE_TOURS,
   getRouteTourScope,
-} from "@/components/shared/onboarding/utils/tour-steps";
+} from "@/components/shared/utils/tour-steps";
 import {
   ModalGuideReplayButton,
   ModalInlineGuide,
   ModalSpotlightOverlay,
-} from "@/components/shared/onboarding/ModalInlineGuide";
-import { OnboardingProvider, useOnboarding } from "@/components/shared/onboarding/OnboardingContext";
-import { TourSpotlightOverlay } from "@/components/shared/onboarding/TourSpotlightOverlay";
+} from "@/components/shared/ModalInlineGuide";
+import { OnboardingProvider, useOnboarding } from "@/components/shared/OnboardingContext";
+import { TourSpotlightOverlay } from "@/components/shared/TourSpotlightOverlay";
 
 function mockElementRect(
   el: HTMLElement,

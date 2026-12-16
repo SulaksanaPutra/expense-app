@@ -73,7 +73,7 @@ vi.mock("@/services/transactions.service", () => ({
   },
 }));
 
-vi.mock("@/lib/hydration", () => ({
+vi.mock("@/lib/transform/hydration", () => ({
   hydrateMapById: async <T extends { id: string }>(ids: string[]): Promise<Map<string, T>> => {
     const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
     if (uniqueIds.length === 0) return new Map<string, T>();

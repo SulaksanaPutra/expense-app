@@ -124,11 +124,9 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
           try {
             await response.body.cancel();
           } catch {
-            // Best-effort stream cancellation before falling back to static rates.
           }
         }
       } catch {
-        // Fall back to static reference rates when upstream FX API is unavailable.
       } finally {
         clearTimeout(timer);
       }

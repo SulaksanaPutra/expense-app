@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { computePercentageSplit } from "@/lib/expense-splits";
+import { computePercentageSplit } from "@/lib/transform/expense-splits";
 
 const getUserMock = vi.fn();
 

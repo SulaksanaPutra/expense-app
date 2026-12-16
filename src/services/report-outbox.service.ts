@@ -3,7 +3,6 @@ import type {
   ProcessReportOutboxBatchAtomicRequest,
 } from "@/dto/transactions";
 import { RecordNotFoundError } from "@/lib/errors";
-import { safeCompareSecret } from "@/lib/security/timing-safe";
 import { sessionService } from "@/services/session.service";
 import {
   REPORT_OUTBOX_ERROR_CODES,
@@ -11,13 +10,6 @@ import {
   REPORT_OUTBOX_TABLE,
   TRANSACTION_RPC_NAME,
 } from "@/types";
-
-function isValidCronSecret(bearerToken: string, cronSecret: string): boolean {
-  if (!cronSecret || !bearerToken) {
-    return false;
-  }
-  return safeCompareSecret(bearerToken, cronSecret);
-}
 
 async function processBatchAtomic(
   request: ProcessReportOutboxBatchAtomicRequest = {},
@@ -110,7 +102,6 @@ async function markFailed(
 }
 
 export const reportOutboxService = {
-  isValidCronSecret,
   processBatchAtomic,
   markProcessed,
   markFailed,

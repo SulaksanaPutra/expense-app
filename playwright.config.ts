@@ -41,7 +41,7 @@ export default defineConfig({
     : {
         command: `npx next dev --port ${defaultPort} --hostname 127.0.0.1`,
         url: `${defaultBaseUrl}/login`,
-        reuseExistingServer: !process.env.CI && !isMockMode,
+        reuseExistingServer: !process.env.CI,
         timeout: 120_000,
         env: {
           ...process.env,

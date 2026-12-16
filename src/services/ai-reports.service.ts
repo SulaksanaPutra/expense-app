@@ -3,7 +3,7 @@ import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { InterpretReportPromptRequest } from "@/dto/service-internals";
 import { AiServiceUnavailableError } from "@/lib/errors";
-import { REPORT_DATASET_REGISTRY } from "@/lib/reports/dataset-registry";
+import { REPORT_DATASET_REGISTRY } from "@/lib/transform/report-dataset-registry";
 import {
   AI_CHAT_MODE, AI_CHAT_STATUS, AI_ENTITY_RESOLUTION_STATUS, AI_GEMINI_CONFIG, AI_GEMINI_ROLE,
   AI_REPORT_LIMITS, AI_REPORT_SECURITY_DIRECTIVE, AI_SERVICE_ERROR_REASON, AI_TOOL_NAME, AI_TOOL_PARAM,

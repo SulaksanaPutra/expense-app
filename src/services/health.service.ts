@@ -28,7 +28,6 @@ async function cancelBodySafely(response: Response): Promise<void> {
   try {
     await response.body.cancel();
   } catch {
-    // Best-effort stream cancellation during health probe teardown.
   }
 }
 

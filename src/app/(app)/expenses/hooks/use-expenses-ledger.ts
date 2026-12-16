@@ -13,7 +13,7 @@ import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { computeExpensesKpiSummary } from "@/components/shared/expenses/utils/expenses-rollup";
+import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import {
   useExpensesGroupMetricsFetch,
   useExpensesListFetch,
@@ -387,5 +387,5 @@ export {
   parseSortParam,
   parseStatusParam,
   stepCycleSlugSafe,
-} from "@/components/shared/expenses/utils/expenses-rollup";
+} from "@/app/(app)/expenses/utils/expenses-rollup";
 export { useExpensesFilters } from "./use-expenses-filters";

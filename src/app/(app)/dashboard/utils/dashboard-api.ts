@@ -1,4 +1,4 @@
-import { stepCycleSlugSafe } from "@/components/shared/dashboard/utils/dashboard-cycles";
+import { stepCycleSlugSafe } from "@/app/(app)/dashboard/utils/dashboard-cycles";
 import type { ListBillingCyclesResponse } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
 import type { ListGroupBalancesResponse } from "@/dto/group-balances";

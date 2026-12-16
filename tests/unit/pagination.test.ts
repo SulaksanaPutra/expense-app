@@ -4,7 +4,7 @@ import {
   DEFAULT_PAGE_SIZE,
   getPaginationRange,
   MAX_PAGE_SIZE,
-} from "@/lib/pagination";
+} from "@/lib/api/pagination";
 
 describe("getPaginationRange", () => {
   it("returns default range when called with no arguments", () => {

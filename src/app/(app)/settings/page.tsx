@@ -7,7 +7,7 @@ import { shellController } from "@/controllers/shell.controller";
 import { userSettingsController } from "@/controllers/user-settings.controller";
 import type { UserSettingResource } from "@/dto/user-settings";
 import { handleSsrError } from "@/lib/errors/ssr";
-import { loadOrFallback } from "@/lib/ssr-helpers";
+import { loadOrFallback } from "@/lib/api/ssr-helpers";
 import { SPLIT_METHOD } from "@/types";
 import { SettingsClient } from "./components/settings-client";
 

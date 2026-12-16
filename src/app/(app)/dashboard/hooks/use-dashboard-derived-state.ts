@@ -6,7 +6,7 @@ import * as React from "react";
 import {
   getBillingCycleWindow,
   isBillingCycleClosedForWindow,
-} from "@/components/shared/dashboard/utils/dashboard-cycles";
+} from "@/app/(app)/dashboard/utils/dashboard-cycles";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";

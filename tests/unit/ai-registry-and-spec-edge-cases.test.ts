@@ -28,7 +28,7 @@ import {
   getDatasetDefinition,
   REPORT_DATASET_REGISTRY,
   type ReportSpec,
-} from "@/lib/reports/dataset-registry";
+} from "@/lib/transform/report-dataset-registry";
 import { aiReportsService } from "@/services/ai-reports.service";
 import {
   AI_CHAT_ROLE,

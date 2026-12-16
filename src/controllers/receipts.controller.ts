@@ -116,13 +116,6 @@ async function upload(
   const userId = await sessionService.getUserId();
 
   if (parsed.groupId) {
-    const group = await groupsService.getById(parsed.groupId);
-    if (group.status === GROUP_STATUS.ARCHIVED) {
-      throw new DomainConflictError({
-        code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
-      });
-    }
-
     let membership: Awaited<
       ReturnType<typeof groupMembersService.getByGroupAndUser>
     >;
@@ -140,6 +133,13 @@ async function upload(
 
     if (membership.status !== MEMBER_STATUS.ACTIVE) {
       throw new AccessDeniedError({ code: RECEIPT_ERROR_CODES.FORBIDDEN });
+    }
+
+    const group = await groupsService.getById(parsed.groupId);
+    if (group.status === GROUP_STATUS.ARCHIVED) {
+      throw new DomainConflictError({
+        code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
+      });
     }
 
     let settings: Awaited<

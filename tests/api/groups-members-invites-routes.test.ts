@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignedInviteToken } from "@/lib/security/invite-token";
+import { createSignedInviteToken, verifySignedInviteToken } from "@/lib/security/invite-token";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   GROUP_CATEGORY,
@@ -157,12 +157,10 @@ vi.mock("@/services/group-members.service", () => ({
   },
 }));
 
-vi.mock("@/services/group-invites.service", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/services/group-invites.service")>();
-  return {
-    groupInvitesService: {
-      ...actual.groupInvitesService,
+vi.mock("@/services/group-invites.service", () => ({
+  groupInvitesService: {
+    verifySignedToken: (input: { token: string; expectedSlug: string; currentVersion: number; maxAgeMs: number }) =>
+      verifySignedInviteToken(input),
       listByGroup: vi.fn(async () => ({ invites: [], totalCount: 0 })),
       getByToken: vi.fn(async () => ({
         id: INVITE_ID,
@@ -205,8 +203,7 @@ vi.mock("@/services/group-invites.service", async (importOriginal) => {
         created_at: NOW_ISO,
       })),
     },
-  };
-});
+}));
 
 import { app } from "@/app/api/[[...route]]/route";
 

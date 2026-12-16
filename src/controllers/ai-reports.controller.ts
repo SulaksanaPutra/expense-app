@@ -3,11 +3,11 @@ import type { AiBuilderChatRequest, AiBuilderChatResponse, AiLivePreviewRequest,
 import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import { hydrateMapById } from "@/lib/hydration";
-import { loadOptionalRecord } from "@/lib/optional-record";
-import { executeLiveReportQuery } from "@/lib/reports/live-execution";
-import { generateSampleReportPreview } from "@/lib/reports/sample-preview";
-import { getDefaultAnchorCycleSlug } from "@/lib/reports/time-window";
+import { hydrateMapById } from "@/lib/transform/hydration";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
+import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
+import { generateSampleReportPreview } from "@/lib/transform/report-sample-preview";
+import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
 import { aiReportsService } from "@/services/ai-reports.service";
 import { groupMembersService } from "@/services/group-members.service";

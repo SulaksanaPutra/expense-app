@@ -4,15 +4,15 @@ import * as React from "react";
 import Link from "next/link";
 import { Download, RefreshCw, Sparkles } from "lucide-react";
 import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { AiReportBuilderModal } from "@/components/shared/reports/ai-report-builder-modal";
-import { ReportDataTable } from "@/components/shared/reports/report-data-table";
-import { ReportFilterBar } from "@/components/shared/reports/report-filter-bar";
-import { ReportKpiStrip } from "@/components/shared/reports/report-kpi-strip";
+import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
+import { ReportDataTable } from "@/app/(app)/reports/components/report-data-table";
+import { ReportFilterBar } from "@/app/(app)/reports/components/report-filter-bar";
+import { ReportKpiStrip } from "@/app/(app)/reports/components/report-kpi-strip";
 import {
   formatGroupingSummary,
   formatSyncedTimestamp,
   formatTimeWindowLabel,
-} from "@/components/shared/reports/utils/report-viewer-helpers";
+} from "@/app/(app)/reports/utils/report-viewer-helpers";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Button } from "@/components/ui/Button";
 import type { ReportTemplateResource } from "@/dto/report-templates";

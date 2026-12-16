@@ -31,6 +31,7 @@
   ],
   // Reference config templates are not active workspace entrypoints
   "ignore": [
+    // Reference config templates are not active workspace entrypoints
     "verifications/tier1/configs/**"
   ],
   // Documented ignore entries — every entry carries an explicit reason

@@ -7,7 +7,7 @@ import {
   EMAIL_PATTERN,
   isPasskeyDisabledError,
   PASSKEY_DISABLED_ONBOARDING_MESSAGE,
-} from "@/components/shared/join/utils/join-group-helpers";
+} from "@/app/join/[slug]/utils/join-group-helpers";
 
 export function useJoinGroupActions({
   slug,

@@ -5,8 +5,8 @@ import {
 } from "@/dto/audit-logs";
 import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { hydrateMapById } from "@/lib/hydration";
-import { buildPaginationMeta } from "@/lib/pagination";
+import { hydrateMapById } from "@/lib/transform/hydration";
+import { buildPaginationMeta } from "@/lib/api/pagination";
 import { parseInput } from "@/lib/validation";
 import { auditLogsService } from "@/services/audit-logs.service";
 import { groupMembersService } from "@/services/group-members.service";

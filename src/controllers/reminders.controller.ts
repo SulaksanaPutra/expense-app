@@ -17,7 +17,7 @@ import {
   RateLimitExceededError,
   RecordNotFoundError,
 } from "@/lib/errors";
-import { buildPaginationMeta } from "@/lib/pagination";
+import { buildPaginationMeta } from "@/lib/api/pagination";
 import { parseInput } from "@/lib/validation";
 import { groupDebtsService } from "@/services/group-debts.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -195,8 +195,11 @@ async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse>
   const actorId = await sessionService.getUserId();
   const uniqueGroupIds = Array.from(new Set(request.targets.map((t) => t.groupId)));
   const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
-  const [memberships, groupDebts, recentLogs] = await Promise.all([
-    uniqueGroupIds.length > 0 ? groupMembersService.listByUserAndGroups(actorId, uniqueGroupIds) : Promise.resolve([]),
+  const memberships =
+    uniqueGroupIds.length > 0
+      ? await groupMembersService.listByUserAndGroups(actorId, uniqueGroupIds)
+      : [];
+  const [groupDebts, recentLogs] = await Promise.all([
     uniqueGroupIds.length > 0 ? groupDebtsService.findByGroups(uniqueGroupIds) : Promise.resolve([]),
     remindersService.listRecentForCooldown({ creditorId: actorId, sentAfterIso, page: 1, pageSize: 200 }),
   ]);
