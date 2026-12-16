@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { ArrowLeft, ArrowRight, Check, HelpCircle, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 import { getVisibleFocusableElements } from "@/utils/dom";
-import { useOnboarding } from "@/components/shared/OnboardingContext";
+import { useOnboarding } from "@/components/shared/onboarding-context";
 import { MODAL_GUIDES } from "@/components/shared/utils/tour-steps";
 
 export interface ModalInlineGuideProps {

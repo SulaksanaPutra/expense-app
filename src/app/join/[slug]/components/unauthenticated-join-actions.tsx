@@ -3,9 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, KeyRound, Mail } from "lucide-react";
-import { GoogleMark } from "@/components/shared/GoogleMark";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { GoogleMark } from "@/components/shared/google-mark";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 interface UnauthenticatedJoinActionsProps {
   groupName: string;

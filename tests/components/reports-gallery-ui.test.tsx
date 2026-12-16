@@ -31,7 +31,7 @@ let mockShellState = {
     `${pathname}?group=${mockShellState.activeGroupId}&cycle=${mockShellState.cycle}`,
 };
 
-vi.mock("@/components/shell/ActiveGroupContext", () => ({
+vi.mock("@/components/shell/active-group-context", () => ({
   useActiveGroup: () => mockShellState,
 }));
 

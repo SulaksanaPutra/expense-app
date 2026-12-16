@@ -3,12 +3,12 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import type { ToastItemProps } from "@/components/ui/Toast";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import type { ToastItemProps } from "@/components/ui/toast";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";

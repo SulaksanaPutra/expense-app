@@ -3,7 +3,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatMinorUnits } from "@/utils/money";
 
 export interface SplitGroupConfirmModalsProps {

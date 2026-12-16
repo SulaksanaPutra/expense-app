@@ -4,11 +4,11 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Archive } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { AvatarStack } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { AvatarStack } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -16,7 +16,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/Table";
+} from "@/components/ui/table";
 import { formatMinorUnits } from "@/utils/money";
 import { ArchivedGroupCard, formatArchivedDate } from "@/app/(app)/split-groups/components/archived-group-card";
 import { formatSplitRuleLabel } from "@/app/(app)/split-groups/components/split-group-card";

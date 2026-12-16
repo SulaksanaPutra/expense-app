@@ -10,13 +10,13 @@ import {
   Plus,
   Search,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Select";
-import { ToastContainer } from "@/components/ui/Toast";
-import type { ToastItemProps } from "@/components/ui/Toast";
-import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { ToastContainer } from "@/components/ui/toast";
+import type { ToastItemProps } from "@/components/ui/toast";
+import { AddEditExpenseModal } from "@/components/shared/add-edit-expense-modal";
 import { getRouteTourScope } from "@/components/shared/utils/tour-steps";
-import { useOnboarding } from "@/components/shared/OnboardingContext";
+import { useOnboarding } from "@/components/shared/onboarding-context";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import {
@@ -25,11 +25,11 @@ import {
   parseCycleParam,
   stepCycleSlug,
 } from "@/utils/url-state";
-import { AccountMenu } from "./AccountMenu";
-import { useActiveGroup } from "./ActiveGroupContext";
-import { GlobalSearchDialog } from "./GlobalSearchDialog";
-import { NotificationBell } from "./NotificationBell";
-import { useIsDesktop } from "./hooks/useIsDesktop";
+import { AccountMenu } from "./account-menu";
+import { useActiveGroup } from "./active-group-context";
+import { GlobalSearchDialog } from "./global-search-dialog";
+import { NotificationBell } from "./notification-bell";
+import { useIsDesktop } from "./hooks/use-is-desktop";
 
 function getCyclePickerOptions(
   activeCycle: string,

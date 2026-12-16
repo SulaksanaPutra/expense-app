@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock, refresh: refreshMock }),
 }));
 
-vi.mock("@/components/shell/ActiveGroupContext", () => ({
+vi.mock("@/components/shell/active-group-context", () => ({
   useActiveGroup: () => ({
     activeGroupId: "grp-1",
     activeGroup: { id: "grp-1", name: "Bali Villa", currency: "USD" },

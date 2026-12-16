@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Card } from "@/components/ui/Card";
-import { Switch } from "@/components/ui/Switch";
+import { Card } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
 import type { NotificationPrefsResource } from "@/dto/user-settings";
 
 export interface NotificationsCardProps {

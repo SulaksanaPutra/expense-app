@@ -40,7 +40,7 @@ import {
   SettingsClient,
   type SettingsClientProps,
 } from "@/app/(app)/settings/components/settings-client";
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";

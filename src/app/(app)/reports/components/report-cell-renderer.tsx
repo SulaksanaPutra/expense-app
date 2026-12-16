@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import type { ReportExecutionDataResource } from "@/dto/reports";
 import { formatMinorUnits } from "@/utils/money";
 import {

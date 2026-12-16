@@ -2,13 +2,13 @@
 
 import * as React from "react";
 import { Trash2 } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Dialog, useModalInstanceKey } from "@/components/ui/Dialog";
-import { Input } from "@/components/ui/Input";
-import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dialog, useModalInstanceKey } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import type {
   CreateSettlementHandleResponse,
   DeleteSettlementHandleResponse,

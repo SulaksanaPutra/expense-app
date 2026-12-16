@@ -4,7 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { Badge } from "./Badge";
+import { Badge } from "./badge";
 import {
   computeFloatingMenuPosition,
   findFirstEnabledIndex,

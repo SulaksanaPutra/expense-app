@@ -11,12 +11,12 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { getSettlementDebtKey } from "@/components/shared/RecordSettlementModal";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Dropdown } from "@/components/ui/Select";
-import { TableCell, TableRow } from "@/components/ui/Table";
-import type { DropdownItemProps } from "@/components/ui/Select";
+import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Dropdown } from "@/components/ui/select";
+import { TableCell, TableRow } from "@/components/ui/table";
+import type { DropdownItemProps } from "@/components/ui/select";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import { formatMinorUnits } from "@/utils/money";

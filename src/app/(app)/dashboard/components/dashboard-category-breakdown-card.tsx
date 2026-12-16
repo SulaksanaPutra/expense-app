@@ -3,10 +3,10 @@ import type { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/das
 
 import * as React from "react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/Badge";
-import { Card } from "@/components/ui/Card";
-import { ProgressBar } from "@/components/ui/Progress";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { ProgressBar } from "@/components/ui/progress";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { formatMinorUnits } from "@/utils/money";
 import { getCategoryColor } from "@/app/(app)/dashboard/utils/dashboard-formatters";
 

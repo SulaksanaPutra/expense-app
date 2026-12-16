@@ -2,13 +2,13 @@
 
 import * as React from "react";
 import { ChevronsLeft, Layers } from "lucide-react";
-import { AvatarStack } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Select } from "@/components/ui/Select";
-import type { AvatarStackMemberProps } from "@/components/ui/Avatar";
-import type { SelectOptionProps } from "@/components/ui/Select";
+import { AvatarStack } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
+import type { AvatarStackMemberProps } from "@/components/ui/avatar";
+import type { SelectOptionProps } from "@/components/ui/select";
 import { cn } from "@/utils/cn";
 import type { ShellGroupResource } from "@/dto/shell";
 

@@ -3,10 +3,10 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Card } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 export interface EditRatiosMemberListProps {
   activeMembers: ReturnType<typeof composeSplitGroupViewModel>["members"][number][];

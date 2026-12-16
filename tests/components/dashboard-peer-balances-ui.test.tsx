@@ -36,7 +36,7 @@ vi.mock("next/link", () => ({
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
 import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/dashboard-mobile-insights-card";
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";

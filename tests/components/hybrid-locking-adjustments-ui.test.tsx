@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
-import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
+import { AddEditExpenseModal } from "@/components/shared/add-edit-expense-modal";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { UserResource } from "@/dto/users";
@@ -61,7 +61,7 @@ const shellGroups: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; r
   },
 ];
 
-vi.mock("@/components/shell/ActiveGroupContext", () => ({
+vi.mock("@/components/shell/active-group-context", () => ({
   useActiveGroup: () => ({
     groups: shellGroups,
     activeGroupId: "grp-1",

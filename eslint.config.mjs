@@ -73,7 +73,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["src/components/ui/Avatar.tsx"],
+    files: ["src/components/ui/avatar.tsx"],
     rules: {
       "@next/next/no-img-element": "off",
     },

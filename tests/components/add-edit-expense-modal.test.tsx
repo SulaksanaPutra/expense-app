@@ -35,7 +35,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 

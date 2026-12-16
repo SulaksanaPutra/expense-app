@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { ToastContainer } from "@/components/ui/Toast";
-import { useOptionalActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
-import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
+import { ToastContainer } from "@/components/ui/toast";
+import { useOptionalActiveGroup } from "@/components/shell/active-group-context";
+import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
+import { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
 import { DesktopSettingsView } from "@/app/(app)/settings/components/desktop-settings-view";
 import { MobileSettingsView } from "@/app/(app)/settings/components/mobile-settings-view";
 import { SettlementHandleModal } from "@/app/(app)/settings/components/settlement-handle-modal";

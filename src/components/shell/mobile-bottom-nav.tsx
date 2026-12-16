@@ -9,9 +9,9 @@ import {
   Settings,
   Users,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
-import { useActiveGroup } from "./ActiveGroupContext";
+import { useActiveGroup } from "./active-group-context";
 
 const LEFT_NAV_ITEMS = [
   {

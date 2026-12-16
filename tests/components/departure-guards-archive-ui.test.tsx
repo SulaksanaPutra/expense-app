@@ -35,7 +35,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { AccountDangerZone } from "@/app/(app)/settings/components/account-danger-zone";
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import {
   SplitGroupsClient,
 } from "@/app/(app)/split-groups/components/split-groups-client";

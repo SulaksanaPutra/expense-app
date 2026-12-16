@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { AlertBanner } from "./AlertBanner";
-import { Button } from "./Button";
-import { Dialog } from "./Dialog";
+import { AlertBanner } from "./alert-banner";
+import { Button } from "./button";
+import { Dialog } from "./dialog";
 
 export interface ConfirmDialogProps {
   id?: string;

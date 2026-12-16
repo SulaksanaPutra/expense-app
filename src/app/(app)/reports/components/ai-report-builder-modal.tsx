@@ -1,15 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import { Dialog } from "@/components/ui/Dialog";
-import { Input } from "@/components/ui/Input";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   SegmentedControl,
   type SegmentedOptionProps,
-} from "@/components/ui/SegmentedControl";
+} from "@/components/ui/segmented-control";
 import type {
   ReportSpecRequest,
   ReportTemplateResource,

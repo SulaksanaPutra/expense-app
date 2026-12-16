@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { ExpenseResource } from "@/dto/expenses";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";

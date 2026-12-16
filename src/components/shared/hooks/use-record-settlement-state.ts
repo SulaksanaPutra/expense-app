@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { SelectOptionProps } from "@/components/ui/Select";
+import type { SelectOptionProps } from "@/components/ui/select";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type {

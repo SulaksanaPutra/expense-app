@@ -12,10 +12,10 @@ import {
   SlidersHorizontal,
   Users,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Dropdown } from "@/components/ui/Select";
-import type { DropdownItemProps } from "@/components/ui/Select";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dropdown } from "@/components/ui/select";
+import type { DropdownItemProps } from "@/components/ui/select";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 

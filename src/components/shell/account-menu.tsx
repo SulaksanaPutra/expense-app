@@ -10,18 +10,18 @@ import {
   Sparkles,
   User,
 } from "lucide-react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import type { ToastItemProps } from "@/components/ui/toast";
 import { getRouteTourScope } from "@/components/shared/utils/tour-steps";
-import { useOnboarding } from "@/components/shared/OnboardingContext";
+import { useOnboarding } from "@/components/shared/onboarding-context";
 import {
   exportMonthlyLedger,
   formatCurrencyBadge,
   signOutAccount,
 } from "./utils/account-menu-helpers";
-import { useActiveGroup } from "./ActiveGroupContext";
+import { useActiveGroup } from "./active-group-context";
 
 export interface AccountMenuProps {
   open: boolean;

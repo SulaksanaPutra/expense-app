@@ -3,10 +3,10 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import { formatMinorUnits } from "@/utils/money";
 import { formatSplitRuleLabel } from "@/app/(app)/split-groups/components/split-group-card";
 

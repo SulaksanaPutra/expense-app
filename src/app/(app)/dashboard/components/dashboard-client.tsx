@@ -11,10 +11,10 @@ import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/da
 import { DashboardModals } from "@/app/(app)/dashboard/components/dashboard-modals";
 import { DashboardPeerBalancesCard } from "@/app/(app)/dashboard/components/dashboard-peer-balances-card";
 import { DashboardRecentTransactionsCard } from "@/app/(app)/dashboard/components/dashboard-recent-transactions-card";
-import { getSettlementDebtKey } from "@/components/shared/RecordSettlementModal";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
-import { Card } from "@/components/ui/Card";
+import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
+import { Card } from "@/components/ui/card";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { GroupMemberResource } from "@/dto/group-members";

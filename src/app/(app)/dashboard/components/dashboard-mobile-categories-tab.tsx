@@ -3,8 +3,8 @@ import type { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/das
 
 import * as React from "react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/Badge";
-import { TabPanel } from "@/components/ui/SegmentedControl";
+import { Badge } from "@/components/ui/badge";
+import { TabPanel } from "@/components/ui/segmented-control";
 import { formatMinorUnits } from "@/utils/money";
 import { getCategoryColor } from "@/app/(app)/dashboard/utils/dashboard-formatters";
 

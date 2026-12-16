@@ -2,12 +2,12 @@
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 
 import * as React from "react";
-import { ToastContainer } from "@/components/ui/Toast";
-import { useRetainedModalValue } from "@/components/ui/Dialog";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import { ToastContainer } from "@/components/ui/toast";
+import { useRetainedModalValue } from "@/components/ui/dialog";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { ShellGroupResource } from "@/dto/shell";
-import { CreateGroupModal } from "@/components/shared/CreateGroupModal";
-import { RecordSettlementModal } from "@/components/shared/RecordSettlementModal";
+import { CreateGroupModal } from "@/components/shared/create-group-modal";
+import { RecordSettlementModal } from "@/components/shared/record-settlement-modal";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { GroupResource } from "@/dto/groups";

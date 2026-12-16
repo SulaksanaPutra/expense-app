@@ -3,10 +3,10 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import { AddEditExpenseModal } from "@/components/shared/AddEditExpenseModal";
-import { RecordSettlementModal } from "@/components/shared/RecordSettlementModal";
+import { AddEditExpenseModal } from "@/components/shared/add-edit-expense-modal";
+import { RecordSettlementModal } from "@/components/shared/record-settlement-modal";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
-import { ToastContainer, type ToastItemProps } from "@/components/ui/Toast";
+import { ToastContainer, type ToastItemProps } from "@/components/ui/toast";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";

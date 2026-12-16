@@ -39,7 +39,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell, type AppShellProps } from "@/components/shell/AppShell";
+import { AppShell, type AppShellProps } from "@/components/shell/app-shell";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 

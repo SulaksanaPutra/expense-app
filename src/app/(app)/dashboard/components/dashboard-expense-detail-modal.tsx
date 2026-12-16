@@ -4,11 +4,11 @@ import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { Paperclip, Pencil, RefreshCw, Trash2 } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Dialog } from "@/components/ui/Dialog";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog } from "@/components/ui/dialog";
 import type { ExpenseResource } from "@/dto/expenses";
 import { formatShortDate } from "@/utils/date";
 import { formatMinorUnits } from "@/utils/money";

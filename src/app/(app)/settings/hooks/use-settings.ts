@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ToastItemProps } from "@/components/ui/Toast";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import type { ToastItemProps } from "@/components/ui/toast";
+import { useActiveGroup } from "@/components/shell/active-group-context";
 import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";

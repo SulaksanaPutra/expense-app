@@ -2,15 +2,15 @@
 
 import * as React from "react";
 import { Lock } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
-import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { AccountGroupBalanceResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";

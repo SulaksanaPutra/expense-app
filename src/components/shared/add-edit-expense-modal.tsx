@@ -1,26 +1,26 @@
 "use client";
 
 import * as React from "react";
-import { Dialog, useModalInstanceKey } from "@/components/ui/Dialog";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Dialog, useModalInstanceKey } from "@/components/ui/dialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import {
   ModalGuideReplayButton,
   ModalSpotlightOverlay,
-} from "@/components/shared/ModalInlineGuide";
+} from "@/components/shared/modal-inline-guide";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseResource } from "@/dto/expenses";
 import { formatMinorUnits, getCurrencySymbol } from "@/utils/money";
-import { CreateGroupModal } from "./CreateGroupModal";
+import { CreateGroupModal } from "./create-group-modal";
 import { SPLIT_METHOD_OPTIONS } from "./utils/expense-modal-helpers";
-import { ExpenseBasicsFields } from "./ExpenseBasicsFields";
+import { ExpenseBasicsFields } from "./expense-basics-fields";
 import {
   ExpenseModalFooter,
   RequiredReceiptCard,
-} from "./ExpenseReceiptSection";
-import { ExpenseSplitAllocationCard } from "./ExpenseSplitAllocationCard";
-import { useExpenseModalState } from "./hooks/useExpenseModalState";
+} from "./expense-receipt-section";
+import { ExpenseSplitAllocationCard } from "./expense-split-allocation-card";
+import { useExpenseModalState } from "./hooks/use-expense-modal-state";
 
 export interface AddEditExpenseModalProps {
   open: boolean;

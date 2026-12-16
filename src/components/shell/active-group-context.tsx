@@ -13,9 +13,9 @@ import {
 } from "./utils/shell-storage";
 import type { NotificationResource } from "@/dto/notifications";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
-import { useShellNotifications } from "./hooks/useShellNotifications";
-import { useShellRealtime } from "./hooks/useShellRealtime";
-import { useShellUrlState } from "./hooks/useShellUrlState";
+import { useShellNotifications } from "./hooks/use-shell-notifications";
+import { useShellRealtime } from "./hooks/use-shell-realtime";
+import { useShellUrlState } from "./hooks/use-shell-url-state";
 
 export { SIDEBAR_COLLAPSED_STORAGE_KEY };
 

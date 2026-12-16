@@ -3,8 +3,8 @@ import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { ExpenseResource } from "@/dto/expenses";
 import { formatMinorUnits } from "@/utils/money";
 import { ExpenseInspectModal } from "@/app/(app)/expenses/components/expense-inspect-modal";

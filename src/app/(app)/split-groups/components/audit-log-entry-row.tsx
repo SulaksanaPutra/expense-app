@@ -7,8 +7,8 @@ import {
   Settings,
   UserPlus,
 } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import type { BadgeProps } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/badge";
+import type { BadgeProps } from "@/components/ui/badge";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 function getEntryBadgeMeta(entry: GroupAuditLogResource): {

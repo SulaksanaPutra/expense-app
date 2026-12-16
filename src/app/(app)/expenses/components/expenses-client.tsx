@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
-import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
+import { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";

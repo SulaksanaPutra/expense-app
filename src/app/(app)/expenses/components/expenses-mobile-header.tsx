@@ -3,8 +3,8 @@ import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expen
 
 import * as React from "react";
 import { SlidersHorizontal, X } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 

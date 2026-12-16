@@ -11,13 +11,13 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import type { AvatarStackMemberProps } from "@/components/ui/Avatar";
-import type { SelectOptionProps } from "@/components/ui/Select";
+import { Button } from "@/components/ui/button";
+import type { AvatarStackMemberProps } from "@/components/ui/avatar";
+import type { SelectOptionProps } from "@/components/ui/select";
 import { cn } from "@/utils/cn";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { useActiveGroup } from "./ActiveGroupContext";
-import { SidebarActiveGroupCard } from "./SidebarActiveGroupCard";
+import { useActiveGroup } from "./active-group-context";
+import { SidebarActiveGroupCard } from "./sidebar-active-group-card";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", path: "/dashboard", icon: LayoutGrid },

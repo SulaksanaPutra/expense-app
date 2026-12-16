@@ -41,9 +41,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
-import { RecordSettlementModal, type RecordSettlementModalProps } from "@/components/shared/RecordSettlementModal";
+import { RecordSettlementModal, type RecordSettlementModalProps } from "@/components/shared/record-settlement-modal";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { SettlementResource } from "@/dto/settlements";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";

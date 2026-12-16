@@ -4,8 +4,8 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InfoNote } from "@/components/ui/InfoNote";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { InfoNote } from "@/components/ui/info-note";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 
 afterEach(() => {
   cleanup();

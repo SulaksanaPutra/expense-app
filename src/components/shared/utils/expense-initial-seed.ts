@@ -1,4 +1,4 @@
-import type { SelectOptionProps } from "@/components/ui/Select";
+import type { SelectOptionProps } from "@/components/ui/select";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpenseResource } from "@/dto/expenses";
 import {

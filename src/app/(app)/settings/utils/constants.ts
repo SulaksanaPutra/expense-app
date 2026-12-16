@@ -1,4 +1,4 @@
-import type { SelectOptionProps } from "@/components/ui/Select";
+import type { SelectOptionProps } from "@/components/ui/select";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 
 export const PROVIDER_LABELS: Record<SettlementHandleResource["provider"], string> = {

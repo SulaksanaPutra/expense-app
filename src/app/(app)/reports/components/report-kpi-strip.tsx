@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { Award, DollarSign, Lock } from "lucide-react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Card } from "@/components/ui/Card";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import type { ReportExecutionDataResource } from "@/dto/reports";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";

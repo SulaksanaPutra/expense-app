@@ -26,7 +26,7 @@ let mockShellState = {
   buildNavHref: mockBuildNavHref,
 };
 
-vi.mock("@/components/shell/ActiveGroupContext", () => ({
+vi.mock("@/components/shell/active-group-context", () => ({
   useActiveGroup: () => mockShellState,
 }));
 

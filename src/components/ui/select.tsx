@@ -4,7 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { SelectMenu, type SelectOptionProps } from "./SelectMenu";
+import { SelectMenu, type SelectOptionProps } from "./select-menu";
 import {
   computeFloatingMenuPosition,
   filterSelectOptions,
@@ -13,8 +13,8 @@ import {
   findNextEnabledIndex,
 } from "./utils/select-utils";
 
-export { Dropdown } from "./Dropdown";
-export type { DropdownItemProps, DropdownProps } from "./Dropdown";
+export { Dropdown } from "./dropdown";
+export type { DropdownItemProps, DropdownProps } from "./dropdown";
 export type { SelectOptionProps };
 
 export interface SelectProps {

@@ -34,7 +34,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { JoinGroupClient } from "@/app/join/[slug]/components/join-group-client";
 import {
   SplitGroupsClient,

@@ -6,9 +6,9 @@ import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
 import { Download, Lock } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Pagination } from "@/components/ui/Pagination";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Pagination } from "@/components/ui/pagination";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupDebtResource } from "@/dto/group-debts";

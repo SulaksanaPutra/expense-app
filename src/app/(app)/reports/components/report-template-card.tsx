@@ -12,9 +12,9 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Card } from "@/components/ui/Card";
-import { Dropdown, type DropdownItemProps } from "@/components/ui/Dropdown";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Dropdown, type DropdownItemProps } from "@/components/ui/dropdown";
 import type {
   ReportSpecResource,
   ReportTemplateResource,

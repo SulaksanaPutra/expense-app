@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { Check } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
-import type { SelectOptionProps } from "@/components/ui/Select";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import type { SelectOptionProps } from "@/components/ui/select";
 import { getCurrencySymbol } from "@/utils/money";
 
 const CURRENCY_OPTIONS: SelectOptionProps[] = [

@@ -5,7 +5,7 @@ import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expen
 import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
-import { Pagination } from "@/components/ui/Pagination";
+import { Pagination } from "@/components/ui/pagination";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupDebtResource } from "@/dto/group-debts";

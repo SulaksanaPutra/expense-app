@@ -39,7 +39,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { SettingsClient } from "@/app/(app)/settings/components/settings-client";
 import type { AccountStatusResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";

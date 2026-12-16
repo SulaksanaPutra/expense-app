@@ -4,11 +4,11 @@ import type { GroupResource } from "@/dto/groups";
 import type { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
 import * as React from "react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { SegmentedControl, TabPanel } from "@/components/ui/SegmentedControl";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { SegmentedControl, TabPanel } from "@/components/ui/segmented-control";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";

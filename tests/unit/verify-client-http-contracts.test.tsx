@@ -81,7 +81,7 @@ describe("verify-client-http-contracts", () => {
           return fetch(\`/api/groups/\${groupId}/audit-logs\`);
         }
       `,
-      "src/components/shell/hooks/useShellRealtime.ts": `
+      "src/components/shell/hooks/use-shell-realtime.ts": `
         export function poll() {
           return fetch("/api/realtime/events");
         }

@@ -1,5 +1,5 @@
-import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
-import type { SelectOptionProps } from "@/components/ui/Select";
+import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
+import type { SelectOptionProps } from "@/components/ui/select";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import type { ExpenseResource } from "@/dto/expenses";
 import { getCurrencyMinorDigits } from "@/utils/money";

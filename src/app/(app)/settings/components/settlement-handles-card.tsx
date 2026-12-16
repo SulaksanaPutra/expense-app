@@ -15,12 +15,12 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Dropdown } from "@/components/ui/Select";
-import type { DropdownItemProps } from "@/components/ui/Select";
-import { InfoNote } from "@/components/ui/InfoNote";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dropdown } from "@/components/ui/select";
+import type { DropdownItemProps } from "@/components/ui/select";
+import { InfoNote } from "@/components/ui/info-note";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import { cn } from "@/utils/cn";
 import { PROVIDER_LABELS } from "@/app/(app)/settings/utils/constants";

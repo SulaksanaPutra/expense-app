@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
+import { AlertBanner } from "@/components/ui/alert-banner";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseRevisionResource } from "@/dto/expense-revisions";
 import { formatMinorUnits } from "@/utils/money";

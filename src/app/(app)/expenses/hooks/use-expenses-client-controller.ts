@@ -5,7 +5,7 @@ import type { GroupResource } from "@/dto/groups";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
 import type { ExpenseResource } from "@/dto/expenses";

@@ -1,4 +1,4 @@
-import type { BadgeProps } from "@/components/ui/Badge";
+import type { BadgeProps } from "@/components/ui/badge";
 import type { GroupInvitePreviewResource } from "@/dto/group-invites";
 
 export { isPasskeyDisabledError } from "@/utils/auth-errors";

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Download, RefreshCw, Sparkles } from "lucide-react";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { useActiveGroup } from "@/components/shell/active-group-context";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
 import { ReportDataTable } from "@/app/(app)/reports/components/report-data-table";
 import { ReportFilterBar } from "@/app/(app)/reports/components/report-filter-bar";
@@ -13,8 +13,8 @@ import {
   formatSyncedTimestamp,
   formatTimeWindowLabel,
 } from "@/app/(app)/reports/utils/report-viewer-helpers";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
 import type { ReportTemplateResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { formatCycleLabel } from "@/utils/url-state";

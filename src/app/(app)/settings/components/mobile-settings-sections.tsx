@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { CheckCircle2, Pencil, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Dropdown, type DropdownItemProps } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dropdown, type DropdownItemProps } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { NotificationPrefsResource } from "@/dto/user-settings";
 import { PROVIDER_LABELS } from "@/app/(app)/settings/utils/constants";

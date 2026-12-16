@@ -4,11 +4,11 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Send, Sparkles } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { FLOATING_PANEL_ANCHOR_CLASS, FloatingPanel } from "@/components/ui/FloatingPanel";
-import { Input } from "@/components/ui/Input";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { FLOATING_PANEL_ANCHOR_CLASS, FloatingPanel } from "@/components/ui/floating-panel";
+import { Input } from "@/components/ui/input";
 import type {
   HelperChatResource,
   HelperChatResponse,
@@ -17,10 +17,10 @@ import type {
 } from "@/dto/ai-helper";
 import type { ApiErrorResponse } from "@/dto/common";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
-import { ActionPreviewCard } from "./ActionPreviewCard";
-import { useActiveGroup } from "./ActiveGroupContext";
+import { ActionPreviewCard } from "./action-preview-card";
+import { useActiveGroup } from "./active-group-context";
 import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
-import { usePageSnapshot } from "./PageSnapshotContext";
+import { usePageSnapshot } from "./page-snapshot-context";
 
 const MAX_HISTORY_TURNS = 10;
 

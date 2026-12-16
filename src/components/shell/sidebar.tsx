@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { cn } from "@/utils/cn";
-import { useActiveGroup } from "./ActiveGroupContext";
-import { SidebarContent } from "./SidebarContent";
+import { useActiveGroup } from "./active-group-context";
+import { SidebarContent } from "./sidebar-content";
 
-export { MobileDrawer, type MobileDrawerProps } from "./MobileDrawer";
+export { MobileDrawer, type MobileDrawerProps } from "./mobile-drawer";
 
 export function Sidebar() {
   const { sidebarCollapsed } = useActiveGroup();

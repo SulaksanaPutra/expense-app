@@ -5,14 +5,14 @@ import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { HelpCircle } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
-import type { SelectOptionProps } from "@/components/ui/Select";
-import { InfoNote } from "@/components/ui/InfoNote";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
+import type { SelectOptionProps } from "@/components/ui/select";
+import { InfoNote } from "@/components/ui/info-note";
 import { cn } from "@/utils/cn";
 import { SplitRulesPoliciesSection } from "@/app/(app)/split-groups/components/split-rules-policies-section";
 

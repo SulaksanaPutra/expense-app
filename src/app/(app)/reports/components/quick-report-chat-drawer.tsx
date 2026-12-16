@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { Send, Sparkles } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import { Drawer } from "@/components/ui/Drawer";
-import { Input } from "@/components/ui/Input";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
+import { Drawer } from "@/components/ui/drawer";
+import { Input } from "@/components/ui/input";
 import type { ReportSpecResource } from "@/dto/report-templates";
 import { useQuickReportChat } from "@/app/(app)/reports/hooks/use-quick-report-chat";
 import { QuickReportAnswerCard } from "@/app/(app)/reports/components/quick-report-answer-card";

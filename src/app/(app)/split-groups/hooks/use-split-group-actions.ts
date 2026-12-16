@@ -3,7 +3,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { ShellGroupResource } from "@/dto/shell";
 import { useGroupsLifecycle } from "@/app/(app)/split-groups/hooks/use-groups-lifecycle";

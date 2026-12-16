@@ -1,4 +1,4 @@
-import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type { SignOutResource } from "@/dto/auth";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
 import { downloadExpensesReport } from "@/utils/export";

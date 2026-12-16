@@ -116,7 +116,10 @@ const NEXT_APP_RESERVED_FILES = new Set([
 const ALLOWED_DTO_SUFFIX_RE = /(?:Output|Request|Resource|Response)$/;
 const FORBIDDEN_LOCAL_HELPER_TYPE_SUFFIX_RE =
   /(?:Request|Response|Resource|Output|Dto|DTO|Entity|Row)$/;
+const KEBAB_SEGMENT_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const KEBAB_FILENAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:ts|tsx)$/;
+const KEBAB_CONTROLLER_FILENAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.controller\.ts$/;
+const KEBAB_SERVICE_FILENAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.service\.ts$/;
 const SHARED_CROSS_CUTTING_SERVICES = new Set([
   "session",
   "users",
@@ -1663,24 +1666,30 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
       }
     }
 
-    if (rel.startsWith("src/lib/")) {
+    if (!rel.startsWith("src/app/") && rel.startsWith("src/")) {
       const base = path.basename(rel);
-      if (!KEBAB_FILENAME_RE.test(base)) {
+      const isValidFilename = rel.startsWith("src/controllers/")
+        ? KEBAB_CONTROLLER_FILENAME_RE.test(base) || KEBAB_FILENAME_RE.test(base)
+        : rel.startsWith("src/services/")
+          ? KEBAB_SERVICE_FILENAME_RE.test(base) || KEBAB_FILENAME_RE.test(base)
+          : KEBAB_FILENAME_RE.test(base);
+      const scopeDir = `src/${rel.slice("src/".length).split("/")[0]}/`;
+      if (!isValidFilename) {
         add(
           "kebab-case-filenames",
           rel,
           1,
-          `Filename "${base}" under src/lib/ must use kebab-case.`,
+          `Filename "${base}" under ${scopeDir} must use kebab-case.`,
         );
       }
-      const libSubDirs = rel.slice("src/lib/".length).split("/").slice(0, -1);
-      for (const seg of libSubDirs) {
-        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(seg)) {
+      const subDirs = rel.slice("src/".length).split("/").slice(0, -1);
+      for (const seg of subDirs) {
+        if (!KEBAB_SEGMENT_RE.test(seg)) {
           add(
             "kebab-case-filenames",
             rel,
             1,
-            `Directory segment "${seg}" under src/lib/ must use kebab-case.`,
+            `Directory segment "${seg}" under ${scopeDir} must use kebab-case.`,
           );
         }
       }

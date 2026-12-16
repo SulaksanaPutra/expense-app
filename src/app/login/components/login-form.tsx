@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import { KeyRound, Mail, Wallet } from "lucide-react";
-import { GoogleMark } from "@/components/shared/GoogleMark";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
+import { GoogleMark } from "@/components/shared/google-mark";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { isPasskeyDisabledError } from "@/utils/auth-errors";
 import { parseJsonSafe } from "@/utils/http";
 import {

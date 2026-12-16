@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { ArrowUp, Sparkles } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { AiBuilderChatDataResource } from "@/dto/ai-reports";
 import type { ReportSpecResource } from "@/dto/report-templates";
 import { cn } from "@/utils/cn";

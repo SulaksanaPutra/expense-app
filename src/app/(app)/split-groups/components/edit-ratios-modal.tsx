@@ -3,10 +3,10 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import { Dialog } from "@/components/ui/Dialog";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import { useGroupsRatiosForm } from "@/app/(app)/split-groups/hooks/use-groups-ratios-form";
 import { EditRatiosMemberList } from "@/app/(app)/split-groups/components/edit-ratios-member-list";

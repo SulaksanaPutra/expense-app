@@ -2,17 +2,17 @@
 
 import * as React from "react";
 import { AlertTriangle, Calculator, CheckCircle2 } from "lucide-react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { TabPanel } from "@/components/ui/SegmentedControl";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { TabPanel } from "@/components/ui/segmented-control";
 import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
 import type { ShellGroupResource } from "@/dto/shell";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import { ExpenseCustomAllocationRow } from "./ExpenseCustomAllocationRow";
-import { ExpenseTaxTipHelper } from "./ExpenseTaxTipHelper";
+import { ExpenseCustomAllocationRow } from "./expense-custom-allocation-row";
+import { ExpenseTaxTipHelper } from "./expense-tax-tip-helper";
 
 export interface ExpenseSplitAllocationCardProps {
   selectedGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;

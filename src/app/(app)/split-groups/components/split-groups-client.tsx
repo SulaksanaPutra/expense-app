@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
-import { useIsDesktop } from "@/components/shell/hooks/useIsDesktop";
+import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
+import { useIsDesktop } from "@/components/shell/hooks/use-is-desktop";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { ReminderCooldownResource } from "@/dto/reminders";

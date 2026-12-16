@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import { RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { SearchInput } from "@/components/ui/Input";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { SearchInput } from "@/components/ui/input";
 import {
   MultiSelect,
   type MultiSelectOptionProps,
-} from "@/components/ui/MultiSelect";
-import { Select, type SelectOptionProps } from "@/components/ui/Select";
+} from "@/components/ui/multi-select";
+import { Select, type SelectOptionProps } from "@/components/ui/select";
 import type { ReportExecutionDataResource } from "@/dto/reports";
 import { cn } from "@/utils/cn";
 

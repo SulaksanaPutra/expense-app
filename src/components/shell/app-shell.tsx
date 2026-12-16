@@ -2,16 +2,16 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import { OnboardingProvider } from "@/components/shared/OnboardingContext";
-import { TourSpotlightOverlay } from "@/components/shared/TourSpotlightOverlay";
-import { CurrentUserAvatarProvider } from "@/components/ui/Avatar";
-import { ActiveGroupProvider } from "./ActiveGroupContext";
-import { FloatingAiHelper } from "./FloatingAiHelper";
-import { MobileBottomNav } from "./MobileBottomNav";
-import { PageSnapshotProvider } from "./PageSnapshotContext";
-import { useIsDesktop } from "./hooks/useIsDesktop";
-import { MobileDrawer, Sidebar } from "./Sidebar";
-import { TopBar } from "./TopBar";
+import { OnboardingProvider } from "@/components/shared/onboarding-context";
+import { TourSpotlightOverlay } from "@/components/shared/tour-spotlight-overlay";
+import { CurrentUserAvatarProvider } from "@/components/ui/avatar";
+import { ActiveGroupProvider } from "./active-group-context";
+import { FloatingAiHelper } from "./floating-ai-helper";
+import { MobileBottomNav } from "./mobile-bottom-nav";
+import { PageSnapshotProvider } from "./page-snapshot-context";
+import { useIsDesktop } from "./hooks/use-is-desktop";
+import { MobileDrawer, Sidebar } from "./sidebar";
+import { TopBar } from "./top-bar";
 import type { NotificationResource } from "@/dto/notifications";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 

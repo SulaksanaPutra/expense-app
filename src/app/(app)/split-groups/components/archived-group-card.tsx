@@ -4,12 +4,12 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Clock, Eye, RotateCcw, Trash2 } from "lucide-react";
-import { AvatarStack } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Dropdown } from "@/components/ui/Select";
-import type { DropdownItemProps } from "@/components/ui/Select";
+import { AvatarStack } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dropdown } from "@/components/ui/select";
+import type { DropdownItemProps } from "@/components/ui/select";
 import { formatMinorUnits } from "@/utils/money";
 import { resolveGroupCategory } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 import { formatSplitRuleLabel, GROUP_CATEGORY_LABELS } from "@/app/(app)/split-groups/components/split-group-card";

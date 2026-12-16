@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useDashboardFxRates,
   useFxRate,
-} from "@/components/shared/hooks/useFxRates";
+} from "@/components/shared/hooks/use-fx-rates";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 function jsonResponse(body: unknown, status = 200): Response {

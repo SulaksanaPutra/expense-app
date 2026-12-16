@@ -4,10 +4,10 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Plus, RefreshCw } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import { MobileArchivedList } from "@/app/(app)/split-groups/components/mobile-archived-list";

@@ -3,7 +3,7 @@ import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
-import type { SelectOptionProps } from "@/components/ui/Select";
+import type { SelectOptionProps } from "@/components/ui/select";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { GroupSettingResource } from "@/dto/group-settings";
 import type { GroupResource } from "@/dto/groups";

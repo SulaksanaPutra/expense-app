@@ -26,9 +26,9 @@ import {
 } from "../utils/expense-modal-helpers";
 import { executeExpenseModalSubmit } from "../utils/expense-modal-submit";
 import { evaluateExpenseSplit } from "../utils/expense-split-eval";
-import { useExpenseGroupData } from "./useExpenseGroupData";
-import { useExpenseReceiptState } from "./useExpenseReceiptState";
-import { useFxRate } from "./useFxRates";
+import { useExpenseGroupData } from "./use-expense-group-data";
+import { useExpenseReceiptState } from "./use-expense-receipt-state";
+import { useFxRate } from "./use-fx-rates";
 
 export function useExpenseModalState({
   open, onClose, mode, expense, groups, activeGroupId,

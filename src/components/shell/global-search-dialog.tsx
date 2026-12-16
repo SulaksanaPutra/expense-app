@@ -2,16 +2,16 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Dialog } from "@/components/ui/Dialog";
-import { SearchInput } from "@/components/ui/Input";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { SearchInput } from "@/components/ui/input";
 import type { SearchExpenseMatchResource, SearchResponse } from "@/dto/search";
 import { fetchJsonOrNull } from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import { buildShellHref } from "@/utils/url-state";
-import { useActiveGroup } from "./ActiveGroupContext";
+import { useActiveGroup } from "./active-group-context";
 
 export function GlobalSearchDialog() {
   const router = useRouter();

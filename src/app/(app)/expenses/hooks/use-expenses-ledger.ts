@@ -11,7 +11,7 @@ import type { GroupBalanceResource } from "@/dto/group-balances";
 import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
-import { useDashboardFxRates } from "@/components/shared/hooks/useFxRates";
+import { useDashboardFxRates } from "@/components/shared/hooks/use-fx-rates";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 import { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 import {

@@ -3,14 +3,14 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Bell, Calendar } from "lucide-react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import { cn } from "@/utils/cn";
 import { sanitizeRedirectPath } from "@/utils/url-state";
-import { useActiveGroup } from "./ActiveGroupContext";
+import { useActiveGroup } from "./active-group-context";
 import { getNotificationTypeLabel } from "./utils/notifications";
 import type { NotificationResource } from "@/dto/notifications";
 

@@ -4,8 +4,8 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { Check, Copy, Link2, Send, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useGroupsInvites } from "@/app/(app)/split-groups/hooks/use-groups-invites";
 
 export interface SplitGroupEmailInvitesSectionProps {

@@ -34,7 +34,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell, type AppShellProps } from "@/components/shell/AppShell";
+import { AppShell, type AppShellProps } from "@/components/shell/app-shell";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { UserResource } from "@/dto/users";

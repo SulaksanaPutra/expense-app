@@ -1,17 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import { Dialog, useModalInstanceKey } from "@/components/ui/Dialog";
-import { Input } from "@/components/ui/Input";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { Select } from "@/components/ui/Select";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
+import { Dialog, useModalInstanceKey } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import {
   ModalGuideReplayButton,
   ModalSpotlightOverlay,
-} from "@/components/shared/ModalInlineGuide";
+} from "@/components/shared/modal-inline-guide";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
@@ -19,9 +19,9 @@ import {
   CURRENCY_OPTIONS,
   SPLIT_METHOD_OPTIONS,
 } from "./utils/create-group-helpers";
-import { CreateGroupCategoryPicker } from "./CreateGroupCategoryPicker";
-import { CreateGroupMembersSection } from "./CreateGroupMembersSection";
-import { useCreateGroupState } from "./hooks/useCreateGroupState";
+import { CreateGroupCategoryPicker } from "./create-group-category-picker";
+import { CreateGroupMembersSection } from "./create-group-members-section";
+import { useCreateGroupState } from "./hooks/use-create-group-state";
 
 export interface CreateGroupModalProps {
   open: boolean;

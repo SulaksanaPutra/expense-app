@@ -3,9 +3,9 @@ import type { ListExpensesRequest } from "@/dto/expenses";
 
 import * as React from "react";
 import { X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Select } from "@/components/ui/Select";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import type { ExpenseResource } from "@/dto/expenses";
 import { cn } from "@/utils/cn";
 import { ExpensesActiveFilterChips } from "@/app/(app)/expenses/components/expenses-active-filter-chips";

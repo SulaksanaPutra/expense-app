@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { KeyRound, LogOut, Mail, Monitor, Smartphone } from "lucide-react";
-import { GoogleMark } from "@/components/shared/GoogleMark";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { GoogleMark } from "@/components/shared/google-mark";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import type {
   SecuritySessionDeviceResource,
   SecuritySessionPasskeyResource,

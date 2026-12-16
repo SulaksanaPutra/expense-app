@@ -9,7 +9,7 @@ import {
   Utensils,
   Zap,
 } from "lucide-react";
-import type { SelectOptionProps } from "@/components/ui/Select";
+import type { SelectOptionProps } from "@/components/ui/select";
 import type {
   ExpenseResource,
   ExpenseSplitItemResource,

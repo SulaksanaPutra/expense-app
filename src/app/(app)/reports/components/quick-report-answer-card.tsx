@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { BookmarkPlus, Check, Download, Sparkles } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -12,7 +12,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/Table";
+} from "@/components/ui/table";
 import type { AiQuickChatDataResource } from "@/dto/ai-reports";
 import type { ReportSpecResource } from "@/dto/report-templates";
 import { cn } from "@/utils/cn";

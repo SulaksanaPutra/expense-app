@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, KeyRound } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import type { GroupInvitePreviewResource } from "@/dto/group-invites";
 import { InvalidInviteCard } from "@/app/join/[slug]/components/invalid-invite-card";
 import { InviteSummaryCard } from "@/app/join/[slug]/components/invite-summary-card";

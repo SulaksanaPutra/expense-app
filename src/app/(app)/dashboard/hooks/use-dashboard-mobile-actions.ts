@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { ToastItemProps } from "@/components/ui/Toast";
+import type { ToastItemProps } from "@/components/ui/toast";
 import type {
   ReminderCooldownResource,
   SendReminderResource as SendReminderOutput,

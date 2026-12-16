@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { cn } from "@/utils/cn";
-import { useActiveGroup } from "./ActiveGroupContext";
-import { SidebarContent } from "./SidebarContent";
+import { useActiveGroup } from "./active-group-context";
+import { SidebarContent } from "./sidebar-content";
 
 const MOBILE_DRAWER_EXIT_MS = 240;
 

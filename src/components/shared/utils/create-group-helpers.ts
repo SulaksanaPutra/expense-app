@@ -8,8 +8,8 @@ import type {
   UpdateGroupResponse,
 } from "@/dto/groups";
 import { SUPPORTED_CURRENCIES } from "@/utils/money";
-import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
-import type { SelectOptionProps } from "@/components/ui/Select";
+import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
+import type { SelectOptionProps } from "@/components/ui/select";
 
 export const SPLIT_METHOD_OPTIONS: Array<SegmentedOptionProps<"EQUAL" | "PERCENTAGE" | "SHARES" | "CUSTOM">> = [
   { value: "EQUAL", label: "Equal" },

@@ -34,8 +34,8 @@ vi.mock("next/link", () => ({
 }));
 
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
-import { AppShell } from "@/components/shell/AppShell";
+import { useActiveGroup } from "@/components/shell/active-group-context";
+import { AppShell } from "@/components/shell/app-shell";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupBalanceResource } from "@/dto/group-balances";

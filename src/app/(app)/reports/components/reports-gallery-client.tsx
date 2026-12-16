@@ -3,14 +3,14 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { FileBarChart2, MessageSquareText, Plus, RotateCcw } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { SearchInput } from "@/components/ui/Input";
-import { Pagination } from "@/components/ui/Pagination";
-import { SegmentedControl, type SegmentedOptionProps } from "@/components/ui/SegmentedControl";
-import { Select, type SelectOptionProps } from "@/components/ui/Select";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { SearchInput } from "@/components/ui/input";
+import { Pagination } from "@/components/ui/pagination";
+import { SegmentedControl, type SegmentedOptionProps } from "@/components/ui/segmented-control";
+import { Select, type SelectOptionProps } from "@/components/ui/select";
 import type { PaginationResponse } from "@/dto/common";
 import type {
   ListReportTemplatesRequest,
@@ -18,7 +18,7 @@ import type {
   ReportSpecResource,
   ReportTemplateResource,
 } from "@/dto/report-templates";
-import { useActiveGroup } from "@/components/shell/ActiveGroupContext";
+import { useActiveGroup } from "@/components/shell/active-group-context";
 import { AiReportBuilderModal } from "@/app/(app)/reports/components/ai-report-builder-modal";
 import { QuickReportChatDrawer } from "@/app/(app)/reports/components/quick-report-chat-drawer";
 import { ReportTemplateCard } from "@/app/(app)/reports/components/report-template-card";

@@ -25,9 +25,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { ActiveGroupProvider } from "@/components/shell/ActiveGroupContext";
-import { FloatingAiHelper } from "@/components/shell/FloatingAiHelper";
-import { PageSnapshotProvider, usePublishPageSnapshot } from "@/components/shell/PageSnapshotContext";
+import { ActiveGroupProvider } from "@/components/shell/active-group-context";
+import { FloatingAiHelper } from "@/components/shell/floating-ai-helper";
+import { PageSnapshotProvider, usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
 import type { HelperChatResponse, HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 

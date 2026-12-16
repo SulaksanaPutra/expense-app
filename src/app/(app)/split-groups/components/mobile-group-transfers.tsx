@@ -4,9 +4,9 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { ArrowRight } from "lucide-react";
-import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
-import { getSettlementDebtKey } from "@/components/shared/RecordSettlementModal";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import { formatMinorUnits } from "@/utils/money";
 import {

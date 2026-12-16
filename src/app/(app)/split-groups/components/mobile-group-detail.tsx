@@ -4,12 +4,12 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { ChevronLeft } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import type { SegmentedOptionProps } from "@/components/ui/SegmentedControl";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import type { ShellGroupResource } from "@/dto/shell";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import { cn } from "@/utils/cn";

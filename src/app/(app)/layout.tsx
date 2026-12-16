@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/app-shell";
 import { shellController } from "@/controllers/shell.controller";
 import type { ShellContextResource } from "@/dto/shell";
 import { handleSsrError } from "@/lib/errors/ssr";

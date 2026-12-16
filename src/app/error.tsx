@@ -3,9 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { Wallet } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 interface RootErrorProps {
   error: Error & { digest?: string };

@@ -9,11 +9,11 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { ProgressBar } from "@/components/ui/Progress";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ProgressBar } from "@/components/ui/progress";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { formatMinorUnits } from "@/utils/money";
 
 export interface ExpensesKpiRowProps {

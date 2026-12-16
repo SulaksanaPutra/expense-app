@@ -11,10 +11,10 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
-import { getSettlementDebtKey } from "@/components/shared/RecordSettlementModal";
-import { Button } from "@/components/ui/Button";
-import { Dialog } from "@/components/ui/Dialog";
-import { Select } from "@/components/ui/Select";
+import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import { formatMinorUnits } from "@/utils/money";

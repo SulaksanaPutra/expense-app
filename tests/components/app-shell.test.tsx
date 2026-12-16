@@ -32,9 +32,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppShell, type AppShellProps } from "@/components/shell/AppShell";
-import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/components/shell/ActiveGroupContext";
-import { mergeShellSearchParams } from "@/components/shell/hooks/useShellUrlState";
+import { AppShell, type AppShellProps } from "@/components/shell/app-shell";
+import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/components/shell/active-group-context";
+import { mergeShellSearchParams } from "@/components/shell/hooks/use-shell-url-state";
 import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 import {
   buildShellHref,

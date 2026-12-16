@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { CheckCircle2, RotateCcw, Slash } from "lucide-react";
-import { AlertBanner } from "@/components/ui/AlertBanner";
-import { Badge, type BadgeProps } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { HelperActionProposalResource } from "@/dto/ai-helper";
 
 export interface ActionPreviewCardProps {

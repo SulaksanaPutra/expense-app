@@ -4,9 +4,9 @@ import * as React from "react";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import { ArrowRight, ExternalLink } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import { formatMinorUnits } from "@/utils/money";
 
