@@ -1,11 +1,29 @@
 import { z } from "zod";
-import { SPLIT_METHOD } from "@/types";
+import {
+  type CreateExpenseAdjustmentRequest,
+  type CreateExpenseAdjustmentResponse,
+  ExpenseAdjustmentResource,
+  type ListExpenseAdjustmentsResponse,
+} from "@/dto/expense-adjustments";
+import { UserResource } from "@/dto/users";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
+import { resolveLedgerSplit } from "@/lib/security/ledger-guards";
+import {
+  computeEqualSplit,
+  resolveSplitBreakdown,
+} from "@/lib/transform/expense-splits";
+import {
+  buildFallbackUserResource,
+  hydrateMapById,
+} from "@/lib/transform/hydration";
+import { parseInput } from "@/lib/validation";
 import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
+import { SPLIT_METHOD } from "@/types";
 
 async function list(
   rawInput: unknown,

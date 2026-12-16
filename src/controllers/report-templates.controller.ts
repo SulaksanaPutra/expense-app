@@ -1,9 +1,33 @@
 import { z } from "zod";
+import {
+  type CreateReportTemplateRequest,
+  type CreateReportTemplateResponse,
+  type DeleteReportTemplateResponse,
+  type GetReportTemplateResponse,
+  type ListReportTemplatesRequest,
+  type ListReportTemplatesResponse,
+  ReportTemplateResource,
+  type UpdateReportTemplateRequest,
+  type UpdateReportTemplateResponse,
+} from "@/dto/report-templates";
+import { buildPaginationMeta } from "@/lib/api/pagination";
+import { parseInput } from "@/lib/validation";
 import { reportTemplatesService } from "@/services/report-templates.service";
 import { sessionService } from "@/services/session.service";
 import {
+  BOOLEAN_STRING,
+  REPORT_DATASET,
+  REPORT_GROUP_BY,
+  REPORT_KPI_KEY,
+  REPORT_METRIC,
+  REPORT_SORT_DIRECTION,
+  REPORT_SORT_FIELD,
   REPORT_TEMPLATE_DEFAULTS,
-  REPORT_TEMPLATE_LIMITS, BOOLEAN_STRING, REPORT_DATASET, REPORT_GROUP_BY, REPORT_KPI_KEY, REPORT_METRIC, REPORT_SORT_DIRECTION, REPORT_SORT_FIELD, REPORT_TEMPLATE_SORT, REPORT_TIME_WINDOW, SPLIT_METHOD } from "@/types";
+  REPORT_TEMPLATE_LIMITS,
+  REPORT_TEMPLATE_SORT,
+  REPORT_TIME_WINDOW,
+  SPLIT_METHOD,
+} from "@/types";
 
 async function list(rawInput: unknown = {}): Promise<ListReportTemplatesResponse> {
   const request: ListReportTemplatesRequest = parseInput(
