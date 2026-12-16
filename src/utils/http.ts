@@ -19,6 +19,7 @@ export async function parseJsonSafe<T>(
   fallback: T,
   context: string,
 ): Promise<T> {
+  void context;
   try {
     return (await response.json()) as T;
   } catch {

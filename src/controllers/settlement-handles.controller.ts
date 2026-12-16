@@ -3,7 +3,6 @@ import {
   type CreateSettlementHandleResponse,
   type DeleteSettlementHandleResponse,
   type ListSettlementHandlesResponse,
-  type SetDefaultSettlementHandleResponse,
   SettlementHandleResource,
   type UpdateSettlementHandleResponse,
 } from "@/dto/settlement-handles";
