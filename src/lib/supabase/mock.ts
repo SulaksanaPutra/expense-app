@@ -202,11 +202,10 @@ function createSeedState(): MockDbState {
     group_settings: [
       {
         group_id: DEMO_GROUP_ID,
-        operational_budget_cents: 300000,
-        allow_member_invites: true,
-        require_settlement_confirmation: true,
-        auto_settle_on_cycle_close: false,
-        reminder_cooldown_hours: 24,
+        auto_settle_on_reset: false,
+        allow_any_member_add_expense: true,
+        require_receipt_over_100: false,
+        send_cycle_close_reminders: true,
         updated_at: nowIso,
       },
     ],
@@ -699,7 +698,7 @@ function handleMockRpc(
         status: "ACTIVE",
         base_currency: args.p_base_currency || "USD",
         split_mode: args.p_split_mode || "EQUAL",
-        operational_budget_cents: null,
+        operational_budget_cents: args.p_operational_budget_cents ?? null,
         billing_cycle_anchor_day: args.p_billing_cycle_anchor_day ?? 1,
         cycle_reset_day: args.p_billing_cycle_anchor_day ?? 1,
         trip_auto_archive_enabled: false,
@@ -718,11 +717,16 @@ function handleMockRpc(
 
       db.tables.group_settings.push({
         group_id: groupId,
-        operational_budget_cents: null,
-        allow_member_invites: true,
-        require_settlement_confirmation: true,
-        auto_settle_on_cycle_close: false,
-        reminder_cooldown_hours: 24,
+        auto_settle_on_reset: Boolean(args.p_auto_settle_on_reset ?? false),
+        allow_any_member_add_expense: Boolean(
+          args.p_allow_any_member_add_expense ?? true,
+        ),
+        require_receipt_over_100: Boolean(
+          args.p_require_receipt_over_100 ?? false,
+        ),
+        send_cycle_close_reminders: Boolean(
+          args.p_send_cycle_close_reminders ?? true,
+        ),
         updated_at: nowIso,
       });
 
@@ -745,7 +749,7 @@ function handleMockRpc(
         id: expenseId,
         group_id: args.p_group_id,
         paid_by: args.p_paid_by ?? DEMO_USER_ID,
-        created_by: args.p_created_by ?? DEMO_USER_ID,
+        created_by: args.p_actor_id ?? args.p_created_by ?? DEMO_USER_ID,
         description: args.p_description ?? "Expense",
         category: args.p_category ?? "General",
         amount_cents: Number(args.p_amount_cents ?? 0),
@@ -798,13 +802,16 @@ function handleMockRpc(
       const settlement: Record<string, unknown> = {
         id: randomUUID(),
         group_id: args.p_group_id,
-        from_user_id: args.p_from_user_id,
-        to_user_id: args.p_to_user_id,
+        payer_id: args.p_payer_id ?? args.p_from_user_id,
+        recipient_id: args.p_recipient_id ?? args.p_to_user_id,
         amount_cents: Number(args.p_amount_cents ?? 0),
         currency: args.p_currency ?? "USD",
-        status: "PENDING",
-        created_at: nowIso,
-        updated_at: nowIso,
+        payment_rail: args.p_payment_rail ?? "OTHER",
+        settlement_handle_id: args.p_settlement_handle_id ?? null,
+        status: args.p_status ?? "PENDING_CONFIRMATION",
+        confirmed_by: null,
+        confirmed_at: null,
+        settled_at: args.p_settled_at ?? nowIso,
       };
       db.tables.settlements.push(settlement);
       return Promise.resolve({ data: settlement, error: null });
@@ -813,8 +820,14 @@ function handleMockRpc(
     case "confirm_settlement_atomic": {
       const id = String(args.p_settlement_id || "");
       const idx = db.tables.settlements.findIndex((s) => s.id === id);
-      if (idx >= 0) {
-        db.tables.settlements[idx] = { ...db.tables.settlements[idx], status: "CONFIRMED", updated_at: nowIso };
+      const current = idx >= 0 ? db.tables.settlements[idx] : undefined;
+      if (current) {
+        db.tables.settlements[idx] = {
+          ...current,
+          status: "CONFIRMED",
+          confirmed_by: args.p_actor_id ?? DEMO_USER_ID,
+          confirmed_at: nowIso,
+        };
         return Promise.resolve({ data: db.tables.settlements[idx], error: null });
       }
       return Promise.resolve({ data: null, error: null });
@@ -830,8 +843,36 @@ function handleMockRpc(
     case "update_group_settings_atomic": {
       const groupId = String(args.p_group_id || "");
       const idx = db.tables.group_settings.findIndex((g) => g.group_id === groupId);
-      if (idx >= 0) {
-        db.tables.group_settings[idx] = { ...db.tables.group_settings[idx], ...args, updated_at: nowIso };
+      const current = idx >= 0 ? db.tables.group_settings[idx] : undefined;
+      if (current) {
+        db.tables.group_settings[idx] = {
+          ...current,
+          ...(args.p_auto_settle_on_reset != null
+            ? { auto_settle_on_reset: Boolean(args.p_auto_settle_on_reset) }
+            : {}),
+          ...(args.p_allow_any_member_add_expense != null
+            ? {
+                allow_any_member_add_expense: Boolean(
+                  args.p_allow_any_member_add_expense,
+                ),
+              }
+            : {}),
+          ...(args.p_require_receipt_over_100 != null
+            ? {
+                require_receipt_over_100: Boolean(
+                  args.p_require_receipt_over_100,
+                ),
+              }
+            : {}),
+          ...(args.p_send_cycle_close_reminders != null
+            ? {
+                send_cycle_close_reminders: Boolean(
+                  args.p_send_cycle_close_reminders,
+                ),
+              }
+            : {}),
+          updated_at: nowIso,
+        };
         return Promise.resolve({ data: db.tables.group_settings[idx], error: null });
       }
       return Promise.resolve({ data: null, error: null });
@@ -855,8 +896,22 @@ function handleMockRpc(
     case "update_settlement_handle_atomic": {
       const id = String(args.p_handle_id || "");
       const idx = db.tables.settlement_handles.findIndex((h) => h.id === id);
-      if (idx >= 0) {
-        db.tables.settlement_handles[idx] = { ...db.tables.settlement_handles[idx], ...args, updated_at: nowIso };
+      const current = idx >= 0 ? db.tables.settlement_handles[idx] : undefined;
+      if (current) {
+        db.tables.settlement_handles[idx] = {
+          ...current,
+          ...(args.p_provider != null ? { provider: args.p_provider } : {}),
+          ...(args.p_handle != null ? { handle: args.p_handle } : {}),
+          ...(args.p_clear_display_note
+            ? { display_note: null }
+            : args.p_display_note != null
+              ? { display_note: args.p_display_note }
+              : {}),
+          ...(args.p_is_default != null
+            ? { is_default: Boolean(args.p_is_default) }
+            : {}),
+          updated_at: nowIso,
+        };
         return Promise.resolve({ data: db.tables.settlement_handles[idx], error: null });
       }
       return Promise.resolve({ data: null, error: null });
@@ -880,7 +935,16 @@ function handleMockRpc(
     }
 
     case "run_expense_report_query":
-      return Promise.resolve({ data: { rows: [], summary: { totalCents: 0, count: 0 } }, error: null });
+      return Promise.resolve({
+        data: {
+          rows: [],
+          total_count: 0,
+          truncated: false,
+          last_synced_at: nowIso,
+          summary: [],
+        },
+        error: null,
+      });
 
     case "claim_report_outbox_batch":
       return Promise.resolve({ data: [], error: null });
