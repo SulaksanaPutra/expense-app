@@ -7,10 +7,14 @@ import {
   type ListSettlementsResponse,
   SettlementResource,
 } from "@/dto/settlements";
-import { UserResource, buildFallbackUserResource } from "@/dto/users";
+import { UserResource } from "@/dto/users";
 import { buildPaginationMeta } from "@/lib/api/pagination";
-import { assertActiveGroupMember, requireGroup } from "@/lib/security/ledger-guards";
-import { hydrateMapById } from "@/lib/transform/hydration";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
+import { requireGroup } from "@/lib/security/ledger-guards";
+import {
+  buildFallbackUserResource,
+  hydrateMapById,
+} from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";

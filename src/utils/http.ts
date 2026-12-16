@@ -43,7 +43,7 @@ export async function fetchJson<T>(
     if (raw.trim().length > 0) {
       try {
         parsed = JSON.parse(raw) as unknown;
-      } catch {
+      } catch (err) {
         if (!res.ok) {
           throw new HttpRequestError(`Request failed (${res.status})`, res.status, {
             cause: err,
@@ -55,7 +55,7 @@ export async function fetchJson<T>(
   } else if (typeof res.json === "function") {
     try {
       parsed = (await res.json()) as unknown;
-    } catch {
+    } catch (err) {
       if (!res.ok) {
         throw new HttpRequestError(`Request failed (${res.status})`, res.status, {
           cause: err,
@@ -99,7 +99,7 @@ export async function fetchJsonOrEmptyList<T extends { data: unknown[] }>(
 ): Promise<T> {
   try {
     return await fetchJson<T>(url, signalOrInit);
-  } catch {
+  } catch (err) {
     if (
       err instanceof HttpRequestError &&
       err.status === 404 &&
@@ -117,7 +117,7 @@ export async function fetchJsonOrNull<T>(
 ): Promise<T | null> {
   try {
     return await fetchJson<T>(url, signalOrInit);
-  } catch {
+  } catch (err) {
     if (
       err instanceof HttpRequestError &&
       err.status === 404 &&

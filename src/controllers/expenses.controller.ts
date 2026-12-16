@@ -1,4 +1,33 @@
 import { z } from "zod";
+import {
+  type CreateExpenseRequest,
+  type CreateExpenseResponse,
+  type DeleteExpenseResponse,
+  ExpenseResource,
+  type ExpenseSplitItemRequest,
+  type ExpenseSplitItemResource,
+  type ListExpensesResponse,
+  type UpdateExpenseRequest,
+  type UpdateExpenseResponse,
+} from "@/dto/expenses";
+import { UserResource } from "@/dto/users";
+import { buildPaginationMeta } from "@/lib/api/pagination";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
+import { RecordNotFoundError } from "@/lib/errors";
+import {
+  requireGroup,
+  resolveLedgerSplit,
+  toSplitBreakdownItems,
+} from "@/lib/security/ledger-guards";
+import {
+  computeEqualSplit,
+  resolveSplitBreakdown,
+} from "@/lib/transform/expense-splits";
+import {
+  buildFallbackUserResource,
+  hydrateMapById,
+} from "@/lib/transform/hydration";
+import { parseInput } from "@/lib/validation";
 import { isValidIsoDateOrDateTime } from "@/lib/validation/iso-date";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -8,8 +37,12 @@ import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
   EXPENSE_DEFAULTS,
+  EXPENSE_OWNERSHIP_FILTER,
+  EXPENSE_SORT_BY,
+  EXPENSE_STATUS_FILTER,
   MEMBER_STATUS,
-  SPLIT_METHOD, EXPENSE_OWNERSHIP_FILTER, EXPENSE_STATUS_FILTER, EXPENSE_SORT_BY } from "@/types";
+  SPLIT_METHOD,
+} from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
 async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
