@@ -7,9 +7,11 @@ import {
   FAST_STATIC_GATES,
   GATE_ORDER,
   filterLintableFiles,
+  groupGatesBySpeed,
   resolveExecutionPlan,
   shouldFallbackToFullEslint,
   shouldFallbackToFullVitest,
+  summarizeGateFailureOutput,
 } from "../../verifications/tier1/run-tier1-local.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -348,6 +350,79 @@ describe("Tier 1 Two-Speed Orchestrator (run-tier1-local.mjs)", () => {
       for (const requiredPath of requiredProtectedPaths) {
         expect(rulePaths).toContain(requiredPath);
       }
+    });
+  });
+
+  describe("summarizeGateFailureOutput", () => {
+    it("strips ANSI codes, drops stderr noise, and extracts failed Vitest tests and unhandled worker errors", () => {
+      const rawVitest = [
+        "\u001b[32m✓\u001b[39m tests/unit/money.test.ts (12 tests) 8ms",
+        "stderr | tests/components/floating-ai-helper-ui.test.tsx > FloatingAiHelper",
+        "[shell-realtime] Live event sync failed: TypeError: Failed to parse URL from /api/realtime/events",
+        "  at fetchJson (src/utils/http.ts:40:21)",
+        "",
+        "\u001b[31mFAIL\u001b[39m tests/unit/splinter-runner.test.ts > severity filtering > ignores INFO 0005",
+        "AssertionError: expected true to be false",
+        "  at tests/unit/splinter-runner.test.ts:136:40",
+        "  at node_modules/vitest/dist/chunk.js:12:3",
+        "",
+        "Unhandled Error",
+        "Error: [vitest-pool]: Failed to start forks worker for test files tests/components/onboarding-tour-ui.test.tsx",
+        "Caused by: Error: [vitest-pool-runner]: Timeout waiting for worker to respond",
+        "",
+        "Test Files  2 failed | 153 passed (155)",
+        "Tests       1 failed | 1029 passed (1030)",
+        "Errors      1 error",
+      ].join("\n");
+
+      const result = summarizeGateFailureOutput("vitest", rawVitest);
+      expect(result.failureSummary).not.toBeNull();
+      expect(result.failureSummary?.failedFiles).toEqual([
+        "tests/unit/splinter-runner.test.ts",
+        "tests/components/onboarding-tour-ui.test.tsx",
+      ]);
+      expect(result.failureSummary?.failedTests).toHaveLength(1);
+      expect(result.failureSummary?.unhandledErrors).toHaveLength(1);
+      expect(result.formatted).not.toContain("\u001b[");
+      expect(result.formatted).not.toContain("ERR_INVALID_URL");
+      expect(result.formatted).not.toContain("Live event sync failed");
+      expect(result.formatted).toContain("Failed files (2):");
+      expect(result.formatted).toContain("AssertionError: expected true to be false");
+      expect(result.formatted).toContain("Timeout waiting for worker to respond");
+    });
+
+    it("truncates overly long generic gate output with a --verbose hint", () => {
+      const raw = Array.from({ length: 100 }, (_, i) => `line-${i + 1}`).join("\n");
+      const result = summarizeGateFailureOutput("lint", raw, 20);
+      expect(result.failureSummary).toBeNull();
+      expect(result.formatted).toContain("line-1");
+      expect(result.formatted).toContain("line-100");
+      expect(result.formatted).toContain("lines omitted; re-run with --verbose for full output");
+    });
+  });
+
+  describe("groupGatesBySpeed", () => {
+    it("orders gates into stages from fastest static gates to vitest and stryker last", () => {
+      const stages = groupGatesBySpeed([
+        "stryker",
+        "vitest",
+        "typecheck",
+        "suppression-gate",
+        "lint",
+        "stryker-per-file",
+        "a11y-dom-ids",
+      ]);
+
+      expect(stages.map((s) => s.name)).toEqual([
+        "fast-static",
+        "typecheck-lint-graph",
+        "vitest",
+        "mutation",
+      ]);
+      expect(stages[0]?.gates).toEqual(["suppression-gate", "a11y-dom-ids"]);
+      expect(stages[1]?.gates).toEqual(["typecheck", "lint"]);
+      expect(stages[2]?.gates).toEqual(["vitest"]);
+      expect(stages[3]?.gates).toEqual(["stryker", "stryker-per-file"]);
     });
   });
 });
