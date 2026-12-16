@@ -245,6 +245,7 @@ export function useReportViewerState(params: {
 
     refreshingRef.current = true;
     setRefreshing(true);
+    setLoading(false);
     setErrorMessage(null);
     const method: "GET" | "POST" = hasActiveOverrides ? "GET" : "POST";
     try {
@@ -263,6 +264,9 @@ export function useReportViewerState(params: {
       if (controller.signal.aborted || requestId !== requestIdRef.current || aborted) return;
       setErrorMessage(err instanceof Error ? err.message : "Failed to refresh report.");
     } finally {
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
       if (refreshId === refreshIdRef.current) {
         refreshingRef.current = false;
         setRefreshing(false);

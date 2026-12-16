@@ -475,7 +475,8 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
     await expect(filterBar.getByLabel(/filter by group/i)).toHaveCount(0);
     await expect(filterBar.getByLabel(/filter by cycle/i)).toHaveCount(0);
 
-    await page.getByTestId("report-filter-locked-only").click();
+    await page.getByTestId("report-filter-locked").click();
+    await page.getByRole("option", { name: "Locked Only", exact: true }).click();
     await page.getByTestId("report-filter-description").fill("Groceries");
     await expect(page.getByTestId("report-filter-reset")).toBeEnabled();
     await page.getByTestId("report-filter-reset").click();

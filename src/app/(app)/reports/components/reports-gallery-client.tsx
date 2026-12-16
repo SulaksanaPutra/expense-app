@@ -309,16 +309,14 @@ export function ReportsGalleryClient({
         onConfirmDelete={() => void gallery.handleConfirmDelete()}
       />
 
-      {quickChatOpen && (
-        <QuickReportChatDrawer
-          open={quickChatOpen}
-          onClose={() => setQuickChatOpen(false)}
-          groupId={effectiveGroupId}
-          cycleSlug={effectiveCycleSlug}
-          onSavedTemplate={gallery.refresh}
-          onOpenInBuilder={handleOpenBuilderFromQuickChat}
-        />
-      )}
+      <QuickReportChatDrawer
+        open={quickChatOpen}
+        onClose={() => setQuickChatOpen(false)}
+        groupId={effectiveGroupId}
+        cycleSlug={effectiveCycleSlug}
+        onSavedTemplate={gallery.refresh}
+        onOpenInBuilder={handleOpenBuilderFromQuickChat}
+      />
 
       {builderState.open && (
         <AiReportBuilderModal

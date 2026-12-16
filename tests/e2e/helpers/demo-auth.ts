@@ -248,6 +248,8 @@ export async function suppressOnboarding(
           "split-groups": true,
           "split-rules": true,
           settings: true,
+          "add-expense": true,
+          "create-group": true,
         },
       }),
     );

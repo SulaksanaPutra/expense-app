@@ -24,6 +24,20 @@ export interface ErrorGuard {
   detach: () => void;
 }
 
+export async function stubExternalFonts(page: Page): Promise<void> {
+  await page.route(
+    /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: route.request().url().includes("fonts.googleapis.com")
+          ? "text/css; charset=utf-8"
+          : "font/woff2",
+        body: "",
+      }),
+  );
+}
+
 export function attachErrorGuard(
   page: Page,
   options: ErrorGuardOptions = {},
@@ -135,6 +149,7 @@ const guardByPage = new WeakMap<Page, ErrorGuard>();
 
 export const test = base.extend<{ errorGuard: ErrorGuard }>({
   page: async ({ page }, use) => {
+    await stubExternalFonts(page);
     const guard = attachErrorGuard(page);
     guardByPage.set(page, guard);
     try {
