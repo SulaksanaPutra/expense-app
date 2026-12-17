@@ -33,6 +33,7 @@ import { getUserShareCents } from "@/app/(app)/dashboard/utils/dashboard-rollup"
 export interface DashboardRecentTransactionsCardProps {
   isDesktop?: boolean;
   recentExpenses: ExpenseResource[];
+  groups?: ReadonlyArray<{ id: string; name: string }>;
   totalCycleExpensesCount: number;
   hasAnyGroups: boolean;
   cycleLabel: string;
@@ -68,6 +69,7 @@ function getCategoryIconMeta(category: string) {
 export function DashboardRecentTransactionsCard({
   isDesktop = true,
   recentExpenses,
+  groups = [],
   totalCycleExpensesCount,
   hasAnyGroups,
   cycleLabel,
@@ -75,6 +77,11 @@ export function DashboardRecentTransactionsCard({
   buildNavHref,
   onInspectExpense,
 }: DashboardRecentTransactionsCardProps) {
+  const groupNameById = React.useMemo(
+    () => new Map(groups.map((g) => [g.id, g.name])),
+    [groups],
+  );
+
   return (
     <Card
       variant="section"
@@ -217,6 +224,7 @@ export function DashboardRecentTransactionsCard({
                   : -myShareCents;
                 const { Icon, iconColor } = getCategoryIconMeta(exp.category);
                 const payerFullName = exp.payer.fullName;
+                const groupName = groupNameById.get(exp.groupId) ?? "Group";
 
                 return (
                   <TableRow
@@ -239,7 +247,7 @@ export function DashboardRecentTransactionsCard({
                           {exp.description}
                         </span>
                         <span className="truncate text-label-sm font-medium text-ink-muted-48">
-                          {exp.groupName}
+                          {groupName}
                         </span>
                       </div>
                     </TableCell>

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -37,7 +38,7 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell/app-shell";
 import { DashboardClient } from "@/app/(app)/dashboard/components/dashboard-client";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 
 const originalFetch = globalThis.fetch;
 
@@ -70,7 +71,7 @@ function getActionCalls(fn: ReturnType<typeof stubFetch>) {
   return fn.mock.calls.filter(([, init]) => (init?.method ?? "GET").toUpperCase() !== "GET");
 }
 
-const THREE_MEMBER_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const THREE_MEMBER_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt-4b",
     name: "Apartment 4B Shared",

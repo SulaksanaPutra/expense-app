@@ -1,4 +1,5 @@
 "use client";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
@@ -7,7 +8,6 @@ import {
   getBillingCycleWindow,
   isBillingCycleClosedForWindow,
 } from "@/app/(app)/dashboard/utils/dashboard-cycles";
-import type { ShellGroupResource } from "@/dto/shell";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -18,7 +18,7 @@ const RECENT_TX_PAGE_SIZE = 5;
 
 export function resolveLedgerGroups(
   initialGroups: readonly { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[],
-  shellGroups: readonly (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[],
+  shellGroups: readonly (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[],
   archivedGroupIds?: readonly string[],
 ): { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[] {
   const archivedIdSet = new Set(archivedGroupIds ?? []);
@@ -91,7 +91,7 @@ export function resolveLedgerGroups(
 
 export function useDashboardDerivedState(params: {
   effectiveGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
-  shellGroups: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
   activeGroupId: string;
   currentUserId: string;
   cycle: string;
@@ -126,7 +126,7 @@ export function useDashboardDerivedState(params: {
     [activeGroupId, effectiveGroups],
   );
 
-  const modalGroups = React.useMemo<(ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[]>(() => {
+  const modalGroups = React.useMemo<(ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[]>(() => {
     const shellById = new Map(shellGroups.map((g) => [g.id, g]));
     return effectiveGroups.map((g) => {
       const existing = shellById.get(g.id);
@@ -287,6 +287,7 @@ export function useDashboardDerivedState(params: {
   return {
     scopedGroups,
     modalGroups,
+    settlements,
     pendingSettlements,
     activeLedgerGroup,
     debtsByGroup,

@@ -1,5 +1,5 @@
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const { createServerClientMock } = vi.hoisted(() => ({
   createServerClientMock: vi.fn(),
@@ -321,40 +321,19 @@ describe("Notification persistence via Hono expense & settlement routes", () => 
   });
 });
 
-describe("GET /api/realtime/events BFF Live Sync contract", () => {
-  const origUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const origKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  beforeEach(() => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key";
-    createServerClientMock.mockReset();
-  });
-
-  afterEach(() => {
-    if (origUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-    else process.env.NEXT_PUBLIC_SUPABASE_URL = origUrl;
-    if (origKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
-  });
-
+describe("Single-domain Live Sync endpoints (GET /api/notifications & GET /api/expenses)", () => {
   it("returns 401 UNAUTHORIZED when unauthenticated", async () => {
     createServerClientMock.mockResolvedValue({
-      auth: {
-        getUser: async () => ({ data: { user: null }, error: null }),
-      },
+      auth: { getUser: async () => ({ data: { user: null }, error: null }) },
     });
 
-    const res = await app.request("http://localhost:3000/api/realtime/events");
+    const res = await app.request("http://localhost:3000/api/notifications");
     expect(res.status).toBe(401);
-    const body = (await res.json()) as { error: string; code?: string };
-    expect(body).toEqual({
-      error: "Authentication required.",
-      code: "UNAUTHENTICATED",
-    });
+    const body = (await res.json()) as { code: string };
+    expect(body.code).toBe("UNAUTHENTICATED");
   });
 
-  it("returns 200 canonical envelope with notifications and sync cursor when authenticated", async () => {
+  it("returns 200 canonical envelope with notifications and unreadCount when authenticated", async () => {
     const notifRow = {
       id: NOTIF_1,
       user_id: U_ELENA,
@@ -374,7 +353,7 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
     };
 
     const makeSelectChain = (rows: Record<string, unknown>[]) => {
-      const result = { data: rows, error: null };
+      const result = { data: rows, count: rows.length, error: null };
       const chain = {
         eq: () => chain,
         neq: () => chain,
@@ -405,60 +384,22 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
       },
       from: (table: string) => ({
         select: () => {
-          if (table === "group_members") {
-            return makeSelectChain([
-              {
-                group_id: GRP_APT4B,
-                user_id: U_ELENA,
-                role: "MEMBER",
-                status: "ACTIVE",
-                share_percentage: 50,
-                joined_at: "2026-10-02T00:00:00.000Z",
-              },
-            ]);
-          }
           if (table === "notifications") return makeSelectChain([notifRow]);
-          if (table === "expenses") {
-            return makeSelectChain([
-              {
-                created_at: "2026-11-27T12:05:00.000Z",
-                updated_at: "2026-11-27T12:05:00.000Z",
-              },
-            ]);
-          }
-          if (table === "settlements") {
-            return makeSelectChain([
-              {
-                settled_at: "2026-11-27T11:30:00.000Z",
-              },
-            ]);
-          }
           return makeSelectChain([]);
         },
       }),
     });
 
-    const res = await app.request(
-      `http://localhost:3000/api/realtime/events?groupId=${GRP_APT4B}&since=2026-11-27T11:00:00.000Z`,
-    );
+    const res = await app.request("http://localhost:3000/api/notifications");
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      data: {
-        cursor: string;
-        notifications: Array<Record<string, unknown>>;
-        unreadCount: number;
-        ledgerUpdatedAt: string | null;
-        hasChanges: boolean;
-      };
-      meta?: { lastSyncedAt: string };
+      data: Array<Record<string, unknown>>;
+      meta?: { unreadCount: number };
     };
 
-    expect(body.data.cursor).toBe("2026-11-27T12:05:00.000Z");
-    expect(body.data.ledgerUpdatedAt).toBe("2026-11-27T12:05:00.000Z");
-    expect(body.data.hasChanges).toBe(true);
-    expect(body.data.unreadCount).toBe(1);
-    expect(body.data.notifications).toHaveLength(1);
-    expect(body.data.notifications[0]).toMatchObject({
+    expect(body.meta?.unreadCount).toBe(1);
+    expect(body.data).toHaveLength(1);
+    expect(body.data[0]).toMatchObject({
       id: NOTIF_1,
       type: "NEW_EXPENSE",
       title: "New Expense Logged",
@@ -466,86 +407,13 @@ describe("GET /api/realtime/events BFF Live Sync contract", () => {
       isRead: false,
       unread: true,
     });
-    expect(body.data.notifications[0]).not.toHaveProperty("delta_cents");
-    expect(typeof body.meta?.lastSyncedAt).toBe("string");
+    expect(body.data[0]).not.toHaveProperty("delta_cents");
   });
 
-  it("streams text/event-stream SSE sync frame when Accept header requests SSE", async () => {
-    const notifRow = {
-      id: NOTIF_1,
-      user_id: U_ELENA,
-      group_id: GRP_APT4B,
-      actor_id: U_ALEX,
-      expense_id: EXP_1,
-      revision_id: null,
-      type: "NEW_EXPENSE",
-      title: "New Expense Logged",
-      description: "Alex added Groceries",
-      delta_cents: 4500,
-      currency: "USD",
-      href: `/expenses?group=${GRP_APT4B}`,
-      is_read: false,
-      dedupe_key: null,
-      created_at: "2026-11-27T12:00:00.000Z",
-    };
-
-    const makeSelectChain = (rows: Record<string, unknown>[]) => {
-      const result = { data: rows, error: null };
-      const chain = {
-        eq: () => chain,
-        neq: () => chain,
-        in: () => chain,
-        is: () => chain,
-        gt: () => chain,
-        gte: () => chain,
-        lt: () => chain,
-        order: () => chain,
-        limit: () => chain,
-        range: () => chain,
-        single: async () => ({ data: rows[0] ?? null, error: null }),
-        maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
-        then: (
-          onFulfilled?: (value: typeof result) => unknown,
-          onRejected?: (reason: unknown) => unknown,
-        ) => Promise.resolve(result).then(onFulfilled, onRejected),
-      };
-      return chain;
-    };
-
-    createServerClientMock.mockResolvedValue({
-      auth: {
-        getUser: async () => ({
-          data: { user: { id: U_ELENA, email: "elena@example.com" } },
-          error: null,
-        }),
-      },
-      from: (table: string) => ({
-        select: () => {
-          if (table === "notifications") return makeSelectChain([notifRow]);
-          if (table === "expenses") {
-            return makeSelectChain([
-              {
-                created_at: "2026-11-27T12:05:00.000Z",
-                updated_at: "2026-11-27T12:05:00.000Z",
-              },
-            ]);
-          }
-          return makeSelectChain([]);
-        },
-      }),
-    });
-
-    const res = await app.request(
-      "http://localhost:3000/api/realtime/events",
-      {
-        headers: { Accept: "text/event-stream" },
-      },
-    );
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toContain("text/event-stream");
-
-    const textChunk = await res.text();
-    expect(textChunk).toContain("event: ledger_update");
-    expect(textChunk).toContain('"cursor"');
+  it("returns 404 NOT_FOUND for removed /api/realtime/events BFF route", async () => {
+    const res = await app.request("http://localhost:3000/api/realtime/events");
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { code: string };
+    expect(body.code).toBe("NOT_FOUND");
   });
 });

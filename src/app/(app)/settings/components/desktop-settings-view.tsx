@@ -11,13 +11,15 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { ToastItemProps } from "@/components/ui/toast";
-import type { AccountGroupBalanceResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { NotificationPrefsResource } from "@/dto/user-settings";
 import { formatMinorUnits } from "@/utils/money";
 import { AccountDangerZone } from "@/app/(app)/settings/components/account-danger-zone";
-import { SPLIT_METHOD_OPTIONS } from "@/app/(app)/settings/utils/constants";
+import {
+  SPLIT_METHOD_OPTIONS,
+  type computeAccountBalances,
+} from "@/app/(app)/settings/utils/constants";
 import { NotificationsCard } from "@/app/(app)/settings/components/notifications-card";
 import { SecuritySessionsCard } from "@/app/(app)/settings/components/security-sessions-card";
 import { SettlementHandlesCard } from "@/app/(app)/settings/components/settlement-handles-card";
@@ -52,7 +54,7 @@ export interface DesktopSettingsViewProps {
   onDiscardChanges: () => void;
   onExport: (format: "csv" | "json") => void;
   securityData: SecuritySessionsResource;
-  balances: AccountGroupBalanceResource[];
+  balances: ReturnType<typeof computeAccountBalances>["balances"];
   groupCount: number;
   onToast: (toast: Omit<ToastItemProps, "id">) => void;
 }

@@ -7,7 +7,9 @@ import type {
   ExpenseSplitItemRequest,
   ExpenseSplitItemResource,
 } from "@/dto/expenses";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellMembershipResource, ShellUserResource } from "@/dto/shell";
+import type { UserSettingResource } from "@/dto/user-settings";
+import type { GroupResource } from "@/dto/groups";
 import {
   convertMinorUnitsToCurrency,
   parseCurrencyInputToMinorUnits,
@@ -38,9 +40,9 @@ export function useExpenseModalState({
   onClose: () => void;
   mode: "create" | "edit" | "adjustment";
   expense: ExpenseResource | null;
-  groups: Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  groups: Array<(Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
   activeGroupId: string;
-  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null;
+  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number; defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"] }) | null;
   onCreated?: (expense: ExpenseResource) => void;
   onAdjustmentCreated?: (adjustment: ExpenseAdjustmentResource) => void;
   onUpdated?: (payload: {
@@ -53,11 +55,11 @@ export function useExpenseModalState({
   const isAdjustmentMode = mode === "adjustment" && expense !== null;
   const isLockedExpense = isEditMode && Boolean(expense?.isLocked);
 
-  const [inlineCreatedGroups, setInlineCreatedGroups] = React.useState<Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>>([]);
+  const [inlineCreatedGroups, setInlineCreatedGroups] = React.useState<Array<(Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>>([]);
   const [createGroupOpen, setCreateGroupOpen] = React.useState(false);
 
   const nonArchivedGroups = React.useMemo(() => {
-    const byId = new Map<string, ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>();
+    const byId = new Map<string, (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>();
     for (const g of groups) if (g.status !== "ARCHIVED") byId.set(g.id, g);
     for (const g of inlineCreatedGroups) if (g.status !== "ARCHIVED" && !byId.has(g.id)) byId.set(g.id, g);
     return Array.from(byId.values());
@@ -250,7 +252,7 @@ export function useExpenseModalState({
     setPercentageInputs((prev) => ({ ...prev, [memberId]: val }));
   };
 
-  const handleGroupCreated = (shellGroup: ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) => {
+  const handleGroupCreated = (shellGroup: (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) => {
     setInlineCreatedGroups((prev) => (prev.some((g) => g.id === shellGroup.id) ? prev : [...prev, shellGroup]));
     hydratedGroupKeyRef.current = "";
     setSelectedGroupId(shellGroup.id);
@@ -282,6 +284,7 @@ export function useExpenseModalState({
       const outcome = await executeExpenseModalSubmit({
         isEditMode, isAdjustmentMode, expense, groupId: selectedGroup.id, paidBy,
         trimmedDescription, category, expenseDate, effectiveBaseAmountCents,
+        baseCurrency,
         parsedInputAmountCents, isForeignEntry, effectiveEntryCurrency, splitMethod,
         splitBreakdown, attachedFile: receipt.attachedFile,
         existingReceiptUrl: receipt.existingReceiptUrl,

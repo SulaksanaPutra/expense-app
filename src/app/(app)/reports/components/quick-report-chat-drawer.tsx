@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Send, Sparkles } from "lucide-react";
+import { useOptionalActiveGroup } from "@/components/shell/active-group-context";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
@@ -32,9 +33,22 @@ export function QuickReportChatDrawer({
   onSavedTemplate,
   onOpenInBuilder,
 }: QuickReportChatDrawerProps) {
+  const activeGroupCtx = useOptionalActiveGroup();
+  const clientGroups = React.useMemo(
+    () =>
+      activeGroupCtx?.groups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        status: g.status,
+        baseCurrency: g.baseCurrency,
+      })),
+    [activeGroupCtx?.groups],
+  );
+
   const chat = useQuickReportChat({
     groupId,
     cycleSlug,
+    groups: clientGroups,
     onSavedTemplate,
   });
 

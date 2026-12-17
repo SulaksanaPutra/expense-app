@@ -37,10 +37,12 @@ function extractTurnMeta(
 export function useQuickReportChat({
   groupId,
   cycleSlug,
+  groups,
   onSavedTemplate,
 }: {
   groupId?: string;
   cycleSlug?: string;
+  groups?: AiQuickChatRequest["groups"];
   onSavedTemplate?: () => void;
 }) {
   const [turns, setTurns] = React.useState<
@@ -117,6 +119,7 @@ export function useQuickReportChat({
             activeGroupId:
               groupId && groupId !== ALL_GROUPS_VALUE ? groupId : undefined,
             anchorCycleSlug: cycleSlug || undefined,
+            ...(groups ? { groups } : {}),
           }),
           signal: controller.signal,
         });
@@ -207,7 +210,7 @@ export function useQuickReportChat({
         }
       }
     },
-    [cycleSlug, groupId, isSubmitting, nextTurnId, turns],
+    [cycleSlug, groupId, groups, isSubmitting, nextTurnId, turns],
   );
 
   const saveAsTemplate = React.useCallback(

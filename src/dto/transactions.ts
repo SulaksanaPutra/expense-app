@@ -1,4 +1,9 @@
-import type { SettlementHandleProvider, SplitMode } from "@/types";
+import type {
+  GroupStatus,
+  GroupType,
+  SettlementHandleProvider,
+  SplitMode,
+} from "@/types";
 
 export interface CreateExpenseAtomicRequest {
   p_group_id: string;
@@ -167,4 +172,46 @@ export interface UpdateSettlementHandleAtomicRequest {
   displayNote?: string | null;
   clearDisplayNote?: boolean;
   isDefault?: boolean;
+}
+
+export interface VerifyReceiptUploadAccessRequest {
+  groupId: string;
+  userId: string;
+}
+
+export interface VerifyReceiptUploadAccessOutput {
+  groupStatus: GroupStatus;
+  allowAnyMemberAddExpense: boolean;
+}
+
+export interface ListPositiveDebtTargetsRequest {
+  groupIds: string[];
+  creditorId: string;
+}
+
+export interface ListPositiveDebtTargetsOutput {
+  targets: Array<{
+    groupId: string;
+    debtorId: string;
+  }>;
+}
+
+export interface GetGroupInviteContextByIdRequest {
+  groupId: string;
+  userId: string;
+}
+
+export interface GetGroupInviteContextBySlugRequest {
+  slug: string;
+}
+
+export interface GroupInviteContextOutput {
+  id: string;
+  name: string;
+  slug: string;
+  groupType: GroupType;
+  status: GroupStatus;
+  baseCurrency: string;
+  splitMode: SplitMode;
+  inviteTokenVersion: number;
 }

@@ -1,11 +1,11 @@
 "use client";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 
 import * as React from "react";
 import { ToastContainer } from "@/components/ui/toast";
 import { useRetainedModalValue } from "@/components/ui/dialog";
 import type { ToastItemProps } from "@/components/ui/toast";
-import type { ShellGroupResource } from "@/dto/shell";
 import { CreateGroupModal } from "@/components/shared/create-group-modal";
 import { RecordSettlementModal } from "@/components/shared/record-settlement-modal";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
@@ -32,11 +32,11 @@ export interface SplitGroupsModalsProps {
   onCloseGroupModal: () => void;
   onGroupCreated: (result: {
     group: GroupResource;
-    shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
+    shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
   }) => void;
   onGroupUpdated: (result: {
     group: GroupResource;
-    shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
+    shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
     invitedEmails: string[];
     removedMemberIds: string[];
   }) => void;

@@ -31,6 +31,7 @@ export function SplitGroupEmailInvitesSection({
 }: SplitGroupEmailInvitesSectionProps) {
   const invites = useGroupsInvites({
     groupId: group.id,
+    groupSlug: group.slug,
     canEdit,
     onNotify,
   });

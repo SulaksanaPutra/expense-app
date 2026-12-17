@@ -182,6 +182,7 @@ export function DashboardClient({
   const actions = useDashboardActions({
     activeGroup,
     activeGroupId,
+    groups: effectiveGroups,
     cycle,
     refreshSummary: ledger.refreshSummary,
     setAddedExpenses: ledger.setAddedExpenses,
@@ -221,6 +222,9 @@ export function DashboardClient({
     scopedGroupsCount: derived.scopedGroups.length,
     totalCycleExpensesCount: ledger.totalCycleExpensesCount,
     kpi: ledger.kpi,
+    groups: effectiveGroups,
+    expenses: ledger.ledgerExpenses,
+    settlements: derived.settlements,
   });
 
   const cycleLabel = formatCycleLabel(cycle);
@@ -338,6 +342,7 @@ export function DashboardClient({
           <DashboardRecentTransactionsCard
             isDesktop={isDesktop}
             recentExpenses={derived.recentExpenses}
+            groups={effectiveGroups}
             totalCycleExpensesCount={ledger.totalCycleExpensesCount}
             hasAnyGroups={effectiveGroups.length > 0}
             cycleLabel={cycleLabel}

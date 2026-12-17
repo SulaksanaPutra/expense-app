@@ -8,15 +8,18 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type {
-  AccountGroupBalanceResource,
-  DeleteAccountResponse,
-} from "@/dto/account";
+import type { DeleteAccountResponse } from "@/dto/account";
+import type { ListGroupBalancesResponse } from "@/dto/group-balances";
+import type { ListGroupsResponse } from "@/dto/groups";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
-import { parseJsonResponse } from "@/app/(app)/settings/utils/constants";
+import {
+  computeAccountBalances,
+  parseJsonResponse,
+} from "@/app/(app)/settings/utils/constants";
 
 export interface AccountDangerZoneProps {
-  balances: AccountGroupBalanceResource[];
+  balances: ReturnType<typeof computeAccountBalances>["balances"];
   embedded?: boolean;
   groupCount?: number;
 }
@@ -27,19 +30,50 @@ export function AccountDangerZone({
   groupCount,
 }: AccountDangerZoneProps) {
   const router = useRouter();
+  const [refreshedState, setRefreshedState] = React.useState<{
+    source: AccountDangerZoneProps["balances"];
+    balances: AccountDangerZoneProps["balances"];
+  } | null>(null);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [isRefreshingBalances, setIsRefreshingBalances] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const unsettledGroups = React.useMemo(
-    () => balances.filter((b) => b.balanceCents !== 0),
-    [balances],
-  );
+  const liveBalances =
+    refreshedState && refreshedState.source === balances
+      ? refreshedState.balances
+      : balances;
 
-  const resolvedGroupCount = groupCount ?? balances.length;
+  const refreshAccountBalances = React.useCallback(async () => {
+    setIsRefreshingBalances(true);
+    try {
+      const [balancesRes, groupsRes] = await Promise.all([
+        fetchJsonOrEmptyList<ListGroupBalancesResponse>("/api/group-balances"),
+        fetchJsonOrEmptyList<ListGroupsResponse>("/api/groups"),
+      ]);
+      const computed = computeAccountBalances(balancesRes.data, groupsRes.data);
+      setRefreshedState({ source: balances, balances: computed.balances });
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Unable to verify latest group balances.",
+      );
+    } finally {
+      setIsRefreshingBalances(false);
+    }
+  }, [balances]);
+
+  const unsettledGroups = React.useMemo(
+    () => liveBalances.filter((b) => b.balanceCents !== 0),
+    [liveBalances],
+  );
+  const canDelete = unsettledGroups.length === 0;
+
+  const resolvedGroupCount = groupCount ?? liveBalances.length;
 
   const blockedReason = React.useMemo(() => {
-    if (unsettledGroups.length === 0) return undefined;
+    if (canDelete) return undefined;
     const formattedList = unsettledGroups
       .map((g) => {
         const absFormatted = formatMinorUnits(
@@ -51,10 +85,16 @@ export function AccountDangerZone({
       })
       .join("; ");
     return `Account deletion is blocked due to unpaid group balances (${formattedList}). Settle all balances to zero first.`;
-  }, [unsettledGroups]);
+  }, [canDelete, unsettledGroups]);
+
+  const handleOpenConfirm = () => {
+    setError(null);
+    setConfirmOpen(true);
+    void refreshAccountBalances();
+  };
 
   const handleConfirmDelete = async () => {
-    if (unsettledGroups.length > 0) return;
+    if (!canDelete || isRefreshingBalances) return;
     setError(null);
     setIsDeleting(true);
 
@@ -97,11 +137,11 @@ export function AccountDangerZone({
       onConfirm={handleConfirmDelete}
       title="Delete LedgerSplit Account?"
       variant="danger"
-      loading={isDeleting}
+      loading={isDeleting || isRefreshingBalances}
       confirmLabel="Delete Account"
       blockedReason={blockedReason}
       description={
-        unsettledGroups.length > 0
+        !canDelete
           ? "Resolve the following unsettled group balances before deleting your account:"
           : "All of your groups have a zero net balance. Confirming will permanently delete your account."
       }
@@ -115,7 +155,7 @@ export function AccountDangerZone({
         />
       )}
 
-      {unsettledGroups.length > 0 && (
+      {!canDelete && (
         <ul className="flex flex-col gap-2">
           {unsettledGroups.map((group) => (
             <li
@@ -190,16 +230,13 @@ export function AccountDangerZone({
             variant="danger-soft"
             size="md"
             className="shrink-0"
-            onClick={() => {
-              setError(null);
-              setConfirmOpen(true);
-            }}
+            onClick={handleOpenConfirm}
           >
             Delete Account
           </Button>
         </div>
 
-        {unsettledGroups.length > 0 && (
+        {!canDelete && (
           <AlertBanner
             id="account-danger-zone-embedded-unsettled-banner"
             tone="warning"
@@ -234,16 +271,13 @@ export function AccountDangerZone({
             variant="danger-soft"
             size="sm"
             leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => {
-              setError(null);
-              setConfirmOpen(true);
-            }}
+            onClick={handleOpenConfirm}
           >
             Delete Account
           </Button>
         </CardHeader>
 
-        {unsettledGroups.length > 0 && (
+        {!canDelete && (
           <div className="mt-4">
             <AlertBanner
               id="account-danger-zone-unsettled-banner"

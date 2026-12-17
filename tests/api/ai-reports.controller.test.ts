@@ -13,9 +13,7 @@ import {
   AI_CHAT_ROLE,
   AI_CHAT_STATUS,
   EXPENSE_CATEGORY,
-  GROUP_CATEGORY,
   GROUP_STATUS,
-  GROUP_TYPE,
   MEMBER_ROLE,
   MEMBER_STATUS,
   REPORT_DATASET,
@@ -27,8 +25,6 @@ import {
   REPORT_SORT_FIELD,
   REPORT_TEMPLATE_LIMITS,
   REPORT_TIME_WINDOW,
-  SPLIT_MODE,
-  type Group,
   type GroupMember,
   type ReportTemplate,
   type User,
@@ -41,7 +37,6 @@ const serviceMocks = vi.hoisted(() => ({
   getMemberByGroupAndUser: vi.fn(),
   listMembersByUser: vi.fn(),
   listMembersByGroups: vi.fn(),
-  listGroupsByIds: vi.fn(),
   listUsersByIds: vi.fn(),
   runExpenseReportQuery: vi.fn(),
 }));
@@ -73,21 +68,16 @@ vi.mock("@/services/transactions.service", () => ({
   },
 }));
 
-vi.mock("@/lib/transform/hydration", () => ({
-  hydrateMapById: async <T extends { id: string }>(ids: string[]): Promise<Map<string, T>> => {
-    const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
-    if (uniqueIds.length === 0) return new Map<string, T>();
-    const isGroupBatch = uniqueIds.every((id) => id.startsWith("22222222-"));
-    const items = (await (isGroupBatch
-      ? serviceMocks.listGroupsByIds(uniqueIds)
-      : serviceMocks.listUsersByIds(uniqueIds))) as T[];
-    return new Map<string, T>((items ?? []).map((item): [string, T] => [item.id, item]));
+vi.mock("@/services/users.service", () => ({
+  usersService: {
+    listByIds: serviceMocks.listUsersByIds,
   },
 }));
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
 const GROUP_ACTIVE_ID = "22222222-2222-4222-8222-222222222201";
 const GROUP_OVERRIDE_ID = "22222222-2222-4222-8222-222222222202";
+const GROUP_ARCHIVED_ID = "22222222-2222-4222-8222-222222222203";
 const GROUP_UNAUTHORIZED_ID = "22222222-2222-4222-8222-222222222299";
 
 function makeBaseSpec(
@@ -106,34 +96,6 @@ function makeBaseSpec(
     },
     kpis: [REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.TOP_SPENDER],
     ...overrides,
-  };
-}
-
-function makeGroup(id: string, name: string): Group {
-  return {
-    id,
-    name,
-    slug: name.toLowerCase().replace(/\s+/g, "-"),
-    group_type: GROUP_TYPE.RESIDENTIAL,
-    category: GROUP_CATEGORY.HOME,
-    status: GROUP_STATUS.ACTIVE,
-    base_currency: "USD",
-    split_mode: SPLIT_MODE.EQUAL,
-    operational_budget_cents: null,
-    billing_cycle_anchor_day: 1,
-    cycle_reset_day: 1,
-    trip_auto_archive_enabled: false,
-    trip_auto_archive_days: 14,
-    residential_lease_prompt_enabled: false,
-    zero_balance_since: null,
-    lease_prompt_snoozed_until: null,
-    archived_at: null,
-    archived_by: null,
-    invite_token: "tok",
-    invite_token_version: 1,
-    created_by: USER_ID,
-    created_at: "2026-01-01T00:00:00.000Z",
-    updated_at: "2026-01-01T00:00:00.000Z",
   };
 }
 
@@ -268,7 +230,7 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
   });
 
-  it("supplies a memoized, RLS-scoped LIMIT 10 entity resolver matching full_name only and handling zero-group RecordNotFoundError", async () => {
+  it("supplies a memoized, membership-validated LIMIT 10 entity resolver rejecting spoofed group IDs and handling zero-group RecordNotFoundError", async () => {
     serviceMocks.getUserId.mockResolvedValue(USER_ID);
 
     const groupIds = Array.from(
@@ -283,9 +245,6 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
     serviceMocks.listMembersByUser.mockResolvedValue(
       groupIds.map((gid) => makeMember(gid, USER_ID)),
     );
-    serviceMocks.listGroupsByIds.mockResolvedValue(
-      groupIds.map((gid, i) => makeGroup(gid, `Trip Group ${i + 1}`)),
-    );
     serviceMocks.listMembersByGroups.mockResolvedValue(
       userIds.map((uid) => makeMember(groupIds[0], uid)),
     );
@@ -293,6 +252,15 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
       makeUser(USER_ID, "Alex Owner", "secret-email-only@example.com"),
       ...userIds.map((uid, i) => makeUser(uid, `Alex Member ${i + 1}`, `m${i + 1}@example.com`)),
     ]);
+
+    const clientGroups = [
+      { id: GROUP_UNAUTHORIZED_ID, name: "Spoofed Trip Group", status: GROUP_STATUS.ACTIVE },
+      ...groupIds.map((gid, i) => ({
+        id: gid,
+        name: `Trip Group ${i + 1}`,
+        status: GROUP_STATUS.ACTIVE,
+      })),
+    ];
 
     let resolvedGroups: Array<{ id: string; name: string }> = [];
     let resolvedUsers: Array<{ id: string; name: string }> = [];
@@ -319,9 +287,11 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
 
     const result = await aiReportsController.createChatTurn({
       messages: [{ role: AI_CHAT_ROLE.USER, content: "Alex trip spend" }],
+      groups: clientGroups,
     });
 
     expect(resolvedGroups).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES);
+    expect(resolvedGroups.some((g) => g.id === GROUP_UNAUTHORIZED_ID)).toBe(false);
     expect(resolvedUsers).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES);
     expect(resolvedByEmail).toEqual([]);
     expect(serviceMocks.listMembersByUser).toHaveBeenCalledTimes(1);
@@ -350,6 +320,7 @@ describe("aiReportsController.createChatTurn (POST /api/ai/reports/builder)", ()
 
     const zeroGroupResult = await aiReportsController.createChatTurn({
       messages: [{ role: AI_CHAT_ROLE.USER, content: "My spend" }],
+      groups: [{ id: GROUP_UNAUTHORIZED_ID, name: "Anything Spoofed", status: GROUP_STATUS.ACTIVE }],
     });
     expect(zeroGroups).toEqual([]);
     expect(soloUsers).toEqual([{ id: USER_ID, name: "Solo User" }]);
@@ -389,7 +360,6 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       lastSyncedAt: "2026-12-10T00:00:00.000Z",
       summary: [],
     });
-    serviceMocks.listGroupsByIds.mockResolvedValue([]);
     serviceMocks.listUsersByIds.mockResolvedValue([]);
 
     const result = await aiReportsController.createLivePreview({
@@ -424,6 +394,55 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
     expect(serviceMocks.runExpenseReportQuery).not.toHaveBeenCalled();
   });
 
+  it("scopes all-groups live preview to membership-validated non-archived groups and hydrates labels from client groups", async () => {
+    serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
+    serviceMocks.listMembersByUser.mockResolvedValueOnce([
+      makeMember(GROUP_ACTIVE_ID),
+      makeMember(GROUP_ARCHIVED_ID),
+    ]);
+    serviceMocks.runExpenseReportQuery.mockResolvedValueOnce({
+      rows: [
+        {
+          rowKey: `${GROUP_ACTIVE_ID}|USD`,
+          groupId: GROUP_ACTIVE_ID,
+          currency: "USD",
+          sumAmountCents: 9900,
+          count: 2,
+        },
+      ],
+      totalCount: 1,
+      truncated: false,
+      lastSyncedAt: "2026-12-10T00:00:00.000Z",
+      summary: [],
+    });
+    serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
+
+    const result = await aiReportsController.createLivePreview({
+      cycleSlug: "2026-12",
+      spec: makeBaseSpec({ groupBy: [REPORT_GROUP_BY.GROUP_ID] }),
+      groups: [
+        { id: GROUP_ACTIVE_ID, name: "Apartment 4B", status: GROUP_STATUS.ACTIVE, baseCurrency: "USD" },
+        { id: GROUP_ARCHIVED_ID, name: "Old Trip", status: GROUP_STATUS.ARCHIVED, baseCurrency: "EUR" },
+        { id: GROUP_UNAUTHORIZED_ID, name: "Spoofed Group", status: GROUP_STATUS.ACTIVE, baseCurrency: "USD" },
+      ],
+    });
+
+    expect(serviceMocks.runExpenseReportQuery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupIds: [GROUP_ACTIVE_ID],
+      }),
+    );
+    expect(result.data.entities).toEqual([
+      {
+        entityType: REPORT_ENTITY_TYPE.GROUP,
+        id: GROUP_ACTIVE_ID,
+        label: "Apartment 4B",
+        secondaryLabel: "USD",
+        avatarUrl: null,
+      },
+    ]);
+  });
+
   it("forwards exportAll: true when export: true is provided", async () => {
     serviceMocks.getUserId.mockResolvedValueOnce(USER_ID);
     serviceMocks.getMemberByGroupAndUser.mockResolvedValue(makeMember(GROUP_ACTIVE_ID));
@@ -434,7 +453,6 @@ describe("aiReportsController.createLivePreview (POST /api/ai/reports/preview)",
       lastSyncedAt: "2026-12-10T00:00:00.000Z",
       summary: [],
     });
-    serviceMocks.listGroupsByIds.mockResolvedValueOnce([]);
     serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
 
     await aiReportsController.createLivePreview({
@@ -496,7 +514,6 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
       lastSyncedAt: "2026-12-10T01:00:00.000Z",
       summary: [],
     });
-    serviceMocks.listGroupsByIds.mockResolvedValueOnce([]);
     serviceMocks.listUsersByIds.mockResolvedValueOnce([]);
 
     const messages = Array.from({ length: 12 }, (_, idx) => ({
@@ -508,6 +525,10 @@ describe("aiReportsController.quickChat (POST /api/ai/reports/quick-chat)", () =
       messages,
       activeGroupId: GROUP_ACTIVE_ID,
       anchorCycleSlug: "2026-12",
+      groups: [
+        { id: GROUP_ACTIVE_ID, name: "Apartment 4B", status: GROUP_STATUS.ACTIVE },
+        { id: GROUP_OVERRIDE_ID, name: "Tahoe Trip", status: GROUP_STATUS.ACTIVE },
+      ],
     });
 
     expect(serviceMocks.interpretQuickChatPrompt.mock.calls[0][0].messages).toHaveLength(

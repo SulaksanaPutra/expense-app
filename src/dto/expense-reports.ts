@@ -23,7 +23,6 @@ export interface ListExpenseReportsOutput {
 export interface ExpenseReportResource {
   expenseId: string;
   groupId: string;
-  groupName: string;
   cycleSlug: string;
   expenseDate: string;
   description: string;
@@ -38,12 +37,11 @@ export interface ExpenseReportResource {
 }
 
 export const ExpenseReportResource = createTransformer<
-  ExpenseReport & { groupName: string; payer: UserResource },
+  ExpenseReport & { payer: UserResource },
   ExpenseReportResource
 >("ExpenseReportResource", {
   expenseId: "expense_id",
   groupId: "group_id",
-  groupName: "groupName",
   cycleSlug: "cycle_slug",
   expenseDate: "expense_date",
   description: "description",

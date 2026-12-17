@@ -54,6 +54,11 @@ export function ExpensesDetailAndDeleteModals({
   onCloseDelete,
   onConfirmDelete,
 }: ExpensesDetailAndDeleteModalsProps) {
+  const deletingGroupName = deletingExpense
+    ? (initialGroups.find((g) => g.id === deletingExpense.groupId)?.name ??
+      "Group")
+    : "Group";
+
   return (
     <>
       <ExpenseInspectModal
@@ -105,7 +110,7 @@ export function ExpensesDetailAndDeleteModals({
         title="Delete Expense"
         description={
           deletingExpense
-            ? `Delete "${deletingExpense.description}" (${formatMinorUnits(deletingExpense.amountCents, deletingExpense.currency)}) from ${deletingExpense.groupName}? It will be removed from active group balances and ledger lists.`
+            ? `Delete "${deletingExpense.description}" (${formatMinorUnits(deletingExpense.amountCents, deletingExpense.currency)}) from ${deletingGroupName}? It will be removed from active group balances and ledger lists.`
             : undefined
         }
         confirmLabel="Delete Expense"

@@ -1,5 +1,6 @@
 import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
-import type { ShellGroupResource } from "@/dto/shell";
+import type { ShellMembershipResource } from "@/dto/shell";
+import type { GroupResource } from "@/dto/groups";
 import {
   parseCurrencyInputToMinorUnits,
   parseSignedCurrencyInputToMinorUnits,
@@ -8,7 +9,7 @@ import { computeSplitPreview } from "@/utils/split-preview";
 
 export { computeTaxTipExactAllocation } from "./expense-tax-tip-calc";
 export function evaluateExpenseSplit(params: {
-  selectedGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
+  selectedGroup: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
   groupMembers: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>;
   selectedMemberIds: readonly string[];
   effectiveBaseAmountCents: number | null;

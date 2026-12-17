@@ -248,7 +248,7 @@ describe("Hono Flat REST Router, Error Mapping & Rate Limits", () => {
     const res = await app.request("/api/shell");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      data: { user: null, groups: [], notifications: [] },
+      data: { user: null, memberships: [] },
     });
   });
 

@@ -63,7 +63,7 @@ export function ExpenseInspectModal({
       title={inspectExpense?.description ?? "Expense Details"}
       description={
         inspectExpense
-          ? `${inspectExpense.groupName} · ${formatShortDate(inspectExpense.expenseDate)}`
+          ? `${inspectGroup?.name ?? "Group"} · ${formatShortDate(inspectExpense.expenseDate)}`
           : undefined
       }
       size="md"

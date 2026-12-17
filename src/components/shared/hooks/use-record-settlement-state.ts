@@ -204,6 +204,7 @@ export function useRecordSettlementState({
         payerId: selectedDebt.payerId,
         recipientId: selectedDebt.recipientId,
         amountCents: parsedAmountCents,
+        currency,
         paymentRail: effectivePaymentRail,
         ...(activeHandle ? { settlementHandleId: activeHandle.id } : {}),
       };

@@ -18,6 +18,8 @@ import { MobileSplitGroupsView } from "@/app/(app)/split-groups/components/mobil
 import { SplitGroupsModals } from "@/app/(app)/split-groups/components/split-groups-modals";
 import { useSplitGroupActions } from "../hooks/use-split-group-actions";
 
+const MAX_SNAPSHOT_ENTITIES = 50;
+
 export interface SplitGroupsClientProps {
   initialData: {
     activeGroups: Array<
@@ -222,6 +224,14 @@ export function SplitGroupsClient({
       isCycleLocked: Boolean(state.selectedGroup?.isCurrentCycleClosed),
       visibleKpis,
       activeFilterSummary: `View: ${viewTab === "archived" ? "Archived" : "Active"} · Tab: ${spotlightTab === "rules" ? "Split Rules & Invite" : "Members & Balances"}`,
+      groups: state.allGroups
+        .filter((group) => group.name.trim().length > 0)
+        .slice(0, MAX_SNAPSHOT_ENTITIES)
+        .map((group) => ({
+          id: group.id,
+          name: group.name.trim(),
+          status: group.status,
+        })),
     };
   }, [
     cycle,
@@ -229,6 +239,7 @@ export function SplitGroupsClient({
     snapshotCurrency,
     spotlightTab,
     state.activeGroups.length,
+    state.allGroups,
     state.archivedGroups.length,
     state.selectedGroup,
     state.simplifiedTransfers.length,

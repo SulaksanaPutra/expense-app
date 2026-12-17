@@ -1,10 +1,15 @@
 import { fetchJsonOrNull, HttpRequestError } from "@/utils/http";
 import type {
+  ReportSpecRequest,
+  ReportSpecResource,
+} from "@/dto/report-templates";
+import type {
   ReportExecutionDataResource,
   ReportExecutionResponse,
 } from "@/dto/reports";
 import { getDynamicReportCellValue } from "@/utils/export";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+import { toReportSpecRequest } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 import {
   REPORT_GROUP_BY_LABELS,
   REPORT_TIME_WINDOW_LABELS,
@@ -41,21 +46,117 @@ const ROW_FIELD_TO_SORT_FIELD: Record<string, string> = {
 
 export const getReportRowValue = getDynamicReportCellValue;
 
-export async function fetchReportTemplateRun(
-  templateId: string,
-  method: "GET" | "POST",
-  queryString: string,
+export function mergeReportSpecWithOverrides(params: {
+  templateSpec: ReportSpecResource;
+  categories: string[];
+  paidById: string;
+  splitMethod: string;
+  isLocked: boolean | null;
+  searchQuery: string;
+  sortField: string;
+  sortDirection: "ASC" | "DESC";
+}): ReportSpecRequest {
+  const base = toReportSpecRequest(params.templateSpec);
+  const trimmedSearch = params.searchQuery.trim();
+  return {
+    ...base,
+    filters: {
+      categories:
+        params.categories.length > 0 ? [...params.categories] : undefined,
+      paidByIds: params.paidById ? [params.paidById] : undefined,
+      splitMethods: params.splitMethod
+        ? [
+            params.splitMethod as NonNullable<
+              ReportSpecRequest["filters"]["splitMethods"]
+            >[number],
+          ]
+        : undefined,
+      isLocked: params.isLocked,
+      search: trimmedSearch ? trimmedSearch : undefined,
+    },
+    sort: {
+      field: params.sortField as ReportSpecRequest["sort"]["field"],
+      direction: params.sortDirection,
+    },
+  };
+}
+
+export async function executeReportSpec(
+  params: {
+    spec: ReportSpecRequest;
+    activeGroupId: string;
+    groupIds?: string[];
+    cycleSlug?: string;
+    page?: number;
+    pageSize?: number;
+    exportAll?: boolean;
+  },
   signal?: AbortSignal,
 ): Promise<ReportExecutionResponse> {
-  const encodedId = encodeURIComponent(templateId);
+  const hasSpecificGroup =
+    Boolean(params.activeGroupId) && params.activeGroupId !== ALL_GROUPS_VALUE;
   const payload = await fetchJsonOrNull<ReportExecutionResponse>(
-    `/api/report-templates/${encodedId}/run?${queryString}`,
-    { method, signal },
+    "/api/reports/execute",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        spec: params.spec,
+        ...(hasSpecificGroup
+          ? { groupId: params.activeGroupId }
+          : params.groupIds && params.groupIds.length > 0
+            ? { groupIds: params.groupIds }
+            : {}),
+        ...(params.cycleSlug ? { cycleSlug: params.cycleSlug } : {}),
+        ...(params.page !== undefined ? { page: params.page } : {}),
+        ...(params.pageSize !== undefined ? { pageSize: params.pageSize } : {}),
+        ...(params.exportAll ? { export: true } : {}),
+      }),
+      signal,
+    },
   );
   if (!payload) {
     throw new HttpRequestError("Report query failed (404)", 404);
   }
   return payload;
+}
+
+export async function recordTemplateRunMetadata(
+  templateId: string,
+  metadata: { lastRunAt: string; lastRunRowCount: number },
+  signal?: AbortSignal,
+): Promise<void> {
+  await fetch(`/api/report-templates/${encodeURIComponent(templateId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(metadata),
+    signal,
+  });
+}
+
+export function mergeGroupEntities(
+  entities: ReportExecutionDataResource["entities"],
+  groups: ReadonlyArray<{ id: string; name: string; baseCurrency?: string | null }>,
+): ReportExecutionDataResource["entities"] {
+  if (groups.length === 0) return entities;
+  const existingGroupIds = new Set(
+    entities
+      .filter((entity) => entity.entityType === "GROUP")
+      .map((entity) => entity.id),
+  );
+  const hydratedGroups: ReportExecutionDataResource["entities"] = [];
+  for (const group of groups) {
+    if (existingGroupIds.has(group.id)) continue;
+    existingGroupIds.add(group.id);
+    hydratedGroups.push({
+      entityType: "GROUP",
+      id: group.id,
+      label: group.name,
+      secondaryLabel: group.baseCurrency ?? null,
+      avatarUrl: null,
+    });
+  }
+  return hydratedGroups.length > 0 ? [...hydratedGroups, ...entities] : entities;
 }
 
 export function indexReportEntities(

@@ -1,15 +1,12 @@
 import { z } from "zod";
 import type { ReportExecutionResponse, ReportPreviewRequest } from "@/dto/reports";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import type { ReportSpec } from "@/lib/transform/report-dataset-registry";
 import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
 import { generateSampleReportPreview } from "@/lib/transform/report-sample-preview";
 import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
-import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
-import { reportTemplatesService } from "@/services/report-templates.service";
 import { authSession } from "@/lib/auth/session";
+import { groupMembersService } from "@/services/group-members.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -18,26 +15,13 @@ import {
   REPORT_DATASET,
   REPORT_GROUP_BY,
   REPORT_KPI_KEY,
-  REPORT_LOCK_FILTER_SENTINEL,
   REPORT_METRIC,
   REPORT_SORT_DIRECTION,
-  REPORT_SORT_DIRECTION_LOWER,
   REPORT_SORT_FIELD,
   REPORT_TEMPLATE_LIMITS,
   REPORT_TIME_WINDOW,
   SPLIT_METHOD,
-  type ReportSortDirection,
 } from "@/types";
-
-function resolveSortDirection(
-  override: string | undefined,
-  fallback: ReportSortDirection,
-): ReportSortDirection {
-  if (override === undefined) return fallback;
-  return override === REPORT_SORT_DIRECTION.ASC || override === REPORT_SORT_DIRECTION_LOWER.ASC
-    ? REPORT_SORT_DIRECTION.ASC
-    : REPORT_SORT_DIRECTION.DESC;
-}
 
 async function preview(rawInput: unknown = {}): Promise<ReportExecutionResponse> {
   await authSession.getUserId();
@@ -76,123 +60,12 @@ async function preview(rawInput: unknown = {}): Promise<ReportExecutionResponse>
   };
 }
 
-async function runTemplateReadOnly(rawInput: unknown): Promise<ReportExecutionResponse> {
-  const userId = await authSession.getUserId();
-  const request = parseInput(
-    z.object({
-      templateId: z.uuid(),
-      groupId: z.uuid().optional(),
-      cycleSlug: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
-      page: z.coerce.number().int().positive().optional(),
-      pageSize: z.coerce.number().int().min(1).max(REPORT_TEMPLATE_LIMITS.MAX_PAGE_SIZE).optional(),
-      sortField: z.enum([REPORT_SORT_FIELD.EXPENSE_DATE, REPORT_SORT_FIELD.AMOUNT_CENTS, REPORT_SORT_FIELD.CATEGORY, REPORT_SORT_FIELD.DESCRIPTION, REPORT_SORT_FIELD.CYCLE_SLUG, REPORT_SORT_FIELD.SPLIT_METHOD, REPORT_SORT_FIELD.IS_LOCKED, REPORT_SORT_FIELD.CURRENCY, REPORT_SORT_FIELD.SUM_AMOUNT, REPORT_SORT_FIELD.COUNT, REPORT_SORT_FIELD.AVG_AMOUNT, REPORT_SORT_FIELD.MAX_EXPENSE_DATE]).optional(),
-      sortDirection: z.enum([REPORT_SORT_DIRECTION.ASC, REPORT_SORT_DIRECTION.DESC, REPORT_SORT_DIRECTION_LOWER.ASC, REPORT_SORT_DIRECTION_LOWER.DESC]).optional(),
-      export: z.union([z.boolean(), z.enum([BOOLEAN_STRING.TRUE, BOOLEAN_STRING.FALSE]).transform((v) => v === BOOLEAN_STRING.TRUE)]).optional(),
-      categories: z.union([z.array(z.string().trim().min(1)), z.string().transform((v) => v.split(",").map((s) => s.trim()).filter(Boolean))]).optional(),
-      paidById: z.union([z.literal("").transform((): string[] => []), z.array(z.uuid()), z.uuid().transform((v) => [v])]).optional(),
-      splitMethod: z.union([z.literal(""), z.enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES])]).optional(),
-      isLocked: z.union([z.boolean(), z.null(), z.enum([BOOLEAN_STRING.TRUE, BOOLEAN_STRING.FALSE]).transform((v) => v === BOOLEAN_STRING.TRUE), z.enum([REPORT_LOCK_FILTER_SENTINEL.ALL, REPORT_LOCK_FILTER_SENTINEL.NULL]).transform(() => null)]).optional(),
-      search: z.string().trim().max(200).optional(),
-    }),
-    rawInput,
-  );
-  if (request.groupId) {
-    try {
-      await groupMembersService.getByGroupAndUser(request.groupId, userId);
-    } catch (err) {
-      if (err instanceof RecordNotFoundError) {
-        throw new AccessDeniedError({ code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED });
-      }
-      throw err;
-    }
-  }
-  const template = await reportTemplatesService.get(request.templateId, userId);
-  const mergedSpec: ReportSpec = {
-    ...template.spec_json,
-    filters: {
-      ...template.spec_json.filters,
-      ...(request.categories !== undefined ? { categories: request.categories } : {}),
-      ...(request.paidById !== undefined ? { paidByIds: request.paidById } : {}),
-      ...(request.splitMethod !== undefined ? { splitMethods: request.splitMethod === "" ? [] : [request.splitMethod] } : {}),
-      ...(request.isLocked !== undefined ? { isLocked: request.isLocked } : {}),
-      ...(request.search !== undefined ? { search: request.search === "" ? undefined : request.search } : {}),
-    },
-    sort: {
-      field: request.sortField ?? template.spec_json.sort.field,
-      direction: resolveSortDirection(request.sortDirection, template.spec_json.sort.direction),
-    },
-  };
-  return executeLiveReportQuery(
-    userId,
-    mergedSpec,
-    { groupId: request.groupId, cycleSlug: request.cycleSlug, page: request.page, pageSize: request.pageSize, exportAll: Boolean(request.export) },
-    {
-      getByGroupAndUser: groupMembersService.getByGroupAndUser,
-      listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: groupsService.listByIds,
-      listUsersByIds: usersService.listByIds,
-      runExpenseReportQuery: transactionsService.runExpenseReportQuery,
-    },
-  );
-}
-
-async function runTemplateExplicit(rawInput: unknown): Promise<ReportExecutionResponse> {
-  const userId = await authSession.getUserId();
-  const request = parseInput(
-    z.object({
-      templateId: z.uuid(),
-      groupId: z.uuid().optional(),
-      cycleSlug: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
-      page: z.coerce.number().int().positive().optional(),
-      pageSize: z.coerce.number().int().min(1).max(REPORT_TEMPLATE_LIMITS.MAX_PAGE_SIZE).optional(),
-      sortField: z.enum([REPORT_SORT_FIELD.EXPENSE_DATE, REPORT_SORT_FIELD.AMOUNT_CENTS, REPORT_SORT_FIELD.CATEGORY, REPORT_SORT_FIELD.DESCRIPTION, REPORT_SORT_FIELD.CYCLE_SLUG, REPORT_SORT_FIELD.SPLIT_METHOD, REPORT_SORT_FIELD.IS_LOCKED, REPORT_SORT_FIELD.CURRENCY, REPORT_SORT_FIELD.SUM_AMOUNT, REPORT_SORT_FIELD.COUNT, REPORT_SORT_FIELD.AVG_AMOUNT, REPORT_SORT_FIELD.MAX_EXPENSE_DATE]).optional(),
-      sortDirection: z.enum([REPORT_SORT_DIRECTION.ASC, REPORT_SORT_DIRECTION.DESC, REPORT_SORT_DIRECTION_LOWER.ASC, REPORT_SORT_DIRECTION_LOWER.DESC]).optional(),
-      export: z.union([z.literal(false), z.literal(BOOLEAN_STRING.FALSE).transform(() => false)]).optional(),
-    }),
-    rawInput,
-  );
-  if (request.groupId) {
-    try {
-      await groupMembersService.getByGroupAndUser(request.groupId, userId);
-    } catch (err) {
-      if (err instanceof RecordNotFoundError) {
-        throw new AccessDeniedError({ code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED });
-      }
-      throw err;
-    }
-  }
-  const template = await reportTemplatesService.get(request.templateId, userId);
-  const spec: ReportSpec = {
-    ...template.spec_json,
-    sort: {
-      field: request.sortField ?? template.spec_json.sort.field,
-      direction: resolveSortDirection(request.sortDirection, template.spec_json.sort.direction),
-    },
-  };
-  const response = await executeLiveReportQuery(
-    userId,
-    spec,
-    { groupId: request.groupId, cycleSlug: request.cycleSlug, page: request.page, pageSize: request.pageSize, exportAll: false },
-    {
-      getByGroupAndUser: groupMembersService.getByGroupAndUser,
-      listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: groupsService.listByIds,
-      listUsersByIds: usersService.listByIds,
-      runExpenseReportQuery: transactionsService.runExpenseReportQuery,
-    },
-  );
-  await reportTemplatesService.update(request.templateId, userId, {
-    lastRunAt: new Date().toISOString(),
-    lastRunRowCount: response.meta?.totalCount ?? 0,
-  });
-  return response;
-}
-
 async function executeUnsaved(rawInput: unknown): Promise<ReportExecutionResponse> {
   const userId = await authSession.getUserId();
   const request = parseInput(
     z.object({
       groupId: z.uuid().optional(),
+      groupIds: z.array(z.uuid()).max(100).optional(),
       cycleSlug: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
       page: z.coerce.number().int().positive().optional(),
       pageSize: z.coerce.number().int().min(1).max(REPORT_TEMPLATE_LIMITS.MAX_PAGE_SIZE).optional(),
@@ -234,15 +107,21 @@ async function executeUnsaved(rawInput: unknown): Promise<ReportExecutionRespons
   return executeLiveReportQuery(
     userId,
     request.spec,
-    { groupId: request.groupId, cycleSlug: request.cycleSlug, page: request.page, pageSize: request.pageSize, exportAll: Boolean(request.export) },
+    {
+      groupId: request.groupId,
+      groupIds: request.groupIds,
+      cycleSlug: request.cycleSlug,
+      page: request.page,
+      pageSize: request.pageSize,
+      exportAll: Boolean(request.export),
+    },
     {
       getByGroupAndUser: groupMembersService.getByGroupAndUser,
       listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: groupsService.listByIds,
       listUsersByIds: usersService.listByIds,
       runExpenseReportQuery: transactionsService.runExpenseReportQuery,
     },
   );
 }
 
-export const reportsController = { preview, runTemplateReadOnly, runTemplateExplicit, executeUnsaved };
+export const reportsController = { preview, executeUnsaved };

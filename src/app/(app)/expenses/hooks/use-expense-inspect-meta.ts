@@ -39,7 +39,7 @@ export function useExpenseInspectMeta(
     void (async () => {
       const [revResult, adjResult] = await Promise.allSettled([
         fetchJsonOrEmptyList<ListExpenseRevisionsResponse>(
-          `/api/expenses/${encId}/revisions`,
+          `/api/expenses/${encId}/revisions?groupId=${encGroup}`,
           controller.signal,
         ),
         fetchJsonOrEmptyList<ListExpenseAdjustmentsResponse>(

@@ -41,6 +41,7 @@ async function list(rawInput: unknown = {}): Promise<ListGroupsResponse> {
   const request = parseInput(z.object({
       status: z.enum([GROUP_STATUS.ACTIVE, GROUP_STATUS.NEEDS_RATIO_UPDATE, GROUP_STATUS.ARCHIVED]).optional(),
       cycleSlug: z.string().optional(),
+      q: z.string().trim().max(100).optional(),
       page: z.coerce.number().int().positive().optional(),
       pageSize: z.coerce.number().int().positive().optional(),
     }), rawInput);

@@ -361,8 +361,42 @@ function createInMemorySupabase(db: InMemoryDb) {
     },
     rpc: async (
       fnName: string,
-      args?: { p_group_id?: string; p_user_id?: string; p_invite_id?: string | null },
+      args?: { p_group_id?: string; p_user_id?: string; p_invite_id?: string | null; p_slug?: string },
     ) => {
+      if (fnName === "get_group_invite_context_by_id" && args?.p_group_id) {
+        const g = db.groups.find((row) => row.id === args.p_group_id);
+        if (!g) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        return {
+          data: {
+            id: g.id,
+            name: g.name,
+            slug: g.slug,
+            group_type: g.group_type,
+            status: g.status,
+            base_currency: g.base_currency,
+            split_mode: g.split_mode,
+            invite_token_version: g.invite_token_version,
+          },
+          error: null,
+        };
+      }
+      if (fnName === "get_group_invite_context_by_slug" && args?.p_slug) {
+        const g = db.groups.find((row) => row.slug === args.p_slug);
+        if (!g) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        return {
+          data: {
+            id: g.id,
+            name: g.name,
+            slug: g.slug,
+            group_type: g.group_type,
+            status: g.status,
+            base_currency: g.base_currency,
+            split_mode: g.split_mode,
+            invite_token_version: g.invite_token_version,
+          },
+          error: null,
+        };
+      }
       if (fnName === "accept_group_invite_atomic" && args?.p_group_id && args?.p_user_id) {
         let member = db.group_members.find(
           (m) => m.group_id === args.p_group_id && m.user_id === args.p_user_id,

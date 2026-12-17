@@ -3,12 +3,30 @@
 import * as React from "react";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "../utils/notifications";
 import { normalizeRealtimeNotificationPayload } from "../utils/shell-storage";
+import type { ExpenseResource } from "@/dto/expenses";
 import type { NotificationResource } from "@/dto/notifications";
-import { fetchJsonOrEmptyList, fetchJsonOrNull } from "@/utils/http";
+import type { SettlementResource } from "@/dto/settlements";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
+}
+
+function maxIsoTimestamp(
+  timestamps: Array<string | null | undefined>,
+): string | null {
+  return timestamps.reduce<{ best: string | null; bestMs: number }>(
+    (acc, ts) => {
+      if (!ts) return acc;
+      const ms = new Date(ts).getTime();
+      if (!Number.isNaN(ms) && ms > acc.bestMs) {
+        return { best: ts, bestMs: ms };
+      }
+      return acc;
+    },
+    { best: null, bestMs: -Infinity },
+  ).best;
 }
 
 export function useShellRealtime({
@@ -127,66 +145,110 @@ export function useShellRealtime({
       eventsAbortController?.abort();
       eventsAbortController = new AbortController();
       try {
-        const params = new URLSearchParams();
-        if (activeGroupId && activeGroupId !== ALL_GROUPS_VALUE) {
-          params.set("groupId", activeGroupId);
-        }
-        if (lastSyncCursorRef.current) {
-          params.set("since", lastSyncCursorRef.current);
-        }
-        const query = params.toString();
-        const url = query
-          ? `/api/realtime/events?${query}`
-          : "/api/realtime/events";
-        const payload = await fetchJsonOrNull<{
-          data?: {
-            cursor?: string;
-            notifications?: Record<string, unknown>[];
-            ledgerUpdatedAt?: string | null;
-            hasChanges?: boolean;
-          };
-        }>(url, {
+        const trimmedGroupId = activeGroupId.trim();
+        const scopedGroupId =
+          trimmedGroupId.length > 0 && trimmedGroupId !== ALL_GROUPS_VALUE
+            ? trimmedGroupId
+            : null;
+        const requestInit: RequestInit = {
           cache: "no-store",
           signal: eventsAbortController.signal,
+        };
+        const expensesParams = new URLSearchParams({
+          page: "1",
+          pageSize: "1",
         });
-        if (!active || !payload?.data) return;
-        const syncData = payload.data;
-
-        if (Array.isArray(syncData.notifications)) {
-          const mapped = syncData.notifications
-            .map(normalizeRealtimeNotificationPayload)
-            .filter((item): item is (Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>) => item !== null);
-          onNotificationsSyncedRef.current(mapped);
+        if (scopedGroupId) {
+          expensesParams.set("groupId", scopedGroupId);
         }
+        const settlementsPromise: Promise<{
+          data: Array<Pick<SettlementResource, "settledAt">>;
+        }> = scopedGroupId
+          ? fetchJsonOrEmptyList<{
+              data: Array<Pick<SettlementResource, "settledAt">>;
+            }>(
+              `/api/settlements?${new URLSearchParams({
+                groupId: scopedGroupId,
+                page: "1",
+                pageSize: "1",
+              }).toString()}`,
+              requestInit,
+            )
+          : Promise.resolve({ data: [] });
+
+        const [notificationsRes, expensesRes, settlementsRes] =
+          await Promise.all([
+            fetchJsonOrEmptyList<{ data: Record<string, unknown>[] }>(
+              "/api/notifications",
+              requestInit,
+            ),
+            fetchJsonOrEmptyList<{
+              data: Array<Pick<ExpenseResource, "createdAt">>;
+            }>(`/api/expenses?${expensesParams.toString()}`, requestInit),
+            settlementsPromise,
+          ]);
+        if (!active) return;
+
+        const rawNotifications = Array.isArray(notificationsRes.data)
+          ? notificationsRes.data
+          : [];
+        const mapped = rawNotifications
+          .map(normalizeRealtimeNotificationPayload)
+          .filter((item): item is (Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>) => item !== null);
+        onNotificationsSyncedRef.current(mapped);
+
+        const firstNotif = rawNotifications[0];
+        const latestNotifAt =
+          firstNotif && typeof firstNotif.createdAt === "string"
+            ? firstNotif.createdAt
+            : null;
+        const firstExpense = Array.isArray(expensesRes.data)
+          ? expensesRes.data[0]
+          : undefined;
+        const latestExpenseAt =
+          firstExpense && typeof firstExpense.createdAt === "string"
+            ? firstExpense.createdAt
+            : null;
+        const firstSettlement = Array.isArray(settlementsRes.data)
+          ? settlementsRes.data[0]
+          : undefined;
+        const latestSettlementAt =
+          firstSettlement && typeof firstSettlement.settledAt === "string"
+            ? firstSettlement.settledAt
+            : null;
+
+        const ledgerUpdatedAt = maxIsoTimestamp([
+          latestExpenseAt,
+          latestSettlementAt,
+        ]);
+        const cursor =
+          maxIsoTimestamp([latestNotifAt, ledgerUpdatedAt]) ??
+          new Date().toISOString();
 
         const prevCursor = lastSyncCursorRef.current;
         const prevLedgerAt = lastLedgerUpdatedAtRef.current;
-        const nextCursor =
-          typeof syncData.cursor === "string" ? syncData.cursor : null;
-        const nextLedgerAt =
-          typeof syncData.ledgerUpdatedAt === "string"
-            ? syncData.ledgerUpdatedAt
-            : null;
+        const prevCursorMs = prevCursor ? new Date(prevCursor).getTime() : NaN;
+        const cursorMs = new Date(cursor).getTime();
+        const hasChanges =
+          Boolean(prevCursor) &&
+          !Number.isNaN(prevCursorMs) &&
+          !Number.isNaN(cursorMs) &&
+          cursorMs > prevCursorMs;
 
-        if (nextCursor) {
-          lastSyncCursorRef.current = nextCursor;
-        }
-        if (nextLedgerAt) {
-          lastLedgerUpdatedAtRef.current = nextLedgerAt;
+        lastSyncCursorRef.current = cursor;
+        if (ledgerUpdatedAt) {
+          lastLedgerUpdatedAtRef.current = ledgerUpdatedAt;
         }
 
         const cursorChanged =
-          Boolean(prevCursor && nextCursor && nextCursor !== prevCursor) ||
-          Boolean(syncData.hasChanges);
+          Boolean(prevCursor && cursor !== prevCursor) || hasChanges;
         const ledgerChanged = Boolean(
-          nextLedgerAt && nextLedgerAt !== prevLedgerAt && prevLedgerAt !== null,
+          ledgerUpdatedAt &&
+            ledgerUpdatedAt !== prevLedgerAt &&
+            prevLedgerAt !== null,
         );
 
         if (options?.forceCatchup || cursorChanged || ledgerChanged) {
-          const scopedGroupId =
-            activeGroupId && activeGroupId !== ALL_GROUPS_VALUE
-              ? activeGroupId
-              : null;
           dispatchLedgerChange(scopedGroupId);
           scheduleRefresh();
         }

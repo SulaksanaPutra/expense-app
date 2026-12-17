@@ -1,5 +1,6 @@
 "use client";
 
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { OnboardingProvider } from "@/components/shared/onboarding-context";
@@ -13,11 +14,10 @@ import { useIsDesktop } from "./hooks/use-is-desktop";
 import { MobileDrawer, Sidebar } from "./sidebar";
 import { TopBar } from "./top-bar";
 import type { NotificationResource } from "@/dto/notifications";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
 
 export interface AppShellProps {
-  groups: Array<ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
-  user?: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null;
+  groups: Array<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  user?: (NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }) | null;
   initialGroupId?: string;
   initialCycle?: string;
   initialNotifications?: Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>;

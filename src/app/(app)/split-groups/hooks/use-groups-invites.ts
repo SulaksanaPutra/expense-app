@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { buildInviteJoinPath } from "@/app/(app)/split-groups/utils/group-ui-helpers";
 import type { EmailInviteResource } from "@/dto/group-invites";
 import { fetchJsonOrEmptyList, parseJsonSafe } from "@/utils/http";
 
@@ -8,10 +9,12 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function useGroupsInvites({
   groupId,
+  groupSlug,
   canEdit,
   onNotify,
 }: {
   groupId: string;
+  groupSlug?: string;
   canEdit: boolean;
   onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
 }) {
@@ -58,7 +61,14 @@ export function useGroupsInvites({
         const rows = Array.isArray(payload.data) ? payload.data : [];
         setInvitesState({
           groupId,
-          invites: rows.filter((inv) => inv.status === "PENDING"),
+          invites: rows
+            .filter((inv) => inv.status === "PENDING")
+            .map((inv) => ({
+              ...inv,
+              invitePath:
+                inv.invitePath ??
+                (groupSlug ? buildInviteJoinPath(groupSlug, inv.token) : null),
+            })),
           error: null,
         });
       } catch (err) {
@@ -77,7 +87,7 @@ export function useGroupsInvites({
     return () => {
       controller.abort();
     };
-  }, [groupId]);
+  }, [groupId, groupSlug]);
 
   const handleSendEmailInvite = async () => {
     if (!canEdit || sendingInvite || sendingInviteRef.current) return;
@@ -118,11 +128,17 @@ export function useGroupsInvites({
         return;
       }
 
-      const createdInvite = payload.data;
+      const resolvedInvitePath =
+        payload.data.invitePath ??
+        (groupSlug ? buildInviteJoinPath(groupSlug, payload.data.token) : null);
+      const createdInvite: EmailInviteResource = {
+        ...payload.data,
+        invitePath: resolvedInvitePath,
+      };
       const fullInviteLink =
-        createdInvite.invitePath && typeof window !== "undefined"
-          ? `${window.location.origin}${createdInvite.invitePath}`
-          : (createdInvite.invitePath ?? null);
+        resolvedInvitePath && typeof window !== "undefined"
+          ? `${window.location.origin}${resolvedInvitePath}`
+          : resolvedInvitePath;
 
       setInvitesState((prev) => ({
         groupId,

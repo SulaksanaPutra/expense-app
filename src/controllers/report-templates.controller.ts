@@ -106,6 +106,8 @@ async function update(rawInput: unknown): Promise<UpdateReportTemplateResponse> 
       name: z.string().trim().min(1).max(120).optional(),
       description: z.string().trim().max(500).nullable().optional(),
       isPinned: z.boolean().optional(),
+      lastRunAt: z.iso.datetime().nullable().optional(),
+      lastRunRowCount: z.number().int().min(0).nullable().optional(),
       spec: z.object({
         schemaVersion: z.literal(1).optional().default(1),
         dataset: z.enum([REPORT_DATASET.EXPENSE_REPORTS]),
@@ -125,7 +127,14 @@ async function update(rawInput: unknown): Promise<UpdateReportTemplateResponse> 
         }).strict().default({ field: REPORT_SORT_FIELD.EXPENSE_DATE, direction: REPORT_SORT_DIRECTION.DESC }),
         kpis: z.array(z.enum([REPORT_KPI_KEY.TOTAL_SPEND, REPORT_KPI_KEY.TOP_SPENDER, REPORT_KPI_KEY.LOCK_COVERAGE])).max(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS).refine((items: readonly string[]): boolean => new Set(items).size === items.length).default([]),
       }).strict().refine((spec): boolean => spec.groupBy.length === 0 || spec.metrics.length >= 1).optional(),
-    }).refine((data): boolean => data.name !== undefined || data.description !== undefined || data.isPinned !== undefined || data.spec !== undefined),
+    }).refine((data): boolean =>
+      data.name !== undefined ||
+      data.description !== undefined ||
+      data.isPinned !== undefined ||
+      data.spec !== undefined ||
+      data.lastRunAt !== undefined ||
+      data.lastRunRowCount !== undefined,
+    ),
     rawInput,
   );
 
@@ -135,6 +144,8 @@ async function update(rawInput: unknown): Promise<UpdateReportTemplateResponse> 
     description: request.description,
     isPinned: request.isPinned,
     spec: request.spec,
+    lastRunAt: request.lastRunAt,
+    lastRunRowCount: request.lastRunRowCount,
   });
 
   return { data: ReportTemplateResource.from(updated) };

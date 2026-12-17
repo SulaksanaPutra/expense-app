@@ -42,7 +42,21 @@ function AiReportBuilderModalBody({
   onClose,
   onSaved,
 }: AiReportBuilderModalProps) {
-  const { activeGroupId, cycle, buildNavHref } = useActiveGroup();
+  const { activeGroupId, groups, cycle, buildNavHref } = useActiveGroup();
+  const activeGroupIds = React.useMemo(
+    () => groups.map((group) => group.id),
+    [groups],
+  );
+  const clientGroups = React.useMemo(
+    () =>
+      groups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        status: group.status,
+        baseCurrency: group.baseCurrency,
+      })),
+    [groups],
+  );
   const [confirmingDiscard, setConfirmingDiscard] = React.useState(false);
 
   const navHrefForReport = React.useCallback(
@@ -57,6 +71,8 @@ function AiReportBuilderModalBody({
     initialSpec,
     initialName,
     activeGroupId,
+    groupIds: activeGroupIds,
+    groups: clientGroups,
     cycle,
     navHrefForReport,
     onClose,

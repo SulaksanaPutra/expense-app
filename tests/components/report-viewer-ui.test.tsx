@@ -256,6 +256,18 @@ const SAMPLE_EXECUTION: ReportExecutionResponse = {
   },
 };
 
+function getExecutePayloads(fetchMock: ReturnType<typeof vi.fn>) {
+  return fetchMock.mock.calls
+    .filter(
+      ([url, init]) =>
+        String(url) === "/api/reports/execute" &&
+        (init as RequestInit | undefined)?.method === "POST",
+    )
+    .map(([, init]) =>
+      JSON.parse(String((init as RequestInit | undefined)?.body ?? "{}")),
+    );
+}
+
 describe("Saved Report Viewer UI (#242 & #244)", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -271,10 +283,30 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
       cycle: "2026-11",
       buildNavHref: mockBuildNavHref,
     };
-    fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => SAMPLE_EXECUTION,
-      text: async () => JSON.stringify(SAMPLE_EXECUTION),
+    fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("/api/groups")) {
+        return {
+          ok: true,
+          json: async () => ({ data: [] }),
+          text: async () => JSON.stringify({ data: [] }),
+        };
+      }
+      if (
+        url.startsWith(`/api/report-templates/${TEMPLATE_ID}`) &&
+        init?.method === "PATCH"
+      ) {
+        return {
+          ok: true,
+          json: async () => ({ data: SAMPLE_TEMPLATE }),
+          text: async () => JSON.stringify({ data: SAMPLE_TEMPLATE }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => SAMPLE_EXECUTION,
+        text: async () => JSON.stringify(SAMPLE_EXECUTION),
+      };
     });
     vi.stubGlobal("fetch", fetchMock);
   });
@@ -294,7 +326,7 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
       />,
     );
 
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getExecutePayloads(fetchMock)).toHaveLength(0);
 
     const liveStatus = screen.getByTestId("report-viewer-status");
     expect(liveStatus).toHaveAttribute("role", "status");
@@ -411,12 +443,14 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     await user.click(screen.getByRole("option", { name: "Locked Only" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("isLocked=true"),
+        "/api/reports/execute",
         expect.objectContaining({
-          method: "GET",
+          method: "POST",
           signal: expect.any(AbortSignal),
         }),
       );
+      const payloads = getExecutePayloads(fetchMock);
+      expect(payloads[payloads.length - 1]?.spec?.filters?.isLocked).toBe(true);
     });
     expect(screen.getByTestId("report-viewer-status")).toHaveTextContent(
       "Showing 3 of 24 rows with active filters.",
@@ -425,25 +459,15 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     await user.click(screen.getByTestId("report-filter-locked"));
     await user.click(screen.getByRole("option", { name: "Unlocked Only" }));
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("isLocked=false"),
-        expect.objectContaining({
-          method: "GET",
-          signal: expect.any(AbortSignal),
-        }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      expect(payloads[payloads.length - 1]?.spec?.filters?.isLocked).toBe(false);
     });
 
     const searchInput = screen.getByTestId("report-filter-description");
     fireEvent.change(searchInput, { target: { value: "coffee" } });
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("search=coffee"),
-        expect.objectContaining({
-          method: "GET",
-          signal: expect.any(AbortSignal),
-        }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      expect(payloads[payloads.length - 1]?.spec?.filters?.search).toBe("coffee");
     });
 
     const resetBtn = screen.getByTestId("report-filter-reset");
@@ -451,13 +475,11 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     await user.click(resetBtn);
 
     await waitFor(() => {
-      const lastCallUrl = String(
-        fetchMock.mock.calls[fetchMock.mock.calls.length - 1]?.[0] ?? "",
-      );
-      expect(lastCallUrl).toContain("categories=Groceries");
-      expect(lastCallUrl).not.toContain("isLocked=true");
-      expect(lastCallUrl).not.toContain("isLocked=false");
-      expect(lastCallUrl).not.toContain("search=coffee");
+      const payloads = getExecutePayloads(fetchMock);
+      const lastFilters = payloads[payloads.length - 1]?.spec?.filters;
+      expect(lastFilters?.categories).toEqual(["Groceries"]);
+      expect(lastFilters?.isLocked).toBeNull();
+      expect(lastFilters?.search).toBeUndefined();
     });
   });
 
@@ -508,13 +530,10 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     expect(screen.getByTestId("report-filter-description")).toHaveValue("milk");
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringMatching(/isLocked=false.*search=milk/),
-        expect.objectContaining({
-          method: "GET",
-          signal: expect.any(AbortSignal),
-        }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      const lastFilters = payloads[payloads.length - 1]?.spec?.filters;
+      expect(lastFilters?.isLocked).toBe(false);
+      expect(lastFilters?.search).toBe("milk");
     });
   });
 
@@ -543,13 +562,9 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     await user.click(screen.getByRole("option", { name: "All Statuses" }));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("isLocked=all"),
-        expect.objectContaining({
-          method: "GET",
-          signal: expect.any(AbortSignal),
-        }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      expect(payloads.length).toBeGreaterThanOrEqual(1);
+      expect(payloads[payloads.length - 1]?.spec?.filters?.isLocked).toBeNull();
     });
   });
 
@@ -576,13 +591,10 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     );
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringMatching(/groupId=grp-apt-4b.*cycleSlug=2026-10/),
-        expect.objectContaining({
-          method: "GET",
-          signal: expect.any(AbortSignal),
-        }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      const last = payloads[payloads.length - 1];
+      expect(last?.groupId).toBe("grp-apt-4b");
+      expect(last?.cycleSlug).toBe("2026-10");
     });
     expect(screen.getByTestId("report-viewer-subtitle")).toHaveTextContent(
       /Apartment 4B.*October 2026/,
@@ -601,31 +613,31 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     await user.click(screen.getByTestId("report-viewer-refresh-btn"));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining(`/api/report-templates/${TEMPLATE_ID}/run?`),
+        "/api/reports/execute",
         expect.objectContaining({ method: "POST" }),
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/report-templates/${TEMPLATE_ID}`,
+        expect.objectContaining({ method: "PATCH" }),
       );
     });
 
     await user.click(screen.getByTestId("report-filter-locked"));
     await user.click(screen.getByRole("option", { name: "Locked Only" }));
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("isLocked=true"),
-        expect.objectContaining({ method: "GET" }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      expect(payloads[payloads.length - 1]?.spec?.filters?.isLocked).toBe(true);
     });
 
     fetchMock.mockClear();
     await user.click(screen.getByTestId("report-viewer-refresh-btn"));
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("isLocked=true"),
-        expect.objectContaining({ method: "GET" }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      expect(payloads[payloads.length - 1]?.spec?.filters?.isLocked).toBe(true);
     });
     expect(fetchMock).not.toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ method: "POST" }),
+      `/api/report-templates/${TEMPLATE_ID}`,
+      expect.objectContaining({ method: "PATCH" }),
     );
   });
 
@@ -649,10 +661,8 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
 
     await user.click(screen.getByRole("button", { name: "Page 2" }));
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("page=2"),
-        expect.objectContaining({ method: "GET" }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      expect(payloads[payloads.length - 1]?.page).toBe(2);
     });
 
     const truncatedExecution = {
@@ -667,10 +677,10 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
 
     await user.click(screen.getByTestId("report-viewer-export-csv-btn"));
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringMatching(/page=1.*export=true/),
-        expect.objectContaining({ method: "GET" }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      const last = payloads[payloads.length - 1];
+      expect(last?.page).toBe(1);
+      expect(last?.export).toBe(true);
     });
 
     expect(createObjectUrlMock).toHaveBeenCalledTimes(1);
@@ -713,10 +723,9 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     await user.click(screen.getByRole("button", { name: /Total Amount/i }));
     await waitFor(() => {
       expect(totalAmountHeader).toHaveAttribute("aria-sort", "ascending");
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("sortField=SUM_AMOUNT&sortDirection=ASC"),
-        expect.objectContaining({ method: "GET" }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      const lastSort = payloads[payloads.length - 1]?.spec?.sort;
+      expect(lastSort).toEqual({ field: "SUM_AMOUNT", direction: "ASC" });
     });
 
     fetchMock.mockResolvedValueOnce({
@@ -793,13 +802,11 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     await user.click(screen.getByRole("button", { name: "Clear" }));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringMatching(/(?:^|[?&])categories=(?:&|$)/),
-        expect.objectContaining({
-          method: "GET",
-          signal: expect.any(AbortSignal),
-        }),
-      );
+      const payloads = getExecutePayloads(fetchMock);
+      expect(payloads.length).toBeGreaterThanOrEqual(1);
+      expect(
+        payloads[payloads.length - 1]?.spec?.filters?.categories,
+      ).toBeUndefined();
     });
   });
 });

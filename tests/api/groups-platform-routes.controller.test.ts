@@ -176,8 +176,14 @@ describe("Groups & Shell Controllers", () => {
     expect(ssrRes.meta?.cycleSlug).toBe("2026-12");
   });
 
-  it("returns active user groups from shellController.getContext", async () => {
+  it("returns active user memberships from shellController.getContext", async () => {
     const shellRes = await shellController.getContext();
-    expect(shellRes.data.groups).toHaveLength(1);
+    expect(shellRes.data.user?.id).toBe(USER_ID);
+    expect(shellRes.data.memberships).toHaveLength(1);
+    expect(shellRes.data.memberships[0]).toMatchObject({
+      groupId: GROUP_ID,
+      role: MEMBER_ROLE.ADMIN,
+      status: MEMBER_STATUS.ACTIVE,
+    });
   });
 });

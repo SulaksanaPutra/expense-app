@@ -66,53 +66,6 @@
         }
       }
     },
-    "/api/account/status": {
-      "get": {
-        "operationId": "get_account_status",
-        "tags": [
-          "account"
-        ],
-        "summary": "GET /api/account/status",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
     "/api/ai-helper/chat": {
       "post": {
         "operationId": "post_ai_helper_chat",
@@ -398,7 +351,6 @@
           "auth"
         ],
         "summary": "GET /api/auth/callback",
-        "security": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -435,7 +387,6 @@
           "auth"
         ],
         "summary": "POST /api/auth/magic-link",
-        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -493,7 +444,6 @@
           "auth"
         ],
         "summary": "POST /api/auth/oauth/google",
-        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -551,7 +501,6 @@
           "auth"
         ],
         "summary": "GET /api/auth/passkey",
-        "security": [],
         "responses": {
           "501": {
             "description": "Not Implemented"
@@ -564,7 +513,6 @@
           "auth"
         ],
         "summary": "POST /api/auth/passkey",
-        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -605,7 +553,6 @@
           "auth"
         ],
         "summary": "POST /api/auth/passkey/{action}",
-        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -645,7 +592,6 @@
           "auth"
         ],
         "summary": "POST /api/auth/sign-out",
-        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -856,7 +802,6 @@
           "dev"
         ],
         "summary": "GET /api/dev/demo-login",
-        "security": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -1348,6 +1293,56 @@
                   "properties": {
                     "data": {
                       "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/group-balances": {
+      "get": {
+        "operationId": "get_group_balances",
+        "tags": [
+          "group-balances"
+        ],
+        "summary": "GET /api/group-balances",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
                     },
                     "meta": {
                       "type": "object"
@@ -2506,7 +2501,6 @@
           "health"
         ],
         "summary": "GET /api/health",
-        "security": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -2633,7 +2627,6 @@
           "ready"
         ],
         "summary": "GET /api/ready",
-        "security": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -2647,53 +2640,6 @@
           },
           "503": {
             "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/realtime/events": {
-      "get": {
-        "operationId": "get_realtime_events",
-        "tags": [
-          "realtime"
-        ],
-        "summary": "GET /api/realtime/events",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
           }
         }
       }
@@ -3403,118 +3349,6 @@
         }
       }
     },
-    "/api/report-templates/{templateId}/run": {
-      "parameters": [
-        {
-          "name": "templateId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "get": {
-        "operationId": "get_report_templates_templateId_run",
-        "tags": [
-          "report-templates"
-        ],
-        "summary": "GET /api/report-templates/{templateId}/run",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      },
-      "post": {
-        "operationId": "post_report_templates_templateId_run",
-        "tags": [
-          "report-templates"
-        ],
-        "summary": "POST /api/report-templates/{templateId}/run",
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
     "/api/reports/execute": {
       "post": {
         "operationId": "post_reports_execute",
@@ -3592,53 +3426,6 @@
         "responses": {
           "201": {
             "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "object"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/api/search": {
-      "get": {
-        "operationId": "get_search",
-        "tags": [
-          "search"
-        ],
-        "summary": "GET /api/search",
-        "responses": {
-          "200": {
-            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {

@@ -10,6 +10,7 @@ export interface CreateExpenseAdjustmentRequest {
   paidBy?: string;
   reason: string;
   deltaCents: number;
+  currency: string;
   splitMethod?: SplitMethod;
   splitBreakdown?: ExpenseSplitItemRequest[];
 }

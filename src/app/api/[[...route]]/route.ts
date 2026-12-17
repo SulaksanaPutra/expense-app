@@ -1,5 +1,4 @@
 import { Hono, type Context } from "hono";
-import { streamSSE } from "hono/streaming";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { accountController } from "@/controllers/account.controller";
 import { aiHelperController } from "@/controllers/ai-helper.controller";
@@ -21,13 +20,11 @@ import { groupSettingsController } from "@/controllers/group-settings.controller
 import { groupsController } from "@/controllers/groups.controller";
 import { healthController } from "@/controllers/health.controller";
 import { notificationsController } from "@/controllers/notifications.controller";
-import { realtimeController } from "@/controllers/realtime.controller";
 import { receiptsController } from "@/controllers/receipts.controller";
 import { remindersController } from "@/controllers/reminders.controller";
 import { reportOutboxController } from "@/controllers/report-outbox.controller";
 import { reportTemplatesController } from "@/controllers/report-templates.controller";
 import { reportsController } from "@/controllers/reports.controller";
-import { searchController } from "@/controllers/search.controller";
 import { securitySessionsController } from "@/controllers/security-sessions.controller";
 import { settlementHandlesController } from "@/controllers/settlement-handles.controller";
 import { settlementsController } from "@/controllers/settlements.controller";
@@ -78,9 +75,7 @@ function rateLimit(bucket: string, limit: number, windowSeconds: number): (c: Co
     const path = c.req.path;
     if (
       bucket === "api" &&
-      (RATE_LIMIT_EXEMPT_PATHS.has(path) ||
-        path.startsWith("/api/cron/") ||
-        path.startsWith("/api/realtime/"))
+      (RATE_LIMIT_EXEMPT_PATHS.has(path) || path.startsWith("/api/cron/"))
     ) {
       await next();
       return;
@@ -116,7 +111,6 @@ function rateLimit(bucket: string, limit: number, windowSeconds: number): (c: Co
 app.use("*", rateLimit("api", 120, 60));
 app.use("/auth/*", rateLimit("auth", 20, 60));
 app.use("/fx", rateLimit("fx", 60, 60));
-app.use("/search", rateLimit("search", 60, 60));
 app.use("/reminders", rateLimit("reminders", 30, 60));
 app.use("/reminders/*", rateLimit("reminders", 30, 60));
 app.use("/receipts", rateLimit("receipts", 30, 60));
@@ -233,7 +227,6 @@ app.post("/auth/passkey", dispatch(authController.handlePasskeyProxy));
 app.post("/auth/passkey/:action", dispatch(authController.handlePasskeyProxy));
 
 app.get("/shell", dispatch(shellController.getContext));
-app.get("/account/status", dispatch(() => accountController.getStatus()));
 app.delete("/account", dispatch(accountController.remove));
 
 app.get("/settings/user", dispatch(() => userSettingsController.get()));
@@ -248,7 +241,7 @@ app.post("/settings/sessions/revoke", dispatchWithDeviceMeta(securitySessionsCon
 app.post("/settings/sessions/revoke-others", dispatchWithDeviceMeta(securitySessionsController.revokeOthers));
 
 app.get("/expenses", dispatch(expensesController.list));
-app.get("/expenses/report", dispatch(expenseReportsController.getReport));
+app.get("/expenses/report", dispatch(expenseReportsController.list));
 app.post("/expenses", dispatch(expensesController.create, 201));
 app.patch("/expenses/:expenseId", dispatch(expensesController.update));
 app.delete("/expenses/:expenseId", dispatch(expensesController.remove));
@@ -269,8 +262,6 @@ app.post("/report-templates", dispatch(reportTemplatesController.create, 201));
 app.patch("/report-templates/:templateId", dispatch(reportTemplatesController.update));
 app.post("/report-templates/:templateId/duplicate", dispatch(reportTemplatesController.duplicate, 201));
 app.delete("/report-templates/:templateId", dispatch(reportTemplatesController.remove));
-app.get("/report-templates/:templateId/run", dispatch(reportsController.runTemplateReadOnly));
-app.post("/report-templates/:templateId/run", dispatch(reportsController.runTemplateExplicit));
 
 app.get("/settlements", dispatch(settlementsController.list));
 app.post("/settlements", dispatch(settlementsController.create, 201));
@@ -292,6 +283,8 @@ app.patch("/groups/:groupId/settings", dispatch(groupSettingsController.update))
 app.get("/groups/:groupId/balances", dispatch(groupBalancesController.list));
 app.get("/groups/:groupId/debts", dispatch(groupDebtsController.list));
 app.get("/groups/:groupId/cycle-summaries", dispatch(groupCycleSummariesController.list));
+
+app.get("/group-balances", dispatch(() => groupBalancesController.listByUser()));
 
 app.get("/group-members", dispatch(groupMembersController.list));
 app.post("/group-members", dispatch(groupMembersController.add, 201));
@@ -346,29 +339,7 @@ app.post("/receipts", async (c) => {
   return c.json(await receiptsController.upload(rawInput), 201);
 });
 
-app.get("/realtime/events", async (c) => {
-  const query = c.req.query();
-  const wantsStream =
-    query.stream === "true" ||
-    (c.req.header("accept") ?? "").includes("text/event-stream");
-  const payload = await realtimeController.poll({
-    groupId: query.groupId,
-    since: query.since ?? null,
-  });
-  if (wantsStream) {
-    return streamSSE(c, async (stream) => {
-      await stream.writeSSE({
-        event: "ledger_update",
-        data: JSON.stringify(payload.data),
-      });
-    });
-  }
-  c.header("Cache-Control", "no-store");
-  return c.json(payload, 200);
-});
-
 app.get("/fx", dispatch(fxController.getRate));
-app.get("/search", dispatch(searchController.search));
 app.post("/ai-helper/chat", dispatch(aiHelperController.chat));
 
 app.post("/cron/reports", async (c) => {

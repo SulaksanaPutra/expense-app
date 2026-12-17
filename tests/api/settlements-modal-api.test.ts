@@ -367,6 +367,7 @@ describe("Issue #82 — Settlement API, currency hydration & status", () => {
           payerId: "u-outsider",
           recipientId: "u-alex",
           amountCents: 4500,
+          currency: "JPY",
           paymentRail: "CASH",
         }),
       },

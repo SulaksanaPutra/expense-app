@@ -1,4 +1,5 @@
 "use client";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
@@ -6,7 +7,7 @@ import * as React from "react";
 import { AddEditExpenseModal } from "@/components/shared/add-edit-expense-modal";
 import { RecordSettlementModal } from "@/components/shared/record-settlement-modal";
 import type { GroupDebtResource } from "@/dto/group-debts";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import { ToastContainer } from "@/components/ui/toast";
 import type { ToastItemProps } from "@/components/ui/toast";
 import type { ExpenseAdjustmentResource } from "@/dto/expense-adjustments";
@@ -19,8 +20,8 @@ export interface ExpensesClientModalsProps {
   activeGroupId: string;
   cycle: string;
   cycleLabel: string;
-  shellUser: ShellUserResource | null;
-  modalGroups: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  shellUser: (NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }) | null;
+  modalGroups: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
   initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
   activeLedgerGroup: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> } | null;
   adminGroupIds: string[];

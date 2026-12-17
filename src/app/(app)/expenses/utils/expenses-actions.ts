@@ -96,6 +96,7 @@ export async function exportExpensesReportCsv(params: {
   ownershipFilter: NonNullable<ListExpensesRequest["ownership"]>;
   currentUserId: string;
   searchQuery: string;
+  groupNameById?: ReadonlyMap<string, string>;
 }): Promise<{ ok: true; empty?: boolean } | { ok: false; error: string }> {
   const query = new URLSearchParams({ cycleSlug: params.cycle });
   if (params.activeGroupId && params.activeGroupId !== ALL_GROUPS_VALUE) {
@@ -119,7 +120,9 @@ export async function exportExpensesReportCsv(params: {
       return { ok: true, empty: true };
     }
 
-    const rows = payload.data.map(mapReportToExportRow);
+    const rows = payload.data.map((report) =>
+      mapReportToExportRow(report, params.groupNameById),
+    );
     downloadExpensesReport({
       scopeLabel: params.scopeLabel,
       cycleSlug: payload.meta?.cycleSlug || params.cycle,

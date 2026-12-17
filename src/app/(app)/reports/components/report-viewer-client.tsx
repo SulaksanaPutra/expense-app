@@ -40,7 +40,7 @@ export function ReportViewerClient({
   onExportCsv,
   onRefresh,
 }: ReportViewerClientProps) {
-  const { activeGroupId, activeGroup, cycle, buildNavHref } = useActiveGroup();
+  const { activeGroupId, activeGroup, groups, cycle, buildNavHref } = useActiveGroup();
   const [editModalOpen, setEditModalOpen] = React.useState(false);
 
   const state = useReportViewerState({
@@ -48,6 +48,7 @@ export function ReportViewerClient({
     initialExecution,
     initialSearch,
     activeGroupId,
+    groups,
     cycle,
     onExportCsv,
     onRefresh,
@@ -56,7 +57,7 @@ export function ReportViewerClient({
   const columns = state.execution?.data.columns ?? [];
   const rows = state.execution?.data.rows ?? [];
   const summary = state.execution?.data.summary ?? [];
-  const entities = state.execution?.data.entities ?? [];
+  const entities = state.entities;
   const isMock = state.execution?.meta?.isMock ?? false;
   const totalCount =
     state.execution?.meta?.pagination?.totalItems ??

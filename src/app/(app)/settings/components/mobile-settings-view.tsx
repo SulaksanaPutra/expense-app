@@ -8,13 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { ToastItemProps } from "@/components/ui/toast";
-import type { AccountGroupBalanceResource } from "@/dto/account";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { NotificationPrefsResource } from "@/dto/user-settings";
 import { formatMinorUnits } from "@/utils/money";
 import { AccountDangerZone } from "@/app/(app)/settings/components/account-danger-zone";
-import { SPLIT_METHOD_OPTIONS } from "@/app/(app)/settings/utils/constants";
+import {
+  SPLIT_METHOD_OPTIONS,
+  type computeAccountBalances,
+} from "@/app/(app)/settings/utils/constants";
 import {
   MobileNotificationsSection,
   MobileSettlementHandlesSection,
@@ -50,7 +52,7 @@ export interface MobileSettingsViewProps {
   onDiscardChanges?: () => void;
   saveError: string | null;
   securityData: SecuritySessionsResource;
-  balances: AccountGroupBalanceResource[];
+  balances: ReturnType<typeof computeAccountBalances>["balances"];
   groupCount: number;
   onExport: (format: "csv" | "json") => void;
   onToast: (toast: Omit<ToastItemProps, "id">) => void;

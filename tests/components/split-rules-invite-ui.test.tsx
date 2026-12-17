@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
@@ -39,7 +40,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { AppShell } from "@/components/shell/app-shell";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import {
   SplitGroupsClient,
   type SplitGroupsClientProps,
@@ -47,7 +48,7 @@ import {
 
 const TS = "2026-11-01T00:00:00.000Z";
 
-function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
   return {
     id: group.id,
     name: group.name,
@@ -78,19 +79,15 @@ function stubFetch(...responses: Response[]) {
   let idx = 0;
   const fn = vi.fn<typeof fetch>(async (input) => {
     const url = String(input);
-    if (url.startsWith("/api/realtime/events")) {
-      return new Response(
-        JSON.stringify({
-          data: {
-            cursor: "2026-11-27T00:00:00.000Z",
-            notifications: [],
-            unreadCount: 0,
-            ledgerUpdatedAt: null,
-            hasChanges: false,
-          },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
+    if (
+      url.startsWith("/api/notifications") ||
+      url.startsWith("/api/expenses?") ||
+      url.startsWith("/api/settlements?")
+    ) {
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
     }
     if (
       url.startsWith("/api/dashboard?") ||
@@ -479,19 +476,15 @@ describe("Issue #110 — Split Rules & Invite Tab UI", () => {
 
     globalThis.fetch = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
-      if (url.startsWith("/api/realtime/events")) {
-        return new Response(
-          JSON.stringify({
-            data: {
-              cursor: "2026-11-27T00:00:00.000Z",
-              notifications: [],
-              unreadCount: 0,
-              ledgerUpdatedAt: null,
-              hasChanges: false,
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+      if (
+        url.startsWith("/api/notifications") ||
+        url.startsWith("/api/expenses?") ||
+        url.startsWith("/api/settlements?")
+      ) {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
       }
       if (url === "/api/group-invites?groupId=grp-apt-4b") {
         return new Response(

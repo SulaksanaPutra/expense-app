@@ -26,7 +26,7 @@ async function loadSplitGroupsSsrData(
   cycleSlug: string,
 ): Promise<SplitGroupsClientProps["initialData"]> {
   const [shellRes, groupsRes, remindersRes] = await Promise.all([
-    shellController.getContext({ includeNotifications: false }),
+    shellController.getContext({}),
     loadOrEmptyList(() => groupsController.list({})),
     loadOrEmptyList(() => remindersController.list({})),
   ]);

@@ -20,6 +20,7 @@ import {
   COMMON_SESSION_DEVICE_LABEL,
   COMMON_SESSION_HARDWARE,
   COMMON_SESSION_ID,
+  COMMON_SESSION_LOG_EVENT,
   COMMON_SESSION_OS,
   COMMON_SSO_LABEL,
   COMMON_SSO_STATUS_LABEL,
@@ -62,7 +63,7 @@ async function resolveAuthorizedSession(userId: string): Promise<{
       } catch (err) {
         process.stderr.write(
           JSON.stringify({
-            event: "security-sessions.service.decode_token_failed",
+            event: COMMON_SESSION_LOG_EVENT.DECODE_TOKEN_FAILED,
             error: err instanceof Error ? err.message : String(err),
           }) + "\n",
         );

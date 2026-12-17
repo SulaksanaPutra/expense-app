@@ -2,6 +2,7 @@ import type { ReadinessProbeOutput } from "@/dto/services";
 import { hasSupabaseEnv } from "@/lib/auth/guards";
 import {
   COMMON_FETCH_CACHE,
+  COMMON_HEALTH_LOG_EVENT,
   COMMON_HEALTH_PROBE,
   COMMON_HTTP_METHOD,
   HEALTH_STATUS,
@@ -30,7 +31,7 @@ async function cancelBodySafely(response: Response): Promise<void> {
   } catch (err) {
     process.stderr.write(
       JSON.stringify({
-        event: "health.service.cancel_body_failed",
+        event: COMMON_HEALTH_LOG_EVENT.CANCEL_BODY_FAILED,
         error: err instanceof Error ? err.message : String(err),
       }) + "\n",
     );
@@ -136,7 +137,7 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
       } catch (err) {
         process.stderr.write(
           JSON.stringify({
-            event: "health.service.readiness_probe_failed",
+            event: COMMON_HEALTH_LOG_EVENT.PROBE_FAILED,
             error: err instanceof Error ? err.message : String(err),
           }) + "\n",
         );

@@ -838,6 +838,33 @@ export type Database = {
         };
         Returns: Json;
       };
+      verify_receipt_upload_access: {
+        Args: {
+          p_group_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
+      list_positive_debt_targets: {
+        Args: {
+          p_group_ids: string[];
+          p_creditor_id: string;
+        };
+        Returns: Json;
+      };
+      get_group_invite_context_by_id: {
+        Args: {
+          p_group_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
+      get_group_invite_context_by_slug: {
+        Args: {
+          p_slug: string;
+        };
+        Returns: Json;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

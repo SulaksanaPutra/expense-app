@@ -59,15 +59,20 @@ export function ReportsGalleryClient({
   onOpenBuilder,
 }: ReportsGalleryClientProps) {
   const router = useRouter();
-  const { activeGroupId, cycle, buildNavHref } = useActiveGroup();
+  const { activeGroupId, groups, cycle, buildNavHref } = useActiveGroup();
   const effectiveGroupId =
     activeGroupId && activeGroupId !== "all" ? activeGroupId : undefined;
+  const activeGroupIds = React.useMemo(
+    () => groups.map((group) => group.id),
+    [groups],
+  );
   const effectiveCycleSlug = cycle || initialCycleSlug || undefined;
   const gallery = useReportsGallery({
     initialTemplates,
     initialPagination,
     initialTotalCount,
     initialGroupId: effectiveGroupId,
+    groupIds: activeGroupIds,
     initialCycleSlug: effectiveCycleSlug,
   });
 

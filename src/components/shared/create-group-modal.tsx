@@ -12,7 +12,7 @@ import {
   ModalGuideReplayButton,
   ModalSpotlightOverlay,
 } from "@/components/shared/modal-inline-guide";
-import type { ShellGroupResource } from "@/dto/shell";
+import type { ShellMembershipResource } from "@/dto/shell";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 import {
@@ -34,11 +34,11 @@ export interface CreateGroupModalProps {
   defaultCurrency?: string;
   onCreated?: (result: {
     group: GroupResource;
-    shellGroup: ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
+    shellGroup: (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
   }) => void;
   onUpdated?: (result: {
     group: GroupResource;
-    shellGroup: ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
+    shellGroup: (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
     invitedEmails: string[];
     removedMemberIds: string[];
   }) => void;

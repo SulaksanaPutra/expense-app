@@ -142,10 +142,25 @@ function createInMemorySupabase(db: InMemoryDb) {
         }),
       }),
     },
-    rpc: () => ({
-      then: (onFulfilled: (v: { data: null; error: null }) => unknown) =>
-        Promise.resolve({ data: null, error: null }).then(onFulfilled),
-    }),
+    rpc: (fnName: string, args?: { p_group_id?: string }) => {
+      if (fnName === "verify_receipt_upload_access" && args?.p_group_id) {
+        const grp = db.groups.find((g) => g.id === args.p_group_id);
+        if (!grp) {
+          return Promise.resolve({
+            data: null,
+            error: { code: "PGRST116", message: "No rows" },
+          });
+        }
+        return Promise.resolve({
+          data: {
+            group_status: grp.status,
+            allow_any_member_add_expense: true,
+          },
+          error: null,
+        });
+      }
+      return Promise.resolve({ data: null, error: null });
+    },
     from: (table: keyof InMemoryDb) => {
       switch (table) {
         case "users":

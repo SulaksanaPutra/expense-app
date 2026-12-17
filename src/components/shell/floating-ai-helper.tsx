@@ -23,10 +23,11 @@ import { resolveAiHelperPageConfig } from "./utils/ai-helper-config";
 import { usePageSnapshot } from "./page-snapshot-context";
 
 const MAX_HISTORY_TURNS = 10;
+const MAX_SNAPSHOT_ENTITIES = 50;
 
 export function FloatingAiHelper() {
   const router = useRouter();
-  const { pathname, activeGroupId, activeGroup, cycle, user } = useActiveGroup();
+  const { pathname, groups, activeGroupId, activeGroup, cycle, user } = useActiveGroup();
   const { snapshot } = usePageSnapshot();
 
   const pageConfig = resolveAiHelperPageConfig(pathname);
@@ -53,10 +54,25 @@ export function FloatingAiHelper() {
     requestSequenceRef.current += 1;
   }, [contextKey]);
 
+  const shellGroupSummaries = React.useMemo<
+    NonNullable<HelperPageSnapshotRequest["groups"]>
+  >(
+    () =>
+      groups
+        .filter((group) => group.name.trim().length > 0)
+        .slice(0, MAX_SNAPSHOT_ENTITIES)
+        .map((group) => ({
+          id: group.id,
+          name: group.name.trim(),
+          status: group.status,
+        })),
+    [groups],
+  );
+
   const effectiveSnapshot = React.useMemo<HelperPageSnapshotRequest | null>(() => {
     if (!pageConfig) return null;
     if (snapshot && snapshot.pageId === pageConfig.pageId && snapshot.pathname === pageConfig.pathname) {
-      return snapshot;
+      return snapshot.groups ? snapshot : { ...snapshot, groups: shellGroupSummaries };
     }
     const normalizedGroupId =
       !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
@@ -72,8 +88,9 @@ export function FloatingAiHelper() {
       isCycleLocked: false,
       visibleKpis: [],
       activeFilterSummary: null,
+      groups: shellGroupSummaries,
     };
-  }, [activeGroup, activeGroupId, cycle, pageConfig, snapshot, user]);
+  }, [activeGroup, activeGroupId, cycle, pageConfig, shellGroupSummaries, snapshot, user]);
 
   const handleEditProposal = React.useCallback((proposal: { title: string }) => {
     setDraft(`Update details for ${proposal.title}: `);

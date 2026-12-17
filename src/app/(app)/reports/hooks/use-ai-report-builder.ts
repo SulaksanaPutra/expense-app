@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { AiBuilderChatDataResource } from "@/dto/ai-reports";
+import type {
+  AiBuilderChatDataResource,
+  AiBuilderChatRequest,
+} from "@/dto/ai-reports";
 import type {
   ReportSpecRequest,
   ReportSpecResource,
@@ -30,6 +33,8 @@ export function useAiReportBuilder(params: {
   initialSpec?: ReportSpecRequest | null;
   initialName?: string | null;
   activeGroupId: string;
+  groupIds?: string[];
+  groups?: AiBuilderChatRequest["groups"];
   cycle: string;
   navHrefForReport: (templateId: string) => string;
   onClose: () => void;
@@ -41,6 +46,8 @@ export function useAiReportBuilder(params: {
     initialSpec = null,
     initialName = null,
     activeGroupId,
+    groupIds,
+    groups,
     cycle,
     navHrefForReport,
     onClose,
@@ -130,7 +137,12 @@ export function useAiReportBuilder(params: {
           .slice(-MAX_CHAT_HISTORY_TURNS)
           .map(({ role, content }) => ({ role, content }));
         const payload = await postBuilderChat(
-          { messages: recentTurns, currentSpec: spec, anchorCycleSlug: cycle },
+          {
+            messages: recentTurns,
+            currentSpec: spec,
+            anchorCycleSlug: cycle,
+            groups,
+          },
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -176,7 +188,7 @@ export function useAiReportBuilder(params: {
         }
       }
     },
-    [chatInput, chatLoading, cycle, messages, spec, title],
+    [chatInput, chatLoading, cycle, groups, messages, spec, title],
   );
 
   const handleTestLiveData = React.useCallback(
@@ -195,6 +207,7 @@ export function useAiReportBuilder(params: {
             activeGroupId,
             anchorCycleSlug: cycle,
             page: targetPage,
+            groups,
           },
           controller.signal,
         );
@@ -218,7 +231,7 @@ export function useAiReportBuilder(params: {
         }
       }
     },
-    [activeGroupId, cycle, spec],
+    [activeGroupId, cycle, groups, spec],
   );
 
   const handleExportCsv = React.useCallback(async () => {
@@ -232,6 +245,7 @@ export function useAiReportBuilder(params: {
         anchorCycleSlug: cycle,
         page: 1,
         exportAll: true,
+        groups,
       });
       if (fullPayload.meta?.isMock) return;
       downloadDynamicReportCsv({
@@ -248,7 +262,7 @@ export function useAiReportBuilder(params: {
     } finally {
       exportingRef.current = false;
     }
-  }, [activeGroupId, cycle, preview, spec, title]);
+  }, [activeGroupId, cycle, groups, preview, spec, title]);
 
   const handleSave = React.useCallback(async () => {
     if (saving || savingRef.current) return;
@@ -261,12 +275,14 @@ export function useAiReportBuilder(params: {
     setSaving(true);
     setSaveError(null);
     try {
+      const resolvedGroupIds = groupIds ?? groups?.map((group) => group.id);
       const saved = await saveAndRunReportTemplate({
         templateId: mode === "edit" ? initialTemplate?.id : null,
         name: trimmedTitle,
         description,
         spec,
         activeGroupId,
+        groupIds: resolvedGroupIds,
         cycle,
       });
       onSaved?.(saved.data);
@@ -282,7 +298,7 @@ export function useAiReportBuilder(params: {
       setSaving(false);
     }
   }, [
-    activeGroupId, cycle, description, initialTemplate, mode,
+    activeGroupId, cycle, description, groupIds, groups, initialTemplate, mode,
     navHrefForReport, onClose, onSaved, router, saving, spec, title,
   ]);
 

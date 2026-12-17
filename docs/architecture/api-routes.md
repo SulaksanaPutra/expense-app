@@ -3,12 +3,11 @@
 Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm run docs:api`.
 
 - **OpenAPI Spec:** [`docs/architecture/openapi.json`](./openapi.json)
-- **Total Endpoints:** 85 operations across 62 paths
+- **Total Endpoints:** 81 operations across 59 paths
 
 | Path | Method | Tag | Path Params | Status Codes | Summary | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | `/api/account` | `DELETE` | `account` | - | 200, 400, 401, 403, 404, 500 | DELETE /api/account | `src/app/api/[[...route]]/route.ts` |
-| `/api/account/status` | `GET` | `account` | - | 200, 400, 401, 403, 404, 500 | GET /api/account/status | `src/app/api/[[...route]]/route.ts` |
 | `/api/ai-helper/chat` | `POST` | `ai-helper` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai-helper/chat | `src/app/api/[[...route]]/route.ts` |
 | `/api/ai/reports/builder` | `POST` | `ai` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai/reports/builder | `src/app/api/[[...route]]/route.ts` |
 | `/api/ai/reports/preview` | `POST` | `ai` | - | 201, 400, 401, 403, 404, 500 | POST /api/ai/reports/preview | `src/app/api/[[...route]]/route.ts` |
@@ -34,6 +33,7 @@ Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm ru
 | `/api/expenses/{expenseId}/adjustments` | `POST` | `expenses` | `expenseId` | 201, 400, 401, 403, 404, 500 | POST /api/expenses/{expenseId}/adjustments | `src/app/api/[[...route]]/route.ts` |
 | `/api/expenses/{expenseId}/revisions` | `GET` | `expenses` | `expenseId` | 200, 400, 401, 403, 404, 500 | GET /api/expenses/{expenseId}/revisions | `src/app/api/[[...route]]/route.ts` |
 | `/api/fx` | `GET` | `fx` | - | 200, 400, 401, 403, 404, 500 | GET /api/fx | `src/app/api/[[...route]]/route.ts` |
+| `/api/group-balances` | `GET` | `group-balances` | - | 200, 400, 401, 403, 404, 500 | GET /api/group-balances | `src/app/api/[[...route]]/route.ts` |
 | `/api/group-invites` | `GET` | `group-invites` | - | 200, 400, 401, 403, 404, 500 | GET /api/group-invites | `src/app/api/[[...route]]/route.ts` |
 | `/api/group-invites` | `POST` | `group-invites` | - | 201, 400, 401, 403, 404, 500 | POST /api/group-invites | `src/app/api/[[...route]]/route.ts` |
 | `/api/group-invites/accept` | `POST` | `group-invites` | - | 201, 400, 401, 403, 404, 500 | POST /api/group-invites/accept | `src/app/api/[[...route]]/route.ts` |
@@ -58,7 +58,6 @@ Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm ru
 | `/api/notifications` | `GET` | `notifications` | - | 200, 400, 401, 403, 404, 500 | GET /api/notifications | `src/app/api/[[...route]]/route.ts` |
 | `/api/notifications` | `PATCH` | `notifications` | - | 200, 400, 401, 403, 404, 500 | PATCH /api/notifications | `src/app/api/[[...route]]/route.ts` |
 | `/api/ready` | `GET` | `ready` | - | 200, 503 | GET /api/ready | `src/app/api/[[...route]]/route.ts` |
-| `/api/realtime/events` | `GET` | `realtime` | - | 200, 400, 401, 403, 404, 500 | GET /api/realtime/events | `src/app/api/[[...route]]/route.ts` |
 | `/api/receipts` | `GET` | `receipts` | - | 200, 400, 401, 403, 404, 500 | GET /api/receipts | `src/app/api/[[...route]]/route.ts` |
 | `/api/receipts` | `POST` | `receipts` | - | 201, 400, 401, 403, 404, 500 | POST /api/receipts | `src/app/api/[[...route]]/route.ts` |
 | `/api/reminders` | `GET` | `reminders` | - | 200, 400, 401, 403, 404, 500 | GET /api/reminders | `src/app/api/[[...route]]/route.ts` |
@@ -72,11 +71,8 @@ Deterministically generated from `src/app/api/[[...route]]/route.ts` via `npm ru
 | `/api/report-templates/{templateId}` | `PATCH` | `report-templates` | `templateId` | 200, 400, 401, 403, 404, 500 | PATCH /api/report-templates/{templateId} | `src/app/api/[[...route]]/route.ts` |
 | `/api/report-templates/{templateId}` | `DELETE` | `report-templates` | `templateId` | 200, 400, 401, 403, 404, 500 | DELETE /api/report-templates/{templateId} | `src/app/api/[[...route]]/route.ts` |
 | `/api/report-templates/{templateId}/duplicate` | `POST` | `report-templates` | `templateId` | 201, 400, 401, 403, 404, 500 | POST /api/report-templates/{templateId}/duplicate | `src/app/api/[[...route]]/route.ts` |
-| `/api/report-templates/{templateId}/run` | `GET` | `report-templates` | `templateId` | 200, 400, 401, 403, 404, 500 | GET /api/report-templates/{templateId}/run | `src/app/api/[[...route]]/route.ts` |
-| `/api/report-templates/{templateId}/run` | `POST` | `report-templates` | `templateId` | 201, 400, 401, 403, 404, 500 | POST /api/report-templates/{templateId}/run | `src/app/api/[[...route]]/route.ts` |
 | `/api/reports/execute` | `POST` | `reports` | - | 201, 400, 401, 403, 404, 500 | POST /api/reports/execute | `src/app/api/[[...route]]/route.ts` |
 | `/api/reports/preview` | `POST` | `reports` | - | 201, 400, 401, 403, 404, 500 | POST /api/reports/preview | `src/app/api/[[...route]]/route.ts` |
-| `/api/search` | `GET` | `search` | - | 200, 400, 401, 403, 404, 500 | GET /api/search | `src/app/api/[[...route]]/route.ts` |
 | `/api/settings/handles` | `GET` | `settings` | - | 200, 400, 401, 403, 404, 500 | GET /api/settings/handles | `src/app/api/[[...route]]/route.ts` |
 | `/api/settings/handles` | `POST` | `settings` | - | 201, 400, 401, 403, 404, 500 | POST /api/settings/handles | `src/app/api/[[...route]]/route.ts` |
 | `/api/settings/handles/{handleId}` | `PATCH` | `settings` | `handleId` | 200, 400, 401, 403, 404, 500 | PATCH /api/settings/handles/{handleId} | `src/app/api/[[...route]]/route.ts` |

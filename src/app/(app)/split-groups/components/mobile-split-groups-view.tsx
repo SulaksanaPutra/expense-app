@@ -1,4 +1,5 @@
 "use client";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
@@ -8,7 +9,6 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
-import type { ShellGroupResource } from "@/dto/shell";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import { MobileArchivedList } from "@/app/(app)/split-groups/components/mobile-archived-list";
 import { MobileGroupDetail } from "@/app/(app)/split-groups/components/mobile-group-detail";
@@ -60,7 +60,7 @@ export interface MobileSplitGroupsViewProps {
   onLeaveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
   onRulesSaved: (
     group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
-    shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
   ) => void;
   onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
 }

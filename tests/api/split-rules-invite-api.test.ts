@@ -398,8 +398,39 @@ function createMockSupabase(params: {
           p_require_receipt_over_100?: boolean | null;
           p_send_cycle_close_reminders?: boolean | null;
           p_default_settlement_handle_id?: string | null;
+          p_slug?: string;
         },
       ) => {
+        if (fnName === "get_group_invite_context_by_id" && args?.p_group_id === state.group.id) {
+          return {
+            data: {
+              id: state.group.id,
+              name: state.group.name,
+              slug: state.group.slug,
+              group_type: state.group.group_type,
+              status: state.group.status,
+              base_currency: state.group.base_currency,
+              split_mode: state.group.split_mode,
+              invite_token_version: state.group.invite_token_version,
+            },
+            error: null,
+          };
+        }
+        if (fnName === "get_group_invite_context_by_slug" && args?.p_slug === state.group.slug) {
+          return {
+            data: {
+              id: state.group.id,
+              name: state.group.name,
+              slug: state.group.slug,
+              group_type: state.group.group_type,
+              status: state.group.status,
+              base_currency: state.group.base_currency,
+              split_mode: state.group.split_mode,
+              invite_token_version: state.group.invite_token_version,
+            },
+            error: null,
+          };
+        }
         if (fnName === "update_group_settings_atomic") {
           if (args?.p_group_id !== state.groupSettings.group_id) {
             return {

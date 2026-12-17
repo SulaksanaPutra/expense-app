@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { SelectOptionProps } from "@/components/ui/select";
 import { InfoNote } from "@/components/ui/info-note";
-import type { ShellGroupResource } from "@/dto/shell";
+import type { ShellMembershipResource } from "@/dto/shell";
+import type { GroupResource } from "@/dto/groups";
 import type { ExpenseResource } from "@/dto/expenses";
 import {
   SUPPORTED_CURRENCIES,
@@ -26,7 +27,7 @@ export interface ExpenseBasicsFieldsProps {
   isExpenseCreationBlockedByPolicy: boolean;
   isReadOnly: boolean;
   expense: ExpenseResource | null;
-  selectedGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
+  selectedGroup: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
   nonArchivedGroupCount: number;
   serverError: string | null;
   description: string;

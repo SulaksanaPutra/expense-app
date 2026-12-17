@@ -4,6 +4,7 @@ import type {
   ListReportTemplatesRequest,
   ReportTemplateResource,
 } from "@/dto/report-templates";
+import { toReportSpecRequest } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 
 export async function parseJsonResponse(res: Response): Promise<unknown> {
   const contentType = res.headers.get("content-type") ?? "";
@@ -128,31 +129,68 @@ export async function listReportTemplatesApi(
 
 export async function runReportTemplateApi(
   templateId: string,
-  body: { groupId?: string; cycleSlug?: string },
+  body: { groupId?: string; groupIds?: string[]; cycleSlug?: string },
 ): Promise<{
   ok: boolean;
   status: number;
   data: { rowCount: number | null; executedAt: string } | null;
   errorMessage: string | null;
 }> {
-  const res = await fetch(`/api/report-templates/${encodeURIComponent(templateId)}/run`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+  const encodedId = encodeURIComponent(templateId);
+  const templateRes = await fetch(`/api/report-templates/${encodedId}`, {
+    method: "GET",
   });
-  const payload = await parseJsonResponse(res);
-  if (!res.ok) {
+  const templatePayload = await parseJsonResponse(templateRes);
+  if (!templateRes.ok) {
     return {
       ok: false,
-      status: res.status,
+      status: templateRes.status,
       data: null,
-      errorMessage: extractErrorMessage(payload, "Could not run report."),
+      errorMessage: extractErrorMessage(templatePayload, "Could not load report template."),
+    };
+  }
+  const template =
+    templatePayload && typeof templatePayload === "object" && "data" in templatePayload
+      ? (templatePayload.data as ReportTemplateResource | null)
+      : null;
+  if (!template?.spec) {
+    return {
+      ok: false,
+      status: 404,
+      data: null,
+      errorMessage: "Could not load report template.",
+    };
+  }
+
+  const execRes = await fetch("/api/reports/execute", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      spec: toReportSpecRequest(template.spec),
+      ...(body.groupId
+        ? { groupId: body.groupId }
+        : body.groupIds && body.groupIds.length > 0
+          ? { groupIds: body.groupIds }
+          : {}),
+      ...(body.cycleSlug ? { cycleSlug: body.cycleSlug } : {}),
+      page: 1,
+      pageSize: 25,
+      export: false,
+    }),
+  });
+  const execPayload = await parseJsonResponse(execRes);
+  if (!execRes.ok) {
+    return {
+      ok: false,
+      status: execRes.status,
+      data: null,
+      errorMessage: extractErrorMessage(execPayload, "Could not run report."),
     };
   }
 
   const payloadRecord =
-    payload && typeof payload === "object"
-      ? (payload as {
+    execPayload && typeof execPayload === "object"
+      ? (execPayload as {
           data?: unknown;
           meta?: { totalCount?: unknown };
         })
@@ -162,7 +200,6 @@ export async function runReportTemplateApi(
       ? (payloadRecord.data as {
           rowCount?: unknown;
           rows?: unknown;
-          executedAt?: unknown;
         })
       : null;
 
@@ -174,14 +211,20 @@ export async function runReportTemplateApi(
         : Array.isArray(dataRecord?.rows)
           ? dataRecord.rows.length
           : 0;
-  const executedAt =
-    typeof dataRecord?.executedAt === "string"
-      ? dataRecord.executedAt
-      : new Date().toISOString();
+  const executedAt = new Date().toISOString();
+
+  try {
+    await patchReportTemplateApi(templateId, {
+      lastRunAt: executedAt,
+      lastRunRowCount: rowCount,
+    });
+  } catch (err) {
+    console.error("[reports-gallery-api] Failed to persist template run metadata:", err);
+  }
 
   return {
     ok: true,
-    status: res.status,
+    status: execRes.status,
     data: { rowCount, executedAt },
     errorMessage: null,
   };
@@ -189,7 +232,12 @@ export async function runReportTemplateApi(
 
 export async function patchReportTemplateApi(
   templateId: string,
-  patch: { name?: string; isPinned?: boolean },
+  patch: {
+    name?: string;
+    isPinned?: boolean;
+    lastRunAt?: string | null;
+    lastRunRowCount?: number | null;
+  },
 ): Promise<{
   ok: boolean;
   status: number;

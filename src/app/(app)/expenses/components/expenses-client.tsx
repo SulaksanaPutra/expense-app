@@ -190,6 +190,9 @@ export function ExpensesClient({
     statusFilter,
     searchQuery,
     sortBy,
+    groups: ledger.mergedGroups,
+    expenses: ledger.expenses,
+    settlements: ledger.settlements,
   });
 
   const cycleLabel = formatCycleLabel(cycle);

@@ -19,9 +19,9 @@ import {
 } from "@/lib/errors";
 import { buildPaginationMeta } from "@/lib/api/pagination";
 import { parseInput } from "@/lib/validation";
-import { groupDebtsService } from "@/services/group-debts.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { remindersService } from "@/services/reminders.service";
+import { transactionsService } from "@/services/transactions.service";
 import { authSession } from "@/lib/auth/session";
 import {
   MEMBER_STATUS,
@@ -47,7 +47,7 @@ function computeCooldownTiming(
   };
 }
 
-async function loadOwnedReminder(reminderId: string, creditorId: string): Promise<ReminderLog> {
+async function getOwnedReminder(reminderId: string, creditorId: string): Promise<ReminderLog> {
   const existing = await remindersService.getById(reminderId);
   await assertActiveGroupMember(
     async () => creditorId,
@@ -112,8 +112,11 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
     throw new DomainConflictError({ code: ERROR_DETAIL_CODES.SELF_REMINDER_NOT_ALLOWED });
   }
   const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
-  const [debts, recentLogs] = await Promise.all([
-    groupDebtsService.findByGroups([request.groupId]),
+  const [debtTargets, recentLogs] = await Promise.all([
+    transactionsService.listPositiveDebtTargets({
+      groupIds: [request.groupId],
+      creditorId,
+    }),
     remindersService.listRecentForCooldown({
       groupId: request.groupId,
       creditorId,
@@ -122,8 +125,8 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
       pageSize: 100,
     }),
   ]);
-  const hasPositiveDebt = debts.some(
-    (d) => d.payer_id === request.debtorId && d.recipient_id === creditorId && d.amount_cents > 0,
+  const hasPositiveDebt = debtTargets.targets.some(
+    (t) => t.groupId === request.groupId && t.debtorId === request.debtorId,
   );
   if (!hasPositiveDebt) {
     throw new DomainConflictError();
@@ -163,7 +166,7 @@ async function update(rawInput: unknown): Promise<ApiResponse<ReminderCooldownRe
     rawInput,
   );
   const creditorId = await authSession.getUserId();
-  await loadOwnedReminder(request.reminderId, creditorId);
+  await getOwnedReminder(request.reminderId, creditorId);
   const updated = await remindersService.update(request.reminderId, creditorId, { channel: request.channel });
   return { data: ReminderCooldownResource.from({ ...updated, ...computeCooldownTiming(updated.sent_at) }) };
 }
@@ -171,7 +174,7 @@ async function update(rawInput: unknown): Promise<ApiResponse<ReminderCooldownRe
 async function remove(rawInput: unknown): Promise<ApiResponse<{ reminderId: string; dismissedAt: string }>> {
   const request = parseInput(z.object({ reminderId: z.uuid() }), rawInput);
   const creditorId = await authSession.getUserId();
-  await loadOwnedReminder(request.reminderId, creditorId);
+  await getOwnedReminder(request.reminderId, creditorId);
   const dismissed = await remindersService.remove(request.reminderId, creditorId);
   return { data: { reminderId: dismissed.id, dismissedAt: new Date().toISOString() } };
 }
@@ -199,15 +202,18 @@ async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse>
     uniqueGroupIds.length > 0
       ? await groupMembersService.listByUserAndGroups(actorId, uniqueGroupIds)
       : [];
-  const [groupDebts, recentLogs] = await Promise.all([
-    uniqueGroupIds.length > 0 ? groupDebtsService.findByGroups(uniqueGroupIds) : Promise.resolve([]),
+  const [debtTargets, recentLogs] = await Promise.all([
+    uniqueGroupIds.length > 0
+      ? transactionsService.listPositiveDebtTargets({
+          groupIds: uniqueGroupIds,
+          creditorId: actorId,
+        })
+      : Promise.resolve({ targets: [] }),
     remindersService.listRecentForCooldown({ creditorId: actorId, sentAfterIso, page: 1, pageSize: 200 }),
   ]);
   const membershipByGroupId = new Map(memberships.map((m) => [m.group_id, m]));
   const positiveDebtKeys = new Set(
-    groupDebts
-      .filter((d) => d.recipient_id === actorId && d.amount_cents > 0)
-      .map((d) => `${d.group_id}:${d.payer_id}`),
+    debtTargets.targets.map((t) => `${t.groupId}:${t.debtorId}`),
   );
   const activeCooldownKeys = new Set(recentLogs.map((log) => `${log.group_id}:${log.debtor_id}`));
   const sent: SendReminderResponse["data"][] = [];
@@ -251,11 +257,11 @@ async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse>
     { eligibleTargets: [], failed: [] },
   );
 
-  if (eligibleTargets.length > 0) {
-    const firstGroupId = eligibleTargets[0].groupId;
+  const firstTarget = eligibleTargets[0];
+  if (firstTarget) {
     await assertActiveGroupMember(
       async () => actorId,
-      (uid) => groupMembersService.getByGroupAndUser(firstGroupId, uid),
+      (uid) => groupMembersService.getByGroupAndUser(firstTarget.groupId, uid),
     );
     try {
       const createdLogs = await remindersService.createBatch(

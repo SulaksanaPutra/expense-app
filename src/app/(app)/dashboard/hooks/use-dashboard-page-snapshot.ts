@@ -3,10 +3,14 @@
 import * as React from "react";
 import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
+import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
+import type { SettlementResource } from "@/dto/settlements";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+
+const MAX_SNAPSHOT_ENTITIES = 50;
 
 export function useDashboardPageSnapshot({
   activeGroupId,
@@ -18,6 +22,9 @@ export function useDashboardPageSnapshot({
   scopedGroupsCount,
   totalCycleExpensesCount,
   kpi,
+  groups,
+  expenses,
+  settlements,
 }: {
   activeGroupId: string;
   activeGroupName: string | null;
@@ -35,6 +42,13 @@ export function useDashboardPageSnapshot({
     youOweCents: number;
     owedToYouCents: number;
   };
+  groups: ReadonlyArray<{
+    id: string;
+    name: string;
+    status: GroupResource["status"];
+  }>;
+  expenses: readonly ExpenseResource[];
+  settlements: readonly SettlementResource[];
 }) {
   const normalizedActiveGroupId =
     !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
@@ -87,12 +101,39 @@ export function useDashboardPageSnapshot({
         normalizedActiveGroupId === null
           ? `All active groups (${scopedGroupsCount})`
           : null,
+      groups: groups
+        .filter((group) => group.name.trim().length > 0)
+        .slice(0, MAX_SNAPSHOT_ENTITIES)
+        .map((group) => ({
+          id: group.id,
+          name: group.name.trim(),
+          status: group.status,
+        })),
+      expenses: expenses
+        .filter((expense) => expense.description.trim().length > 0)
+        .slice(0, MAX_SNAPSHOT_ENTITIES)
+        .map((expense) => ({
+          id: expense.id,
+          groupId: expense.groupId,
+          description: expense.description.trim(),
+          amountCents: Math.trunc(expense.amountCents),
+        })),
+      settlements: settlements
+        .slice(0, MAX_SNAPSHOT_ENTITIES)
+        .map((settlement) => ({
+          id: settlement.id,
+          groupId: settlement.groupId,
+          status: settlement.status,
+          amountCents: Math.trunc(settlement.amountCents),
+        })),
     }),
     [
       activeGroupName,
       activeGroupStatus,
       currentUserRole,
       cycle,
+      expenses,
+      groups,
       isPeriodClosed,
       kpi.displayCurrency,
       kpi.netSettlementCents,
@@ -102,6 +143,7 @@ export function useDashboardPageSnapshot({
       kpi.youOweCents,
       normalizedActiveGroupId,
       scopedGroupsCount,
+      settlements,
       totalCycleExpensesCount,
     ],
   );

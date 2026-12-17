@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
@@ -41,9 +42,9 @@ vi.mock("next/link", () => ({
 
 import { AppShell, type AppShellProps } from "@/components/shell/app-shell";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 
-const GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt-4b",
     name: "Apt 4B Roommates",
@@ -229,28 +230,24 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     },
   );
 
-  it("triggers live ledger refresh, custom event, and GET /api/notifications on window focus when BFF Live Sync reports changes", async () => {
-    let eventsCallCount = 0;
+  it("triggers live ledger refresh, custom event, and GET /api/notifications on window focus when single-domain sync detects changes", async () => {
+    let expensesSyncCount = 0;
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input) => {
         const url = typeof input === "string" ? input : input.toString();
-        if (url.startsWith("/api/realtime/events")) {
-          eventsCallCount += 1;
-          const isFocusCheck = eventsCallCount >= 2;
+        if (url.startsWith("/api/expenses")) {
+          expensesSyncCount += 1;
+          const isFocusCheck = expensesSyncCount >= 2;
           return new Response(
             JSON.stringify({
-              data: {
-                cursor: isFocusCheck
-                  ? "2026-11-27T12:10:00.000Z"
-                  : "2026-11-27T12:00:00.000Z",
-                notifications: [],
-                unreadCount: 0,
-                ledgerUpdatedAt: isFocusCheck
-                  ? "2026-11-27T12:10:00.000Z"
-                  : "2026-11-27T12:00:00.000Z",
-                hasChanges: isFocusCheck,
-              },
+              data: [
+                {
+                  createdAt: isFocusCheck
+                    ? "2026-11-27T12:10:00.000Z"
+                    : "2026-11-27T12:00:00.000Z",
+                },
+              ],
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
@@ -268,7 +265,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     );
 
     await waitFor(() => {
-      expect(eventsCallCount).toBe(1);
+      expect(expensesSyncCount).toBe(1);
     });
 
     const receivedEvents: { table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }[] = [];
@@ -302,40 +299,39 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
   });
 
   it("clears stale synced notifications when GET /api/notifications returns 404", async () => {
-    let eventsCallCount = 0;
+    let notifCallCount = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input.toString();
-      if (url.startsWith("/api/realtime/events")) {
-        eventsCallCount += 1;
+      if (url === "/api/notifications") {
+        notifCallCount += 1;
+        if (notifCallCount === 1) {
+          return new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "notif-stale-1",
+                  type: "NEW_EXPENSE",
+                  title: "Stale Expense",
+                  description: "Alex added an expense.",
+                  isRead: false,
+                  unread: true,
+                  timestamp: "2026-11-27T12:00:00.000Z",
+                  createdAt: "2026-11-27T12:00:00.000Z",
+                },
+              ],
+              meta: { unreadCount: 1 },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
         return new Response(
-          JSON.stringify({
-            data: {
-              cursor: "2026-11-27T12:00:00.000Z",
-              notifications:
-                eventsCallCount === 1
-                  ? [
-                      {
-                        id: "notif-stale-1",
-                        type: "NEW_EXPENSE",
-                        title: "Stale Expense",
-                        description: "Alex added an expense.",
-                        isRead: false,
-                        unread: true,
-                        timestamp: "2026-11-27T12:00:00.000Z",
-                        createdAt: "2026-11-27T12:00:00.000Z",
-                      },
-                    ]
-                  : undefined,
-              ledgerUpdatedAt: "2026-11-27T12:00:00.000Z",
-              hasChanges: false,
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
+          JSON.stringify({ error: "No notifications", code: "RECORD_NOT_FOUND" }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
         );
       }
       return new Response(
-        JSON.stringify({ error: "No notifications", code: "RECORD_NOT_FOUND" }),
-        { status: 404, headers: { "Content-Type": "application/json" } },
+        JSON.stringify({ data: [] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
       );
     });
 
@@ -366,59 +362,41 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("handles 404 from /api/realtime/events cleanly without logging errors or breaking subsequent sync", async () => {
-    let eventsCallCount = 0;
+  it("handles 404 from live sync endpoints cleanly without logging errors or breaking subsequent sync", async () => {
+    let notifCallCount = 0;
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input.toString();
-      if (url.startsWith("/api/realtime/events")) {
-        eventsCallCount += 1;
-        if (eventsCallCount === 1) {
+      if (url === "/api/notifications") {
+        notifCallCount += 1;
+        if (notifCallCount === 1) {
           return new Response(
-            JSON.stringify({ error: "No events", code: "RECORD_NOT_FOUND" }),
+            JSON.stringify({ error: "No notifications", code: "RECORD_NOT_FOUND" }),
             { status: 404, headers: { "Content-Type": "application/json" } },
           );
         }
         return new Response(
           JSON.stringify({
-            data: {
-              cursor: "2026-11-27T12:15:00.000Z",
-              notifications: [
-                {
-                  id: "notif-after-404",
-                  type: "NEW_EXPENSE",
-                  title: "Recovered Notification",
-                  description: "Alex added a new expense.",
-                  isRead: false,
-                  unread: true,
-                  timestamp: "2026-11-27T12:15:00.000Z",
-                  createdAt: "2026-11-27T12:15:00.000Z",
-                },
-              ],
-              ledgerUpdatedAt: "2026-11-27T12:15:00.000Z",
-              hasChanges: false,
-            },
+            data: [
+              {
+                id: "notif-after-404",
+                type: "NEW_EXPENSE",
+                title: "Recovered Notification",
+                description: "Alex added a new expense.",
+                isRead: false,
+                unread: true,
+                timestamp: "2026-11-27T12:15:00.000Z",
+                createdAt: "2026-11-27T12:15:00.000Z",
+              },
+            ],
+            meta: { unreadCount: 1 },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
       return new Response(
-        JSON.stringify({
-          data: [
-            {
-              id: "notif-after-404",
-              type: "NEW_EXPENSE",
-              title: "Recovered Notification",
-              description: "Alex added a new expense.",
-              isRead: false,
-              unread: true,
-              timestamp: "2026-11-27T12:15:00.000Z",
-              createdAt: "2026-11-27T12:15:00.000Z",
-            },
-          ],
-          meta: { unreadCount: 1 },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
+        JSON.stringify({ error: "No rows", code: "RECORD_NOT_FOUND" }),
+        { status: 404, headers: { "Content-Type": "application/json" } },
       );
     });
 
@@ -429,7 +407,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     );
 
     await waitFor(() => {
-      expect(eventsCallCount).toBe(1);
+      expect(notifCallCount).toBe(1);
     });
     expect(errorSpy).not.toHaveBeenCalled();
     expect(refreshMock).not.toHaveBeenCalled();
@@ -439,7 +417,7 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
     });
 
     await waitFor(() => {
-      expect(eventsCallCount).toBe(2);
+      expect(notifCallCount).toBeGreaterThanOrEqual(2);
       expect(
         screen.getByRole("button", { name: "Notifications (1 unread)" }),
       ).toBeInTheDocument();

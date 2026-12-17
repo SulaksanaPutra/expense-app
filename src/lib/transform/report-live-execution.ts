@@ -24,8 +24,8 @@ import {
   REPORT_KPI_KEY,
   REPORT_KPI_LABEL,
   REPORT_TEMPLATE_LIMITS,
-  type Group,
   type GroupMember,
+  type GroupStatus,
   type ReportGroupBy,
   type ReportKpiKey,
   type ReportLockAggregateState,
@@ -36,10 +36,17 @@ import {
   type User,
 } from "@/types";
 
+export interface LiveReportGroupMeta {
+  id: string;
+  name: string;
+  status: GroupStatus;
+  base_currency?: string | null;
+}
+
 export interface LiveReportQueryDeps {
   getByGroupAndUser: (groupId: string, userId: string) => Promise<GroupMember>;
   listMembersByUser: (userId: string) => Promise<GroupMember[]>;
-  listGroupsByIds: (groupIds: string[]) => Promise<Group[]>;
+  listGroupsByIds?: (groupIds: string[]) => Promise<LiveReportGroupMeta[]>;
   listUsersByIds: (userIds: string[]) => Promise<User[]>;
   runExpenseReportQuery: (request: {
     groupIds?: string[] | null;
@@ -81,6 +88,7 @@ export async function executeLiveReportQuery(
   spec: ReportSpec,
   options: {
     groupId?: string;
+    groupIds?: string[];
     cycleSlug?: string;
     page?: number;
     pageSize?: number;
@@ -101,7 +109,7 @@ export async function executeLiveReportQuery(
     : pageSize;
 
   let scopedGroupIds: string[];
-  let scopedGroupMap: Map<string, Group> | null = null;
+  let scopedGroupMap: Map<string, LiveReportGroupMeta> | null = null;
 
   if (options.groupId) {
     try {
@@ -113,6 +121,29 @@ export async function executeLiveReportQuery(
       throw err;
     }
     scopedGroupIds = [options.groupId];
+  } else if (options.groupIds !== undefined) {
+    const requestedGroupIds = Array.from(new Set(options.groupIds.filter(Boolean)));
+    if (requestedGroupIds.length === 0) {
+      scopedGroupIds = [];
+    } else {
+      let memberships: GroupMember[];
+      try {
+        memberships = await deps.listMembersByUser(userId);
+      } catch (err) {
+        if (err instanceof RecordNotFoundError) {
+          memberships = [];
+        } else {
+          throw err;
+        }
+      }
+      const allowedGroupIds = new Set(memberships.map((m) => m.group_id));
+      for (const requestedId of requestedGroupIds) {
+        if (!allowedGroupIds.has(requestedId)) {
+          throw new AccessDeniedError({ code: GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED });
+        }
+      }
+      scopedGroupIds = requestedGroupIds;
+    }
   } else {
     let memberships: GroupMember[];
     try {
@@ -127,11 +158,15 @@ export async function executeLiveReportQuery(
     const activeMemberGroupIds = memberships
       .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
       .map((m) => m.group_id);
-    scopedGroupMap = await hydrateMapById(activeMemberGroupIds, deps.listGroupsByIds);
-    scopedGroupIds = activeMemberGroupIds.filter((id) => {
-      const group = scopedGroupMap?.get(id);
-      return group !== undefined && group.status !== GROUP_STATUS.ARCHIVED;
-    });
+    if (deps.listGroupsByIds) {
+      scopedGroupMap = await hydrateMapById(activeMemberGroupIds, deps.listGroupsByIds);
+      scopedGroupIds = activeMemberGroupIds.filter((id) => {
+        const group = scopedGroupMap?.get(id);
+        return group !== undefined && group.status !== GROUP_STATUS.ARCHIVED;
+      });
+    } else {
+      scopedGroupIds = activeMemberGroupIds;
+    }
   }
 
   if (scopedGroupIds.length === 0) {
@@ -267,23 +302,35 @@ export async function executeLiveReportQuery(
     ]),
   ).sort((a, b) => a.localeCompare(b));
 
-  let groupById: Map<string, Group>;
+  let groupEntities: ReportExecutionDataResource["entities"] = [];
   let userById: Map<string, User>;
-  if (scopedGroupMap !== null) {
-    groupById = scopedGroupMap;
-    userById = await hydrateMapById(uniqueUserIds, deps.listUsersByIds);
+  if (deps.listGroupsByIds) {
+    let groupById: Map<string, LiveReportGroupMeta>;
+    if (scopedGroupMap !== null) {
+      groupById = scopedGroupMap;
+      userById = await hydrateMapById(uniqueUserIds, deps.listUsersByIds);
+    } else {
+      [groupById, userById] = await Promise.all([
+        hydrateMapById(uniqueGroupIds, deps.listGroupsByIds),
+        hydrateMapById(uniqueUserIds, deps.listUsersByIds),
+      ]);
+    }
+    groupEntities = uniqueGroupIds.map((id): ReportExecutionDataResource["entities"][number] => {
+      const group = groupById.get(id);
+      return {
+        entityType: REPORT_ENTITY_TYPE.GROUP,
+        id,
+        label: group?.name ?? REPORT_ENTITY_FALLBACK.GROUP_LABEL,
+        secondaryLabel: group?.base_currency ?? null,
+        avatarUrl: null,
+      };
+    });
   } else {
-    [groupById, userById] = await Promise.all([
-      hydrateMapById(uniqueGroupIds, deps.listGroupsByIds),
-      hydrateMapById(uniqueUserIds, deps.listUsersByIds),
-    ]);
+    userById = await hydrateMapById(uniqueUserIds, deps.listUsersByIds);
   }
 
   const entities: ReportExecutionDataResource["entities"] = [
-    ...uniqueGroupIds.map((id): ReportExecutionDataResource["entities"][number] => {
-      const group = groupById.get(id);
-      return { entityType: REPORT_ENTITY_TYPE.GROUP, id, label: group?.name ?? REPORT_ENTITY_FALLBACK.GROUP_LABEL, secondaryLabel: group?.base_currency ?? null, avatarUrl: null };
-    }),
+    ...groupEntities,
     ...uniqueUserIds.map((id): ReportExecutionDataResource["entities"][number] => {
       const user = userById.get(id);
       return { entityType: REPORT_ENTITY_TYPE.USER, id, label: user?.full_name ?? REPORT_ENTITY_FALLBACK.USER_LABEL, secondaryLabel: user?.email ?? null, avatarUrl: null };

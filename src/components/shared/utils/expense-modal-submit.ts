@@ -59,6 +59,7 @@ export async function submitExpenseAdjustment(params: {
   paidBy: string;
   reason: string;
   deltaCents: number;
+  currency?: string;
   splitMethod: ExpenseResource["splitMethod"];
   splitBreakdown: ExpenseSplitItemRequest[];
   idempotencyKey: string;
@@ -72,6 +73,7 @@ export async function submitExpenseAdjustment(params: {
     paidBy: params.paidBy,
     reason: params.reason,
     deltaCents: params.deltaCents,
+    currency: params.currency ?? "USD",
     splitMethod: params.splitMethod,
     splitBreakdown: params.splitBreakdown,
   };
@@ -106,6 +108,7 @@ export async function submitExpenseMutation(params: {
   description: string;
   category: string;
   amountCents: number;
+  currency: string;
   expenseDate: string;
   splitMethod: ExpenseResource["splitMethod"];
   splitBreakdown: ExpenseSplitItemRequest[];
@@ -152,6 +155,7 @@ export async function submitExpenseMutation(params: {
           description: params.description,
           category: params.category,
           amountCents: params.amountCents,
+          currency: params.currency,
           expenseDate: params.expenseDate,
           splitMethod: params.splitMethod,
           splitBreakdown: params.splitBreakdown,
@@ -196,6 +200,7 @@ export async function executeExpenseModalSubmit(params: {
   category: string;
   expenseDate: string;
   effectiveBaseAmountCents: number;
+  baseCurrency: string;
   parsedInputAmountCents: number | null;
   isForeignEntry: boolean;
   effectiveEntryCurrency: string;
@@ -246,6 +251,7 @@ export async function executeExpenseModalSubmit(params: {
       paidBy: params.paidBy,
       reason: resolvedDescription,
       deltaCents: params.effectiveBaseAmountCents,
+      currency: params.expense.currency || params.baseCurrency,
       splitMethod: params.splitMethod,
       splitBreakdown: params.splitBreakdown,
       idempotencyKey: params.idempotencyKey,
@@ -271,6 +277,7 @@ export async function executeExpenseModalSubmit(params: {
     description: resolvedDescription,
     category: params.category,
     amountCents: params.effectiveBaseAmountCents,
+    currency: params.baseCurrency,
     expenseDate: resolvedExpenseDate,
     splitMethod: params.splitMethod,
     splitBreakdown: params.splitBreakdown,

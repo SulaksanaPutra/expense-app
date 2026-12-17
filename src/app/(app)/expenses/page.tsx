@@ -19,7 +19,7 @@ async function loadExpensesSsrData() {
   const prevCycleSlug = stepCycleSlug(currentCycleSlug, -1);
 
   const [shellRes, groupsRes, expensesRes] = await Promise.all([
-    shellController.getContext({ includeNotifications: false }),
+    shellController.getContext({}),
     loadOrEmptyList(() => groupsController.list({})),
     loadOrEmptyList(() =>
       expensesController.list({

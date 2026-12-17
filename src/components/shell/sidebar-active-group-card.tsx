@@ -1,5 +1,6 @@
 "use client";
 
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import { ChevronsLeft, Layers } from "lucide-react";
 import { AvatarStack } from "@/components/ui/avatar";
@@ -10,13 +11,12 @@ import { Select } from "@/components/ui/select";
 import type { AvatarStackMemberProps } from "@/components/ui/avatar";
 import type { SelectOptionProps } from "@/components/ui/select";
 import { cn } from "@/utils/cn";
-import type { ShellGroupResource } from "@/dto/shell";
 
 export interface SidebarActiveGroupCardProps {
   idPrefix: string;
   collapsed: boolean;
   isMobile: boolean;
-  activeGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
+  activeGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
   activeGroupId: string;
   groupOptions: SelectOptionProps[];
   splitPillText: string;

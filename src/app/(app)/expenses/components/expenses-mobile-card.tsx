@@ -15,6 +15,7 @@ import { getUserShareCents } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 export interface ExpensesMobileCardProps {
   expense: ExpenseResource;
+  groupName: string;
   currentUserId: string;
   isSettled: boolean;
   isHighlighted: boolean;
@@ -23,6 +24,7 @@ export interface ExpensesMobileCardProps {
 
 export function ExpensesMobileCard({
   expense: exp,
+  groupName,
   currentUserId,
   isSettled,
   isHighlighted,
@@ -72,7 +74,7 @@ export function ExpensesMobileCard({
               {exp.description}
             </p>
             <p className="truncate text-label-sm font-normal text-outline">
-              {exp.groupName} · {formatMobileDate(exp.expenseDate)}
+              {groupName} · {formatMobileDate(exp.expenseDate)}
             </p>
           </div>
         </div>

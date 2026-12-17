@@ -154,8 +154,6 @@ function makeExpense(
   return {
     id: "exp-1",
     groupId: "g1",
-    groupName: "Household",
-    groupBaseCurrency: "USD",
     createdBy: "u2",
     paidBy,
     payer: makeUser(paidBy, "Bob"),

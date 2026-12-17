@@ -1,6 +1,6 @@
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
-import type { ShellGroupResource } from "@/dto/shell";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
@@ -8,8 +8,8 @@ import { isBillingCycleClosedForWindow } from "@/app/(app)/expenses/utils/expens
 
 export function buildModalGroups(
   initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[],
-  shellGroups: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[],
-): (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[] {
+  shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[],
+): (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[] {
   const shellById = new Map(shellGroups.map((g) => [g.id, g]));
   return initialGroups.map((g) => {
     const existing = shellById.get(g.id);
@@ -36,7 +36,7 @@ export function buildModalGroups(
 
 export function deriveExpensesGroupScope(params: {
   initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
-  shellGroups: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
   activeGroupId: string;
   currentUserId: string;
   cycle: string;

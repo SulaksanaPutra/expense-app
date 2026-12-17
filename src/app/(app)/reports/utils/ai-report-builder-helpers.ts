@@ -1,6 +1,7 @@
 import type {
   AiBuilderChatRequest,
   AiBuilderChatResponse,
+  AiLivePreviewRequest,
 } from "@/dto/ai-reports";
 import type { ApiErrorResponse } from "@/dto/common";
 import type {
@@ -136,13 +137,19 @@ export async function postBuilderChat(
     messages: AiBuilderChatRequest["messages"];
     currentSpec: ReportSpecRequest;
     anchorCycleSlug: string;
+    groups?: AiBuilderChatRequest["groups"];
   },
   signal?: AbortSignal,
 ): Promise<AiBuilderChatResponse> {
   const response = await fetch("/api/ai/reports/builder", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
+    body: JSON.stringify({
+      messages: params.messages,
+      currentSpec: params.currentSpec,
+      anchorCycleSlug: params.anchorCycleSlug,
+      ...(params.groups ? { groups: params.groups } : {}),
+    }),
     signal,
   });
   if (!response.ok) {
@@ -166,6 +173,7 @@ export async function postLivePreview(
     anchorCycleSlug: string;
     page: number;
     exportAll?: boolean;
+    groups?: AiLivePreviewRequest["groups"];
   },
   signal?: AbortSignal,
 ): Promise<ReportExecutionResponse> {
@@ -182,6 +190,7 @@ export async function postLivePreview(
       page: params.exportAll ? 1 : params.page,
       pageSize: 25,
       ...(params.exportAll ? { export: true } : {}),
+      ...(params.groups ? { groups: params.groups } : {}),
     }),
     signal,
   });
@@ -202,6 +211,7 @@ export async function saveAndRunReportTemplate(params: {
   description: string | null;
   spec: ReportSpecRequest;
   activeGroupId: string;
+  groupIds?: string[];
   cycle: string;
 }): Promise<CreateReportTemplateResponse> {
   const isEdit = Boolean(params.templateId);
@@ -226,15 +236,42 @@ export async function saveAndRunReportTemplate(params: {
     );
   }
   const saved = (await response.json()) as CreateReportTemplateResponse;
-  const runQs = new URLSearchParams();
-  if (params.activeGroupId && params.activeGroupId !== ALL_GROUPS_VALUE) {
-    runQs.set("groupId", params.activeGroupId);
-  }
-  if (params.cycle) runQs.set("cycleSlug", params.cycle);
-  const qs = runQs.toString();
-  const runUrl = `/api/report-templates/${encodeURIComponent(saved.data.id)}/run${qs ? `?${qs}` : ""}`;
+  const hasSpecificGroup =
+    Boolean(params.activeGroupId) && params.activeGroupId !== ALL_GROUPS_VALUE;
   try {
-    await fetch(runUrl, { method: "POST" });
+    const execRes = await fetch("/api/reports/execute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        spec: params.spec,
+        ...(hasSpecificGroup
+          ? { groupId: params.activeGroupId }
+          : params.groupIds && params.groupIds.length > 0
+            ? { groupIds: params.groupIds }
+            : {}),
+        ...(params.cycle ? { cycleSlug: params.cycle } : {}),
+        page: 1,
+        pageSize: 25,
+        export: false,
+      }),
+    });
+    if (execRes.ok) {
+      const execPayload = (await execRes.json()) as Partial<ReportExecutionResponse>;
+      const rowCount =
+        typeof execPayload.meta?.totalCount === "number"
+          ? execPayload.meta.totalCount
+          : Array.isArray(execPayload.data?.rows)
+            ? execPayload.data.rows.length
+            : 0;
+      await fetch(`/api/report-templates/${encodeURIComponent(saved.data.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lastRunAt: new Date().toISOString(),
+          lastRunRowCount: rowCount,
+        }),
+      });
+    }
   } catch {
     return saved;
   }

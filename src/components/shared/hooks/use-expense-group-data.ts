@@ -1,14 +1,15 @@
 "use client";
 
 import * as React from "react";
-import type { ShellGroupResource } from "@/dto/shell";
+import type { ShellMembershipResource } from "@/dto/shell";
+import type { GroupResource } from "@/dto/groups";
 import type { ListGroupMembersResponse } from "@/dto/group-members";
 import type { GetGroupSettingsResponse } from "@/dto/group-settings";
 import { fetchJsonOrEmptyList, fetchJsonOrNull } from "@/utils/http";
 
 export function useExpenseGroupData(
   open: boolean,
-  selectedGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null,
+  selectedGroup: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null,
 ) {
   const [membersByGroupId, setMembersByGroupId] = React.useState<
     Record<string, Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>>

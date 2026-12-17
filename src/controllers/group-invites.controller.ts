@@ -7,6 +7,7 @@ import {
   type JoinGroupResponse,
   type SendGroupInviteResponse,
 } from "@/dto/group-invites";
+import type { GroupInviteContextOutput } from "@/dto/transactions";
 import { assertActiveGroupAdmin, assertActiveGroupMember } from "@/lib/auth/guards";
 import {
   DomainConflictError,
@@ -17,7 +18,6 @@ import {
 import { parseInput } from "@/lib/validation";
 import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
@@ -30,16 +30,11 @@ import {
   GROUP_STATUS,
   MEMBER_STATUS,
   SPLIT_MODE,
-  type Group,
   type GroupInvite,
   type GroupMember,
 } from "@/types";
 
 const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-
-function buildInvitePath(slug: string, token: string): string {
-  return `/join/${encodeURIComponent(slug)}?token=${encodeURIComponent(token)}`;
-}
 
 async function findOptionalInviteByToken(token: string): Promise<GroupInvite | null> {
   try {
@@ -92,9 +87,11 @@ async function preview(
     },
   });
 
-  let group: Group;
+  let group: GroupInviteContextOutput;
   try {
-    group = await groupsService.getBySlug(request.slug);
+    group = await transactionsService.getGroupInviteContextBySlug({
+      slug: request.slug,
+    });
   } catch (err) {
     if (err instanceof RecordNotFoundError) {
       return invalid(
@@ -117,7 +114,7 @@ async function preview(
   const verification = groupInvitesService.verifySignedToken({
     token: request.token,
     expectedSlug: group.slug,
-    currentVersion: group.invite_token_version,
+    currentVersion: group.inviteTokenVersion,
     maxAgeMs: INVITE_TOKEN_TTL_MS,
   });
 
@@ -159,9 +156,9 @@ async function preview(
   let projectedSharePercentage = 0;
   if (alreadyMember && resolvedMember) {
     projectedSharePercentage = resolvedMember.share_percentage;
-  } else if (group.split_mode === SPLIT_MODE.EQUAL) {
+  } else if (group.splitMode === SPLIT_MODE.EQUAL) {
     projectedSharePercentage = Math.round((100 / (activeMemberCount + 1)) * 100) / 100;
-  } else if (group.split_mode === SPLIT_MODE.SHARES) {
+  } else if (group.splitMode === SPLIT_MODE.SHARES) {
     const totalShares = activeMembers.reduce((sum, m) => sum + (m.share_units || 1), 0) + 1;
     projectedSharePercentage = Math.round((100 / totalShares) * 100) / 100;
   }
@@ -176,10 +173,10 @@ async function preview(
         groupId: group.id,
         name: group.name,
         slug: group.slug,
-        groupType: group.group_type,
+        groupType: group.groupType,
         status: group.status,
-        baseCurrency: group.base_currency,
-        splitMode: group.split_mode,
+        baseCurrency: group.baseCurrency,
+        splitMode: group.splitMode,
         activeMemberCount,
         alreadyMember,
         projectedSharePercentage,
@@ -204,16 +201,10 @@ async function list(
     () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
-  const group = await groupsService.getById(request.groupId);
   const output = await groupInvitesService.listByGroup(request.groupId, request);
 
   return {
-    data: EmailInviteResource.fromMany(
-      output.invites.map((invite) => ({
-        ...invite,
-        invitePath: buildInvitePath(group.slug, invite.token),
-      })),
-    ),
+    data: EmailInviteResource.fromMany(output.invites),
     meta: { groupId: request.groupId, totalCount: output.totalCount },
   };
 }
@@ -230,7 +221,10 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
-  const group = await groupsService.getById(request.groupId);
+  const group = await transactionsService.getGroupInviteContextById({
+    groupId: request.groupId,
+    userId,
+  });
   if (group.status === GROUP_STATUS.ARCHIVED) {
     throw new DomainConflictError({ code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED });
   }
@@ -239,7 +233,7 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
   const token = groupInvitesService.createSignedToken({
     groupId: group.id,
     slug: group.slug,
-    version: group.invite_token_version,
+    version: group.inviteTokenVersion,
     issuedAtMs: nowMs,
     expiresInMs: INVITE_TOKEN_TTL_MS,
   });
@@ -256,7 +250,7 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
   return {
     data: EmailInviteResource.from({
       ...invite,
-      invitePath: buildInvitePath(group.slug, invite.token),
+      invitePath: `/join/${encodeURIComponent(group.slug)}?token=${encodeURIComponent(invite.token)}`,
     }),
   };
 }
@@ -273,16 +267,10 @@ async function revoke(rawInput: unknown): Promise<ApiResponse<EmailInviteResourc
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
-  const [group, revoked] = await Promise.all([
-    groupsService.getById(request.groupId),
-    groupInvitesService.revoke(request.groupId, request.inviteId),
-  ]);
+  const revoked = await groupInvitesService.revoke(request.groupId, request.inviteId);
 
   return {
-    data: EmailInviteResource.from({
-      ...revoked,
-      invitePath: buildInvitePath(group.slug, revoked.token),
-    }),
+    data: EmailInviteResource.from(revoked),
   };
 }
 
@@ -294,7 +282,7 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
 
   const [userId, group] = await Promise.all([
     authSession.getUserId(),
-    groupsService.getBySlug(request.slug),
+    transactionsService.getGroupInviteContextBySlug({ slug: request.slug }),
   ]);
 
   if (group.status === GROUP_STATUS.ARCHIVED) {
@@ -304,7 +292,7 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
   const verification = groupInvitesService.verifySignedToken({
     token: request.token,
     expectedSlug: group.slug,
-    currentVersion: group.invite_token_version,
+    currentVersion: group.inviteTokenVersion,
     maxAgeMs: INVITE_TOKEN_TTL_MS,
   });
 

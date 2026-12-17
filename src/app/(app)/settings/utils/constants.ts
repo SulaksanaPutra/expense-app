@@ -1,5 +1,14 @@
 import type { SelectOptionProps } from "@/components/ui/select";
+import type { GroupBalanceResource } from "@/dto/group-balances";
+import type { GroupResource } from "@/dto/groups";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
+import {
+  COMMON_DEFAULT,
+  GROUP_STATUS,
+  MEMBER_ROLE,
+  MEMBER_STATUS,
+  type MemberStatus,
+} from "@/types";
 
 export const PROVIDER_LABELS: Record<SettlementHandleResource["provider"], string> = {
   VENMO: "Venmo",
@@ -51,6 +60,48 @@ export const SPLIT_METHOD_OPTIONS: SelectOptionProps[] = [
   { value: "EXACT", label: "Exact Amounts" },
   { value: "SHARES", label: "Share Units" },
 ];
+
+export function computeAccountBalances(
+  groupBalances: GroupBalanceResource[],
+  groups: GroupResource[],
+) {
+  const groupsById = new Map(groups.map((group) => [group.id, group]));
+  const balanceByGroup = groupBalances.reduce((acc, row) => {
+    const current = acc.get(row.groupId) ?? 0;
+    acc.set(row.groupId, current + Math.trunc(Number(row.balanceCents)));
+    return acc;
+  }, new Map<string, number>());
+
+  const groupIds = Array.from(
+    new Set([
+      ...groups.map((group) => group.id),
+      ...groupBalances.map((row) => row.groupId),
+    ]),
+  );
+
+  const balances = groupIds.map((groupId) => {
+    const group = groupsById.get(groupId);
+    const matchingBalance = groupBalances.find((row) => row.groupId === groupId);
+    return {
+      groupId,
+      groupName: group?.name ?? COMMON_DEFAULT.GROUP_NAME,
+      groupStatus: group?.status ?? GROUP_STATUS.ACTIVE,
+      baseCurrency:
+        group?.baseCurrency ?? matchingBalance?.currency ?? COMMON_DEFAULT.CURRENCY,
+      memberStatus: MEMBER_STATUS.ACTIVE as MemberStatus,
+      role: group?.currentUserRole ?? MEMBER_ROLE.MEMBER,
+      balanceCents: balanceByGroup.get(groupId) ?? 0,
+    };
+  });
+
+  const unsettledGroups = balances.filter((balance) => balance.balanceCents !== 0);
+
+  return {
+    canDelete: unsettledGroups.length === 0,
+    balances,
+    unsettledGroups,
+  };
+}
 
 export async function parseJsonResponse<T extends { error?: string }>(
   response: Response,

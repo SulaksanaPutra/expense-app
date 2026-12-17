@@ -1,6 +1,8 @@
 import type { SegmentedOptionProps } from "@/components/ui/segmented-control";
 import type { SelectOptionProps } from "@/components/ui/select";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellMembershipResource, ShellUserResource } from "@/dto/shell";
+import type { UserSettingResource } from "@/dto/user-settings";
+import type { GroupResource } from "@/dto/groups";
 import type { ExpenseResource } from "@/dto/expenses";
 import { getCurrencyMinorDigits } from "@/utils/money";
 
@@ -87,9 +89,9 @@ export function formatFileSize(bytes: number): string {
 }
 
 export function buildInitialGroupState(
-  group: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null,
+  group: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null,
   members: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>,
-  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null,
+  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number; defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"] }) | null,
 ) {
   if (!group) {
     return {
@@ -168,10 +170,10 @@ export function buildInitialGroupState(
 }
 
 export function buildInitialEditState(
-  group: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null,
+  group: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null,
   members: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>,
   expense: ExpenseResource,
-  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number }) | null,
+  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number; defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"] }) | null,
 ) {
   const baseDefaults = buildInitialGroupState(group, members, currentUser);
   const activeMemberSet = new Set(members.map((m) => m.id));

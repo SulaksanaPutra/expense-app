@@ -16,11 +16,18 @@ import type {
   CreateSettlementHandleAtomicRequest,
   DeleteExpenseAtomicRequest,
   DeleteSettlementAtomicRequest,
+  GetGroupInviteContextByIdRequest,
+  GetGroupInviteContextBySlugRequest,
+  GroupInviteContextOutput,
+  ListPositiveDebtTargetsOutput,
+  ListPositiveDebtTargetsRequest,
   SetDefaultSettlementHandleAtomicOutput,
   SetDefaultSettlementHandleAtomicRequest,
   UpdateExpenseAtomicRequest,
   UpdateGroupSettingsAtomicRequest,
   UpdateSettlementHandleAtomicRequest,
+  VerifyReceiptUploadAccessOutput,
+  VerifyReceiptUploadAccessRequest,
 } from "@/dto/transactions";
 import { DatabaseOperationError, RecordNotFoundError } from "@/lib/errors";
 import { authSession } from "@/lib/auth/session";
@@ -36,10 +43,13 @@ import {
   type ExpenseAdjustment,
   type GroupMember,
   type GroupSetting,
+  type GroupStatus,
+  type GroupType,
   type ReportKpiKey,
   type ReportOutboxEvent,
   type Settlement,
   type SettlementHandle,
+  type SplitMode,
 } from "@/types";
 
 async function createExpenseAtomic(args: CreateExpenseAtomicRequest): Promise<Expense> {
@@ -283,6 +293,130 @@ async function runExpenseReportQuery(
   };
 }
 
+async function verifyReceiptUploadAccess(
+  request: VerifyReceiptUploadAccessRequest,
+): Promise<VerifyReceiptUploadAccessOutput> {
+  const supabase = await authSession.getClient();
+  const data = (await supabase.rpc(TRANSACTION_RPC_NAME.VERIFY_RECEIPT_UPLOAD_ACCESS, {
+    p_group_id: request.groupId.trim(),
+    p_user_id: request.userId.trim(),
+  })) as {
+    group_status?: GroupStatus;
+    allow_any_member_add_expense?: boolean;
+  } | null;
+
+  if (!data?.group_status) {
+    throw new DatabaseOperationError({
+      code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED,
+    });
+  }
+
+  return {
+    groupStatus: data.group_status,
+    allowAnyMemberAddExpense: data.allow_any_member_add_expense !== false,
+  };
+}
+
+async function listPositiveDebtTargets(
+  request: ListPositiveDebtTargetsRequest,
+): Promise<ListPositiveDebtTargetsOutput> {
+  const uniqueGroupIds = Array.from(new Set(request.groupIds.filter(Boolean)));
+  const supabase = await authSession.getClient();
+  const data = (await supabase.rpc(TRANSACTION_RPC_NAME.LIST_POSITIVE_DEBT_TARGETS, {
+    p_group_ids: uniqueGroupIds,
+    p_creditor_id: request.creditorId.trim(),
+  })) as {
+    targets?: Array<{
+      group_id: string;
+      debtor_id: string;
+    }>;
+  } | null;
+
+  if (!data || !Array.isArray(data.targets)) {
+    throw new DatabaseOperationError({
+      code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED,
+    });
+  }
+
+  return {
+    targets: data.targets.map((target) => ({
+      groupId: target.group_id,
+      debtorId: target.debtor_id,
+    })),
+  };
+}
+
+async function getGroupInviteContextById(
+  request: GetGroupInviteContextByIdRequest,
+): Promise<GroupInviteContextOutput> {
+  const supabase = await authSession.getClient();
+  const data = (await supabase.rpc(TRANSACTION_RPC_NAME.GET_GROUP_INVITE_CONTEXT_BY_ID, {
+    p_group_id: request.groupId.trim(),
+    p_user_id: request.userId.trim(),
+  })) as {
+    id?: string;
+    name?: string;
+    slug?: string;
+    group_type?: GroupType;
+    status?: GroupStatus;
+    base_currency?: string;
+    split_mode?: SplitMode;
+    invite_token_version?: number;
+  } | null;
+
+  if (!data?.id || !data.slug || !data.group_type || !data.status || !data.base_currency || !data.split_mode) {
+    throw new DatabaseOperationError({
+      code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED,
+    });
+  }
+
+  return {
+    id: data.id,
+    name: data.name ?? "",
+    slug: data.slug,
+    groupType: data.group_type,
+    status: data.status,
+    baseCurrency: data.base_currency,
+    splitMode: data.split_mode,
+    inviteTokenVersion: Number(data.invite_token_version ?? 1),
+  };
+}
+
+async function getGroupInviteContextBySlug(
+  request: GetGroupInviteContextBySlugRequest,
+): Promise<GroupInviteContextOutput> {
+  const supabase = await authSession.getClient();
+  const data = (await supabase.rpc(TRANSACTION_RPC_NAME.GET_GROUP_INVITE_CONTEXT_BY_SLUG, {
+    p_slug: request.slug.trim(),
+  })) as {
+    id?: string;
+    name?: string;
+    slug?: string;
+    group_type?: GroupType;
+    status?: GroupStatus;
+    base_currency?: string;
+    split_mode?: SplitMode;
+    invite_token_version?: number;
+  } | null;
+
+  if (!data?.id || !data.slug || !data.group_type || !data.status || !data.base_currency || !data.split_mode) {
+    throw new DatabaseOperationError({
+      code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED,
+    });
+  }
+
+  return {
+    id: data.id,
+    name: data.name ?? "",
+    slug: data.slug,
+    groupType: data.group_type,
+    status: data.status,
+    baseCurrency: data.base_currency,
+    splitMode: data.split_mode,
+    inviteTokenVersion: Number(data.invite_token_version ?? 1),
+  };
+}
+
 export const transactionsService = {
   createExpenseAtomic,
   updateExpenseAtomic,
@@ -301,4 +435,8 @@ export const transactionsService = {
   claimReportOutboxBatch,
   deleteAccountAtomic,
   runExpenseReportQuery,
+  verifyReceiptUploadAccess,
+  listPositiveDebtTargets,
+  getGroupInviteContextById,
+  getGroupInviteContextBySlug,
 };

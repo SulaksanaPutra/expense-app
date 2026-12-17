@@ -144,12 +144,13 @@ export function ExpensesTableRow({
 
   const { Icon, iconColor } = getExpenseCategoryVisual(exp.category);
   const payerFullName = exp.payer.fullName;
+  const groupName = group?.name ?? "Group";
 
   return (
     <TableRow
       id={`expense-row-${exp.id}`}
       data-testid={`expense-row-${exp.id}`}
-      aria-label={`${exp.description} (${exp.groupName})`}
+      aria-label={`${exp.description} (${groupName})`}
       onClick={() => onInspectExpense(exp)}
       className={isHighlighted ? "motion-row-highlight" : undefined}
     >
@@ -162,7 +163,7 @@ export function ExpensesTableRow({
             {exp.description}
           </span>
         </div>
-        <div className="truncate text-xs text-outline">{exp.groupName}</div>
+        <div className="truncate text-xs text-outline">{groupName}</div>
       </TableCell>
       <TableCell className="whitespace-nowrap px-2 py-3">
         <Badge

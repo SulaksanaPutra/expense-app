@@ -144,12 +144,6 @@ vi.mock("@/lib/auth/session", () => ({
   },
 }));
 
-vi.mock("@/services/expenses.service", () => ({
-  expensesService: {
-    list: vi.fn(async () => ({ expenses: [], totalCount: 0 })),
-  },
-}));
-
 vi.mock("@/services/receipts.service", () => ({
   receiptsService: {
     getSignedUrl: vi.fn(async () => ({
@@ -179,7 +173,7 @@ vi.mock("@/services/fx.service", () => ({
 
 import { app } from "@/app/api/[[...route]]/route";
 
-describe("Notifications, Receipts, Search, FX & Realtime Hono Routes", () => {
+describe("Notifications, Receipts & FX Hono Routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getClientMock.mockResolvedValue(
@@ -191,7 +185,7 @@ describe("Notifications, Receipts, Search, FX & Realtime Hono Routes", () => {
     );
   });
 
-  it("handles notifications, receipts, search, fx, and realtime routes", async () => {
+  it("handles notifications, receipts, and fx routes", async () => {
     const notifRes = await app.request("/api/notifications");
     expect(notifRes.status).toBe(200);
 
@@ -200,17 +194,7 @@ describe("Notifications, Receipts, Search, FX & Realtime Hono Routes", () => {
     );
     expect(receiptRes.status).toBe(200);
 
-    const searchRes = await app.request("/api/search?q=groceries");
-    expect(searchRes.status).toBe(200);
-
     const fxRes = await app.request("/api/fx?from=USD&to=EUR");
     expect(fxRes.status).toBe(200);
-
-    const realtimeJsonRes = await app.request("/api/realtime/events");
-    expect(realtimeJsonRes.status).toBe(200);
-
-    const realtimeSseRes = await app.request("/api/realtime/events?stream=true");
-    expect(realtimeSseRes.status).toBe(200);
-    expect(realtimeSseRes.headers.get("content-type")).toContain("text/event-stream");
   });
 });

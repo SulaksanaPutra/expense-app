@@ -1,4 +1,4 @@
-import type { ShellGroupResource } from "@/dto/shell";
+import type { ShellMembershipResource } from "@/dto/shell";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type {
   CreateGroupRequest,
@@ -56,7 +56,7 @@ export function normalizeSplitMethod(
 export function toShellGroupSummary(
   group: GroupResource,
   members?: readonly GroupMemberResource[],
-): ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean } {
+): (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean } {
   const activeMembers = (members ?? []).filter((m) => m.status === "ACTIVE");
   return {
     id: group.id,

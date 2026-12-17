@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -41,11 +42,10 @@ import {
   type SettingsClientProps,
 } from "@/app/(app)/settings/components/settings-client";
 import { AppShell } from "@/components/shell/app-shell";
-import type { ShellGroupResource } from "@/dto/shell";
 import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
 import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expenses-client";
 
-const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -322,19 +322,15 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
 
     const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith("/api/realtime/events")) {
-        return new Response(
-          JSON.stringify({
-            data: {
-              cursor: "2026-11-27T00:00:00.000Z",
-              notifications: [],
-              unreadCount: 0,
-              ledgerUpdatedAt: null,
-              hasChanges: false,
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+      if (
+        url.startsWith("/api/notifications") ||
+        url.startsWith("/api/expenses?") ||
+        url.startsWith("/api/settlements?")
+      ) {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
       }
       if (url === "/api/expenses/report") {
         return new Response(
@@ -383,7 +379,7 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
     });
 
     const exportCalls = fetchMock.mock.calls.filter(
-      ([u]) => !String(u).startsWith("/api/realtime/events"),
+      ([u]) => String(u) === "/api/expenses/report",
     );
     expect(exportCalls[0]?.[0]).toBe("/api/expenses/report");
     expect(exportCalls[1]?.[0]).toBe("/api/expenses/report");
@@ -406,19 +402,15 @@ describe("Issue #89 — Export UI Triggers across Dashboard, Expenses, and Setti
 
     const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith("/api/realtime/events")) {
-        return new Response(
-          JSON.stringify({
-            data: {
-              cursor: "2026-11-27T00:00:00.000Z",
-              notifications: [],
-              unreadCount: 0,
-              ledgerUpdatedAt: null,
-              hasChanges: false,
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+      if (
+        url.startsWith("/api/notifications") ||
+        url.startsWith("/api/expenses?") ||
+        url.startsWith("/api/settlements?")
+      ) {
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
       }
       return new Response(
         JSON.stringify({

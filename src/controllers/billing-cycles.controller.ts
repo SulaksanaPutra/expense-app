@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   BillingCycleResource,
   CloseBillingCycleResource,
+  type CloseBillingCycleRequest,
   type CloseBillingCycleResponse,
   type ListBillingCyclesResponse,
 } from "@/dto/billing-cycles";
@@ -9,15 +10,13 @@ import {
   assertActiveGroupAdmin,
   assertActiveGroupMember,
 } from "@/lib/auth/guards";
-import { requireGroup } from "@/lib/security/ledger-guards";
+import { authSession } from "@/lib/auth/session";
 import { parseInput } from "@/lib/validation";
 import { billingCyclesService } from "@/services/billing-cycles.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
-import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { GROUP_MEMBER_ERROR_CODES } from "@/types";
-import { parseCycleParam } from "@/utils/cycles";
+import { clampAnchorDay, parseCycleParam } from "@/utils/cycles";
 
 async function list(rawInput: unknown): Promise<ListBillingCyclesResponse> {
   const request = parseInput(
@@ -39,10 +38,11 @@ async function list(rawInput: unknown): Promise<ListBillingCyclesResponse> {
 }
 
 async function close(rawInput: unknown): Promise<CloseBillingCycleResponse> {
-  const request = parseInput(
+  const request: CloseBillingCycleRequest = parseInput(
     z.object({
       groupId: z.string().min(1),
       cycleSlug: z.string().optional(),
+      billingCycleAnchorDay: z.coerce.number().int().min(1).max(28).optional(),
     }),
     rawInput,
   );
@@ -53,18 +53,11 @@ async function close(rawInput: unknown): Promise<CloseBillingCycleResponse> {
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
-  const group = await requireGroup(() =>
-    groupsService.getById(request.groupId),
-  );
-
   const cycleSlug = parseCycleParam(request.cycleSlug);
   const [yearStr, monthStr] = cycleSlug.split("-");
   const year = Number.parseInt(yearStr, 10);
   const monthIdx = Number.parseInt(monthStr, 10) - 1;
-  const clampedAnchor = Math.min(
-    Math.max(Math.trunc(group.billing_cycle_anchor_day ?? 1), 1),
-    28,
-  );
+  const clampedAnchor = clampAnchorDay(request.billingCycleAnchorDay ?? 1);
   const periodStart = new Date(
     Date.UTC(year, monthIdx, clampedAnchor, 0, 0, 0, 0),
   )

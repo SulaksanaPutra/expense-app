@@ -7,6 +7,7 @@ import { ValidationDomainError } from "@/lib/errors";
 import {
   FX_CONSTANTS,
   FX_ERROR_CODES,
+  FX_LOG_EVENTS,
   FX_QUERY_PARAM,
   FX_RATE_SOURCE,
 } from "@/types/fx";
@@ -126,7 +127,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
           } catch (cancelErr) {
             process.stderr.write(
               JSON.stringify({
-                event: "fx.service.cancel_body_failed",
+                event: FX_LOG_EVENTS.CANCEL_BODY_FAILED,
                 error:
                   cancelErr instanceof Error
                     ? cancelErr.message
@@ -138,7 +139,7 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
       } catch (fetchErr) {
         process.stderr.write(
           JSON.stringify({
-            event: "fx.service.fetch_rate_failed",
+            event: FX_LOG_EVENTS.FETCH_FAILED,
             error:
               fetchErr instanceof Error ? fetchErr.message : String(fetchErr),
           }) + "\n",

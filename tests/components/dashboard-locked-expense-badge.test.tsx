@@ -38,8 +38,6 @@ function buildExpense(overrides: Partial<ExpenseResource> = {}): ExpenseResource
   return {
     id: "22222222-2222-4222-8222-222222222222",
     groupId: "11111111-1111-4111-8111-111111111111",
-    groupName: "QA Apt 4B Shared",
-    groupBaseCurrency: "USD",
     createdBy: "user-1",
     paidBy: "user-2",
     payer: {

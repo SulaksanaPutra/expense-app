@@ -38,6 +38,7 @@ export interface ExpensesMobileDialogsProps {
   onResetFilters: () => void;
   onExportCsv: () => void;
   actionExpense: ExpenseResource | null;
+  actionGroupName?: string;
   actionPermissions: {
     canModify: boolean;
     canAdjust: boolean;
@@ -64,6 +65,7 @@ export function ExpensesMobileDialogs({
   onResetFilters,
   onExportCsv,
   actionExpense,
+  actionGroupName,
   actionPermissions,
   onCloseActionDialog,
   onInspectExpense,
@@ -156,7 +158,7 @@ export function ExpensesMobileDialogs({
         title={actionExpense?.description ?? "Expense Actions"}
         description={
           actionExpense
-            ? `${actionExpense.groupName} · ${formatMobileDate(actionExpense.expenseDate)} · ${formatMinorUnits(actionExpense.amountCents, actionExpense.currency)}`
+            ? `${actionGroupName ?? "Group"} · ${formatMobileDate(actionExpense.expenseDate)} · ${formatMinorUnits(actionExpense.amountCents, actionExpense.currency)}`
             : undefined
         }
         size="sm"

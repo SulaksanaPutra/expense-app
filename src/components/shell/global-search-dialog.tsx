@@ -7,11 +7,34 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/input";
-import type { SearchExpenseMatchResource, SearchResponse } from "@/dto/search";
-import { fetchJsonOrNull } from "@/utils/http";
+import type { ExpenseResource, ListExpensesResponse } from "@/dto/expenses";
+import type { GroupResource, ListGroupsResponse } from "@/dto/groups";
+import { clampAnchorDay, getCurrentCycleSlug } from "@/utils/cycles";
+import { fetchJsonOrEmptyList } from "@/utils/http";
 import { formatMinorUnits } from "@/utils/money";
 import { buildShellHref } from "@/utils/url-state";
 import { useActiveGroup } from "./active-group-context";
+
+function computeCycleSlugForDate(
+  expenseDate: string,
+  anchorDay = 1,
+): string {
+  const parsed = new Date(expenseDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return getCurrentCycleSlug();
+  }
+  const safeAnchor = clampAnchorDay(anchorDay);
+  const year = parsed.getUTCFullYear();
+  const month = parsed.getUTCMonth();
+  const day = parsed.getUTCDate();
+  const effectiveDate =
+    day >= safeAnchor
+      ? new Date(Date.UTC(year, month, 1))
+      : new Date(Date.UTC(year, month - 1, 1));
+  const y = effectiveDate.getUTCFullYear();
+  const m = String(effectiveDate.getUTCMonth() + 1).padStart(2, "0");
+  return `${String(y).padStart(4, "0")}-${m}`;
+}
 
 export function GlobalSearchDialog() {
   const router = useRouter();
@@ -19,16 +42,61 @@ export function GlobalSearchDialog() {
 
   const [searchQuery, setSearchQuery] = React.useState("");
   const [searchExpenses, setSearchExpenses] = React.useState<
-    SearchExpenseMatchResource[]
+    Array<
+      Pick<
+        ExpenseResource,
+        | "id"
+        | "groupId"
+        | "description"
+        | "category"
+        | "amountCents"
+        | "currency"
+        | "expenseDate"
+      > & {
+        groupName: string;
+        cycleSlug: string;
+      }
+    >
   >([]);
+  const [searchGroupsState, setSearchGroupsState] = React.useState<{
+    query: string;
+    groups: GroupResource[];
+  } | null>(null);
   const [searchError, setSearchError] = React.useState<string | null>(null);
   const [isSearching, setIsSearching] = React.useState(false);
 
-  const filteredGroups = React.useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return groups;
-    return groups.filter((g) => g.name.toLowerCase().includes(q));
-  }, [groups, searchQuery]);
+  const shellGroupById = React.useMemo(
+    () => new Map(groups.map((g) => [g.id, g])),
+    [groups],
+  );
+
+  const trimmedSearchQuery = searchQuery.trim();
+
+  const filteredGroups = React.useMemo<
+    Array<
+      Pick<GroupResource, "id" | "name" | "baseCurrency"> & {
+        activeSplitCount?: number;
+      }
+    >
+  >(() => {
+    if (!trimmedSearchQuery) {
+      return groups;
+    }
+    if (searchGroupsState && searchGroupsState.query === trimmedSearchQuery) {
+      return searchGroupsState.groups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        baseCurrency: g.baseCurrency,
+        activeSplitCount: shellGroupById.get(g.id)?.activeSplitCount,
+      }));
+    }
+    const lowerQ = trimmedSearchQuery.toLowerCase();
+    return groups.filter(
+      (g) =>
+        g.name.toLowerCase().includes(lowerQ) ||
+        (g.slug?.toLowerCase().includes(lowerQ) ?? false),
+    );
+  }, [groups, searchGroupsState, shellGroupById, trimmedSearchQuery]);
 
   React.useEffect(() => {
     if (!searchOpen) return;
@@ -40,13 +108,56 @@ export function GlobalSearchDialog() {
       setIsSearching(true);
       setSearchError(null);
       try {
-        const payload = await fetchJsonOrNull<Partial<SearchResponse>>(
-          `/api/search?q=${encodeURIComponent(q)}`,
-          controller.signal,
-        );
+        const [groupsPayload, expensesPayload] = await Promise.all([
+          fetchJsonOrEmptyList<ListGroupsResponse>(
+            `/api/groups?q=${encodeURIComponent(q)}&pageSize=6`,
+            controller.signal,
+          ),
+          fetchJsonOrEmptyList<ListExpensesResponse>(
+            `/api/expenses?searchQuery=${encodeURIComponent(q)}&pageSize=8`,
+            controller.signal,
+          ),
+        ]);
         if (controller.signal.aborted) return;
-        const expenses = payload?.data?.expenses;
-        setSearchExpenses(Array.isArray(expenses) ? expenses : []);
+
+        const rawGroups = Array.isArray(groupsPayload.data)
+          ? groupsPayload.data
+          : [];
+        const activeGroups = rawGroups
+          .filter((g) => g.status !== "ARCHIVED")
+          .slice(0, 6);
+        const matchedGroupById = new Map<string, GroupResource>(
+          activeGroups.map((g) => [g.id, g]),
+        );
+
+        const rawExpenses: ExpenseResource[] = Array.isArray(
+          expensesPayload.data,
+        )
+          ? expensesPayload.data
+          : [];
+        const expenseItems = rawExpenses
+          .slice(0, 8)
+          .map((exp) => {
+            const matchedGroup = matchedGroupById.get(exp.groupId);
+            const shellGroup = shellGroupById.get(exp.groupId);
+            return {
+              id: exp.id,
+              groupId: exp.groupId,
+              groupName: matchedGroup?.name ?? shellGroup?.name ?? "Group",
+              description: exp.description,
+              category: exp.category,
+              amountCents: exp.amountCents,
+              currency: exp.currency,
+              expenseDate: exp.expenseDate,
+              cycleSlug: computeCycleSlugForDate(
+                exp.expenseDate,
+                matchedGroup?.billingCycleAnchorDay ?? 1,
+              ),
+            };
+          });
+
+        setSearchGroupsState({ query: q, groups: activeGroups });
+        setSearchExpenses(expenseItems);
         setSearchError(null);
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
@@ -69,9 +180,8 @@ export function GlobalSearchDialog() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [searchOpen, searchQuery]);
+  }, [searchOpen, searchQuery, shellGroupById]);
 
-  const trimmedSearchQuery = searchQuery.trim();
   const visibleSearchExpenses =
     searchOpen && trimmedSearchQuery.length > 0 ? searchExpenses : [];
   const visibleSearchError =
@@ -84,6 +194,7 @@ export function GlobalSearchDialog() {
     const trimmed = searchQuery.trim();
     setSearchOpen(false);
     setSearchQuery("");
+    setSearchGroupsState(null);
     setSearchExpenses([]);
     setSearchError(null);
     setIsSearching(false);
@@ -94,17 +205,24 @@ export function GlobalSearchDialog() {
 
   return (
     <Dialog
+      id="topbar-quick-search-dialog"
       open={searchOpen}
       onClose={() => {
         setSearchOpen(false);
         setSearchQuery("");
+        setSearchGroupsState(null);
         setSearchError(null);
       }}
       title="Quick Search"
       description="Jump to expenses or switch into an active split group."
       size="md"
     >
-      <form onSubmit={handleSearchSubmit} className="flex min-w-0 flex-col gap-4">
+      <form
+        id="topbar-quick-search-form"
+        aria-label="Quick search"
+        onSubmit={handleSearchSubmit}
+        className="flex min-w-0 flex-col gap-4"
+      >
         <SearchInput
           id="topbar-quick-search-input"
           aria-label="Search expenses, merchants, or split groups"
@@ -113,6 +231,7 @@ export function GlobalSearchDialog() {
           onChange={(e) => setSearchQuery(e.target.value)}
           onClear={() => {
             setSearchQuery("");
+            setSearchGroupsState(null);
             setSearchError(null);
           }}
           placeholder="Search expenses, merchants, or split groups..."
@@ -125,6 +244,7 @@ export function GlobalSearchDialog() {
             type="submit"
             variant="secondary"
             size="sm"
+            aria-label={`Search expenses for ${trimmedSearchQuery}`}
             className="w-full min-w-0 justify-between gap-2 text-left"
           >
             <span className="min-w-0 flex-1 truncate">
@@ -176,6 +296,7 @@ export function GlobalSearchDialog() {
                       onClick={() => {
                         setSearchOpen(false);
                         setSearchQuery("");
+                        setSearchGroupsState(null);
                         setSearchError(null);
                         router.push(
                           buildShellHref(
@@ -223,9 +344,11 @@ export function GlobalSearchDialog() {
                     id={`topbar-search-group-${group.id}`}
                     type="button"
                     variant="ghost"
+                    aria-label={`Open split group ${group.name}`}
                     onClick={() => {
                       setSearchOpen(false);
                       setSearchQuery("");
+                      setSearchGroupsState(null);
                       setSearchError(null);
                       router.push(
                         buildNavHref("/split-groups", { group: group.id }),
@@ -237,7 +360,9 @@ export function GlobalSearchDialog() {
                       {group.name}
                     </span>
                     <span className="shrink-0 text-xs text-outline tabular-nums">
-                      {group.activeSplitCount} splits · {group.baseCurrency}
+                      {group.activeSplitCount !== undefined
+                        ? `${group.activeSplitCount} splits · ${group.baseCurrency}`
+                        : group.baseCurrency}
                     </span>
                   </Button>
                 </li>

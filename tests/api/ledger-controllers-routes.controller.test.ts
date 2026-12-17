@@ -221,12 +221,13 @@ describe("Shared Ledger Expenses & Reports Controllers", () => {
       pageSize: 10,
     });
     expect(controllerResult.data).toHaveLength(1);
-    expect(controllerResult.data[0].groupName).toBe("Apt 4B");
+    expect(controllerResult.data[0].groupId).toBe(GRP_1);
+    expect(controllerResult.data[0].payer.fullName).toBe("Alex Rivera");
     expect(controllerResult.meta?.pagination).toBeDefined();
     expect(controllerResult.meta?.pagination?.totalItems).toBe(1);
   });
 
-  it("handles expensesController.create and expenseReportsController.getReport", async () => {
+  it("handles expensesController.create and expenseReportsController.list", async () => {
     const directCreated = await expensesController.create({
       groupId: GRP_1,
       description: "Trader Joe's",
@@ -236,7 +237,7 @@ describe("Shared Ledger Expenses & Reports Controllers", () => {
     expect(directCreated.data.id).toBe(EXP_1);
     expect(directCreated.data.description).toBe("Trader Joe's");
 
-    const report = await expenseReportsController.getReport({ groupId: GRP_1 });
+    const report = await expenseReportsController.list({ groupId: GRP_1 });
     expect(report.data).toEqual([]);
     expect(report.meta?.totalCount).toBe(0);
     expect(report.meta?.truncated).toBe(false);

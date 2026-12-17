@@ -25,7 +25,7 @@ export function useSettings({
   initialSettlementHandles: SettlementHandleResource[];
 }) {
   const router = useRouter();
-  const { updateUserPreferences } = useActiveGroup();
+  const { groups, updateUserPreferences } = useActiveGroup();
 
   const [savedSettings, setSavedSettings] =
     React.useState<UserSettingResource>(initialUserSettings);
@@ -187,7 +187,12 @@ export function useSettings({
           return;
         }
 
-        const rows = payload.data.map(mapReportToExportRow);
+        const groupNameById = new Map(
+          (groups ?? []).map((group) => [group.id, group.name]),
+        );
+        const rows = payload.data.map((row) =>
+          mapReportToExportRow(row, groupNameById),
+        );
         downloadExpensesReport({
           scopeLabel: "all-groups",
           cycleSlug: "archive",
@@ -216,7 +221,7 @@ export function useSettings({
         setIsExporting(false);
       }
     },
-    [isExporting, pushToast],
+    [groups, isExporting, pushToast],
   );
 
   return {

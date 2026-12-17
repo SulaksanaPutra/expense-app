@@ -8,14 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { TabPanel } from "@/components/ui/segmented-control";
 import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
-import type { ShellGroupResource } from "@/dto/shell";
+import type { ShellMembershipResource } from "@/dto/shell";
+import type { GroupResource } from "@/dto/groups";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
 import { ExpenseCustomAllocationRow } from "./expense-custom-allocation-row";
 import { ExpenseTaxTipHelper } from "./expense-tax-tip-helper";
 
 export interface ExpenseSplitAllocationCardProps {
-  selectedGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
+  selectedGroup: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
   groupMembers: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>;
   selectedMemberIds: readonly string[];
   includedSet: ReadonlySet<string>;

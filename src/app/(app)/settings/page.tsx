@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
-import { accountController } from "@/controllers/account.controller";
+import { groupBalancesController } from "@/controllers/group-balances.controller";
+import { groupsController } from "@/controllers/groups.controller";
 import { securitySessionsController } from "@/controllers/security-sessions.controller";
 import { settlementHandlesController } from "@/controllers/settlement-handles.controller";
 import { shellController } from "@/controllers/shell.controller";
 import { userSettingsController } from "@/controllers/user-settings.controller";
 import type { UserSettingResource } from "@/dto/user-settings";
 import { handleSsrError } from "@/lib/errors/ssr";
-import { loadOrFallback } from "@/lib/api/ssr-helpers";
+import { loadOrEmptyList, loadOrFallback } from "@/lib/api/ssr-helpers";
 import { SPLIT_METHOD } from "@/types";
 import { SettingsClient } from "./components/settings-client";
+import { computeAccountBalances } from "./utils/constants";
 
 export default async function SettingsPage(): Promise<ReactNode> {
   const requestHeaders = await headers();
@@ -28,7 +30,8 @@ export default async function SettingsPage(): Promise<ReactNode> {
   let userSettings: UserSettingResource | null;
   let handlesResponse: Awaited<ReturnType<typeof settlementHandlesController.list>>;
   let securityResponse: Awaited<ReturnType<typeof securitySessionsController.list>>;
-  let accountResponse: Awaited<ReturnType<typeof accountController.getStatus>>;
+  let balancesResponse: Awaited<ReturnType<typeof groupBalancesController.listByUser>>;
+  let groupsResponse: Awaited<ReturnType<typeof groupsController.list>>;
   let shellResponse: Awaited<ReturnType<typeof shellController.getContext>>;
 
   try {
@@ -36,7 +39,8 @@ export default async function SettingsPage(): Promise<ReactNode> {
       userSettings,
       handlesResponse,
       securityResponse,
-      accountResponse,
+      balancesResponse,
+      groupsResponse,
       shellResponse,
     ] = await Promise.all([
       loadOrFallback<UserSettingResource | null>(
@@ -58,18 +62,18 @@ export default async function SettingsPage(): Promise<ReactNode> {
           sessions: [],
         },
       }),
-      loadOrFallback(() => accountController.getStatus(), {
-        data: {
-          canDelete: true,
-          balances: [],
-          unsettledGroups: [],
-        },
-      }),
-      shellController.getContext({ includeNotifications: false }),
+      loadOrEmptyList(() => groupBalancesController.listByUser()),
+      loadOrEmptyList(() => groupsController.list({})),
+      shellController.getContext({}),
     ]);
   } catch (err) {
     handleSsrError(err);
   }
+
+  const accountStatus = computeAccountBalances(
+    balancesResponse.data,
+    groupsResponse.data,
+  );
 
   const shellUser = shellResponse.data.user;
   const profileSummary = {
@@ -102,9 +106,9 @@ export default async function SettingsPage(): Promise<ReactNode> {
       profileSummary={profileSummary}
       initialUserSettings={initialUserSettings}
       initialSettlementHandles={handlesResponse.data}
-      accountStatus={accountResponse.data}
+      accountStatus={accountStatus}
       initialSecurity={securityResponse.data}
-      groupCount={accountResponse.data.balances.length}
+      groupCount={accountStatus.balances.length}
     />
   );
 }

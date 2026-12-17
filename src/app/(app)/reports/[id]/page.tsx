@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ReportViewerClient } from "@/app/(app)/reports/components/report-viewer-client";
+import { toReportSpecRequest } from "@/app/(app)/reports/utils/ai-report-builder-helpers";
 import { reportTemplatesController } from "@/controllers/report-templates.controller";
 import { reportsController } from "@/controllers/reports.controller";
 import type { ReportExecutionResponse } from "@/dto/reports";
@@ -63,8 +64,8 @@ export default async function SavedReportPage({
 
   let initialExecution: ReportExecutionResponse | null = null;
   try {
-    initialExecution = await reportsController.runTemplateReadOnly({
-      templateId: id,
+    initialExecution = await reportsController.executeUnsaved({
+      spec: toReportSpecRequest(template.spec),
       groupId: normalizedGroup,
       cycleSlug: normalizedCycle,
       page: 1,

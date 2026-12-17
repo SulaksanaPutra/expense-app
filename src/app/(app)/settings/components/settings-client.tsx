@@ -9,13 +9,15 @@ import { DesktopSettingsView } from "@/app/(app)/settings/components/desktop-set
 import { MobileSettingsView } from "@/app/(app)/settings/components/mobile-settings-view";
 import { SettlementHandleModal } from "@/app/(app)/settings/components/settlement-handle-modal";
 import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
-import type { AccountStatusResource } from "@/dto/account";
+import type { computeAccountBalances } from "@/app/(app)/settings/utils/constants";
 import type { SecuritySessionsResource } from "@/dto/security-sessions";
 import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import type { UserSettingResource } from "@/dto/user-settings";
 import { useSettings } from "@/app/(app)/settings/hooks/use-settings";
 import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
+
+const MAX_SNAPSHOT_ENTITIES = 50;
 
 export interface SettingsClientProps {
   profileSummary: {
@@ -28,7 +30,7 @@ export interface SettingsClientProps {
   };
   initialUserSettings: UserSettingResource;
   initialSettlementHandles: SettlementHandleResource[];
-  accountStatus: AccountStatusResource;
+  accountStatus: ReturnType<typeof computeAccountBalances>;
   initialSecurity: SecuritySessionsResource;
   groupCount: number;
 }
@@ -118,6 +120,22 @@ export function SettingsClient({
         },
       ],
       activeFilterSummary: isDirty ? "Unsaved settings changes" : null,
+      groups: (shell?.groups ?? [])
+        .filter((group) => group.name.trim().length > 0)
+        .slice(0, MAX_SNAPSHOT_ENTITIES)
+        .map((group) => ({
+          id: group.id,
+          name: group.name.trim(),
+          status: group.status,
+        })),
+      settlementHandles: settlementHandles
+        .filter((item) => item.handle.trim().length > 0)
+        .slice(0, MAX_SNAPSHOT_ENTITIES)
+        .map((item) => ({
+          id: item.id,
+          handle: item.handle.trim(),
+          provider: item.provider,
+        })),
     }),
     [
       autoIncludeInExpenses,
@@ -126,11 +144,12 @@ export function SettingsClient({
       normalizedActiveGroupId,
       profileSummary.displayCurrency,
       profileSummary.personalShareCapCents,
-      settlementHandles.length,
+      settlementHandles,
       shell?.activeGroup?.currentUserRole,
       shell?.activeGroup?.name,
       shell?.activeGroup?.status,
       shell?.cycle,
+      shell?.groups,
     ],
   );
   usePublishPageSnapshot(settingsSnapshot);
@@ -186,8 +205,8 @@ export function SettingsClient({
             isDirty={isDirty}
             isSaving={isSaving}
             isExporting={isExporting}
-            saveError={saveError}
             onDiscardChanges={handleDiscardChanges}
+            saveError={saveError}
             onExport={handleExport}
             securityData={initialSecurity}
             balances={accountStatus.balances}

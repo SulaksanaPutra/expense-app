@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -29,9 +30,9 @@ import { ActiveGroupProvider } from "@/components/shell/active-group-context";
 import { FloatingAiHelper } from "@/components/shell/floating-ai-helper";
 import { PageSnapshotProvider, usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
 import type { HelperChatResponse, HelperPageSnapshotRequest } from "@/dto/ai-helper";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 
-const TEST_GROUPS: ShellGroupResource[] = [
+const TEST_GROUPS: ReturnType<typeof composeShellState>["groups"][number][] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",

@@ -45,6 +45,10 @@ export function DashboardExpenseDetailModal({
   const inspectGroup = inspectExpense
     ? effectiveGroups.find((g) => g.id === inspectExpense.groupId)
     : null;
+  const deletingGroupName = deletingExpense
+    ? (effectiveGroups.find((g) => g.id === deletingExpense.groupId)?.name ??
+      "Group")
+    : "Group";
   const inspectMember = inspectGroup?.members.find(
     (m) => m.userId === currentUserId,
   );
@@ -70,7 +74,7 @@ export function DashboardExpenseDetailModal({
         aria-label="Expense Details"
         description={
           inspectExpense
-            ? `${inspectExpense.groupName} · ${formatShortDate(inspectExpense.expenseDate)}`
+            ? `${inspectGroup?.name ?? "Group"} · ${formatShortDate(inspectExpense.expenseDate)}`
             : undefined
         }
         size="md"
@@ -255,7 +259,7 @@ export function DashboardExpenseDetailModal({
         title="Delete Unlocked Expense?"
         description={
           deletingExpense
-            ? `Soft-delete "${deletingExpense.description}" (${formatMinorUnits(deletingExpense.amountCents, deletingExpense.currency)}) from ${deletingExpense.groupName}? Active group balances will recalculate immediately.`
+            ? `Soft-delete "${deletingExpense.description}" (${formatMinorUnits(deletingExpense.amountCents, deletingExpense.currency)}) from ${deletingGroupName}? Active group balances will recalculate immediately.`
             : undefined
         }
         confirmLabel="Delete Expense"

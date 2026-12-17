@@ -4,7 +4,10 @@ import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { CloseBillingCycleResource } from "@/dto/billing-cycles";
+import type {
+  CloseBillingCycleRequest,
+  CloseBillingCycleResource,
+} from "@/dto/billing-cycles";
 import { parseJsonSafe } from "@/utils/http";
 import { formatCycleLabel } from "@/utils/url-state";
 
@@ -206,13 +209,15 @@ export function useGroupsMembership({
     lockRef.current = true;
     setMembershipLoading(true);
     try {
+      const requestBody: CloseBillingCycleRequest = {
+        groupId: closeCycleTargetGroup.id,
+        cycleSlug: cycle,
+        billingCycleAnchorDay: closeCycleTargetGroup.billingCycleAnchorDay,
+      };
       const response = await fetch("/api/billing-cycles/close", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          groupId: closeCycleTargetGroup.id,
-          cycleSlug: cycle,
-        }),
+        body: JSON.stringify(requestBody),
       });
       const payload = await parseJsonSafe<{
         data?: CloseBillingCycleResource;

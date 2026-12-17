@@ -2,7 +2,16 @@ import type { PaginationRequest } from "@/dto/common";
 import type { ListGroupsOutput, ListGroupsRequest } from "@/dto/groups";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
-import { GROUP_STATUS, type Group, type GroupStatus, type GroupUpdate } from "@/types";
+import { RecordNotFoundError } from "@/lib/errors";
+import {
+  COMMON_CHAR,
+  COMMON_POSTGREST_FILTER,
+  GROUP_COLUMN,
+  GROUP_STATUS,
+  type Group,
+  type GroupStatus,
+  type GroupUpdate,
+} from "@/types";
 
 async function list(
   request: ListGroupsRequest & PaginationRequest = {},
@@ -17,6 +26,23 @@ async function list(
 
   if (request.status) {
     query = query.eq("status", request.status);
+  }
+
+  const rawSearch = request.q?.trim();
+  if (rawSearch) {
+    const cleaned = rawSearch.replace(/[%_\\,()"]/g, COMMON_CHAR.SPACE).trim();
+    if (!cleaned) {
+      throw new RecordNotFoundError();
+    }
+    const pattern =
+      COMMON_POSTGREST_FILTER.ILIKE_PREFIX +
+      cleaned +
+      COMMON_POSTGREST_FILTER.ILIKE_SUFFIX;
+    query = query.or(
+      [GROUP_COLUMN.NAME + pattern, GROUP_COLUMN.SLUG + pattern].join(
+        COMMON_POSTGREST_FILTER.OR_SEPARATOR,
+      ),
+    );
   }
 
   const { data, count } = await query.range(from, to);

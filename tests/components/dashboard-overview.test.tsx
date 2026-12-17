@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -43,7 +44,6 @@ import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { SettlementResource } from "@/dto/settlements";
 import type { UserResource } from "@/dto/users";
-import type { ShellGroupResource } from "@/dto/shell";
 import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
 
 const USERS: Record<string, UserResource> = {
@@ -52,7 +52,7 @@ const USERS: Record<string, UserResource> = {
   "u-marcus": { id: "u-marcus", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
 };
 
-const SHELL_GROUPS: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -126,8 +126,6 @@ const EXPENSES: ExpenseResource[] = [
   {
     id: "exp-oct-1",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-alex",
     paidBy: "u-alex",
     payer: USERS["u-alex"],
@@ -150,8 +148,6 @@ const EXPENSES: ExpenseResource[] = [
   {
     id: "exp-oct-2",
     groupId: "grp-tahoe",
-    groupName: "Tahoe Ski Trip",
-    groupBaseCurrency: "USD",
     createdBy: "u-elena",
     paidBy: "u-elena",
     payer: USERS["u-elena"],
@@ -173,8 +169,6 @@ const EXPENSES: ExpenseResource[] = [
   {
     id: "exp-nov-1",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-marcus",
     paidBy: "u-marcus",
     payer: USERS["u-marcus"],
@@ -197,8 +191,6 @@ const EXPENSES: ExpenseResource[] = [
   {
     id: "exp-nov-2",
     groupId: "grp-apt4b",
-    groupName: "Apt 4B Roommates",
-    groupBaseCurrency: "USD",
     createdBy: "u-alex",
     paidBy: "u-alex",
     payer: USERS["u-alex"],
@@ -221,8 +213,6 @@ const EXPENSES: ExpenseResource[] = [
   {
     id: "exp-nov-3",
     groupId: "grp-tahoe",
-    groupName: "Tahoe Ski Trip",
-    groupBaseCurrency: "USD",
     createdBy: "u-elena",
     paidBy: "u-elena",
     payer: USERS["u-elena"],
@@ -660,7 +650,7 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
   });
 
   it("rolls up All Groups KPIs & Category Breakdown into User.display_currency and keeps single-group strictly in Group.base_currency", async () => {
-    const eurShellGroups: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+    const eurShellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
       SHELL_GROUPS[0],
       {
         ...SHELL_GROUPS[1],
@@ -687,8 +677,6 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         ...EXPENSES[4],
         id: "exp-lisbon-1",
         groupId: "grp-lisbon",
-        groupName: "Lisbon Retreat",
-        groupBaseCurrency: "EUR",
         currency: "EUR",
         category: "Travel & Fuel",
         amountCents: 10000,

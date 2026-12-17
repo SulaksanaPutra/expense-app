@@ -9,7 +9,6 @@ import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { expenseRevisionsService } from "@/services/expense-revisions.service";
-import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { authSession } from "@/lib/auth/session";
 import { usersService } from "@/services/users.service";
@@ -65,11 +64,13 @@ function resolveSnapshot(raw: unknown): ExpenseRevisionSnapshotResource {
 
 async function list(rawInput: unknown): Promise<ListExpenseRevisionsResponse> {
   const userId = await authSession.getUserId();
-  const request = parseInput(z.object({ expenseId: z.uuid() }), rawInput);
-  const expense = await expensesService.getById(request.expenseId);
+  const request = parseInput(
+    z.object({ groupId: z.uuid(), expenseId: z.uuid() }),
+    rawInput,
+  );
   await assertActiveGroupMember(
     () => Promise.resolve(userId),
-    (uid) => groupMembersService.getByGroupAndUser(expense.group_id, uid),
+    (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
   const revisions = await expenseRevisionsService.listByExpense(
     request.expenseId,

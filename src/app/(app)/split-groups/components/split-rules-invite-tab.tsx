@@ -1,10 +1,10 @@
 "use client";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 
 import * as React from "react";
 import { useOnboarding } from "@/components/shared/onboarding-context";
-import type { ShellGroupResource } from "@/dto/shell";
 import { useGroupsRulesForm } from "@/app/(app)/split-groups/hooks/use-groups-rules-form";
 import { SplitInviteAccessColumn } from "@/app/(app)/split-groups/components/split-invite-access-column";
 import { SplitRulesFormColumn } from "@/app/(app)/split-groups/components/split-rules-form-column";
@@ -23,7 +23,7 @@ export interface SplitRulesInviteTabProps {
   ) => void;
   onRulesSaved: (
     group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
-    shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
   ) => void;
   onSavingChange?: (saving: boolean) => void;
   onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;

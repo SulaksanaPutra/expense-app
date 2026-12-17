@@ -346,26 +346,30 @@ describe("reports-gallery-api edge cases", () => {
 
   describe("runReportTemplateApi", () => {
     it("applies rowCount fallback precedence: meta.totalCount > data.rowCount > data.rows.length > 0", async () => {
+      const template = makeTemplate();
       fetchMock
+        .mockResolvedValueOnce(jsonResponse({ data: template }))
         .mockResolvedValueOnce(
           jsonResponse({
             data: {
               rowCount: 12,
               rows: [{ id: 1 }, { id: 2 }],
-              executedAt: "2026-12-15T01:00:00.000Z",
             },
             meta: { totalCount: 42 },
           }),
         )
+        .mockResolvedValueOnce(jsonResponse({ data: template }))
+        .mockResolvedValueOnce(jsonResponse({ data: template }))
         .mockResolvedValueOnce(
           jsonResponse({
             data: {
               rowCount: 12,
               rows: [{ id: 1 }, { id: 2 }],
-              executedAt: "2026-12-15T01:05:00.000Z",
             },
           }),
         )
+        .mockResolvedValueOnce(jsonResponse({ data: template }))
+        .mockResolvedValueOnce(jsonResponse({ data: template }))
         .mockResolvedValueOnce(
           jsonResponse({
             data: {
@@ -373,7 +377,10 @@ describe("reports-gallery-api edge cases", () => {
             },
           }),
         )
-        .mockResolvedValueOnce(jsonResponse({ data: {} }));
+        .mockResolvedValueOnce(jsonResponse({ data: template }))
+        .mockResolvedValueOnce(jsonResponse({ data: template }))
+        .mockResolvedValueOnce(jsonResponse({ data: {} }))
+        .mockResolvedValueOnce(jsonResponse({ data: template }));
 
       const fromMeta = await runReportTemplateApi("tpl-1", {
         groupId: "grp-1",
@@ -381,27 +388,31 @@ describe("reports-gallery-api edge cases", () => {
       });
       expect(fetchMock).toHaveBeenNthCalledWith(
         1,
-        "/api/report-templates/tpl-1/run",
-        {
+        "/api/report-templates/tpl-1",
+        { method: "GET" },
+      );
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        "/api/reports/execute",
+        expect.objectContaining({
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ groupId: "grp-1", cycleSlug: "2026-12" }),
-        },
+        }),
       );
-      expect(fromMeta).toEqual({
-        ok: true,
-        status: 200,
-        data: { rowCount: 42, executedAt: "2026-12-15T01:00:00.000Z" },
-        errorMessage: null,
-      });
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        3,
+        "/api/report-templates/tpl-1",
+        expect.objectContaining({ method: "PATCH" }),
+      );
+      expect(fromMeta.ok).toBe(true);
+      expect(fromMeta.status).toBe(200);
+      expect(fromMeta.data?.rowCount).toBe(42);
+      expect(Number.isNaN(Date.parse(fromMeta.data?.executedAt ?? ""))).toBe(false);
 
       const fromRowCount = await runReportTemplateApi("tpl-1", {});
-      expect(fromRowCount).toEqual({
-        ok: true,
-        status: 200,
-        data: { rowCount: 12, executedAt: "2026-12-15T01:05:00.000Z" },
-        errorMessage: null,
-      });
+      expect(fromRowCount.ok).toBe(true);
+      expect(fromRowCount.status).toBe(200);
+      expect(fromRowCount.data?.rowCount).toBe(12);
 
       const fromRowsArray = await runReportTemplateApi("tpl-1", {});
       expect(fromRowsArray.ok).toBe(true);
@@ -416,7 +427,9 @@ describe("reports-gallery-api edge cases", () => {
     });
 
     it("returns structured error responses for failed report runs", async () => {
+      const template = makeTemplate();
       fetchMock
+        .mockResolvedValueOnce(jsonResponse({ data: template }))
         .mockResolvedValueOnce(
           jsonResponse(
             {
@@ -426,6 +439,7 @@ describe("reports-gallery-api edge cases", () => {
             504,
           ),
         )
+        .mockResolvedValueOnce(jsonResponse({ data: template }))
         .mockResolvedValueOnce(
           new Response("Internal error", {
             status: 500,

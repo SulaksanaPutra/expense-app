@@ -1,5 +1,5 @@
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
-import type { ShellGroupResource } from "@/dto/shell";
 import type {
   GroupAuditLogResource,
   ListGroupAuditLogsRequest,
@@ -57,7 +57,7 @@ export function resolveGroupCategory(
 
 export function toShellGroupSummary(
   group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
-): (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
   return {
     id: group.id,
     name: group.name,
@@ -86,7 +86,7 @@ export function toShellGroupSummary(
 
 export function buildOptimisticGroupViewModel(
   group: GroupResource,
-  shellGroup?: (ShellGroupResource & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }),
+  shellGroup?: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }),
   currentUserId?: string | null,
 ): (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) {
   const members: ReturnType<typeof composeSplitGroupViewModel>["members"][number][] = (shellGroup?.members ?? []).map(

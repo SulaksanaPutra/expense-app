@@ -21,12 +21,14 @@ export function useReportsGallery({
   initialPagination,
   initialTotalCount,
   initialGroupId = null,
+  groupIds,
   initialCycleSlug = null,
 }: {
   initialTemplates: ReportTemplateResource[];
   initialPagination: PaginationResponse;
   initialTotalCount?: number;
   initialGroupId?: string | null;
+  groupIds?: string[];
   initialCycleSlug?: string | null;
 }) {
   const [templates, setTemplates] =
@@ -163,6 +165,7 @@ export function useReportsGallery({
       try {
         const result = await runReportTemplateApi(template.id, {
           groupId: initialGroupId ?? undefined,
+          groupIds: !initialGroupId && groupIds && groupIds.length > 0 ? groupIds : undefined,
           cycleSlug: initialCycleSlug ?? undefined,
         });
         if (!result.ok || !result.data) {
@@ -192,7 +195,7 @@ export function useReportsGallery({
         setRunningTemplateIds(new Set(runningIdsRef.current));
       }
     },
-    [initialCycleSlug, initialGroupId, showError],
+    [groupIds, initialCycleSlug, initialGroupId, showError],
   );
 
   const handleTogglePin = React.useCallback(

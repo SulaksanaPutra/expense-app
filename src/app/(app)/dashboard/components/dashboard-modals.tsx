@@ -1,11 +1,12 @@
 "use client";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
 
 import * as React from "react";
 import { AddEditExpenseModal } from "@/components/shared/add-edit-expense-modal";
 import { RecordSettlementModal } from "@/components/shared/record-settlement-modal";
-import type { ShellGroupResource, ShellUserResource } from "@/dto/shell";
+import type { ShellUserResource } from "@/dto/shell";
 import { ToastContainer, type ToastItemProps } from "@/components/ui/toast";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { GroupDebtResource } from "@/dto/group-debts";
@@ -19,7 +20,7 @@ export interface DashboardModalsProps {
   currentUserId: string;
   adminGroupIds: string[];
   selectedDebtKey: string | null;
-  shellUser: ShellUserResource | null;
+  shellUser: (NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }) | null;
   onSettled: (settlement: SettlementResource) => void;
   inspectExpense: ExpenseResource | null;
   onCloseInspect: () => void;
@@ -36,7 +37,7 @@ export interface DashboardModalsProps {
   onRequestDeleteExpense: (exp: ExpenseResource) => void;
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
-  modalGroups: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  modalGroups: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
   activeGroupId: string;
   cycle: string;
   onReceiptStorageUsedBytesChange: (bytes: number) => void;

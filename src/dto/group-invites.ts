@@ -19,23 +19,25 @@ export interface EmailInviteResource {
   id: string;
   groupId: string;
   invitedEmail: string;
+  token: string;
   status: GroupInviteStatus;
   expiresAt: string;
   createdAt: string;
-  invitePath: string;
+  invitePath: string | null;
 }
 
 export const EmailInviteResource = createTransformer<
-  GroupInvite & { invitePath: string },
+  GroupInvite & { invitePath?: string | null },
   EmailInviteResource
 >("EmailInviteResource", {
   id: "id",
   groupId: "group_id",
   invitedEmail: "invited_email",
+  token: "token",
   status: "status",
   expiresAt: "expires_at",
   createdAt: "created_at",
-  invitePath: "invitePath",
+  invitePath: (source) => source.invitePath ?? null,
 });
 
 export interface JoinGroupResource {

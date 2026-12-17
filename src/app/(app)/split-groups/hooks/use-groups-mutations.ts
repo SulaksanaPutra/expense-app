@@ -1,9 +1,9 @@
 "use client";
+import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import type { composeSplitGroupViewModel } from "@/app/(app)/split-groups/utils/types";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { ShellGroupResource } from "@/dto/shell";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";
 import type { GroupResource } from "@/dto/groups";
 import type { SettlementResource } from "@/dto/settlements";
@@ -31,7 +31,7 @@ export function useGroupsMutations({
     React.SetStateAction<Record<string, Partial<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>>>
   >;
   upsertGroup: (
-    group: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    group: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
     options?: { activate?: boolean },
   ) => void;
   pushToast: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
@@ -89,7 +89,7 @@ export function useGroupsMutations({
   );
 
   const handleRulesSaved = React.useCallback(
-    (updatedGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }), shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })) => {
+    (updatedGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }), shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })) => {
       setGroupOverrides((prev) => ({
         ...prev,
         [updatedGroup.id]: {
@@ -124,7 +124,7 @@ export function useGroupsMutations({
       shellGroup,
     }: {
       group: GroupResource;
-      shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
+      shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
     }) => {
       const optimistic = buildOptimisticGroupViewModel(
         group,
@@ -165,7 +165,7 @@ export function useGroupsMutations({
       removedMemberIds,
     }: {
       group: GroupResource;
-      shellGroup: (ShellGroupResource & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
+      shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> });
       invitedEmails: string[];
       removedMemberIds: string[];
     }) => {

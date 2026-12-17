@@ -709,7 +709,7 @@ describe("Expense Revision, Locking & Soft Delete APIs", () => {
     expect(listJson.data.map((e) => e.id)).toEqual([EXP_LOCKED_COL]);
 
     const searchRes = await app.request(
-      "http://localhost:3000/api/search?q=Trader",
+      `http://localhost:3000/api/expenses?groupId=${GRP_APT4B}&searchQuery=Trader`,
     );
     expect(searchRes.status).toBe(404);
     expect(((await searchRes.json()) as { code: string }).code).toBe("RECORD_NOT_FOUND");

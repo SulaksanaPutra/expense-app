@@ -112,6 +112,11 @@ export function ExpensesMobileList({
   const [actionExpense, setActionExpense] =
     React.useState<ExpenseResource | null>(null);
 
+  const groupNameById = React.useMemo(
+    () => new Map(initialGroups.map((g) => [g.id, g.name])),
+    [initialGroups],
+  );
+
   const monthShort = (cycleShortLabel.split(" ")[0] || "MONTH").toUpperCase();
   const netCents = kpi.netSettlementCents;
   const netDisplay =
@@ -265,6 +270,7 @@ export function ExpensesMobileList({
               <ExpensesMobileCard
                 key={exp.id}
                 expense={exp}
+                groupName={groupNameById.get(exp.groupId) ?? "Group"}
                 currentUserId={currentUserId}
                 isSettled={isGroupSettledForUser(
                   exp.groupId,
@@ -307,6 +313,11 @@ export function ExpensesMobileList({
         onResetFilters={onResetFilters}
         onExportCsv={onExportCsv}
         actionExpense={actionExpense}
+        actionGroupName={
+          actionExpense
+            ? (groupNameById.get(actionExpense.groupId) ?? "Group")
+            : undefined
+        }
         actionPermissions={actionPermissions}
         onCloseActionDialog={() => setActionExpense(null)}
         onInspectExpense={onInspectExpense}

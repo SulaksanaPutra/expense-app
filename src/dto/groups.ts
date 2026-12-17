@@ -12,6 +12,7 @@ import type { ApiResponse } from "./common";
 export interface ListGroupsRequest {
   status?: GroupStatus;
   cycleSlug?: string;
+  q?: string;
 }
 
 export interface CreateGroupRequest {

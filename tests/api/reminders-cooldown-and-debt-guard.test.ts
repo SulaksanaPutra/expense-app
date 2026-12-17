@@ -125,10 +125,22 @@ function createMockSupabase() {
       };
       return builder;
     },
-    rpc: () => ({
-      then: (resolve: (v: { data: null; error: null }) => unknown) =>
-        Promise.resolve({ data: null, error: null }).then(resolve),
-    }),
+    rpc: (fnName: string, args?: { p_group_ids?: string[]; p_creditor_id?: string }) => {
+      if (fnName === "list_positive_debt_targets") {
+        const groupIds = args?.p_group_ids ?? [];
+        const creditorId = args?.p_creditor_id;
+        const targets = state.debts
+          .filter(
+            (d) =>
+              d.amount_cents > 0 &&
+              groupIds.includes(d.group_id) &&
+              d.recipient_id === creditorId,
+          )
+          .map((d) => ({ group_id: d.group_id, debtor_id: d.payer_id }));
+        return Promise.resolve({ data: { targets }, error: null });
+      }
+      return Promise.resolve({ data: null, error: null });
+    },
   });
 }
 
