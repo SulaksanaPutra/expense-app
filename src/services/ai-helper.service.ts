@@ -4,13 +4,6 @@ import type {
   HelperEntityLookupRequest,
   HelperGenerateReplyRequest,
 } from "@/dto/ai-helper";
-import {
-  HELPER_ACTION_REGISTRY,
-  HELPER_PAGE_REGISTRY,
-  buildHelperRedirectProposal,
-  isAllowlistedHelperActionType,
-  validateHelperActionProposal,
-} from "@/lib/ai-helper/registry";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import {
   GROUP_STATUS,
@@ -29,6 +22,15 @@ import {
   type HelperEntityLookupKind,
   type HelperPageId,
 } from "@/types";
+import {
+  HELPER_ACTION_REGISTRY,
+  isAllowlistedHelperActionType,
+} from "@/utils/ai-helper-action-registry";
+import {
+  HELPER_PAGE_REGISTRY,
+  buildHelperRedirectProposal,
+} from "@/utils/ai-helper-page-registry";
+import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 
 async function generateReply(
   input: HelperGenerateReplyRequest,

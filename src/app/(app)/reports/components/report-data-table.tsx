@@ -8,6 +8,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableEmpty,
   TableHead,
   TableHeader,
   TableRow,
@@ -118,34 +119,27 @@ export function ReportDataTable({
               </TableCell>
             </TableRow>
           ) : rows.length === 0 ? (
-            <tr>
-              <td colSpan={colSpan} className="px-4 py-10 text-center">
-                <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
-                  <p className="text-body-md font-semibold text-on-surface">
-                    {emptyTitle}
-                  </p>
-                  {emptyDescription ? (
-                    <p className="text-body-sm text-outline">
-                      {emptyDescription}
-                    </p>
-                  ) : null}
-                  {onResetFilters ? (
-                    <div className="pt-2">
-                      <Button
-                        id="report-table-empty-reset-btn"
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        aria-label="Reset Filters"
-                        onClick={onResetFilters}
-                      >
-                        Reset Filters
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              </td>
-            </tr>
+            <TableEmpty
+              id="report-data-table-empty"
+              aria-label="No matching report rows"
+              colSpan={colSpan}
+              title={emptyTitle}
+              description={emptyDescription}
+              action={
+                onResetFilters ? (
+                  <Button
+                    id="report-table-empty-reset-btn"
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Reset Filters"
+                    onClick={onResetFilters}
+                  >
+                    Reset Filters
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
             rows.map((row) => (
               <TableRow key={row.rowKey}>

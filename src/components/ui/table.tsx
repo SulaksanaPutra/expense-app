@@ -164,7 +164,8 @@ export function TableCell({
   );
 }
 
-export interface TableEmptyProps {
+export interface TableEmptyProps
+  extends Omit<React.HTMLAttributes<HTMLTableRowElement>, "title"> {
   colSpan: number;
   title?: string;
   description?: string;
@@ -176,9 +177,10 @@ export function TableEmpty({
   title = "No records found",
   description,
   action,
+  ...props
 }: TableEmptyProps) {
   return (
-    <tr>
+    <tr {...props}>
       <td colSpan={colSpan} className="px-4 py-10 text-center">
         <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
           <p className="text-sm font-semibold text-on-surface">{title}</p>

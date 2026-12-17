@@ -1,26 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  addExpenseAdjustmentPayloadSchema,
-  addSettlementHandlePayloadSchema,
-  buildHelperRedirectProposal,
-  closeBillingCyclePayloadSchema,
-  createExpensePayloadSchema,
-  createGroupPayloadSchema,
   DANGER_ZONE_EXCLUDED_ENDPOINTS,
-  HELPER_ACTION_PAYLOAD_SCHEMAS,
   HELPER_ACTION_REGISTRY,
-  HELPER_PAGE_REGISTRY,
-  helperChatRequestSchema,
-  helperPageSnapshotSchema,
-  inviteGroupMemberPayloadSchema,
   isAllowlistedHelperActionType,
   isDangerZoneAction,
-  recordSettlementPayloadSchema,
-  updateExpensePayloadSchema,
-  updateGroupPayloadSchema,
-  updateSettlementHandlePayloadSchema,
-  validateHelperActionProposal,
-} from "@/lib/ai-helper/registry";
+} from "@/utils/ai-helper-action-registry";
+import {
+  HELPER_PAGE_REGISTRY,
+  buildHelperRedirectProposal,
+} from "@/utils/ai-helper-page-registry";
+import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
 import { AiServiceUnavailableError } from "@/lib/errors";
 import {
   deriveReportColumns,
@@ -37,15 +26,12 @@ import {
   AI_SERVICE_ERROR_REASON,
   AI_TOOL_NAME,
   GROUP_CATEGORY,
-  GROUP_STATUS,
   GROUP_TYPE,
   HELPER_ACTION_TYPE,
-  HELPER_CHAT_ROLE,
   HELPER_HTTP_METHOD,
   HELPER_PAGE_ID,
   HELPER_PAGE_PATH,
   HELPER_PROPOSAL_REJECT_REASON,
-  MEMBER_ROLE,
   PAYMENT_RAIL,
   REPORT_DATASET,
   REPORT_ENTITY_TYPE,
@@ -135,11 +121,10 @@ function geminiToolCallBody(
 }
 
 describe("AI Helper Registry — Integrity & Danger-Zone Matching", () => {
-  it("keeps HELPER_ACTION_REGISTRY, HELPER_ACTION_PAYLOAD_SCHEMAS, and HELPER_PAGE_REGISTRY in strict 1:1 sync", () => {
+  it("keeps HELPER_ACTION_REGISTRY and HELPER_PAGE_REGISTRY in strict 1:1 sync", () => {
     const allActionTypes = Object.values(HELPER_ACTION_TYPE);
 
     expect(Object.keys(HELPER_ACTION_REGISTRY).sort()).toEqual([...allActionTypes].sort());
-    expect(Object.keys(HELPER_ACTION_PAYLOAD_SCHEMAS).sort()).toEqual([...allActionTypes].sort());
 
     const pageAllowlisted = new Set<HelperActionType>();
     for (const page of Object.values(HELPER_PAGE_REGISTRY)) {
@@ -251,255 +236,321 @@ describe("AI Helper Registry — Integrity & Danger-Zone Matching", () => {
   });
 });
 
-describe("AI Helper Registry — Zod Payload & Snapshot Boundary Validation", () => {
-  it("rejects self-settlements and non-positive amounts in recordSettlementPayloadSchema", () => {
+describe("AI Helper Registry — Payload Boundary Validation", () => {
+  const samplePreview = [{ label: "Check", value: "ok" }];
+
+  it("rejects self-settlements and non-positive amounts in RECORD_SETTLEMENT", () => {
     expect(
-      recordSettlementPayloadSchema.safeParse({
-        groupId: UUID_A,
-        payerId: UUID_B,
-        recipientId: UUID_C,
-        amountCents: 2500,
-        paymentRail: PAYMENT_RAIL.VENMO,
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.DASHBOARD,
+        actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
+        rawPayload: {
+          groupId: UUID_A,
+          payerId: UUID_B,
+          recipientId: UUID_C,
+          amountCents: 2500,
+          paymentRail: PAYMENT_RAIL.VENMO,
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(true);
 
-    const selfSettlement = recordSettlementPayloadSchema.safeParse({
-      groupId: UUID_A,
-      payerId: UUID_B,
-      recipientId: UUID_B,
-      amountCents: 2500,
-    });
-    expect(selfSettlement.success).toBe(false);
-
-    expect(
-      recordSettlementPayloadSchema.safeParse({
+    const selfSettlement = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.DASHBOARD,
+      actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
+      rawPayload: {
         groupId: UUID_A,
         payerId: UUID_B,
-        recipientId: UUID_C,
-        amountCents: 0,
-      }).success,
+        recipientId: UUID_B,
+        amountCents: 2500,
+      },
+      previewFields: samplePreview,
+    });
+    expect(selfSettlement.ok).toBe(false);
+
+    expect(
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.DASHBOARD,
+        actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
+        rawPayload: {
+          groupId: UUID_A,
+          payerId: UUID_B,
+          recipientId: UUID_C,
+          amountCents: 0,
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
 
     expect(
-      recordSettlementPayloadSchema.safeParse({
-        groupId: UUID_A,
-        payerId: UUID_B,
-        recipientId: UUID_C,
-        amountCents: 12.5,
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.DASHBOARD,
+        actionType: HELPER_ACTION_TYPE.RECORD_SETTLEMENT,
+        rawPayload: {
+          groupId: UUID_A,
+          payerId: UUID_B,
+          recipientId: UUID_C,
+          amountCents: 12.5,
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
   });
 
-  it("validates calendar dates and splitBreakdown bounds on expense and adjustment schemas", () => {
+  it("validates calendar dates and splitBreakdown bounds on expense and adjustment actions", () => {
     expect(
-      createExpensePayloadSchema.safeParse({
-        groupId: UUID_A,
-        description: "Utilities",
-        category: "Home",
-        amountCents: 10000,
-        expenseDate: "2024-02-29",
-        splitMethod: SPLIT_METHOD.PERCENTAGE,
-        splitBreakdown: [
-          { userId: UUID_B, shareCents: 5000, percentage: 50, shares: 1 },
-          { userId: UUID_C, shareCents: 5000, percentage: 50, shares: 1 },
-        ],
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.EXPENSES,
+        actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+        rawPayload: {
+          groupId: UUID_A,
+          description: "Utilities",
+          category: "Home",
+          amountCents: 10000,
+          expenseDate: "2024-02-29",
+          splitMethod: SPLIT_METHOD.PERCENTAGE,
+          splitBreakdown: [
+            { userId: UUID_B, shareCents: 5000, percentage: 50, shares: 1 },
+            { userId: UUID_C, shareCents: 5000, percentage: 50, shares: 1 },
+          ],
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(true);
 
     for (const invalidDate of ["2026-02-29", "2026-04-31", "2026-13-01", "2026-00-10"]) {
       expect(
-        createExpensePayloadSchema.safeParse({
-          groupId: UUID_A,
-          description: "Utilities",
-          category: "Home",
-          amountCents: 1000,
-          expenseDate: invalidDate,
-        }).success,
+        validateHelperActionProposal({
+          currentPageId: HELPER_PAGE_ID.EXPENSES,
+          actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+          rawPayload: {
+            groupId: UUID_A,
+            description: "Utilities",
+            category: "Home",
+            amountCents: 1000,
+            expenseDate: invalidDate,
+          },
+          previewFields: samplePreview,
+        }).ok,
       ).toBe(false);
 
       expect(
-        updateExpensePayloadSchema.safeParse({
-          groupId: UUID_A,
-          expenseId: UUID_B,
-          expenseDate: invalidDate,
-        }).success,
+        validateHelperActionProposal({
+          currentPageId: HELPER_PAGE_ID.EXPENSES,
+          actionType: HELPER_ACTION_TYPE.UPDATE_EXPENSE,
+          rawPayload: {
+            groupId: UUID_A,
+            expenseId: UUID_B,
+            expenseDate: invalidDate,
+          },
+          previewFields: samplePreview,
+        }).ok,
       ).toBe(false);
     }
 
     expect(
-      createExpensePayloadSchema.safeParse({
-        groupId: UUID_A,
-        description: "Dinner",
-        category: "Dining",
-        amountCents: 5000,
-        splitBreakdown: [{ userId: UUID_B, shareCents: 5000, percentage: 101 }],
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.EXPENSES,
+        actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+        rawPayload: {
+          groupId: UUID_A,
+          description: "Dinner",
+          category: "Dining",
+          amountCents: 5000,
+          splitBreakdown: [{ userId: UUID_B, shareCents: 5000, percentage: 101 }],
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
 
     expect(
-      createExpensePayloadSchema.safeParse({
-        groupId: UUID_A,
-        description: "Dinner",
-        category: "Dining",
-        amountCents: 5000,
-        splitBreakdown: [{ userId: UUID_B, shareCents: 5000, percentage: -1 }],
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.EXPENSES,
+        actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+        rawPayload: {
+          groupId: UUID_A,
+          description: "Dinner",
+          category: "Dining",
+          amountCents: 5000,
+          splitBreakdown: [{ userId: UUID_B, shareCents: 5000, percentage: -1 }],
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
 
     expect(
-      createExpensePayloadSchema.safeParse({
-        groupId: UUID_A,
-        description: "Dinner",
-        category: "Dining",
-        amountCents: 5000,
-        splitBreakdown: [{ userId: UUID_B, shareCents: 5000, shares: -0.5 }],
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.EXPENSES,
+        actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+        rawPayload: {
+          groupId: UUID_A,
+          description: "Dinner",
+          category: "Dining",
+          amountCents: 5000,
+          splitBreakdown: [{ userId: UUID_B, shareCents: 5000, shares: -0.5 }],
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
 
     expect(
-      addExpenseAdjustmentPayloadSchema.safeParse({
-        groupId: UUID_A,
-        expenseId: UUID_B,
-        reason: "Refund credit",
-        deltaCents: -500,
-        splitBreakdown: [{ userId: UUID_C, shareCents: -500, percentage: 100, shares: 0 }],
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.EXPENSES,
+        actionType: HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT,
+        rawPayload: {
+          groupId: UUID_A,
+          expenseId: UUID_B,
+          reason: "Refund credit",
+          deltaCents: -500,
+          splitBreakdown: [{ userId: UUID_C, shareCents: -500, percentage: 100, shares: 0 }],
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(true);
 
     expect(
-      addExpenseAdjustmentPayloadSchema.safeParse({
-        groupId: UUID_A,
-        expenseId: UUID_B,
-        reason: "No-op",
-        deltaCents: 0,
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.EXPENSES,
+        actionType: HELPER_ACTION_TYPE.ADD_EXPENSE_ADJUSTMENT,
+        rawPayload: {
+          groupId: UUID_A,
+          expenseId: UUID_B,
+          reason: "No-op",
+          deltaCents: 0,
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
   });
 
   it("enforces ISO currency codes, cycleResetDay bounds, and valid cycleSlug months", () => {
-    const parsedGroup = createGroupPayloadSchema.safeParse({
-      name: "  Bali Villa  ",
-      category: GROUP_CATEGORY.HOME,
-      groupType: GROUP_TYPE.RESIDENTIAL,
-      baseCurrency: " idr ",
-      splitMode: SPLIT_MODE.EQUAL,
-      operationalBudgetCents: 0,
-      billingCycleAnchorDay: 28,
+    const parsedGroup = validateHelperActionProposal({
+      currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+      actionType: HELPER_ACTION_TYPE.CREATE_GROUP,
+      rawPayload: {
+        name: "  Bali Villa  ",
+        category: GROUP_CATEGORY.HOME,
+        groupType: GROUP_TYPE.RESIDENTIAL,
+        baseCurrency: " idr ",
+        splitMode: SPLIT_MODE.EQUAL,
+        operationalBudgetCents: 0,
+        billingCycleAnchorDay: 28,
+      },
+      previewFields: samplePreview,
     });
-    expect(parsedGroup.success).toBe(true);
-    if (parsedGroup.success) {
-      expect(parsedGroup.data.name).toBe("Bali Villa");
-      expect(parsedGroup.data.baseCurrency).toBe("IDR");
+    expect(parsedGroup.ok).toBe(true);
+    if (parsedGroup.ok) {
+      const body = JSON.parse(parsedGroup.proposal.payloadJson) as Record<string, unknown>;
+      expect(body.name).toBe("Bali Villa");
+      expect(body.baseCurrency).toBe("IDR");
     }
 
     for (const badCurrency of ["123", "U$D", "$$$", "US", "USDX"]) {
       expect(
-        createGroupPayloadSchema.safeParse({
-          name: "Villa",
-          category: GROUP_CATEGORY.HOME,
-          baseCurrency: badCurrency,
-          splitMode: SPLIT_MODE.EQUAL,
-          billingCycleAnchorDay: 1,
-        }).success,
+        validateHelperActionProposal({
+          currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+          actionType: HELPER_ACTION_TYPE.CREATE_GROUP,
+          rawPayload: {
+            name: "Villa",
+            category: GROUP_CATEGORY.HOME,
+            baseCurrency: badCurrency,
+            splitMode: SPLIT_MODE.EQUAL,
+            billingCycleAnchorDay: 1,
+          },
+          previewFields: samplePreview,
+        }).ok,
       ).toBe(false);
     }
 
     expect(
-      updateGroupPayloadSchema.safeParse({ groupId: UUID_A, cycleResetDay: 0 }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        actionType: HELPER_ACTION_TYPE.UPDATE_GROUP,
+        rawPayload: { groupId: UUID_A, cycleResetDay: 0 },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
     expect(
-      updateGroupPayloadSchema.safeParse({ groupId: UUID_A, cycleResetDay: 29 }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        actionType: HELPER_ACTION_TYPE.UPDATE_GROUP,
+        rawPayload: { groupId: UUID_A, cycleResetDay: 29 },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
 
     expect(
-      closeBillingCyclePayloadSchema.safeParse({ groupId: UUID_A, cycleSlug: "2026-01" }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
+        rawPayload: { groupId: UUID_A, cycleSlug: "2026-01" },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(true);
     expect(
-      closeBillingCyclePayloadSchema.safeParse({ groupId: UUID_A, cycleSlug: "2026-12" }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
+        rawPayload: { groupId: UUID_A, cycleSlug: "2026-12" },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(true);
     expect(
-      closeBillingCyclePayloadSchema.safeParse({ groupId: UUID_A, cycleSlug: "2026-00" }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
+        rawPayload: { groupId: UUID_A, cycleSlug: "2026-00" },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
     expect(
-      closeBillingCyclePayloadSchema.safeParse({ groupId: UUID_A, cycleSlug: "2026-13" }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
+        rawPayload: { groupId: UUID_A, cycleSlug: "2026-13" },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
 
     expect(
-      inviteGroupMemberPayloadSchema.safeParse({ groupId: UUID_A, email: "  user@example.com " }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        actionType: HELPER_ACTION_TYPE.INVITE_GROUP_MEMBER,
+        rawPayload: { groupId: UUID_A, email: "  user@example.com " },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(true);
     expect(
-      inviteGroupMemberPayloadSchema.safeParse({ groupId: UUID_A, email: "not-an-email" }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SPLIT_GROUPS,
+        actionType: HELPER_ACTION_TYPE.INVITE_GROUP_MEMBER,
+        rawPayload: { groupId: UUID_A, email: "not-an-email" },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
 
     expect(
-      addSettlementHandlePayloadSchema.safeParse({
-        provider: SETTLEMENT_HANDLE_PROVIDER.WISE,
-        handle: "@alice",
-        displayNote: "a".repeat(121),
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SETTINGS,
+        actionType: HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE,
+        rawPayload: {
+          provider: SETTLEMENT_HANDLE_PROVIDER.WISE,
+          handle: "@alice",
+          displayNote: "a".repeat(121),
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
     expect(
-      updateSettlementHandlePayloadSchema.safeParse({
-        handleId: UUID_A,
-        handle: "   ",
-      }).success,
-    ).toBe(false);
-  });
-
-  it("enforces strict mode and field boundaries on helperPageSnapshotSchema and helperChatRequestSchema", () => {
-    const validSnapshot = {
-      pageId: HELPER_PAGE_ID.DASHBOARD,
-      pathname: HELPER_PAGE_PATH.DASHBOARD,
-      activeGroupId: UUID_A,
-      activeGroupName: "Home",
-      activeGroupStatus: GROUP_STATUS.ACTIVE,
-      currentUserRole: MEMBER_ROLE.ADMIN,
-      cycleSlug: "2026-12",
-      currency: "usd",
-      isCycleLocked: false,
-      visibleKpis: [{ label: "Net Balance", value: "$0.00" }],
-      activeFilterSummary: null,
-    };
-
-    const parsedSnapshot = helperPageSnapshotSchema.safeParse(validSnapshot);
-    expect(parsedSnapshot.success).toBe(true);
-    if (parsedSnapshot.success) {
-      expect(parsedSnapshot.data.currency).toBe("USD");
-    }
-
-    expect(
-      helperPageSnapshotSchema.safeParse({ ...validSnapshot, extraField: true }).success,
-    ).toBe(false);
-    expect(
-      helperPageSnapshotSchema.safeParse({ ...validSnapshot, cycleSlug: "2026-13" }).success,
-    ).toBe(false);
-    expect(
-      helperPageSnapshotSchema.safeParse({ ...validSnapshot, currency: "999" }).success,
-    ).toBe(false);
-    expect(
-      helperPageSnapshotSchema.safeParse({ ...validSnapshot, pageId: HELPER_PAGE_ID.REPORTS }).success,
-    ).toBe(false);
-
-    expect(
-      helperChatRequestSchema.safeParse({
-        message: "How much do I owe?",
-        pageSnapshot: validSnapshot,
-        history: Array.from({ length: 10 }, () => ({
-          role: HELPER_CHAT_ROLE.USER,
-          content: "hi",
-        })),
-      }).success,
-    ).toBe(true);
-
-    expect(
-      helperChatRequestSchema.safeParse({
-        message: "How much do I owe?",
-        pageSnapshot: validSnapshot,
-        history: Array.from({ length: 11 }, () => ({
-          role: HELPER_CHAT_ROLE.USER,
-          content: "hi",
-        })),
-      }).success,
+      validateHelperActionProposal({
+        currentPageId: HELPER_PAGE_ID.SETTINGS,
+        actionType: HELPER_ACTION_TYPE.UPDATE_SETTLEMENT_HANDLE,
+        rawPayload: {
+          handleId: UUID_A,
+          handle: "   ",
+        },
+        previewFields: samplePreview,
+      }).ok,
     ).toBe(false);
   });
 

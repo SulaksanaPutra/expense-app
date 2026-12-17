@@ -10,6 +10,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableEmpty,
   TableHead,
   TableHeader,
   TableRow,
@@ -147,87 +148,76 @@ export function ExpensesTable({
             ))
           ) : paginatedExpenses.length === 0 ? (
             loadError ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center">
-                  <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
-                    <p className="text-sm font-semibold text-on-surface">
-                      Unable to load expenses
-                    </p>
-                    <p className="text-body-sm text-outline">{loadError}</p>
-                    {onRetry && (
-                      <div className="mt-2">
-                        <Button
-                          id="expenses-table-retry-btn"
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          aria-label="Retry"
-                          onClick={onRetry}
-                        >
-                          Retry
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </td>
-              </tr>
+              <TableEmpty
+                id="expenses-table-empty-error"
+                aria-label="Unable to load expenses"
+                colSpan={8}
+                title="Unable to load expenses"
+                description={loadError}
+                action={
+                  onRetry ? (
+                    <Button
+                      id="expenses-table-retry-btn"
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-label="Retry"
+                      onClick={onRetry}
+                    >
+                      Retry
+                    </Button>
+                  ) : undefined
+                }
+              />
             ) : hasActiveFilters ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center">
-                  <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
-                    <p className="text-sm font-semibold text-on-surface">
-                      No matching expenses
-                    </p>
-                    <p className="text-body-sm text-outline">
-                      Try clearing your category, ownership, status, or search filters.
-                    </p>
-                    <div className="mt-2">
-                      <Button
-                        id="expenses-empty-reset-filters-btn"
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        aria-label="Clear all filters"
-                        onClick={onResetFilters}
-                      >
-                        Clear all filters
-                      </Button>
-                    </div>
-                  </div>
-                </td>
-              </tr>
+              <TableEmpty
+                id="expenses-table-empty-filtered"
+                aria-label="No matching expenses"
+                colSpan={8}
+                title="No matching expenses"
+                description="Try clearing your category, ownership, status, or search filters."
+                action={
+                  <Button
+                    id="expenses-empty-reset-filters-btn"
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Clear all filters"
+                    onClick={onResetFilters}
+                  >
+                    Clear all filters
+                  </Button>
+                }
+              />
             ) : (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center">
-                  <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
-                    <p className="text-sm font-semibold text-on-surface">
-                      No expenses in this cycle
-                    </p>
-                    <p className="text-body-sm text-outline">
-                      {initialGroups.length === 0
-                        ? "Create or join a split group first to start logging shared expenses."
-                        : `No expenses logged for ${activeGroupName ?? "all active groups"} in ${cycleLabel}.`}
-                    </p>
-                    {initialGroups.length > 0 && (
-                      <div className="mt-2">
-                        <Button
-                          id="expenses-empty-add-expense-btn"
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          aria-label="Add Expense"
-                          leftIcon={
-                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          }
-                          onClick={onOpenAddExpense}
-                        >
-                          Add Expense
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </td>
-              </tr>
+              <TableEmpty
+                id="expenses-table-empty-cycle"
+                aria-label="No expenses in this cycle"
+                colSpan={8}
+                title="No expenses in this cycle"
+                description={
+                  initialGroups.length === 0
+                    ? "Create or join a split group first to start logging shared expenses."
+                    : `No expenses logged for ${activeGroupName ?? "all active groups"} in ${cycleLabel}.`
+                }
+                action={
+                  initialGroups.length > 0 ? (
+                    <Button
+                      id="expenses-empty-add-expense-btn"
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      aria-label="Add Expense"
+                      leftIcon={
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      }
+                      onClick={onOpenAddExpense}
+                    >
+                      Add Expense
+                    </Button>
+                  ) : undefined
+                }
+              />
             )
           ) : (
             paginatedExpenses.map((exp) => (
