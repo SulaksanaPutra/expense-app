@@ -14,8 +14,8 @@ const { getClientMock, getUserIdMock, hasSupabaseEnvMock } = vi.hoisted(() => ({
   hasSupabaseEnvMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: { getClient: getClientMock, getUserId: getUserIdMock },
+vi.mock("@/lib/auth/session", () => ({
+  authSession: { getClient: getClientMock, getUserId: getUserIdMock },
 }));
 vi.mock("@/lib/auth/guards", () => ({ hasSupabaseEnv: hasSupabaseEnvMock }));
 

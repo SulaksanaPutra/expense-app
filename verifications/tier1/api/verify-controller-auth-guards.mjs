@@ -49,7 +49,7 @@ const OWNER_COLUMN_RE =
   /\.eq\(\s*["'](?:user_id|creditor_id|owner_id|recipient_id)["']\s*,/;
 
 const RESERVED_AUTH_NAMES = new Set([
-  "sessionService",
+  "authSession",
   "groupMembersService",
   "assertActiveGroupMember",
   "assertActiveGroupAdmin",
@@ -343,7 +343,7 @@ function isAwaitedCall(callNode) {
     }
   }
 
-  // Returned from a callback passed to an awaited call (e.g. `await assertActiveGroupMember(() => sessionService.getUserId(), ...)`)
+  // Returned from a callback passed to an awaited call (e.g. `await assertActiveGroupMember(() => authSession.getUserId(), ...)`)
   if (isCallbackArgToAwaitedCall(callNode)) {
     return true;
   }
@@ -1116,10 +1116,10 @@ function analyzeFunctionTree(
       node.initializer
     ) {
       const initText = node.initializer.getText();
-      // Match direct or aliased sessionService.getUserId
+      // Match direct or aliased authSession.getUserId
       if (/\b[A-Za-z_$][A-Za-z0-9_$]*\.getUserId\s*\(/.test(initText)) {
         const m = initText.match(/\b([A-Za-z_$][A-Za-z0-9_$]*)\.getUserId\s*\(/);
-        if (m && canonicalName(m[1], importAliases) === "sessionService") {
+        if (m && canonicalName(m[1], importAliases) === "authSession") {
           sessionUserVars.add(node.name.text);
         }
       }
@@ -1216,7 +1216,7 @@ function analyzeFunctionTree(
         const objName = canonicalName(expr.expression.text, importAliases);
         const propName = expr.name.text;
 
-        if (objName === "sessionService" && propName === "getUserId") {
+        if (objName === "authSession" && propName === "getUserId") {
           if (optChain) {
             summary.optionalAuthCalls.push(node);
           } else if (!awaited) {
@@ -1665,7 +1665,7 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
           file: relPath,
           line,
           method: exportName,
-          message: `Controller method "${exportName}" does not authenticate the caller via awaited sessionService.getUserId().`,
+          message: `Controller method "${exportName}" does not authenticate the caller via awaited authSession.getUserId().`,
         });
       }
 
@@ -1756,7 +1756,7 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
           file: relPath,
           line,
           method: exportName,
-          message: `Controller method "${exportName}" invokes a group-scoped service before authenticating the caller via sessionService.getUserId().`,
+          message: `Controller method "${exportName}" invokes a group-scoped service before authenticating the caller via authSession.getUserId().`,
         });
       }
 

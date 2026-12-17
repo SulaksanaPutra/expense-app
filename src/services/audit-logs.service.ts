@@ -4,7 +4,7 @@ import type {
 } from "@/dto/audit-logs";
 import type { PaginationRequest } from "@/dto/common";
 import { getPaginationRange } from "@/lib/api/pagination";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   AUDIT_LOG_FILTERS,
   GROUP_AUDIT_EVENT_TYPE,
@@ -41,7 +41,7 @@ const GOVERNANCE_EVENT_TYPES: GroupAuditEventType[] = [
 async function list(
   request: ListGroupAuditLogsRequest & PaginationRequest,
 ): Promise<ListGroupAuditLogsOutput & { totalCount: number }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
 
   let query = supabase
@@ -75,7 +75,7 @@ async function getById(
   auditLogId: string,
   groupId?: string,
 ): Promise<GroupAuditLog> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   let query = supabase
     .from("group_audit_logs")
     .select("*")
@@ -98,13 +98,13 @@ async function create(params: {
   useAdminClient?: boolean;
 }): Promise<GroupAuditLog> {
   const supabase = params.useAdminClient
-    ? await sessionService.getAdminClient()
-    : await sessionService.getClient();
+    ? await authSession.getAdminClient()
+    : await authSession.getClient();
 
   const resolvedActorId =
     params.actorId !== undefined
       ? params.actorId
-      : await sessionService.getUserId();
+      : await authSession.getUserId();
 
   const payload: GroupAuditLogInsert = {
     id: crypto.randomUUID(),

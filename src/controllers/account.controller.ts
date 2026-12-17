@@ -10,12 +10,12 @@ import { accountService } from "@/services/account.service";
 import { groupBalancesService } from "@/services/group-balances.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { COMMON_DEFAULT, GROUP_STATUS } from "@/types";
 
 async function getStatus(): Promise<GetAccountStatusResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const [memberships, groupBalances] = await Promise.all([
     groupMembersService.listByUser(userId),
     groupBalancesService.listByUser(userId),
@@ -68,7 +68,7 @@ async function remove(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await transactionsService.deleteAccountAtomic(userId);
   await accountService.remove(userId);
 

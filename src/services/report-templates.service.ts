@@ -6,7 +6,7 @@ import type {
 } from "@/dto/report-templates";
 import { RecordNotFoundError } from "@/lib/errors";
 import { getPaginationRange } from "@/lib/api/pagination";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   COMMON_DB_COUNT,
   COMMON_DB_SELECT,
@@ -24,7 +24,7 @@ async function list(
   userId: string,
   request: ListReportTemplatesRequest = {},
 ): Promise<ListReportTemplatesOutput> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(
     {
       page: request.page,
@@ -105,7 +105,7 @@ async function list(
 }
 
 async function get(templateId: string, userId: string): Promise<ReportTemplate> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(REPORT_TEMPLATE_TABLE.REPORT_TEMPLATES)
     .select(COMMON_DB_SELECT.ALL)
@@ -118,7 +118,7 @@ async function create(
   userId: string,
   request: CreateReportTemplateRequest,
 ): Promise<ReportTemplate> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const payload: ReportTemplateInsert = {
     user_id: userId,
     name: request.name.trim(),
@@ -146,7 +146,7 @@ async function update(
   userId: string,
   request: Omit<UpdateReportTemplateRequest, "templateId">,
 ): Promise<ReportTemplate> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const payload: ReportTemplateUpdate = {
     ...(request.name !== undefined ? { name: request.name.trim() } : {}),
     ...(request.description !== undefined
@@ -184,7 +184,7 @@ async function remove(
   templateId: string,
   userId: string,
 ): Promise<ReportTemplate> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(REPORT_TEMPLATE_TABLE.REPORT_TEMPLATES)
     .delete()

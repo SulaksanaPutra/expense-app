@@ -10,7 +10,7 @@ import {
 } from "@/dto/security-sessions";
 import { parseInput } from "@/lib/validation";
 import { securitySessionsService } from "@/services/security-sessions.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { SESSION_REVOKE_SCOPE } from "@/types";
 
 async function list(
@@ -28,7 +28,7 @@ async function list(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const output = await securitySessionsService.listByUser(userId, meta);
   const data: GetSecuritySessionsResponse["data"] & {
     sso: SsoProviderStatusResource;
@@ -52,7 +52,7 @@ async function revoke(rawInput: unknown): Promise<RevokeSessionsResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const output = await securitySessionsService.revoke(
     userId,
     {
@@ -86,7 +86,7 @@ async function revokeOthers(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const output = await securitySessionsService.revokeAllOthers(userId, meta);
 
   return {

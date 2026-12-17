@@ -13,7 +13,7 @@ import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { usersService } from "@/services/users.service";
 import { GROUP_MEMBER_ERROR_CODES, MEMBER_ROLE, MEMBER_STATUS } from "@/types";
 
@@ -27,7 +27,7 @@ async function list(rawInput: unknown): Promise<ListGroupMembersResponse> {
     rawInput,
   );
 
-  const currentUserId = await sessionService.getUserId();
+  const currentUserId = await authSession.getUserId();
   let membership: Awaited<
     ReturnType<typeof groupMembersService.getByGroupAndUser>
   >;
@@ -88,7 +88,7 @@ async function add(rawInput: unknown): Promise<ApiResponse<GroupMemberResource>>
     rawInput,
   );
 
-  const currentUserId = await sessionService.getUserId();
+  const currentUserId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
@@ -132,7 +132,7 @@ async function updateRole(
     rawInput,
   );
 
-  const currentUserId = await sessionService.getUserId();
+  const currentUserId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, currentUserId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
@@ -175,7 +175,7 @@ async function remove(
   let currentUserId = "";
   await assertActiveGroupMember(
     async () => {
-      currentUserId = await sessionService.getUserId();
+      currentUserId = await authSession.getUserId();
       return currentUserId;
     },
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),

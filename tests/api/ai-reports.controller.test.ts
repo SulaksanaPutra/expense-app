@@ -46,8 +46,8 @@ const serviceMocks = vi.hoisted(() => ({
   runExpenseReportQuery: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getUserId: serviceMocks.getUserId,
   },
 }));

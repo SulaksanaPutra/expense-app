@@ -13,7 +13,7 @@ import {
 import { buildPaginationMeta } from "@/lib/api/pagination";
 import { parseInput } from "@/lib/validation";
 import { reportTemplatesService } from "@/services/report-templates.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   BOOLEAN_STRING,
   REPORT_DATASET,
@@ -41,7 +41,7 @@ async function list(rawInput: unknown = {}): Promise<ListReportTemplatesResponse
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const result = await reportTemplatesService.list(userId, request);
 
   return {
@@ -58,7 +58,7 @@ async function list(rawInput: unknown = {}): Promise<ListReportTemplatesResponse
 
 async function get(rawInput: unknown): Promise<GetReportTemplateResponse> {
   const request = parseInput(z.object({ templateId: z.uuid() }), rawInput);
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const template = await reportTemplatesService.get(request.templateId, userId);
 
   return { data: ReportTemplateResource.from(template) };
@@ -93,7 +93,7 @@ async function create(rawInput: unknown): Promise<CreateReportTemplateResponse> 
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const created = await reportTemplatesService.create(userId, request);
 
   return { data: ReportTemplateResource.from(created) };
@@ -129,7 +129,7 @@ async function update(rawInput: unknown): Promise<UpdateReportTemplateResponse> 
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const updated = await reportTemplatesService.update(request.templateId, userId, {
     name: request.name,
     description: request.description,
@@ -142,7 +142,7 @@ async function update(rawInput: unknown): Promise<UpdateReportTemplateResponse> 
 
 async function duplicate(rawInput: unknown): Promise<CreateReportTemplateResponse> {
   const request = parseInput(z.object({ templateId: z.uuid() }), rawInput);
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const existing = await reportTemplatesService.get(request.templateId, userId);
   const suffix = REPORT_TEMPLATE_DEFAULTS.COPY_SUFFIX;
   const copyName = `${existing.name.slice(0, 120 - suffix.length).trimEnd()}${suffix}`;
@@ -158,7 +158,7 @@ async function duplicate(rawInput: unknown): Promise<CreateReportTemplateRespons
 
 async function remove(rawInput: unknown): Promise<DeleteReportTemplateResponse> {
   const request = parseInput(z.object({ templateId: z.uuid() }), rawInput);
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const deleted = await reportTemplatesService.remove(request.templateId, userId);
 
   return { data: { deletedTemplateId: deleted.id } };

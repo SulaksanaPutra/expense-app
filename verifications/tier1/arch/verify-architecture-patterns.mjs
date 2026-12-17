@@ -232,7 +232,7 @@ function functionTouchesDbOrIo(sf, fnDecl, localFnMap, visited = new Set()) {
   }
   const text = fnDecl.body.getText(sf);
   if (
-    /\b(?:sessionService|supabase)\b|\.rpc\s*\(|\bfetch\s*\(/.test(text) ||
+    /\b(?:authSession|supabase)\b|\.rpc\s*\(|\bfetch\s*\(/.test(text) ||
     /(?<!\b(?:Buffer|Array|Uint8Array|Int8Array|Uint16Array|Uint32Array|Float32Array|Float64Array|BigInt64Array|BigUint64Array|Set|Map|Object))\.from\s*\(/.test(
       text,
     )
@@ -2515,7 +2515,7 @@ export function runArchitecturePatternAudit(rootDir, options = {}) {
 
       }
 
-      // Rule 6: Single-table ownership per domain service (including zero-DB session.service.ts and any src/lib/** calling .from())
+      // Rule 6: Single-table ownership per domain service (including any src/lib/** calling .from())
       if (
         (isService || (isLibFile && rel !== "src/lib/security/rate-limit.ts")) &&
         ts.isCallExpression(node) &&

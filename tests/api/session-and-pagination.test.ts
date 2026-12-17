@@ -26,9 +26,9 @@ vi.mock("@/lib/supabase/admin", () => ({
   createWrappedAdminClient: createWrappedAdminClientMock,
 }));
 
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 
-describe("sessionService (src/services/session.service.ts)", () => {
+describe("authSession (src/lib/auth/session.ts)", () => {
   beforeEach(() => {
     createWrappedClientMock.mockReset();
     createWrappedAdminClientMock.mockReset();
@@ -41,10 +41,10 @@ describe("sessionService (src/services/session.service.ts)", () => {
       .mockResolvedValueOnce(clientA)
       .mockResolvedValueOnce(clientB);
 
-    const firstResult = await sessionService.runWithRequestSessionCache(
+    const firstResult = await authSession.runWithRequestSessionCache(
       async () => {
-        const first = await sessionService.getClient();
-        const second = await sessionService.getClient();
+        const first = await authSession.getClient();
+        const second = await authSession.getClient();
         return { first, second };
       },
     );
@@ -53,8 +53,8 @@ describe("sessionService (src/services/session.service.ts)", () => {
     expect(firstResult.second).toBe(clientA);
     expect(createWrappedClientMock).toHaveBeenCalledTimes(1);
 
-    const secondResult = await sessionService.runWithRequestSessionCache(
-      async () => sessionService.getClient(),
+    const secondResult = await authSession.runWithRequestSessionCache(
+      async () => authSession.getClient(),
     );
 
     expect(secondResult).toBe(clientB);
@@ -67,7 +67,7 @@ describe("sessionService (src/services/session.service.ts)", () => {
     );
 
     await expect(
-      sessionService.runWithRequestSessionCache(() => sessionService.getClient()),
+      authSession.runWithRequestSessionCache(() => authSession.getClient()),
     ).rejects.toThrow(ServiceNotConfiguredError);
   });
 
@@ -75,10 +75,10 @@ describe("sessionService (src/services/session.service.ts)", () => {
     const adminClient = { from: vi.fn() };
     createWrappedAdminClientMock.mockReturnValueOnce(adminClient);
 
-    const resolved = await sessionService.runWithRequestSessionCache(
+    const resolved = await authSession.runWithRequestSessionCache(
       async () => {
-        const first = await sessionService.getAdminClient();
-        const second = await sessionService.getAdminClient();
+        const first = await authSession.getAdminClient();
+        const second = await authSession.getAdminClient();
         return { first, second };
       },
     );
@@ -92,8 +92,8 @@ describe("sessionService (src/services/session.service.ts)", () => {
     });
 
     await expect(
-      sessionService.runWithRequestSessionCache(() =>
-        sessionService.getAdminClient(),
+      authSession.runWithRequestSessionCache(() =>
+        authSession.getAdminClient(),
       ),
     ).rejects.toThrow(AdminServiceNotConfiguredError);
   });
@@ -107,10 +107,10 @@ describe("sessionService (src/services/session.service.ts)", () => {
       auth: { getUser: getUserMock },
     });
 
-    const ids = await sessionService.runWithRequestSessionCache(async () => {
-      const optionalId = await sessionService.getOptionalUserId();
-      const requiredId = await sessionService.getUserId();
-      const repeatedId = await sessionService.getUserId();
+    const ids = await authSession.runWithRequestSessionCache(async () => {
+      const optionalId = await authSession.getOptionalUserId();
+      const requiredId = await authSession.getUserId();
+      const repeatedId = await authSession.getUserId();
       return { optionalId, requiredId, repeatedId };
     });
 
@@ -133,7 +133,7 @@ describe("sessionService (src/services/session.service.ts)", () => {
     });
 
     await expect(
-      sessionService.runWithRequestSessionCache(() => sessionService.getUserId()),
+      authSession.runWithRequestSessionCache(() => authSession.getUserId()),
     ).rejects.toThrow(UnauthenticatedError);
 
     createWrappedClientMock.mockResolvedValue({
@@ -146,7 +146,7 @@ describe("sessionService (src/services/session.service.ts)", () => {
     });
 
     await expect(
-      sessionService.runWithRequestSessionCache(() => sessionService.getUserId()),
+      authSession.runWithRequestSessionCache(() => authSession.getUserId()),
     ).rejects.toThrow(UnauthenticatedError);
   });
 
@@ -160,8 +160,8 @@ describe("sessionService (src/services/session.service.ts)", () => {
       },
     });
 
-    const anonResult = await sessionService.runWithRequestSessionCache(() =>
-      sessionService.getOptionalUserId(),
+    const anonResult = await authSession.runWithRequestSessionCache(() =>
+      authSession.getOptionalUserId(),
     );
     expect(anonResult).toBeNull();
 
@@ -170,8 +170,8 @@ describe("sessionService (src/services/session.service.ts)", () => {
     );
 
     await expect(
-      sessionService.runWithRequestSessionCache(() =>
-        sessionService.getOptionalUserId(),
+      authSession.runWithRequestSessionCache(() =>
+        authSession.getOptionalUserId(),
       ),
     ).rejects.toThrow(ServiceNotConfiguredError);
   });
@@ -186,8 +186,8 @@ describe("sessionService (src/services/session.service.ts)", () => {
       },
     });
 
-    const authedKey = await sessionService.runWithRequestSessionCache(() =>
-      sessionService.resolveRateLimitActorKey(),
+    const authedKey = await authSession.runWithRequestSessionCache(() =>
+      authSession.resolveRateLimitActorKey(),
     );
     expect(authedKey).toBe("user-rate-1");
 
@@ -200,8 +200,8 @@ describe("sessionService (src/services/session.service.ts)", () => {
       },
     });
 
-    const anonKey = await sessionService.runWithRequestSessionCache(() =>
-      sessionService.resolveRateLimitActorKey(),
+    const anonKey = await authSession.runWithRequestSessionCache(() =>
+      authSession.resolveRateLimitActorKey(),
     );
     expect(anonKey).toBe("anonymous");
   });
@@ -213,8 +213,8 @@ describe("sessionService (src/services/session.service.ts)", () => {
     });
     createWrappedClientMock.mockResolvedValueOnce({ auth: { getUser } });
 
-    const userId = await sessionService.runWithRequestSessionCache(
-      () => sessionService.getUserId(),
+    const userId = await authSession.runWithRequestSessionCache(
+      () => authSession.getUserId(),
       "jwt-token-abc",
     );
 

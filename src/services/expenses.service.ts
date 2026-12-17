@@ -1,6 +1,6 @@
 import type { ListExpensesOutput, ListExpensesRequest } from "@/dto/expenses";
 import { getPaginationRange } from "@/lib/api/pagination";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   EXPENSE_OWNERSHIP_FILTER,
   EXPENSE_SORT_BY,
@@ -12,7 +12,7 @@ import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 async function list(
   request: ListExpensesRequest = {},
 ): Promise<ListExpensesOutput> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
   let query = supabase
     .from(EXPENSE_TABLE.EXPENSES)
@@ -30,7 +30,7 @@ async function list(
   }
 
   if (request.ownership === EXPENSE_OWNERSHIP_FILTER.PAID_BY_ME) {
-    const userId = await sessionService.getUserId();
+    const userId = await authSession.getUserId();
     query = query.eq("paid_by", userId);
   }
 
@@ -54,7 +54,7 @@ async function list(
 }
 
 async function getById(expenseId: string, groupId?: string): Promise<Expense> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   let query = supabase
     .from(EXPENSE_TABLE.EXPENSES)
     .select("*")

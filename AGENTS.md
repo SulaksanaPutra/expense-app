@@ -50,7 +50,7 @@ Follow strict unidirectional flow: `UI` → `@/utils/http` → `Hono catch-all` 
 
 * `src/app/api/[[...route]]/route.ts` — Single Hono catch-all entrypoint (`app.onError` / `app.notFound` live here; no `src/routes/`, no shadow API routes, no `"use server"`, no `/export` routes—use `/report` JSON endpoints and serialize downloads on the client).
 
-* `src/controllers/*.controller.ts` — Flat, single-domain controllers (namespace export). Declare Zod schemas **inline inside each function** via `parseInput(z.object(...), ...)` (never hoist schemas to top level), run awaited `sessionService.getUserId()` + `groupMembersService.getByGroupAndUser(...)` guards, orchestrate services, and map outputs via `Resource.from(...)`.
+* `src/controllers/*.controller.ts` — Flat, single-domain controllers (namespace export). Declare Zod schemas **inline inside each function** via `parseInput(z.object(...), ...)` (never hoist schemas to top level), run awaited `authSession.getUserId()` + `groupMembersService.getByGroupAndUser(...)` guards, orchestrate services, and map outputs via `Resource.from(...)`.
 
 * `src/services/*.service.ts` — Flat, single-table DB services (namespace export). Only layer allowed to call Supabase `.from()` / `.rpc()` / `.storage.from()`. Do not import `src/types/database.ts` directly (only `src/lib/supabase/` may import it), and do not manually destructure `{ error }` from Supabase queries (handle query errors centrally in the Supabase layer).
 
@@ -77,11 +77,11 @@ Only non-obvious project rules enforced by Tier 1 AST verifiers:
 * **Ledger atomicity**: Max **1 mutating DB call** per exported service method and max **1 mutating service/RPC call** per exported controller action. Encapsulate multi-table writes in a single PostgreSQL RPC.
 
 ```
-// Good: inline Zod schema, awaited sessionService.getUserId() + group guard before service call, Resource.fromMany()
+// Good: inline Zod schema, awaited authSession.getUserId() + group guard before service call, Resource.fromMany()
 export const expensesController = {
   async listByGroup(rawInput: unknown): Promise<ExpenseListResponse> {
     const input = parseInput(z.object({ groupId: z.string().uuid() }), rawInput);
-    const userId = await sessionService.getUserId();
+    const userId = await authSession.getUserId();
     const membership = await groupMembersService.getByGroupAndUser(input.groupId, userId);
     if (!membership) throw new ForbiddenError();
     const output = await expensesService.listByGroup(input.groupId);
@@ -170,7 +170,7 @@ const expenses = await fetchJsonOrEmptyList<ExpenseResource>(`/api/expenses?grou
 | UI component limit | Warn `300`, hard max `450`, max `2` components/file |
 | Allowed DTO suffixes | `/(?:Output|Request|Resource|Response)$/` |
 | Banned method verb prefixes | `/^(append|fetch|load|build)(?:[A-Z]|$)/i` |
-| Required controller auth call | `await sessionService.getUserId()` |
+| Required controller auth call | `await authSession.getUserId()` |
 | Stryker per-file mutation floor | `>= 70%` |
 
 | Checklist Aspect | Spec Anchor | Criteria |

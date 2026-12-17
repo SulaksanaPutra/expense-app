@@ -1,8 +1,8 @@
 import { DatabaseOperationError, ERROR_DETAIL_CODES } from "@/lib/errors";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 
 async function remove(userId: string): Promise<void> {
-  const adminClient = await sessionService.getAdminClient();
+  const adminClient = await authSession.getAdminClient();
   const result = await adminClient.auth.admin.deleteUser(userId);
   if (result.error) {
     throw new DatabaseOperationError({

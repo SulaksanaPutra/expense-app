@@ -15,7 +15,7 @@ import { groupMembersService } from "@/services/group-members.service";
 import { groupSettingsService } from "@/services/group-settings.service";
 import { groupsService } from "@/services/groups.service";
 import { receiptsService } from "@/services/receipts.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   GROUP_AUDIT_EVENT_TYPE,
   GROUP_STATUS,
@@ -59,7 +59,7 @@ async function getSignedUrl(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const storagePath = request.path;
 
   const [ownerId, groupId] = storagePath.split("/");
@@ -113,7 +113,7 @@ async function upload(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
 
   if (parsed.groupId) {
     let membership: Awaited<

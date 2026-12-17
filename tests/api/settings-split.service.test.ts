@@ -12,8 +12,8 @@ const { getClientMock } = vi.hoisted(() => ({
   getClientMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: { getClient: getClientMock },
+vi.mock("@/lib/auth/session", () => ({
+  authSession: { getClient: getClientMock },
 }));
 
 import { securitySessionsService } from "@/services/security-sessions.service";

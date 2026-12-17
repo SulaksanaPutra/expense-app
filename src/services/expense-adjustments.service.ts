@@ -1,11 +1,11 @@
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { EXPENSE_ADJUSTMENT_TABLE, type ExpenseAdjustment } from "@/types";
 
 async function list(
   groupId: string,
   filters: { expenseId?: string } = {},
 ): Promise<ExpenseAdjustment[]> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   let query = supabase
     .from(EXPENSE_ADJUSTMENT_TABLE.EXPENSE_ADJUSTMENTS)
     .select("*")
@@ -19,7 +19,7 @@ async function list(
 }
 
 async function getById(adjustmentId: string): Promise<ExpenseAdjustment> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(EXPENSE_ADJUSTMENT_TABLE.EXPENSE_ADJUSTMENTS)
     .select("*")

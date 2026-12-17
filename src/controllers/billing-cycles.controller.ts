@@ -14,7 +14,7 @@ import { parseInput } from "@/lib/validation";
 import { billingCyclesService } from "@/services/billing-cycles.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { GROUP_MEMBER_ERROR_CODES } from "@/types";
 import { parseCycleParam } from "@/utils/cycles";
@@ -28,7 +28,7 @@ async function list(rawInput: unknown): Promise<ListBillingCyclesResponse> {
   );
 
   await assertActiveGroupMember(
-    () => sessionService.getUserId(),
+    () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
 
@@ -47,7 +47,7 @@ async function close(rawInput: unknown): Promise<CloseBillingCycleResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,

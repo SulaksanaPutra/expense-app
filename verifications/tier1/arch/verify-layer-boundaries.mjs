@@ -1655,12 +1655,8 @@ export function auditLayerBoundaries(rootDir, options = {}) {
     }
 
     if (rel.startsWith("src/app/")) {
-      const isCatchAllRoute = rel === "src/app/api/[[...route]]/route.ts";
       for (const spec of specifiers) {
         if (spec === "@/services" || spec.startsWith("@/services/")) {
-          if (isCatchAllRoute && spec === "@/services/session.service") {
-            continue;
-          }
           violations.push({
             rule: "no-app-direct-services",
             file: rel,
@@ -1676,7 +1672,7 @@ export function auditLayerBoundaries(rootDir, options = {}) {
         const matchSibling =
           spec.match(/^@\/services\/([^/]+\.service)$/) ||
           spec.match(/^\.\/([^/]+\.service)$/);
-        if (matchSibling && matchSibling[1] !== "session.service") {
+        if (matchSibling) {
           violations.push({
             rule: "no-cross-service-imports",
             file: rel,

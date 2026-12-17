@@ -8,12 +8,12 @@ import {
 } from "@/dto/settlement-handles";
 import { parseInput } from "@/lib/validation";
 import { SETTLEMENT_HANDLE_PROVIDER } from "@/types";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { settlementHandlesService } from "@/services/settlement-handles.service";
 import { transactionsService } from "@/services/transactions.service";
 
 async function list(): Promise<ListSettlementHandlesResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const handles = await settlementHandlesService.listByUser(userId);
 
   return {
@@ -35,7 +35,7 @@ async function create(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const created = await transactionsService.createSettlementHandleAtomic({
     userId,
     provider: request.provider,
@@ -63,7 +63,7 @@ async function update(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const updated = await transactionsService.updateSettlementHandleAtomic({
     handleId: request.handleId,
     userId,
@@ -87,7 +87,7 @@ async function remove(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const deleted = await settlementHandlesService.remove(
     request.handleId,
     userId,
@@ -108,7 +108,7 @@ async function setDefault(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await settlementHandlesService.getById(request.handleId, userId);
   await transactionsService.setDefaultSettlementHandle({
     handleId: request.handleId,

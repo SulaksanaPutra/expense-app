@@ -1,8 +1,8 @@
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { EXPENSE_REVISION_TABLE, type ExpenseRevision } from "@/types";
 
 async function listByExpense(expenseId: string): Promise<ExpenseRevision[]> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(EXPENSE_REVISION_TABLE.EXPENSE_REVISIONS)
     .select("*")
@@ -13,7 +13,7 @@ async function listByExpense(expenseId: string): Promise<ExpenseRevision[]> {
 async function getLatestByExpense(
   expenseId: string,
 ): Promise<ExpenseRevision> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(EXPENSE_REVISION_TABLE.EXPENSE_REVISIONS)
     .select("*")

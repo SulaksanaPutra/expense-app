@@ -1,6 +1,6 @@
 import type { PaginationRequest } from "@/dto/common";
 import { getPaginationRange } from "@/lib/api/pagination";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   MEMBER_ROLE,
   MEMBER_STATUS,
@@ -14,7 +14,7 @@ async function listByGroup(
   groupId: string,
   request: PaginationRequest = {},
 ): Promise<{ members: GroupMember[]; totalCount: number }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
 
   const { data, count } = await supabase
@@ -32,7 +32,7 @@ async function listByGroup(
 
 async function listByGroups(groupIds: string[]): Promise<GroupMember[]> {
   const uniqueGroupIds = Array.from(new Set(groupIds.filter(Boolean)));
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_members")
     .select("*")
@@ -41,7 +41,7 @@ async function listByGroups(groupIds: string[]): Promise<GroupMember[]> {
 }
 
 async function listByUser(userId: string): Promise<GroupMember[]> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_members")
     .select("*")
@@ -54,7 +54,7 @@ async function listByUserAndGroups(
   groupIds: string[],
 ): Promise<GroupMember[]> {
   const uniqueGroupIds = Array.from(new Set(groupIds));
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_members")
     .select("*")
@@ -66,7 +66,7 @@ async function getByGroupAndUser(
   groupId: string,
   userId: string,
 ): Promise<GroupMember> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_members")
     .select("*")
@@ -76,7 +76,7 @@ async function getByGroupAndUser(
 }
 
 async function add(payload: GroupMemberInsert): Promise<GroupMember> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_members")
     .insert({
@@ -95,7 +95,7 @@ async function updateRole(
   userId: string,
   role: MemberRole,
 ): Promise<GroupMember> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_members")
     .update({ role })
@@ -110,7 +110,7 @@ async function update(
   userId: string,
   payload: GroupMemberUpdate,
 ): Promise<GroupMember> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_members")
     .update(payload)
@@ -121,7 +121,7 @@ async function update(
 }
 
 async function remove(groupId: string, userId: string): Promise<GroupMember> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_members")
     .delete()

@@ -7,7 +7,7 @@ import {
 } from "@/dto/user-settings";
 import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { userSettingsService } from "@/services/user-settings.service";
 import { SPLIT_METHOD, type UserSetting } from "@/types";
 
@@ -24,7 +24,7 @@ function withDefaultSplitMethod(setting: UserSetting): UserSetting {
 }
 
 async function get(): Promise<GetUserSettingsResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const setting = await userSettingsService.getByUserId(userId);
 
   const data: GetUserSettingsResponse["data"] & {
@@ -59,7 +59,7 @@ async function update(rawInput: unknown): Promise<UpdateUserSettingsResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
 
   let existingPrefs: Parameters<typeof userSettingsService.upsert>[2];
   if (request.notificationPrefs !== undefined) {

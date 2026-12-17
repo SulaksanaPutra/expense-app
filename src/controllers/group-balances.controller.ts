@@ -9,7 +9,7 @@ import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydra
 import { parseInput } from "@/lib/validation";
 import { groupBalancesService } from "@/services/group-balances.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { usersService } from "@/services/users.service";
 
 async function list(rawInput: unknown): Promise<ListGroupBalancesResponse> {
@@ -21,7 +21,7 @@ async function list(rawInput: unknown): Promise<ListGroupBalancesResponse> {
   );
 
   await assertActiveGroupMember(
-    () => sessionService.getUserId(),
+    () => authSession.getUserId(),
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
 

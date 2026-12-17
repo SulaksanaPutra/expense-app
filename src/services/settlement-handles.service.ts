@@ -2,7 +2,7 @@ import type {
   CreateSettlementHandleRequest,
   UpdateSettlementHandleRequest,
 } from "@/dto/settlement-handles";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import type {
   SettlementHandle,
   SettlementHandleInsert,
@@ -10,7 +10,7 @@ import type {
 } from "@/types";
 
 async function listByUser(userId: string): Promise<SettlementHandle[]> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("settlement_handles")
     .select("*")
@@ -20,7 +20,7 @@ async function listByUser(userId: string): Promise<SettlementHandle[]> {
 }
 
 async function getById(handleId: string, userId: string): Promise<SettlementHandle> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("settlement_handles")
     .select("*")
@@ -33,7 +33,7 @@ async function create(
   userId: string,
   request: CreateSettlementHandleRequest,
 ): Promise<SettlementHandle> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const payload: SettlementHandleInsert = {
     user_id: userId,
     provider: request.provider,
@@ -55,7 +55,7 @@ async function update(
   userId: string,
   request: Omit<UpdateSettlementHandleRequest, "handleId">,
 ): Promise<SettlementHandle> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const payload: SettlementHandleUpdate = {
     ...(request.provider !== undefined ? { provider: request.provider } : {}),
     ...(request.handle !== undefined ? { handle: request.handle.trim() } : {}),
@@ -76,7 +76,7 @@ async function update(
 }
 
 async function remove(handleId: string, userId: string): Promise<SettlementHandle> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("settlement_handles")
     .delete()

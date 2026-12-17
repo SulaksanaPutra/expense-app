@@ -12,18 +12,6 @@ const requestSessionStorage = new AsyncLocalStorage<{
   userIdPromise?: Promise<string | null>;
 }>();
 
-function runWithRequestSessionCache<T>(
-  fn: () => Promise<T>,
-  bearerToken?: string,
-): Promise<T> {
-  return requestSessionStorage.run({ bearerToken }, fn);
-}
-
-async function resolveClientUncached(): ReturnType<typeof createWrappedClient> {
-  const bearerToken = requestSessionStorage.getStore()?.bearerToken;
-  return createWrappedClient(bearerToken);
-}
-
 const getClient = cache(async (): ReturnType<typeof createWrappedClient> => {
   const store = requestSessionStorage.getStore();
   if (store) {
@@ -80,24 +68,30 @@ const getOptionalUserId = cache(async (): Promise<string | null> => {
   return resolveOptionalUserIdUncached();
 });
 
-async function getUserId(): Promise<string> {
-  const userId = await getOptionalUserId();
-  if (!userId) {
-    throw new UnauthenticatedError();
-  }
-  return userId;
+async function resolveClientUncached(): ReturnType<typeof createWrappedClient> {
+  const bearerToken = requestSessionStorage.getStore()?.bearerToken;
+  return createWrappedClient(bearerToken);
 }
 
-async function resolveRateLimitActorKey(): Promise<string> {
-  const userId = await getOptionalUserId();
-  return userId ?? RATE_LIMIT_ACTOR.ANONYMOUS;
-}
-
-export const sessionService = {
+export const authSession = {
   getClient,
   getAdminClient,
-  getUserId,
+  async getUserId(): Promise<string> {
+    const userId = await getOptionalUserId();
+    if (!userId) {
+      throw new UnauthenticatedError();
+    }
+    return userId;
+  },
   getOptionalUserId,
-  resolveRateLimitActorKey,
-  runWithRequestSessionCache,
+  async resolveRateLimitActorKey(): Promise<string> {
+    const userId = await getOptionalUserId();
+    return userId ?? RATE_LIMIT_ACTOR.ANONYMOUS;
+  },
+  runWithRequestSessionCache<T>(
+    fn: () => Promise<T>,
+    bearerToken?: string,
+  ): Promise<T> {
+    return requestSessionStorage.run({ bearerToken }, fn);
+  },
 };

@@ -12,7 +12,7 @@ import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { notificationsService } from "@/services/notifications.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { userSettingsService } from "@/services/user-settings.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -26,7 +26,7 @@ async function getContext(
 ): Promise<GetShellContextResponse> {
   let userId: string | null = null;
   try {
-    userId = await sessionService.getUserId();
+    userId = await authSession.getUserId();
   } catch (err) {
     if (!(err instanceof UnauthenticatedError)) throw err;
   }

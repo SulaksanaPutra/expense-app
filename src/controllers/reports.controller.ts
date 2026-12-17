@@ -9,7 +9,7 @@ import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
 import { reportTemplatesService } from "@/services/report-templates.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -40,7 +40,7 @@ function resolveSortDirection(
 }
 
 async function preview(rawInput: unknown = {}): Promise<ReportExecutionResponse> {
-  await sessionService.getUserId();
+  await authSession.getUserId();
   const request: ReportPreviewRequest = parseInput(
     z.object({
       anchorCycleSlug: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
@@ -77,7 +77,7 @@ async function preview(rawInput: unknown = {}): Promise<ReportExecutionResponse>
 }
 
 async function runTemplateReadOnly(rawInput: unknown): Promise<ReportExecutionResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const request = parseInput(
     z.object({
       templateId: z.uuid(),
@@ -137,7 +137,7 @@ async function runTemplateReadOnly(rawInput: unknown): Promise<ReportExecutionRe
 }
 
 async function runTemplateExplicit(rawInput: unknown): Promise<ReportExecutionResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const request = parseInput(
     z.object({
       templateId: z.uuid(),
@@ -189,7 +189,7 @@ async function runTemplateExplicit(rawInput: unknown): Promise<ReportExecutionRe
 }
 
 async function executeUnsaved(rawInput: unknown): Promise<ReportExecutionResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const request = parseInput(
     z.object({
       groupId: z.uuid().optional(),

@@ -7,7 +7,7 @@ import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { parseInput } from "@/lib/validation";
 import { groupCycleSummariesService } from "@/services/group-cycle-summaries.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 
 async function list(
   rawInput: unknown,
@@ -21,7 +21,7 @@ async function list(
   );
 
   await assertActiveGroupMember(
-    () => sessionService.getUserId(),
+    () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
 

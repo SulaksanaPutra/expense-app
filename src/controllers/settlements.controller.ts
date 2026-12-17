@@ -18,7 +18,7 @@ import {
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { settlementsService } from "@/services/settlements.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
@@ -33,7 +33,7 @@ async function list(rawInput: unknown): Promise<ListSettlementsResponse> {
     }), rawInput);
 
   await assertActiveGroupMember(
-    () => sessionService.getUserId(),
+    () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
 
@@ -82,7 +82,7 @@ async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupMember(
     () => Promise.resolve(userId),
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
@@ -121,7 +121,7 @@ async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
 }
 
 async function authorizeSettlementMember(groupId: string): Promise<string> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupMember(
     () => Promise.resolve(userId),
     (uid) => groupMembersService.getByGroupAndUser(groupId, uid),

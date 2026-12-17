@@ -20,7 +20,7 @@ import { parseInput } from "@/lib/validation";
 import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import { SPLIT_METHOD } from "@/types";
@@ -34,7 +34,7 @@ async function list(
   );
 
   await assertActiveGroupMember(
-    () => sessionService.getUserId(),
+    () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
 
@@ -87,7 +87,7 @@ async function create(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupMember(
     () => Promise.resolve(userId),
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),

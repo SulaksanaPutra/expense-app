@@ -1,8 +1,8 @@
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import type { GroupBalance } from "@/types";
 
 async function listByGroup(groupId: string): Promise<GroupBalance[]> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_balances")
     .select("*")
@@ -11,7 +11,7 @@ async function listByGroup(groupId: string): Promise<GroupBalance[]> {
 }
 
 async function listByUser(userId: string): Promise<GroupBalance[]> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_balances")
     .select("*")
@@ -21,7 +21,7 @@ async function listByUser(userId: string): Promise<GroupBalance[]> {
 
 async function listByGroups(groupIds: string[]): Promise<GroupBalance[]> {
   const uniqueIds = Array.from(new Set(groupIds));
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_balances")
     .select("*")

@@ -13,8 +13,8 @@ const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
   getUserIdMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: { getClient: getClientMock, getUserId: getUserIdMock },
+vi.mock("@/lib/auth/session", () => ({
+  authSession: { getClient: getClientMock, getUserId: getUserIdMock },
 }));
 
 import { groupInvitesController } from "@/controllers/group-invites.controller";

@@ -12,7 +12,7 @@
  *        aspects, and checklists extracted from verifications/ byte-for-byte.
  *     3. Every referenced `verifications/...` path in AGENTS.md exists on disk.
  *     4. TypeScript code snippets in AGENTS.md obey core Tier 1 contracts
- *        (sessionService.getUserId(), no suppressions, no raw fetch, no database.ts in services).
+ *        (authSession.getUserId(), no suppressions, no raw fetch, no database.ts in services).
  *     5. AGENTS.md stays within the 250-line context-efficiency ceiling.
  *   --write: Updates ONLY the <!-- BEGIN GENERATED:tier1-sync --> block in place
  *        (appending it if markers are absent), preserving all human-authored sections.
@@ -98,11 +98,11 @@ function extractChecklistSummary(rootDir) {
 }
 
 function extractAuthGuardMethod(authGuardText) {
-  if (!authGuardText) return "sessionService.getUserId()";
-  if (authGuardText.includes("sessionService.getUserId()")) {
-    return "sessionService.getUserId()";
+  if (!authGuardText) return "authSession.getUserId()";
+  if (authGuardText.includes("authSession.getUserId()")) {
+    return "authSession.getUserId()";
   }
-  return "sessionService.getUserId()";
+  return "authSession.getUserId()";
 }
 
 /**
@@ -268,17 +268,17 @@ export function auditAgentsMdDrift(rootDir, options = {}) {
         rule: "snippet-auth-guard-contract",
         file: agentsRel,
         line: block.startLine,
-        detail: `Code snippet at line ${block.startLine} uses deprecated "authService.requireSession()"; use "await sessionService.getUserId()".`,
+        detail: `Code snippet at line ${block.startLine} uses deprecated "authService.requireSession()"; use "await authSession.getUserId()".`,
       });
     }
 
     if (/\bController\b/.test(code) && /\basync\s+[a-zA-Z0-9_]+\s*\(/.test(code)) {
-      if (!/\bawait\s+sessionService\.getUserId\s*\(\s*\)/.test(code)) {
+      if (!/\bawait\s+authSession\.getUserId\s*\(\s*\)/.test(code)) {
         violations.push({
           rule: "snippet-controller-requires-session-service",
           file: agentsRel,
           line: block.startLine,
-          detail: `Controller snippet at line ${block.startLine} must authenticate via "await sessionService.getUserId()".`,
+          detail: `Controller snippet at line ${block.startLine} must authenticate via "await authSession.getUserId()".`,
         });
       }
       if (!/\bparseInput\s*\(/.test(code)) {

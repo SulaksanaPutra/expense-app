@@ -1,8 +1,8 @@
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { BILLING_CYCLE_STATUS, type BillingCycle } from "@/types";
 
 async function listByGroup(groupId: string): Promise<BillingCycle[]> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("billing_cycles")
     .select("*")
@@ -14,7 +14,7 @@ async function getById(
   cycleId: string,
   groupId?: string,
 ): Promise<BillingCycle> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   let query = supabase.from("billing_cycles").select("*").eq("id", cycleId);
   if (groupId) {
     query = query.eq("group_id", groupId);
@@ -23,7 +23,7 @@ async function getById(
 }
 
 async function getOpenByGroup(groupId: string): Promise<BillingCycle> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("billing_cycles")
     .select("*")

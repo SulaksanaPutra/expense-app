@@ -2,7 +2,7 @@ import type {
   NotificationPrefsRequest,
   UpdateUserSettingsRequest,
 } from "@/dto/user-settings";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   COMMON_DB_SELECT,
   USER_SETTINGS_COLUMN,
@@ -29,7 +29,7 @@ function buildNotificationPrefs(
 }
 
 async function getByUserId(userId: string): Promise<UserSetting> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from(USER_SETTINGS_TABLE.USER_SETTINGS)
     .select(COMMON_DB_SELECT.ALL)
@@ -42,7 +42,7 @@ async function upsert(
   request: UpdateUserSettingsRequest,
   existingPrefs?: NotificationPrefsRequest,
 ): Promise<UserSetting> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const payload: UserSettingInsert = {
     user_id: userId,
     ...(request.autoIncludeInExpenses !== undefined
@@ -66,7 +66,7 @@ async function update(
   request: UpdateUserSettingsRequest,
   existingPrefs?: NotificationPrefsRequest,
 ): Promise<UserSetting> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const payload: UserSettingUpdate = {
     ...(request.autoIncludeInExpenses !== undefined
       ? { auto_include_in_expenses: request.autoIncludeInExpenses }

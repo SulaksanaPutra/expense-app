@@ -12,7 +12,7 @@ import {
   UnauthenticatedError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   COMMON_CHAR,
   COMMON_ENCODING,
@@ -29,11 +29,11 @@ import {
 } from "@/types";
 
 async function resolveAuthorizedSession(userId: string): Promise<{
-  supabase: Awaited<ReturnType<typeof sessionService.getClient>>;
+  supabase: Awaited<ReturnType<typeof authSession.getClient>>;
   user: User;
   currentSessionId: string | null;
 }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const authRes = await supabase.auth.getUser();
   if (authRes.error || !authRes.data.user) {
     throw new UnauthenticatedError();

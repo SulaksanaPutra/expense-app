@@ -541,7 +541,7 @@ function isMutatingServiceCall(
   analyzedServices,
   mutatingServiceMethods,
 ) {
-  if (!objName.endsWith("Service") || objName === "sessionService") {
+  if (!objName.endsWith("Service")) {
     return false;
   }
 

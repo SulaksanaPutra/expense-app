@@ -32,7 +32,7 @@ import { isValidIsoDateOrDateTime } from "@/lib/validation/iso-date";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -58,7 +58,7 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
       pageSize: z.coerce.number().int().positive().optional(),
     }), rawInput);
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const requestedGroupId = request.groupId?.trim();
   let output: Awaited<ReturnType<typeof expensesService.list>>;
   if (requestedGroupId && requestedGroupId !== ALL_GROUPS_VALUE) {
@@ -140,7 +140,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupMember(
     async () => userId,
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
@@ -214,7 +214,7 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupMember(
     async () => userId,
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
@@ -297,7 +297,7 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
 
 async function remove(rawInput: unknown): Promise<DeleteExpenseResponse> {
   const request = parseInput(z.object({ groupId: z.uuid(), expenseId: z.uuid() }), rawInput);
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupMember(
     async () => userId,
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),

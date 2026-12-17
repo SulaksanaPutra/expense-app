@@ -4,7 +4,7 @@ import {
   createSignedInviteToken,
   verifySignedInviteToken,
 } from "@/lib/security/invite-token";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   GROUP_INVITE_STATUS,
   type GroupInvite,
@@ -15,7 +15,7 @@ async function listByGroup(
   groupId: string,
   request: PaginationRequest = {},
 ): Promise<{ invites: GroupInvite[]; totalCount: number }> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const { from, to } = getPaginationRange(request);
 
   const { data, count } = await supabase
@@ -32,7 +32,7 @@ async function listByGroup(
 }
 
 async function getById(inviteId: string, groupId?: string): Promise<GroupInvite> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   let query = supabase.from("group_invites").select("*").eq("id", inviteId);
   if (groupId) {
     query = query.eq("group_id", groupId);
@@ -41,12 +41,12 @@ async function getById(inviteId: string, groupId?: string): Promise<GroupInvite>
 }
 
 async function getByToken(token: string): Promise<GroupInvite> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase.from("group_invites").select("*").eq("token", token).single();
 }
 
 async function create(payload: GroupInviteInsert): Promise<GroupInvite> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_invites")
     .insert({
@@ -58,7 +58,7 @@ async function create(payload: GroupInviteInsert): Promise<GroupInvite> {
 }
 
 async function revoke(groupId: string, inviteId: string): Promise<GroupInvite> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_invites")
     .update({ status: GROUP_INVITE_STATUS.REVOKED })
@@ -70,7 +70,7 @@ async function revoke(groupId: string, inviteId: string): Promise<GroupInvite> {
 }
 
 async function accept(inviteId: string): Promise<GroupInvite> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_invites")
     .update({ status: GROUP_INVITE_STATUS.ACCEPTED })

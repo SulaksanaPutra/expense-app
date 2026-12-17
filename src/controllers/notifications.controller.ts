@@ -7,7 +7,7 @@ import {
 import { RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { notificationsService } from "@/services/notifications.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { BOOLEAN_STRING } from "@/types";
 
 async function list(
@@ -32,7 +32,7 @@ async function list(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const result = await notificationsService.list(userId, request);
 
   return {
@@ -58,7 +58,7 @@ async function markRead(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
 
   try {
     const result = await notificationsService.markRead(userId, request);

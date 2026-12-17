@@ -9,7 +9,7 @@ import {
   DomainConflictError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   RECEIPT_ALLOWED_EXTENSIONS,
   RECEIPT_ALLOWED_MIME_TYPES,
@@ -44,7 +44,7 @@ function sumEntrySizes(
 async function getSignedUrl(
   storagePath: string,
 ): Promise<GetReceiptSignedUrlOutput> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const signedUrl = await createReceiptSignedUrl(
     supabase,
     RECEIPT_CONSTANTS.BUCKET,
@@ -64,7 +64,7 @@ async function upload(
   request: UploadReceiptRequest,
   fileBytes?: Uint8Array,
 ): Promise<UploadReceiptOutput> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
 
   if (!fileBytes || fileBytes.byteLength === 0) {
     throw new ValidationDomainError({

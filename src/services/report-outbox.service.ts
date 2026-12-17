@@ -3,7 +3,7 @@ import type {
   ProcessReportOutboxBatchAtomicRequest,
 } from "@/dto/transactions";
 import { RecordNotFoundError } from "@/lib/errors";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   REPORT_OUTBOX_ERROR_CODES,
   REPORT_OUTBOX_STATUS,
@@ -14,7 +14,7 @@ import {
 async function processBatchAtomic(
   request: ProcessReportOutboxBatchAtomicRequest = {},
 ): Promise<ProcessReportOutboxBatchAtomicOutput> {
-  const admin = await sessionService.getAdminClient();
+  const admin = await authSession.getAdminClient();
   try {
     const data = (await admin.rpc(
       TRANSACTION_RPC_NAME.PROCESS_REPORT_OUTBOX_BATCH_ATOMIC,
@@ -75,7 +75,7 @@ async function markProcessed(
   processedAt: string = new Date().toISOString(),
 ): Promise<void> {
   const uniqueIds = Array.from(new Set(ids));
-  const admin = await sessionService.getAdminClient();
+  const admin = await authSession.getAdminClient();
   await admin
     .from(REPORT_OUTBOX_TABLE.REPORT_OUTBOX)
     .update({
@@ -91,7 +91,7 @@ async function markFailed(
   errorMessage: string = REPORT_OUTBOX_ERROR_CODES.OUTBOX_PROCESSING_FAILED,
 ): Promise<void> {
   const uniqueIds = Array.from(new Set(ids));
-  const admin = await sessionService.getAdminClient();
+  const admin = await authSession.getAdminClient();
   await admin
     .from(REPORT_OUTBOX_TABLE.REPORT_OUTBOX)
     .update({

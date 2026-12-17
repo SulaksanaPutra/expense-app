@@ -25,8 +25,8 @@ const { getClientMock, getUserIdMock, listGroupsMock, getGroupByIdMock } = vi.ho
   getGroupByIdMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: { getClient: getClientMock, getUserId: getUserIdMock },
+vi.mock("@/lib/auth/session", () => ({
+  authSession: { getClient: getClientMock, getUserId: getUserIdMock },
 }));
 vi.mock("@/services/groups.service", () => ({
   groupsService: { list: listGroupsMock, getById: getGroupByIdMock },

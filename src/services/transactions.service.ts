@@ -23,7 +23,7 @@ import type {
   UpdateSettlementHandleAtomicRequest,
 } from "@/dto/transactions";
 import { DatabaseOperationError, RecordNotFoundError } from "@/lib/errors";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   REPORT_KPI_KEY,
   REPORT_METRIC,
@@ -43,45 +43,45 @@ import {
 } from "@/types";
 
 async function createExpenseAtomic(args: CreateExpenseAtomicRequest): Promise<Expense> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.CREATE_EXPENSE_ATOMIC, args as never)) as unknown as Expense;
 }
 
 async function updateExpenseAtomic(args: UpdateExpenseAtomicRequest): Promise<Expense> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.UPDATE_EXPENSE_ATOMIC, args as never)) as unknown as Expense;
 }
 
 async function deleteExpenseAtomic(args: DeleteExpenseAtomicRequest): Promise<Expense> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.DELETE_EXPENSE_ATOMIC, args)) as unknown as Expense;
 }
 
 async function createExpenseAdjustmentAtomic(args: CreateExpenseAdjustmentAtomicRequest): Promise<ExpenseAdjustment> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.CREATE_EXPENSE_ADJUSTMENT_ATOMIC, args as never)) as unknown as ExpenseAdjustment;
 }
 
 async function createSettlementAtomic(args: CreateSettlementAtomicRequest): Promise<Settlement> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.CREATE_SETTLEMENT_ATOMIC, args)) as unknown as Settlement;
 }
 
 async function confirmSettlementAtomic(args: ConfirmSettlementAtomicRequest): Promise<Settlement> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.CONFIRM_SETTLEMENT_ATOMIC, args)) as unknown as Settlement;
 }
 
 async function deleteSettlementAtomic(args: DeleteSettlementAtomicRequest): Promise<Settlement> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.DELETE_SETTLEMENT_ATOMIC, args)) as unknown as Settlement;
 }
 
 async function closeBillingCycleAtomic(
   request: CloseBillingCycleAtomicRequest,
 ): Promise<CloseBillingCycleAtomicOutput> {
-  const supabase = await sessionService.getClient();
-  const userId = await sessionService.getUserId();
+  const supabase = await authSession.getClient();
+  const userId = await authSession.getUserId();
   const data = (await supabase.rpc(TRANSACTION_RPC_NAME.CLOSE_BILLING_CYCLE_ATOMIC, {
     p_group_id: request.groupId.trim(),
     p_period_start: request.periodStart,
@@ -108,8 +108,8 @@ async function closeBillingCycleAtomic(
 async function createGroupWithAdmin(
   request: CreateGroupAtomicRequest,
 ): Promise<CreateGroupAtomicOutput> {
-  const supabase = await sessionService.getClient();
-  const userId = await sessionService.getUserId();
+  const supabase = await authSession.getClient();
+  const userId = await authSession.getUserId();
   const data = (await supabase.rpc(TRANSACTION_RPC_NAME.CREATE_GROUP_WITH_ADMIN, {
     p_name: request.name.trim(),
     p_slug: request.slug.trim(),
@@ -131,8 +131,8 @@ async function createGroupWithAdmin(
 async function setDefaultSettlementHandle(
   request: SetDefaultSettlementHandleAtomicRequest,
 ): Promise<SetDefaultSettlementHandleAtomicOutput> {
-  const supabase = await sessionService.getClient();
-  const userId = await sessionService.getUserId();
+  const supabase = await authSession.getClient();
+  const userId = await authSession.getUserId();
   const data = (await supabase.rpc(TRANSACTION_RPC_NAME.SET_DEFAULT_SETTLEMENT_HANDLE, {
     p_user_id: userId,
     p_handle_id: request.handleId.trim(),
@@ -146,7 +146,7 @@ async function setDefaultSettlementHandle(
 }
 
 async function acceptGroupInviteAtomic(request: AcceptGroupInviteAtomicRequest): Promise<GroupMember> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.ACCEPT_GROUP_INVITE_ATOMIC, {
     p_group_id: request.groupId.trim(),
     p_user_id: request.userId.trim(),
@@ -155,7 +155,7 @@ async function acceptGroupInviteAtomic(request: AcceptGroupInviteAtomicRequest):
 }
 
 async function updateGroupSettingsAtomic(request: UpdateGroupSettingsAtomicRequest): Promise<GroupSetting> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.UPDATE_GROUP_SETTINGS_ATOMIC, {
     p_group_id: request.groupId.trim(),
     p_user_id: request.userId.trim(),
@@ -168,7 +168,7 @@ async function updateGroupSettingsAtomic(request: UpdateGroupSettingsAtomicReque
 }
 
 async function createSettlementHandleAtomic(request: CreateSettlementHandleAtomicRequest): Promise<SettlementHandle> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.CREATE_SETTLEMENT_HANDLE_ATOMIC, {
     p_user_id: request.userId.trim(),
     p_provider: request.provider,
@@ -179,7 +179,7 @@ async function createSettlementHandleAtomic(request: CreateSettlementHandleAtomi
 }
 
 async function updateSettlementHandleAtomic(request: UpdateSettlementHandleAtomicRequest): Promise<SettlementHandle> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return (await supabase.rpc(TRANSACTION_RPC_NAME.UPDATE_SETTLEMENT_HANDLE_ATOMIC, {
     p_handle_id: request.handleId.trim(),
     p_user_id: request.userId.trim(),
@@ -192,7 +192,7 @@ async function updateSettlementHandleAtomic(request: UpdateSettlementHandleAtomi
 }
 
 async function claimReportOutboxBatch(args: ClaimReportOutboxBatchRequest = {}): Promise<ReportOutboxEvent[]> {
-  const adminSupabase = await sessionService.getAdminClient();
+  const adminSupabase = await authSession.getAdminClient();
   try {
     return (await adminSupabase.rpc(TRANSACTION_RPC_NAME.CLAIM_REPORT_OUTBOX_BATCH, args)) as unknown as ReportOutboxEvent[];
   } catch (err) {
@@ -204,8 +204,8 @@ async function claimReportOutboxBatch(args: ClaimReportOutboxBatchRequest = {}):
 async function deleteAccountAtomic(
   userId?: string,
 ): Promise<Record<string, unknown> | unknown[] | string | number | boolean | null> {
-  const supabase = await sessionService.getClient();
-  const resolvedUserId = userId ?? (await sessionService.getUserId());
+  const supabase = await authSession.getClient();
+  const resolvedUserId = userId ?? (await authSession.getUserId());
   return (await supabase.rpc(TRANSACTION_RPC_NAME.DELETE_ACCOUNT_ATOMIC, {
     p_user_id: resolvedUserId,
   })) as unknown as Record<string, unknown> | unknown[] | string | number | boolean | null;
@@ -214,7 +214,7 @@ async function deleteAccountAtomic(
 async function runExpenseReportQuery(
   request: RunExpenseReportQueryRequest = {},
 ): Promise<RunExpenseReportQueryOutput> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   const groupBy = request.groupBy ?? [];
   const page =
     typeof request.page === "number" && Number.isFinite(request.page)

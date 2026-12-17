@@ -12,7 +12,7 @@ import { parseInput } from "@/lib/validation";
 import { aiReportsService } from "@/services/ai-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -81,7 +81,7 @@ function createEntityResolver(
 }
 
 async function createChatTurn(rawInput: unknown): Promise<AiBuilderChatResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const request: AiBuilderChatRequest = parseInput(
     z.object({
       messages: z.array(z.object({ role: z.enum([AI_CHAT_ROLE.USER, AI_CHAT_ROLE.ASSISTANT]), content: z.string().trim().min(1).max(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH) })).min(1).max(AI_REPORT_LIMITS.MAX_MESSAGES),
@@ -163,7 +163,7 @@ async function createChatTurn(rawInput: unknown): Promise<AiBuilderChatResponse>
 }
 
 async function createLivePreview(rawInput: unknown): Promise<ReportExecutionResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const request: AiLivePreviewRequest = parseInput(
     z.object({
       groupId: z.uuid().optional(),
@@ -219,7 +219,7 @@ async function createLivePreview(rawInput: unknown): Promise<ReportExecutionResp
 }
 
 async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const request: AiQuickChatRequest = parseInput(
     z.object({
       messages: z.array(z.object({ role: z.enum([AI_CHAT_ROLE.USER, AI_CHAT_ROLE.ASSISTANT]), content: z.string().trim().min(1).max(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH) })).min(1).max(AI_REPORT_LIMITS.MAX_MESSAGES),

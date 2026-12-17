@@ -28,8 +28,8 @@ const {
   expensesListMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: { getUserId: getUserIdMock },
+vi.mock("@/lib/auth/session", () => ({
+  authSession: { getUserId: getUserIdMock },
 }));
 vi.mock("@/services/group-members.service", () => ({
   groupMembersService: { listByUser: groupMembersListByUserMock },

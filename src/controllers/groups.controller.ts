@@ -21,7 +21,7 @@ import {
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import {
   GROUP_AUDIT_EVENT_TYPE,
@@ -45,7 +45,7 @@ async function list(rawInput: unknown = {}): Promise<ListGroupsResponse> {
       pageSize: z.coerce.number().int().positive().optional(),
     }), rawInput);
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const [memberships, output] = await Promise.all([
     groupMembersService.listByUser(userId),
     groupsService.list(request),
@@ -63,7 +63,7 @@ async function list(rawInput: unknown = {}): Promise<ListGroupsResponse> {
 
 async function getById(rawInput: unknown): Promise<ApiResponse<GroupResource>> {
   const request = parseInput(z.object({ groupId: z.uuid() }), rawInput);
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
 
   let membership: Awaited<ReturnType<typeof groupMembersService.getByGroupAndUser>>;
   try {
@@ -97,7 +97,7 @@ async function create(rawInput: unknown): Promise<CreateGroupResponse> {
     rawInput,
   );
 
-  await sessionService.getUserId();
+  await authSession.getUserId();
 
   const slugBase = request.name
     .trim()
@@ -141,7 +141,7 @@ async function update(rawInput: unknown): Promise<UpdateGroupResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
@@ -171,7 +171,7 @@ async function archive(rawInput: unknown): Promise<ArchiveGroupResponse> {
       snoozeLeasePromptDays: z.number().int().min(1).max(365).optional(),
     }), rawInput);
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
@@ -203,7 +203,7 @@ async function archive(rawInput: unknown): Promise<ArchiveGroupResponse> {
 }
 
 async function authorizeGroupAdmin(groupId: string): Promise<void> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,

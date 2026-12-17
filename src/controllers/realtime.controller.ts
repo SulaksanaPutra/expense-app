@@ -14,7 +14,7 @@ import { parseInput } from "@/lib/validation";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { notificationsService } from "@/services/notifications.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { settlementsService } from "@/services/settlements.service";
 import { BOOLEAN_STRING } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
@@ -57,7 +57,7 @@ async function poll(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const rawGroupId = input.groupId?.trim() ?? "";
   const groupId =
     rawGroupId.length > 0 && rawGroupId !== ALL_GROUPS_VALUE

@@ -6,8 +6,8 @@ const { getAdminClientMock, deleteUserMock } = vi.hoisted(() => ({
   deleteUserMock: vi.fn(),
 }));
 
-vi.mock("@/services/session.service", () => ({
-  sessionService: {
+vi.mock("@/lib/auth/session", () => ({
+  authSession: {
     getAdminClient: getAdminClientMock,
   },
 }));

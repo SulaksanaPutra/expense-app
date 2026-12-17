@@ -11,7 +11,7 @@ import { parseInput } from "@/lib/validation";
 import { expenseReportsService } from "@/services/expense-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { usersService } from "@/services/users.service";
 import {
   EXPENSE_REPORT_DEFAULTS,
@@ -34,7 +34,7 @@ async function getReport(
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   let output: Awaited<ReturnType<typeof expenseReportsService.list>>;
   if (request.groupId) {
     const groupId = request.groupId;

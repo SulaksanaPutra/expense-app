@@ -18,7 +18,7 @@ import { parseInput } from "@/lib/validation";
 import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -55,7 +55,7 @@ async function preview(
 ): Promise<ApiResponse<GroupInvitePreviewStatusResource>> {
   let currentUserId: string | null = null;
   try {
-    currentUserId = await sessionService.getUserId();
+    currentUserId = await authSession.getUserId();
   } catch (err) {
     if (!(err instanceof UnauthenticatedError)) throw err;
   }
@@ -201,7 +201,7 @@ async function list(
   );
 
   await assertActiveGroupMember(
-    () => sessionService.getUserId(),
+    () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
   const group = await groupsService.getById(request.groupId);
@@ -224,7 +224,7 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
@@ -267,7 +267,7 @@ async function revoke(rawInput: unknown): Promise<ApiResponse<EmailInviteResourc
     rawInput,
   );
 
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   await assertActiveGroupAdmin(
     () => groupMembersService.getByGroupAndUser(request.groupId, userId),
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
@@ -293,7 +293,7 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
   );
 
   const [userId, group] = await Promise.all([
-    sessionService.getUserId(),
+    authSession.getUserId(),
     groupsService.getBySlug(request.slug),
   ]);
 

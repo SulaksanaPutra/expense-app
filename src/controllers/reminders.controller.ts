@@ -22,7 +22,7 @@ import { parseInput } from "@/lib/validation";
 import { groupDebtsService } from "@/services/group-debts.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { remindersService } from "@/services/reminders.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import {
   MEMBER_STATUS,
   REMINDER_CHANNEL,
@@ -65,7 +65,7 @@ async function list(rawInput: unknown = {}): Promise<ListRemindersResponse> {
     }),
     rawInput,
   );
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
   const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
   if (request.groupId) {
     const groupId = request.groupId;
@@ -103,7 +103,7 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
     }),
     rawInput,
   );
-  const creditorId = await sessionService.getUserId();
+  const creditorId = await authSession.getUserId();
   await assertActiveGroupMember(
     async () => creditorId,
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
@@ -162,7 +162,7 @@ async function update(rawInput: unknown): Promise<ApiResponse<ReminderCooldownRe
     }),
     rawInput,
   );
-  const creditorId = await sessionService.getUserId();
+  const creditorId = await authSession.getUserId();
   await loadOwnedReminder(request.reminderId, creditorId);
   const updated = await remindersService.update(request.reminderId, creditorId, { channel: request.channel });
   return { data: ReminderCooldownResource.from({ ...updated, ...computeCooldownTiming(updated.sent_at) }) };
@@ -170,7 +170,7 @@ async function update(rawInput: unknown): Promise<ApiResponse<ReminderCooldownRe
 
 async function remove(rawInput: unknown): Promise<ApiResponse<{ reminderId: string; dismissedAt: string }>> {
   const request = parseInput(z.object({ reminderId: z.uuid() }), rawInput);
-  const creditorId = await sessionService.getUserId();
+  const creditorId = await authSession.getUserId();
   await loadOwnedReminder(request.reminderId, creditorId);
   const dismissed = await remindersService.remove(request.reminderId, creditorId);
   return { data: { reminderId: dismissed.id, dismissedAt: new Date().toISOString() } };
@@ -192,7 +192,7 @@ async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse>
     }),
     rawInput,
   );
-  const actorId = await sessionService.getUserId();
+  const actorId = await authSession.getUserId();
   const uniqueGroupIds = Array.from(new Set(request.targets.map((t) => t.groupId)));
   const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
   const memberships =

@@ -1,9 +1,9 @@
 import { RecordNotFoundError } from "@/lib/errors";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import type { GroupDebt } from "@/types";
 
 async function listByGroup(groupId: string): Promise<GroupDebt[]> {
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_debts")
     .select("*")
@@ -13,7 +13,7 @@ async function listByGroup(groupId: string): Promise<GroupDebt[]> {
 
 async function listByGroups(groupIds: string[]): Promise<GroupDebt[]> {
   const uniqueIds = Array.from(new Set(groupIds));
-  const supabase = await sessionService.getClient();
+  const supabase = await authSession.getClient();
   return supabase
     .from("group_debts")
     .select("*")

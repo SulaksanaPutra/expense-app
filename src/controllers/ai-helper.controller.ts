@@ -12,7 +12,7 @@ import { aiHelperService } from "@/services/ai-helper.service";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { groupsService } from "@/services/groups.service";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 import { settlementHandlesService } from "@/services/settlement-handles.service";
 import { settlementsService } from "@/services/settlements.service";
 import { usersService } from "@/services/users.service";
@@ -57,7 +57,7 @@ function buildExplanationResponse(
 }
 
 async function chat(rawInput: unknown): Promise<HelperChatResponse> {
-  const userId = await sessionService.getUserId();
+  const userId = await authSession.getUserId();
 
   const helperChatRequestSchema = z
     .object({

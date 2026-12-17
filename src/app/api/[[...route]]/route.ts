@@ -37,7 +37,7 @@ import type { ApiErrorResponse } from "@/dto/common";
 import { RateLimitExceededError, ValidationDomainError } from "@/lib/errors";
 import { mapDomainErrorToHttp } from "@/lib/errors/http";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { sessionService } from "@/services/session.service";
+import { authSession } from "@/lib/auth/session";
 
 export const app = new Hono().basePath("/api");
 
@@ -62,11 +62,11 @@ app.onError((err, c) => {
 });
 
 app.use("*", async (c, next) => {
-  if (typeof sessionService.runWithRequestSessionCache === "function") {
+  if (typeof authSession.runWithRequestSessionCache === "function") {
     const authHeader = c.req.header("authorization") ?? "";
     const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
     const bearerToken = bearerMatch ? bearerMatch[1].trim() : undefined;
-    return sessionService.runWithRequestSessionCache(() => next(), bearerToken);
+    return authSession.runWithRequestSessionCache(() => next(), bearerToken);
   }
   return next();
 });
@@ -94,8 +94,8 @@ function rateLimit(bucket: string, limit: number, windowSeconds: number): (c: Co
       path === "/api/settings/sessions" || path.startsWith("/api/auth/");
     const actorKey =
       !isAnonymousBucket &&
-      typeof sessionService.resolveRateLimitActorKey === "function"
-        ? await sessionService.resolveRateLimitActorKey()
+      typeof authSession.resolveRateLimitActorKey === "function"
+        ? await authSession.resolveRateLimitActorKey()
         : "anonymous";
     const resolvedKey = actorKey !== "anonymous" ? actorKey : `ip:${fallbackIp}`;
 

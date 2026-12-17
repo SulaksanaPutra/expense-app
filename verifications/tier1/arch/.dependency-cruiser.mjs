@@ -99,23 +99,9 @@ const config = {
       name: "no-app-direct-services",
       severity: "error",
       comment:
-        "src/app/** calls src/controllers/**, never src/services/** directly (except src/app/api/[[...route]]/route.ts importing src/services/session.service.ts).",
+        "src/app/** calls src/controllers/**, never src/services/** directly.",
       from: {
         path: "^src/app/",
-      },
-      to: {
-        path: "^src/services/",
-        pathNot: "^src/services/session\\.service\\.ts$",
-      },
-    },
-    {
-      name: "no-app-non-catchall-services",
-      severity: "error",
-      comment:
-        "Only src/app/api/[[...route]]/route.ts may import src/services/session.service.ts; SSR pages and layouts must call src/controllers/**.",
-      from: {
-        path: "^src/app/",
-        pathNot: "^src/app/api/\\[\\[\\.\\.\\.route\\]\\]/route\\.ts$",
       },
       to: {
         path: "^src/services/",
@@ -165,13 +151,12 @@ const config = {
       name: "no-cross-service-imports",
       severity: "error",
       comment:
-        "src/services/<domain>.service.ts cannot import sibling domain services (only session.service.ts).",
+        "src/services/<domain>.service.ts cannot import sibling domain services.",
       from: {
         path: "^src/services/[^/]+\\.service\\.ts$",
       },
       to: {
         path: "^src/services/[^/]+\\.service\\.ts$",
-        pathNot: "^src/services/session\\.service\\.ts$",
       },
     },
     {
