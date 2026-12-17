@@ -73,8 +73,14 @@ function extractPathParams(openApiPath) {
 const DEFAULT_PUBLIC_OPERATIONS = [
   "GET /api/health",
   "GET /api/ready",
+  "GET /api/auth/callback",
+  "POST /api/auth/magic-link",
+  "POST /api/auth/oauth/google",
   "GET /api/auth/passkey",
   "POST /api/auth/passkey",
+  "POST /api/auth/passkey/{action}",
+  "POST /api/auth/sign-out",
+  "GET /api/dev/demo-login",
 ];
 
 function loadPublicOperationsAllowlist() {

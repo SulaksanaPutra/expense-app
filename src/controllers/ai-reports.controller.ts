@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { AiBuilderChatRequest, AiBuilderChatResponse, AiLivePreviewRequest, AiQuickChatRequest, AiQuickChatResponse } from "@/dto/ai-reports";
 import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
+import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { loadOptionalRecord } from "@/lib/errors/optional-record";
@@ -106,6 +107,7 @@ async function createChatTurn(rawInput: unknown): Promise<AiBuilderChatResponse>
   const request: AiBuilderChatRequest = parseInput(
     z.object({
       messages: z.array(z.object({ role: z.enum([AI_CHAT_ROLE.USER, AI_CHAT_ROLE.ASSISTANT]), content: z.string().trim().min(1).max(AI_REPORT_LIMITS.MAX_MESSAGE_LENGTH) })).min(1).max(AI_REPORT_LIMITS.MAX_MESSAGES),
+      groupId: z.uuid().optional(),
       currentSpec: z
         .object({
           schemaVersion: z.literal(1),
@@ -135,13 +137,22 @@ async function createChatTurn(rawInput: unknown): Promise<AiBuilderChatResponse>
     rawInput,
   );
 
+  const targetGroupId = request.groupId;
+  if (targetGroupId) {
+    await assertActiveGroupMember(
+      async () => userId,
+      (uid) => groupMembersService.getByGroupAndUser(targetGroupId, uid),
+    );
+  }
+
   const recentMessages = request.messages.slice(-REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS);
   const anchorCycleSlug = request.anchorCycleSlug ?? getDefaultAnchorCycleSlug();
+  const resolveEntities = createEntityResolver(userId, request.groups);
   const interpretation = await aiReportsService.interpretBuilderPrompt({
     messages: recentMessages,
     currentSpec: request.currentSpec ?? null,
     anchorCycleSlug,
-    resolveEntities: createEntityResolver(userId, request.groups),
+    resolveEntities,
   });
 
   if (interpretation.status === AI_CHAT_STATUS.READY && interpretation.spec !== null) {

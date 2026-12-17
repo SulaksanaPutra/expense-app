@@ -11,9 +11,9 @@ import type { GroupInviteContextOutput } from "@/dto/transactions";
 import { assertActiveGroupAdmin, assertActiveGroupMember } from "@/lib/auth/guards";
 import {
   RecordNotFoundError,
-  UnauthenticatedError,
   ValidationDomainError,
 } from "@/lib/errors";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import { parseInput } from "@/lib/validation";
 import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
@@ -30,7 +30,6 @@ import {
   MEMBER_STATUS,
   SPLIT_MODE,
   type GroupInvite,
-  type GroupMember,
 } from "@/types";
 
 const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -38,12 +37,7 @@ const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 async function preview(
   rawInput: unknown,
 ): Promise<ApiResponse<GroupInvitePreviewStatusResource>> {
-  let currentUserId: string | null = null;
-  try {
-    currentUserId = await authSession.getUserId();
-  } catch (err) {
-    if (!(err instanceof UnauthenticatedError)) throw err;
-  }
+  const currentUserId = await authSession.getOptionalUserId();
   const request = parseInput(
     z.object({
       slug: z.string().trim().min(1),
@@ -112,33 +106,26 @@ async function preview(
     return invalid(verification.code, verification.message, group.slug);
   }
 
-  let inviteRecord: GroupInvite | null = null;
-  try {
-    inviteRecord = await groupInvitesService.getByToken(request.token);
-  } catch (err) {
-    if (!(err instanceof RecordNotFoundError)) throw err;
-  }
+  const existingMemberships = currentUserId
+    ? await loadOptionalRecord(() =>
+        groupMembersService.listByUserAndGroups(currentUserId, [group.id]),
+      )
+    : null;
+  const existingMembership = existingMemberships?.[0] ?? null;
+  const existingMember =
+    existingMembership && existingMembership.status === MEMBER_STATUS.ACTIVE
+      ? existingMembership
+      : null;
+
+  const inviteRecord: GroupInvite | null = await loadOptionalRecord(() =>
+    groupInvitesService.getByToken(request.token),
+  );
   if (inviteRecord && inviteRecord.status !== GROUP_INVITE_STATUS.PENDING) {
     return invalid(
       GROUP_INVITE_ERROR_CODES.INVITE_NOT_PENDING,
       GROUP_INVITE_ERROR_CODES.INVITE_NOT_PENDING,
       group.slug,
     );
-  }
-
-  let existingMember: GroupMember | null = null;
-  if (currentUserId) {
-    try {
-      const candidate = await groupMembersService.getByGroupAndUser(
-        group.id,
-        currentUserId,
-      );
-      if (candidate.status === MEMBER_STATUS.ACTIVE) {
-        existingMember = candidate;
-      }
-    } catch (err) {
-      if (!(err instanceof RecordNotFoundError)) throw err;
-    }
   }
 
   const { members } = await groupMembersService.listByGroup(group.id, { page: 1, pageSize: 100 });

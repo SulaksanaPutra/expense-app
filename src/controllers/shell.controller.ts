@@ -7,7 +7,6 @@ import {
 } from "@/dto/shell";
 import { UserResource } from "@/dto/users";
 import { authSession } from "@/lib/auth/session";
-import { UnauthenticatedError } from "@/lib/errors";
 import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
@@ -16,12 +15,7 @@ import { usersService } from "@/services/users.service";
 async function getContext(
   rawInput: unknown = {},
 ): Promise<GetShellContextResponse> {
-  let userId: string | null = null;
-  try {
-    userId = await authSession.getUserId();
-  } catch (err) {
-    if (!(err instanceof UnauthenticatedError)) throw err;
-  }
+  const userId = await authSession.getOptionalUserId();
   parseInput(z.object({}).optional().default({}), rawInput);
   if (!userId) {
     return {

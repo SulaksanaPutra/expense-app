@@ -351,6 +351,7 @@
           "auth"
         ],
         "summary": "GET /api/auth/callback",
+        "security": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -387,6 +388,7 @@
           "auth"
         ],
         "summary": "POST /api/auth/magic-link",
+        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -444,6 +446,7 @@
           "auth"
         ],
         "summary": "POST /api/auth/oauth/google",
+        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -555,6 +558,7 @@
           "auth"
         ],
         "summary": "POST /api/auth/passkey/{action}",
+        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -594,6 +598,7 @@
           "auth"
         ],
         "summary": "POST /api/auth/sign-out",
+        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -804,6 +809,7 @@
           "dev"
         ],
         "summary": "GET /api/dev/demo-login",
+        "security": [],
         "responses": {
           "200": {
             "description": "OK",

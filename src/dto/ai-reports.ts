@@ -18,6 +18,7 @@ import type { ReportExecutionDataResource } from "./reports";
 
 export interface AiBuilderChatRequest {
   messages: Array<{ role: AiChatRole; content: string }>;
+  groupId?: string;
   currentSpec?: ReportSpecRequest | null;
   anchorCycleSlug?: string;
   groups?: Array<{
