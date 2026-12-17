@@ -1,7 +1,7 @@
+import { queryExpenseById } from "@/lib/supabase/queries";
 import { sessionService } from "@/services/session.service";
 import {
   EXPENSE_ADJUSTMENT_TABLE,
-  EXPENSE_TABLE,
   type Expense,
   type ExpenseAdjustment,
 } from "@/types";
@@ -37,15 +37,7 @@ async function getExpenseById(
   groupId?: string,
 ): Promise<Expense> {
   const supabase = await sessionService.getClient();
-  let query = supabase
-    .from(EXPENSE_TABLE.EXPENSES)
-    .select("*")
-    .eq("id", expenseId)
-    .is("deleted_at", null);
-  if (groupId) {
-    query = query.eq("group_id", groupId);
-  }
-  return query.single();
+  return queryExpenseById(supabase, expenseId, groupId);
 }
 
 export const expenseAdjustmentsService = {

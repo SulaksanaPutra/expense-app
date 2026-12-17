@@ -1,3 +1,7 @@
+import {
+  queryGroupById,
+  queryGroupSettingsByGroup,
+} from "@/lib/supabase/queries";
 import { createReceiptSignedUrl, uploadReceiptObject } from "@/lib/supabase/storage";
 import type {
   GetReceiptSignedUrlOutput,
@@ -53,11 +57,7 @@ async function assertGroupUploadAllowed(
   memberRole: MemberRole,
 ): Promise<void> {
   const supabase = await sessionService.getClient();
-  const group = await supabase
-    .from("groups")
-    .select("*")
-    .eq("id", groupId)
-    .single();
+  const group = await queryGroupById(supabase, groupId);
   if (group.status === GROUP_STATUS.ARCHIVED) {
     throw new DomainConflictError({
       code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
@@ -66,11 +66,7 @@ async function assertGroupUploadAllowed(
 
   let settings: GroupSetting | null = null;
   try {
-    settings = await supabase
-      .from("group_settings")
-      .select("*")
-      .eq("group_id", groupId)
-      .single();
+    settings = await queryGroupSettingsByGroup(supabase, groupId);
   } catch (err) {
     if (!(err instanceof RecordNotFoundError)) {
       throw err;

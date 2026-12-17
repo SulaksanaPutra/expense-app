@@ -1,4 +1,5 @@
 import { requireGroup } from "@/lib/security/ledger-guards";
+import { queryGroupById } from "@/lib/supabase/queries";
 import { sessionService } from "@/services/session.service";
 import { BILLING_CYCLE_STATUS, type BillingCycle, type Group } from "@/types";
 
@@ -38,7 +39,7 @@ async function getOpenByGroup(groupId: string): Promise<BillingCycle> {
 async function getGroupById(groupId: string): Promise<Group> {
   return requireGroup(async () => {
     const supabase = await sessionService.getClient();
-    return supabase.from("groups").select("*").eq("id", groupId).single();
+    return queryGroupById(supabase, groupId);
   });
 }
 

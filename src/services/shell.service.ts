@@ -1,20 +1,14 @@
 import type { ShellContextOutput, ShellGroupOutput } from "@/dto/shell";
 import { loadOptionalRecord } from "@/lib/errors/optional-record";
-import { sessionService } from "@/services/session.service";
 import {
-  COMMON_DB_SELECT,
-  GROUP_STATUS,
-  NOTIFICATIONS_COLUMN,
-  NOTIFICATIONS_SELECT,
-  NOTIFICATIONS_TABLE,
-  PAYMENT_RAIL,
-  SPLIT_METHOD,
-  USER_SETTINGS_COLUMN,
-  USER_SETTINGS_TABLE,
-  USERS_COLUMN,
-  USERS_TABLE,
-  type Notification,
-} from "@/types";
+  queryGroupMembersByUser,
+  queryGroupsByIds,
+  queryNotificationsByUser,
+  queryUserById,
+  queryUserSettingsByUserId,
+} from "@/lib/supabase/queries";
+import { sessionService } from "@/services/session.service";
+import { GROUP_STATUS, PAYMENT_RAIL, SPLIT_METHOD } from "@/types";
 
 async function getContext(
   userId: string,
@@ -25,37 +19,15 @@ async function getContext(
 
   const [user, userSettings, membershipsResult, notificationsResult] =
     await Promise.all([
+      loadOptionalRecord(async () => queryUserById(supabase, userId)),
       loadOptionalRecord(async () =>
-        supabase
-          .from(USERS_TABLE.USERS)
-          .select(COMMON_DB_SELECT.ALL)
-          .eq(USERS_COLUMN.ID, userId)
-          .single(),
+        queryUserSettingsByUserId(supabase, userId),
       ),
-      loadOptionalRecord(async () =>
-        supabase
-          .from(USER_SETTINGS_TABLE.USER_SETTINGS)
-          .select(COMMON_DB_SELECT.ALL)
-          .eq(USER_SETTINGS_COLUMN.USER_ID, userId)
-          .single(),
-      ),
-      loadOptionalRecord(async () =>
-        supabase
-          .from("group_members")
-          .select("*")
-          .eq("user_id", userId)
-          .order("joined_at", { ascending: true }),
-      ),
+      loadOptionalRecord(async () => queryGroupMembersByUser(supabase, userId)),
       includeNotifications
-        ? loadOptionalRecord(async () => {
-            const rows = await supabase
-              .from(NOTIFICATIONS_TABLE.NOTIFICATIONS)
-              .select(NOTIFICATIONS_SELECT.LIST)
-              .eq(NOTIFICATIONS_COLUMN.USER_ID, userId)
-              .order(NOTIFICATIONS_COLUMN.CREATED_AT, { ascending: false })
-              .range(0, 24);
-            return rows as Notification[];
-          })
+        ? loadOptionalRecord(async () =>
+            queryNotificationsByUser(supabase, userId, { rangeEnd: 24 }),
+          )
         : Promise.resolve(null),
     ]);
 
@@ -68,11 +40,7 @@ async function getContext(
   const groups =
     uniqueGroupIds.length > 0
       ? ((await loadOptionalRecord(async () =>
-          supabase
-            .from("groups")
-            .select("*")
-            .in("id", uniqueGroupIds)
-            .order("created_at", { ascending: true }),
+          queryGroupsByIds(supabase, uniqueGroupIds),
         )) ?? [])
       : [];
 

@@ -3,6 +3,7 @@ import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { InterpretReportPromptRequest } from "@/dto/service-internals";
 import { AiServiceUnavailableError } from "@/lib/errors";
+import { queryGroupsByIds } from "@/lib/supabase/queries";
 import { REPORT_DATASET_REGISTRY } from "@/lib/transform/report-dataset-registry";
 import { sessionService } from "@/services/session.service";
 import {
@@ -75,13 +76,8 @@ function emitTelemetryEvent(payload: Record<string, unknown>): void {
 }
 
 async function listGroupsByIds(groupIds: string[]): Promise<Group[]> {
-  const uniqueIds = Array.from(new Set(groupIds.filter(Boolean)));
   const supabase = await sessionService.getClient();
-  return supabase
-    .from("groups")
-    .select("*")
-    .in("id", uniqueIds)
-    .order("created_at", { ascending: true });
+  return queryGroupsByIds(supabase, groupIds);
 }
 
 async function interpretReportPrompt(

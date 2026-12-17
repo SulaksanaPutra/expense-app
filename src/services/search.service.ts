@@ -3,13 +3,9 @@ import type {
   SearchGroupMatchOutput,
   SearchOutput,
 } from "@/dto/search";
+import { queryExpenses, queryGroupsByIds } from "@/lib/supabase/queries";
 import { sessionService } from "@/services/session.service";
-import {
-  COMMON_CHAR,
-  COMMON_DEFAULT,
-  EXPENSE_TABLE,
-  GROUP_STATUS,
-} from "@/types";
+import { COMMON_CHAR, COMMON_DEFAULT, GROUP_STATUS } from "@/types";
 
 async function search(
   activeGroupIds: string[],
@@ -22,11 +18,7 @@ async function search(
 
   const groups =
     uniqueGroupIds.length > 0
-      ? await supabase
-          .from("groups")
-          .select("*")
-          .in("id", uniqueGroupIds)
-          .order("created_at", { ascending: true })
+      ? await queryGroupsByIds(supabase, uniqueGroupIds)
       : [];
 
   const activeGroups = groups.filter(
@@ -54,17 +46,12 @@ async function search(
     activeGroups.length > 0 &&
     !(rawQuery.trim().length > 0 && cleaned.length === 0);
 
-  let expensesQuery = supabase
-    .from(EXPENSE_TABLE.EXPENSES)
-    .select("*")
-    .is("deleted_at", null)
-    .order("expense_date", { ascending: false });
-
-  if (cleaned) {
-    expensesQuery = expensesQuery.ilike("description", `%${cleaned}%`);
-  }
-
-  const expenses = shouldQueryExpenses ? await expensesQuery.range(0, 49) : [];
+  const expenses = shouldQueryExpenses
+    ? await queryExpenses(supabase, {
+        search: cleaned || undefined,
+        rangeEnd: 49,
+      })
+    : [];
 
   const scopedExpenses = expenses
     .filter((e) => groupMap.has(e.group_id))

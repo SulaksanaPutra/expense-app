@@ -1,11 +1,10 @@
 import type { PollRealtimeEventsOutput } from "@/dto/realtime";
-import { sessionService } from "@/services/session.service";
 import {
-  EXPENSE_TABLE,
-  NOTIFICATIONS_COLUMN,
-  NOTIFICATIONS_SELECT,
-  NOTIFICATIONS_TABLE,
-} from "@/types";
+  queryExpenses,
+  queryNotificationsByUser,
+  querySettlementsByGroup,
+} from "@/lib/supabase/queries";
+import { sessionService } from "@/services/session.service";
 
 function maxIsoTimestamp(
   timestamps: Array<string | null | undefined>,
@@ -35,45 +34,31 @@ async function poll(input: {
   let latestExpenseAt: string | null;
   let latestSettlementAt: string | null;
 
-  const notificationsQuery = supabase
-    .from(NOTIFICATIONS_TABLE.NOTIFICATIONS)
-    .select(NOTIFICATIONS_SELECT.LIST)
-    .eq(NOTIFICATIONS_COLUMN.USER_ID, userId)
-    .order(NOTIFICATIONS_COLUMN.CREATED_AT, { ascending: false })
-    .limit(30);
+  const notificationsPromise = queryNotificationsByUser(supabase, userId, {
+    limit: 30,
+  });
 
   if (groupId) {
     const [notificationsRows, expensesRows, settlementsRows] =
       await Promise.all([
-        notificationsQuery,
-        supabase
-          .from(EXPENSE_TABLE.EXPENSES)
-          .select("*")
-          .is("deleted_at", null)
-          .eq("group_id", groupId)
-          .order("expense_date", { ascending: false })
-          .order("created_at", { ascending: false })
-          .limit(1),
-        supabase
-          .from("settlements")
-          .select("*")
-          .eq("group_id", groupId)
-          .order("settled_at", { ascending: false })
-          .limit(1),
+        notificationsPromise,
+        queryExpenses(supabase, {
+          groupId,
+          orderByCreatedAtDesc: true,
+          limit: 1,
+        }),
+        querySettlementsByGroup(supabase, groupId, { limit: 1 }),
       ]);
     notifications = notificationsRows;
     latestExpenseAt = expensesRows[0]?.created_at ?? null;
     latestSettlementAt = settlementsRows[0]?.settled_at ?? null;
   } else {
     const [notificationsRows, expensesRows] = await Promise.all([
-      notificationsQuery,
-      supabase
-        .from(EXPENSE_TABLE.EXPENSES)
-        .select("*")
-        .is("deleted_at", null)
-        .order("expense_date", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(1),
+      notificationsPromise,
+      queryExpenses(supabase, {
+        orderByCreatedAtDesc: true,
+        limit: 1,
+      }),
     ]);
     notifications = notificationsRows;
     latestExpenseAt = expensesRows[0]?.created_at ?? null;
