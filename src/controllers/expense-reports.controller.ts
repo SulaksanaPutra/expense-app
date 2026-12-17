@@ -18,7 +18,7 @@ import {
   MEMBER_STATUS,
 } from "@/types";
 
-async function getReport(
+async function list(
   rawInput: unknown = {},
 ): Promise<ListExpenseReportsResponse> {
   const request = parseInput(
@@ -123,5 +123,5 @@ async function getReport(
 }
 
 export const expenseReportsController = {
-  getReport,
+  list,
 };

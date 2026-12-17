@@ -1,89 +1,101 @@
-import type { ShellGroupResource } from "@/dto/shell";
-import { UserResource } from "@/dto/users";
+import type { ShellContextOutput, ShellGroupOutput } from "@/dto/shell";
 import { loadOptionalRecord } from "@/lib/errors/optional-record";
-import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
-import { notificationsService } from "@/services/notifications.service";
-import { userSettingsService } from "@/services/user-settings.service";
-import { usersService } from "@/services/users.service";
+import { sessionService } from "@/services/session.service";
 import {
+  COMMON_DB_SELECT,
   GROUP_STATUS,
+  NOTIFICATIONS_COLUMN,
+  NOTIFICATIONS_SELECT,
+  NOTIFICATIONS_TABLE,
   PAYMENT_RAIL,
   SPLIT_METHOD,
+  USER_SETTINGS_COLUMN,
+  USER_SETTINGS_TABLE,
+  USERS_COLUMN,
+  USERS_TABLE,
   type Notification,
-  type PaymentRail,
-  type SplitMethod,
-  type User,
 } from "@/types";
-
-interface ShellContextData {
-  user:
-    | (User & {
-        avatarUrl?: string | null;
-        defaultSplitMethod: SplitMethod;
-        defaultPaymentRail: PaymentRail;
-      })
-    | null;
-  groups: ShellGroupResource[];
-  notifications: Notification[];
-}
 
 async function getContext(
   userId: string,
   options: { includeNotifications?: boolean } = {},
-): Promise<ShellContextData> {
+): Promise<ShellContextOutput> {
+  const supabase = await sessionService.getClient();
   const includeNotifications = options.includeNotifications !== false;
 
   const [user, userSettings, membershipsResult, notificationsResult] =
     await Promise.all([
-      loadOptionalRecord(() => usersService.getById(userId)),
-      loadOptionalRecord(() => userSettingsService.getByUserId(userId)),
-      loadOptionalRecord(() => groupMembersService.listByUser(userId)),
+      loadOptionalRecord(async () =>
+        supabase
+          .from(USERS_TABLE.USERS)
+          .select(COMMON_DB_SELECT.ALL)
+          .eq(USERS_COLUMN.ID, userId)
+          .single(),
+      ),
+      loadOptionalRecord(async () =>
+        supabase
+          .from(USER_SETTINGS_TABLE.USER_SETTINGS)
+          .select(COMMON_DB_SELECT.ALL)
+          .eq(USER_SETTINGS_COLUMN.USER_ID, userId)
+          .single(),
+      ),
+      loadOptionalRecord(async () =>
+        supabase
+          .from("group_members")
+          .select("*")
+          .eq("user_id", userId)
+          .order("joined_at", { ascending: true }),
+      ),
       includeNotifications
-        ? loadOptionalRecord(() =>
-            notificationsService.list(userId, { pageSize: 25 }),
-          )
+        ? loadOptionalRecord(async () => {
+            const rows = await supabase
+              .from(NOTIFICATIONS_TABLE.NOTIFICATIONS)
+              .select(NOTIFICATIONS_SELECT.LIST)
+              .eq(NOTIFICATIONS_COLUMN.USER_ID, userId)
+              .order(NOTIFICATIONS_COLUMN.CREATED_AT, { ascending: false })
+              .range(0, 24);
+            return rows as Notification[];
+          })
         : Promise.resolve(null),
     ]);
 
-  if (!user) {
-    return {
-      user: null,
-      groups: [],
-      notifications: [],
-    };
-  }
+  const memberships = user ? (membershipsResult ?? []) : [];
+  const notifications = user ? (notificationsResult ?? []) : [];
 
-  const memberships = membershipsResult ?? [];
-  const notifications = notificationsResult?.notifications ?? [];
-
-  const groupIds = memberships.map((membership) => membership.group_id);
+  const uniqueGroupIds = Array.from(
+    new Set(memberships.map((membership) => membership.group_id).filter(Boolean)),
+  );
   const groups =
-    groupIds.length > 0
-      ? ((await loadOptionalRecord(() => groupsService.listByIds(groupIds))) ??
-        [])
+    uniqueGroupIds.length > 0
+      ? ((await loadOptionalRecord(async () =>
+          supabase
+            .from("groups")
+            .select("*")
+            .in("id", uniqueGroupIds)
+            .order("created_at", { ascending: true }),
+        )) ?? [])
       : [];
 
   const activeGroups = groups.filter(
     (group) => group.status !== GROUP_STATUS.ARCHIVED,
   );
 
-  const baseUser = UserResource.from(user);
-  const enrichedUser = {
-    ...user,
-    avatarUrl: baseUser.avatarUrl,
-    defaultSplitMethod:
-      userSettings?.notification_prefs?.default_split_method ??
-      SPLIT_METHOD.EQUAL,
-    defaultPaymentRail:
-      userSettings?.notification_prefs?.payment_methods?.[0]?.rail ??
-      PAYMENT_RAIL.VENMO,
-  };
+  const enrichedUser = user
+    ? {
+        ...user,
+        defaultSplitMethod:
+          userSettings?.notification_prefs?.default_split_method ??
+          SPLIT_METHOD.EQUAL,
+        defaultPaymentRail:
+          userSettings?.notification_prefs?.payment_methods?.[0]?.rail ??
+          PAYMENT_RAIL.VENMO,
+      }
+    : null;
 
   const membershipByGroupId = new Map(
     memberships.map((membership) => [membership.group_id, membership]),
   );
-  const shellGroups: ShellGroupResource[] = activeGroups.map((group) => {
+  const shellGroups: ShellGroupOutput[] = activeGroups.map((group) => {
     const selfMembership = membershipByGroupId.get(group.id);
     return {
       id: group.id,

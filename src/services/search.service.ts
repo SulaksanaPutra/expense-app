@@ -1,46 +1,37 @@
 import type {
   SearchExpenseMatchOutput,
   SearchGroupMatchOutput,
+  SearchOutput,
 } from "@/dto/search";
-import { expensesService } from "@/services/expenses.service";
-import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
+import { sessionService } from "@/services/session.service";
 import {
   COMMON_CHAR,
   COMMON_DEFAULT,
+  EXPENSE_TABLE,
   GROUP_STATUS,
-  MEMBER_STATUS,
 } from "@/types";
 
-interface SearchResults {
-  groups: SearchGroupMatchOutput[];
-  expenses: SearchExpenseMatchOutput[];
-}
-
 async function search(
-  userId: string,
+  activeGroupIds: string[],
   rawQueryInput: string,
-): Promise<SearchResults> {
+): Promise<SearchOutput> {
+  const supabase = await sessionService.getClient();
   const rawQuery = rawQueryInput.slice(0, 100);
   const cleaned = rawQuery.replace(/[%_\\,()"]/g, COMMON_CHAR.SPACE).trim();
-  const memberships = await groupMembersService.listByUser(userId);
-  const activeGroupIds = memberships
-    .filter((m) => m.status === MEMBER_STATUS.ACTIVE)
-    .map((m) => m.group_id);
+  const uniqueGroupIds = Array.from(new Set(activeGroupIds.filter(Boolean)));
 
-  if (activeGroupIds.length === 0) {
-    return { groups: [], expenses: [] };
-  }
-
-  const groups = await groupsService.listByIds(activeGroupIds);
+  const groups =
+    uniqueGroupIds.length > 0
+      ? await supabase
+          .from("groups")
+          .select("*")
+          .in("id", uniqueGroupIds)
+          .order("created_at", { ascending: true })
+      : [];
 
   const activeGroups = groups.filter(
     (g) => g.status !== GROUP_STATUS.ARCHIVED,
   );
-  if (activeGroups.length === 0) {
-    return { groups: [], expenses: [] };
-  }
-
   const groupMap = new Map(activeGroups.map((g) => [g.id, g]));
   const lowerQ = rawQuery.trim().toLowerCase();
   const matchingGroups: SearchGroupMatchOutput[] = activeGroups
@@ -59,18 +50,21 @@ async function search(
       status: g.status,
     }));
 
-  if (rawQuery.trim().length > 0 && cleaned.length === 0) {
-    return {
-      groups: matchingGroups,
-      expenses: [],
-    };
+  const shouldQueryExpenses =
+    activeGroups.length > 0 &&
+    !(rawQuery.trim().length > 0 && cleaned.length === 0);
+
+  let expensesQuery = supabase
+    .from(EXPENSE_TABLE.EXPENSES)
+    .select("*")
+    .is("deleted_at", null)
+    .order("expense_date", { ascending: false });
+
+  if (cleaned) {
+    expensesQuery = expensesQuery.ilike("description", `%${cleaned}%`);
   }
 
-  const listResult = await expensesService.list({
-    searchQuery: cleaned || undefined,
-    pageSize: 50,
-  });
-  const expenses = listResult.expenses;
+  const expenses = shouldQueryExpenses ? await expensesQuery.range(0, 49) : [];
 
   const scopedExpenses = expenses
     .filter((e) => groupMap.has(e.group_id))

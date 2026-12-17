@@ -2,7 +2,6 @@ import type {
   ListExpenseReportsOutput,
   ListExpenseReportsRequest,
 } from "@/dto/expense-reports";
-import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import {
   EXPENSE_REPORT_FILTER,
@@ -72,7 +71,13 @@ async function getByExpenseId(expenseId: string): Promise<ExpenseReport> {
 }
 
 async function listGroupsByIds(groupIds: string[]): Promise<Group[]> {
-  return groupsService.listByIds(groupIds);
+  const uniqueIds = Array.from(new Set(groupIds.filter(Boolean)));
+  const supabase = await sessionService.getClient();
+  return supabase
+    .from("groups")
+    .select("*")
+    .in("id", uniqueIds)
+    .order("created_at", { ascending: true });
 }
 
 async function upsertProjection(rows: ExpenseReportInsert[]): Promise<void> {

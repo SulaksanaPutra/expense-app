@@ -5,13 +5,10 @@ import type {
   HelperGenerateReplyRequest,
 } from "@/dto/ai-helper";
 import { AiServiceUnavailableError } from "@/lib/errors";
-import { expensesService } from "@/services/expenses.service";
-import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
-import { settlementHandlesService } from "@/services/settlement-handles.service";
-import { settlementsService } from "@/services/settlements.service";
-import { usersService } from "@/services/users.service";
+import { sessionService } from "@/services/session.service";
 import {
+  COMMON_DB_SELECT,
+  EXPENSE_TABLE,
   GROUP_STATUS,
   HELPER_CHAT_ROLE,
   HELPER_ENTITY_KIND,
@@ -25,6 +22,8 @@ import {
   HELPER_REGEX_FLAGS,
   HELPER_RESPONSE_KIND,
   MEMBER_ROLE,
+  USERS_COLUMN,
+  USERS_TABLE,
   type HelperEntityLookupKind,
   type HelperPageId,
 } from "@/types";
@@ -37,6 +36,7 @@ import {
   buildHelperRedirectProposal,
 } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
+import { ALL_GROUPS_VALUE, isValidCycleSlug } from "@/utils/cycles";
 
 async function resolveEntityLookup(
   query: HelperEntityLookupRequest,
@@ -46,14 +46,17 @@ async function resolveEntityLookup(
     cycleSlug: string | null;
   },
 ): Promise<HelperEntityLookupOutput> {
+  const supabase = await sessionService.getClient();
+
   if (query.entityKind === HELPER_ENTITY_KIND.GROUPS) {
-    const result = await groupsService.list({
-      page: 1,
-      pageSize: HELPER_LIMITS.ENTITY_LIMIT,
-    });
+    const groups = await supabase
+      .from("groups")
+      .select("*")
+      .order("created_at", { ascending: true })
+      .limit(HELPER_LIMITS.ENTITY_LIMIT);
     return {
       entityKind: query.entityKind,
-      items: result.groups.slice(0, HELPER_LIMITS.ENTITY_LIMIT).map((group) => ({
+      items: groups.slice(0, HELPER_LIMITS.ENTITY_LIMIT).map((group) => ({
         id: group.id,
         label: group.name,
         detail: group.status,
@@ -64,13 +67,23 @@ async function resolveEntityLookup(
   if (query.entityKind === HELPER_ENTITY_KIND.MEMBERS) {
     const targetGroupId = query.groupId ?? context.activeGroupId;
     if (!targetGroupId) return { entityKind: query.entityKind, items: [] };
-    const result = await groupMembersService.listByGroup(targetGroupId, {
-      page: 1,
-      pageSize: HELPER_LIMITS.ENTITY_LIMIT,
-    });
-    const limited = result.members.slice(0, HELPER_LIMITS.ENTITY_LIMIT);
-    const userIds = limited.map((member) => member.user_id);
-    const users = userIds.length > 0 ? await usersService.listByIds(userIds) : [];
+    const members = await supabase
+      .from("group_members")
+      .select("*")
+      .eq("group_id", targetGroupId)
+      .order("joined_at", { ascending: true })
+      .limit(HELPER_LIMITS.ENTITY_LIMIT);
+    const limited = members.slice(0, HELPER_LIMITS.ENTITY_LIMIT);
+    const uniqueUserIds = Array.from(
+      new Set(limited.map((member) => member.user_id)),
+    );
+    const users =
+      uniqueUserIds.length > 0
+        ? await supabase
+            .from(USERS_TABLE.USERS)
+            .select(COMMON_DB_SELECT.ALL)
+            .in(USERS_COLUMN.ID, uniqueUserIds)
+        : [];
     const userById = new Map(users.map((user) => [user.id, user]));
     return {
       entityKind: query.entityKind,
@@ -94,16 +107,28 @@ async function resolveEntityLookup(
   }
 
   if (query.entityKind === HELPER_ENTITY_KIND.EXPENSES) {
-    const result = await expensesService.list({
-      groupId: query.groupId ?? context.activeGroupId ?? undefined,
-      cycleSlug: context.cycleSlug ?? undefined,
-      searchQuery: query.search,
-      page: 1,
-      pageSize: HELPER_LIMITS.ENTITY_LIMIT,
-    });
+    let expensesQuery = supabase
+      .from(EXPENSE_TABLE.EXPENSES)
+      .select("*")
+      .is("deleted_at", null);
+
+    const requestedGroupId = (query.groupId ?? context.activeGroupId)?.trim();
+    if (requestedGroupId && requestedGroupId !== ALL_GROUPS_VALUE) {
+      expensesQuery = expensesQuery.eq("group_id", requestedGroupId);
+    }
+
+    const searchQuery = query.search?.trim();
+    if (searchQuery) {
+      expensesQuery = expensesQuery.ilike("description", `%${searchQuery}%`);
+    }
+
+    const expenses = await expensesQuery
+      .order("expense_date", { ascending: false })
+      .limit(HELPER_LIMITS.ENTITY_LIMIT);
+
     return {
       entityKind: query.entityKind,
-      items: result.expenses
+      items: expenses
         .slice(0, HELPER_LIMITS.ENTITY_LIMIT)
         .map((expense) => ({
           id: expense.id,
@@ -116,15 +141,33 @@ async function resolveEntityLookup(
   if (query.entityKind === HELPER_ENTITY_KIND.SETTLEMENTS) {
     const targetGroupId = query.groupId ?? context.activeGroupId;
     if (!targetGroupId) return { entityKind: query.entityKind, items: [] };
-    const result = await settlementsService.list({
-      groupId: targetGroupId,
-      cycleSlug: context.cycleSlug ?? undefined,
-      page: 1,
-      pageSize: HELPER_LIMITS.ENTITY_LIMIT,
-    });
+    let settlementsQuery = supabase
+      .from("settlements")
+      .select("*")
+      .eq("group_id", targetGroupId)
+      .order("settled_at", { ascending: false });
+
+    if (context.cycleSlug && isValidCycleSlug(context.cycleSlug)) {
+      const [yearStr, monthStr] = context.cycleSlug.split("-");
+      const year = Number.parseInt(yearStr, 10);
+      const monthIdx = Number.parseInt(monthStr, 10) - 1;
+      const startIso = new Date(
+        Date.UTC(year, monthIdx, 1, 0, 0, 0, 0),
+      ).toISOString();
+      const endIso = new Date(
+        Date.UTC(year, monthIdx + 1, 1, 0, 0, 0, 0),
+      ).toISOString();
+      settlementsQuery = settlementsQuery
+        .gte("settled_at", startIso)
+        .lt("settled_at", endIso);
+    }
+
+    const settlements = await settlementsQuery.limit(
+      HELPER_LIMITS.ENTITY_LIMIT,
+    );
     return {
       entityKind: query.entityKind,
-      items: result.settlements
+      items: settlements
         .slice(0, HELPER_LIMITS.ENTITY_LIMIT)
         .map((settlement) => ({
           id: settlement.id,
@@ -134,7 +177,13 @@ async function resolveEntityLookup(
     };
   }
 
-  const handles = await settlementHandlesService.listByUser(context.userId);
+  const handles = await supabase
+    .from("settlement_handles")
+    .select("*")
+    .eq("user_id", context.userId)
+    .order("is_default", { ascending: false })
+    .order("created_at", { ascending: true })
+    .limit(HELPER_LIMITS.ENTITY_LIMIT);
   return {
     entityKind: query.entityKind,
     items: handles.slice(0, HELPER_LIMITS.ENTITY_LIMIT).map((handle) => ({

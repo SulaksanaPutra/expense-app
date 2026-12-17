@@ -2,12 +2,15 @@ import { z } from "zod";
 import type { ReportExecutionResponse, ReportPreviewRequest } from "@/dto/reports";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import type { ReportSpec } from "@/lib/transform/report-dataset-registry";
+import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
 import { generateSampleReportPreview } from "@/lib/transform/report-sample-preview";
 import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
 import { reportsService } from "@/services/reports.service";
 import { sessionService } from "@/services/session.service";
+import { transactionsService } from "@/services/transactions.service";
+import { usersService } from "@/services/users.service";
 import {
   BOOLEAN_STRING,
   GROUP_MEMBER_ERROR_CODES,
@@ -118,13 +121,24 @@ async function runTemplateReadOnly(rawInput: unknown): Promise<ReportExecutionRe
       direction: resolveSortDirection(request.sortDirection, template.spec_json.sort.direction),
     },
   };
-  return reportsService.executeLiveQuery(userId, mergedSpec, {
-    groupId: request.groupId,
-    cycleSlug: request.cycleSlug,
-    page: request.page,
-    pageSize: request.pageSize,
-    exportAll: Boolean(request.export),
-  });
+  return executeLiveReportQuery(
+    userId,
+    mergedSpec,
+    {
+      groupId: request.groupId,
+      cycleSlug: request.cycleSlug,
+      page: request.page,
+      pageSize: request.pageSize,
+      exportAll: Boolean(request.export),
+    },
+    {
+      getByGroupAndUser: groupMembersService.getByGroupAndUser,
+      listMembersByUser: groupMembersService.listByUser,
+      listGroupsByIds: reportsService.listGroupsByIds,
+      listUsersByIds: usersService.listByIds,
+      runExpenseReportQuery: transactionsService.runExpenseReportQuery,
+    },
+  );
 }
 
 async function runTemplateExplicit(rawInput: unknown): Promise<ReportExecutionResponse> {
@@ -160,13 +174,24 @@ async function runTemplateExplicit(rawInput: unknown): Promise<ReportExecutionRe
       direction: resolveSortDirection(request.sortDirection, template.spec_json.sort.direction),
     },
   };
-  const response = await reportsService.executeLiveQuery(userId, spec, {
-    groupId: request.groupId,
-    cycleSlug: request.cycleSlug,
-    page: request.page,
-    pageSize: request.pageSize,
-    exportAll: false,
-  });
+  const response = await executeLiveReportQuery(
+    userId,
+    spec,
+    {
+      groupId: request.groupId,
+      cycleSlug: request.cycleSlug,
+      page: request.page,
+      pageSize: request.pageSize,
+      exportAll: false,
+    },
+    {
+      getByGroupAndUser: groupMembersService.getByGroupAndUser,
+      listMembersByUser: groupMembersService.listByUser,
+      listGroupsByIds: reportsService.listGroupsByIds,
+      listUsersByIds: usersService.listByIds,
+      runExpenseReportQuery: transactionsService.runExpenseReportQuery,
+    },
+  );
   await reportsService.recordTemplateRun(
     request.templateId,
     userId,
@@ -218,13 +243,24 @@ async function executeUnsaved(rawInput: unknown): Promise<ReportExecutionRespons
       throw err;
     }
   }
-  return reportsService.executeLiveQuery(userId, request.spec, {
-    groupId: request.groupId,
-    cycleSlug: request.cycleSlug,
-    page: request.page,
-    pageSize: request.pageSize,
-    exportAll: Boolean(request.export),
-  });
+  return executeLiveReportQuery(
+    userId,
+    request.spec,
+    {
+      groupId: request.groupId,
+      cycleSlug: request.cycleSlug,
+      page: request.page,
+      pageSize: request.pageSize,
+      exportAll: Boolean(request.export),
+    },
+    {
+      getByGroupAndUser: groupMembersService.getByGroupAndUser,
+      listMembersByUser: groupMembersService.listByUser,
+      listGroupsByIds: reportsService.listGroupsByIds,
+      listUsersByIds: usersService.listByIds,
+      runExpenseReportQuery: transactionsService.runExpenseReportQuery,
+    },
+  );
 }
 
 export const reportsController = { preview, runTemplateReadOnly, runTemplateExplicit, executeUnsaved };

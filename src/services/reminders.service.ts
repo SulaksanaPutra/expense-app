@@ -1,6 +1,5 @@
 import { RecordNotFoundError } from "@/lib/errors";
 import { getPaginationRange } from "@/lib/api/pagination";
-import { groupDebtsService } from "@/services/group-debts.service";
 import { sessionService } from "@/services/session.service";
 import {
   COMMON_DB_COUNT,
@@ -138,7 +137,20 @@ async function listRecentForCooldown(request: {
 async function findGroupDebtsByGroups(
   groupIds: string[],
 ): Promise<GroupDebt[]> {
-  return groupDebtsService.findByGroups(groupIds);
+  const uniqueIds = Array.from(new Set(groupIds));
+  const supabase = await sessionService.getClient();
+  try {
+    return await supabase
+      .from("group_debts")
+      .select("*")
+      .in("group_id", uniqueIds)
+      .order("amount_cents", { ascending: false });
+  } catch (err) {
+    if (err instanceof RecordNotFoundError) {
+      return [];
+    }
+    throw err;
+  }
 }
 
 export const remindersService = {

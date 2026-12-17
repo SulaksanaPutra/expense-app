@@ -22,7 +22,7 @@ export interface SearchExpenseMatchOutput {
   cycleSlug: string;
 }
 
-interface SearchOutput {
+export interface SearchOutput {
   groups: SearchGroupMatchOutput[];
   expenses: SearchExpenseMatchOutput[];
 }

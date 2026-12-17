@@ -5,6 +5,7 @@ import {
   type ShellUserResource,
   ShellContextResource,
 } from "@/dto/shell";
+import { UserResource } from "@/dto/users";
 import { UnauthenticatedError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { sessionService } from "@/services/session.service";
@@ -45,7 +46,15 @@ async function getContext(
   const data: GetShellContextResponse["data"] & {
     user: ShellUserResource | null;
     groups: ShellGroupResource[];
-  } = ShellContextResource.from(context);
+  } = ShellContextResource.from({
+    ...context,
+    user: context.user
+      ? {
+          ...context.user,
+          avatarUrl: UserResource.from(context.user).avatarUrl,
+        }
+      : null,
+  });
   return { data };
 }
 

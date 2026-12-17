@@ -43,31 +43,6 @@ import {
 } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
 
-const ISO_DATE_REGEX = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const ISO_DATETIME_REGEX =
-  /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-
-function isValidIsoDate(value: string): boolean {
-  const match = ISO_DATE_REGEX.exec(value);
-  if (!match) return false;
-  const year = Number.parseInt(match[1], 10);
-  const month = Number.parseInt(match[2], 10);
-  const day = Number.parseInt(match[3], 10);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  return (
-    parsed.getUTCFullYear() === year &&
-    parsed.getUTCMonth() === month - 1 &&
-    parsed.getUTCDate() === day
-  );
-}
-
-function isValidIsoDateOrDateTime(value: string): boolean {
-  if (isValidIsoDate(value)) return true;
-  const dtMatch = ISO_DATETIME_REGEX.exec(value);
-  if (!dtMatch) return false;
-  return isValidIsoDate(dtMatch[1]) && Number.isFinite(Date.parse(value));
-}
-
 async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
   const request = parseInput(z.object({
       groupId: z.string().optional(),
@@ -150,7 +125,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
       description: z.string().trim().min(1).max(500),
       category: z.string().trim().min(1).max(80),
       amountCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v) && v > 0),
-      expenseDate: z.string().trim().refine(isValidIsoDateOrDateTime).optional(),
+      expenseDate: z.string().trim().pipe(z.union([z.iso.date(), z.iso.datetime({ offset: true })])).optional(),
       splitMethod: z.enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES]).optional(),
       splitBreakdown: z.array(z.object({
         userId: z.uuid(),
@@ -224,7 +199,7 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
       description: z.string().trim().min(1).max(500).optional(),
       category: z.string().trim().min(1).max(80).optional(),
       amountCents: z.number().int().refine((v: number): boolean => Number.isSafeInteger(v) && v > 0).optional(),
-      expenseDate: z.string().trim().refine(isValidIsoDateOrDateTime).optional(),
+      expenseDate: z.string().trim().pipe(z.union([z.iso.date(), z.iso.datetime({ offset: true })])).optional(),
       splitMethod: z.enum([SPLIT_METHOD.EQUAL, SPLIT_METHOD.PERCENTAGE, SPLIT_METHOD.EXACT, SPLIT_METHOD.SHARES]).optional(),
       splitBreakdown: z.array(z.object({
         userId: z.uuid(),

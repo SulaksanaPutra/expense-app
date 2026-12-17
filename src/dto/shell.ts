@@ -14,6 +14,32 @@ import type {
 import type { ApiResponse } from "./common";
 import { NotificationResource } from "./notifications";
 
+export interface ShellGroupOutput {
+  id: string;
+  name: string;
+  slug?: string;
+  status: GroupStatus;
+  groupType: GroupType;
+  category?: GroupCategory;
+  baseCurrency: string;
+  splitMode?: SplitMode;
+  currentUserRole?: MemberRole | null;
+  currentUserStatus?: MemberStatus | null;
+  activeSplitCount: number;
+}
+
+export interface ShellContextOutput {
+  user:
+    | (User & {
+        avatarUrl?: string | null;
+        defaultSplitMethod: SplitMethod;
+        defaultPaymentRail: PaymentRail;
+      })
+    | null;
+  groups: ShellGroupOutput[];
+  notifications: Notification[];
+}
+
 export interface ShellGroupResource {
   id: string;
   name: string;
@@ -29,7 +55,7 @@ export interface ShellGroupResource {
 }
 
 const ShellGroupResource = createTransformer<
-  ShellGroupResource,
+  ShellGroupOutput,
   ShellGroupResource
 >("ShellGroupResource", {
   id: "id",
@@ -85,15 +111,7 @@ export interface ShellContextResource {
 }
 
 export const ShellContextResource = createTransformer<
-  {
-    user: (User & {
-      avatarUrl?: string | null;
-      defaultSplitMethod: SplitMethod;
-      defaultPaymentRail: PaymentRail;
-    }) | null;
-    groups: ShellGroupResource[];
-    notifications: Notification[];
-  },
+  ShellContextOutput,
   ShellContextResource
 >("ShellContextResource", {
   user: (src) => (src.user ? ShellUserResource.from(src.user) : null),

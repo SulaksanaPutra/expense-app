@@ -1,7 +1,7 @@
-import { expensesService } from "@/services/expenses.service";
 import { sessionService } from "@/services/session.service";
 import {
   EXPENSE_REVISION_TABLE,
+  EXPENSE_TABLE,
   type Expense,
   type ExpenseRevision,
 } from "@/types";
@@ -28,7 +28,13 @@ async function getLatestByExpense(
 }
 
 async function getExpenseById(expenseId: string): Promise<Expense> {
-  return expensesService.getById(expenseId);
+  const supabase = await sessionService.getClient();
+  return supabase
+    .from(EXPENSE_TABLE.EXPENSES)
+    .select("*")
+    .eq("id", expenseId)
+    .is("deleted_at", null)
+    .single();
 }
 
 export const expenseRevisionsService = {

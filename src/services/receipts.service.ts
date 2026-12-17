@@ -11,8 +11,6 @@ import {
   RecordNotFoundError,
   ValidationDomainError,
 } from "@/lib/errors";
-import { groupSettingsService } from "@/services/group-settings.service";
-import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import {
   GROUP_AUDIT_EVENT_TYPE,
@@ -23,6 +21,7 @@ import {
   RECEIPT_CONSTANTS,
   RECEIPT_ERROR_CODES,
   RECEIPT_HEIF_BRANDS,
+  type GroupSetting,
   type MemberRole,
 } from "@/types";
 
@@ -53,18 +52,25 @@ async function assertGroupUploadAllowed(
   groupId: string,
   memberRole: MemberRole,
 ): Promise<void> {
-  const group = await groupsService.getById(groupId);
+  const supabase = await sessionService.getClient();
+  const group = await supabase
+    .from("groups")
+    .select("*")
+    .eq("id", groupId)
+    .single();
   if (group.status === GROUP_STATUS.ARCHIVED) {
     throw new DomainConflictError({
       code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
     });
   }
 
-  let settings: Awaited<
-    ReturnType<typeof groupSettingsService.getByGroup>
-  > | null = null;
+  let settings: GroupSetting | null = null;
   try {
-    settings = await groupSettingsService.getByGroup(groupId);
+    settings = await supabase
+      .from("group_settings")
+      .select("*")
+      .eq("group_id", groupId)
+      .single();
   } catch (err) {
     if (!(err instanceof RecordNotFoundError)) {
       throw err;

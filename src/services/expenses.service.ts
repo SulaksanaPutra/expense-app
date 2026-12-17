@@ -1,6 +1,5 @@
 import type { ListExpensesOutput, ListExpensesRequest } from "@/dto/expenses";
 import { getPaginationRange } from "@/lib/api/pagination";
-import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import {
   EXPENSE_OWNERSHIP_FILTER,
@@ -69,12 +68,16 @@ async function getById(expenseId: string, groupId?: string): Promise<Expense> {
 }
 
 async function listGroups(): Promise<Group[]> {
-  const { groups } = await groupsService.list();
-  return groups;
+  const supabase = await sessionService.getClient();
+  return supabase
+    .from("groups")
+    .select("*")
+    .order("created_at", { ascending: true });
 }
 
 async function getGroupById(groupId: string): Promise<Group> {
-  return groupsService.getById(groupId);
+  const supabase = await sessionService.getClient();
+  return supabase.from("groups").select("*").eq("id", groupId).single();
 }
 
 export const expensesService = { list, getById, listGroups, getGroupById };

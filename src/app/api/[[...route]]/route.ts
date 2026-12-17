@@ -248,7 +248,7 @@ app.post("/settings/sessions/revoke", dispatchWithDeviceMeta(securitySessionsCon
 app.post("/settings/sessions/revoke-others", dispatchWithDeviceMeta(securitySessionsController.revokeOthers));
 
 app.get("/expenses", dispatch(expensesController.list));
-app.get("/expenses/report", dispatch(expenseReportsController.getReport));
+app.get("/expenses/report", dispatch(expenseReportsController.list));
 app.post("/expenses", dispatch(expensesController.create, 201));
 app.patch("/expenses/:expenseId", dispatch(expensesController.update));
 app.delete("/expenses/:expenseId", dispatch(expensesController.remove));
