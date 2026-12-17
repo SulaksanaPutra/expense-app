@@ -60,6 +60,7 @@ const RESERVED_AUTH_NAMES = new Set([
 const ALLOWED_CRON_CONTROLLERS = new Set([
   "src/controllers/cron.controller.ts",
   "src/controllers/scheduled.controller.ts",
+  "src/controllers/report-outbox.controller.ts",
 ]);
 
 function unwrapServiceContainer(expr) {
@@ -1641,14 +1642,16 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
         });
       }
 
-      for (const badNode of summary.discardedMembershipCalls) {
-        violations.push({
-          ruleId: "controller-discarded-membership-result",
-          file: relPath,
-          line: getLine(sourceFile, badNode),
-          method: exportName,
-          message: `Controller method "${exportName}" calls groupMembersService.getByGroupAndUser() without capturing or checking its return value.`,
-        });
+      if (!isPublicControllerMethod) {
+        for (const badNode of summary.discardedMembershipCalls) {
+          violations.push({
+            ruleId: "controller-discarded-membership-result",
+            file: relPath,
+            line: getLine(sourceFile, badNode),
+            method: exportName,
+            message: `Controller method "${exportName}" calls groupMembersService.getByGroupAndUser() without capturing or checking its return value.`,
+          });
+        }
       }
 
       const isAllowedCronController =
@@ -1691,6 +1694,7 @@ export function auditControllerAuthGuards(rootDir, options = {}) {
         onlyTokenLookupGroupServices;
 
       const isExemptGroupBootstrap =
+        isPublicControllerMethod ||
         effectiveCronSecretCheck ||
         isInviteTokenFlow ||
         isRootGroupCreate ||

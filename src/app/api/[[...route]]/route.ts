@@ -292,6 +292,7 @@ app.patch("/group-members/:userId", dispatch(groupMembersController.updateRole))
 app.delete("/group-members/:userId", dispatch(groupMembersController.remove));
 
 app.get("/group-invites", dispatch(groupInvitesController.list));
+app.get("/group-invites/preview", dispatch(groupInvitesController.preview));
 app.post("/group-invites", dispatch(groupInvitesController.create, 201));
 app.delete("/group-invites/:inviteId", dispatch(groupInvitesController.revoke));
 app.post("/group-invites/accept", dispatch(groupInvitesController.accept));

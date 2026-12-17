@@ -1483,6 +1483,63 @@
         }
       }
     },
+    "/api/group-invites/preview": {
+      "get": {
+        "operationId": "get_group_invites_preview",
+        "tags": [
+          "group-invites"
+        ],
+        "summary": "GET /api/group-invites/preview",
+        "security": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    },
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/group-invites/accept": {
       "post": {
         "operationId": "post_group_invites_accept",
@@ -4256,6 +4313,7 @@
           "shell"
         ],
         "summary": "GET /api/shell",
+        "security": [],
         "responses": {
           "200": {
             "description": "OK",

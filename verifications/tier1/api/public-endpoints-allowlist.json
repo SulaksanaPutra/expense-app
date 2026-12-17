@@ -44,6 +44,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/group-invites/preview",
+      "reason": "Public group invite preview endpoint callable prior to sign-in."
+    },
+    {
+      "method": "GET",
       "path": "/api/health",
       "reason": "Unauthenticated liveness probe for load balancers and CI health checks."
     },
@@ -51,6 +56,11 @@
       "method": "GET",
       "path": "/api/ready",
       "reason": "Unauthenticated readiness probe for orchestration and deployment gates."
+    },
+    {
+      "method": "GET",
+      "path": "/api/shell",
+      "reason": "Optional-auth shell bootstrap endpoint returning null user when unauthenticated."
     }
   ]
 }
