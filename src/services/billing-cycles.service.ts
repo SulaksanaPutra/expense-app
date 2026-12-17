@@ -1,5 +1,7 @@
+import { requireGroup } from "@/lib/security/ledger-guards";
+import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
-import { BILLING_CYCLE_STATUS, type BillingCycle } from "@/types";
+import { BILLING_CYCLE_STATUS, type BillingCycle, type Group } from "@/types";
 
 async function listByGroup(groupId: string): Promise<BillingCycle[]> {
   const supabase = await sessionService.getClient();
@@ -34,8 +36,13 @@ async function getOpenByGroup(groupId: string): Promise<BillingCycle> {
     .single();
 }
 
+async function getGroupById(groupId: string): Promise<Group> {
+  return requireGroup(() => groupsService.getById(groupId));
+}
+
 export const billingCyclesService = {
   listByGroup,
   getById,
   getOpenByGroup,
+  getGroupById,
 };

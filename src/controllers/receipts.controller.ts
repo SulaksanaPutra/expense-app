@@ -5,21 +5,12 @@ import {
   ReceiptUploadResource,
   type UploadReceiptResponse,
 } from "@/dto/receipts";
-import {
-  AccessDeniedError,
-  DomainConflictError,
-  RecordNotFoundError,
-} from "@/lib/errors";
+import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupSettingsService } from "@/services/group-settings.service";
-import { groupsService } from "@/services/groups.service";
 import { receiptsService } from "@/services/receipts.service";
 import { sessionService } from "@/services/session.service";
 import {
-  GROUP_AUDIT_EVENT_TYPE,
-  GROUP_STATUS,
-  MEMBER_ROLE,
   MEMBER_STATUS,
   RECEIPT_CONSTANTS,
   RECEIPT_ERROR_CODES,
@@ -135,33 +126,10 @@ async function upload(
       throw new AccessDeniedError({ code: RECEIPT_ERROR_CODES.FORBIDDEN });
     }
 
-    const group = await groupsService.getById(parsed.groupId);
-    if (group.status === GROUP_STATUS.ARCHIVED) {
-      throw new DomainConflictError({
-        code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
-      });
-    }
-
-    let settings: Awaited<
-      ReturnType<typeof groupSettingsService.getByGroup>
-    > | null = null;
-    try {
-      settings = await groupSettingsService.getByGroup(parsed.groupId);
-    } catch (err) {
-      if (!(err instanceof RecordNotFoundError)) {
-        throw err;
-      }
-    }
-
-    if (
-      settings &&
-      settings.allow_any_member_add_expense === false &&
-      membership.role !== MEMBER_ROLE.ADMIN
-    ) {
-      throw new AccessDeniedError({
-        code: RECEIPT_ERROR_CODES.EXPENSE_CREATION_RESTRICTED,
-      });
-    }
+    await receiptsService.assertGroupUploadAllowed(
+      parsed.groupId,
+      membership.role,
+    );
   }
 
   const result = await receiptsService.upload(

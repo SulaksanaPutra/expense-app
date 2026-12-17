@@ -17,7 +17,6 @@ import {
 import { parseInput } from "@/lib/validation";
 import { groupInvitesService } from "@/services/group-invites.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
@@ -94,7 +93,7 @@ async function preview(
 
   let group: Group;
   try {
-    group = await groupsService.getBySlug(request.slug);
+    group = await groupInvitesService.getGroupBySlug(request.slug);
   } catch (err) {
     if (err instanceof RecordNotFoundError) {
       return invalid(
@@ -204,7 +203,7 @@ async function list(
     () => sessionService.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
-  const group = await groupsService.getById(request.groupId);
+  const group = await groupInvitesService.getGroupById(request.groupId);
   const output = await groupInvitesService.listByGroup(request.groupId, request);
 
   return {
@@ -230,7 +229,7 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
-  const group = await groupsService.getById(request.groupId);
+  const group = await groupInvitesService.getGroupById(request.groupId);
   if (group.status === GROUP_STATUS.ARCHIVED) {
     throw new DomainConflictError({ code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED });
   }
@@ -274,7 +273,7 @@ async function revoke(rawInput: unknown): Promise<ApiResponse<EmailInviteResourc
   );
 
   const [group, revoked] = await Promise.all([
-    groupsService.getById(request.groupId),
+    groupInvitesService.getGroupById(request.groupId),
     groupInvitesService.revoke(request.groupId, request.inviteId),
   ]);
 
@@ -294,7 +293,7 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
 
   const [userId, group] = await Promise.all([
     sessionService.getUserId(),
-    groupsService.getBySlug(request.slug),
+    groupInvitesService.getGroupBySlug(request.slug),
   ]);
 
   if (group.status === GROUP_STATUS.ARCHIVED) {

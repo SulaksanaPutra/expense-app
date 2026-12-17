@@ -10,14 +10,12 @@ import {
 import { UserResource } from "@/dto/users";
 import { buildPaginationMeta } from "@/lib/api/pagination";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { requireGroup } from "@/lib/security/ledger-guards";
 import {
   buildFallbackUserResource,
   hydrateMapById,
 } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { settlementsService } from "@/services/settlements.service";
 import { transactionsService } from "@/services/transactions.service";
@@ -87,9 +85,7 @@ async function create(rawInput: unknown): Promise<CreateSettlementResponse> {
     () => Promise.resolve(userId),
     (uid) => groupMembersService.getByGroupAndUser(request.groupId, uid),
   );
-  const group = await requireGroup(() =>
-    groupsService.getById(request.groupId),
-  );
+  const group = await settlementsService.getGroupById(request.groupId);
 
   const settlement = await transactionsService.createSettlementAtomic({
     p_group_id: request.groupId,

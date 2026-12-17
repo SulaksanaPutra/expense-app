@@ -18,7 +18,6 @@ import {
 } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
 import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
-import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
@@ -94,7 +93,7 @@ async function create(
   );
 
   const [targetExpense, membersRes] = await Promise.all([
-    expensesService.getById(request.expenseId, request.groupId),
+    expenseAdjustmentsService.getExpenseById(request.expenseId, request.groupId),
     groupMembersService.listByGroup(request.groupId),
   ]);
 

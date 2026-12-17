@@ -5,17 +5,25 @@ import type {
   UploadReceiptRequest,
 } from "@/dto/receipts";
 import {
+  AccessDeniedError,
   DatabaseOperationError,
   DomainConflictError,
+  RecordNotFoundError,
   ValidationDomainError,
 } from "@/lib/errors";
+import { groupSettingsService } from "@/services/group-settings.service";
+import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import {
+  GROUP_AUDIT_EVENT_TYPE,
+  GROUP_STATUS,
+  MEMBER_ROLE,
   RECEIPT_ALLOWED_EXTENSIONS,
   RECEIPT_ALLOWED_MIME_TYPES,
   RECEIPT_CONSTANTS,
   RECEIPT_ERROR_CODES,
   RECEIPT_HEIF_BRANDS,
+  type MemberRole,
 } from "@/types";
 
 const MAX_SINGLE_RECEIPT_BYTES = 25 * 1024 * 1024;
@@ -39,6 +47,39 @@ function sumEntrySizes(
     const size = entry?.metadata?.size;
     return typeof size === "number" && Number.isFinite(size) ? sum + size : sum;
   }, 0);
+}
+
+async function assertGroupUploadAllowed(
+  groupId: string,
+  memberRole: MemberRole,
+): Promise<void> {
+  const group = await groupsService.getById(groupId);
+  if (group.status === GROUP_STATUS.ARCHIVED) {
+    throw new DomainConflictError({
+      code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED,
+    });
+  }
+
+  let settings: Awaited<
+    ReturnType<typeof groupSettingsService.getByGroup>
+  > | null = null;
+  try {
+    settings = await groupSettingsService.getByGroup(groupId);
+  } catch (err) {
+    if (!(err instanceof RecordNotFoundError)) {
+      throw err;
+    }
+  }
+
+  if (
+    settings &&
+    settings.allow_any_member_add_expense === false &&
+    memberRole !== MEMBER_ROLE.ADMIN
+  ) {
+    throw new AccessDeniedError({
+      code: RECEIPT_ERROR_CODES.EXPENSE_CREATION_RESTRICTED,
+    });
+  }
 }
 
 async function getSignedUrl(
@@ -221,6 +262,7 @@ async function upload(
 }
 
 export const receiptsService = {
+  assertGroupUploadAllowed,
   getSignedUrl,
   upload,
 };

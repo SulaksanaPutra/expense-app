@@ -5,6 +5,12 @@ import type {
   HelperGenerateReplyRequest,
 } from "@/dto/ai-helper";
 import { AiServiceUnavailableError } from "@/lib/errors";
+import { expensesService } from "@/services/expenses.service";
+import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
+import { settlementHandlesService } from "@/services/settlement-handles.service";
+import { settlementsService } from "@/services/settlements.service";
+import { usersService } from "@/services/users.service";
 import {
   GROUP_STATUS,
   HELPER_CHAT_ROLE,
@@ -31,6 +37,113 @@ import {
   buildHelperRedirectProposal,
 } from "@/utils/ai-helper-page-registry";
 import { validateHelperActionProposal } from "@/utils/ai-helper-proposal-validator";
+
+async function resolveEntityLookup(
+  query: HelperEntityLookupRequest,
+  context: {
+    userId: string;
+    activeGroupId: string | null;
+    cycleSlug: string | null;
+  },
+): Promise<HelperEntityLookupOutput> {
+  if (query.entityKind === HELPER_ENTITY_KIND.GROUPS) {
+    const result = await groupsService.list({
+      page: 1,
+      pageSize: HELPER_LIMITS.ENTITY_LIMIT,
+    });
+    return {
+      entityKind: query.entityKind,
+      items: result.groups.slice(0, HELPER_LIMITS.ENTITY_LIMIT).map((group) => ({
+        id: group.id,
+        label: group.name,
+        detail: group.status,
+      })),
+    };
+  }
+
+  if (query.entityKind === HELPER_ENTITY_KIND.MEMBERS) {
+    const targetGroupId = query.groupId ?? context.activeGroupId;
+    if (!targetGroupId) return { entityKind: query.entityKind, items: [] };
+    const result = await groupMembersService.listByGroup(targetGroupId, {
+      page: 1,
+      pageSize: HELPER_LIMITS.ENTITY_LIMIT,
+    });
+    const limited = result.members.slice(0, HELPER_LIMITS.ENTITY_LIMIT);
+    const userIds = limited.map((member) => member.user_id);
+    const users = userIds.length > 0 ? await usersService.listByIds(userIds) : [];
+    const userById = new Map(users.map((user) => [user.id, user]));
+    return {
+      entityKind: query.entityKind,
+      items: limited.map((member) => {
+        const profile = userById.get(member.user_id);
+        const fullName = profile?.full_name?.trim() ?? "";
+        const email = profile?.email?.trim() ?? "";
+        const label =
+          fullName.length > 0
+            ? fullName
+            : email.length > 0
+              ? email
+              : member.user_id;
+        return {
+          id: member.user_id,
+          label,
+          detail: member.role,
+        };
+      }),
+    };
+  }
+
+  if (query.entityKind === HELPER_ENTITY_KIND.EXPENSES) {
+    const result = await expensesService.list({
+      groupId: query.groupId ?? context.activeGroupId ?? undefined,
+      cycleSlug: context.cycleSlug ?? undefined,
+      searchQuery: query.search,
+      page: 1,
+      pageSize: HELPER_LIMITS.ENTITY_LIMIT,
+    });
+    return {
+      entityKind: query.entityKind,
+      items: result.expenses
+        .slice(0, HELPER_LIMITS.ENTITY_LIMIT)
+        .map((expense) => ({
+          id: expense.id,
+          label: expense.description,
+          detail: String(expense.amount_cents),
+        })),
+    };
+  }
+
+  if (query.entityKind === HELPER_ENTITY_KIND.SETTLEMENTS) {
+    const targetGroupId = query.groupId ?? context.activeGroupId;
+    if (!targetGroupId) return { entityKind: query.entityKind, items: [] };
+    const result = await settlementsService.list({
+      groupId: targetGroupId,
+      cycleSlug: context.cycleSlug ?? undefined,
+      page: 1,
+      pageSize: HELPER_LIMITS.ENTITY_LIMIT,
+    });
+    return {
+      entityKind: query.entityKind,
+      items: result.settlements
+        .slice(0, HELPER_LIMITS.ENTITY_LIMIT)
+        .map((settlement) => ({
+          id: settlement.id,
+          label: settlement.status,
+          detail: String(settlement.amount_cents),
+        })),
+    };
+  }
+
+  const handles = await settlementHandlesService.listByUser(context.userId);
+  return {
+    entityKind: query.entityKind,
+    items: handles.slice(0, HELPER_LIMITS.ENTITY_LIMIT).map((handle) => ({
+      id: handle.id,
+      label: handle.handle,
+      detail: handle.provider,
+    })),
+  };
+}
 
 async function generateReply(
   input: HelperGenerateReplyRequest,
@@ -323,4 +436,5 @@ async function generateReply(
 
 export const aiHelperService = {
   generateReply,
+  resolveEntityLookup,
 };

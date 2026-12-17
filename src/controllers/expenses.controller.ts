@@ -28,10 +28,8 @@ import {
   hydrateMapById,
 } from "@/lib/transform/hydration";
 import { parseInput } from "@/lib/validation";
-import { isValidIsoDateOrDateTime } from "@/lib/validation/iso-date";
 import { expensesService } from "@/services/expenses.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
@@ -44,6 +42,31 @@ import {
   SPLIT_METHOD,
 } from "@/types";
 import { ALL_GROUPS_VALUE } from "@/utils/cycles";
+
+const ISO_DATE_REGEX = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const ISO_DATETIME_REGEX =
+  /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function isValidIsoDate(value: string): boolean {
+  const match = ISO_DATE_REGEX.exec(value);
+  if (!match) return false;
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  const day = Number.parseInt(match[3], 10);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+}
+
+function isValidIsoDateOrDateTime(value: string): boolean {
+  if (isValidIsoDate(value)) return true;
+  const dtMatch = ISO_DATETIME_REGEX.exec(value);
+  if (!dtMatch) return false;
+  return isValidIsoDate(dtMatch[1]) && Number.isFinite(Date.parse(value));
+}
 
 async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
   const request = parseInput(z.object({
@@ -86,15 +109,15 @@ async function list(rawInput: unknown = {}): Promise<ListExpensesResponse> {
     output = { expenses: scopedExpenses, totalCount: scopedExpenses.length };
   }
 
-  const [userById, groupsRes] = await Promise.all([
+  const [userById, groups] = await Promise.all([
     hydrateMapById(
       output.expenses.map((expense) => expense.paid_by),
       (ids) => usersService.listByIds(ids),
       (rows) => UserResource.fromMany(rows),
     ),
-    groupsService.list(),
+    expensesService.listGroups(),
   ]);
-  const groupById = new Map(groupsRes.groups.map((group) => [group.id, group]));
+  const groupById = new Map(groups.map((group) => [group.id, group]));
 
   const data = ExpenseResource.fromMany(
     output.expenses.map((expense) => {
@@ -148,7 +171,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
 
   const [membersRes, group] = await Promise.all([
     groupMembersService.listByGroup(request.groupId),
-    requireGroup(() => groupsService.getById(request.groupId)),
+    requireGroup(() => expensesService.getGroupById(request.groupId)),
   ]);
 
   const { paidBy, splitMethod, breakdown } = resolveLedgerSplit(
@@ -223,8 +246,8 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
   const [existing, membersRes, group] = await Promise.all([
     expensesService.getById(request.expenseId, request.groupId),
     groupMembersService.listByGroup(request.groupId),
-    groupsService.getById(request.groupId).catch(
-      (err: unknown): Awaited<ReturnType<typeof groupsService.getById>> | null => {
+    expensesService.getGroupById(request.groupId).catch(
+      (err: unknown): Awaited<ReturnType<typeof expensesService.getGroupById>> | null => {
         if (err instanceof RecordNotFoundError) return null;
         throw err;
       },

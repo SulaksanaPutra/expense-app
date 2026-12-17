@@ -2,12 +2,14 @@ import type {
   ListExpenseReportsOutput,
   ListExpenseReportsRequest,
 } from "@/dto/expense-reports";
+import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import {
   EXPENSE_REPORT_FILTER,
   EXPENSE_REPORT_TABLE,
   type ExpenseReport,
   type ExpenseReportInsert,
+  type Group,
 } from "@/types";
 
 const DEFAULT_REPORT_LIMIT = 1000;
@@ -67,6 +69,10 @@ async function getByExpenseId(expenseId: string): Promise<ExpenseReport> {
     .select("*")
     .eq("expense_id", expenseId)
     .single();
+}
+
+async function listGroupsByIds(groupIds: string[]): Promise<Group[]> {
+  return groupsService.listByIds(groupIds);
 }
 
 async function upsertProjection(rows: ExpenseReportInsert[]): Promise<void> {
@@ -132,6 +138,7 @@ async function lockByExpenseIds(
 export const expenseReportsService = {
   list,
   getByExpenseId,
+  listGroupsByIds,
   upsertProjection,
   deleteByExpenseIds,
   lockByExpenseIds,

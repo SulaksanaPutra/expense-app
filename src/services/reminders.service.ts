@@ -1,11 +1,13 @@
 import { RecordNotFoundError } from "@/lib/errors";
 import { getPaginationRange } from "@/lib/api/pagination";
+import { groupDebtsService } from "@/services/group-debts.service";
 import { sessionService } from "@/services/session.service";
 import {
   COMMON_DB_COUNT,
   COMMON_DB_SELECT,
   REMINDERS_COLUMN,
   REMINDERS_TABLE,
+  type GroupDebt,
   type ReminderLog,
   type ReminderLogInsert,
   type ReminderLogUpdate,
@@ -133,9 +135,16 @@ async function listRecentForCooldown(request: {
   }
 }
 
+async function findGroupDebtsByGroups(
+  groupIds: string[],
+): Promise<GroupDebt[]> {
+  return groupDebtsService.findByGroups(groupIds);
+}
+
 export const remindersService = {
   list,
   listRecentForCooldown,
+  findGroupDebtsByGroups,
   getById,
   create,
   createBatch,

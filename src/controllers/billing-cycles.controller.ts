@@ -9,11 +9,9 @@ import {
   assertActiveGroupAdmin,
   assertActiveGroupMember,
 } from "@/lib/auth/guards";
-import { requireGroup } from "@/lib/security/ledger-guards";
 import { parseInput } from "@/lib/validation";
 import { billingCyclesService } from "@/services/billing-cycles.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { transactionsService } from "@/services/transactions.service";
 import { GROUP_MEMBER_ERROR_CODES } from "@/types";
@@ -53,9 +51,7 @@ async function close(rawInput: unknown): Promise<CloseBillingCycleResponse> {
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
-  const group = await requireGroup(() =>
-    groupsService.getById(request.groupId),
-  );
+  const group = await billingCyclesService.getGroupById(request.groupId);
 
   const cycleSlug = parseCycleParam(request.cycleSlug);
   const [yearStr, monthStr] = cycleSlug.split("-");

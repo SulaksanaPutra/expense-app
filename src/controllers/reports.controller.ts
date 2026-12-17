@@ -2,16 +2,12 @@ import { z } from "zod";
 import type { ReportExecutionResponse, ReportPreviewRequest } from "@/dto/reports";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
 import type { ReportSpec } from "@/lib/transform/report-dataset-registry";
-import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
 import { generateSampleReportPreview } from "@/lib/transform/report-sample-preview";
 import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
-import { reportTemplatesService } from "@/services/report-templates.service";
+import { reportsService } from "@/services/reports.service";
 import { sessionService } from "@/services/session.service";
-import { transactionsService } from "@/services/transactions.service";
-import { usersService } from "@/services/users.service";
 import {
   BOOLEAN_STRING,
   GROUP_MEMBER_ERROR_CODES,
@@ -106,7 +102,7 @@ async function runTemplateReadOnly(rawInput: unknown): Promise<ReportExecutionRe
       throw err;
     }
   }
-  const template = await reportTemplatesService.get(request.templateId, userId);
+  const template = await reportsService.getTemplate(request.templateId, userId);
   const mergedSpec: ReportSpec = {
     ...template.spec_json,
     filters: {
@@ -122,18 +118,13 @@ async function runTemplateReadOnly(rawInput: unknown): Promise<ReportExecutionRe
       direction: resolveSortDirection(request.sortDirection, template.spec_json.sort.direction),
     },
   };
-  return executeLiveReportQuery(
-    userId,
-    mergedSpec,
-    { groupId: request.groupId, cycleSlug: request.cycleSlug, page: request.page, pageSize: request.pageSize, exportAll: Boolean(request.export) },
-    {
-      getByGroupAndUser: groupMembersService.getByGroupAndUser,
-      listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: groupsService.listByIds,
-      listUsersByIds: usersService.listByIds,
-      runExpenseReportQuery: transactionsService.runExpenseReportQuery,
-    },
-  );
+  return reportsService.executeLiveQuery(userId, mergedSpec, {
+    groupId: request.groupId,
+    cycleSlug: request.cycleSlug,
+    page: request.page,
+    pageSize: request.pageSize,
+    exportAll: Boolean(request.export),
+  });
 }
 
 async function runTemplateExplicit(rawInput: unknown): Promise<ReportExecutionResponse> {
@@ -161,7 +152,7 @@ async function runTemplateExplicit(rawInput: unknown): Promise<ReportExecutionRe
       throw err;
     }
   }
-  const template = await reportTemplatesService.get(request.templateId, userId);
+  const template = await reportsService.getTemplate(request.templateId, userId);
   const spec: ReportSpec = {
     ...template.spec_json,
     sort: {
@@ -169,22 +160,18 @@ async function runTemplateExplicit(rawInput: unknown): Promise<ReportExecutionRe
       direction: resolveSortDirection(request.sortDirection, template.spec_json.sort.direction),
     },
   };
-  const response = await executeLiveReportQuery(
-    userId,
-    spec,
-    { groupId: request.groupId, cycleSlug: request.cycleSlug, page: request.page, pageSize: request.pageSize, exportAll: false },
-    {
-      getByGroupAndUser: groupMembersService.getByGroupAndUser,
-      listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: groupsService.listByIds,
-      listUsersByIds: usersService.listByIds,
-      runExpenseReportQuery: transactionsService.runExpenseReportQuery,
-    },
-  );
-  await reportTemplatesService.update(request.templateId, userId, {
-    lastRunAt: new Date().toISOString(),
-    lastRunRowCount: response.meta?.totalCount ?? 0,
+  const response = await reportsService.executeLiveQuery(userId, spec, {
+    groupId: request.groupId,
+    cycleSlug: request.cycleSlug,
+    page: request.page,
+    pageSize: request.pageSize,
+    exportAll: false,
   });
+  await reportsService.recordTemplateRun(
+    request.templateId,
+    userId,
+    response.meta?.totalCount ?? 0,
+  );
   return response;
 }
 
@@ -231,18 +218,13 @@ async function executeUnsaved(rawInput: unknown): Promise<ReportExecutionRespons
       throw err;
     }
   }
-  return executeLiveReportQuery(
-    userId,
-    request.spec,
-    { groupId: request.groupId, cycleSlug: request.cycleSlug, page: request.page, pageSize: request.pageSize, exportAll: Boolean(request.export) },
-    {
-      getByGroupAndUser: groupMembersService.getByGroupAndUser,
-      listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: groupsService.listByIds,
-      listUsersByIds: usersService.listByIds,
-      runExpenseReportQuery: transactionsService.runExpenseReportQuery,
-    },
-  );
+  return reportsService.executeLiveQuery(userId, request.spec, {
+    groupId: request.groupId,
+    cycleSlug: request.cycleSlug,
+    page: request.page,
+    pageSize: request.pageSize,
+    exportAll: Boolean(request.export),
+  });
 }
 
 export const reportsController = { preview, runTemplateReadOnly, runTemplateExplicit, executeUnsaved };

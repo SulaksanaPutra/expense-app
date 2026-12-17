@@ -1,7 +1,9 @@
 import type { ListSettlementsOutput, ListSettlementsRequest } from "@/dto/settlements";
 import { getPaginationRange } from "@/lib/api/pagination";
+import { requireGroup } from "@/lib/security/ledger-guards";
+import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
-import type { Settlement } from "@/types";
+import type { Group, Settlement } from "@/types";
 import { isValidCycleSlug } from "@/utils/cycles";
 
 async function list(
@@ -44,7 +46,12 @@ async function getById(
   return query.single();
 }
 
+async function getGroupById(groupId: string): Promise<Group> {
+  return requireGroup(() => groupsService.getById(groupId));
+}
+
 export const settlementsService = {
   list,
   getById,
+  getGroupById,
 };

@@ -3,82 +3,17 @@ import type { AiBuilderChatRequest, AiBuilderChatResponse, AiLivePreviewRequest,
 import { ReportSpecResource } from "@/dto/report-templates";
 import type { ReportExecutionResponse } from "@/dto/reports";
 import { AccessDeniedError, RecordNotFoundError } from "@/lib/errors";
-import { hydrateMapById } from "@/lib/transform/hydration";
-import { loadOptionalRecord } from "@/lib/errors/optional-record";
-import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
 import { generateSampleReportPreview } from "@/lib/transform/report-sample-preview";
 import { getDefaultAnchorCycleSlug } from "@/lib/transform/report-time-window";
 import { parseInput } from "@/lib/validation";
 import { aiReportsService } from "@/services/ai-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
-import { transactionsService } from "@/services/transactions.service";
-import { usersService } from "@/services/users.service";
 import {
   AI_CHAT_ROLE, AI_CHAT_STATUS, AI_REPORT_LIMITS, GROUP_MEMBER_ERROR_CODES, REPORT_DATASET,
-  REPORT_ENTITY_TYPE, REPORT_GROUP_BY, REPORT_KPI_KEY, REPORT_METRIC, REPORT_SORT_DIRECTION,
+  REPORT_GROUP_BY, REPORT_KPI_KEY, REPORT_METRIC, REPORT_SORT_DIRECTION,
   REPORT_SORT_FIELD, REPORT_TEMPLATE_LIMITS, REPORT_TIME_WINDOW, SPLIT_METHOD,
-  type Group, type GroupMember, type ReportEntityType, type User,
 } from "@/types";
-
-function createEntityResolver(
-  userId: string,
-): (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>> {
-  let membershipsPromise: Promise<GroupMember[]> | null = null;
-  let groupsPromise: Promise<Map<string, Group>> | null = null;
-  let usersPromise: Promise<Map<string, User>> | null = null;
-
-  const getMemberships = (): Promise<GroupMember[]> => {
-    if (!membershipsPromise) {
-      membershipsPromise = loadOptionalRecord(() =>
-        groupMembersService.listByUser(userId),
-      ).then((rows) => rows ?? []);
-    }
-    return membershipsPromise;
-  };
-
-  const getGroups = (): Promise<Map<string, Group>> => {
-    if (!groupsPromise) {
-      groupsPromise = getMemberships().then((memberships) =>
-        hydrateMapById(memberships.map((m) => m.group_id), (ids) => groupsService.listByIds(ids)),
-      );
-    }
-    return groupsPromise;
-  };
-
-  const getUsers = (): Promise<Map<string, User>> => {
-    if (!usersPromise) {
-      usersPromise = getMemberships().then(async (memberships) => {
-        const accessibleGroupIds = memberships.map((m) => m.group_id);
-        const coMembers =
-          accessibleGroupIds.length > 0
-            ? ((await loadOptionalRecord(() =>
-                groupMembersService.listByGroups(accessibleGroupIds),
-              )) ?? [])
-            : [];
-        return hydrateMapById(Array.from(new Set([userId, ...coMembers.map((m) => m.user_id)])), (ids) => usersService.listByIds(ids));
-      });
-    }
-    return usersPromise;
-  };
-
-  return async ({ entityType, query }) => {
-    const needle = query.trim().toLowerCase();
-    if (entityType === REPORT_ENTITY_TYPE.GROUP) {
-      const groupMap = await getGroups();
-      return Array.from(groupMap.values())
-        .filter((g) => needle.length === 0 || g.name.toLowerCase().includes(needle))
-        .slice(0, REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES)
-        .map((g) => ({ id: g.id, name: g.name }));
-    }
-    const userMap = await getUsers();
-    return Array.from(userMap.values())
-      .filter((u) => needle.length === 0 || u.full_name.toLowerCase().includes(needle))
-      .slice(0, REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES)
-      .map((u) => ({ id: u.id, name: u.full_name }));
-  };
-}
 
 async function createChatTurn(rawInput: unknown): Promise<AiBuilderChatResponse> {
   const userId = await sessionService.getUserId();
@@ -119,7 +54,7 @@ async function createChatTurn(rawInput: unknown): Promise<AiBuilderChatResponse>
     messages: recentMessages,
     currentSpec: request.currentSpec ?? null,
     anchorCycleSlug,
-    resolveEntities: createEntityResolver(userId),
+    resolveEntities: aiReportsService.createEntityResolver(userId),
   });
 
   if (interpretation.status === AI_CHAT_STATUS.READY && interpretation.spec !== null) {
@@ -204,18 +139,13 @@ async function createLivePreview(rawInput: unknown): Promise<ReportExecutionResp
     }
   }
 
-  return executeLiveReportQuery(
-    userId,
-    request.spec,
-    { groupId: request.groupId, cycleSlug: request.cycleSlug, page: request.page, pageSize: request.pageSize, exportAll: request.export === true },
-    {
-      getByGroupAndUser: groupMembersService.getByGroupAndUser,
-      listMembersByUser: groupMembersService.listByUser,
-      listGroupsByIds: groupsService.listByIds,
-      listUsersByIds: usersService.listByIds,
-      runExpenseReportQuery: transactionsService.runExpenseReportQuery,
-    },
-  );
+  return aiReportsService.executeLiveQuery(userId, request.spec, {
+    groupId: request.groupId,
+    cycleSlug: request.cycleSlug,
+    page: request.page,
+    pageSize: request.pageSize,
+    exportAll: request.export === true,
+  });
 }
 
 async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
@@ -243,7 +173,7 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
     messages: recentMessages,
     activeGroupId: request.activeGroupId ?? null,
     anchorCycleSlug,
-    resolveEntities: createEntityResolver(userId),
+    resolveEntities: aiReportsService.createEntityResolver(userId),
   });
 
   if (interpretation.status === AI_CHAT_STATUS.READY && interpretation.spec !== null) {
@@ -257,18 +187,13 @@ async function quickChat(rawInput: unknown): Promise<AiQuickChatResponse> {
       }
     }
     const effectiveCycleSlug = interpretation.scopeOverride?.cycleSlug ?? anchorCycleSlug;
-    const execution = await executeLiveReportQuery(
-      userId,
-      interpretation.spec,
-      { groupId: effectiveGroupId, cycleSlug: effectiveCycleSlug, page: 1, pageSize: REPORT_TEMPLATE_LIMITS.MAX_QUICK_CHAT_ROWS, exportAll: false },
-      {
-        getByGroupAndUser: groupMembersService.getByGroupAndUser,
-        listMembersByUser: groupMembersService.listByUser,
-        listGroupsByIds: groupsService.listByIds,
-        listUsersByIds: usersService.listByIds,
-        runExpenseReportQuery: transactionsService.runExpenseReportQuery,
-      },
-    );
+    const execution = await aiReportsService.executeLiveQuery(userId, interpretation.spec, {
+      groupId: effectiveGroupId,
+      cycleSlug: effectiveCycleSlug,
+      page: 1,
+      pageSize: REPORT_TEMPLATE_LIMITS.MAX_QUICK_CHAT_ROWS,
+      exportAll: false,
+    });
 
     return {
       data: {

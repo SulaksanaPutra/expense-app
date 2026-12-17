@@ -4,9 +4,11 @@ import {
   createSignedInviteToken,
   verifySignedInviteToken,
 } from "@/lib/security/invite-token";
+import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import {
   GROUP_INVITE_STATUS,
+  type Group,
   type GroupInvite,
   type GroupInviteInsert,
 } from "@/types";
@@ -43,6 +45,14 @@ async function getById(inviteId: string, groupId?: string): Promise<GroupInvite>
 async function getByToken(token: string): Promise<GroupInvite> {
   const supabase = await sessionService.getClient();
   return supabase.from("group_invites").select("*").eq("token", token).single();
+}
+
+async function getGroupById(groupId: string): Promise<Group> {
+  return groupsService.getById(groupId);
+}
+
+async function getGroupBySlug(slug: string): Promise<Group> {
+  return groupsService.getBySlug(slug);
 }
 
 async function create(payload: GroupInviteInsert): Promise<GroupInvite> {
@@ -84,6 +94,8 @@ export const groupInvitesService = {
   listByGroup,
   getById,
   getByToken,
+  getGroupById,
+  getGroupBySlug,
   create,
   revoke,
   accept,

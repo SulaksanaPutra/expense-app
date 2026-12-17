@@ -1,5 +1,10 @@
+import { expensesService } from "@/services/expenses.service";
 import { sessionService } from "@/services/session.service";
-import { EXPENSE_ADJUSTMENT_TABLE, type ExpenseAdjustment } from "@/types";
+import {
+  EXPENSE_ADJUSTMENT_TABLE,
+  type Expense,
+  type ExpenseAdjustment,
+} from "@/types";
 
 async function list(
   groupId: string,
@@ -27,7 +32,15 @@ async function getById(adjustmentId: string): Promise<ExpenseAdjustment> {
     .single();
 }
 
+async function getExpenseById(
+  expenseId: string,
+  groupId?: string,
+): Promise<Expense> {
+  return expensesService.getById(expenseId, groupId);
+}
+
 export const expenseAdjustmentsService = {
   list,
   getById,
+  getExpenseById,
 };

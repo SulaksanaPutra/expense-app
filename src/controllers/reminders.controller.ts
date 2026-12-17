@@ -19,7 +19,6 @@ import {
 } from "@/lib/errors";
 import { buildPaginationMeta } from "@/lib/api/pagination";
 import { parseInput } from "@/lib/validation";
-import { groupDebtsService } from "@/services/group-debts.service";
 import { groupMembersService } from "@/services/group-members.service";
 import { remindersService } from "@/services/reminders.service";
 import { sessionService } from "@/services/session.service";
@@ -113,7 +112,7 @@ async function create(rawInput: unknown): Promise<SendReminderResponse> {
   }
   const sentAfterIso = new Date(Date.now() - REMINDER_COOLDOWN_MS).toISOString();
   const [debts, recentLogs] = await Promise.all([
-    groupDebtsService.findByGroups([request.groupId]),
+    remindersService.findGroupDebtsByGroups([request.groupId]),
     remindersService.listRecentForCooldown({
       groupId: request.groupId,
       creditorId,
@@ -200,7 +199,7 @@ async function sendBatch(rawInput: unknown): Promise<SendBatchRemindersResponse>
       ? await groupMembersService.listByUserAndGroups(actorId, uniqueGroupIds)
       : [];
   const [groupDebts, recentLogs] = await Promise.all([
-    uniqueGroupIds.length > 0 ? groupDebtsService.findByGroups(uniqueGroupIds) : Promise.resolve([]),
+    uniqueGroupIds.length > 0 ? remindersService.findGroupDebtsByGroups(uniqueGroupIds) : Promise.resolve([]),
     remindersService.listRecentForCooldown({ creditorId: actorId, sentAfterIso, page: 1, pageSize: 200 }),
   ]);
   const membershipByGroupId = new Map(memberships.map((m) => [m.group_id, m]));

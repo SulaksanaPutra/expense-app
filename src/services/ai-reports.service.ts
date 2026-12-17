@@ -1,16 +1,25 @@
 import { GoogleGenAI, Type, type Content, type FunctionDeclaration } from "@google/genai";
 import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import type { ReportSpecRequest } from "@/dto/report-templates";
+import type { ReportExecutionResponse } from "@/dto/reports";
 import type { InterpretReportPromptRequest } from "@/dto/service-internals";
 import { AiServiceUnavailableError } from "@/lib/errors";
-import { REPORT_DATASET_REGISTRY } from "@/lib/transform/report-dataset-registry";
+import { loadOptionalRecord } from "@/lib/errors/optional-record";
+import { hydrateMapById } from "@/lib/transform/hydration";
+import { REPORT_DATASET_REGISTRY, type ReportSpec } from "@/lib/transform/report-dataset-registry";
+import { executeLiveReportQuery } from "@/lib/transform/report-live-execution";
+import { groupMembersService } from "@/services/group-members.service";
+import { groupsService } from "@/services/groups.service";
+import { transactionsService } from "@/services/transactions.service";
+import { usersService } from "@/services/users.service";
 import {
   AI_CHAT_MODE, AI_CHAT_STATUS, AI_ENTITY_RESOLUTION_STATUS, AI_GEMINI_CONFIG, AI_GEMINI_ROLE,
   AI_REPORT_LIMITS, AI_REPORT_SECURITY_DIRECTIVE, AI_SERVICE_ERROR_REASON, AI_TOOL_NAME, AI_TOOL_PARAM,
   REPORT_DATASET, REPORT_ENTITY_TYPE, REPORT_GROUP_BY, REPORT_KPI_KEY, REPORT_METRIC,
   REPORT_SORT_DIRECTION, REPORT_SORT_FIELD, REPORT_TEMPLATE_LIMITS, REPORT_TIME_WINDOW, SPLIT_METHOD,
-  type AiChatStatus, type ReportEntityType, type ReportGroupBy, type ReportKpiKey, type ReportMetric,
-  type ReportSortDirection, type ReportSortField, type ReportTimeWindow, type SplitMethod,
+  type AiChatStatus, type Group, type GroupMember, type ReportEntityType, type ReportGroupBy,
+  type ReportKpiKey, type ReportMetric, type ReportSortDirection, type ReportSortField,
+  type ReportTimeWindow, type SplitMethod, type User,
 } from "@/types";
 
 const MAX_TOOL_CALLS_PER_ROUND = 5;
@@ -70,6 +79,84 @@ function filterStringArray(value: unknown, allowed?: readonly string[]): string[
 
 function emitTelemetryEvent(payload: Record<string, unknown>): void {
   process.stdout.write(`${JSON.stringify(payload)}\n`);
+}
+
+function createEntityResolver(
+  userId: string,
+): (input: { entityType: ReportEntityType; query: string }) => Promise<Array<{ id: string; name: string }>> {
+  let membershipsPromise: Promise<GroupMember[]> | null = null;
+  let groupsPromise: Promise<Map<string, Group>> | null = null;
+  let usersPromise: Promise<Map<string, User>> | null = null;
+
+  const getMemberships = (): Promise<GroupMember[]> => {
+    if (!membershipsPromise) {
+      membershipsPromise = loadOptionalRecord(() =>
+        groupMembersService.listByUser(userId),
+      ).then((rows) => rows ?? []);
+    }
+    return membershipsPromise;
+  };
+
+  const getGroups = (): Promise<Map<string, Group>> => {
+    if (!groupsPromise) {
+      groupsPromise = getMemberships().then((memberships) =>
+        hydrateMapById(memberships.map((m) => m.group_id), (ids) => groupsService.listByIds(ids)),
+      );
+    }
+    return groupsPromise;
+  };
+
+  const getUsers = (): Promise<Map<string, User>> => {
+    if (!usersPromise) {
+      usersPromise = getMemberships().then(async (memberships) => {
+        const accessibleGroupIds = memberships.map((m) => m.group_id);
+        const coMembers =
+          accessibleGroupIds.length > 0
+            ? ((await loadOptionalRecord(() =>
+                groupMembersService.listByGroups(accessibleGroupIds),
+              )) ?? [])
+            : [];
+        return hydrateMapById(Array.from(new Set([userId, ...coMembers.map((m) => m.user_id)])), (ids) => usersService.listByIds(ids));
+      });
+    }
+    return usersPromise;
+  };
+
+  return async ({ entityType, query }) => {
+    const needle = query.trim().toLowerCase();
+    if (entityType === REPORT_ENTITY_TYPE.GROUP) {
+      const groupMap = await getGroups();
+      return Array.from(groupMap.values())
+        .filter((g) => needle.length === 0 || g.name.toLowerCase().includes(needle))
+        .slice(0, REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES)
+        .map((g) => ({ id: g.id, name: g.name }));
+    }
+    const userMap = await getUsers();
+    return Array.from(userMap.values())
+      .filter((u) => needle.length === 0 || u.full_name.toLowerCase().includes(needle))
+      .slice(0, REPORT_TEMPLATE_LIMITS.MAX_ENTITY_RESOLUTION_CANDIDATES)
+      .map((u) => ({ id: u.id, name: u.full_name }));
+  };
+}
+
+async function executeLiveQuery(
+  userId: string,
+  spec: ReportSpec,
+  options: {
+    groupId?: string;
+    cycleSlug?: string;
+    page?: number;
+    pageSize?: number;
+    exportAll: boolean;
+  },
+): Promise<ReportExecutionResponse> {
+  return executeLiveReportQuery(userId, spec, options, {
+    getByGroupAndUser: groupMembersService.getByGroupAndUser,
+    listMembersByUser: groupMembersService.listByUser,
+    listGroupsByIds: groupsService.listByIds,
+    listUsersByIds: usersService.listByIds,
+    runExpenseReportQuery: transactionsService.runExpenseReportQuery,
+  });
 }
 
 async function interpretReportPrompt(
@@ -337,4 +424,6 @@ export const aiReportsService = {
   ): Promise<AiReportInterpretationOutput> {
     return interpretReportPrompt({ ...input, mode: AI_CHAT_MODE.QUICK_CHAT });
   },
+  createEntityResolver,
+  executeLiveQuery,
 };

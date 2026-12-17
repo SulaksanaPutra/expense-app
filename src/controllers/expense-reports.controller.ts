@@ -10,7 +10,6 @@ import { buildFallbackUserResource, hydrateMapById } from "@/lib/transform/hydra
 import { parseInput } from "@/lib/validation";
 import { expenseReportsService } from "@/services/expense-reports.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { groupsService } from "@/services/groups.service";
 import { sessionService } from "@/services/session.service";
 import { usersService } from "@/services/users.service";
 import {
@@ -89,7 +88,7 @@ async function getReport(
   const [groupById, userById] = await Promise.all([
     hydrateMapById(
       output.reports.map((row) => row.group_id),
-      (ids) => groupsService.listByIds(ids),
+      (ids) => expenseReportsService.listGroupsByIds(ids),
     ),
     hydrateMapById(
       output.reports.map((row) => row.paid_by),
