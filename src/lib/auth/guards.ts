@@ -22,6 +22,7 @@ export const getAuthenticatedUser = cache(async (): Promise<User | null> => {
     return null;
   }
 
+  let resolvedUser: User | null = null;
   try {
     const supabase = await createClient();
     const {
@@ -29,15 +30,13 @@ export const getAuthenticatedUser = cache(async (): Promise<User | null> => {
       error,
     } = await supabase.auth.getUser();
 
-    if (error) {
-      return null;
+    if (!error) {
+      resolvedUser = user ?? null;
     }
-
-    return user ?? null;
   } catch (err) {
     console.error("[auth/guards] Failed to resolve authenticated user", err);
-    return null;
   }
+  return resolvedUser;
 });
 
 export async function assertActiveGroupAdmin(

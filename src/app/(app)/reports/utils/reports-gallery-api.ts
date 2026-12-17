@@ -10,12 +10,13 @@ export async function parseJsonResponse(res: Response): Promise<unknown> {
   if (!contentType.includes("application/json")) {
     return null;
   }
+  let parsed: unknown = null;
   try {
-    return await res.json();
+    parsed = await res.json();
   } catch (err) {
     console.error("[reports-gallery-api] Failed to parse JSON response:", err);
-    return null;
   }
+  return parsed;
 }
 
 export function extractErrorMessage(payload: unknown, fallback: string): string {

@@ -7,15 +7,13 @@ import {
   DashboardMobileActionBar,
 } from "@/app/(app)/dashboard/components/dashboard-header-section";
 import { DashboardKpiRow } from "@/app/(app)/dashboard/components/dashboard-kpi-row";
+import { DashboardLoadingSkeleton } from "@/app/(app)/dashboard/components/dashboard-loading-skeleton";
 import { DashboardMobileInsightsCard } from "@/app/(app)/dashboard/components/dashboard-mobile-insights-card";
 import { DashboardModals } from "@/app/(app)/dashboard/components/dashboard-modals";
 import { DashboardPeerBalancesCard } from "@/app/(app)/dashboard/components/dashboard-peer-balances-card";
 import { DashboardRecentTransactionsCard } from "@/app/(app)/dashboard/components/dashboard-recent-transactions-card";
 import { getSettlementDebtKey } from "@/components/shared/record-settlement-modal";
 import { useActiveGroup } from "@/components/shell/active-group-context";
-import { usePublishPageSnapshot } from "@/components/shell/page-snapshot-context";
-import { Card } from "@/components/ui/card";
-import type { HelperPageSnapshotRequest } from "@/dto/ai-helper";
 import type { BillingCycleResource } from "@/dto/billing-cycles";
 import type { GroupMemberResource } from "@/dto/group-members";
 import type { GroupResource } from "@/dto/groups";
@@ -25,7 +23,6 @@ import type { GroupCycleSummaryResource } from "@/dto/group-cycle-summaries";
 import type { GroupDebtResource } from "@/dto/group-debts";
 import type { ReminderCooldownResource } from "@/dto/reminders";
 import type { SettlementResource } from "@/dto/settlements";
-import { formatMinorUnits } from "@/utils/money";
 import { ALL_GROUPS_VALUE, formatCycleLabel } from "@/utils/url-state";
 import { useDashboardActions } from "../hooks/use-dashboard-actions";
 import {
@@ -39,6 +36,7 @@ import {
   useDashboardLedgerState,
   useIsDesktop,
 } from "../hooks/use-dashboard-ledger";
+import { useDashboardPageSnapshot } from "../hooks/use-dashboard-page-snapshot";
 
 export interface DashboardClientProps {
   initialExpenses: ExpenseResource[];
@@ -209,90 +207,21 @@ export function DashboardClient({
     setDismissedSettlementIds((prev) => new Set(prev).add(id));
   }, []);
 
-  const normalizedActiveGroupId =
-    !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
-  const snapshotGroupName =
-    activeGroup?.name ?? derived.activeLedgerGroup?.name ?? null;
-  const snapshotGroupStatus =
-    activeGroup?.status ?? derived.activeLedgerGroup?.status ?? null;
-  const snapshotUserRole =
-    activeGroup?.currentUserRole ?? derived.activeLedgerGroup?.currentUserRole ?? null;
-  const dashboardSnapshot = React.useMemo<HelperPageSnapshotRequest>(
-    () => ({
-      pageId: "dashboard",
-      pathname: "/dashboard",
-      activeGroupId: normalizedActiveGroupId,
-      activeGroupName: snapshotGroupName,
-      activeGroupStatus: snapshotGroupStatus,
-      currentUserRole: snapshotUserRole,
-      cycleSlug: cycle,
-      currency: ledger.kpi.displayCurrency,
-      isCycleLocked: derived.isPeriodClosed,
-      visibleKpis: [
-        {
-          label: "Net Position",
-          value: formatMinorUnits(
-            ledger.kpi.netSettlementCents,
-            ledger.kpi.displayCurrency,
-            { showPlus: true },
-          ),
-        },
-        {
-          label: "Total Spent",
-          value: formatMinorUnits(
-            ledger.kpi.totalGroupExpensesCents,
-            ledger.kpi.displayCurrency,
-          ),
-        },
-        {
-          label: "Your Share",
-          value: formatMinorUnits(
-            ledger.kpi.personalShareCents,
-            ledger.kpi.displayCurrency,
-          ),
-        },
-        {
-          label: "You Owe",
-          value: formatMinorUnits(
-            ledger.kpi.youOweCents,
-            ledger.kpi.displayCurrency,
-          ),
-        },
-        {
-          label: "Owed to You",
-          value: formatMinorUnits(
-            ledger.kpi.owedToYouCents,
-            ledger.kpi.displayCurrency,
-          ),
-        },
-        {
-          label: "Transactions",
-          value: String(ledger.totalCycleExpensesCount),
-        },
-      ],
-      activeFilterSummary:
-        normalizedActiveGroupId === null
-          ? `All active groups (${derived.scopedGroups.length})`
-          : null,
-    }),
-    [
-      cycle,
-      derived.isPeriodClosed,
-      derived.scopedGroups.length,
-      ledger.kpi.displayCurrency,
-      ledger.kpi.netSettlementCents,
-      ledger.kpi.owedToYouCents,
-      ledger.kpi.personalShareCents,
-      ledger.kpi.totalGroupExpensesCents,
-      ledger.kpi.youOweCents,
-      ledger.totalCycleExpensesCount,
-      normalizedActiveGroupId,
-      snapshotGroupName,
-      snapshotGroupStatus,
-      snapshotUserRole,
-    ],
-  );
-  usePublishPageSnapshot(dashboardSnapshot);
+  useDashboardPageSnapshot({
+    activeGroupId,
+    activeGroupName: activeGroup?.name ?? derived.activeLedgerGroup?.name ?? null,
+    activeGroupStatus:
+      activeGroup?.status ?? derived.activeLedgerGroup?.status ?? null,
+    currentUserRole:
+      activeGroup?.currentUserRole ??
+      derived.activeLedgerGroup?.currentUserRole ??
+      null,
+    cycle,
+    isPeriodClosed: derived.isPeriodClosed,
+    scopedGroupsCount: derived.scopedGroups.length,
+    totalCycleExpensesCount: ledger.totalCycleExpensesCount,
+    kpi: ledger.kpi,
+  });
 
   const cycleLabel = formatCycleLabel(cycle);
   const shortCycleLabel = formatShortCycleLabel(cycle);
@@ -324,171 +253,7 @@ export function DashboardClient({
       />
 
       {ledger.isLoading ? (
-        <div
-          data-testid="dashboard-group-loading"
-          role="status"
-          aria-label="Loading group overview"
-          className="flex flex-col gap-6"
-        >
-          {isDesktop ? (
-            <>
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-                {[0, 1, 2].map((idx) => (
-                  <Card
-                    key={idx}
-                    variant="kpi"
-                    padding="md"
-                    className="flex flex-col gap-4"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="h-3 w-36 animate-pulse rounded-full bg-hairline" />
-                      <div className="h-8 w-8 animate-pulse rounded-full bg-surface-container-low" />
-                    </div>
-                    <div className="h-9 w-36 animate-pulse rounded-full bg-hairline" />
-                    <div className="h-3.5 w-48 animate-pulse rounded-full bg-hairline/70" />
-                    <div className="border-t border-divider-soft pt-3">
-                      <div className="h-3 w-40 animate-pulse rounded-full bg-hairline/60" />
-                    </div>
-                  </Card>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <Card
-                  variant="section"
-                  padding="md"
-                  className="flex flex-col gap-4 lg:col-span-7"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-2">
-                      <div className="h-5 w-48 animate-pulse rounded-full bg-hairline" />
-                      <div className="h-3.5 w-60 animate-pulse rounded-full bg-hairline/70" />
-                    </div>
-                    <div className="h-6 w-24 animate-pulse rounded-pill bg-surface-container-low" />
-                  </div>
-                  <div className="h-2.5 w-full animate-pulse rounded-pill bg-surface-container-low" />
-                  <div className="space-y-3 pt-1">
-                    {[0, 1, 2, 3].map((row) => (
-                      <div
-                        key={row}
-                        className="flex items-center justify-between gap-4"
-                      >
-                        <div className="h-4 w-36 animate-pulse rounded-full bg-hairline/80" />
-                        <div className="h-4 w-20 animate-pulse rounded-full bg-hairline/70" />
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-
-                <Card
-                  variant="section"
-                  padding="md"
-                  className="flex flex-col gap-4 lg:col-span-5"
-                >
-                  <div className="space-y-2">
-                    <div className="h-5 w-36 animate-pulse rounded-full bg-hairline" />
-                    <div className="h-3.5 w-52 animate-pulse rounded-full bg-hairline/70" />
-                  </div>
-                  <div className="space-y-3">
-                    {[0, 1, 2].map((row) => (
-                      <div
-                        key={row}
-                        className="flex items-center justify-between rounded-panel border border-divider-soft bg-surface-pearl p-3"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 animate-pulse rounded-full bg-hairline" />
-                          <div className="space-y-1.5">
-                            <div className="h-3.5 w-24 animate-pulse rounded-full bg-hairline" />
-                            <div className="h-3 w-32 animate-pulse rounded-full bg-hairline/70" />
-                          </div>
-                        </div>
-                        <div className="h-7 w-16 animate-pulse rounded-pill bg-hairline" />
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              </div>
-            </>
-          ) : (
-            <>
-              <Card
-                variant="kpi"
-                padding="md"
-                className="flex flex-col gap-3.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="h-3 w-36 max-w-full animate-pulse rounded-full bg-hairline" />
-                  <div className="h-7 w-7 shrink-0 animate-pulse rounded-full bg-surface-container-low" />
-                </div>
-                <div className="h-8 w-36 max-w-full animate-pulse rounded-full bg-hairline" />
-                <div className="flex items-center gap-2">
-                  <div className="h-5 w-20 shrink-0 animate-pulse rounded-pill bg-surface-container-low" />
-                  <div className="h-3.5 w-28 max-w-full animate-pulse rounded-full bg-hairline/70" />
-                </div>
-                <div className="flex items-center justify-between border-t border-divider-soft pt-3">
-                  <div className="flex items-center gap-1.5">
-                    <div className="h-1.5 w-5 animate-pulse rounded-pill bg-hairline" />
-                    <div className="h-1.5 w-1.5 animate-pulse rounded-pill bg-hairline/60" />
-                    <div className="h-1.5 w-1.5 animate-pulse rounded-pill bg-hairline/60" />
-                  </div>
-                  <div className="h-4 w-16 animate-pulse rounded-full bg-hairline/70" />
-                </div>
-              </Card>
-
-              <Card
-                variant="section"
-                padding="sm"
-                className="flex flex-col gap-3.5 p-4"
-              >
-                <div className="grid grid-cols-3 gap-1.5 rounded-pill bg-surface-container-low p-1">
-                  {[0, 1, 2].map((tab) => (
-                    <div
-                      key={tab}
-                      className="h-7 animate-pulse rounded-pill bg-surface-container-lowest"
-                    />
-                  ))}
-                </div>
-                <div className="space-y-2.5">
-                  {[0, 1, 2].map((row) => (
-                    <div
-                      key={row}
-                      className="flex items-center justify-between gap-2.5 rounded-panel border border-divider-soft bg-surface-pearl p-3"
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                        <div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-hairline" />
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="h-3.5 w-24 max-w-full animate-pulse rounded-full bg-hairline" />
-                          <div className="h-3 w-32 max-w-full animate-pulse rounded-full bg-hairline/70" />
-                        </div>
-                      </div>
-                      <div className="h-7 w-16 shrink-0 animate-pulse rounded-pill bg-hairline" />
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            </>
-          )}
-
-          <Card variant="section" padding="md" className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <div className="space-y-2">
-                <div className="h-5 w-48 animate-pulse rounded-full bg-hairline" />
-                <div className="h-3.5 w-64 max-w-full animate-pulse rounded-full bg-hairline/70" />
-              </div>
-              <div className="h-4 w-32 animate-pulse rounded-full bg-hairline" />
-            </div>
-            <div className="space-y-2.5 rounded-panel border border-divider-soft bg-surface-pearl p-4">
-              {[0, 1, 2].map((row) => (
-                <div
-                  key={row}
-                  className="h-10 w-full animate-pulse rounded-full bg-surface-container-low"
-                />
-              ))}
-            </div>
-          </Card>
-
-          <span className="sr-only">Loading group overview...</span>
-        </div>
+        <DashboardLoadingSkeleton isDesktop={isDesktop} />
       ) : (
         <>
           <DashboardKpiRow

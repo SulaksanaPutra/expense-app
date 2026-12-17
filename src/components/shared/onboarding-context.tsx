@@ -68,8 +68,9 @@ function parsePersistedSeenScopes(raw: string | null): Partial<Record<keyof type
     return seenScopes;
   } catch (err) {
     console.warn("Onboarding parse error:", err);
-    return {};
   }
+  const emptyScopes: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> = {};
+  return emptyScopes;
 }
 
 function writePersistedState(storageKey: string, state: { seenScopes: Partial<Record<keyof typeof PAGE_TOURS | keyof typeof MODAL_GUIDES, true>> }): void {
@@ -118,12 +119,13 @@ export function OnboardingProvider({ userId, children }: OnboardingProviderProps
 
   const getOnboardingSnapshot = React.useCallback(() => {
     if (typeof window === "undefined") return null;
+    let snapshot: string | null = null;
     try {
-      return window.localStorage.getItem(storageKey);
+      snapshot = window.localStorage.getItem(storageKey);
     } catch (err) {
       console.warn("Onboarding storage error:", err);
-      return null;
     }
+    return snapshot;
   }, [storageKey]);
 
   const rawPersisted = React.useSyncExternalStore(

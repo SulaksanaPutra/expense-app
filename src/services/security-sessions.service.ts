@@ -59,7 +59,13 @@ async function resolveAuthorizedSession(userId: string): Promise<{
         if (typeof parsed.session_id === "string" && parsed.session_id.trim()) {
           currentSessionId = parsed.session_id.trim();
         }
-      } catch {
+      } catch (err) {
+        process.stderr.write(
+          JSON.stringify({
+            event: "security-sessions.service.decode_token_failed",
+            error: err instanceof Error ? err.message : String(err),
+          }) + "\n",
+        );
         currentSessionId = null;
       }
     }

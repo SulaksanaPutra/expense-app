@@ -1,5 +1,5 @@
 import type { ReportExecutionDataResource } from "@/dto/reports";
-import { DOMAIN_ERROR_MESSAGES, ValidationError } from "@/lib/errors";
+import { ValidationError } from "@/lib/errors";
 import {
   EXPENSE_REPORT_TABLE,
   REPORT_COLUMN_ALIGN,
@@ -23,6 +23,10 @@ import {
   type ReportSortField,
   type ReportTemplate,
 } from "@/types";
+
+const DOMAIN_ERROR_MESSAGES = {
+  UNKNOWN_REPORT_DATASET: "Unknown report dataset",
+} as const;
 
 export type ReportSpec = ReportTemplate["spec_json"];
 

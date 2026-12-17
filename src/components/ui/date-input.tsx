@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar } from "lucide-react";
 import { cn } from "@/utils/cn";
+import { DateInputCalendarPopover } from "./date-input-popover";
 import { computeFloatingMenuPosition } from "./utils/select-utils";
 
 export interface DateInputProps
@@ -18,8 +18,6 @@ export interface DateInputProps
   onChange: (isoDate: string) => void;
   containerClassName?: string;
 }
-
-const WEEKDAY_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
 
 function parseIsoDate(iso: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
@@ -327,125 +325,27 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
           </button>
         </div>
 
-        {open && !disabled && (() => {
-          const popoverElement = (
-          <div
-            ref={popoverRef}
-            id={popoverId}
-            role="dialog"
-            aria-label={label ? `${label} calendar` : "Calendar date picker"}
-            style={popoverStyle ?? undefined}
-            className={cn(
-              "motion-popover-in overflow-y-auto rounded-card border border-hairline bg-canvas p-3.5 shadow-xl",
-              popoverStyle
-                ? "z-60"
-                : "absolute right-0 top-full z-50 mt-2 w-72",
-            )}
-          >
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <button
-                id={`${inputId}-prev-month`}
-                type="button"
-                aria-label="Previous month"
-                onClick={() => shiftMonth(-1)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <span className="text-body-sm font-semibold text-on-surface">
-                {monthLabel}
-              </span>
-              <button
-                id={`${inputId}-next-month`}
-                type="button"
-                aria-label="Next month"
-                onClick={() => shiftMonth(1)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-hairline bg-canvas text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
-              >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="mb-1.5 grid grid-cols-7 text-center">
-              {WEEKDAY_LABELS.map((dayName) => (
-                <span
-                  key={dayName}
-                  className="py-1 text-label-sm font-semibold text-outline"
-                >
-                  {dayName}
-                </span>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-7 gap-0.5">
-              {calendarDays.map((cell, idx) => {
-                if (!cell) {
-                  return <span key={`empty-${idx}`} className="h-8 w-8" />;
-                }
-                const isSelected = cell.iso === value;
-                const isToday = cell.iso === todayIso;
-                const cellDisabled = isDateDisabled(cell.iso);
-                return (
-                  <button
-                    key={cell.iso}
-                    id={`${inputId}-day-${cell.iso}`}
-                    type="button"
-                    disabled={cellDisabled}
-                    aria-label={cell.iso}
-                    aria-pressed={isSelected}
-                    onClick={() => {
-                      onChange(cell.iso);
-                      closePopover(true);
-                    }}
-                    className={cn(
-                      "inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium tabular-nums transition-colors",
-                      "focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2",
-                      isSelected
-                        ? "bg-primary font-semibold text-on-primary"
-                        : isToday
-                          ? "border border-primary/40 bg-primary/10 font-semibold text-primary hover:bg-primary/20"
-                          : "text-on-surface hover:bg-surface-container-low",
-                      cellDisabled
-                        ? "cursor-not-allowed opacity-35"
-                        : "cursor-pointer",
-                    )}
-                  >
-                    {cell.day}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-3 flex items-center justify-between border-t border-divider-soft pt-2.5">
-              <button
-                id={`${inputId}-today-btn`}
-                type="button"
-                disabled={isDateDisabled(todayIso)}
-                aria-label="Select today"
-                onClick={() => {
-                  onChange(todayIso);
-                  closePopover(true);
-                }}
-                className="cursor-pointer rounded-pill px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                Today
-              </button>
-              <button
-                id={`${inputId}-close-calendar`}
-                type="button"
-                aria-label="Close calendar"
-                onClick={() => closePopover(true)}
-                className="cursor-pointer rounded-pill px-2.5 py-1 text-xs font-medium text-outline hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-          );
-          return portalTarget && popoverStyle
-            ? createPortal(popoverElement, portalTarget)
-            : popoverElement;
-        })()}
+        {open && !disabled && (
+          <DateInputCalendarPopover
+            popoverRef={popoverRef}
+            popoverId={popoverId}
+            inputId={inputId}
+            label={label}
+            value={value}
+            todayIso={todayIso}
+            monthLabel={monthLabel}
+            calendarDays={calendarDays}
+            popoverStyle={popoverStyle}
+            portalTarget={portalTarget}
+            isDateDisabled={isDateDisabled}
+            onShiftMonth={shiftMonth}
+            onSelectDate={(iso) => {
+              onChange(iso);
+              closePopover(true);
+            }}
+            onClose={() => closePopover(true)}
+          />
+        )}
 
         {hint && !error && (
           <p id={hintId} className="text-xs text-outline">

@@ -11,12 +11,13 @@ import { ALL_GROUPS_VALUE } from "@/utils/url-state";
 async function parseJsonResponse<T>(res: Response): Promise<T | null> {
   const raw = await res.text();
   if (!raw) return null;
+  let parsed: T | null = null;
   try {
-    return JSON.parse(raw) as T;
+    parsed = JSON.parse(raw) as T;
   } catch (err) {
     console.warn("[expenses-actions] Non-JSON response payload:", err);
-    return null;
   }
+  return parsed;
 }
 
 export async function deleteExpenseApi(

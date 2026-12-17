@@ -3,18 +3,17 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
 
+export {
+  AvatarStack,
+  type AvatarStackMemberProps,
+  type AvatarStackProps,
+} from "./avatar-stack";
+
 export interface CurrentUserAvatarProps {
   id?: string | null;
   name?: string | null;
   email?: string | null;
   avatarUrl?: string | null;
-}
-
-export interface AvatarStackMemberProps {
-  id: string;
-  name: string;
-  src?: string | null;
-  initials?: string;
 }
 
 const CurrentUserAvatarContext =
@@ -65,7 +64,7 @@ export interface AvatarProps extends React.HTMLAttributes<HTMLSpanElement> {
   toneClassName?: string;
 }
 
-const SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
+export const AVATAR_SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
   sm: "h-6 w-6 text-label-sm leading-none tracking-tighter",
   md: "h-8 w-8 text-xs leading-none tracking-tight",
   lg: "h-12 w-12 text-base leading-none",
@@ -144,7 +143,7 @@ export function Avatar({
       title={name}
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold select-none",
-        SIZE_CLASSES[size],
+        AVATAR_SIZE_CLASSES[size],
         !showImage && resolvedTone,
         className,
       )}
@@ -168,57 +167,5 @@ export function Avatar({
         </span>
       )}
     </span>
-  );
-}
-
-export interface AvatarStackProps extends React.HTMLAttributes<HTMLDivElement> {
-  members: AvatarStackMemberProps[];
-  max?: number;
-  size?: "sm" | "md" | "lg";
-}
-
-export function AvatarStack({
-  members,
-  max = 3,
-  size = "sm",
-  className,
-  ...props
-}: AvatarStackProps) {
-  const visible = members.slice(0, max);
-  const overflowCount = Math.max(0, members.length - max);
-  const memberListLabel =
-    props["aria-label"] ??
-    `Members: ${members.map((m) => m.name).join(", ")}`;
-
-  return (
-    <div
-      role="group"
-      aria-label={memberListLabel}
-      className={cn("inline-flex items-center -space-x-2", className)}
-      {...props}
-    >
-      {visible.map((member) => (
-        <Avatar
-          key={member.id}
-          userId={member.id}
-          name={member.name}
-          src={member.src}
-          initials={member.initials}
-          size={size}
-          className="ring-2 ring-canvas"
-        />
-      ))}
-      {overflowCount > 0 && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "inline-flex shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-container-low font-semibold text-on-surface-variant ring-2 ring-canvas tabular-nums",
-            SIZE_CLASSES[size],
-          )}
-        >
-          +{overflowCount}
-        </span>
-      )}
-    </div>
   );
 }

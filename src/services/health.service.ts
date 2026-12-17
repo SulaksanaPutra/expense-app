@@ -27,22 +27,14 @@ async function cancelBodySafely(response: Response): Promise<void> {
   }
   try {
     await response.body.cancel();
-  } catch {
+  } catch (err) {
+    process.stderr.write(
+      JSON.stringify({
+        event: "health.service.cancel_body_failed",
+        error: err instanceof Error ? err.message : String(err),
+      }) + "\n",
+    );
   }
-}
-
-function isJwtLikeKey(key: string): boolean {
-  return key.split(".").length === 3;
-}
-
-function isRestEndpointReachable(response: Response): boolean {
-  return (
-    response.ok ||
-    response.status === 401 ||
-    response.status === 403 ||
-    response.status === 404 ||
-    response.status === 405
-  );
 }
 
 async function checkReadiness(): Promise<ReadinessProbeOutput> {
@@ -85,7 +77,7 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
 
       const restHeaders: Record<string, string> = {
         apikey: supabaseAnonKey,
-        ...(isJwtLikeKey(supabaseAnonKey)
+        ...(supabaseAnonKey.split(".").length === 3
           ? {
               Authorization:
                 COMMON_HEALTH_PROBE.BEARER_PREFIX + supabaseAnonKey,
@@ -113,7 +105,14 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
 
         await Promise.all([cancelBodySafely(authRes), cancelBodySafely(restRes)]);
 
-        if (!authRes.ok || !isRestEndpointReachable(restRes)) {
+        const isRestReachable =
+          restRes.ok ||
+          restRes.status === 401 ||
+          restRes.status === 403 ||
+          restRes.status === 404 ||
+          restRes.status === 405;
+
+        if (!authRes.ok || !isRestReachable) {
           return {
             ready: false,
             dbReachable: false,
@@ -134,7 +133,13 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
             supabase: HEALTH_STATUS.OK,
           },
         };
-      } catch {
+      } catch (err) {
+        process.stderr.write(
+          JSON.stringify({
+            event: "health.service.readiness_probe_failed",
+            error: err instanceof Error ? err.message : String(err),
+          }) + "\n",
+        );
         return {
           ready: false,
           dbReachable: false,

@@ -123,10 +123,26 @@ async function getRate(request: GetFxRateRequest): Promise<GetFxRateOutput> {
         } else if (response.body) {
           try {
             await response.body.cancel();
-          } catch {
+          } catch (cancelErr) {
+            process.stderr.write(
+              JSON.stringify({
+                event: "fx.service.cancel_body_failed",
+                error:
+                  cancelErr instanceof Error
+                    ? cancelErr.message
+                    : String(cancelErr),
+              }) + "\n",
+            );
           }
         }
-      } catch {
+      } catch (fetchErr) {
+        process.stderr.write(
+          JSON.stringify({
+            event: "fx.service.fetch_rate_failed",
+            error:
+              fetchErr instanceof Error ? fetchErr.message : String(fetchErr),
+          }) + "\n",
+        );
       } finally {
         clearTimeout(timer);
       }

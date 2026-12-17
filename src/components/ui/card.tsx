@@ -1,6 +1,8 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
 
+export { CardDescription, CardTitle } from "./card-typography";
+
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: "kpi" | "section" | "sub-card" | "spotlight";
   padding?: "none" | "sm" | "md" | "lg";
@@ -42,33 +44,6 @@ export function CardHeader({
   return (
     <div
       className={cn("flex items-start justify-between gap-4", className)}
-      {...props}
-    />
-  );
-}
-
-export function CardTitle({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLHeadingElement>) {
-  return (
-    <h3
-      className={cn(
-        "font-display text-headline-md font-semibold leading-snug tracking-tight text-on-surface",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export function CardDescription({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLParagraphElement>) {
-  return (
-    <p
-      className={cn("text-body-sm leading-relaxed text-outline", className)}
       {...props}
     />
   );
