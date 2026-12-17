@@ -4,7 +4,14 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { cn } from "@/utils/cn";
-import type { MultiSelectOptionProps } from "./multi-select";
+
+export interface MultiSelectOptionProps {
+  value: string;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+  icon?: React.ReactNode;
+}
 
 export interface MultiSelectMenuProps {
   id?: string;

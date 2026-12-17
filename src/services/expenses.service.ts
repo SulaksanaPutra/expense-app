@@ -2,6 +2,10 @@ import type { ListExpensesOutput, ListExpensesRequest } from "@/dto/expenses";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
 import {
+  resolveLedgerSplit,
+  toSplitBreakdownItems,
+} from "@/lib/security/ledger-guards";
+import {
   EXPENSE_OWNERSHIP_FILTER,
   EXPENSE_SORT_BY,
   EXPENSE_TABLE,
@@ -66,4 +70,9 @@ async function getById(expenseId: string, groupId?: string): Promise<Expense> {
   return query.single();
 }
 
-export const expensesService = { list, getById };
+export const expensesService = {
+  list,
+  getById,
+  resolveLedgerSplit,
+  toSplitBreakdownItems,
+};

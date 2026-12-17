@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { cn } from "@/utils/cn";
-import { AVATAR_SIZE_CLASSES, Avatar } from "./avatar";
+import { AVATAR_SIZE_CLASSES, Avatar } from "./avatar-base";
 
 export interface AvatarStackMemberProps {
   id: string;
@@ -11,7 +11,7 @@ export interface AvatarStackMemberProps {
   initials?: string;
 }
 
-export interface AvatarStackProps extends React.HTMLAttributes<HTMLDivElement> {
+interface AvatarStackProps extends React.HTMLAttributes<HTMLDivElement> {
   members: AvatarStackMemberProps[];
   max?: number;
   size?: "sm" | "md" | "lg";

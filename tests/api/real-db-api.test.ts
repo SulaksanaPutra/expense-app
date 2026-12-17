@@ -92,8 +92,8 @@ describe.skipIf(!dbConfig.shouldRunRealDb)(
       const prevJwt = activeJwt;
       activeJwt = null;
       try {
-        const accountRes = await app.request("/api/account/status");
-        expect(accountRes.status).toBe(401);
+        const settingsRes = await app.request("/api/settings/user");
+        expect(settingsRes.status).toBe(401);
 
         const groupsRes = await app.request("/api/groups");
         expect(groupsRes.status).toBe(401);

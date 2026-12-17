@@ -15,10 +15,6 @@ import { buildPaginationMeta } from "@/lib/api/pagination";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
 import { authSession } from "@/lib/auth/session";
 import {
-  resolveLedgerSplit,
-  toSplitBreakdownItems,
-} from "@/lib/security/ledger-guards";
-import {
   computeEqualSplit,
   resolveSplitBreakdown,
 } from "@/lib/transform/expense-splits";
@@ -136,7 +132,7 @@ async function create(rawInput: unknown): Promise<CreateExpenseResponse> {
 
   const membersRes = await groupMembersService.listByGroup(request.groupId);
 
-  const { paidBy, splitMethod, breakdown } = resolveLedgerSplit(
+  const { paidBy, splitMethod, breakdown } = expensesService.resolveLedgerSplit(
     {
       members: membersRes.members,
       actorId: userId,
@@ -226,7 +222,7 @@ async function update(rawInput: unknown): Promise<UpdateExpenseResponse> {
         splitMethod: nextSplitMethod,
         splitBreakdown:
           request.splitBreakdown && request.splitBreakdown.length > 0
-            ? toSplitBreakdownItems(request.splitBreakdown)
+            ? expensesService.toSplitBreakdownItems(request.splitBreakdown)
             : nextSplitMethod === SPLIT_METHOD.EQUAL
               ? computeEqualSplit({
                   amountCents: nextAmountCents,

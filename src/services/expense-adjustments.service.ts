@@ -1,4 +1,5 @@
 import { authSession } from "@/lib/auth/session";
+import { resolveLedgerSplit } from "@/lib/security/ledger-guards";
 import { EXPENSE_ADJUSTMENT_TABLE, type ExpenseAdjustment } from "@/types";
 
 async function list(
@@ -30,4 +31,5 @@ async function getById(adjustmentId: string): Promise<ExpenseAdjustment> {
 export const expenseAdjustmentsService = {
   list,
   getById,
+  resolveLedgerSplit,
 };

@@ -7,7 +7,7 @@ import {
 } from "@/dto/expense-adjustments";
 import { UserResource } from "@/dto/users";
 import { assertActiveGroupMember } from "@/lib/auth/guards";
-import { resolveLedgerSplit } from "@/lib/security/ledger-guards";
+import { authSession } from "@/lib/auth/session";
 import {
   computeEqualSplit,
   resolveSplitBreakdown,
@@ -19,7 +19,6 @@ import {
 import { parseInput } from "@/lib/validation";
 import { expenseAdjustmentsService } from "@/services/expense-adjustments.service";
 import { groupMembersService } from "@/services/group-members.service";
-import { authSession } from "@/lib/auth/session";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import { SPLIT_METHOD } from "@/types";
@@ -95,21 +94,22 @@ async function create(
 
   const membersRes = await groupMembersService.listByGroup(request.groupId);
 
-  const { paidBy, splitMethod, breakdown } = resolveLedgerSplit(
-    {
-      members: membersRes.members,
-      actorId: userId,
-      paidBy: request.paidBy,
-      amountCents: request.deltaCents,
-      splitMethod: request.splitMethod,
-      splitBreakdown: request.splitBreakdown,
-      allowNegative: true,
-    },
-    {
-      computeEqualSplit,
-      resolveSplitBreakdown,
-    },
-  );
+  const { paidBy, splitMethod, breakdown } =
+    expenseAdjustmentsService.resolveLedgerSplit(
+      {
+        members: membersRes.members,
+        actorId: userId,
+        paidBy: request.paidBy,
+        amountCents: request.deltaCents,
+        splitMethod: request.splitMethod,
+        splitBreakdown: request.splitBreakdown,
+        allowNegative: true,
+      },
+      {
+        computeEqualSplit,
+        resolveSplitBreakdown,
+      },
+    );
 
   const adjustment = await transactionsService.createExpenseAdjustmentAtomic({
     p_group_id: request.groupId,

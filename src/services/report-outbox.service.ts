@@ -2,8 +2,9 @@ import type {
   ProcessReportOutboxBatchAtomicOutput,
   ProcessReportOutboxBatchAtomicRequest,
 } from "@/dto/transactions";
-import { RecordNotFoundError } from "@/lib/errors";
 import { authSession } from "@/lib/auth/session";
+import { RecordNotFoundError } from "@/lib/errors";
+import { safeCompareSecret } from "@/lib/security/timing-safe";
 import {
   REPORT_OUTBOX_ERROR_CODES,
   REPORT_OUTBOX_STATUS,
@@ -105,4 +106,5 @@ export const reportOutboxService = {
   processBatchAtomic,
   markProcessed,
   markFailed,
+  safeCompareSecret,
 };

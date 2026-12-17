@@ -4,7 +4,10 @@ import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { Badge } from "./badge";
-import { MultiSelectMenu } from "./multi-select-menu";
+import {
+  MultiSelectMenu,
+  type MultiSelectOptionProps,
+} from "./multi-select-menu";
 import {
   computeFloatingMenuPosition,
   findFirstEnabledIndex,
@@ -12,13 +15,7 @@ import {
   findNextEnabledIndex,
 } from "./utils/select-utils";
 
-export interface MultiSelectOptionProps {
-  value: string;
-  label: string;
-  description?: string;
-  disabled?: boolean;
-  icon?: React.ReactNode;
-}
+export type { MultiSelectOptionProps };
 
 export interface MultiSelectProps {
   options: MultiSelectOptionProps[];

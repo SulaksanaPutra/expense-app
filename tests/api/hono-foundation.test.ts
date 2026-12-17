@@ -62,6 +62,9 @@ vi.mock("@/services/auth.service", () => ({
 vi.mock("@/services/report-outbox.service", () => ({
   reportOutboxService: {
     processBatchAtomic: processReportOutboxBatchAtomicMock,
+    safeCompareSecret: vi.fn((provided: string, expected: string) =>
+      Boolean(provided && expected && provided === expected),
+    ),
   },
 }));
 

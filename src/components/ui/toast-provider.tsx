@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { cn } from "@/utils/cn";
-import { Toast, type ToastItemProps } from "./toast";
+import { Toast, type ToastItemProps } from "./toast-item";
 
-export interface ToastContainerProps {
+interface ToastContainerProps {
   toasts: ToastItemProps[];
   onDismiss: (id: string) => void;
   className?: string;
