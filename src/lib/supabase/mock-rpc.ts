@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createSignedInviteToken } from "@/lib/security/invite-token";
 import { DEMO_USER_ID, getMockDb, type MockDbState } from "./mock-state";
 
 const REPORT_SORT_COLUMN_MAP: Record<string, string> = {
@@ -16,27 +17,9 @@ const REPORT_SORT_COLUMN_MAP: Record<string, string> = {
   CURRENCY: "currency",
 };
 
-function makeSummaryItem(overrides: {
-  kpi_key: string;
-  currency?: string | null;
-  amount_cents?: number | null;
-  count?: number | null;
-  locked_count?: number | null;
-  total_count?: number | null;
-  percentage?: number | null;
-  entity_id?: string | null;
-  other_currency_count?: number | null;
-}): {
-  kpi_key: string;
-  currency: string | null;
-  amount_cents: number | null;
-  count: number | null;
-  locked_count: number | null;
-  total_count: number | null;
-  percentage: number | null;
-  entity_id: string | null;
-  other_currency_count: number | null;
-} {
+function makeSummaryItem(
+  overrides: Record<string, string | number | null | undefined> & { kpi_key: string },
+): Record<string, string | number | null> {
   return {
     currency: null,
     amount_cents: null,
@@ -47,27 +30,6 @@ function makeSummaryItem(overrides: {
     entity_id: null,
     other_currency_count: null,
     ...overrides,
-  };
-}
-
-function toGroupInviteContextResult(
-  group: Record<string, unknown> | undefined,
-): { data: unknown; error: { message: string; code?: string } | null } {
-  if (!group) {
-    return { data: null, error: { message: "GROUP_NOT_FOUND", code: "P0002" } };
-  }
-  return {
-    data: {
-      id: String(group.id),
-      name: String(group.name ?? ""),
-      slug: String(group.slug ?? ""),
-      group_type: String(group.group_type ?? "RESIDENTIAL"),
-      status: String(group.status ?? "ACTIVE"),
-      base_currency: String(group.base_currency ?? "USD"),
-      split_mode: String(group.split_mode ?? "EQUAL"),
-      invite_token_version: Number(group.invite_token_version ?? 1),
-    },
-    error: null,
   };
 }
 
@@ -289,21 +251,13 @@ export async function handleMockRpc(
       const paidByIds = Array.isArray(args.p_paid_by_ids) ? (args.p_paid_by_ids as string[]) : null;
       const splitMethods = Array.isArray(args.p_split_methods) ? (args.p_split_methods as string[]) : null;
       const isLocked = typeof args.p_is_locked === "boolean" ? args.p_is_locked : null;
-      const description = typeof args.p_description === "string" && args.p_description.trim().length > 0
-        ? args.p_description.trim().toLowerCase()
-        : null;
+      const description = typeof args.p_description === "string" && args.p_description.trim().length > 0 ? args.p_description.trim().toLowerCase() : null;
       const groupBy = Array.isArray(args.p_group_by) ? (args.p_group_by as string[]) : [];
-      const sortField = typeof args.p_sort_field === "string"
-        ? args.p_sort_field
-        : groupBy.length > 0 ? "SUM_AMOUNT" : "EXPENSE_DATE";
+      const sortField = typeof args.p_sort_field === "string" ? args.p_sort_field : groupBy.length > 0 ? "SUM_AMOUNT" : "EXPENSE_DATE";
       const sortDirection = args.p_sort_direction === "ASC" ? "ASC" : "DESC";
-      const kpis = Array.isArray(args.p_kpis)
-        ? (args.p_kpis as string[])
-        : ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"];
+      const kpis = Array.isArray(args.p_kpis) ? (args.p_kpis as string[]) : ["TOTAL_SPEND", "TOP_SPENDER", "LOCK_COVERAGE"];
       const page = typeof args.p_page === "number" && Number.isFinite(args.p_page) ? Math.max(1, Math.trunc(args.p_page)) : 1;
-      const pageSize = typeof args.p_page_size === "number" && Number.isFinite(args.p_page_size)
-        ? Math.max(1, Math.trunc(args.p_page_size))
-        : 25;
+      const pageSize = typeof args.p_page_size === "number" && Number.isFinite(args.p_page_size) ? Math.max(1, Math.trunc(args.p_page_size)) : 25;
       const exportAll = Boolean(args.p_export);
 
       const filtered = (db.tables.expenses ?? []).filter((e) => {
@@ -326,10 +280,7 @@ export async function handleMockRpc(
         prev.count += 1;
         spendByCurrency.set(currency, prev);
       }
-      const orderedCurrencies = Array.from(spendByCurrency.entries()).sort(
-        (a, b) => b[1].amountCents - a[1].amountCents || a[0].localeCompare(b[0]),
-      );
-
+      const orderedCurrencies = Array.from(spendByCurrency.entries()).sort((a, b) => b[1].amountCents - a[1].amountCents || a[0].localeCompare(b[0]));
       const summary: Array<ReturnType<typeof makeSummaryItem>> = [];
       for (const kpi of kpis) {
         if (kpi === "TOTAL_SPEND") {
@@ -348,73 +299,30 @@ export async function handleMockRpc(
               prev.count += 1;
               byPayer.set(payerId, prev);
             }
-            const top = Array.from(byPayer.entries()).sort(
-              (a, b) => b[1].amountCents - a[1].amountCents || a[0].localeCompare(b[0]),
-            )[0];
-            if (top) {
-              summary.push(
-                makeSummaryItem({
-                  kpi_key: "TOP_SPENDER",
-                  currency,
-                  amount_cents: top[1].amountCents,
-                  count: top[1].count,
-                  entity_id: top[0],
-                  other_currency_count: otherCurrencyCount,
-                }),
-              );
-            }
+            const top = Array.from(byPayer.entries()).sort((a, b) => b[1].amountCents - a[1].amountCents || a[0].localeCompare(b[0]))[0];
+            if (top) summary.push(makeSummaryItem({ kpi_key: "TOP_SPENDER", currency, amount_cents: top[1].amountCents, count: top[1].count, entity_id: top[0], other_currency_count: otherCurrencyCount }));
           }
         } else if (kpi === "LOCK_COVERAGE" && filtered.length > 0) {
           const lockedCount = filtered.filter((e) => Boolean(e.is_locked)).length;
-          summary.push(
-            makeSummaryItem({
-              kpi_key: "LOCK_COVERAGE",
-              count: lockedCount,
-              locked_count: lockedCount,
-              total_count: filtered.length,
-              percentage: Math.round((lockedCount / filtered.length) * 100),
-            }),
-          );
+          summary.push(makeSummaryItem({ kpi_key: "LOCK_COVERAGE", count: lockedCount, locked_count: lockedCount, total_count: filtered.length, percentage: Math.round((lockedCount / filtered.length) * 100) }));
         }
       }
 
       let allRows: Array<Record<string, string | number | boolean | null>>;
       if (groupBy.length > 0) {
-        const buckets = new Map<
-          string,
-          {
-            row: Record<string, string | number | boolean | null>;
-            sumAmountCents: number;
-            count: number;
-            lockedCount: number;
-            maxExpenseDate: string;
-          }
-        >();
+        const buckets = new Map<string, { row: Record<string, string | number | boolean | null>; sumAmountCents: number; count: number; lockedCount: number; maxExpenseDate: string }>();
         for (const e of filtered) {
           const currency = String(e.currency ?? "USD");
           const expDate = String(e.expense_date ?? "");
           const keyParts: string[] = [];
           const dimFields: Record<string, string | number | boolean | null> = {};
           for (const dim of groupBy) {
-            if (dim === "group_id") {
-              dimFields.group_id = String(e.group_id ?? "");
-              keyParts.push(String(dimFields.group_id));
-            } else if (dim === "paid_by") {
-              dimFields.paid_by_id = String(e.paid_by ?? "");
-              keyParts.push(String(dimFields.paid_by_id));
-            } else if (dim === "category") {
-              dimFields.category = String(e.category ?? "");
-              keyParts.push(String(dimFields.category));
-            } else if (dim === "cycle_slug") {
-              dimFields.cycle_slug = expDate.slice(0, 7);
-              keyParts.push(String(dimFields.cycle_slug));
-            } else if (dim === "split_method") {
-              dimFields.split_method = String(e.split_method ?? "EQUAL");
-              keyParts.push(String(dimFields.split_method));
-            } else if (dim === "is_locked") {
-              dimFields.is_locked = Boolean(e.is_locked);
-              keyParts.push(String(dimFields.is_locked));
-            }
+            if (dim === "group_id") { dimFields.group_id = String(e.group_id ?? ""); keyParts.push(String(dimFields.group_id)); }
+            else if (dim === "paid_by") { dimFields.paid_by_id = String(e.paid_by ?? ""); keyParts.push(String(dimFields.paid_by_id)); }
+            else if (dim === "category") { dimFields.category = String(e.category ?? ""); keyParts.push(String(dimFields.category)); }
+            else if (dim === "cycle_slug") { dimFields.cycle_slug = expDate.slice(0, 7); keyParts.push(String(dimFields.cycle_slug)); }
+            else if (dim === "split_method") { dimFields.split_method = String(e.split_method ?? "EQUAL"); keyParts.push(String(dimFields.split_method)); }
+            else if (dim === "is_locked") { dimFields.is_locked = Boolean(e.is_locked); keyParts.push(String(dimFields.is_locked)); }
           }
           keyParts.push(currency);
           const bucketKey = keyParts.join("|");
@@ -427,13 +335,7 @@ export async function handleMockRpc(
             existing.lockedCount += locked;
             if (expDate > existing.maxExpenseDate) existing.maxExpenseDate = expDate;
           } else {
-            buckets.set(bucketKey, {
-              row: { ...dimFields, currency },
-              sumAmountCents: amount,
-              count: 1,
-              lockedCount: locked,
-              maxExpenseDate: expDate,
-            });
+            buckets.set(bucketKey, { row: { ...dimFields, currency }, sumAmountCents: amount, count: 1, lockedCount: locked, maxExpenseDate: expDate });
           }
         }
         allRows = Array.from(buckets.values()).map((b) => ({
@@ -471,15 +373,11 @@ export async function handleMockRpc(
         if (av === bv) return 0;
         if (av == null) return asc ? -1 : 1;
         if (bv == null) return asc ? 1 : -1;
-        const cmp = av < bv ? -1 : 1;
-        return asc ? cmp : -cmp;
+        return asc ? (av < bv ? -1 : 1) : (av < bv ? 1 : -1);
       });
 
       const pagedRows = exportAll ? allRows : allRows.slice((page - 1) * pageSize, page * pageSize);
-      return {
-        data: { rows: pagedRows, total_count: allRows.length, truncated: false, last_synced_at: nowIso, summary },
-        error: null,
-      };
+      return { data: { rows: pagedRows, total_count: allRows.length, truncated: false, last_synced_at: nowIso, summary }, error: null };
     }
 
     case "verify_receipt_upload_access": {
@@ -490,32 +388,154 @@ export async function handleMockRpc(
       return {
         data: {
           group_status: String(group.status ?? "ACTIVE"),
-          allow_any_member_add_expense:
-            settings?.allow_any_member_add_expense !== undefined ? Boolean(settings.allow_any_member_add_expense) : true,
+          allow_any_member_add_expense: settings?.allow_any_member_add_expense !== undefined ? Boolean(settings.allow_any_member_add_expense) : true,
         },
         error: null,
       };
     }
 
-    case "list_positive_debt_targets": {
-      const groupIds = Array.isArray(args.p_group_ids) ? (args.p_group_ids as string[]) : [];
-      const creditorId = String(args.p_creditor_id || "");
-      const targets = (db.tables.group_debts ?? [])
-        .filter(
-          (d) =>
-            groupIds.includes(String(d.group_id ?? "")) &&
-            String(d.recipient_id ?? "") === creditorId &&
-            Number(d.amount_cents ?? 0) > 0,
-        )
-        .map((d) => ({ group_id: String(d.group_id ?? ""), debtor_id: String(d.payer_id ?? "") }));
-      return { data: { targets }, error: null };
+    case "get_group_invite_context_by_slug": {
+      const group = db.tables.groups.find((g) => g.slug === String(args.p_slug || ""));
+      if (!group) return { data: null, error: { message: "GROUP_NOT_FOUND", code: "P0002" } };
+      return {
+        data: {
+          id: String(group.id),
+          name: String(group.name ?? ""),
+          slug: String(group.slug ?? ""),
+          group_type: String(group.group_type ?? "RESIDENTIAL"),
+          status: String(group.status ?? "ACTIVE"),
+          base_currency: String(group.base_currency ?? "USD"),
+          split_mode: String(group.split_mode ?? "EQUAL"),
+          invite_token_version: Number(group.invite_token_version ?? 1),
+        },
+        error: null,
+      };
     }
 
-    case "get_group_invite_context_by_id":
-      return toGroupInviteContextResult(db.tables.groups.find((g) => g.id === String(args.p_group_id || "")));
+    case "create_group_invite_atomic": {
+      const groupId = String(args.p_group_id || "");
+      const group = db.tables.groups.find((g) => g.id === groupId);
+      if (!group) return { data: null, error: { message: "GROUP_NOT_FOUND", code: "P0002" } };
+      if (String(group.status ?? "ACTIVE") === "ARCHIVED") {
+        return { data: null, error: { message: "GROUP_ARCHIVED", code: "P0001" } };
+      }
+      const expiresAt = String(args.p_expires_at || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString());
+      const expiresInMs = Math.max(1000, Date.parse(expiresAt) - Date.now());
+      const token =
+        typeof args.p_token === "string" && args.p_token.trim().length > 0
+          ? args.p_token.trim()
+          : createSignedInviteToken({
+              groupId: String(group.id),
+              slug: String(group.slug ?? ""),
+              version: Number(group.invite_token_version ?? 1),
+              issuedAtMs: Date.now(),
+              expiresInMs,
+            });
+      const invite: Record<string, unknown> = {
+        id: randomUUID(),
+        group_id: String(group.id),
+        invited_email: String(args.p_invited_email || "").trim().toLowerCase(),
+        invited_by: String(args.p_user_id || DEMO_USER_ID),
+        token,
+        status: "PENDING",
+        expires_at: expiresAt,
+        created_at: nowIso,
+      };
+      db.tables.group_invites.push(invite);
+      return { data: { invite, group_slug: String(group.slug ?? "") }, error: null };
+    }
 
-    case "get_group_invite_context_by_slug":
-      return toGroupInviteContextResult(db.tables.groups.find((g) => g.slug === String(args.p_slug || "")));
+    case "accept_group_invite_atomic": {
+      const slug = String(args.p_slug || "");
+      const userId = String(args.p_user_id || DEMO_USER_ID);
+      const token = String(args.p_token || "");
+      const group = db.tables.groups.find((g) => g.slug === slug);
+      if (!group) return { data: null, error: { message: "GROUP_NOT_FOUND", code: "P0002" } };
+      if (String(group.status ?? "ACTIVE") === "ARCHIVED") {
+        return { data: null, error: { message: "GROUP_ARCHIVED", code: "P0001" } };
+      }
+      if (typeof args.p_token_version === "number" && Number(group.invite_token_version ?? 1) !== args.p_token_version) {
+        return { data: { rejected_code: "REVOKED" }, error: null };
+      }
+      const invite = db.tables.group_invites.find((i) => i.token === token);
+      if (invite && String(invite.status ?? "PENDING") !== "PENDING") {
+        return { data: null, error: { message: "INVITE_NOT_PENDING", code: "P0001" } };
+      }
+      let member = db.tables.group_members.find((m) => m.group_id === group.id && m.user_id === userId);
+      if (!member) {
+        member = { group_id: group.id, user_id: userId, role: "MEMBER", status: "ACTIVE", share_percentage: 0, share_units: 1, joined_at: nowIso };
+        db.tables.group_members.push(member);
+      }
+      if (invite) invite.status = "ACCEPTED";
+      return {
+        data: {
+          group_id: String(group.id),
+          slug: String(group.slug ?? slug),
+          status: String(group.status ?? "ACTIVE"),
+          joined_share_percentage: Number(member.share_percentage ?? 0),
+        },
+        error: null,
+      };
+    }
+
+    case "create_reminder_atomic": {
+      const groupId = String(args.p_group_id || "");
+      const creditorId = String(args.p_creditor_id || "");
+      const debtorId = String(args.p_debtor_id || "");
+      const channel = String(args.p_channel || "PUSH");
+      const sentAfter = String(args.p_sent_after || "");
+      if (creditorId === debtorId) return { data: null, error: { message: "SELF_REMINDER_NOT_ALLOWED", code: "P0001" } };
+      const hasDebt = (db.tables.group_debts ?? []).some(
+        (d) => String(d.group_id ?? "") === groupId && String(d.recipient_id ?? "") === creditorId && String(d.payer_id ?? "") === debtorId && Number(d.amount_cents ?? 0) > 0,
+      );
+      if (!hasDebt) return { data: null, error: { message: "NO_POSITIVE_DEBT", code: "P0001" } };
+      const cooldown = (db.tables.reminder_logs ?? []).find(
+        (r) => String(r.group_id ?? "") === groupId && String(r.creditor_id ?? "") === creditorId && String(r.debtor_id ?? "") === debtorId && String(r.sent_at ?? "") >= sentAfter,
+      );
+      if (cooldown) return { data: { rate_limited: true, cooldown_sent_at: String(cooldown.sent_at) }, error: null };
+      const reminder: Record<string, unknown> = { id: randomUUID(), group_id: groupId, creditor_id: creditorId, debtor_id: debtorId, channel, sent_at: nowIso };
+      db.tables.reminder_logs.push(reminder);
+      return { data: { rate_limited: false, reminder }, error: null };
+    }
+
+    case "create_reminders_batch_atomic": {
+      const creditorId = String(args.p_creditor_id || "");
+      const sentAfter = String(args.p_sent_after || "");
+      const targets = Array.isArray(args.p_targets) ? (args.p_targets as Array<Record<string, unknown>>) : [];
+      const sent: Array<Record<string, unknown>> = [];
+      const rateLimited: Array<{ group_id: string; debtor_id: string }> = [];
+      const failed: Array<{ group_id: string; debtor_id: string; reason: string }> = [];
+      for (const target of targets) {
+        const groupId = String(target.group_id || "");
+        const debtorId = String(target.debtor_id || "");
+        const channel = String(target.channel || "PUSH");
+        const membership = db.tables.group_members.find((m) => m.group_id === groupId && m.user_id === creditorId);
+        if (!membership) {
+          failed.push({ group_id: groupId, debtor_id: debtorId, reason: "RECORD_NOT_FOUND" });
+        } else if (String(membership.status ?? "") !== "ACTIVE") {
+          failed.push({ group_id: groupId, debtor_id: debtorId, reason: "GROUP_MEMBER_REQUIRED" });
+        } else if (creditorId === debtorId) {
+          failed.push({ group_id: groupId, debtor_id: debtorId, reason: "SELF_REMINDER_NOT_ALLOWED" });
+        } else if (
+          !(db.tables.group_debts ?? []).some(
+            (d) => String(d.group_id ?? "") === groupId && String(d.recipient_id ?? "") === creditorId && String(d.payer_id ?? "") === debtorId && Number(d.amount_cents ?? 0) > 0,
+          )
+        ) {
+          failed.push({ group_id: groupId, debtor_id: debtorId, reason: "DOMAIN_CONFLICT" });
+        } else if (
+          (db.tables.reminder_logs ?? []).some(
+            (r) => String(r.group_id ?? "") === groupId && String(r.creditor_id ?? "") === creditorId && String(r.debtor_id ?? "") === debtorId && String(r.sent_at ?? "") >= sentAfter,
+          )
+        ) {
+          rateLimited.push({ group_id: groupId, debtor_id: debtorId });
+        } else {
+          const reminder: Record<string, unknown> = { id: randomUUID(), group_id: groupId, creditor_id: creditorId, debtor_id: debtorId, channel, sent_at: nowIso };
+          db.tables.reminder_logs.push(reminder);
+          sent.push(reminder);
+        }
+      }
+      return { data: { sent, rate_limited: rateLimited, failed }, error: null };
+    }
 
     case "claim_report_outbox_batch":
       return { data: [], error: null };

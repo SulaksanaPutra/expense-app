@@ -10,7 +10,6 @@ import {
 import type { GroupInviteContextOutput } from "@/dto/transactions";
 import { assertActiveGroupAdmin, assertActiveGroupMember } from "@/lib/auth/guards";
 import {
-  DomainConflictError,
   RecordNotFoundError,
   UnauthenticatedError,
   ValidationDomainError,
@@ -35,15 +34,6 @@ import {
 } from "@/types";
 
 const INVITE_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-
-async function findOptionalInviteByToken(token: string): Promise<GroupInvite | null> {
-  try {
-    return await groupInvitesService.getByToken(token);
-  } catch (err) {
-    if (err instanceof RecordNotFoundError) return null;
-    throw err;
-  }
-}
 
 async function preview(
   rawInput: unknown,
@@ -122,7 +112,12 @@ async function preview(
     return invalid(verification.code, verification.message, group.slug);
   }
 
-  const inviteRecord = await findOptionalInviteByToken(request.token);
+  let inviteRecord: GroupInvite | null = null;
+  try {
+    inviteRecord = await groupInvitesService.getByToken(request.token);
+  } catch (err) {
+    if (!(err instanceof RecordNotFoundError)) throw err;
+  }
   if (inviteRecord && inviteRecord.status !== GROUP_INVITE_STATUS.PENDING) {
     return invalid(
       GROUP_INVITE_ERROR_CODES.INVITE_NOT_PENDING,
@@ -221,36 +216,18 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
-  const group = await transactionsService.getGroupInviteContextById({
+  const nowMs = Date.now();
+  const created = await transactionsService.createGroupInviteAtomic({
     groupId: request.groupId,
     userId,
-  });
-  if (group.status === GROUP_STATUS.ARCHIVED) {
-    throw new DomainConflictError({ code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED });
-  }
-
-  const nowMs = Date.now();
-  const token = groupInvitesService.createSignedToken({
-    groupId: group.id,
-    slug: group.slug,
-    version: group.inviteTokenVersion,
-    issuedAtMs: nowMs,
-    expiresInMs: INVITE_TOKEN_TTL_MS,
-  });
-
-  const invite = await groupInvitesService.create({
-    group_id: group.id,
-    invited_email: request.email.toLowerCase(),
-    invited_by: userId,
-    token,
-    status: GROUP_INVITE_STATUS.PENDING,
-    expires_at: new Date(nowMs + INVITE_TOKEN_TTL_MS).toISOString(),
+    invitedEmail: request.email.toLowerCase(),
+    expiresAt: new Date(nowMs + INVITE_TOKEN_TTL_MS).toISOString(),
   });
 
   return {
     data: EmailInviteResource.from({
-      ...invite,
-      invitePath: `/join/${encodeURIComponent(group.slug)}?token=${encodeURIComponent(invite.token)}`,
+      ...created.invite,
+      invitePath: `/join/${encodeURIComponent(created.groupSlug)}?token=${encodeURIComponent(created.invite.token)}`,
     }),
   };
 }
@@ -280,19 +257,10 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
     rawInput,
   );
 
-  const [userId, group] = await Promise.all([
-    authSession.getUserId(),
-    transactionsService.getGroupInviteContextBySlug({ slug: request.slug }),
-  ]);
-
-  if (group.status === GROUP_STATUS.ARCHIVED) {
-    throw new DomainConflictError({ code: GROUP_AUDIT_EVENT_TYPE.GROUP_ARCHIVED });
-  }
-
+  const userId = await authSession.getUserId();
   const verification = groupInvitesService.verifySignedToken({
     token: request.token,
-    expectedSlug: group.slug,
-    currentVersion: group.inviteTokenVersion,
+    expectedSlug: request.slug,
     maxAgeMs: INVITE_TOKEN_TTL_MS,
   });
 
@@ -300,23 +268,23 @@ async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
     throw new ValidationDomainError({ code: verification.code });
   }
 
-  const invite = await findOptionalInviteByToken(request.token);
-  if (invite && invite.status !== GROUP_INVITE_STATUS.PENDING) {
-    throw new DomainConflictError({ code: GROUP_INVITE_ERROR_CODES.INVITE_NOT_PENDING });
-  }
-
-  const member = await transactionsService.acceptGroupInviteAtomic({
-    groupId: group.id,
+  const result = await transactionsService.acceptGroupInviteAtomic({
+    slug: request.slug,
     userId,
-    inviteId: invite?.id ?? null,
+    token: request.token,
+    tokenVersion: verification.payload.v,
   });
+
+  if (result.rejectedCode) {
+    throw new ValidationDomainError({ code: result.rejectedCode });
+  }
 
   return {
     data: JoinGroupResource.from({
-      groupId: group.id,
-      slug: group.slug,
-      status: group.status,
-      joinedSharePercentage: member.share_percentage,
+      groupId: result.groupId,
+      slug: result.slug,
+      status: result.status,
+      joinedSharePercentage: result.joinedSharePercentage,
     }),
   };
 }

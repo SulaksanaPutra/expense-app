@@ -142,16 +142,25 @@ vi.mock("@/services/transactions.service", () => ({
       groupStatus: GROUP_STATUS.ACTIVE,
       memberShares: [{ userId: USER_ID, status: MEMBER_STATUS.ACTIVE, sharePercentage: 100 }],
     })),
-    acceptGroupInviteAtomic: vi.fn(async () => mockMembership),
-    getGroupInviteContextById: vi.fn(async () => ({
-      id: mockGroup.id,
-      name: mockGroup.name,
+    createGroupInviteAtomic: vi.fn(async () => ({
+      invite: {
+        id: INVITE_ID,
+        group_id: GROUP_ID,
+        invited_email: "friend@example.com",
+        invited_by: USER_ID,
+        token: SIGNED_INVITE_TOKEN,
+        status: GROUP_INVITE_STATUS.PENDING,
+        expires_at: NOW_ISO,
+        created_at: NOW_ISO,
+      },
+      groupSlug: mockGroup.slug,
+    })),
+    acceptGroupInviteAtomic: vi.fn(async () => ({
+      groupId: GROUP_ID,
       slug: mockGroup.slug,
-      groupType: mockGroup.group_type,
       status: mockGroup.status,
-      baseCurrency: mockGroup.base_currency,
-      splitMode: mockGroup.split_mode,
-      inviteTokenVersion: mockGroup.invite_token_version,
+      joinedSharePercentage: mockMembership.share_percentage,
+      rejectedCode: null,
     })),
     getGroupInviteContextBySlug: vi.fn(async () => ({
       id: mockGroup.id,

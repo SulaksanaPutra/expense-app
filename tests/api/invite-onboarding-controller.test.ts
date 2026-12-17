@@ -132,23 +132,6 @@ function createPreviewSupabase(db: PreviewDb) {
           error: null,
         };
       }
-      if (fnName === "get_group_invite_context_by_id" && args?.p_group_id) {
-        const g = db.groups.find((row) => row.id === args.p_group_id);
-        if (!g) return { data: null, error: { code: "PGRST116", message: "No rows" } };
-        return {
-          data: {
-            id: g.id,
-            name: g.name,
-            slug: g.slug,
-            group_type: g.group_type,
-            status: g.status,
-            base_currency: g.base_currency,
-            split_mode: g.split_mode,
-            invite_token_version: g.invite_token_version,
-          },
-          error: null,
-        };
-      }
       return { data: null, error: { code: "PGRST202", message: `Unknown rpc ${fnName}` } };
     },
   };

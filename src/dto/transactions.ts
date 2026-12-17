@@ -1,6 +1,10 @@
 import type {
+  GroupInvite,
   GroupStatus,
   GroupType,
+  ReminderBatchFailureReason,
+  ReminderChannel,
+  ReminderLog,
   SettlementHandleProvider,
   SplitMode,
 } from "@/types";
@@ -140,10 +144,69 @@ export interface SetDefaultSettlementHandleAtomicOutput {
   handleId: string;
 }
 
-export interface AcceptGroupInviteAtomicRequest {
+export interface CreateGroupInviteAtomicRequest {
   groupId: string;
   userId: string;
-  inviteId?: string | null;
+  invitedEmail: string;
+  expiresAt: string;
+  token?: string | null;
+}
+
+export interface CreateGroupInviteAtomicOutput {
+  invite: GroupInvite;
+  groupSlug: string;
+}
+
+export interface AcceptGroupInviteAtomicRequest {
+  slug: string;
+  userId: string;
+  token: string;
+  tokenVersion: number;
+}
+
+export interface AcceptGroupInviteAtomicOutput {
+  groupId: string;
+  slug: string;
+  status: GroupStatus;
+  joinedSharePercentage: number;
+  rejectedCode?: string | null;
+}
+
+export interface CreateReminderAtomicRequest {
+  groupId: string;
+  creditorId: string;
+  debtorId: string;
+  channel: ReminderChannel;
+  sentAfterIso: string;
+}
+
+export interface CreateReminderAtomicOutput {
+  rateLimited: boolean;
+  cooldownSentAt?: string | null;
+  reminder?: ReminderLog | null;
+}
+
+export interface CreateRemindersBatchAtomicRequest {
+  creditorId: string;
+  sentAfterIso: string;
+  targets: Array<{
+    groupId: string;
+    debtorId: string;
+    channel: ReminderChannel;
+  }>;
+}
+
+export interface CreateRemindersBatchAtomicOutput {
+  sent: ReminderLog[];
+  rateLimited: Array<{
+    groupId: string;
+    debtorId: string;
+  }>;
+  failed: Array<{
+    groupId: string;
+    debtorId: string;
+    reason: ReminderBatchFailureReason;
+  }>;
 }
 
 export interface UpdateGroupSettingsAtomicRequest {
@@ -182,23 +245,6 @@ export interface VerifyReceiptUploadAccessRequest {
 export interface VerifyReceiptUploadAccessOutput {
   groupStatus: GroupStatus;
   allowAnyMemberAddExpense: boolean;
-}
-
-export interface ListPositiveDebtTargetsRequest {
-  groupIds: string[];
-  creditorId: string;
-}
-
-export interface ListPositiveDebtTargetsOutput {
-  targets: Array<{
-    groupId: string;
-    debtorId: string;
-  }>;
-}
-
-export interface GetGroupInviteContextByIdRequest {
-  groupId: string;
-  userId: string;
 }
 
 export interface GetGroupInviteContextBySlugRequest {

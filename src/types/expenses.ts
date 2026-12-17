@@ -134,9 +134,10 @@ export const TRANSACTION_RPC_NAME = {
   DELETE_ACCOUNT_ATOMIC: "delete_account_atomic",
   RUN_EXPENSE_REPORT_QUERY: "run_expense_report_query",
   VERIFY_RECEIPT_UPLOAD_ACCESS: "verify_receipt_upload_access",
-  LIST_POSITIVE_DEBT_TARGETS: "list_positive_debt_targets",
-  GET_GROUP_INVITE_CONTEXT_BY_ID: "get_group_invite_context_by_id",
   GET_GROUP_INVITE_CONTEXT_BY_SLUG: "get_group_invite_context_by_slug",
+  CREATE_GROUP_INVITE_ATOMIC: "create_group_invite_atomic",
+  CREATE_REMINDER_ATOMIC: "create_reminder_atomic",
+  CREATE_REMINDERS_BATCH_ATOMIC: "create_reminders_batch_atomic",
 } as const;
 
 export const TRANSACTION_ERROR_CODES = {

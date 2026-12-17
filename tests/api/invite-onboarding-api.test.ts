@@ -361,24 +361,45 @@ function createInMemorySupabase(db: InMemoryDb) {
     },
     rpc: async (
       fnName: string,
-      args?: { p_group_id?: string; p_user_id?: string; p_invite_id?: string | null; p_slug?: string },
+      args?: {
+        p_group_id?: string;
+        p_user_id?: string;
+        p_invited_email?: string;
+        p_expires_at?: string;
+        p_token?: string | null;
+        p_token_version?: number;
+        p_slug?: string;
+      },
     ) => {
-      if (fnName === "get_group_invite_context_by_id" && args?.p_group_id) {
+      if (fnName === "create_group_invite_atomic" && args?.p_group_id && args?.p_user_id) {
         const g = db.groups.find((row) => row.id === args.p_group_id);
         if (!g) return { data: null, error: { code: "PGRST116", message: "No rows" } };
-        return {
-          data: {
-            id: g.id,
-            name: g.name,
+        if (g.status === "ARCHIVED") {
+          return { data: null, error: { code: "P0001", message: "GROUP_ARCHIVED" } };
+        }
+        const nowMs = Date.now();
+        const expiresAt = args.p_expires_at ?? new Date(nowMs + 14 * 24 * 60 * 60 * 1000).toISOString();
+        const token =
+          args.p_token ??
+          createSignedInviteToken({
+            groupId: g.id,
             slug: g.slug,
-            group_type: g.group_type,
-            status: g.status,
-            base_currency: g.base_currency,
-            split_mode: g.split_mode,
-            invite_token_version: g.invite_token_version,
-          },
-          error: null,
+            version: g.invite_token_version,
+            issuedAtMs: nowMs,
+            expiresInMs: Math.max(1000, Date.parse(expiresAt) - nowMs),
+          });
+        const created = {
+          id: `inv-${db.group_invites.length + 1}`,
+          group_id: g.id,
+          invited_email: String(args.p_invited_email ?? "").toLowerCase(),
+          invited_by: args.p_user_id,
+          token,
+          status: "PENDING",
+          expires_at: expiresAt,
+          created_at: new Date(nowMs).toISOString(),
         };
+        db.group_invites.push(created);
+        return { data: { invite: created, group_slug: g.slug }, error: null };
       }
       if (fnName === "get_group_invite_context_by_slug" && args?.p_slug) {
         const g = db.groups.find((row) => row.slug === args.p_slug);
@@ -397,13 +418,25 @@ function createInMemorySupabase(db: InMemoryDb) {
           error: null,
         };
       }
-      if (fnName === "accept_group_invite_atomic" && args?.p_group_id && args?.p_user_id) {
+      if (fnName === "accept_group_invite_atomic" && args?.p_slug && args?.p_user_id) {
+        const g = db.groups.find((row) => row.slug === args.p_slug);
+        if (!g) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        if (g.status === "ARCHIVED") {
+          return { data: null, error: { code: "P0001", message: "GROUP_ARCHIVED" } };
+        }
+        if (typeof args.p_token_version === "number" && g.invite_token_version !== args.p_token_version) {
+          return { data: { rejected_code: "REVOKED" }, error: null };
+        }
+        const inv = db.group_invites.find((i) => i.token === args.p_token);
+        if (inv && inv.status !== "PENDING") {
+          return { data: null, error: { code: "P0001", message: "INVITE_NOT_PENDING" } };
+        }
         let member = db.group_members.find(
-          (m) => m.group_id === args.p_group_id && m.user_id === args.p_user_id,
+          (m) => m.group_id === g.id && m.user_id === args.p_user_id,
         );
         if (!member) {
           const createdMember: InMemoryMemberRow = {
-            group_id: args.p_group_id,
+            group_id: g.id,
             user_id: args.p_user_id,
             role: "MEMBER",
             status: "ACTIVE",
@@ -414,14 +447,19 @@ function createInMemorySupabase(db: InMemoryDb) {
           db.group_members.push(createdMember);
           member = createdMember;
         }
-        if (args.p_invite_id) {
-          const inv = db.group_invites.find((i) => i.id === args.p_invite_id);
-          if (inv) {
-            inv.status = "ACCEPTED";
-            inv.accepted_by = args.p_user_id;
-          }
+        if (inv) {
+          inv.status = "ACCEPTED";
+          inv.accepted_by = args.p_user_id;
         }
-        return { data: { ...member }, error: null };
+        return {
+          data: {
+            group_id: g.id,
+            slug: g.slug,
+            status: g.status,
+            joined_share_percentage: member.share_percentage,
+          },
+          error: null,
+        };
       }
       return { data: null, error: { code: "PGRST202", message: `Unknown rpc ${fnName}` } };
     },

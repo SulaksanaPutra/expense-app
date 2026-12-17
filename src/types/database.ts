@@ -758,11 +758,12 @@ export type Database = {
       };
       accept_group_invite_atomic: {
         Args: {
-          p_group_id: string;
+          p_slug: string;
           p_user_id: string;
-          p_invite_id?: string | null;
+          p_token: string;
+          p_token_version: number;
         };
-        Returns: AsRow<GroupMember>;
+        Returns: Json;
       };
       update_group_settings_atomic: {
         Args: {
@@ -845,23 +846,37 @@ export type Database = {
         };
         Returns: Json;
       };
-      list_positive_debt_targets: {
-        Args: {
-          p_group_ids: string[];
-          p_creditor_id: string;
-        };
-        Returns: Json;
-      };
-      get_group_invite_context_by_id: {
-        Args: {
-          p_group_id: string;
-          p_user_id: string;
-        };
-        Returns: Json;
-      };
       get_group_invite_context_by_slug: {
         Args: {
           p_slug: string;
+        };
+        Returns: Json;
+      };
+      create_group_invite_atomic: {
+        Args: {
+          p_group_id: string;
+          p_user_id: string;
+          p_invited_email: string;
+          p_expires_at: string;
+          p_token?: string | null;
+        };
+        Returns: Json;
+      };
+      create_reminder_atomic: {
+        Args: {
+          p_group_id: string;
+          p_creditor_id: string;
+          p_debtor_id: string;
+          p_channel: string;
+          p_sent_after: string;
+        };
+        Returns: Json;
+      };
+      create_reminders_batch_atomic: {
+        Args: {
+          p_creditor_id: string;
+          p_targets: Json;
+          p_sent_after: string;
         };
         Returns: Json;
       };
