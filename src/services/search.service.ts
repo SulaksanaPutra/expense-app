@@ -3,7 +3,8 @@ import type {
   SearchGroupMatchOutput,
   SearchOutput,
 } from "@/dto/search";
-import { queryExpenses, queryGroupsByIds } from "@/lib/supabase/queries";
+import { queryExpenses } from "@/services/readers/expenses";
+import { queryGroupsByIds } from "@/services/readers/groups";
 import { sessionService } from "@/services/session.service";
 import { COMMON_CHAR, COMMON_DEFAULT, GROUP_STATUS } from "@/types";
 

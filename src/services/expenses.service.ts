@@ -1,6 +1,6 @@
 import type { ListExpensesOutput, ListExpensesRequest } from "@/dto/expenses";
 import { getPaginationRange } from "@/lib/api/pagination";
-import { queryGroupById, queryGroups } from "@/lib/supabase/queries";
+import { queryGroupById, queryGroups } from "@/services/readers/groups";
 import { sessionService } from "@/services/session.service";
 import {
   EXPENSE_OWNERSHIP_FILTER,

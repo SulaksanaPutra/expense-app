@@ -3,11 +3,9 @@ import type {
   GetAccountStatusOutput,
 } from "@/dto/account";
 import { DatabaseOperationError, ERROR_DETAIL_CODES } from "@/lib/errors";
-import {
-  queryGroupBalancesByUser,
-  queryGroupMembersByUser,
-  queryGroupsByIds,
-} from "@/lib/supabase/queries";
+import { queryGroupBalancesByUser } from "@/services/readers/group-balances";
+import { queryGroupMembersByUser } from "@/services/readers/group-members";
+import { queryGroupsByIds } from "@/services/readers/groups";
 import { sessionService } from "@/services/session.service";
 import { COMMON_DEFAULT, GROUP_STATUS } from "@/types";
 

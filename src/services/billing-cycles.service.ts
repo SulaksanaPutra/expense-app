@@ -1,5 +1,5 @@
 import { requireGroup } from "@/lib/security/ledger-guards";
-import { queryGroupById } from "@/lib/supabase/queries";
+import { queryGroupById } from "@/services/readers/groups";
 import { sessionService } from "@/services/session.service";
 import { BILLING_CYCLE_STATUS, type BillingCycle, type Group } from "@/types";
 

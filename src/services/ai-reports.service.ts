@@ -3,8 +3,8 @@ import type { AiReportInterpretationOutput } from "@/dto/ai-reports";
 import type { ReportSpecRequest } from "@/dto/report-templates";
 import type { InterpretReportPromptRequest } from "@/dto/service-internals";
 import { AiServiceUnavailableError } from "@/lib/errors";
-import { queryGroupsByIds } from "@/lib/supabase/queries";
 import { REPORT_DATASET_REGISTRY } from "@/lib/transform/report-dataset-registry";
+import { queryGroupsByIds } from "@/services/readers/groups";
 import { sessionService } from "@/services/session.service";
 import {
   AI_CHAT_MODE, AI_CHAT_STATUS, AI_ENTITY_RESOLUTION_STATUS, AI_GEMINI_CONFIG, AI_GEMINI_ROLE,

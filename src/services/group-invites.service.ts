@@ -4,7 +4,7 @@ import {
   createSignedInviteToken,
   verifySignedInviteToken,
 } from "@/lib/security/invite-token";
-import { queryGroupById, queryGroupBySlug } from "@/lib/supabase/queries";
+import { queryGroupById, queryGroupBySlug } from "@/services/readers/groups";
 import { sessionService } from "@/services/session.service";
 import {
   GROUP_INVITE_STATUS,

@@ -1,9 +1,7 @@
 import type { PollRealtimeEventsOutput } from "@/dto/realtime";
-import {
-  queryExpenses,
-  queryNotificationsByUser,
-  querySettlementsByGroup,
-} from "@/lib/supabase/queries";
+import { queryExpenses } from "@/services/readers/expenses";
+import { queryNotificationsByUser } from "@/services/readers/notifications";
+import { querySettlementsByGroup } from "@/services/readers/settlements";
 import { sessionService } from "@/services/session.service";
 
 function maxIsoTimestamp(

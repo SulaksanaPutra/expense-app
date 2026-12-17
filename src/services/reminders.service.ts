@@ -1,6 +1,6 @@
 import { RecordNotFoundError } from "@/lib/errors";
 import { getPaginationRange } from "@/lib/api/pagination";
-import { queryGroupDebtsByGroups } from "@/lib/supabase/queries";
+import { queryGroupDebtsByGroups } from "@/services/readers/group-debts";
 import { sessionService } from "@/services/session.service";
 import {
   COMMON_DB_COUNT,

@@ -1,4 +1,4 @@
-import { queryExpenseById } from "@/lib/supabase/queries";
+import { queryExpenseById } from "@/services/readers/expenses";
 import { sessionService } from "@/services/session.service";
 import {
   EXPENSE_ADJUSTMENT_TABLE,

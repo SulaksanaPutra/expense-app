@@ -1,7 +1,3 @@
-import {
-  queryGroupById,
-  queryGroupSettingsByGroup,
-} from "@/lib/supabase/queries";
 import { createReceiptSignedUrl, uploadReceiptObject } from "@/lib/supabase/storage";
 import type {
   GetReceiptSignedUrlOutput,
@@ -15,6 +11,8 @@ import {
   RecordNotFoundError,
   ValidationDomainError,
 } from "@/lib/errors";
+import { queryGroupSettingsByGroup } from "@/services/readers/group-settings";
+import { queryGroupById } from "@/services/readers/groups";
 import { sessionService } from "@/services/session.service";
 import {
   GROUP_AUDIT_EVENT_TYPE,

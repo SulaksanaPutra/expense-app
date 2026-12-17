@@ -5,14 +5,12 @@ import type {
   HelperGenerateReplyRequest,
 } from "@/dto/ai-helper";
 import { AiServiceUnavailableError } from "@/lib/errors";
-import {
-  queryExpenses,
-  queryGroupMembersByGroup,
-  queryGroups,
-  querySettlementHandlesByUser,
-  querySettlementsByGroup,
-  queryUsersByIds,
-} from "@/lib/supabase/queries";
+import { queryExpenses } from "@/services/readers/expenses";
+import { queryGroupMembersByGroup } from "@/services/readers/group-members";
+import { queryGroups } from "@/services/readers/groups";
+import { querySettlementHandlesByUser } from "@/services/readers/settlement-handles";
+import { querySettlementsByGroup } from "@/services/readers/settlements";
+import { queryUsersByIds } from "@/services/readers/users";
 import { sessionService } from "@/services/session.service";
 import {
   GROUP_STATUS,

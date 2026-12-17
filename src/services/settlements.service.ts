@@ -1,7 +1,7 @@
 import type { ListSettlementsOutput, ListSettlementsRequest } from "@/dto/settlements";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { requireGroup } from "@/lib/security/ledger-guards";
-import { queryGroupById } from "@/lib/supabase/queries";
+import { queryGroupById } from "@/services/readers/groups";
 import { sessionService } from "@/services/session.service";
 import type { Group, Settlement } from "@/types";
 import { isValidCycleSlug } from "@/utils/cycles";

@@ -1,12 +1,10 @@
 import type { ShellContextOutput, ShellGroupOutput } from "@/dto/shell";
 import { loadOptionalRecord } from "@/lib/errors/optional-record";
-import {
-  queryGroupMembersByUser,
-  queryGroupsByIds,
-  queryNotificationsByUser,
-  queryUserById,
-  queryUserSettingsByUserId,
-} from "@/lib/supabase/queries";
+import { queryGroupMembersByUser } from "@/services/readers/group-members";
+import { queryGroupsByIds } from "@/services/readers/groups";
+import { queryNotificationsByUser } from "@/services/readers/notifications";
+import { queryUserSettingsByUserId } from "@/services/readers/user-settings";
+import { queryUserById } from "@/services/readers/users";
 import { sessionService } from "@/services/session.service";
 import { GROUP_STATUS, PAYMENT_RAIL, SPLIT_METHOD } from "@/types";
 

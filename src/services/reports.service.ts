@@ -1,8 +1,8 @@
+import { queryGroupsByIds } from "@/services/readers/groups";
 import {
-  queryGroupsByIds,
   queryReportTemplateById,
   updateReportTemplateRun,
-} from "@/lib/supabase/queries";
+} from "@/services/readers/report-templates";
 import { sessionService } from "@/services/session.service";
 import type { Group, ReportTemplate } from "@/types";
 

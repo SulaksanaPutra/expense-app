@@ -2,7 +2,7 @@ import type {
   ListExpenseReportsOutput,
   ListExpenseReportsRequest,
 } from "@/dto/expense-reports";
-import { queryGroupsByIds } from "@/lib/supabase/queries";
+import { queryGroupsByIds } from "@/services/readers/groups";
 import { sessionService } from "@/services/session.service";
 import {
   EXPENSE_REPORT_FILTER,
