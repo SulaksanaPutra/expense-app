@@ -70,17 +70,26 @@ function extractPathParams(openApiPath) {
   return params;
 }
 
+const DEFAULT_PUBLIC_OPERATIONS = [
+  "GET /api/health",
+  "GET /api/ready",
+  "GET /api/auth/passkey",
+  "POST /api/auth/passkey",
+];
+
 function loadPublicOperationsAllowlist() {
+  const publicOps = new Set(DEFAULT_PUBLIC_OPERATIONS);
   if (!fs.existsSync(PUBLIC_ALLOWLIST_PATH)) {
-    return new Set();
+    return publicOps;
   }
   const raw = JSON.parse(fs.readFileSync(PUBLIC_ALLOWLIST_PATH, "utf8"));
   const ops = Array.isArray(raw?.operations) ? raw.operations : [];
-  return new Set(
-    ops
-      .filter((entry) => entry && typeof entry.method === "string" && typeof entry.path === "string")
-      .map((entry) => `${entry.method.toUpperCase()} ${entry.path}`),
-  );
+  for (const entry of ops) {
+    if (entry && typeof entry.method === "string" && typeof entry.path === "string") {
+      publicOps.add(`${entry.method.toUpperCase()} ${entry.path}`);
+    }
+  }
+  return publicOps;
 }
 
 /**

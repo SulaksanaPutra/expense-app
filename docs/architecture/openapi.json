@@ -501,6 +501,7 @@
           "auth"
         ],
         "summary": "GET /api/auth/passkey",
+        "security": [],
         "responses": {
           "501": {
             "description": "Not Implemented"
@@ -513,6 +514,7 @@
           "auth"
         ],
         "summary": "POST /api/auth/passkey",
+        "security": [],
         "requestBody": {
           "required": false,
           "content": {
@@ -2501,6 +2503,7 @@
           "health"
         ],
         "summary": "GET /api/health",
+        "security": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -2627,6 +2630,7 @@
           "ready"
         ],
         "summary": "GET /api/ready",
+        "security": [],
         "responses": {
           "200": {
             "description": "OK",
