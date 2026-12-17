@@ -37,9 +37,12 @@ export function ReportsGalleryModals({
   return (
     <>
       <Dialog
+        id="rename-template-dialog"
+        data-testid="rename-template-dialog"
         open={Boolean(renameTarget)}
         onClose={onCloseRename}
         title="Rename report template"
+        aria-label="Rename report template"
         size="sm"
         closeOnBackdropClick={!isRenaming}
         closeOnEscape={!isRenaming}
@@ -49,6 +52,7 @@ export function ReportsGalleryModals({
               id="rename-template-cancel-btn"
               type="button"
               variant="secondary"
+              aria-label="Cancel"
               onClick={onCloseRename}
               disabled={isRenaming}
             >
@@ -59,6 +63,7 @@ export function ReportsGalleryModals({
               data-testid="rename-template-save-btn"
               type="button"
               variant="primary"
+              aria-label="Save name"
               loading={isRenaming}
               onClick={onConfirmRename}
             >
@@ -71,6 +76,7 @@ export function ReportsGalleryModals({
           id="rename-template-input"
           data-testid="rename-template-input"
           label="Template name"
+          aria-label="Template name"
           value={renameValue}
           onChange={(e) => onRenameValueChange(e.target.value)}
           error={renameError ?? undefined}
@@ -82,6 +88,7 @@ export function ReportsGalleryModals({
       </Dialog>
 
       <ConfirmDialog
+        id="delete-template-confirm-dialog"
         open={Boolean(deleteTarget)}
         onClose={onCloseDelete}
         onConfirm={onConfirmDelete}

@@ -194,6 +194,7 @@ export function SegmentedControl<T extends string = string>({
             id={tabId}
             type="button"
             role={isRadioGroup ? "radio" : "tab"}
+            aria-label={option.label}
             aria-selected={!isRadioGroup ? isSelected : undefined}
             aria-checked={isRadioGroup ? isSelected : undefined}
             aria-controls={!isRadioGroup ? ariaControls : undefined}

@@ -135,6 +135,7 @@ export function TableHead({
         <button
           id={props.id ? `${props.id}-sort` : sortButtonId}
           type="button"
+          aria-label={typeof children === "string" ? children : "Sort column"}
           onClick={onSort}
           className="inline-flex items-center gap-1.5 uppercase tracking-wider text-inherit hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
         >

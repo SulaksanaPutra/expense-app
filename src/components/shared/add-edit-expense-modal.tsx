@@ -125,6 +125,7 @@ function AddEditExpenseModalInner({
   return (
     <>
       <Dialog
+        id="add-edit-expense-dialog"
         open={open}
         onClose={() => { if (!state.isSubmitting) onClose(); }}
         title={state.isAdjustmentMode ? "Log Offsetting Adjustment" : state.isEditMode ? "Edit Expense" : "Add Expense"}
@@ -140,7 +141,14 @@ function AddEditExpenseModalInner({
         size="md"
         closeOnBackdropClick={!state.isSubmitting}
         closeOnEscape={!state.isSubmitting}
-        headerActions={<ModalGuideReplayButton onClick={() => setGuideReplayEpoch((n) => n + 1)} />}
+        headerActions={
+          <ModalGuideReplayButton
+            id="add-edit-expense-guide-replay-btn"
+            scope="add-expense"
+            label="Show quick guide"
+            onClick={() => setGuideReplayEpoch((n) => n + 1)}
+          />
+        }
         overlay={<ModalSpotlightOverlay scope="add-expense" open={open} replayEpoch={guideReplayEpoch} />}
         footer={
           <ExpenseModalFooter
@@ -166,7 +174,13 @@ function AddEditExpenseModalInner({
           />
         }
       >
-        <form id={formId} noValidate onSubmit={state.handleSubmit} className="flex flex-col gap-4 tabular-nums">
+        <form
+          id={formId}
+          noValidate
+          onSubmit={state.handleSubmit}
+          aria-label="Expense details form"
+          className="flex flex-col gap-4 tabular-nums"
+        >
           <ExpenseBasicsFields
             isEditMode={state.isEditMode}
             isAdjustmentMode={state.isAdjustmentMode}

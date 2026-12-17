@@ -251,6 +251,8 @@ export function Select({
 
   const menuNode = open ? (
     <SelectMenu
+      id={`${selectId}-menu`}
+      aria-label={ariaLabel ?? label ?? placeholder}
       menuRef={menuRef}
       searchInputRef={searchInputRef}
       selectId={selectId}
@@ -278,6 +280,8 @@ export function Select({
   return (
     <div
       ref={containerRef}
+      id={`${selectId}-container`}
+      aria-label={ariaLabel ?? label ?? placeholder}
       onKeyDown={handleKeyDown}
       className={cn("relative flex flex-col gap-1.5", containerClassName)}
     >

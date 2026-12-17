@@ -84,6 +84,7 @@ export function SplitGroupEmailInvitesSection({
             type="button"
             variant="secondary"
             size="md"
+            aria-label="Copy invite link"
             onClick={() => onCopyInviteLink(group)}
             leftIcon={
               copiedGroupId === group.id ? (
@@ -167,6 +168,7 @@ export function SplitGroupEmailInvitesSection({
                   type="button"
                   variant="secondary"
                   size="sm"
+                  aria-label="Copy email invite link"
                   onClick={() => void handleCopyEmailInvite()}
                   leftIcon={
                     invites.copiedEmailInviteLink ? (

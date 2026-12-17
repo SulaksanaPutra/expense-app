@@ -148,6 +148,8 @@ export function DesktopSplitGroupsView({
 
       {loadError && (
         <AlertBanner
+          id="split-groups-error-banner"
+          aria-label="Could not load split groups"
           tone="error"
           title="Could not load split groups"
           description={loadError}
@@ -157,6 +159,7 @@ export function DesktopSplitGroupsView({
               type="button"
               variant="secondary"
               size="sm"
+              aria-label="Retry"
               leftIcon={
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               }
@@ -255,6 +258,8 @@ export function DesktopSplitGroupsView({
 
             {selectedGroup.status === "NEEDS_RATIO_UPDATE" && (
               <AlertBanner
+                id="spotlight-ratios-warning-banner"
+                aria-label="Custom split ratios need review"
                 tone="warning"
                 title="Custom split ratios need review"
                 description="A new member joined in custom ratio mode with a 0% default share. Review member allocations so active percentages sum to 100%."
@@ -265,6 +270,7 @@ export function DesktopSplitGroupsView({
                       type="button"
                       variant="secondary"
                       size="sm"
+                      aria-label="Edit Ratios"
                       onClick={onOpenEditRatios}
                     >
                       Edit Ratios

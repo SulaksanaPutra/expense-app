@@ -602,7 +602,9 @@ export function TourSpotlightOverlay() {
     >
       {!spotlightRect && (
         <div
+          id="tour-spotlight-backdrop"
           data-testid="tour-backdrop"
+          aria-label="Close product tour"
           onClick={() => closeTour(true)}
           className="fixed inset-0 bg-on-surface/40 backdrop-blur-xs transition-opacity duration-200"
         />
@@ -611,6 +613,8 @@ export function TourSpotlightOverlay() {
       {spotlightRect && (
         <>
           <div
+            id="tour-spotlight-scrim-backdrop"
+            aria-label="Close product tour"
             onClick={() => closeTour(true)}
             className="fixed inset-0"
             aria-hidden="true"
@@ -779,6 +783,7 @@ export function TourSpotlightOverlay() {
                 type="button"
                 variant="primary"
                 size="sm"
+                aria-label={isLastStep ? "Done" : "Next"}
                 onClick={handleNext}
               >
                 {isLastStep ? (

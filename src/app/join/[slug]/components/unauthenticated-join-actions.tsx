@@ -56,6 +56,7 @@ export function UnauthenticatedJoinActions({
         fullWidth
         loading={isPasskeyBusy}
         disabled={isSendingGoogle || isSendingMagicLink || isJoining}
+        aria-label="Continue with Passkey"
         onClick={onPasskeyClick}
         leftIcon={<KeyRound className="h-4 w-4 text-primary" />}
       >
@@ -70,6 +71,7 @@ export function UnauthenticatedJoinActions({
         fullWidth
         loading={isSendingGoogle}
         disabled={isPasskeyBusy || isSendingMagicLink || isJoining}
+        aria-label="Continue with Google"
         onClick={onGoogleClick}
         leftIcon={<GoogleMark />}
       >
@@ -77,6 +79,7 @@ export function UnauthenticatedJoinActions({
       </Button>
 
       <form
+        id="join-group-magic-link-form"
         noValidate
         onSubmit={onMagicLinkSubmit}
         className="flex flex-col gap-2.5 border-t border-hairline pt-3"
@@ -108,6 +111,7 @@ export function UnauthenticatedJoinActions({
           fullWidth
           loading={isSendingMagicLink}
           disabled={isPasskeyBusy || isSendingGoogle || isJoining}
+          aria-label="Send Magic Link"
           leftIcon={<Mail className="h-4 w-4" />}
         >
           {isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"}
@@ -117,6 +121,7 @@ export function UnauthenticatedJoinActions({
       <Link
         id="join-group-signin-link"
         href={loginHref}
+        aria-label={`Sign in to Join ${groupName}`}
         className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-pill bg-primary px-6 text-headline-sm font-medium text-on-primary transition-colors hover:bg-primary-focus focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
       >
         <span>Sign in to Join {groupName}</span>

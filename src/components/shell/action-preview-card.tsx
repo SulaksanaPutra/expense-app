@@ -146,6 +146,7 @@ export function ActionPreviewCard({
           <Button
             id={id ? `${id}-confirm` : undefined}
             data-testid={`${resolvedTestId}-confirm`}
+            aria-label={confirmButtonLabel}
             variant="primary"
             size="sm"
             onClick={() => void runAction()}

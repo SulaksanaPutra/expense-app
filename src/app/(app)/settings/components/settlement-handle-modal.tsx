@@ -57,7 +57,6 @@ function SettlementHandleModalContent({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
-  const formId = React.useId();
   const handleTagInputRef = React.useRef<HTMLInputElement>(null);
   const noteInputRef = React.useRef<HTMLInputElement>(null);
   const isSubmittingRef = React.useRef(false);
@@ -198,6 +197,8 @@ function SettlementHandleModalContent({
 
   return (
     <Dialog
+      id="settlement-handle-modal"
+      data-testid="settlement-handle-modal"
       open={open}
       onClose={() => {
         if (!isBusy) onClose();
@@ -205,6 +206,7 @@ function SettlementHandleModalContent({
       title={
         mode === "edit" ? "Edit Settlement Handle" : "Add Settlement Handle"
       }
+      aria-label="Settlement Handle"
       description="Add or update a payout handle shown on Settle Up links."
       size="sm"
       closeOnBackdropClick={!isBusy}
@@ -241,7 +243,7 @@ function SettlementHandleModalContent({
             <Button
               id="settlement-handle-save-button"
               type="submit"
-              form={formId}
+              form="settlement-handle-form"
               variant="primary"
               size="md"
               loading={isSubmitting}
@@ -254,13 +256,17 @@ function SettlementHandleModalContent({
       }
     >
       <form
-        id={formId}
+        id="settlement-handle-form"
+        aria-label={
+          mode === "edit" ? "Edit Settlement Handle" : "Add Settlement Handle"
+        }
         onSubmit={handleSubmit}
         noValidate
         className="space-y-4"
       >
         {errorMessage && (
           <AlertBanner
+            id="settlement-handle-error-banner"
             tone="error"
             title="Could not save handle"
             description={errorMessage}
@@ -270,6 +276,7 @@ function SettlementHandleModalContent({
         <Select
           id="settlement-handle-provider-select"
           label="Provider"
+          aria-label="Provider"
           options={PROVIDER_OPTIONS}
           value={provider}
           onChange={(val) => setProvider(val as SettlementHandleResource["provider"])}
@@ -296,6 +303,11 @@ function SettlementHandleModalContent({
           ref={noteInputRef}
           id="settlement-handle-note-input"
           label={
+            provider === "CUSTOM" || provider === "BANK_TRANSFER"
+              ? "Method / Bank Name (Optional)"
+              : "Display Note (Optional)"
+          }
+          aria-label={
             provider === "CUSTOM" || provider === "BANK_TRANSFER"
               ? "Method / Bank Name (Optional)"
               : "Display Note (Optional)"

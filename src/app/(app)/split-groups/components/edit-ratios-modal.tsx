@@ -48,6 +48,7 @@ export function EditRatiosModal({
 
   return (
     <Dialog
+      id="edit-ratios-dialog"
       open={open}
       onClose={form.handleClose}
       title={
@@ -109,6 +110,7 @@ export function EditRatiosModal({
     >
       <form
         id={formId}
+        aria-label="Edit split ratios"
         noValidate
         onSubmit={form.handleSubmit}
         className="flex flex-col gap-5"

@@ -75,6 +75,15 @@ export function SimplifiedTransfersSection({
               transfer.payer.userId,
             );
             const isSending = Boolean(sendingReminderKeys[reminderKey]);
+            const canMarkSettled =
+              transfer.recipient.isCurrentUser ||
+              transfer.recipient.userId === currentUserId ||
+              (group.currentUserRole === "ADMIN" &&
+                currentMember?.status === "ACTIVE");
+            const formattedTransferAmount = formatMinorUnits(
+              transfer.amountCents,
+              group.baseCurrency,
+            );
             return (
               <div
                 key={`${transfer.payer.userId}-${transfer.recipient.userId}`}
@@ -103,7 +112,7 @@ export function SimplifiedTransfersSection({
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
                   <span className="text-sm font-semibold text-on-surface tabular-nums">
-                    {formatMinorUnits(transfer.amountCents, group.baseCurrency)}
+                    {formattedTransferAmount}
                   </span>
                   {group.status !== "ARCHIVED" &&
                     currentMember?.status === "ACTIVE" &&
@@ -116,6 +125,11 @@ export function SimplifiedTransfersSection({
                         size="sm"
                         loading={isSending}
                         disabled={Boolean(cooldown) || isSending}
+                        aria-label={
+                          cooldown
+                            ? `${formatCooldownLabel(cooldown.remainingHours)} for ${transfer.payer.user.fullName}`
+                            : `Remind ${transfer.payer.user.fullName}`
+                        }
                         onClick={() => onSendReminder(group, transfer.payer)}
                         className="h-8 px-3 text-xs"
                       >
@@ -132,10 +146,16 @@ export function SimplifiedTransfersSection({
                       (group.currentUserRole === "ADMIN" &&
                         currentMember?.status === "ACTIVE")) && (
                       <Button
+                        id={`spotlight-settle-transfer-${transfer.payer.userId}-${transfer.recipient.userId}`}
                         type="button"
                         variant="primary"
                         size="sm"
                         data-testid={`who-owes-settle-${transfer.payer.userId}-${transfer.recipient.userId}`}
+                        aria-label={
+                          canMarkSettled
+                            ? `Mark Settled ${formattedTransferAmount} from ${transfer.payer.user.fullName} to ${transfer.recipient.user.fullName}`
+                            : `Pay ${formattedTransferAmount} to ${transfer.recipient.user.fullName}`
+                        }
                         onClick={() =>
                           onOpenSettlementModal(
                             getSettlementDebtKey({
@@ -147,12 +167,7 @@ export function SimplifiedTransfersSection({
                         }
                         className="h-8 px-3.5 text-xs"
                       >
-                        {transfer.recipient.isCurrentUser ||
-                        transfer.recipient.userId === currentUserId ||
-                        (group.currentUserRole === "ADMIN" &&
-                          currentMember?.status === "ACTIVE")
-                          ? "Mark Settled"
-                          : "Pay"}
+                        {canMarkSettled ? "Mark Settled" : "Pay"}
                       </Button>
                     )}
                 </div>

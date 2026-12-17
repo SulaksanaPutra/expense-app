@@ -232,6 +232,7 @@ export function Dropdown({
             }}
             type="button"
             role="menuitem"
+            aria-label={item.label ?? item.id}
             disabled={item.disabled}
             onClick={() => {
               if (item.disabled) return;

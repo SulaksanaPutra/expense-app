@@ -250,6 +250,7 @@ export function SecuritySessionsCard({
           type="button"
           variant="secondary"
           size="sm"
+          aria-label={enrollingPasskey ? "Enrolling passkey" : "Add Passkey"}
           loading={enrollingPasskey}
           leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={handleAddPasskey}
@@ -261,6 +262,7 @@ export function SecuritySessionsCard({
 
       {securityError && (
         <AlertBanner
+          id="security-sessions-error-banner"
           tone="error"
           title="Security action failed"
           description={securityError}
@@ -278,6 +280,7 @@ export function SecuritySessionsCard({
       />
 
       <ConfirmDialog
+        id="security-sign-out-others-dialog"
         open={confirmSignOutOthers}
         onClose={() => {
           if (!revokingOtherSessions) setConfirmSignOutOthers(false);

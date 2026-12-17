@@ -79,6 +79,7 @@ function AiReportBuilderModalBody({
       open={open}
       onClose={handleRequestClose}
       title={dialogTitle}
+      aria-label="Report Template Builder"
       size="wide"
       id="ai-report-builder-modal"
       data-testid="ai-report-builder-modal"
@@ -94,6 +95,7 @@ function AiReportBuilderModalBody({
               type="button"
               variant="secondary"
               size="md"
+              aria-label="Cancel"
               disabled={builder.saving}
               onClick={handleRequestClose}
             >
@@ -105,6 +107,7 @@ function AiReportBuilderModalBody({
               type="button"
               variant="primary"
               size="md"
+              aria-label="Save & Build Report"
               loading={builder.saving}
               onClick={() => {
                 setConfirmingDiscard(false);
@@ -124,6 +127,7 @@ function AiReportBuilderModalBody({
             data-testid="ai-builder-discard-guard"
             tone="warning"
             title="Discard unsaved AI draft?"
+            aria-label="Discard unsaved AI draft?"
             description="Closing now will lose your current AI conversation and unsaved report draft."
             action={
               <div className="flex items-center gap-2">
@@ -133,6 +137,7 @@ function AiReportBuilderModalBody({
                   type="button"
                   variant="secondary"
                   size="sm"
+                  aria-label="Keep Editing"
                   onClick={() => setConfirmingDiscard(false)}
                 >
                   Keep Editing
@@ -143,6 +148,7 @@ function AiReportBuilderModalBody({
                   type="button"
                   variant="danger"
                   size="sm"
+                  aria-label="Discard Draft"
                   onClick={() => {
                     setConfirmingDiscard(false);
                     onClose();
@@ -159,6 +165,7 @@ function AiReportBuilderModalBody({
           id="ai-builder-title-input"
           data-testid="ai-builder-title-input"
           label="Report Title"
+          aria-label="Report Title"
           placeholder="Untitled Report"
           maxLength={120}
           value={builder.title}
@@ -174,6 +181,7 @@ function AiReportBuilderModalBody({
             data-testid="ai-builder-save-error"
             tone="error"
             title="Unable to save template"
+            aria-label="Unable to save template"
             description={builder.saveError}
             onDismiss={() => builder.setSaveError(null)}
           />

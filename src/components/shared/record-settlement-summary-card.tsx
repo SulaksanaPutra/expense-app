@@ -149,6 +149,7 @@ export function SettlementLogAndLinkBox({
         <a
           id="settlement-modal-deep-link"
           href={paymentDeepLink.href}
+          aria-label={paymentDeepLink.label}
           rel="noopener noreferrer"
           target={paymentDeepLink.href.startsWith("https://") ? "_blank" : undefined}
           className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-xs font-medium text-primary hover:bg-canvas-parchment focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"

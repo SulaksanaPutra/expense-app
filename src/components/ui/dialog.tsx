@@ -22,6 +22,7 @@ export interface DialogProps {
   id?: string;
   className?: string;
   bodyClassName?: string;
+  "aria-label"?: string;
   "data-testid"?: string;
 }
 
@@ -71,6 +72,7 @@ export function Dialog({
   id,
   className,
   bodyClassName,
+  "aria-label": ariaLabel,
   "data-testid": dataTestId,
 }: DialogProps) {
   const dialogRef = React.useRef<HTMLDialogElement>(null);
@@ -228,6 +230,7 @@ export function Dialog({
       id={id}
       data-testid={dataTestId}
       aria-modal="true"
+      aria-label={ariaLabel}
       aria-labelledby={titleId}
       aria-describedby={ariaDescribedBy ?? (description ? descriptionId : undefined)}
       onCancel={handleCancel}

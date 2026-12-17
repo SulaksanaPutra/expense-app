@@ -178,6 +178,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             fullWidth
             loading={actions.isJoining}
             disabled={actions.isPasskeyBusy}
+            aria-label={`Join ${validInvite.name}`}
             onClick={actions.submitJoinGroup}
           >
             {actions.isJoining
@@ -192,6 +193,7 @@ export function JoinGroupClient({ state }: JoinGroupClientProps) {
             fullWidth
             loading={actions.isPasskeyBusy}
             disabled={actions.isJoining}
+            aria-label="Register Passkey & Join"
             onClick={actions.handlePasskeyOnboarding}
             leftIcon={<KeyRound className="h-4 w-4 text-primary" />}
           >

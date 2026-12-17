@@ -263,6 +263,8 @@ export function SplitGroupCard({
             )}
           </div>
           <div
+            id={`split-group-card-menu-container-${group.id}`}
+            aria-label={`Actions menu for ${group.name}`}
             className="relative z-10"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}

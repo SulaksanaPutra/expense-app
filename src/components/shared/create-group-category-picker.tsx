@@ -30,7 +30,12 @@ export function CreateGroupCategoryPicker({
   return (
     <div className="flex flex-col gap-2">
       <span className="text-body-sm font-medium text-on-surface">Category</span>
-      <div role="radiogroup" aria-label="Category" className="flex flex-wrap gap-1.5">
+      <div
+        id="create-group-category-radiogroup"
+        role="radiogroup"
+        aria-label="Category"
+        className="flex flex-wrap gap-1.5"
+      >
         {CATEGORY_OPTIONS.map((option, index) => {
           const Icon = option.icon;
           const isActive = value === option.value;
@@ -40,6 +45,7 @@ export function CreateGroupCategoryPicker({
               id={`create-group-category-${option.value.toLowerCase()}`}
               type="button"
               role="radio"
+              aria-label={option.label}
               aria-checked={isActive}
               tabIndex={isActive ? 0 : -1}
               variant={isActive ? "primary" : "secondary"}

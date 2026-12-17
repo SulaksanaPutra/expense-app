@@ -673,11 +673,31 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
   }
 }
 
+interface MockExpenseReportSummaryItem {
+  kpi_key: string;
+  currency: string | null;
+  amount_cents: number | null;
+  count: number | null;
+  locked_count: number | null;
+  total_count: number | null;
+  percentage: number | null;
+  entity_id: string | null;
+  other_currency_count: number | null;
+}
+
+interface MockExpenseReportQueryResult {
+  rows: Array<Record<string, string | number | boolean | null>>;
+  total_count: number;
+  truncated: boolean;
+  last_synced_at: string;
+  summary: MockExpenseReportSummaryItem[];
+}
+
 function runMockExpenseReportQuery(
   db: MockDbState,
   args: Record<string, unknown>,
   nowIso: string,
-) {
+): MockExpenseReportQueryResult {
   const groupIds = Array.isArray(args.p_group_ids) ? (args.p_group_ids as string[]) : null;
   const cycleSlugs = Array.isArray(args.p_cycle_slugs) ? (args.p_cycle_slugs as string[]) : null;
   const categories = Array.isArray(args.p_categories) ? (args.p_categories as string[]) : null;
@@ -755,17 +775,7 @@ function runMockExpenseReportQuery(
     (a, b) => b[1].amountCents - a[1].amountCents || a[0].localeCompare(b[0]),
   );
 
-  const summary: Array<{
-    kpi_key: string;
-    currency: string | null;
-    amount_cents: number | null;
-    count: number | null;
-    locked_count: number | null;
-    total_count: number | null;
-    percentage: number | null;
-    entity_id: string | null;
-    other_currency_count: number | null;
-  }> = [];
+  const summary: MockExpenseReportSummaryItem[] = [];
 
   for (const kpi of kpis) {
     if (kpi === "TOTAL_SPEND") {

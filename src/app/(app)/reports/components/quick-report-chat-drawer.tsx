@@ -61,6 +61,7 @@ export function QuickReportChatDrawer({
       id="quick-report-chat-drawer"
       data-testid="quick-report-chat-drawer"
       title="Quick Report Chat"
+      aria-label="Quick Report Chat"
       description="Ask a question about your expenses"
       headerIcon={
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -74,6 +75,7 @@ export function QuickReportChatDrawer({
           type="button"
           variant="secondary"
           size="sm"
+          aria-label="Clear"
           disabled={chat.turns.length === 0 && !chat.banner}
           onClick={chat.clearChat}
         >
@@ -95,6 +97,7 @@ export function QuickReportChatDrawer({
                 type="button"
                 variant="secondary"
                 size="sm"
+                aria-label={prompt}
                 disabled={chat.isSubmitting}
                 onClick={() => void chat.sendMessage(prompt)}
               >
@@ -104,6 +107,8 @@ export function QuickReportChatDrawer({
           </div>
 
           <form
+            id="quick-chat-composer-form"
+            aria-label="Quick report chat prompt"
             onSubmit={handleFormSubmit}
             className="flex items-center gap-2"
           >
@@ -134,13 +139,20 @@ export function QuickReportChatDrawer({
         </div>
       }
     >
-      <div role="log" aria-live="polite" className="flex flex-col gap-5">
+      <div
+        id="quick-chat-log"
+        role="log"
+        aria-live="polite"
+        aria-label="Quick report chat messages"
+        className="flex flex-col gap-5"
+      >
         {chat.banner && (
           <AlertBanner
             id="quick-chat-banner"
             data-testid="quick-chat-banner"
             tone={chat.banner.tone}
             title={chat.banner.title}
+            aria-label="Quick report chat notification"
             description={chat.banner.description}
             onDismiss={() => chat.setBanner(null)}
           />

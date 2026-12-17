@@ -48,6 +48,7 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       title={title}
+      aria-label={title}
       ariaDescribedBy={description ? descId : undefined}
       size="sm"
       closeOnBackdropClick={!loading}
@@ -58,6 +59,7 @@ export function ConfirmDialog({
             id={`${dialogId}-cancel`}
             type="button"
             variant="secondary"
+            aria-label={cancelLabel}
             onClick={onClose}
             disabled={loading}
             autoFocus={isDanger}
@@ -68,6 +70,7 @@ export function ConfirmDialog({
             id={`${dialogId}-confirm`}
             type="button"
             variant={isDanger ? "danger" : "primary"}
+            aria-label={confirmLabel}
             onClick={() => void onConfirm()}
             loading={loading}
             disabled={isConfirmDisabled}

@@ -124,6 +124,7 @@ export function ExpensesFilterBar({
         className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-4"
       >
         <div
+          id="expenses-category-filter-group"
           role="group"
           aria-label="Filter by category"
           className="flex flex-wrap items-center gap-2 2xl:min-w-0 2xl:flex-nowrap"
@@ -133,6 +134,7 @@ export function ExpensesFilterBar({
             type="button"
             size="sm"
             variant={selectedCategory === "all" ? "primary" : "secondary"}
+            aria-label={`All (${transactionCount})`}
             aria-pressed={selectedCategory === "all"}
             onClick={() => onCategoryChange("all")}
             className={cn(
@@ -153,6 +155,7 @@ export function ExpensesFilterBar({
                 type="button"
                 size="sm"
                 variant={isSelected ? "primary" : "secondary"}
+                aria-label={cat.label}
                 aria-pressed={isSelected}
                 onClick={() => onCategoryChange(isSelected ? "all" : cat.value)}
                 className={cn(

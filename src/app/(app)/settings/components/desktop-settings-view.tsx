@@ -81,7 +81,7 @@ export function DesktopSettingsView({
   groupCount,
   onToast,
 }: DesktopSettingsViewProps) {
-  const emailInputId = React.useId();
+  const emailInputId = "desktop-settings-primary-email-input";
 
   const formattedCap =
     profileSummary.personalShareCapCents !== null
@@ -95,6 +95,7 @@ export function DesktopSettingsView({
     <div className="flex flex-col gap-6">
       {saveError && (
         <AlertBanner
+          id="desktop-settings-save-error-banner"
           tone="error"
           title="Could not save settings"
           description={saveError}
@@ -104,6 +105,7 @@ export function DesktopSettingsView({
       <div className="flex flex-col justify-between gap-4 pt-1 sm:flex-row sm:items-center">
         <div className="min-w-0">
           <h1
+            id="desktop-settings-heading"
             ref={headingRef}
             tabIndex={-1}
             className="font-display text-3xl font-semibold leading-tight tracking-tight text-on-surface focus:outline-none"
@@ -226,6 +228,7 @@ export function DesktopSettingsView({
             <Select
               id="settings-default-split-method-select"
               label="Default Split Method"
+              aria-label="Default Split Method"
               options={SPLIT_METHOD_OPTIONS}
               value={notificationPrefs.defaultSplitMethod}
               onChange={(val) =>

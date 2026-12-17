@@ -147,7 +147,9 @@ export function ExpensesTableRow({
 
   return (
     <TableRow
+      id={`expense-row-${exp.id}`}
       data-testid={`expense-row-${exp.id}`}
+      aria-label={`${exp.description} (${exp.groupName})`}
       onClick={() => onInspectExpense(exp)}
       className={isHighlighted ? "motion-row-highlight" : undefined}
     >
@@ -214,6 +216,8 @@ export function ExpensesTableRow({
         )}
       </TableCell>
       <TableCell
+        id={`expense-row-action-cell-${exp.id}`}
+        aria-label={`Row actions for ${exp.description}`}
         className="whitespace-nowrap py-3 pl-1.5 pr-3 text-center"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}

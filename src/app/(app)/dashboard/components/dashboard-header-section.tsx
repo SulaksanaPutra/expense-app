@@ -35,6 +35,7 @@ export function DashboardHeaderSection({
       {loadError && (
         <AlertBanner
           id="dashboard-load-error-banner"
+          aria-label="Could not load all dashboard metrics"
           tone="error"
           title="Could not load all dashboard metrics"
           description={loadError}
@@ -85,6 +86,7 @@ export function DashboardHeaderSection({
             type="button"
             variant="secondary"
             size="md"
+            aria-label="Export CSV"
             leftIcon={
               <Download
                 className="h-3.5 w-3.5 text-ink-muted-48"
@@ -132,9 +134,11 @@ export function DashboardMobileActionBar({
   return (
     <div className="flex items-center gap-2 lg:hidden">
       <Button
+        id="dashboard-mobile-settle-now-btn"
         type="button"
         variant="primary"
         size="md"
+        aria-label="Settle Now"
         data-testid="mobile-settle-now-btn"
         onClick={onSettleNow}
         className="flex-1 text-xs font-semibold"
@@ -142,9 +146,11 @@ export function DashboardMobileActionBar({
         Settle Now
       </Button>
       <Button
+        id="dashboard-mobile-export-csv-btn"
         type="button"
         variant="secondary"
         size="md"
+        aria-label="Export CSV"
         data-testid="mobile-export-csv-btn"
         leftIcon={
           <Download

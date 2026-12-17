@@ -56,8 +56,10 @@ export function ExpenseInspectModal({
 
   return (
     <Dialog
+      id="expenses-inspect-dialog"
       open={inspectExpense !== null}
       onClose={onCloseInspect}
+      aria-label="Expense Details"
       title={inspectExpense?.description ?? "Expense Details"}
       description={
         inspectExpense
@@ -203,6 +205,7 @@ export function ExpenseInspectModal({
           {inspectExpense.receiptUrl && (
             <a
               id="expenses-inspect-receipt-link"
+              aria-label="View attached receipt"
               href={`/api/receipts?path=${encodeURIComponent(inspectExpense.receiptUrl)}`}
               target="_blank"
               rel="noopener noreferrer"

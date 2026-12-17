@@ -350,6 +350,7 @@ export function ExpensesClient({
       {effectiveError && (
         <AlertBanner
           id="expenses-load-error-banner"
+          aria-label="Unable to load complete ledger"
           tone="error"
           title="Unable to load complete ledger"
           description={effectiveError}
@@ -359,6 +360,7 @@ export function ExpensesClient({
               type="button"
               variant="secondary"
               size="sm"
+              aria-label="Retry"
               onClick={handleRetry}
             >
               Retry
@@ -369,6 +371,7 @@ export function ExpensesClient({
 
       {ctrl.isFormerMemberInActiveGroup && ctrl.activeLedgerGroup && (
         <AlertBanner
+          id="expenses-former-member-banner"
           tone="warning"
           title="Former Member Access"
           description={`You are a former member of ${ctrl.activeLedgerGroup.name}. You are excluded from logging or splitting new expenses, but you can still record settlements for remaining balances.`}

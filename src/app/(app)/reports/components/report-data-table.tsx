@@ -8,7 +8,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableEmpty,
   TableHead,
   TableHeader,
   TableRow,
@@ -72,7 +71,12 @@ export function ReportDataTable({
       data-testid="report-data-table-card"
       className={cn("overflow-hidden", className)}
     >
-      <Table bordered={false} data-testid="report-data-table">
+      <Table
+        id="report-data-table"
+        aria-label="Report data table"
+        bordered={false}
+        data-testid="report-data-table"
+      >
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => {
@@ -88,6 +92,8 @@ export function ReportDataTable({
               return (
                 <TableHead
                   key={column.key}
+                  id={`report-table-col-${column.key}`}
+                  aria-label={column.label}
                   sortable={column.sortable}
                   sortDirection={dir}
                   onSort={
@@ -112,24 +118,34 @@ export function ReportDataTable({
               </TableCell>
             </TableRow>
           ) : rows.length === 0 ? (
-            <TableEmpty
-              colSpan={colSpan}
-              title={emptyTitle}
-              description={emptyDescription}
-              action={
-                onResetFilters ? (
-                  <Button
-                    id="report-table-empty-reset-btn"
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={onResetFilters}
-                  >
-                    Reset Filters
-                  </Button>
-                ) : undefined
-              }
-            />
+            <tr>
+              <td colSpan={colSpan} className="px-4 py-10 text-center">
+                <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
+                  <p className="text-body-md font-semibold text-on-surface">
+                    {emptyTitle}
+                  </p>
+                  {emptyDescription ? (
+                    <p className="text-body-sm text-outline">
+                      {emptyDescription}
+                    </p>
+                  ) : null}
+                  {onResetFilters ? (
+                    <div className="pt-2">
+                      <Button
+                        id="report-table-empty-reset-btn"
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        aria-label="Reset Filters"
+                        onClick={onResetFilters}
+                      >
+                        Reset Filters
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              </td>
+            </tr>
           ) : (
             rows.map((row) => (
               <TableRow key={row.rowKey}>
@@ -157,6 +173,7 @@ export function ReportDataTable({
       {(totalCount > 0 || totalPages > 1) && (
         <div className="border-t border-divider-soft px-4 pb-4">
           <Pagination
+            id="report-data-table-pagination"
             currentPage={currentPage}
             totalPages={Math.max(1, totalPages)}
             totalItems={totalCount}

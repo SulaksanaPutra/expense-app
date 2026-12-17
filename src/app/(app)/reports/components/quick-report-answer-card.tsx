@@ -89,6 +89,7 @@ export function QuickReportAnswerCard({
                 type="button"
                 variant="secondary"
                 size="sm"
+                aria-label={candidate.label}
                 onClick={() => onSelectCandidate(candidate.label)}
               >
                 {candidate.label}
@@ -152,7 +153,10 @@ export function QuickReportAnswerCard({
 
       {data.columns.length > 0 && previewRows.length > 0 && (
         <div className="overflow-x-auto">
-          <Table aria-label={data.suggestedName ?? "Quick report results"}>
+          <Table
+            id={`quick-chat-table-${turnId}`}
+            aria-label={data.suggestedName ?? "Quick report results"}
+          >
             <TableHeader>
               <TableRow>
                 {data.columns.map((column) => (
@@ -201,6 +205,7 @@ export function QuickReportAnswerCard({
             type="button"
             variant="secondary"
             size="sm"
+            aria-label={isSaved ? "Saved" : "Save as Template"}
             loading={isSaving}
             disabled={isSaving || isSaved}
             leftIcon={

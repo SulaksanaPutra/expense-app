@@ -287,7 +287,9 @@ export function MultiSelect({
   const menuNode = open ? (
     <div
       ref={menuRef}
+      id={`${selectId}-menu`}
       data-testid={dataTestId ? `${dataTestId}-menu` : undefined}
+      aria-label={ariaLabel ?? label ?? placeholder}
       onKeyDown={handleKeyDown}
       onBlur={handleBlur}
       style={menuStyle ?? undefined}
@@ -316,6 +318,7 @@ export function MultiSelect({
                 key={option.value}
                 id={optId}
                 role="option"
+                aria-label={option.label}
                 aria-selected={isSelected}
                 aria-disabled={option.disabled || undefined}
                 onMouseDown={(e) => {
@@ -375,6 +378,7 @@ export function MultiSelect({
           <button
             id={`${selectId}-clear`}
             type="button"
+            aria-label={clearLabel}
             data-multiselect-action="clear"
             onClick={handleClear}
             className="cursor-pointer rounded-pill px-2.5 py-1 text-label-md font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2 motion-reduce:transition-none"
@@ -389,6 +393,8 @@ export function MultiSelect({
   return (
     <div
       ref={containerRef}
+      id={`${selectId}-container`}
+      aria-label={ariaLabel ?? label ?? placeholder}
       onKeyDown={handleKeyDown}
       onBlur={handleBlur}
       className={cn("relative flex flex-col gap-1.5", containerClassName)}

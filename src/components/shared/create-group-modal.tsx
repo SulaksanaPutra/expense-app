@@ -85,6 +85,7 @@ function CreateGroupModalInner({
 
   return (
     <Dialog
+      id="create-group-dialog"
       open={open}
       onClose={state.handleClose}
       title={modalTitle}
@@ -93,7 +94,12 @@ function CreateGroupModalInner({
       closeOnBackdropClick={!state.isSubmitting}
       closeOnEscape={!state.isSubmitting}
       headerActions={
-        <ModalGuideReplayButton onClick={() => setGuideReplayEpoch((n) => n + 1)} />
+        <ModalGuideReplayButton
+          id="create-group-guide-replay-btn"
+          scope="create-group"
+          label="Show quick guide"
+          onClick={() => setGuideReplayEpoch((n) => n + 1)}
+        />
       }
       overlay={
         <ModalSpotlightOverlay scope="create-group" open={open} replayEpoch={guideReplayEpoch} />
@@ -115,13 +121,20 @@ function CreateGroupModalInner({
             form={formId}
             variant="primary"
             loading={state.isSubmitting}
+            aria-label={isEdit ? "Save Group" : "Create Group"}
           >
             {isEdit ? "Save Group" : "Create Group"}
           </Button>
         </>
       }
     >
-      <form id={formId} noValidate onSubmit={state.handleSubmit} className="flex flex-col gap-5">
+      <form
+        id={formId}
+        noValidate
+        onSubmit={state.handleSubmit}
+        aria-label={isEdit ? "Edit group form" : "Create group form"}
+        className="flex flex-col gap-5"
+      >
         {state.serverError && (
           <AlertBanner
             tone="error"
@@ -165,6 +178,7 @@ function CreateGroupModalInner({
             </span>
             <SegmentedControl
               id="create-group-split-method"
+              idPrefix="create-group-split-method"
               role="radiogroup"
               ariaLabel="Default Split Method"
               variant="pill-tabs"
@@ -179,6 +193,7 @@ function CreateGroupModalInner({
           <Select
             id="create-group-currency-select"
             label="Currency"
+            aria-label="Currency"
             options={CURRENCY_OPTIONS}
             value={state.baseCurrency}
             onChange={state.setBaseCurrency}

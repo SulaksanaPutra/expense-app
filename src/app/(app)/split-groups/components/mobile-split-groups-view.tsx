@@ -188,6 +188,8 @@ export function MobileSplitGroupsView({
 
       {loadError && (
         <AlertBanner
+          id="mobile-split-groups-error-banner"
+          aria-label="Could not load split groups"
           tone="error"
           title="Could not load split groups"
           description={loadError}
@@ -197,6 +199,7 @@ export function MobileSplitGroupsView({
               type="button"
               variant="secondary"
               size="sm"
+              aria-label="Retry"
               leftIcon={
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               }

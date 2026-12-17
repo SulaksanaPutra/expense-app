@@ -110,6 +110,7 @@ export function ExpenseBasicsFields({
       {isLockedExpense && (
         <AlertBanner
           id="expense-modal-locked-banner"
+          aria-label="Expense is locked"
           tone="warning"
           title="Expense is locked"
           description="This expense is covered by a closed billing cycle or pairwise settlement watermark and cannot be edited."
@@ -120,6 +121,7 @@ export function ExpenseBasicsFields({
                 type="button"
                 variant="secondary"
                 size="sm"
+                aria-label="Log Adjustment"
                 onClick={onSwitchToAdjustment}
               >
                 Log Adjustment
@@ -163,6 +165,7 @@ export function ExpenseBasicsFields({
       {nonArchivedGroupCount === 0 && (
         <AlertBanner
           id="expense-modal-no-groups-banner"
+          aria-label="No active split groups"
           tone="warning"
           title="No active split groups"
           description="Create a group right here to start splitting this expense."
@@ -172,6 +175,7 @@ export function ExpenseBasicsFields({
               type="button"
               size="sm"
               variant="primary"
+              aria-label="Create a group first"
               leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={onOpenCreateGroup}
             >
@@ -190,6 +194,7 @@ export function ExpenseBasicsFields({
         <Input
           id="expense-modal-description-input"
           label="Merchant / Description"
+          aria-label="Merchant / Description"
           name="description"
           required
           autoFocus
@@ -209,6 +214,7 @@ export function ExpenseBasicsFields({
                 <Input
                   id="expense-modal-amount-input"
                   label="Amount"
+                  aria-label="Amount"
                   name="amount"
                   type="text"
                   inputMode="decimal"
@@ -247,6 +253,7 @@ export function ExpenseBasicsFields({
             <DateInput
               id="expense-modal-date-input"
               label="Date"
+              aria-label="Date"
               name="expense_date"
               required
               value={expenseDate}

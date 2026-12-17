@@ -75,6 +75,7 @@ export function ExpensesMobileDialogs({
   return (
     <>
       <Dialog
+        id="expenses-mobile-filter-dialog"
         open={filterDialogOpen}
         onClose={onCloseFilterDialog}
         title="Filter & Sort Ledger"
@@ -148,8 +149,10 @@ export function ExpensesMobileDialogs({
       </Dialog>
 
       <Dialog
+        id="expenses-mobile-action-dialog"
         open={actionExpense !== null}
         onClose={onCloseActionDialog}
+        aria-label="Expense Actions"
         title={actionExpense?.description ?? "Expense Actions"}
         description={
           actionExpense

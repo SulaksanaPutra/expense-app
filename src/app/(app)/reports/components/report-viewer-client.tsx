@@ -75,9 +75,11 @@ export function ReportViewerClient({
   return (
     <div className="flex flex-col gap-6" data-testid="report-viewer-root">
       <div
+        id="report-viewer-status"
         role="status"
         aria-live="polite"
         aria-atomic="true"
+        aria-label="Report loading and filter status"
         data-testid="report-viewer-status"
         className="sr-only"
       >
@@ -180,8 +182,10 @@ export function ReportViewerClient({
 
       {state.errorMessage && (
         <AlertBanner
+          id="report-viewer-error-banner"
           tone="error"
           title="Unable to run report"
+          aria-label="Unable to run report"
           description={state.errorMessage}
           action={
             <Button
@@ -189,6 +193,7 @@ export function ReportViewerClient({
               type="button"
               variant="secondary"
               size="sm"
+              aria-label="Retry"
               onClick={() => {
                 state.setErrorMessage(null);
                 void state.handleRefresh();
@@ -202,6 +207,7 @@ export function ReportViewerClient({
 
       {(state.execution?.meta?.truncated || state.exportTruncated) && (
         <AlertBanner
+          id="report-viewer-truncated-banner"
           tone="warning"
           title="Results truncated"
           description="This report exceeded the display or export row cap. Narrow your inline filters or active group to view all entries."

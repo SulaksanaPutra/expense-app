@@ -63,9 +63,11 @@ export function DashboardExpenseDetailModal({
   return (
     <>
       <Dialog
+        id="dashboard-expense-detail-dialog"
         open={inspectExpense !== null}
         onClose={onCloseInspect}
         title={inspectExpense?.description ?? "Expense Details"}
+        aria-label="Expense Details"
         description={
           inspectExpense
             ? `${inspectExpense.groupName} · ${formatShortDate(inspectExpense.expenseDate)}`
@@ -195,6 +197,7 @@ export function DashboardExpenseDetailModal({
             {inspectExpense.receiptUrl && (
               <a
                 id="dashboard-inspect-receipt-link"
+                aria-label="View attached receipt"
                 href={`/api/receipts?path=${encodeURIComponent(inspectExpense.receiptUrl)}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -241,6 +244,7 @@ export function DashboardExpenseDetailModal({
       </Dialog>
 
       <ConfirmDialog
+        id="dashboard-delete-expense-confirm-dialog"
         open={deletingExpense !== null}
         onClose={() => {
           if (!isDeletingExpense) {

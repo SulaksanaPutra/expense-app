@@ -56,6 +56,7 @@ export function MobileBottomNav() {
         key={item.id}
         id={`mobile-bottom-nav-${item.id}-link`}
         href={buildNavHref(item.path)}
+        aria-label={item.label}
         aria-current={isActive ? "page" : undefined}
         className={cn(
           "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm py-1 motion-transition-interactive",

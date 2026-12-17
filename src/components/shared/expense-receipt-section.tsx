@@ -60,6 +60,7 @@ export function RequiredReceiptCard({
           variant="secondary"
           size="sm"
           disabled={disabled}
+          aria-label={hasReceipt ? "Replace Receipt" : "Upload Receipt"}
           aria-invalid={touchedReceipt && !hasReceipt ? true : undefined}
           aria-describedby={
             !hasReceipt ? "expense-modal-required-receipt-error" : undefined
@@ -231,6 +232,7 @@ export function ExpenseModalFooter({
             size="md"
             loading={isSubmitting}
             disabled={isDisabled}
+            aria-label={saveLabel}
             className="w-full sm:w-auto"
           >
             {saveLabel}

@@ -161,6 +161,7 @@ export function DashboardPeerBalancesCard({
             <div className="flex flex-wrap items-center gap-2">
               {canRemind && (
                 <Button
+                  id={`remind-peer-btn-${edge.groupId}-${edge.payerId}`}
                   type="button"
                   variant="secondary"
                   size="sm"
@@ -192,9 +193,11 @@ export function DashboardPeerBalancesCard({
               )}
               {canSettle && (
                 <Button
+                  id={`settle-peer-btn-${edge.groupId}-${edge.recipientId}`}
                   type="button"
                   variant={isYouOwe ? "primary" : "secondary"}
                   size="sm"
+                  aria-label={isYouOwe ? "Settle now" : "Settle"}
                   data-testid={`settle-peer-btn-${edge.groupId}-${edge.recipientId}`}
                   onClick={() => onSettleEdge(edge)}
                   className="h-9 px-3 text-xs whitespace-nowrap sm:h-8"

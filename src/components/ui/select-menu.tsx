@@ -12,6 +12,8 @@ export interface SelectOptionProps {
 }
 
 export interface SelectMenuProps {
+  id?: string;
+  "aria-label"?: string;
   menuRef: React.RefObject<HTMLDivElement | null>;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   selectId: string;
@@ -36,6 +38,8 @@ export interface SelectMenuProps {
 }
 
 export function SelectMenu({
+  id,
+  "aria-label": ariaLabelProp,
   menuRef,
   searchInputRef,
   selectId,
@@ -61,7 +65,8 @@ export function SelectMenu({
   return (
     <div
       ref={menuRef}
-      id={`${selectId}-menu`}
+      id={id ?? `${selectId}-menu`}
+      aria-label={ariaLabelProp ?? ariaLabel ?? label ?? placeholder}
       onKeyDown={onKeyDown}
       style={
         menuStyle
@@ -118,6 +123,7 @@ export function SelectMenu({
                 key={option.value}
                 id={optId}
                 role="option"
+                aria-label={option.label}
                 aria-selected={isSelected}
                 aria-disabled={option.disabled || undefined}
                 onMouseEnter={() => {

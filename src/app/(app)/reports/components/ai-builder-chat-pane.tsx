@@ -58,8 +58,10 @@ export function AiBuilderChatPane({
       )}
     >
       <div
+        id="ai-builder-chat-log"
         role="log"
         aria-live="polite"
+        aria-label="AI report chat messages"
         className="flex flex-1 flex-col gap-4 overflow-y-auto p-4"
       >
         {aiError && (
@@ -97,6 +99,7 @@ export function AiBuilderChatPane({
                   type="button"
                   variant="secondary"
                   size="sm"
+                  aria-label={prompt}
                   disabled={chatLoading}
                   onClick={() => onSendMessage(prompt)}
                   className="h-auto py-1.5 text-left text-xs whitespace-normal"
@@ -199,6 +202,7 @@ export function AiBuilderChatPane({
                           type="button"
                           variant="secondary"
                           size="sm"
+                          aria-label={`Use ${candidate.label}`}
                           disabled={chatLoading}
                           onClick={() =>
                             onSendMessage(`Use ${candidate.label}`)
@@ -216,7 +220,9 @@ export function AiBuilderChatPane({
 
         {chatLoading && (
           <div
+            id="ai-builder-chat-loading-status"
             role="status"
+            aria-label="Interpreting report prompt"
             className="rounded-panel border border-hairline bg-canvas p-3 text-body-sm text-outline"
           >
             Interpreting report prompt...
@@ -225,6 +231,8 @@ export function AiBuilderChatPane({
       </div>
 
       <form
+        id="ai-builder-chat-form"
+        aria-label="AI report chat prompt"
         onSubmit={(e) => {
           e.preventDefault();
           onSendMessage();

@@ -156,9 +156,11 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
 
   return (
     <Dialog
+      id="audit-log-dialog"
       open={open}
       onClose={onClose}
       title={`Audit Log · ${group.name}`}
+      aria-label="Audit Log"
       description="Chronological record of group expenses, split edits, and settlements."
       size="lg"
       footer={
@@ -251,6 +253,8 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
 
           {loadError && entries.length === 0 && (
             <AlertBanner
+              id="audit-log-error-banner"
+              aria-label="Could not load audit history"
               tone="error"
               title="Could not load audit history"
               description={loadError}
@@ -260,6 +264,7 @@ export function AuditLogDrawer({ open, onClose, group }: AuditLogDrawerProps) {
                   type="button"
                   variant="secondary"
                   size="sm"
+                  aria-label="Retry loading audit history"
                   leftIcon={
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   }

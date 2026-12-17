@@ -169,6 +169,7 @@ export function FloatingAiHelper() {
             key={chip}
             id={`floating-ai-helper-quick-chip-${index}`}
             data-testid={`floating-ai-helper-quick-chip-${index}`}
+            aria-label={chip}
             variant="secondary"
             size="sm"
             disabled={isSending}
@@ -182,6 +183,7 @@ export function FloatingAiHelper() {
       <form
         id="floating-ai-helper-form"
         data-testid="floating-ai-helper-form"
+        aria-label="Ask LedgerSplit Helper"
         className="flex items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -282,6 +284,7 @@ export function FloatingAiHelper() {
                       <Link
                         id={`floating-ai-helper-redirect-${entry.id}`}
                         data-testid="floating-ai-helper-redirect-link"
+                        aria-label={entry.resource.redirectProposal.label}
                         href={entry.resource.redirectProposal.targetPath}
                         className="inline-flex items-center gap-1.5 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-pearl motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
                       >
@@ -298,6 +301,7 @@ export function FloatingAiHelper() {
                           key={chip}
                           id={`floating-ai-helper-followup-${entry.id}-${chipIndex}`}
                           data-testid="floating-ai-helper-followup-chip"
+                          aria-label={chip}
                           variant="secondary"
                           size="sm"
                           disabled={isSending}

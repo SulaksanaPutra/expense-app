@@ -429,13 +429,17 @@ export function ModalInlineGuide({
 
   return (
     <div
+      id={`modal-spotlight-overlay-${scope}`}
       data-testid={`modal-spotlight-overlay-${scope}`}
+      aria-label="Quick guide overlay"
       className="fixed inset-0 tour-layer-backdrop"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
       <div
+        id={`modal-guide-backdrop-${scope}`}
         data-testid={`modal-guide-backdrop-${scope}`}
+        aria-label="Dismiss quick guide"
         aria-hidden="true"
         onClick={(e) => {
           e.stopPropagation();
@@ -551,6 +555,7 @@ export function ModalInlineGuide({
               type="button"
               variant="primary"
               size="sm"
+              aria-label={isLast ? "Got it" : "Next"}
               onClick={handleNext}
               className="h-7 px-3 text-xs"
             >

@@ -88,6 +88,7 @@ export function MobileGroupDetail({
 
   return (
     <section
+      id="mobile-group-detail-section"
       ref={detailCardRef}
       tabIndex={-1}
       aria-label="Selected group detail view"
@@ -124,6 +125,8 @@ export function MobileGroupDetail({
 
       {group.status === "NEEDS_RATIO_UPDATE" && (
         <AlertBanner
+          id="mobile-split-groups-ratios-warning-banner"
+          aria-label="Custom split ratios need review"
           tone="warning"
           title="Custom split ratios need review"
           description="Review member allocations so active percentages sum to 100%."
@@ -134,6 +137,7 @@ export function MobileGroupDetail({
                 type="button"
                 variant="secondary"
                 size="sm"
+                aria-label="Edit Ratios"
                 onClick={onOpenEditRatios}
               >
                 Edit Ratios

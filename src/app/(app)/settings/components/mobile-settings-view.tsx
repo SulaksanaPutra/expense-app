@@ -100,6 +100,7 @@ export function MobileSettingsView({
     <div className="flex flex-col gap-4 pb-24 lg:hidden">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1
+          id="mobile-settings-heading"
           ref={headingRef}
           tabIndex={-1}
           className="font-display text-headline-lg font-semibold tracking-tight text-on-surface focus:outline-none"
@@ -134,6 +135,7 @@ export function MobileSettingsView({
 
       {saveError && (
         <AlertBanner
+          id="mobile-settings-save-error-banner"
           tone="error"
           title="Could not save settings"
           description={saveError}
@@ -169,6 +171,7 @@ export function MobileSettingsView({
             <Select
               id="mobile-settings-default-split-method-select"
               label="Default Split Method"
+              aria-label="Default Split Method"
               options={SPLIT_METHOD_OPTIONS}
               value={notificationPrefs.defaultSplitMethod}
               onChange={(val) =>

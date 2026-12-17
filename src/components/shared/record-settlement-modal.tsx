@@ -59,7 +59,6 @@ function RecordSettlementModalInner({
   canRecordSettlement,
   onSettled,
 }: RecordSettlementModalProps) {
-  const formId = React.useId();
   const amountHintId = React.useId();
 
   const state = useRecordSettlementState({
@@ -76,12 +75,19 @@ function RecordSettlementModalInner({
     onSettled,
   });
 
+  const isSubmitDisabled =
+    !state.selectedDebt ||
+    !state.isAmountValid ||
+    !state.canRecordSelectedDebt ||
+    state.isSubmitting;
+
   return (
     <Dialog
       id="record-settlement-dialog"
       open={open}
       onClose={state.isSubmitting ? () => {} : onClose}
       title="Record Settlement"
+      aria-label="Record Settlement"
       description="Log a full or partial payment within a single group ledger."
       size="md"
       closeOnBackdropClick={!state.isSubmitting}
@@ -93,34 +99,51 @@ function RecordSettlementModalInner({
             type="button"
             variant="secondary"
             size="sm"
+            aria-label="Cancel"
             disabled={state.isSubmitting}
             onClick={onClose}
           >
             Cancel
           </Button>
-          <Button
-            id="settlement-modal-submit-btn"
-            type="submit"
-            form={formId}
-            variant="primary"
-            size="sm"
-            loading={state.isSubmitting}
-            disabled={
-              !state.selectedDebt ||
-              !state.isAmountValid ||
-              !state.canRecordSelectedDebt ||
-              state.isSubmitting
-            }
-            leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
-          >
-            {state.isPendingConfirmationMode
-              ? "Mark as Paid (Pending Confirmation)"
-              : "Mark as Settled"}
-          </Button>
+          {state.isPendingConfirmationMode ? (
+            <Button
+              id="settlement-modal-submit-pending-btn"
+              type="submit"
+              form="record-settlement-form"
+              variant="primary"
+              size="sm"
+              loading={state.isSubmitting}
+              disabled={isSubmitDisabled}
+              leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+              aria-label="Mark as Paid (Pending Confirmation)"
+            >
+              Mark as Paid (Pending Confirmation)
+            </Button>
+          ) : (
+            <Button
+              id="settlement-modal-submit-btn"
+              type="submit"
+              form="record-settlement-form"
+              variant="primary"
+              size="sm"
+              loading={state.isSubmitting}
+              disabled={isSubmitDisabled}
+              leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+              aria-label="Mark as Settled"
+            >
+              Mark as Settled
+            </Button>
+          )}
         </>
       }
     >
-      <form id={formId} noValidate onSubmit={state.handleSubmit} className="flex flex-col gap-4">
+      <form
+        id="record-settlement-form"
+        noValidate
+        onSubmit={state.handleSubmit}
+        aria-label="Record settlement form"
+        className="flex flex-col gap-4"
+      >
         {state.errorMessage && (
           <AlertBanner
             id="settlement-modal-error-banner"
@@ -176,6 +199,7 @@ function RecordSettlementModalInner({
               <Input
                 id="settlement-modal-amount-input"
                 label={`Settlement Amount (${state.currency})`}
+                aria-label="Settlement Amount"
                 name="settlement_amount"
                 type="text"
                 inputMode="decimal"

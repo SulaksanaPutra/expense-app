@@ -80,6 +80,7 @@ export function ExpensesMobileHeader({
       </section>
 
       <div
+        id="expenses-mobile-category-filter-group"
         role="group"
         aria-label="Filter by category"
         data-tour="expenses-filters"
@@ -90,6 +91,7 @@ export function ExpensesMobileHeader({
           type="button"
           size="sm"
           variant={selectedCategory === "all" ? "primary" : "secondary"}
+          aria-label={`All (${kpi.transactionCount})`}
           aria-pressed={selectedCategory === "all"}
           onClick={() => onCategoryChange("all")}
           className={cn(
@@ -112,6 +114,7 @@ export function ExpensesMobileHeader({
               type="button"
               size="sm"
               variant={isSelected ? "primary" : "secondary"}
+              aria-label={cat}
               aria-pressed={isSelected}
               onClick={() => onCategoryChange(isSelected ? "all" : cat)}
               className={cn(

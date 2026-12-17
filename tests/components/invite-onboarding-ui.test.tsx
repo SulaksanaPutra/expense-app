@@ -303,12 +303,14 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       "http://localhost:3000/join/apt-4b?token=signed-token-v1",
     );
 
-    const copyButton = within(gateway).getByRole("button", { name: "Copy Link" });
+    const copyButton = within(gateway).getByRole("button", { name: "Copy invite link" });
+    expect(copyButton).toHaveTextContent("Copy Link");
     await user.click(copyButton);
     expect(writeTextMock).toHaveBeenCalledWith(
       "http://localhost:3000/join/apt-4b?token=signed-token-v1",
     );
-    const copiedButton = within(gateway).getByRole("button", { name: "Copied" });
+    const copiedButton = within(gateway).getByRole("button", { name: "Copy invite link" });
+    expect(copiedButton).toHaveTextContent("Copied");
     expect(copiedButton).not.toBeDisabled();
 
     expect(fetchSpy).not.toHaveBeenCalledWith("/api/group-invites/regenerate", expect.anything());
@@ -319,7 +321,9 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       within(tahoeGateway).queryByRole("button", { name: "Regenerate Link" }),
     ).not.toBeInTheDocument();
     expect(within(tahoeGateway).getByText(/Member view · Copy only/i)).toBeInTheDocument();
-    expect(within(tahoeGateway).getByRole("button", { name: "Copy Link" })).toBeInTheDocument();
+    const tahoeCopyButton = within(tahoeGateway).getByRole("button", { name: "Copy invite link" });
+    expect(tahoeCopyButton).toBeInTheDocument();
+    expect(tahoeCopyButton).toHaveTextContent("Copy Link");
   });
 
   it("displays NEEDS_RATIO_UPDATE warning AlertBanner and allows ADMIN to save valid 100% custom ratios", async () => {

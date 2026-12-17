@@ -334,15 +334,18 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           loading={isSendingMagicLink}
           disabled={isSendingGoogle || isSigningInPasskey}
           leftIcon={<Mail className="h-4 w-4" aria-hidden="true" />}
+          aria-label={isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"}
         >
           {isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"}
         </Button>
       </form>
 
       <div
+        id="login-methods-separator"
         className="my-5 flex items-center gap-3 text-xs font-medium text-ink-muted-48"
         role="separator"
         aria-orientation="horizontal"
+        aria-label="Or sign in another way"
       >
         <span className="h-px flex-1 bg-hairline" aria-hidden="true" />
         <span>or</span>
@@ -360,6 +363,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           disabled={isSendingMagicLink || isSigningInPasskey}
           onClick={handleGoogleSignIn}
           leftIcon={<GoogleMark />}
+          aria-label={isSendingGoogle ? "Connecting to Google..." : "Continue with Google"}
         >
           {isSendingGoogle ? "Connecting to Google..." : "Continue with Google"}
         </Button>
@@ -374,6 +378,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           disabled={isSendingMagicLink || isSendingGoogle}
           onClick={handlePasskeySignIn}
           leftIcon={<KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />}
+          aria-label={isSigningInPasskey ? "Verifying Passkey..." : "Sign in with Passkey"}
         >
           {isSigningInPasskey ? "Verifying Passkey..." : "Sign in with Passkey"}
         </Button>
