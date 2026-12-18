@@ -42,7 +42,14 @@ export async function handleMockRpc(
 
   switch (fnName) {
     case "consume_rate_limit":
-      return { data: { allowed: true, remaining: 99 }, error: null };
+      return {
+        data: {
+          allowed: true,
+          remaining: Math.max(0, Number(args.p_limit ?? 100) - 1),
+          retry_after_seconds: 0,
+        },
+        error: null,
+      };
 
     case "create_group_with_admin": {
       const groupId = randomUUID();

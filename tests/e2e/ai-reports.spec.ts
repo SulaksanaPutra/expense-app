@@ -495,7 +495,7 @@ test.describe.serial("AI Reports & Saved Templates E2E (#244 + #247)", () => {
 
     const refreshResPromise = page.waitForResponse(
       (res) =>
-        /\/api\/report-templates\/[0-9a-f-]{36}\/run/i.test(res.url()) &&
+        /\/api\/reports\/execute(?:\?|$)/i.test(res.url()) &&
         res.request().method() === "POST",
     );
     await page.getByTestId("report-viewer-refresh-btn").click();

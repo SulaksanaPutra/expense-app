@@ -6,6 +6,21 @@ import { DEMO_USER_ID, getMockDb, type MockDbState } from "./mock-state";
 
 const MOCK_AUTH_COOKIE = "ledgersplit-mock-auth";
 
+const GROUP_CASCADE_TABLES = [
+  "group_members",
+  "group_settings",
+  "group_invites",
+  "billing_cycles",
+  "expenses",
+  "settlements",
+  "reminder_logs",
+  "group_audit_logs",
+  "group_balances",
+  "group_debts",
+  "group_cycle_summaries",
+  "expense_reports",
+] as const;
+
 export function isE2EMockSupabaseEnabled(): boolean {
   return (
     process.env.NODE_ENV !== "production" &&
@@ -292,6 +307,35 @@ class MockQueryBuilder implements PromiseLike<{ data: unknown; error: null; coun
         else kept.push(row);
       }
       this.db.tables[this.table] = kept;
+      if (this.table === "groups" && removed.length > 0) {
+        const deletedGroupIds = new Set(
+          removed.map((r) => String(r.id ?? "")).filter(Boolean),
+        );
+        const deletedExpenseIds = new Set<string>();
+        for (const childTable of GROUP_CASCADE_TABLES) {
+          const childRows = this.db.tables[childTable];
+          if (!childRows) continue;
+          if (childTable === "expenses") {
+            for (const row of childRows) {
+              if (deletedGroupIds.has(String(row.group_id ?? "")) && row.id) {
+                deletedExpenseIds.add(String(row.id));
+              }
+            }
+          }
+          this.db.tables[childTable] = childRows.filter(
+            (row) => !deletedGroupIds.has(String(row.group_id ?? "")),
+          );
+        }
+        if (deletedExpenseIds.size > 0) {
+          for (const expChildTable of ["expense_revisions", "expense_adjustments"] as const) {
+            const expChildRows = this.db.tables[expChildTable];
+            if (!expChildRows) continue;
+            this.db.tables[expChildTable] = expChildRows.filter(
+              (row) => !deletedExpenseIds.has(String(row.expense_id ?? "")),
+            );
+          }
+        }
+      }
       return this.formatResult(removed, removed.length);
     }
 
