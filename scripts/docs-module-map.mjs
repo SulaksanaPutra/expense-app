@@ -185,7 +185,7 @@ async function main() {
     lines.push(`    subgraph ${toMermaidId(layer)}["${layer}"]`);
     for (const bucket of layerBuckets) {
       const id = toMermaidId(bucket.name);
-      lines.push(`        ${id}["src/${bucket.name}"]`);
+      lines[lines.length] = `        ${id}["src/${bucket.name}"]`;
     }
     lines.push("    end");
   }

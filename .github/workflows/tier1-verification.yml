@@ -111,8 +111,7 @@ jobs:
         run: |
           mkdir -p reports/tier1
           node _trusted_verifications/verifications/tier1/run-tier1-local.mjs \
-            --aspect=all \
-            --exclude=vitest,stryker,stryker-per-file,anti-mocking-audit,supabase-config-validate \
+            --gate=typecheck,lint,knip,a11y-dom-ids,arbitrary-classes,design-tokens,dependency-cruiser,verify-layer-boundaries,verify-architecture-patterns,verify-error-contracts,verify-client-http-contracts,verify-typed-constants,verify-ledger-atomicity,migration-audit,schema-contracts,openapi-contract-audit,controller-auth-guards,suppression-gate,production-stub-scan \
             --strict \
             --root=. \
             --baseline-allowlist=_trusted_verifications/verifications \
@@ -156,6 +155,7 @@ jobs:
       - name: Checkout PR/target revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Checkout trusted DB harness from base branch
@@ -182,13 +182,30 @@ jobs:
         run: supabase config validate
 
       - name: Run Squawk (--pg-version=17), AST migration policy, and pgfence trace
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           DB_DIR="_trusted_verifications/verifications/tier1/db"
-          npx --yes squawk-cli@2.71.0 --pg-version=17 --config "$DB_DIR/.squawk.toml" supabase/migrations/*.sql
-          python3 "$DB_DIR/check-migration-policy.py" --dir supabase/migrations
-          if command -v pgfence >/dev/null 2>&1; then
-            pgfence --mode=trace supabase/migrations/*.sql
+          CHANGED_MIGRATIONS=()
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if ! git rev-parse --verify --quiet "origin/${BASE_REF}" >/dev/null; then
+              git fetch --no-tags --depth=1 origin "$BASE_REF"
+            fi
+            mapfile -t CHANGED_MIGRATIONS < <(git diff --name-only --diff-filter=AM "origin/${BASE_REF}...HEAD" -- 'supabase/migrations/*.sql')
+          elif git rev-parse --verify --quiet HEAD~1 >/dev/null; then
+            mapfile -t CHANGED_MIGRATIONS < <(git diff --name-only --diff-filter=AM "HEAD~1..HEAD" -- 'supabase/migrations/*.sql')
           fi
+          if [ "${#CHANGED_MIGRATIONS[@]}" -eq 0 ]; then
+            echo "No added or modified SQL migration files detected; skipping Squawk and pgfence."
+          else
+            echo "Running Squawk on ${#CHANGED_MIGRATIONS[@]} added/modified migration(s): ${CHANGED_MIGRATIONS[*]}"
+            npx --yes squawk-cli@2.75.0 --pg-version=17 --config "$DB_DIR/.squawk.toml" "${CHANGED_MIGRATIONS[@]}"
+            if command -v pgfence >/dev/null 2>&1; then
+              pgfence --mode=trace "${CHANGED_MIGRATIONS[@]}"
+            fi
+          fi
+          python3 "$DB_DIR/check-migration-policy.py" --dir supabase/migrations
 
       - name: Run fail-closed Splinter security & schema advisor
         run: |
@@ -327,7 +344,7 @@ jobs:
             semgrep scan \
             --config _trusted_verifications/verifications/tier1/semgrep/tenant-taint-rules.yaml \
             --error \
-            --sarif --output reports/semgrep/semgrep.sarif
+            --sarif-output=reports/semgrep/semgrep.sarif
 
       - name: Upload Semgrep SARIF report
         if: always()

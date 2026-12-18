@@ -476,10 +476,11 @@ async function main() {
   }
 
   const userMap = await ensureDemoUsers(supabase);
-  const jordanId = userMap.get("demo@ledgersplit.test");
-  const marcusId = userMap.get("demo-marcus@ledgersplit.test");
-  const sarahId = userMap.get("demo-sarah@ledgersplit.test");
-  const alexId = userMap.get("demo-alex@ledgersplit.test");
+  const userByEmail = Object.fromEntries(userMap);
+  const jordanId = userByEmail["demo@ledgersplit.test"];
+  const marcusId = userByEmail["demo-marcus@ledgersplit.test"];
+  const sarahId = userByEmail["demo-sarah@ledgersplit.test"];
+  const alexId = userByEmail["demo-alex@ledgersplit.test"];
 
   const { periodStart, periodEnd } = currentMonthBounds();
   const aptRentDate = currentMonthDate(1, 9);
@@ -892,7 +893,7 @@ async function main() {
       }
     }
 
-    const expenseIdByDescription = new Map();
+    const expenseIdByDescription = Object.create(null);
     for (const e of spec.expenses) {
       const { data: createdExpense, error: expErr } = await supabase.rpc(
         "create_expense_atomic",
@@ -915,14 +916,12 @@ async function main() {
         );
       }
       if (createdExpense?.id) {
-        expenseIdByDescription.set(e.description, createdExpense.id);
+        expenseIdByDescription[e.description] = createdExpense.id;
       }
     }
 
     if (spec.revision) {
-      const targetExpenseId = expenseIdByDescription.get(
-        spec.revision.targetDescription,
-      );
+      const targetExpenseId = expenseIdByDescription[spec.revision.targetDescription];
       if (targetExpenseId) {
         const { error: revErr } = await supabase.rpc("update_expense_atomic", {
           p_group_id: groupId,
@@ -958,9 +957,7 @@ async function main() {
     }
 
     if (spec.adjustment) {
-      const targetExpenseId = expenseIdByDescription.get(
-        spec.adjustment.targetDescription,
-      );
+      const targetExpenseId = expenseIdByDescription[spec.adjustment.targetDescription];
       if (targetExpenseId) {
         const { error: adjErr } = await supabase.rpc(
           "create_expense_adjustment_atomic",

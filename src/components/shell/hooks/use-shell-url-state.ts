@@ -8,6 +8,7 @@ import {
   getCurrentCycleSlug,
   isValidCycleSlug,
   parseCycleParam,
+  sanitizeRedirectPath,
   stepCycleSlug,
 } from "@/utils/url-state";
 
@@ -151,7 +152,7 @@ export function useShellUrlState({
           ? window.location.search
           : searchParams;
       const nextHref = mergeShellSearchParams(pathname, currentSearch, params);
-      router.replace(nextHref, { scroll: false });
+      router.replace(sanitizeRedirectPath(nextHref, pathname), { scroll: false });
     },
     [pathname, router, searchParams],
   );

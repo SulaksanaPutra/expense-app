@@ -34,6 +34,7 @@ import type { ApiErrorResponse } from "@/dto/common";
 import { RateLimitExceededError, ValidationDomainError } from "@/lib/errors";
 import { mapDomainErrorToHttp } from "@/lib/errors/http";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { DEFAULT_AUTH_REDIRECT, sanitizeRedirectPath } from "@/lib/auth/redirects";
 import { authSession } from "@/lib/auth/session";
 
 export const app = new Hono().basePath("/api");
@@ -211,11 +212,17 @@ app.get("/ready", async (c) => {
 
 app.get("/dev/demo-login", async (c) => {
   const rawInput = await extractRawInput(c);
+  const origin = new URL(c.req.url).origin;
   const result = await authController.devDemoLogin({
     ...rawInput,
-    origin: new URL(c.req.url).origin,
+    origin,
   });
-  return c.redirect(result.redirectUrl);
+  const parsed = new URL(result.redirectUrl, origin);
+  const safePath = sanitizeRedirectPath(
+    `${parsed.pathname}${parsed.search}${parsed.hash}`,
+    DEFAULT_AUTH_REDIRECT,
+  );
+  return c.newResponse(null, 302, { Location: new URL(safePath, origin).toString() });
 });
 
 app.post("/auth/magic-link", dispatchWithOrigin(authController.sendMagicLink));
@@ -310,7 +317,14 @@ app.patch("/notifications", dispatch(notificationsController.markRead));
 app.get("/receipts", async (c) => {
   const query = c.req.query();
   const result = await receiptsController.getSignedUrl(query);
-  if (query.format === "redirect") return c.redirect(result.data.signedUrl, 302);
+  if (query.format === "redirect") {
+    const signedUrl = result.data.signedUrl;
+    const parsedSignedUrl = new URL(signedUrl, new URL(c.req.url).origin);
+    if (parsedSignedUrl.protocol !== "https:" && parsedSignedUrl.protocol !== "http:") {
+      throw new ValidationDomainError({ message: "Invalid receipt redirect URL." });
+    }
+    return c.newResponse(null, 302, { Location: signedUrl });
+  }
   return c.json(result, 200);
 });
 

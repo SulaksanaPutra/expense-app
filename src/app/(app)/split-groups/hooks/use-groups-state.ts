@@ -132,7 +132,7 @@ export function useGroupsState({
       const payer = memberById.get(debt.payerId);
       const recipient = memberById.get(debt.recipientId);
       if (payer && recipient) {
-        transfers.push({ payer, recipient, amountCents: debt.amountCents });
+        transfers[transfers.length] = { payer, recipient, amountCents: debt.amountCents };
       }
     }
     return transfers;

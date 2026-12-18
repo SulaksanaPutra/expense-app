@@ -15,6 +15,7 @@ export {
 };
 
 export const DEFAULT_AUTH_REDIRECT = "/dashboard";
+const RELATIVE_URL_BASE = "https://ledgersplit.invalid";
 
 export function formatCycleLabel(
   cycle: string,
@@ -52,9 +53,9 @@ export function sanitizeRedirectPath(
   }
 
   try {
-    const parsed = new URL(trimmed, "http://localhost");
+    const parsed = new URL(trimmed, RELATIVE_URL_BASE);
     if (
-      parsed.origin !== "http://localhost" ||
+      parsed.origin !== RELATIVE_URL_BASE ||
       !parsed.pathname.startsWith("/") ||
       parsed.pathname.startsWith("//")
     ) {

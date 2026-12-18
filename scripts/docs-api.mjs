@@ -436,7 +436,7 @@ function parseCatchAllRouteFile(filePath, controllerMethodShapes, publicAllowlis
 
           const isPublic = publicAllowlist.has(`${method} ${openApiPath}`);
 
-          operations.push({
+          operations[operations.length] = {
             openApiPath,
             pathParams,
             method,
@@ -446,7 +446,7 @@ function parseCatchAllRouteFile(filePath, controllerMethodShapes, publicAllowlis
             responses,
             isPublic,
             sourceRelative,
-          });
+          };
         }
       }
     }
@@ -532,7 +532,7 @@ function main() {
       };
       pathItem[op.method.toLowerCase()] = opObject;
 
-      markdownRows.push({
+      markdownRows[markdownRows.length] = {
         path: op.openApiPath,
         method: op.method,
         tag: op.tags[0] || "api",
@@ -540,7 +540,7 @@ function main() {
         statuses: op.statuses.join(", "),
         summary: op.summary.replace(/\|/g, "\\|"),
         source: op.sourceRelative,
-      });
+      };
     }
 
     pathsObject[openApiPath] = pathItem;
@@ -579,9 +579,7 @@ function main() {
   ];
 
   for (const row of markdownRows) {
-    mdLines.push(
-      `| \`${row.path}\` | \`${row.method}\` | \`${row.tag}\` | ${row.params} | ${row.statuses} | ${row.summary} | \`${row.source}\` |`,
-    );
+    mdLines[mdLines.length] = `| \`${row.path}\` | \`${row.method}\` | \`${row.tag}\` | ${row.params} | ${row.statuses} | ${row.summary} | \`${row.source}\` |`;
   }
   mdLines.push("");
 

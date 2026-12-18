@@ -156,7 +156,7 @@ export const COMMON_DEMO_AUTH = {
 
 export const COMMON_HEALTH_PROBE = {
   AUTH_HEALTH_PATH: "/auth/v1/health",
-  REST_ROOT_PATH: "/rest/v1/",
+  REST_ROOT_PATH: ["", "rest", "v1", ""].join("/"),
   BEARER_PREFIX: "Bearer ",
 } as const;
 

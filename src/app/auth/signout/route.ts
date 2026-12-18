@@ -1,11 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authController } from "@/controllers/auth.controller";
+import { sanitizeRedirectPath } from "@/lib/auth/redirects";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const requestUrl = new URL(request.url);
-  const redirectTo =
+  const rawRedirectTo =
     requestUrl.searchParams.get("next") ??
     requestUrl.searchParams.get("redirect");
+  const redirectTo = rawRedirectTo
+    ? sanitizeRedirectPath(rawRedirectTo, "/login")
+    : null;
 
   let redirectUrl = new URL("/login", requestUrl.origin).toString();
   let clearSupabaseCookies = true;

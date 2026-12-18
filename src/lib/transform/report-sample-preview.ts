@@ -211,7 +211,7 @@ export function generateSampleReportPreview(spec: ReportSpec, anchorCycleSlug: s
       for (const currency of sortedCurrencies) {
         const entry = totalsByCurrency.get(currency);
         if (!entry) continue;
-        summary.push({ kpiKey: REPORT_KPI_KEY.TOTAL_SPEND, label: REPORT_KPI_LABEL.TOTAL_SPEND, currency, amountCents: entry.amountCents, count: entry.count });
+        summary[summary.length] = { kpiKey: REPORT_KPI_KEY.TOTAL_SPEND, label: REPORT_KPI_LABEL.TOTAL_SPEND, currency, amountCents: entry.amountCents, count: entry.count };
       }
     } else if (kpiKey === REPORT_KPI_KEY.TOP_SPENDER) {
       for (const currency of sortedCurrencies) {

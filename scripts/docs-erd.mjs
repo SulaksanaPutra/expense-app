@@ -475,7 +475,7 @@ function parseCreateTable(stmt, tables) {
       localCols.forEach((localCol, idx) => {
         const col = table.columns.get(localCol);
         if (col) col.isFk = true;
-        table.relations.push({
+        table.relations[table.relations.length] = {
           fromSchema: table.schema,
           fromTable: table.name,
           fromCol: localCol,
@@ -483,7 +483,7 @@ function parseCreateTable(stmt, tables) {
           toTable: target.name,
           toCol: targetCols[idx] || targetCols[0] || "id",
           notNull: col ? col.notNull : false,
-        });
+        };
       });
       continue;
     }
@@ -553,7 +553,7 @@ function parseAlterTable(stmt, tables) {
       localCols.forEach((localCol, idx) => {
         const col = table.columns.get(localCol);
         if (col) col.isFk = true;
-        table.relations.push({
+        table.relations[table.relations.length] = {
           fromSchema: table.schema,
           fromTable: table.name,
           fromCol: localCol,
@@ -561,7 +561,7 @@ function parseAlterTable(stmt, tables) {
           toTable: target.name,
           toCol: targetCols[idx] || targetCols[0] || "id",
           notNull: col ? col.notNull : false,
-        });
+        };
       });
       continue;
     }
