@@ -711,7 +711,7 @@ describe("groupSettingsService mutation coverage", () => {
 
     const callsEmpty = mockUserClient([{ data: SAMPLE_SETTING, error: null }]);
     await groupSettingsService.upsert(GROUP_1, {});
-    expect(callsEmpty[1]).toEqual({
+    expect(callsEmpty[1]).toStrictEqual({
       method: "upsert",
       args: [
         { group_id: GROUP_1, updated_at: FIXED_NOW },
@@ -754,7 +754,7 @@ describe("groupSettingsService mutation coverage", () => {
 
     const callsEmpty = mockUserClient([{ data: SAMPLE_SETTING, error: null }]);
     await groupSettingsService.update(GROUP_1, {});
-    expect(callsEmpty[1]).toEqual({
+    expect(callsEmpty[1]).toStrictEqual({
       method: "update",
       args: [{ updated_at: FIXED_NOW }],
     });
@@ -1084,7 +1084,7 @@ describe("settlementHandlesService mutation coverage", () => {
 
     const callsEmpty = mockUserClient([{ data: SAMPLE_HANDLE, error: null }]);
     await settlementHandlesService.update(HANDLE_ID, USER_1, {});
-    expect(callsEmpty[1]).toEqual({
+    expect(callsEmpty[1]).toStrictEqual({
       method: "update",
       args: [{ updated_at: FIXED_NOW }],
     });

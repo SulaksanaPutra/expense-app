@@ -438,7 +438,9 @@ describe("transactionsService mutation coverage", () => {
         splitMode: SPLIT_MODE.EQUAL,
         billingCycleAnchorDay: 1,
       }),
-    ).rejects.toBeInstanceOf(DatabaseOperationError);
+    ).rejects.toMatchObject({
+      details: { code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED },
+    });
   });
 
   it("setDefaultSettlementHandle trims handleId and throws when handle_id missing", async () => {
@@ -646,6 +648,19 @@ describe("transactionsService mutation coverage", () => {
     });
 
     mockAdminRpc([{ data: { rate_limited: false }, error: null }]);
+    await expect(
+      transactionsService.createReminderAtomic({
+        groupId: GROUP_ID,
+        creditorId: USER_1,
+        debtorId: USER_2,
+        channel: REMINDER_CHANNEL.EMAIL,
+        sentAfterIso: TS,
+      }),
+    ).rejects.toMatchObject({
+      details: { code: TRANSACTION_ERROR_CODES.RPC_TRANSACTION_FAILED },
+    });
+
+    mockAdminRpc([{ data: null, error: null }]);
     await expect(
       transactionsService.createReminderAtomic({
         groupId: GROUP_ID,
