@@ -4,7 +4,6 @@ import {
   DatabaseOperationError,
   DomainConflictError,
   ERROR_DETAIL_CODES,
-  ServiceNotConfiguredError,
   ValidationDomainError,
 } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
@@ -390,6 +389,33 @@ describe("healthService mutation coverage", () => {
     vi.advanceTimersByTime(1);
     await healthService.checkReadiness();
     expect(fetchSpy).toHaveBeenCalledTimes(4);
+
+    // Changing Supabase URL or anon key invalidates cache immediately within TTL
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "different.jwt.key";
+    await healthService.checkReadiness();
+    expect(fetchSpy).toHaveBeenCalledTimes(6);
+
+    // clearTimeout is called in finally when probe completes
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://proj-clear.supabase.co";
+    await healthService.checkReadiness();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+
+    // Timeout abort callback aborts the in-flight probe cleanly
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://proj-abort.supabase.co";
+    fetchSpy.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+          });
+        }),
+    );
+    const abortPromise = healthService.checkReadiness();
+    await vi.advanceTimersByTimeAsync(10_000);
+    const abortRes = await abortPromise;
+    expect(abortRes.ready).toBe(false);
+    expect(abortRes.dbReachable).toBe(false);
   });
 
   it("omits Authorization header for non-JWT anon keys and accepts 401/403/404/405 REST statuses while rejecting 500 or auth failure", async () => {
@@ -428,6 +454,7 @@ describe("healthService mutation coverage", () => {
       .mockResolvedValueOnce({ ok: false, status: 500, body: null } as Response);
     const restFail = await healthService.checkReadiness();
     expect(restFail.ready).toBe(false);
+    expect(restFail.dbReachable).toBe(false);
     expect(restFail.checks).toEqual({
       env: HEALTH_STATUS.OK,
       supabase: HEALTH_STATUS.ERROR,
@@ -483,6 +510,7 @@ describe("healthService mutation coverage", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("net down"));
     const errRes1 = await healthService.checkReadiness();
     expect(errRes1.ready).toBe(false);
+    expect(errRes1.dbReachable).toBe(false);
     expect(errRes1.checks).toEqual({
       env: HEALTH_STATUS.OK,
       supabase: HEALTH_STATUS.ERROR,
@@ -556,6 +584,10 @@ describe("reportTemplatesService mutation coverage", () => {
     expect(res2.totalCount).toBe(1);
     expect(builder.or).not.toHaveBeenCalled();
     expect(builder.order).toHaveBeenCalledWith(
+      REPORT_TEMPLATE_COLUMN.IS_PINNED,
+      { ascending: false },
+    );
+    expect(builder.order).toHaveBeenCalledWith(
       REPORT_TEMPLATE_COLUMN.LAST_RUN_ROW_COUNT,
       { ascending: false, nullsFirst: false },
     );
@@ -567,10 +599,19 @@ describe("reportTemplatesService mutation coverage", () => {
 
     vi.clearAllMocks();
     getClientMock.mockResolvedValue(client);
-    await reportTemplatesService.list(USER_ID);
+    await reportTemplatesService.list(USER_ID, {
+      pageSize: 999,
+      search: "   ",
+    });
+    expect(builder.or).not.toHaveBeenCalled();
+    expect(builder.range).toHaveBeenCalledWith(0, 99);
     expect(builder.order).toHaveBeenCalledWith(
       REPORT_TEMPLATE_COLUMN.LAST_RUN_AT,
       { ascending: false, nullsFirst: false },
+    );
+    expect(builder.order).toHaveBeenCalledWith(
+      REPORT_TEMPLATE_COLUMN.UPDATED_AT,
+      { ascending: false },
     );
 
     expect(await reportTemplatesService.list(USER_ID)).toEqual({
@@ -585,6 +626,7 @@ describe("reportTemplatesService mutation coverage", () => {
 
   it("get, create, update, and remove enforce user scoping and payload transformations", async () => {
     const { client, builder } = createSpyClient([
+      { data: MOCK_TEMPLATE, error: null },
       { data: MOCK_TEMPLATE, error: null },
       { data: MOCK_TEMPLATE, error: null },
       { data: MOCK_TEMPLATE, error: null },
@@ -671,6 +713,15 @@ describe("reportTemplatesService mutation coverage", () => {
     ]);
     expect(emptyDescUpdate.description).toBeNull();
 
+    await reportTemplatesService.update(TEMPLATE_ID, USER_ID, {
+      name: "  Only Name ",
+    });
+    const nameOnlyUpdate = builder.update.mock.calls[2]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(nameOnlyUpdate).sort()).toEqual(["name", "updated_at"]);
+
     expect(await reportTemplatesService.remove(TEMPLATE_ID, USER_ID)).toEqual(
       MOCK_TEMPLATE,
     );
@@ -690,14 +741,35 @@ describe("authService mutation coverage", () => {
         { email: "alice@example.com" },
         "https://app.test",
       ),
-    ).rejects.toThrow(ServiceNotConfiguredError);
+    ).rejects.toMatchObject({
+      details: { code: ERROR_DETAIL_CODES.SUPABASE_UNCONFIGURED },
+    });
 
     await expect(
       authService.sendMagicLink({ email: "   " }, "https://app.test"),
+    ).rejects.toMatchObject({
+      details: { code: ERROR_DETAIL_CODES.INVALID_EMAIL },
+    });
+
+    await expect(
+      authService.sendMagicLink(
+        { email: undefined as unknown as string },
+        "https://app.test",
+      ),
     ).rejects.toThrow(ValidationDomainError);
 
     await expect(
-      authService.sendMagicLink({ email: "not-an-email" }, "https://app.test"),
+      authService.sendMagicLink(
+        { email: "bad alice@example.com" },
+        "https://app.test",
+      ),
+    ).rejects.toThrow(ValidationDomainError);
+
+    await expect(
+      authService.sendMagicLink(
+        { email: "alice@example.com trailing" },
+        "https://app.test",
+      ),
     ).rejects.toThrow(ValidationDomainError);
 
     signInWithOtp.mockResolvedValueOnce({ error: { message: "rate limit" } });
@@ -706,7 +778,9 @@ describe("authService mutation coverage", () => {
         { email: " alice@example.com ", redirectTo: "/groups" },
         "https://app.test",
       ),
-    ).rejects.toThrow(ValidationDomainError);
+    ).rejects.toMatchObject({
+      details: { code: ERROR_DETAIL_CODES.MAGIC_LINK_FAILED },
+    });
     expect(signInWithOtp).toHaveBeenCalledWith({
       email: "alice@example.com",
       options: {
@@ -731,12 +805,21 @@ describe("authService mutation coverage", () => {
     hasSupabaseEnvMock.mockReturnValueOnce(false);
     await expect(
       authService.initiateGoogleOAuth({}, "https://app.test"),
-    ).rejects.toThrow(ServiceNotConfiguredError);
+    ).rejects.toMatchObject({
+      details: { code: ERROR_DETAIL_CODES.SUPABASE_UNCONFIGURED },
+    });
 
     signInWithOAuth.mockResolvedValueOnce({
       error: { message: "err" },
       data: { url: "https://google.test" },
     });
+    await expect(
+      authService.initiateGoogleOAuth({}, "https://app.test"),
+    ).rejects.toMatchObject({
+      details: { code: ERROR_DETAIL_CODES.OAUTH_FAILED },
+    });
+
+    signInWithOAuth.mockResolvedValueOnce({ error: null, data: null });
     await expect(
       authService.initiateGoogleOAuth({}, "https://app.test"),
     ).rejects.toThrow(DomainConflictError);
@@ -885,6 +968,17 @@ describe("authService mutation coverage", () => {
       code: "ok5",
     });
     expect(okNoEmail.userProfile).toBeUndefined();
+
+    exchangeCodeForSession.mockResolvedValueOnce({
+      error: null,
+      data: null,
+    });
+    const okNullData = await authService.handleCallback({
+      origin: "https://app.test",
+      code: "ok6",
+    });
+    expect(okNullData.userId).toBeUndefined();
+    expect(okNullData.userProfile).toBeUndefined();
   });
 
   it("signOut handles success, supabase error, unconfigured env, and redirect target defaults", async () => {
@@ -914,6 +1008,18 @@ describe("authService mutation coverage", () => {
       redirectUrl: `https://app.test${COMMON_AUTH_ROUTE.LOGIN}`,
       clearSupabaseCookies: true,
     });
+
+    // Explicit redirectTo=/dashboard is preserved rather than rewritten to /login
+    signOutMock.mockResolvedValueOnce({ error: null });
+    expect(
+      await authService.signOut({
+        origin: "https://app.test",
+        redirectTo: COMMON_AUTH_ROUTE.DASHBOARD,
+      }),
+    ).toEqual({
+      redirectUrl: `https://app.test${COMMON_AUTH_ROUTE.DASHBOARD}`,
+      clearSupabaseCookies: false,
+    });
   });
 
   it("devDemoLogin enforces NODE_ENV, LEDGERSPLIT_DEMO_MODE, env config, and password sign-in", async () => {
@@ -924,20 +1030,34 @@ describe("authService mutation coverage", () => {
     process.env.LEDGERSPLIT_DEMO_MODE = "false";
     await expect(
       authService.devDemoLogin({ origin: "https://app.test" }),
-    ).rejects.toThrow(DomainConflictError);
+    ).rejects.toMatchObject({
+      details: { code: ERROR_DETAIL_CODES.FORBIDDEN },
+    });
 
     process.env.LEDGERSPLIT_DEMO_MODE = COMMON_DEMO_AUTH.ENABLED_FLAG;
     vi.stubEnv("NODE_ENV", COMMON_DEMO_AUTH.NODE_ENV_PRODUCTION);
     await expect(
       authService.devDemoLogin({ origin: "https://app.test" }),
-    ).rejects.toThrow(DomainConflictError);
+    ).rejects.toMatchObject({
+      details: { code: ERROR_DETAIL_CODES.FORBIDDEN },
+    });
     vi.unstubAllEnvs();
 
     process.env.LEDGERSPLIT_DEMO_MODE = COMMON_DEMO_AUTH.ENABLED_FLAG;
     hasSupabaseEnvMock.mockReturnValueOnce(false);
     await expect(
       authService.devDemoLogin({ origin: "https://app.test" }),
-    ).rejects.toThrow(ServiceNotConfiguredError);
+    ).rejects.toMatchObject({
+      details: { code: ERROR_DETAIL_CODES.SUPABASE_UNCONFIGURED },
+    });
+
+    signInWithPassword.mockResolvedValueOnce({
+      error: null,
+      data: null,
+    });
+    await expect(
+      authService.devDemoLogin({ origin: "https://app.test" }),
+    ).rejects.toThrow(DomainConflictError);
 
     signInWithPassword.mockResolvedValueOnce({
       error: { message: "bad creds" },

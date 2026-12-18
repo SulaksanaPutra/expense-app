@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AccessDeniedError,
   DatabaseOperationError,
   DomainConflictError,
   ERROR_DETAIL_CODES,
@@ -129,9 +128,11 @@ describe("securitySessionsService mutation coverage", () => {
         }),
       }),
     );
-    await expect(securitySessionsService.listByUser(USER_ID)).rejects.toThrow(
-      AccessDeniedError,
-    );
+    await expect(
+      securitySessionsService.listByUser(USER_ID),
+    ).rejects.toMatchObject({
+      details: { code: ERROR_DETAIL_CODES.SESSION_ACCESS_DENIED },
+    });
   });
 
   it("extracts session_id from valid JWT, falls back on malformed/blank tokens, and logs decode failure", async () => {
@@ -148,6 +149,21 @@ describe("securitySessionsService mutation coverage", () => {
     );
     const valid = await securitySessionsService.listByUser(USER_ID);
     expect(valid.sessions[0]?.id).toBe("sess-42");
+
+    // 2-part JWT (header.payload without signature segment) still decodes session_id
+    const twoPartToken = makeJwt({ session_id: "sess-2part" })
+      .split(".")
+      .slice(0, 2)
+      .join(".");
+    getClientMock.mockResolvedValueOnce(
+      makeAuthSupabase({
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { access_token: twoPartToken } },
+        }),
+      }),
+    );
+    const twoPart = await securitySessionsService.listByUser(USER_ID);
+    expect(twoPart.sessions[0]?.id).toBe("sess-2part");
 
     // Malformed JWT payload triggers catch + stderr log + fallback ID
     getClientMock.mockResolvedValueOnce(
@@ -205,6 +221,19 @@ describe("securitySessionsService mutation coverage", () => {
         location: string;
       };
     }> = [
+      {
+        ua: "   ",
+        ip: null,
+        loc: null,
+        expected: {
+          os: COMMON_SESSION_OS.UNKNOWN,
+          browser: COMMON_SESSION_BROWSER.DEFAULT,
+          deviceType: DEVICE_TYPE.DESKTOP,
+          deviceLabel: COMMON_SESSION_DEVICE_LABEL.DEFAULT_CURRENT,
+          ipAddress: COMMON_SESSION_DEVICE_LABEL.LOCALHOST_IP,
+          location: COMMON_SESSION_DEVICE_LABEL.CURRENT_LOCATION,
+        },
+      },
       {
         ua: null,
         ip: null,

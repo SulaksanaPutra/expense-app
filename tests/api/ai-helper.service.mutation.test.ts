@@ -92,7 +92,8 @@ describe("aiHelperService mutation coverage", () => {
       ),
     ).rejects.toThrow(AiServiceUnavailableError);
 
-    process.env.GEMINI_API_KEY = "my-key";
+    process.env.GEMINI_API_KEY = "  my-key  ";
+    process.env.GEMINI_MODEL = "   ";
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
@@ -134,8 +135,41 @@ describe("aiHelperService mutation coverage", () => {
     const parsedBody = JSON.parse(String(init?.body)) as {
       systemInstruction: { parts: Array<{ text: string }> };
       contents: Array<{ role: string; parts: Array<{ text: string }> }>;
+      tools: Array<{
+        functionDeclarations: Array<{
+          name: string;
+          description: string;
+          parameters: {
+            type: string;
+            properties: Record<string, unknown>;
+            required: string[];
+          };
+        }>;
+      }>;
       generationConfig: { temperature: number };
     };
+    expect(parsedBody.tools).toEqual([
+      {
+        functionDeclarations: [
+          {
+            name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+            description: HELPER_GEMINI_CONFIG.TOOL_DESCRIPTION,
+            parameters: {
+              type: HELPER_GEMINI_CONFIG.PARAM_TYPE_OBJECT,
+              properties: {
+                entityKind: {
+                  type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING,
+                  enum: Object.values(HELPER_ENTITY_KIND),
+                },
+                groupId: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
+                search: { type: HELPER_GEMINI_CONFIG.PARAM_TYPE_STRING },
+              },
+              required: [HELPER_GEMINI_CONFIG.ENTITY_KIND_FIELD],
+            },
+          },
+        ],
+      },
+    ]);
     const pageEntry = HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES];
     expect(parsedBody.systemInstruction.parts[0]?.text).toContain(
       pageEntry.displayName,
@@ -163,6 +197,27 @@ describe("aiHelperService mutation coverage", () => {
         HELPER_LIMITS.MAX_FOLLOW_UP_CHIPS,
       ),
     );
+    expect(out.capabilities).toEqual(pageEntry.capabilities);
+
+    // Custom GEMINI_MODEL with surrounding whitespace is trimmed
+    process.env.GEMINI_MODEL = "  gemini-2.5-pro  ";
+    const customModelFetcher = vi.fn<(url: string) => Promise<Response>>(async () => geminiTextResp("ok"));
+    const customOut = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "Hi",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      emptyResolver,
+      customModelFetcher,
+    );
+    expect(customModelFetcher.mock.calls[0]?.[0]).toBe(
+      `${HELPER_GEMINI_CONFIG.API_BASE}/gemini-2.5-pro${HELPER_GEMINI_CONFIG.GENERATE_CONTENT_SUFFIX}`,
+    );
+    expect(customOut.followUpChips).toEqual(pageEntry.quickChips);
+    expect(customOut.capabilities).toEqual(pageEntry.capabilities);
   });
 
   it("maps fetcher rejections, non-OK HTTP, bad JSON, empty candidates/parts/text to AiServiceUnavailableError", async () => {
@@ -211,13 +266,16 @@ describe("aiHelperService mutation coverage", () => {
         emptyResolver,
         async () => new Response("not-json", { status: 200 }),
       ),
-    ).rejects.toThrow(AiServiceUnavailableError);
+    ).rejects.toMatchObject({ details: { cause: expect.any(String) } });
 
-    // Empty candidates / empty parts / empty text
+    // Empty candidates / null candidate / empty parts / non-string text / empty text
     for (const body of [
       null,
+      "primitive",
       { candidates: [] },
+      { candidates: [null] },
       { candidates: [{ content: { parts: [] } }] },
+      { candidates: [{ content: { parts: [{ text: 123 }] } }] },
       { candidates: [{ content: { parts: [{ text: "   " }] } }] },
     ]) {
       await expect(
@@ -292,7 +350,57 @@ describe("aiHelperService mutation coverage", () => {
     const fnResp = round2Contents[round2Contents.length - 1]?.parts[0]
       ?.functionResponse;
     expect(fnResp?.response.items).toHaveLength(HELPER_LIMITS.ENTITY_LIMIT);
+    expect(round2Contents[round2Contents.length - 2]?.parts).toHaveLength(1);
     expect(out.message).toBe(HELPER_MESSAGES.DEFAULT_EXPLANATION);
+
+    // Tool call with whitespace-only groupId/search omits both fields; unknown functionCall is ignored
+    const blankArgsResolver = vi.fn(async () => ({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+      items: [],
+    }));
+    let blankCall = 0;
+    const blankArgsOut = await aiHelperService.generateReply(
+      {
+        request: {
+          message: "check",
+          pageSnapshot: buildSnapshot(),
+          history: [],
+        },
+      },
+      blankArgsResolver,
+      async () => {
+        blankCall += 1;
+        if (blankCall === 1) {
+          return jsonResp({
+            candidates: [
+              {
+                content: {
+                  role: "model",
+                  parts: [
+                    { functionCall: { name: "other_tool", args: {} } },
+                    {
+                      functionCall: {
+                        name: HELPER_GEMINI_CONFIG.TOOL_NAME,
+                        args: {
+                          entityKind: HELPER_ENTITY_KIND.GROUPS,
+                          groupId: "   ",
+                          search: "   ",
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        }
+        return geminiTextResp("```json\n  {\"kind\":\"EXPLANATION\",\"message\":\"   \"}  \n```");
+      },
+    );
+    expect(blankArgsResolver).toHaveBeenCalledWith({
+      entityKind: HELPER_ENTITY_KIND.GROUPS,
+    });
+    expect(blankArgsOut.message).toBe(HELPER_MESSAGES.DEFAULT_EXPLANATION);
     expect(out.followUpChips).toEqual(
       HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].quickChips,
     );
@@ -352,15 +460,18 @@ describe("aiHelperService mutation coverage", () => {
     );
     expect(plain.message).toBe("Plain helpful answer");
 
-    // Malformed JSON inside braces falls back to plain explanation
-    const malformed = await aiHelperService.generateReply(
-      req(),
-      emptyResolver,
-      async () => geminiTextResp("{not valid json}"),
-    );
-    expect(malformed.message).toBe("{not valid json}");
+    // Malformed JSON, JSON array, JSON null, and partial-brace text fall back to plain explanation
+    for (const raw of ["{not valid json}", "[1,2,3]", "null", "{starts only", "ends only}"]) {
+      const fb = await aiHelperService.generateReply(
+        req(),
+        emptyResolver,
+        async () => geminiTextResp(raw),
+      );
+      expect(fb.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+      expect(fb.message).toBe(raw);
+    }
 
-    // Redirect proposal with explicit and fallback reason
+    // Redirect proposal with explicit reason preserves activeGroupId & cycleSlug in href
     const redir1 = await aiHelperService.generateReply(
       req(),
       emptyResolver,
@@ -368,14 +479,49 @@ describe("aiHelperService mutation coverage", () => {
         geminiTextResp(
           JSON.stringify({
             kind: HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL,
-            message: "Go to settings",
-            redirectPageId: HELPER_PAGE_ID.SETTINGS,
-            redirectReason: "  Manage profile there  ",
+            message: "Go to dashboard",
+            redirectPageId: HELPER_PAGE_ID.DASHBOARD,
+            redirectReason: "  View summary there  ",
           }),
         ),
     );
     expect(redir1.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
-    expect(redir1.redirectProposal?.reason).toBe("Manage profile there");
+    expect(redir1.redirectProposal?.reason).toBe("View summary there");
+    expect(redir1.capabilities).toEqual(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].capabilities);
+    expect(JSON.stringify(redir1.redirectProposal)).toContain(`group=${GROUP_ID}`);
+    expect(JSON.stringify(redir1.redirectProposal)).toContain("cycle=2026-12");
+
+    // Non-REDIRECT kind with redirectPageId does NOT become a redirect
+    const notRedir = await aiHelperService.generateReply(
+      req(),
+      emptyResolver,
+      async () =>
+        geminiTextResp(
+          JSON.stringify({
+            kind: HELPER_RESPONSE_KIND.EXPLANATION,
+            message: "Just explaining",
+            redirectPageId: HELPER_PAGE_ID.SETTINGS,
+          }),
+        ),
+    );
+    expect(notRedir.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(notRedir.redirectProposal).toBeNull();
+
+    // Non-ACTION kind with actionType does NOT trigger action handler
+    const notAction = await aiHelperService.generateReply(
+      req(),
+      emptyResolver,
+      async () =>
+        geminiTextResp(
+          JSON.stringify({
+            kind: HELPER_RESPONSE_KIND.EXPLANATION,
+            message: "Explaining expense",
+            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+          }),
+        ),
+    );
+    expect(notAction.kind).toBe(HELPER_RESPONSE_KIND.EXPLANATION);
+    expect(notAction.actionProposal).toBeNull();
 
     const redir2 = await aiHelperService.generateReply(
       req(),
@@ -469,6 +615,44 @@ describe("aiHelperService mutation coverage", () => {
     );
     expect(lockedOther.message).toBe(HELPER_MESSAGES.LOCKED_CYCLE_DECLINE);
 
+    // MEMBER can propose non-admin action (CREATE_EXPENSE) -> kills requiresAdmin || MEMBER and MEMBER===true
+    const memberExpense = await aiHelperService.generateReply(
+      req({ currentUserRole: MEMBER_ROLE.MEMBER }),
+      emptyResolver,
+      async () =>
+        geminiTextResp(
+          JSON.stringify({
+            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+            message: "Member expense",
+            actionType: HELPER_ACTION_TYPE.CREATE_EXPENSE,
+            payload: {
+              groupId: GROUP_ID,
+              description: "Coffee",
+              category: "Groceries",
+              amountCents: 500,
+            },
+          }),
+        ),
+    );
+    expect(memberExpense.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+
+    // ADMIN can propose admin-only action (CLOSE_BILLING_CYCLE) without admin decline
+    const adminClose = await aiHelperService.generateReply(
+      req({ currentUserRole: MEMBER_ROLE.ADMIN }),
+      emptyResolver,
+      async () =>
+        geminiTextResp(
+          JSON.stringify({
+            kind: HELPER_RESPONSE_KIND.ACTION_PROPOSAL,
+            message: "Close cycle",
+            actionType: HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE,
+            payload: { groupId: GROUP_ID, cycleSlug: "2026-12" },
+          }),
+        ),
+    );
+    expect(adminClose.message).not.toBe(HELPER_MESSAGES.ADMIN_ROLE_DECLINE);
+    expect(adminClose.kind).toBe(HELPER_RESPONSE_KIND.REDIRECT_PROPOSAL);
+
     // Valid ACTION_PROPOSAL with filtered previewFields
     const validAction = await aiHelperService.generateReply(
       req(),
@@ -487,6 +671,8 @@ describe("aiHelperService mutation coverage", () => {
             },
             previewFields: [
               null,
+              "not-an-object",
+              { label: 99, value: "bad-label" },
               { label: "Amount", value: "$45.00" },
               { label: "Bad", value: 123 },
             ],
@@ -494,6 +680,7 @@ describe("aiHelperService mutation coverage", () => {
         ),
     );
     expect(validAction.kind).toBe(HELPER_RESPONSE_KIND.ACTION_PROPOSAL);
+    expect(validAction.capabilities).toEqual(HELPER_PAGE_REGISTRY[HELPER_PAGE_ID.EXPENSES].capabilities);
     expect(validAction.actionProposal?.actionType).toBe(
       HELPER_ACTION_TYPE.CREATE_EXPENSE,
     );

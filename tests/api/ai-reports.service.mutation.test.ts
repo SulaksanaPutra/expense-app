@@ -5,7 +5,9 @@ import {
   AI_CHAT_STATUS,
   AI_ENTITY_RESOLUTION_STATUS,
   AI_GEMINI_CONFIG,
+  AI_GEMINI_ROLE,
   AI_REPORT_LIMITS,
+  AI_TOOL_PARAM,
   AI_SERVICE_ERROR_REASON,
   AI_TOOL_NAME,
   REPORT_DATASET,
@@ -192,6 +194,12 @@ describe("aiReportsService mutation coverage", () => {
     expect(out.clarificationCandidates).toEqual([
       { entityType: REPORT_ENTITY_TYPE.USER, id: USER_2, label: "Bob A" },
     ]);
+    const round1UsageTelemetry = (
+      vi.mocked(process.stdout.write).mock.calls
+        .map((c) => String(c[0]))
+        .find((line) => line.includes('"status":"CLARIFY"') && line.includes('"toolRounds":1')) ?? ""
+    );
+    expect(round1UsageTelemetry).toContain('"totalTokens":30');
     // Verify functionResponse resolutionStatus values
     const secondCallContents = mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1]?.[0]
       .contents as Array<{
@@ -433,5 +441,508 @@ describe("aiReportsService mutation coverage", () => {
       kpis: [],
     });
     expect(ungroupedOut.scopeOverride).toBeNull();
+    const sliceCallArg =
+      mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1]?.[0] as {
+        contents: unknown[];
+      };
+    expect(sliceCallArg.contents).toHaveLength(
+      REPORT_TEMPLATE_LIMITS.MAX_CHAT_TURNS,
+    );
+  });
+
+  it("passes apiKey, systemInstruction, RESOLVE_ENTITIES_TOOL, and role-mapped contents to GoogleGenAI and validates missing API key", async () => {
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation(() => true);
+
+    delete process.env.GEMINI_API_KEY;
+    await expect(
+      aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "Hi" }],
+        resolveEntities: vi.fn(),
+      }),
+    ).rejects.toMatchObject({
+      details: { reason: AI_SERVICE_ERROR_REASON.MISSING_API_KEY },
+    });
+
+    process.env.GEMINI_API_KEY = "  secret-key  ";
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Done",
+        spec: {
+          timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+          groupBy: [],
+          metrics: [REPORT_METRIC.SUM_AMOUNT],
+          filters: {
+            categories: ["  Food  ", "   ", "Food"],
+            paidByIds: [],
+            splitMethods: [],
+            isLocked: null,
+          },
+          sort: {
+            field: REPORT_SORT_FIELD.AMOUNT_CENTS,
+            direction: REPORT_SORT_DIRECTION.ASC,
+          },
+          kpis: [],
+        },
+        scopeOverride: {
+          groupId: GROUP_1,
+          cycleSlug: "2026-08",
+        },
+      }),
+    });
+
+    // In BUILDER mode, scopeOverride is always null even when valid
+    const builderOut = await aiReportsService.interpretBuilderPrompt({
+      messages: [
+        { role: "assistant", content: "Hello" },
+        { role: "user", content: "Sort by amount" },
+      ],
+      activeGroupId: GROUP_1,
+      anchorCycleSlug: "2026-12",
+      currentSpec: {
+        schemaVersion: 1,
+        dataset: REPORT_DATASET.EXPENSE_REPORTS,
+        timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+        groupBy: [],
+        metrics: [],
+        filters: {},
+        sort: {
+          field: REPORT_SORT_FIELD.EXPENSE_DATE,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
+        kpis: [],
+      },
+      resolveEntities: vi.fn(),
+    });
+
+    expect(mockGoogleGenAIConstructor).toHaveBeenCalledWith({
+      apiKey: "secret-key",
+    });
+    const callArg = mockGenerateContent.mock.calls[0]?.[0] as {
+      contents: Array<{ role: string; parts: Array<{ text: string }> }>;
+      config: {
+        systemInstruction: string;
+        tools: Array<{ functionDeclarations: Array<Record<string, unknown>> }>;
+      };
+    };
+    expect(callArg.contents).toEqual([
+      { role: AI_GEMINI_ROLE.MODEL, parts: [{ text: "Hello" }] },
+      { role: AI_GEMINI_ROLE.USER, parts: [{ text: "Sort by amount" }] },
+    ]);
+    expect(callArg.config.systemInstruction).toContain(
+      `${AI_GEMINI_CONFIG.MODE_LABEL}${AI_CHAT_MODE.BUILDER}`,
+    );
+    expect(callArg.config.systemInstruction).toContain(
+      AI_GEMINI_CONFIG.CAPABILITIES_LABEL,
+    );
+    expect(callArg.config.systemInstruction).toContain('"filters":[{"key":');
+    expect(callArg.config.systemInstruction).toContain(
+      `${AI_GEMINI_CONFIG.ANCHOR_CYCLE_LABEL}2026-12`,
+    );
+    expect(callArg.config.systemInstruction).toContain(
+      AI_GEMINI_CONFIG.CURRENT_SPEC_LABEL,
+    );
+    expect(callArg.config.tools).toEqual([
+      {
+        functionDeclarations: [
+          expect.objectContaining({
+            name: AI_TOOL_NAME.RESOLVE_ENTITIES,
+            parameters: expect.objectContaining({
+              properties: {
+                [AI_TOOL_PARAM.ENTITY_TYPE]: expect.objectContaining({
+                  enum: [REPORT_ENTITY_TYPE.USER, REPORT_ENTITY_TYPE.GROUP],
+                }),
+                [AI_TOOL_PARAM.QUERY]: { type: "STRING" },
+              },
+              required: [AI_TOOL_PARAM.ENTITY_TYPE, AI_TOOL_PARAM.QUERY],
+            }),
+          }),
+        ],
+      },
+    ]);
+
+    expect(builderOut.spec?.filters.categories).toEqual(["Food"]);
+    expect(builderOut.spec?.sort.field).toBe(REPORT_SORT_FIELD.AMOUNT_CENTS);
+    expect(builderOut.scopeOverride).toBeNull();
+    expect(builderOut.clarificationCandidates).toEqual([]);
+
+    // Telemetry durationMs must be >= 0 and < 60_000
+    const telemetryStr = stdoutSpy.mock.calls
+      .map((c) => String(c[0]))
+      .find((line) => line.includes('"status":"READY"'));
+    expect(telemetryStr).toBeDefined();
+    const telemetryObj = JSON.parse(telemetryStr!) as { durationMs: number };
+    expect(telemetryObj.durationMs).toBeGreaterThanOrEqual(0);
+    expect(telemetryObj.durationMs).toBeLessThan(60_000);
+
+    // Without anchorCycleSlug or currentSpec, instruction omits those lines
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: AI_CHAT_STATUS.CLARIFY,
+        assistantMessage: "Which group?",
+        spec: null,
+      }),
+    });
+    await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "hi" }],
+      resolveEntities: vi.fn(),
+    });
+    const noCtxArg = mockGenerateContent.mock.calls[1]?.[0] as {
+      config: { systemInstruction: string };
+    };
+    expect(noCtxArg.config.systemInstruction).not.toContain(
+      AI_GEMINI_CONFIG.ANCHOR_CYCLE_LABEL,
+    );
+    expect(noCtxArg.config.systemInstruction).not.toContain(
+      AI_GEMINI_CONFIG.CURRENT_SPEC_LABEL,
+    );
+  });
+
+  it("enforces regex anchors, tool timeout, single-field scopeOverride, and same-id cross-entityType dedup", async () => {
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation(() => true);
+
+    // Tool timeout fires when resolveEntities stalls past remaining budget
+    vi.useFakeTimers();
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+    mockGenerateContent.mockResolvedValueOnce({
+      functionCalls: [
+        {
+          name: AI_TOOL_NAME.RESOLVE_ENTITIES,
+          args: { entityType: REPORT_ENTITY_TYPE.USER, query: "SlowUser" },
+        },
+      ],
+      candidates: [{ content: { role: "model", parts: [] } }],
+    });
+    const toolPending = aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "find SlowUser" }],
+      timeoutMs: 50,
+      resolveEntities: vi.fn(() => new Promise<Array<{ id: string; name: string }>>(() => undefined)),
+    });
+    const toolAssert = expect(toolPending).rejects.toMatchObject({
+      details: { reason: AI_SERVICE_ERROR_REASON.TIMEOUT },
+    });
+    await vi.advanceTimersByTimeAsync(60);
+    await toolAssert;
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+
+    const errTelemetryStr = stdoutSpy.mock.calls
+      .map((c) => String(c[0]))
+      .find((line) => line.includes('"status":"ERROR"'));
+    const errTelemetry = JSON.parse(errTelemetryStr!) as { durationMs: number };
+    expect(errTelemetry.durationMs).toBeGreaterThanOrEqual(0);
+    expect(errTelemetry.durationMs).toBeLessThan(60_000);
+    vi.useRealTimers();
+
+    // Same UUID resolved as both USER and GROUP is NOT collapsed by dedup;
+    // bare ``` fence without "json" tag works; cycleSlug-only scopeOverride is accepted;
+    // prefix/suffix UUIDs and cycleSlugs are rejected by regex anchors.
+    const sharedId = USER_1;
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: AI_TOOL_NAME.RESOLVE_ENTITIES,
+            args: { entityType: REPORT_ENTITY_TYPE.USER, query: "Shared" },
+          },
+          {
+            name: AI_TOOL_NAME.RESOLVE_ENTITIES,
+            args: { entityType: REPORT_ENTITY_TYPE.GROUP, query: "Shared" },
+          },
+        ],
+        candidates: [null],
+      })
+      .mockResolvedValueOnce({
+        text: [
+          "```",
+          JSON.stringify({
+            status: AI_CHAT_STATUS.READY,
+            assistantMessage: "Cycle only override",
+            spec: {
+              timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+              groupBy: [REPORT_GROUP_BY.PAID_BY],
+              metrics: [REPORT_METRIC.SUM_AMOUNT],
+              filters: {
+                paidByIds: [sharedId],
+              },
+              sort: {
+                field: REPORT_SORT_FIELD.SUM_AMOUNT,
+                direction: REPORT_SORT_DIRECTION.DESC,
+              },
+              kpis: [],
+            },
+            scopeOverride: {
+              groupId: `x${GROUP_1}`,
+              cycleSlug: "2026-07",
+            },
+          }),
+          "```",
+        ].join("\n"),
+      });
+
+    const crossTypeOut = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: "user", content: "Shared" }],
+      resolveEntities: vi.fn().mockResolvedValue([{ id: sharedId, name: "Shared" }]),
+    });
+    expect(crossTypeOut.resolvedEntities).toEqual([
+      { entityType: REPORT_ENTITY_TYPE.USER, id: sharedId, label: "Shared" },
+      { entityType: REPORT_ENTITY_TYPE.GROUP, id: sharedId, label: "Shared" },
+    ]);
+    expect(crossTypeOut.spec?.filters.paidByIds).toEqual([sharedId]);
+    expect(crossTypeOut.scopeOverride).toEqual({ cycleSlug: "2026-07" });
+
+    // Prefix/suffix invalid cycleSlugs and prefixed fence are rejected
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Bad slugs",
+        spec: {
+          timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+          groupBy: [],
+          metrics: [REPORT_METRIC.SUM_AMOUNT],
+          filters: {},
+          sort: {
+            field: REPORT_SORT_FIELD.EXPENSE_DATE,
+            direction: REPORT_SORT_DIRECTION.DESC,
+          },
+          kpis: [],
+        },
+        scopeOverride: {
+          groupId: `${GROUP_1}x`,
+          cycleSlug: "x2026-07",
+        },
+      }),
+    });
+    const badSlug1 = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: "user", content: "test" }],
+      activeGroupId: GROUP_1,
+      resolveEntities: vi.fn(),
+    });
+    expect(badSlug1.scopeOverride).toBeNull();
+
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Bad slug suffix",
+        spec: {
+          timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+          groupBy: [],
+          metrics: [REPORT_METRIC.SUM_AMOUNT],
+          filters: {},
+          sort: {
+            field: REPORT_SORT_FIELD.EXPENSE_DATE,
+            direction: REPORT_SORT_DIRECTION.DESC,
+          },
+          kpis: [],
+        },
+        scopeOverride: {
+          cycleSlug: "2026-07x",
+        },
+      }),
+    });
+    const badSlug2 = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: "user", content: "test" }],
+      resolveEntities: vi.fn(),
+    });
+    expect(badSlug2.scopeOverride).toBeNull();
+
+    // Prefix/suffix invalid UUIDs in paidByIds are dropped by UUID_REGEX anchors
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Bad uuid anchors",
+        spec: {
+          timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+          groupBy: [],
+          metrics: [REPORT_METRIC.SUM_AMOUNT],
+          filters: {
+            paidByIds: [`x${USER_1}`, `${USER_1}x`],
+          },
+          sort: {
+            field: REPORT_SORT_FIELD.EXPENSE_DATE,
+            direction: REPORT_SORT_DIRECTION.DESC,
+          },
+          kpis: [],
+        },
+      }),
+    });
+    const badUuidOut = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "test" }],
+      currentSpec: {
+        schemaVersion: 1,
+        dataset: REPORT_DATASET.EXPENSE_REPORTS,
+        timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+        groupBy: [],
+        metrics: [],
+        filters: { paidByIds: [USER_1] },
+        sort: {
+          field: REPORT_SORT_FIELD.EXPENSE_DATE,
+          direction: REPORT_SORT_DIRECTION.DESC,
+        },
+        kpis: [],
+      },
+      resolveEntities: vi.fn(),
+    });
+    expect(badUuidOut.status).toBe(AI_CHAT_STATUS.CLARIFY);
+    expect(badUuidOut.spec).toBeNull();
+
+    // Group-only scopeOverride (no cycleSlug) is accepted
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Group only override",
+        spec: {
+          timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+          groupBy: [],
+          metrics: [REPORT_METRIC.SUM_AMOUNT],
+          filters: {},
+          sort: {
+            field: REPORT_SORT_FIELD.EXPENSE_DATE,
+            direction: REPORT_SORT_DIRECTION.DESC,
+          },
+          kpis: [],
+        },
+        scopeOverride: {
+          groupId: GROUP_1,
+        },
+      }),
+    });
+    const groupOnlyOut = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: "user", content: "test" }],
+      activeGroupId: GROUP_1,
+      resolveEntities: vi.fn(),
+    });
+    expect(groupOnlyOut.scopeOverride).toEqual({ groupId: GROUP_1 });
+
+    // CLARIFY response with scopeOverride ignores scopeOverride
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: AI_CHAT_STATUS.CLARIFY,
+        assistantMessage: "Please clarify",
+        spec: null,
+        scopeOverride: {
+          groupId: GROUP_1,
+          cycleSlug: "2026-07",
+        },
+      }),
+    });
+    const clarifyOverride = await aiReportsService.interpretQuickChatPrompt({
+      messages: [{ role: "user", content: "test" }],
+      activeGroupId: GROUP_1,
+      resolveEntities: vi.fn(),
+    });
+    expect(clarifyOverride.scopeOverride).toBeNull();
+
+    // Prefixed or suffixed markdown fence is not treated as valid JSON
+    for (const badFence of [
+      'prefix ```json\n{"status":"CLARIFY","assistantMessage":"x"}\n```',
+      '```json\n{"status":"CLARIFY","assistantMessage":"x"}\n``` suffix',
+    ]) {
+      mockGenerateContent.mockResolvedValueOnce({ text: badFence });
+      await expect(
+        aiReportsService.interpretBuilderPrompt({
+          messages: [{ role: "user", content: "test" }],
+          resolveEntities: vi.fn(),
+        }),
+      ).rejects.toBeInstanceOf(AiServiceUnavailableError);
+    }
+  });
+
+  it("covers tool-budget exhaustion (remainingForTool=0), exact positive durationMs, grouped sort allowlist, and UNSUPPORTED clearing candidates", async () => {
+    const stdoutSpy = vi
+      .spyOn(process.stdout, "write")
+      .mockImplementation(() => true);
+
+    // remainingForTool === 0 when model response arrives after deadline
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-18T12:00:00.000Z"));
+    mockGenerateContent.mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(60);
+      return {
+        functionCalls: [
+          {
+            name: AI_TOOL_NAME.RESOLVE_ENTITIES,
+            args: { entityType: REPORT_ENTITY_TYPE.USER, query: "Late" },
+          },
+        ],
+        candidates: [{ content: { role: "model", parts: [] } }],
+      };
+    });
+    await expect(
+      aiReportsService.interpretBuilderPrompt({
+        messages: [{ role: "user", content: "late tool" }],
+        timeoutMs: 50,
+        resolveEntities: vi.fn(),
+      }),
+    ).rejects.toMatchObject({
+      details: { reason: AI_SERVICE_ERROR_REASON.TIMEOUT },
+    });
+    const errLine = stdoutSpy.mock.calls
+      .map((c) => String(c[0]))
+      .find((l) => l.includes('"status":"ERROR"'));
+    expect(JSON.parse(errLine!).durationMs).toBe(60);
+
+    // Positive durationMs on READY + grouped sort by COUNT + UNSUPPORTED clears unresolvedCandidates
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        functionCalls: [
+          {
+            name: AI_TOOL_NAME.RESOLVE_ENTITIES,
+            args: { entityType: REPORT_ENTITY_TYPE.USER, query: "Ambig" },
+          },
+        ],
+        candidates: [{ content: { role: "model", parts: [] } }],
+      })
+      .mockImplementationOnce(async () => {
+        vi.advanceTimersByTime(25);
+        return {
+          text: JSON.stringify({
+            status: AI_CHAT_STATUS.UNSUPPORTED,
+            assistantMessage: "Not supported",
+            spec: null,
+          }),
+        };
+      });
+    const unsupOut = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "ambig unsupported" }],
+      resolveEntities: vi.fn().mockResolvedValue([
+        { id: USER_1, name: "A" },
+        { id: USER_2, name: "B" },
+      ]),
+    });
+    expect(unsupOut.status).toBe(AI_CHAT_STATUS.UNSUPPORTED);
+    expect(unsupOut.clarificationCandidates).toEqual([]);
+    const okLine = stdoutSpy.mock.calls
+      .map((c) => String(c[0]))
+      .find((l) => l.includes('"status":"UNSUPPORTED"'));
+    expect(JSON.parse(okLine!).durationMs).toBe(25);
+    vi.useRealTimers();
+
+    // Grouped sort allows COUNT and rejects EXPENSE_DATE (falls back to SUM_AMOUNT)
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "Count sort",
+        spec: {
+          timeWindow: REPORT_TIME_WINDOW.SINGLE_CYCLE,
+          groupBy: [REPORT_GROUP_BY.CATEGORY],
+          metrics: [REPORT_METRIC.COUNT],
+          filters: {},
+          sort: {
+            field: REPORT_SORT_FIELD.COUNT,
+            direction: REPORT_SORT_DIRECTION.ASC,
+          },
+          kpis: [],
+        },
+      }),
+    });
+    const countSortOut = await aiReportsService.interpretBuilderPrompt({
+      messages: [{ role: "user", content: "sort by count" }],
+      resolveEntities: vi.fn(),
+    });
+    expect(countSortOut.spec?.sort.field).toBe(REPORT_SORT_FIELD.COUNT);
   });
 });

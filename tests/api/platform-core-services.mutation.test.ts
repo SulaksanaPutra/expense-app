@@ -756,6 +756,9 @@ describe("userSettingsService mutation coverage", () => {
     expect(mergedPayload.notification_prefs).toEqual({
       settlement_recorded: true,
     });
+    expect(
+      Object.keys(mergedPayload.notification_prefs as Record<string, unknown>),
+    ).toEqual(["settlement_recorded"]);
   });
 
   it("update builds full and empty payloads and scopes by user_id", async () => {
