@@ -189,6 +189,12 @@ vi.mock("@/lib/supabase/server", () => ({
   createWrappedClient: vi.fn(async () => createInMemorySupabase(activeDb)),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: () => createInMemorySupabase(activeDb),
+  createWrappedAdminClient: () => createInMemorySupabase(activeDb),
+}));
+
 import { app } from "@/app/api/[[...route]]/route";
 
 describe("BIGINT Minor-Unit Split Engine (expensesService)", () => {

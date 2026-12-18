@@ -223,6 +223,12 @@ vi.mock("@/lib/supabase/server", () => ({
   createWrappedClient: async () => createMockSupabase(),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: () => createMockSupabase(),
+  createWrappedAdminClient: () => createMockSupabase(),
+}));
+
 import { app } from "@/app/api/[[...route]]/route";
 
 describe("Issue #136: reminder positive-debt & 24h cooldown enforcement", () => {

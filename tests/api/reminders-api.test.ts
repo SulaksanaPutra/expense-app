@@ -351,6 +351,12 @@ vi.mock("@/lib/supabase/server", () => ({
   createWrappedClient: async () => createMockSupabase(mockState),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: () => createMockSupabase(mockState),
+  createWrappedAdminClient: () => createMockSupabase(mockState),
+}));
+
 import { app } from "@/app/api/[[...route]]/route";
 
 beforeEach(() => {

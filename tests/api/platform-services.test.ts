@@ -35,7 +35,7 @@ const mockSession = vi.hoisted(() => ({
 vi.mock("@/lib/auth/session", () => ({
   authSession: {
     getClient: vi.fn(async () => mockSession.supabase),
-    getAdminClient: vi.fn(async () => mockSession.adminClient),
+    getAdminClient: vi.fn(async () => mockSession.adminClient ?? mockSession.supabase),
     getUserId: vi.fn(async () => {
       if (!mockSession.userId) {
         const err = new Error("Authentication required.") as Error & {

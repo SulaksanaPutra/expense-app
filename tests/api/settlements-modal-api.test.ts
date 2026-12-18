@@ -218,8 +218,8 @@ vi.mock("@/lib/supabase/server", () => ({
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => false,
-  createAdminClient: vi.fn(),
-  createWrappedAdminClient: vi.fn(),
+  createAdminClient: vi.fn(() => createInMemorySupabase(activeDb)),
+  createWrappedAdminClient: vi.fn(() => createInMemorySupabase(activeDb)),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";

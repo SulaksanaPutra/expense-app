@@ -10,6 +10,12 @@ vi.mock("@/lib/supabase/server", () => ({
   createWrappedClient: async () => wrapSupabaseClient((await createServerClientMock()) as never),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: () => createServerClientMock(),
+  createWrappedAdminClient: async () => wrapSupabaseClient((await createServerClientMock()) as never),
+}));
+
 vi.mock("@/lib/auth/guards", async () => {
   const actual =
     await vi.importActual<typeof import("@/lib/auth/guards")>(

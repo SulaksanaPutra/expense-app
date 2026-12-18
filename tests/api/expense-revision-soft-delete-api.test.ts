@@ -378,6 +378,12 @@ vi.mock("@/lib/supabase/server", () => ({
   createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: () => createInMemorySupabase(activeDb),
+  createWrappedAdminClient: () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
+}));
+
 import { app } from "@/app/api/[[...route]]/route";
 
 describe("Expense Revision, Locking & Soft Delete APIs", () => {

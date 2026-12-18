@@ -34,9 +34,11 @@ npm run test
 npx --no-install knip
 npx depcruise --config verifications/tier1/arch/.dependency-cruiser.mjs src
 
-# Full pre-PR verification (uncached, includes Stryker mutation score)
-node verifications/tier1/run-tier1-local.mjs --aspect=all
+# Pre-PR verification (mirrors CI: deterministic gates + build; run Stryker diff-scoped on changed mutable files)
+node verifications/tier1/run-tier1-local.mjs --gate=typecheck,lint,knip,a11y-dom-ids,arbitrary-classes,design-tokens,dependency-cruiser,verify-layer-boundaries,verify-architecture-patterns,verify-error-contracts,verify-client-http-contracts,verify-typed-constants,verify-ledger-atomicity,migration-audit,schema-contracts,openapi-contract-audit,controller-auth-guards,suppression-gate,production-stub-scan --strict
 npm run build
+# Optional diff-scoped Stryker (same as CI tier1-mutation):
+# npx --no-install stryker run verifications/tier1/business-logic/stryker.config.mjs --incremental --mutate <comma-separated-changed-files>
 
 # Run when touching DB/RLS or UI routes/modals
 npm run test:rls

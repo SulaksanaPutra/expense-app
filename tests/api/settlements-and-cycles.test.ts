@@ -20,7 +20,7 @@ const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/session", () => ({
-  authSession: { getClient: getClientMock, getUserId: getUserIdMock },
+  authSession: { getClient: getClientMock, getAdminClient: getClientMock, getUserId: getUserIdMock },
 }));
 
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";

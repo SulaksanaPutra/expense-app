@@ -22,6 +22,12 @@ vi.mock("@/lib/supabase/server", () => ({
   createWrappedClient: async () => wrapSupabaseClient((await createClientMock()) as never),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  hasSupabaseAdminEnv: () => false,
+  createAdminClient: () => createClientMock(),
+  createWrappedAdminClient: async () => wrapSupabaseClient((await createClientMock()) as never),
+}));
+
 import { app } from "@/app/api/[[...route]]/route";
 
 const GRP_1 = "11111111-1111-4111-8111-111111111101";

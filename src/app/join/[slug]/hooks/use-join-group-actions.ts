@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { fetchJson, parseJsonSafe } from "@/utils/http";
+import { fetchJsonOrNull, parseJsonSafe } from "@/utils/http";
 import type { ApiResponse } from "@/dto/common";
 import type { GroupInvitePreviewStatusResource } from "@/dto/group-invites";
 import {
@@ -298,10 +298,12 @@ export function useJoinGroupActions({
       if (token) {
         params.set("token", token);
       }
-      const payload = await fetchJson<
+      const payload = await fetchJsonOrNull<
         ApiResponse<GroupInvitePreviewStatusResource>
       >(`/api/group-invites/preview?${params.toString()}`);
-      onPreviewRefreshed?.(payload.data);
+      if (payload) {
+        onPreviewRefreshed?.(payload.data);
+      }
     } catch (error) {
       setJoinError(
         error instanceof Error

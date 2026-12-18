@@ -122,7 +122,7 @@ vi.mock("@/lib/auth/session", () => ({
     getMemberships: vi.fn(async () => [mockMembership]),
     resolveRateLimitActorKey: vi.fn(async () => USER_ID),
     getClient: getClientMock,
-    getAdminClient: vi.fn(async () => null),
+    getAdminClient: getClientMock,
     runWithRequestSessionCache: <T>(fn: () => Promise<T>) => fn(),
   },
 }));

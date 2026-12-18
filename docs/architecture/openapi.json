@@ -1556,6 +1556,7 @@
           "group-invites"
         ],
         "summary": "GET /api/group-invites/preview",
+        "security": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -4318,6 +4319,7 @@
           "shell"
         ],
         "summary": "GET /api/shell",
+        "security": [],
         "responses": {
           "200": {
             "description": "OK",

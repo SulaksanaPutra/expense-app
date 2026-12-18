@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import prettierConfig from "eslint-config-prettier";
 
 const REACT_NEXT_FILES = [
   "src/app/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
@@ -125,7 +126,12 @@ const eslintConfig = defineConfig([
                 "Client components must not import server-only domain services under src/services/.",
             },
             {
-              group: ["@/controllers", "@/controllers/*", "@/routes", "@/routes/*"],
+              group: [
+                "@/controllers",
+                "@/controllers/*",
+                "@/routes",
+                "@/routes/*",
+              ],
               message:
                 "Client components must not import server-only controllers or routes.",
             },
@@ -161,7 +167,12 @@ const eslintConfig = defineConfig([
                 "Pure utils must not import server-only domain services under src/services/.",
             },
             {
-              group: ["@/controllers", "@/controllers/*", "@/routes", "@/routes/*"],
+              group: [
+                "@/controllers",
+                "@/controllers/*",
+                "@/routes",
+                "@/routes/*",
+              ],
               message:
                 "Pure utils must not import server-only controllers or routes.",
             },
@@ -212,6 +223,7 @@ const eslintConfig = defineConfig([
     "test-results/**",
     "next-env.d.ts",
   ]),
+  prettierConfig,
 ]);
 
 export default eslintConfig;

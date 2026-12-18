@@ -19,7 +19,7 @@ const { getClientMock, getAdminClientMock, getUserIdMock } = vi.hoisted(
 vi.mock("@/lib/auth/session", () => ({
   authSession: {
     getClient: getClientMock,
-    getAdminClient: getAdminClientMock,
+    getAdminClient: vi.fn(async () => (await getAdminClientMock()) ?? (await getClientMock())),
     getUserId: getUserIdMock,
   },
 }));
