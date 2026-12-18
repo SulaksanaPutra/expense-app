@@ -204,7 +204,7 @@ beforeEach(() => {
 });
 
 describe("groupMembersController mutation coverage", () => {
-  it("handles list validation, RecordNotFoundError -> GROUP_MEMBER_REQUIRED, DB errors, and fallback users", async () => {
+  it("handles list validation, inactive/missing member -> GROUP_MEMBER_REQUIRED, DB errors, and DTO fields", async () => {
     await expect(
       groupMembersController.list({ groupId: "bad" }),
     ).rejects.toBeInstanceOf(ValidationError);
@@ -215,6 +215,23 @@ describe("groupMembersController mutation coverage", () => {
 
     mockClientWith([
       { data: null, error: { code: "PGRST116", message: "No rows" } },
+    ]);
+    try {
+      await groupMembersController.list({ groupId: GROUP_ID });
+      expect.fail("Expected AccessDeniedError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(AccessDeniedError);
+      expect((err as AccessDeniedError).details?.code).toBe(
+        GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+      );
+    }
+
+    // Inactive member also throws AccessDeniedError with GROUP_MEMBER_REQUIRED
+    mockClientWith([
+      {
+        data: { ...ADMIN_MEMBER, status: MEMBER_STATUS.FORMER_MEMBER },
+        error: null,
+      },
     ]);
     try {
       await groupMembersController.list({ groupId: GROUP_ID });
@@ -245,8 +262,10 @@ describe("groupMembersController mutation coverage", () => {
     });
     expect(res.meta).toEqual({ groupId: GROUP_ID, totalCount: 2 });
     expect(res.data[0]?.isCurrentUser).toBe(true);
+    expect(res.data[0]?.isGuest).toBe(false);
     expect(res.data[0]?.user.fullName).toBe("Alice Doe");
     expect(res.data[1]?.isCurrentUser).toBe(false);
+    expect(res.data[1]?.isGuest).toBe(false);
     expect(res.data[1]?.user.fullName).toBe("Unknown User");
   });
 
@@ -297,6 +316,7 @@ describe("groupMembersController mutation coverage", () => {
     });
     expect(addedDefault.data.userId).toBe(OTHER_ID);
     expect(addedDefault.data.isCurrentUser).toBe(false);
+    expect(addedDefault.data.isGuest).toBe(false);
     expect(addedDefault.data.user.fullName).toBe("Unknown User");
     const insertCall = callsDefault.find((c) => c.method === "insert");
     expect(insertCall?.args[0]).toMatchObject({
@@ -321,6 +341,7 @@ describe("groupMembersController mutation coverage", () => {
       shareUnits: 3,
     });
     expect(addedExplicit.data.isCurrentUser).toBe(true);
+    expect(addedExplicit.data.isGuest).toBe(false);
     expect(addedExplicit.data.user.fullName).toBe("Alice Doe");
     const explicitInsert = callsExplicit.find((c) => c.method === "insert");
     expect(explicitInsert?.args[0]).toMatchObject({
@@ -330,7 +351,7 @@ describe("groupMembersController mutation coverage", () => {
     });
   });
 
-  it("validates updateRole, enforces admin guard, and hydrates updated member", async () => {
+  it("validates updateRole, enforces admin guard, and hydrates both fallback and matched current user", async () => {
     await expect(
       groupMembersController.updateRole({
         groupId: GROUP_ID,
@@ -362,7 +383,23 @@ describe("groupMembersController mutation coverage", () => {
     });
     expect(updated.data.role).toBe(MEMBER_ROLE.ADMIN);
     expect(updated.data.isCurrentUser).toBe(false);
+    expect(updated.data.isGuest).toBe(false);
     expect(updated.data.user.fullName).toBe("Unknown User");
+
+    // Updating current user hydrates from usersService.listByIds([member.user_id]) and sets isCurrentUser=true
+    mockClientWith([
+      { data: ADMIN_MEMBER, error: null },
+      { data: { ...ADMIN_MEMBER, role: MEMBER_ROLE.MEMBER }, error: null },
+      { data: [SAMPLE_USER], error: null },
+    ]);
+    const updatedSelf = await groupMembersController.updateRole({
+      groupId: GROUP_ID,
+      userId: ADMIN_ID,
+      role: MEMBER_ROLE.MEMBER,
+    });
+    expect(updatedSelf.data.isCurrentUser).toBe(true);
+    expect(updatedSelf.data.isGuest).toBe(false);
+    expect(updatedSelf.data.user.fullName).toBe("Alice Doe");
   });
 
   it("allows self-removal for non-admin member, requires admin to remove others, and returns removed IDs", async () => {
@@ -411,10 +448,20 @@ describe("groupMembersController mutation coverage", () => {
 });
 
 describe("groupInvitesController mutation coverage", () => {
-  it("preview handles missing group, archived group, invalid token, and revoked invite", async () => {
+  it("preview handles missing group, archived group, invalid token, revoked invite, and user lookup DB errors", async () => {
     await expect(
       groupInvitesController.preview({ slug: "   " }),
     ).rejects.toBeInstanceOf(ValidationError);
+
+    // Non-RecordNotFoundError on usersService.getById must be rethrown
+    getOptionalUserIdMock.mockResolvedValue(ADMIN_ID);
+    mockClientWith([
+      { data: null, error: { code: "42P01", message: "users table down" } },
+    ]);
+    await expect(
+      groupInvitesController.preview({ slug: "apartment-4b" }),
+    ).rejects.toBeInstanceOf(DatabaseOperationError);
+    getOptionalUserIdMock.mockResolvedValue(null);
 
     mockClientWith([
       { data: null, error: { code: "PGRST116", message: "No rows" } },
@@ -482,7 +529,7 @@ describe("groupInvitesController mutation coverage", () => {
     });
   });
 
-  it("preview computes projectedSharePercentage for EQUAL, SHARES, CUSTOM, and already-active authenticated members", async () => {
+  it("preview computes projectedSharePercentage for EQUAL, SHARES, CUSTOM, and resolves membership from either existingMemberships or activeMembers", async () => {
     const validToken = makeSignedInviteToken({
       groupId: GROUP_ID,
       slug: "apartment-4b",
@@ -490,14 +537,18 @@ describe("groupInvitesController mutation coverage", () => {
     });
 
     // Unauthenticated EQUAL mode with 2 active + 1 former member -> 100 / (2 + 1) = 33.33
-    mockClientWith([
+    const equalCalls = mockClientWith([
       { data: INVITE_CONTEXT, error: null },
       { data: null, error: { code: "PGRST116", message: "No rows" } },
       {
         data: [
           ADMIN_MEMBER,
           REGULAR_MEMBER,
-          { ...REGULAR_MEMBER, user_id: OTHER_ID, status: MEMBER_STATUS.FORMER_MEMBER },
+          {
+            ...REGULAR_MEMBER,
+            user_id: OTHER_ID,
+            status: MEMBER_STATUS.FORMER_MEMBER,
+          },
         ],
         error: null,
         count: 3,
@@ -513,10 +564,19 @@ describe("groupInvitesController mutation coverage", () => {
       expect(equalPreview.data.invite?.alreadyMember).toBe(false);
       expect(equalPreview.data.invite?.projectedSharePercentage).toBe(33.33);
     }
+    // Verify listByGroup was called with { page: 1, pageSize: 100 } -> range(0, 99)
+    expect(
+      equalCalls.some(
+        (c) => c.method === "range" && c.args[0] === 0 && c.args[1] === 99,
+      ),
+    ).toBe(true);
 
     // SHARES mode: ADMIN has share_units=3, REGULAR has share_units=0 (fallback 1) -> totalShares = 3 + 1 + 1 = 5 -> 20%
     mockClientWith([
-      { data: { ...INVITE_CONTEXT, split_mode: SPLIT_MODE.SHARES }, error: null },
+      {
+        data: { ...INVITE_CONTEXT, split_mode: SPLIT_MODE.SHARES },
+        error: null,
+      },
       { data: null, error: { code: "PGRST116", message: "No rows" } },
       { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
     ]);
@@ -529,14 +589,17 @@ describe("groupInvitesController mutation coverage", () => {
       expect(sharesPreview.data.invite?.projectedSharePercentage).toBe(20);
     }
 
-    // Authenticated existing active member with user lookup RecordNotFoundError ignored
+    // Authenticated existing active member ONLY in existingMemberships (absent from listByGroup) -> resolves via existingMember
     getOptionalUserIdMock.mockResolvedValue(ADMIN_ID);
-    mockClientWith([
+    const memberCalls = mockClientWith([
       { data: null, error: { code: "PGRST116", message: "No user" } },
-      { data: { ...INVITE_CONTEXT, split_mode: SPLIT_MODE.CUSTOM }, error: null },
+      {
+        data: { ...INVITE_CONTEXT, split_mode: SPLIT_MODE.CUSTOM },
+        error: null,
+      },
       { data: [ADMIN_MEMBER], error: null },
       { data: SAMPLE_INVITE, error: null },
-      { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
+      { data: [REGULAR_MEMBER], error: null, count: 1 },
     ]);
     const memberPreview = await groupInvitesController.preview({
       slug: "apartment-4b",
@@ -549,12 +612,54 @@ describe("groupInvitesController mutation coverage", () => {
       expect(memberPreview.data.invite?.alreadyMember).toBe(true);
       expect(memberPreview.data.invite?.projectedSharePercentage).toBe(60);
     }
+    expect(
+      memberCalls.some(
+        (c) =>
+          c.method === "in" &&
+          c.args[0] === "group_id" &&
+          Array.isArray(c.args[1]) &&
+          c.args[1][0] === GROUP_ID,
+      ),
+    ).toBe(true);
+
+    // Authenticated member missing from existingMemberships but present in activeMembers -> resolves via activeMembers.find
+    mockClientWith([
+      { data: SAMPLE_USER, error: null },
+      {
+        data: { ...INVITE_CONTEXT, split_mode: SPLIT_MODE.CUSTOM },
+        error: null,
+      },
+      { data: [], error: null },
+      { data: SAMPLE_INVITE, error: null },
+      { data: [ADMIN_MEMBER, REGULAR_MEMBER], error: null, count: 2 },
+    ]);
+    const fallbackMemberPreview = await groupInvitesController.preview({
+      slug: "apartment-4b",
+      token: validToken,
+    });
+    expect(fallbackMemberPreview.data.status).toBe(
+      GROUP_INVITE_PREVIEW_STATUS.VALID,
+    );
+    if (
+      fallbackMemberPreview.data.status === GROUP_INVITE_PREVIEW_STATUS.VALID
+    ) {
+      expect(fallbackMemberPreview.data.invite?.alreadyMember).toBe(true);
+      expect(
+        fallbackMemberPreview.data.invite?.projectedSharePercentage,
+      ).toBe(60);
+    }
 
     // Authenticated non-member in CUSTOM mode -> projectedSharePercentage = 0, userEmail hydrated
     getOptionalUserIdMock.mockResolvedValue(OTHER_ID);
     mockClientWith([
-      { data: { ...SAMPLE_USER, id: OTHER_ID, email: "other@example.com" }, error: null },
-      { data: { ...INVITE_CONTEXT, split_mode: SPLIT_MODE.CUSTOM }, error: null },
+      {
+        data: { ...SAMPLE_USER, id: OTHER_ID, email: "other@example.com" },
+        error: null,
+      },
+      {
+        data: { ...INVITE_CONTEXT, split_mode: SPLIT_MODE.CUSTOM },
+        error: null,
+      },
       { data: [], error: null },
       { data: null, error: { code: "PGRST116", message: "No invite" } },
       { data: [ADMIN_MEMBER], error: null, count: 1 },
@@ -571,7 +676,7 @@ describe("groupInvitesController mutation coverage", () => {
     }
   });
 
-  it("list, create (lowercased email + 14-day TTL + encoded path), revoke, and accept (invalid token & rejectedCode)", async () => {
+  it("list, create (lowercased email + 14-day TTL + encoded path), revoke, and accept (trim validation, invalid token code, rejectedCode)", async () => {
     await expect(
       groupInvitesController.list({ groupId: "bad" }),
     ).rejects.toBeInstanceOf(ValidationError);
@@ -643,9 +748,26 @@ describe("groupInvitesController mutation coverage", () => {
     });
     expect(revoked.data.status).toBe(GROUP_INVITE_STATUS.REVOKED);
 
+    // accept validates whitespace-only slug & token
     await expect(
-      groupInvitesController.accept({ slug: "apartment-4b", token: "bad.tok" }),
-    ).rejects.toBeInstanceOf(ValidationDomainError);
+      groupInvitesController.accept({ slug: "   ", token: "tok" }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      groupInvitesController.accept({ slug: "apartment-4b", token: "   " }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    // Invalid token error includes verification.code in details
+    try {
+      await groupInvitesController.accept({
+        slug: "apartment-4b",
+        token: "bad.tok",
+      });
+      expect.fail("Expected ValidationDomainError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ValidationDomainError);
+      expect((err as ValidationDomainError).details?.code).toBeTruthy();
+    }
 
     const validToken = makeSignedInviteToken({
       groupId: GROUP_ID,
@@ -660,8 +782,8 @@ describe("groupInvitesController mutation coverage", () => {
     ]);
     try {
       await groupInvitesController.accept({
-        slug: "apartment-4b",
-        token: validToken,
+        slug: "  apartment-4b  ",
+        token: `  ${validToken}  `,
       });
       expect.fail("Expected ValidationDomainError");
     } catch (err) {

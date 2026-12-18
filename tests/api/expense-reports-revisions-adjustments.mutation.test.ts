@@ -190,13 +190,21 @@ beforeEach(() => {
 });
 
 describe("expenseReportsController mutation coverage", () => {
-  it("validates cycleSlug regex, category min length, paidBy uuid, and limit bounds", async () => {
+  it("validates cycleSlug regex anchors, category min length, paidBy uuid, and limit bounds", async () => {
     await expect(
       expenseReportsController.list({ cycleSlug: "2026-13" }),
     ).rejects.toBeInstanceOf(ValidationError);
 
     await expect(
       expenseReportsController.list({ cycleSlug: "2026-00" }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      expenseReportsController.list({ cycleSlug: "x2026-12" }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      expenseReportsController.list({ cycleSlug: "2026-12x" }),
     ).rejects.toBeInstanceOf(ValidationError);
 
     await expect(
@@ -238,7 +246,7 @@ describe("expenseReportsController mutation coverage", () => {
     ).rejects.toBeInstanceOf(DatabaseOperationError);
   });
 
-  it("rejects cross-user paidBy when groupId is omitted and filters cross-group reports to active memberships only", async () => {
+  it("rejects cross-user paidBy when groupId is omitted, short-circuits empty reports, includes cycleSlug meta, and filters cross-group reports", async () => {
     try {
       await expenseReportsController.list({ paidBy: USER_2 });
       expect.fail("Expected AccessDeniedError");
@@ -248,6 +256,22 @@ describe("expenseReportsController mutation coverage", () => {
         EXPENSE_REPORT_ERROR_CODES.FORBIDDEN,
       );
     }
+
+    // Specific groupId + cycleSlug populates both meta fields
+    mockClientWith([
+      { data: MEMBER_ACTIVE, error: null },
+      { data: [SAMPLE_REPORT_1], error: null, count: 1 },
+      { data: [SAMPLE_USER], error: null },
+    ]);
+    const groupCycleRes = await expenseReportsController.list({
+      groupId: GROUP_1,
+      cycleSlug: "2026-12",
+    });
+    expect(groupCycleRes.meta).toMatchObject({
+      groupId: GROUP_1,
+      cycleSlug: "2026-12",
+      totalCount: 1,
+    });
 
     mockClientWith([
       { data: [SAMPLE_REPORT_1], error: null, count: 1 },
@@ -445,7 +469,11 @@ describe("expenseAdjustmentsController mutation coverage", () => {
       {
         data: [
           SAMPLE_ADJUSTMENT,
-          { ...SAMPLE_ADJUSTMENT, id: "44444444-4444-4444-8444-444444444442", paid_by: USER_2 },
+          {
+            ...SAMPLE_ADJUSTMENT,
+            id: "44444444-4444-4444-8444-444444444442",
+            paid_by: USER_2,
+          },
         ],
         error: null,
       },
@@ -469,7 +497,7 @@ describe("expenseAdjustmentsController mutation coverage", () => {
     ).toBe(true);
   });
 
-  it("validates create bounds (non-zero deltaCents, currency regex, reason length, splitBreakdown) and forwards RPC args", async () => {
+  it("validates create bounds (non-zero deltaCents, currency trim & anchors, reason length, splitBreakdown) and hydrates payer", async () => {
     await expect(
       expenseAdjustmentsController.create({
         groupId: GROUP_1,
@@ -514,6 +542,26 @@ describe("expenseAdjustmentsController mutation coverage", () => {
       expenseAdjustmentsController.create({
         groupId: GROUP_1,
         expenseId: EXPENSE_1,
+        reason: "Leading char currency",
+        deltaCents: -100,
+        currency: "1USD",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      expenseAdjustmentsController.create({
+        groupId: GROUP_1,
+        expenseId: EXPENSE_1,
+        reason: "Trailing char currency",
+        deltaCents: -100,
+        currency: "USD1",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      expenseAdjustmentsController.create({
+        groupId: GROUP_1,
+        expenseId: EXPENSE_1,
         reason: "Bad split pct",
         deltaCents: -100,
         currency: "USD",
@@ -521,6 +569,7 @@ describe("expenseAdjustmentsController mutation coverage", () => {
       }),
     ).rejects.toBeInstanceOf(ValidationError);
 
+    // Fallback payer + positive percentage & shares + padded currency
     const calls = mockClientWith([
       { data: MEMBER_ACTIVE, error: null },
       { data: [MEMBER_ACTIVE, MEMBER_2_ACTIVE], error: null, count: 2 },
@@ -534,11 +583,11 @@ describe("expenseAdjustmentsController mutation coverage", () => {
       paidBy: USER_2,
       reason: "  Tax refund  ",
       deltaCents: -500,
-      currency: "usd",
+      currency: "  usd  ",
       splitMethod: SPLIT_METHOD.EXACT,
       splitBreakdown: [
-        { userId: USER_1, shareCents: -250 },
-        { userId: USER_2, shareCents: -250 },
+        { userId: USER_1, shareCents: -250, percentage: 50, shares: 1 },
+        { userId: USER_2, shareCents: -250, percentage: 50, shares: 2 },
       ],
     });
 
@@ -559,5 +608,21 @@ describe("expenseAdjustmentsController mutation coverage", () => {
       p_currency: "USD",
       p_split_method: SPLIT_METHOD.EXACT,
     });
+
+    // Hydrated payer proves [adjustment.paid_by] is passed to usersService.listByIds
+    mockClientWith([
+      { data: MEMBER_ACTIVE, error: null },
+      { data: [MEMBER_ACTIVE, MEMBER_2_ACTIVE], error: null, count: 2 },
+      { data: SAMPLE_ADJUSTMENT, error: null },
+      { data: [SAMPLE_USER], error: null },
+    ]);
+    const hydrated = await expenseAdjustmentsController.create({
+      groupId: GROUP_1,
+      expenseId: EXPENSE_1,
+      reason: "Rebate",
+      deltaCents: -500,
+      currency: "USD",
+    });
+    expect(hydrated.data.payer.fullName).toBe("Alice Doe");
   });
 });

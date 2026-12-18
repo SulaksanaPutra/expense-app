@@ -198,7 +198,7 @@ beforeEach(() => {
 });
 
 describe("groupsController mutation coverage", () => {
-  it("lists groups with currentUserRole mapping (including null) and optional cycleSlug meta", async () => {
+  it("lists groups with status enum filter, currentUserRole mapping (including null), and optional cycleSlug meta", async () => {
     await expect(
       groupsController.list({ q: "x".repeat(101) }),
     ).rejects.toBeInstanceOf(ValidationError);
@@ -211,7 +211,10 @@ describe("groupsController mutation coverage", () => {
         count: 2,
       },
     ]);
-    const res = await groupsController.list({ cycleSlug: "2026-12" });
+    const res = await groupsController.list({
+      status: GROUP_STATUS.ACTIVE,
+      cycleSlug: "2026-12",
+    });
     expect(res.meta).toEqual({ cycleSlug: "2026-12", totalCount: 2 });
     expect(res.data[0]?.currentUserRole).toBe(MEMBER_ROLE.ADMIN);
     expect(res.data[1]?.currentUserRole).toBeNull();
@@ -225,13 +228,29 @@ describe("groupsController mutation coverage", () => {
     expect(resNoCycle.meta?.totalCount).toBe(1);
   });
 
-  it("getById maps RecordNotFoundError to GROUP_MEMBER_REQUIRED and rethrows unexpected DB errors", async () => {
+  it("getById maps RecordNotFoundError and inactive members to GROUP_MEMBER_REQUIRED and rethrows unexpected DB errors", async () => {
     await expect(
       groupsController.getById({ groupId: "bad" }),
     ).rejects.toBeInstanceOf(ValidationError);
 
     mockClientWith([
       { data: null, error: { code: "PGRST116", message: "No rows" } },
+    ]);
+    try {
+      await groupsController.getById({ groupId: GROUP_ID });
+      expect.fail("Expected AccessDeniedError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(AccessDeniedError);
+      expect((err as AccessDeniedError).details?.code).toBe(
+        GROUP_MEMBER_ERROR_CODES.GROUP_MEMBER_REQUIRED,
+      );
+    }
+
+    mockClientWith([
+      {
+        data: { ...ADMIN_MEMBER, status: MEMBER_STATUS.FORMER_MEMBER },
+        error: null,
+      },
     ]);
     try {
       await groupsController.getById({ groupId: GROUP_ID });
@@ -251,7 +270,7 @@ describe("groupsController mutation coverage", () => {
     ).rejects.toBeInstanceOf(DatabaseOperationError);
   });
 
-  it("create derives slug (sanitized, truncated, fallback prefix) and resolves groupType by category", async () => {
+  it("create validates currency anchors & trim, derives sanitized/trimmed/truncated/fallback slugs, and resolves groupType by category", async () => {
     await expect(
       groupsController.create({
         name: "   ",
@@ -267,6 +286,26 @@ describe("groupsController mutation coverage", () => {
         name: "Test",
         category: GROUP_CATEGORY.HOME,
         baseCurrency: "US",
+        splitMode: SPLIT_MODE.EQUAL,
+        billingCycleAnchorDay: 1,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      groupsController.create({
+        name: "Test",
+        category: GROUP_CATEGORY.HOME,
+        baseCurrency: "1USD",
+        splitMode: SPLIT_MODE.EQUAL,
+        billingCycleAnchorDay: 1,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      groupsController.create({
+        name: "Test",
+        category: GROUP_CATEGORY.HOME,
+        baseCurrency: "USD1",
         splitMode: SPLIT_MODE.EQUAL,
         billingCycleAnchorDay: 1,
       }),
@@ -293,7 +332,7 @@ describe("groupsController mutation coverage", () => {
       }),
     ).rejects.toBeInstanceOf(ValidationError);
 
-    // 1. Symbols-only name -> fallback prefix; UTILITIES -> RESIDENTIAL; operationalBudgetCents = 0 allowed
+    // 1. Symbols-only name -> fallback prefix; UTILITIES -> RESIDENTIAL; padded currency trimmed & uppercased
     const callsFallback = mockClientWith([
       { data: { group_id: GROUP_ID, slug: "group-abc123" }, error: null },
       { data: SAMPLE_GROUP, error: null },
@@ -301,21 +340,43 @@ describe("groupsController mutation coverage", () => {
     await groupsController.create({
       name: "!!!",
       category: GROUP_CATEGORY.UTILITIES,
-      baseCurrency: "eur",
+      baseCurrency: "  eur  ",
       splitMode: SPLIT_MODE.EQUAL,
       operationalBudgetCents: 0,
       billingCycleAnchorDay: 28,
     });
     const rpcFallback = callsFallback.find(
       (c) => c.method === "rpc" && c.args[0] === "create_group_with_admin",
-    )?.args[1] as { p_slug: string; p_group_type: string; p_base_currency: string };
+    )?.args[1] as {
+      p_slug: string;
+      p_group_type: string;
+      p_base_currency: string;
+    };
     expect(rpcFallback.p_slug).toMatch(
       new RegExp(`^${GROUP_DEFAULTS.DEFAULT_SLUG_PREFIX}-[0-9a-f]{6}$`),
     );
     expect(rpcFallback.p_group_type).toBe(GROUP_TYPE.RESIDENTIAL);
     expect(rpcFallback.p_base_currency).toBe("EUR");
 
-    // 2. TRIP category -> TRIP; long name truncated to <= 36 chars + hex suffix
+    // 2. HOME category -> RESIDENTIAL; slug collapses consecutive symbols and strips multi-hyphens on both ends
+    const callsHome = mockClientWith([
+      { data: { group_id: GROUP_ID, slug: "foo-bar-abc123" }, error: null },
+      { data: SAMPLE_GROUP, error: null },
+    ]);
+    await groupsController.create({
+      name: "---Foo   Bar---",
+      category: GROUP_CATEGORY.HOME,
+      baseCurrency: "USD",
+      splitMode: SPLIT_MODE.EQUAL,
+      billingCycleAnchorDay: 1,
+    });
+    const rpcHome = callsHome.find(
+      (c) => c.method === "rpc" && c.args[0] === "create_group_with_admin",
+    )?.args[1] as { p_slug: string; p_group_type: string };
+    expect(rpcHome.p_group_type).toBe(GROUP_TYPE.RESIDENTIAL);
+    expect(rpcHome.p_slug).toMatch(/^foo-bar-[0-9a-f]{6}$/);
+
+    // 3. TRIP category -> TRIP; long name truncated to <= 36 chars + hex suffix
     const callsTrip = mockClientWith([
       { data: { group_id: GROUP_ID, slug: "trip-abc123" }, error: null },
       { data: SAMPLE_GROUP, error: null },
@@ -334,7 +395,7 @@ describe("groupsController mutation coverage", () => {
     expect(rpcTrip.p_slug.startsWith("super-long-bali")).toBe(true);
     expect(rpcTrip.p_slug.length).toBeLessThanOrEqual(43);
 
-    // 3. DINING -> RECURRING; explicit groupType overrides category
+    // 4. DINING -> RECURRING
     const callsDining = mockClientWith([
       { data: { group_id: GROUP_ID, slug: "dining-abc123" }, error: null },
       { data: SAMPLE_GROUP, error: null },
@@ -352,7 +413,19 @@ describe("groupsController mutation coverage", () => {
     expect(rpcDining.p_group_type).toBe(GROUP_TYPE.RECURRING);
   });
 
-  it("update enforces admin guard, rejects ARCHIVED groups with GROUP_ARCHIVED, and forwards only defined fields", async () => {
+  it("update validates fields, enforces admin guard, rejects ARCHIVED groups with GROUP_ARCHIVED, and forwards only defined fields", async () => {
+    await expect(
+      groupsController.update({ groupId: GROUP_ID, name: "   " }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      groupsController.update({ groupId: GROUP_ID, baseCurrency: "1GBP" }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      groupsController.update({ groupId: GROUP_ID, baseCurrency: "GBP1" }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
     await expect(
       groupsController.update({ groupId: GROUP_ID, cycleResetDay: 29 }),
     ).rejects.toBeInstanceOf(ValidationError);
@@ -378,6 +451,21 @@ describe("groupsController mutation coverage", () => {
       );
     }
 
+    // Minimal patch (name only) must NOT include split_mode
+    const minimalCalls = mockClientWith([
+      { data: ADMIN_MEMBER, error: null },
+      { data: SAMPLE_GROUP, error: null },
+      { data: { ...SAMPLE_GROUP, name: "Only Name" }, error: null },
+    ]);
+    await groupsController.update({
+      groupId: GROUP_ID,
+      name: "  Only Name  ",
+    });
+    const minimalPatch = minimalCalls.find((c) => c.method === "update")
+      ?.args[0] as Record<string, unknown>;
+    expect(minimalPatch.name).toBe("Only Name");
+    expect("split_mode" in minimalPatch).toBe(false);
+
     const updateCalls = mockClientWith([
       { data: ADMIN_MEMBER, error: null },
       { data: SAMPLE_GROUP, error: null },
@@ -397,7 +485,7 @@ describe("groupsController mutation coverage", () => {
       groupId: GROUP_ID,
       name: "Updated",
       category: GROUP_CATEGORY.TRIP,
-      baseCurrency: "gbp",
+      baseCurrency: "  gbp  ",
       splitMode: SPLIT_MODE.SHARES,
       cycleResetDay: 10,
     });
@@ -413,7 +501,7 @@ describe("groupsController mutation coverage", () => {
     });
   });
 
-  it("archive computes snooze timestamp, and restore/remove enforce admin guard and return mapped resources", async () => {
+  it("archive computes snooze timestamp, and restore/remove validate UUIDs, enforce admin guard, and return mapped resources", async () => {
     await expect(
       groupsController.archive({
         groupId: GROUP_ID,
@@ -460,6 +548,10 @@ describe("groupsController mutation coverage", () => {
     expect(snoozeDelta).toBeLessThanOrEqual(10 * 86_400_000 + 5000);
 
     // Restore
+    await expect(
+      groupsController.restore({ groupId: "not-a-uuid" }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
     mockClientWith([{ data: REGULAR_MEMBER, error: null }]);
     await expect(
       groupsController.restore({ groupId: GROUP_ID }),
@@ -473,6 +565,10 @@ describe("groupsController mutation coverage", () => {
     expect(restored.data.status).toBe(GROUP_STATUS.ACTIVE);
 
     // Remove
+    await expect(
+      groupsController.remove({ groupId: "not-a-uuid" }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
     mockClientWith([{ data: REGULAR_MEMBER, error: null }]);
     await expect(
       groupsController.remove({ groupId: GROUP_ID }),
@@ -517,7 +613,34 @@ describe("settlementsController mutation coverage", () => {
     expect(res.data[0]?.recipient.fullName).toBe("Unknown User");
   });
 
-  it("creates settlements with validation bounds, default currency/rail/handle, and explicit overrides", async () => {
+  it("creates settlements with validation bounds (trimmed IDs, currency anchors, handle trim), default currency/rail/handle, and explicit overrides", async () => {
+    await expect(
+      settlementsController.create({
+        groupId: "   ",
+        payerId: ADMIN_ID,
+        recipientId: MEMBER_ID,
+        amountCents: 100,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      settlementsController.create({
+        groupId: GROUP_ID,
+        payerId: "   ",
+        recipientId: MEMBER_ID,
+        amountCents: 100,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      settlementsController.create({
+        groupId: GROUP_ID,
+        payerId: ADMIN_ID,
+        recipientId: "   ",
+        amountCents: 100,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
     await expect(
       settlementsController.create({
         groupId: GROUP_ID,
@@ -534,6 +657,36 @@ describe("settlementsController mutation coverage", () => {
         recipientId: MEMBER_ID,
         amountCents: 100,
         currency: "123",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      settlementsController.create({
+        groupId: GROUP_ID,
+        payerId: ADMIN_ID,
+        recipientId: MEMBER_ID,
+        amountCents: 100,
+        currency: "1USD",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      settlementsController.create({
+        groupId: GROUP_ID,
+        payerId: ADMIN_ID,
+        recipientId: MEMBER_ID,
+        amountCents: 100,
+        currency: "USD1",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      settlementsController.create({
+        groupId: GROUP_ID,
+        payerId: ADMIN_ID,
+        recipientId: MEMBER_ID,
+        amountCents: 100,
+        settlementHandleId: "h".repeat(129),
       }),
     ).rejects.toBeInstanceOf(ValidationError);
 
@@ -578,27 +731,37 @@ describe("settlementsController mutation coverage", () => {
       { data: [SAMPLE_USER], error: null },
     ]);
     await settlementsController.create({
-      groupId: GROUP_ID,
-      payerId: ADMIN_ID,
-      recipientId: MEMBER_ID,
+      groupId: `  ${GROUP_ID}  `,
+      payerId: `  ${ADMIN_ID}  `,
+      recipientId: `  ${MEMBER_ID}  `,
       amountCents: 2500,
-      currency: "eur",
+      currency: "  eur  ",
       paymentRail: PAYMENT_RAIL.VENMO,
-      settlementHandleId: HANDLE_ID,
+      settlementHandleId: `  ${HANDLE_ID}  `,
     });
     const rpcExplicit = callsExplicit.find(
       (c) => c.method === "rpc" && c.args[0] === "create_settlement_atomic",
     );
     expect(rpcExplicit?.args[1]).toMatchObject({
+      p_group_id: GROUP_ID,
+      p_payer_id: ADMIN_ID,
+      p_recipient_id: MEMBER_ID,
       p_currency: "EUR",
       p_payment_rail: PAYMENT_RAIL.VENMO,
       p_settlement_handle_id: HANDLE_ID,
     });
   });
 
-  it("confirms and removes settlements with active member guard and exact RPC args", async () => {
+  it("confirms and removes settlements with whitespace validation, active member guard, and exact RPC args", async () => {
     await expect(
-      settlementsController.confirm({ groupId: "", settlementId: SETTLEMENT_ID }),
+      settlementsController.confirm({
+        groupId: "   ",
+        settlementId: SETTLEMENT_ID,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      settlementsController.confirm({ groupId: GROUP_ID, settlementId: "   " }),
     ).rejects.toBeInstanceOf(ValidationError);
 
     mockClientWith([
@@ -623,8 +786,8 @@ describe("settlementsController mutation coverage", () => {
       { data: [SAMPLE_USER], error: null },
     ]);
     const confirmed = await settlementsController.confirm({
-      groupId: GROUP_ID,
-      settlementId: SETTLEMENT_ID,
+      groupId: `  ${GROUP_ID}  `,
+      settlementId: `  ${SETTLEMENT_ID}  `,
     });
     expect(confirmed.data.status).toBe(SETTLEMENT_STATUS.CONFIRMED);
     expect(confirmed.data.payer.fullName).toBe("Alice Doe");
@@ -640,7 +803,14 @@ describe("settlementsController mutation coverage", () => {
     });
 
     await expect(
-      settlementsController.remove({ groupId: GROUP_ID, settlementId: "" }),
+      settlementsController.remove({
+        groupId: "   ",
+        settlementId: SETTLEMENT_ID,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      settlementsController.remove({ groupId: GROUP_ID, settlementId: "   " }),
     ).rejects.toBeInstanceOf(ValidationError);
 
     const removeCalls = mockClientWith([
@@ -648,8 +818,8 @@ describe("settlementsController mutation coverage", () => {
       { data: SAMPLE_SETTLEMENT, error: null },
     ]);
     const removed = await settlementsController.remove({
-      groupId: GROUP_ID,
-      settlementId: SETTLEMENT_ID,
+      groupId: `  ${GROUP_ID}  `,
+      settlementId: `  ${SETTLEMENT_ID}  `,
     });
     expect(removed.data.settlementId).toBe(SETTLEMENT_ID);
     expect(Number.isNaN(Date.parse(removed.data.deletedAt))).toBe(false);

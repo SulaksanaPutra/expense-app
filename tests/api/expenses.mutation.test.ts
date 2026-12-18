@@ -180,7 +180,7 @@ beforeEach(() => {
 });
 
 describe("expensesController mutation coverage", () => {
-  it("list validates filter bounds, checks group membership for specific groupId, and scopes ALL/omitted groupId to active memberships", async () => {
+  it("list validates filter bounds, trims groupId/category/searchQuery, and scopes ALL/omitted groupId to active memberships", async () => {
     await expect(
       expensesController.list({ category: "c".repeat(81) }),
     ).rejects.toBeInstanceOf(ValidationError);
@@ -193,8 +193,8 @@ describe("expensesController mutation coverage", () => {
       expensesController.list({ page: 0 }),
     ).rejects.toBeInstanceOf(ValidationError);
 
-    // Specific groupId with leading/trailing spaces
-    mockClientWith([
+    // Specific groupId, category, and searchQuery with leading/trailing spaces
+    const groupCalls = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: [SAMPLE_EXPENSE], error: null, count: 1 },
       { data: [SAMPLE_USER], error: null },
@@ -202,6 +202,8 @@ describe("expensesController mutation coverage", () => {
     const groupRes = await expensesController.list({
       groupId: `  ${GROUP_1}  `,
       cycleSlug: "2026-12",
+      category: "  Food  ",
+      searchQuery: "  coffee  ",
       ownership: EXPENSE_OWNERSHIP_FILTER.PAID_BY_ME,
       status: EXPENSE_STATUS_FILTER.PENDING,
       sortBy: EXPENSE_SORT_BY.AMOUNT_DESC,
@@ -214,13 +216,36 @@ describe("expensesController mutation coverage", () => {
       cycleSlug: "2026-12",
     });
     expect(groupRes.data[0]?.payer.fullName).toBe("Alice Doe");
+    expect(
+      groupCalls.some(
+        (c) =>
+          c.method === "eq" && c.args[0] === "group_id" && c.args[1] === GROUP_1,
+      ),
+    ).toBe(true);
+    expect(
+      groupCalls.some(
+        (c) =>
+          c.method === "eq" && c.args[0] === "category" && c.args[1] === "Food",
+      ),
+    ).toBe(true);
+    expect(
+      groupCalls.some(
+        (c) =>
+          (c.method === "ilike" || c.method === "or") &&
+          String(c.args[c.method === "ilike" ? 1 : 0]).includes("%coffee%"),
+      ),
+    ).toBe(true);
 
     // ALL_GROUPS_VALUE filters to active memberships only and hydrates fallback user
     mockClientWith([
       {
         data: [
           MEMBER_1,
-          { ...MEMBER_1, group_id: GROUP_2, status: MEMBER_STATUS.FORMER_MEMBER },
+          {
+            ...MEMBER_1,
+            group_id: GROUP_2,
+            status: MEMBER_STATUS.FORMER_MEMBER,
+          },
         ],
         error: null,
       },
@@ -254,7 +279,7 @@ describe("expensesController mutation coverage", () => {
     expect(defaultRes.data).toHaveLength(1);
   });
 
-  it("create validates bounds and forwards defaults vs explicit currency, date, receiptUrl, and splitBreakdown", async () => {
+  it("create validates bounds (trimmed category, currency anchors, date trim, percentage/shares) and forwards defaults vs explicit args", async () => {
     await expect(
       expensesController.create({
         groupId: GROUP_1,
@@ -269,6 +294,15 @@ describe("expensesController mutation coverage", () => {
         groupId: GROUP_1,
         description: "d".repeat(501),
         category: "Food",
+        amountCents: 100,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      expensesController.create({
+        groupId: GROUP_1,
+        description: "Lunch",
+        category: "   ",
         amountCents: 100,
       }),
     ).rejects.toBeInstanceOf(ValidationError);
@@ -298,6 +332,26 @@ describe("expensesController mutation coverage", () => {
         category: "Food",
         amountCents: 100,
         currency: "123",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      expensesController.create({
+        groupId: GROUP_1,
+        description: "Lunch",
+        category: "Food",
+        amountCents: 100,
+        currency: "1USD",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      expensesController.create({
+        groupId: GROUP_1,
+        description: "Lunch",
+        category: "Food",
+        amountCents: 100,
+        currency: "USD1",
       }),
     ).rejects.toBeInstanceOf(ValidationError);
 
@@ -351,7 +405,7 @@ describe("expensesController mutation coverage", () => {
     });
     expect(String(rpcDefault.p_expense_date)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-    // Explicit values
+    // Explicit values with padded currency, padded expenseDate, positive percentage & shares
     const callsExplicit = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: [MEMBER_1, MEMBER_2], error: null, count: 2 },
@@ -371,12 +425,12 @@ describe("expensesController mutation coverage", () => {
       description: "Dinner",
       category: "Dining",
       amountCents: 3000,
-      currency: "eur",
-      expenseDate: "2026-12-06",
+      currency: "  eur  ",
+      expenseDate: "  2026-12-06  ",
       splitMethod: SPLIT_METHOD.EXACT,
       splitBreakdown: [
-        { userId: USER_1, shareCents: 1000 },
-        { userId: USER_2, shareCents: 2000 },
+        { userId: USER_1, shareCents: 1000, percentage: 33.33, shares: 1 },
+        { userId: USER_2, shareCents: 2000, percentage: 66.67, shares: 2 },
       ],
       receiptUrl: "https://example.com/r.png",
     });
@@ -393,7 +447,23 @@ describe("expensesController mutation coverage", () => {
     });
   });
 
-  it("update handles non-split edits, equal split recompute, explicit splitBreakdown, non-equal existing breakdown, and receiptUrl clearing", async () => {
+  it("update validates trimmed fields/offset datetime, handles split resolution triggers, empty breakdown, and receiptUrl omission/clearing", async () => {
+    await expect(
+      expensesController.update({
+        groupId: GROUP_1,
+        expenseId: EXPENSE_1,
+        description: "   ",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      expensesController.update({
+        groupId: GROUP_1,
+        expenseId: EXPENSE_1,
+        category: "   ",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
     await expect(
       expensesController.update({
         groupId: GROUP_1,
@@ -402,7 +472,7 @@ describe("expensesController mutation coverage", () => {
       }),
     ).rejects.toBeInstanceOf(ValidationError);
 
-    // 1. Metadata-only edit (needsSplitResolution = false) + clear receiptUrl (null)
+    // 1. Metadata-only edit (needsSplitResolution = false) + padded offset datetime + clear receiptUrl (null)
     const callsMeta = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: SAMPLE_EXPENSE, error: null },
@@ -415,7 +485,7 @@ describe("expensesController mutation coverage", () => {
       expenseId: EXPENSE_1,
       description: "  Updated  ",
       category: "  Supplies  ",
-      expenseDate: "2026-12-07",
+      expenseDate: "  2026-12-07T10:00:00+02:00  ",
       receiptUrl: null,
     });
     expect(resMeta.data.payer.fullName).toBe("Unknown User");
@@ -429,7 +499,7 @@ describe("expensesController mutation coverage", () => {
       p_paid_by: null,
       p_description: "Updated",
       p_category: "Supplies",
-      p_expense_date: "2026-12-07",
+      p_expense_date: "2026-12-07T10:00:00+02:00",
       p_amount_cents: null,
       p_currency: null,
       p_split_method: null,
@@ -438,7 +508,7 @@ describe("expensesController mutation coverage", () => {
       p_clear_receipt_url: true,
     });
 
-    // 2. Amount change on EQUAL expense -> recomputes equal split over ACTIVE members only (excludes MEMBER_3_FORMER)
+    // 2. Amount change on EQUAL expense -> recomputes equal split over ACTIVE members + hydrates payer
     const callsEqual = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: SAMPLE_EXPENSE, error: null },
@@ -446,12 +516,13 @@ describe("expensesController mutation coverage", () => {
       { data: { ...SAMPLE_EXPENSE, amount_cents: 5000 }, error: null },
       { data: [SAMPLE_USER], error: null },
     ]);
-    await expensesController.update({
+    const resEqual = await expensesController.update({
       groupId: GROUP_1,
       expenseId: EXPENSE_1,
       amountCents: 5000,
       receiptUrl: "https://example.com/new.png",
     });
+    expect(resEqual.data.payer.fullName).toBe("Alice Doe");
     const rpcEqual = callsEqual.find(
       (c) => c.method === "rpc" && c.args[0] === "update_expense_atomic",
     )?.args[1] as {
@@ -463,13 +534,75 @@ describe("expensesController mutation coverage", () => {
     expect(rpcEqual.p_amount_cents).toBe(5000);
     expect(rpcEqual.p_split_breakdown).toHaveLength(2);
     expect(
-      rpcEqual.p_split_breakdown.reduce((sum, item) => sum + item.share_cents, 0),
+      rpcEqual.p_split_breakdown.reduce(
+        (sum, item) => sum + item.share_cents,
+        0,
+      ),
     ).toBe(5000);
     expect(rpcEqual.p_receipt_url).toBe("https://example.com/new.png");
     expect(rpcEqual.p_clear_receipt_url).toBe(false);
 
-    // 3. Explicit splitBreakdown provided
-    const callsBreakdown = mockClientWith([
+    // 3. splitBreakdown ONLY (without amountCents/splitMethod/paidBy) + positive shares + omitted receiptUrl -> p_receipt_url === null
+    const exactExpense: Expense = {
+      ...SAMPLE_EXPENSE,
+      split_method: SPLIT_METHOD.EXACT,
+      split_breakdown: [
+        { user_id: USER_1, share_cents: 1000 },
+        { user_id: USER_2, share_cents: 3000 },
+      ],
+    };
+    const callsBreakdownOnly = mockClientWith([
+      { data: MEMBER_1, error: null },
+      { data: exactExpense, error: null },
+      { data: [MEMBER_1, MEMBER_2], error: null, count: 2 },
+      { data: exactExpense, error: null },
+      { data: [SAMPLE_USER], error: null },
+    ]);
+    await expensesController.update({
+      groupId: GROUP_1,
+      expenseId: EXPENSE_1,
+      splitBreakdown: [
+        { userId: USER_1, shareCents: 1500, shares: 1 },
+        { userId: USER_2, shareCents: 2500, shares: 2 },
+      ],
+    });
+    const rpcBreakdownOnly = callsBreakdownOnly.find(
+      (c) => c.method === "rpc" && c.args[0] === "update_expense_atomic",
+    )?.args[1] as {
+      p_split_breakdown: Array<{ user_id: string; share_cents: number }>;
+      p_receipt_url: unknown;
+    };
+    expect(rpcBreakdownOnly.p_split_breakdown).toEqual([
+      { user_id: USER_1, share_cents: 1500, shares: 1 },
+      { user_id: USER_2, share_cents: 2500, shares: 2 },
+    ]);
+    expect(rpcBreakdownOnly.p_receipt_url).toBeNull();
+
+    // 4. splitMethod ONLY (changing EXACT -> EQUAL) triggers split resolution
+    const callsMethodOnly = mockClientWith([
+      { data: MEMBER_1, error: null },
+      { data: exactExpense, error: null },
+      { data: [MEMBER_1, MEMBER_2], error: null, count: 2 },
+      { data: SAMPLE_EXPENSE, error: null },
+      { data: [SAMPLE_USER], error: null },
+    ]);
+    await expensesController.update({
+      groupId: GROUP_1,
+      expenseId: EXPENSE_1,
+      splitMethod: SPLIT_METHOD.EQUAL,
+    });
+    const rpcMethodOnly = callsMethodOnly.find(
+      (c) => c.method === "rpc" && c.args[0] === "update_expense_atomic",
+    )?.args[1] as {
+      p_split_method: string;
+      p_split_breakdown: Array<{ user_id: string; share_cents: number }>;
+    };
+    expect(rpcMethodOnly.p_split_method).toBe(SPLIT_METHOD.EQUAL);
+    expect(rpcMethodOnly.p_split_breakdown).toHaveLength(2);
+    expect(rpcMethodOnly.p_split_breakdown[0]?.share_cents).toBe(2000);
+
+    // 5. Empty splitBreakdown: [] on EQUAL expense falls back to active-member equal split instead of empty array
+    const callsEmptyBreakdown = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: SAMPLE_EXPENSE, error: null },
       { data: [MEMBER_1, MEMBER_2], error: null, count: 2 },
@@ -479,33 +612,16 @@ describe("expensesController mutation coverage", () => {
     await expensesController.update({
       groupId: GROUP_1,
       expenseId: EXPENSE_1,
-      splitMethod: SPLIT_METHOD.EXACT,
-      splitBreakdown: [
-        { userId: USER_1, shareCents: 1500 },
-        { userId: USER_2, shareCents: 2500 },
-      ],
+      splitBreakdown: [],
     });
-    const rpcBreakdown = callsBreakdown.find(
+    const rpcEmptyBreakdown = callsEmptyBreakdown.find(
       (c) => c.method === "rpc" && c.args[0] === "update_expense_atomic",
     )?.args[1] as {
-      p_split_method: string;
       p_split_breakdown: Array<{ user_id: string; share_cents: number }>;
     };
-    expect(rpcBreakdown.p_split_method).toBe(SPLIT_METHOD.EXACT);
-    expect(rpcBreakdown.p_split_breakdown).toEqual([
-      { user_id: USER_1, share_cents: 1500 },
-      { user_id: USER_2, share_cents: 2500 },
-    ]);
+    expect(rpcEmptyBreakdown.p_split_breakdown).toHaveLength(2);
 
-    // 4. paidBy change on non-EQUAL expense uses existing.split_breakdown
-    const exactExpense: Expense = {
-      ...SAMPLE_EXPENSE,
-      split_method: SPLIT_METHOD.EXACT,
-      split_breakdown: [
-        { user_id: USER_1, share_cents: 1000 },
-        { user_id: USER_2, share_cents: 3000 },
-      ],
-    };
+    // 6. paidBy change on non-EQUAL expense uses existing.split_breakdown
     const callsPaidBy = mockClientWith([
       { data: MEMBER_1, error: null },
       { data: exactExpense, error: null },
