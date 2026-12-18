@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getUserMock, createServerClientMock } = vi.hoisted(() => ({
@@ -11,6 +11,7 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 import { updateSession } from "@/lib/supabase/middleware";
+import * as mockSupabase from "@/lib/supabase/mock";
 
 describe("supabase middleware mutation coverage", () => {
   const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -47,17 +48,18 @@ describe("supabase middleware mutation coverage", () => {
     }
   });
 
-  it("bypasses auth lookup completely for /api/health and /api/ready", async () => {
-    const healthRes = await updateSession(
-      new NextRequest("http://localhost:3000/api/health"),
-    );
+  it("bypasses auth lookup completely for /api/health and /api/ready and forwards request to NextResponse.next", async () => {
+    const nextSpy = vi.spyOn(NextResponse, "next");
+    const healthReq = new NextRequest("http://localhost:3000/api/health");
+    const healthRes = await updateSession(healthReq);
     expect(healthRes.status).toBe(200);
+    expect(nextSpy).toHaveBeenCalledWith({ request: healthReq });
     expect(createServerClientMock).not.toHaveBeenCalled();
 
-    const readyRes = await updateSession(
-      new NextRequest("http://localhost:3000/api/ready"),
-    );
+    const readyReq = new NextRequest("http://localhost:3000/api/ready");
+    const readyRes = await updateSession(readyReq);
     expect(readyRes.status).toBe(200);
+    expect(nextSpy).toHaveBeenCalledWith({ request: readyReq });
     expect(createServerClientMock).not.toHaveBeenCalled();
   });
 
@@ -90,20 +92,30 @@ describe("supabase middleware mutation coverage", () => {
     expect(createServerClientMock).not.toHaveBeenCalled();
   });
 
-  it("uses in-memory mock Supabase when E2E_MOCK_SUPABASE is enabled without env vars", async () => {
+  it("uses in-memory mock Supabase when E2E_MOCK_SUPABASE is enabled and propagates mock cookie writes", async () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     process.env.E2E_MOCK_SUPABASE = "true";
+
+    const origCreateInMemory = mockSupabase.createInMemorySupabaseClient;
+    vi.spyOn(mockSupabase, "createInMemorySupabaseClient").mockImplementation(
+      (cookieStore) => {
+        cookieStore?.set?.("e2e-session", "mock-cookie-val", { path: "/" });
+        return origCreateInMemory(cookieStore);
+      },
+    );
 
     const res = await updateSession(
       new NextRequest("http://localhost:3000/dashboard"),
     );
     expect(res.status).toBe(307);
     expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
+    expect(res.cookies.get("e2e-session")?.value).toBe("mock-cookie-val");
     expect(createServerClientMock).not.toHaveBeenCalled();
   });
 
   it("propagates refreshed cookies from setAll onto redirect responses and request cookies", async () => {
+    const nextSpy = vi.spyOn(NextResponse, "next");
     let capturedCookies:
       | {
           getAll: () => unknown[];
@@ -149,6 +161,9 @@ describe("supabase middleware mutation coverage", () => {
     expect(res1.status).toBe(307);
     expect(req1.cookies.get("sb-access-token")?.value).toBe("refreshed-tok");
     expect(res1.cookies.get("sb-access-token")?.value).toBe("refreshed-tok");
+    expect(nextSpy).toHaveBeenCalledTimes(2);
+    expect(nextSpy).toHaveBeenNthCalledWith(1, { request: req1 });
+    expect(nextSpy).toHaveBeenNthCalledWith(2, { request: req1 });
 
     // Authenticated /login redirect also preserves refreshed cookies
     getUserMock.mockResolvedValueOnce({
@@ -160,7 +175,11 @@ describe("supabase middleware mutation coverage", () => {
     expect(res2.cookies.get("sb-access-token")?.value).toBe("refreshed-tok");
   });
 
-  it("handles undefined data and warns when auth.getUser throws", async () => {
+  it("handles undefined data cleanly without warning and warns when auth.getUser throws", async () => {
+    const warnSpy = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+
     getUserMock.mockResolvedValueOnce({ data: undefined });
     const resUndefined = await updateSession(
       new NextRequest("http://localhost:3000/settings"),
@@ -169,10 +188,8 @@ describe("supabase middleware mutation coverage", () => {
     expect(new URL(resUndefined.headers.get("location")!).pathname).toBe(
       "/login",
     );
+    expect(warnSpy).not.toHaveBeenCalled();
 
-    const warnSpy = vi
-      .spyOn(console, "warn")
-      .mockImplementation(() => undefined);
     const boom = new Error("auth timeout");
     getUserMock.mockRejectedValueOnce(boom);
 

@@ -548,15 +548,43 @@ describe("Hono catch-all API router mutation coverage", () => {
     expect(arrayJsonRes.status).toBe(200);
     expect(ctrl.expensesUpdate).toHaveBeenCalledWith({ expenseId: "e4" });
 
+    ctrl.expensesUpdate.mockClear();
+    const stringJsonRes = await app.request("/api/expenses/e4b", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify("hello"),
+    });
+    expect(stringJsonRes.status).toBe(200);
+    expect(ctrl.expensesUpdate).toHaveBeenCalledWith({ expenseId: "e4b" });
+
     const badJsonRes = await app.request("/api/expenses/e5", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: "{bad",
     });
     expect(badJsonRes.status).toBe(400);
-    expect(((await badJsonRes.json()) as { code: string }).code).toBe(
-      "VALIDATION_ERROR",
-    );
+    const badJsonBody = (await badJsonRes.json()) as {
+      code: string;
+      details?: { cause?: string };
+    };
+    expect(badJsonBody.code).toBe("VALIDATION_ERROR");
+    expect(typeof badJsonBody.details?.cause).toBe("string");
+    expect(badJsonBody.details?.cause?.length).toBeGreaterThan(0);
+
+    vi.spyOn(JSON, "parse").mockImplementationOnce(() => {
+      throw "non-error-json-failure";
+    });
+    const nonErrorJsonRes = await app.request("/api/expenses/e5b", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(nonErrorJsonRes.status).toBe(400);
+    expect(await nonErrorJsonRes.json()).toEqual({
+      error: "Validation failed.",
+      code: "VALIDATION_ERROR",
+      details: { cause: "INVALID_JSON" },
+    });
   });
 
   it("extracts device metadata for sessions routes with fallback headers", async () => {
@@ -673,6 +701,11 @@ describe("Hono catch-all API router mutation coverage", () => {
       "/api/receipts?path=r3.png&format=redirect",
     );
     expect(badProto.status).toBe(400);
+    expect(await badProto.json()).toEqual({
+      error: "Validation failed.",
+      code: "VALIDATION_ERROR",
+      details: { message: "Invalid receipt redirect URL." },
+    });
 
     ctrl.receiptsUpload.mockResolvedValue({ data: { path: "p1" } });
 
@@ -1171,5 +1204,134 @@ describe("Hono catch-all API router mutation coverage", () => {
         );
       }
     }
+  });
+
+  it("handles missing authSession hooks, skips body read on GET/HEAD, and trims/validates raw headers", async () => {
+    ctrl.healthGet.mockResolvedValue({ ok: true, status: "ok" });
+    ctrl.fxGetRate.mockResolvedValue({ data: { rate: 1 } });
+    ctrl.reportOutboxRunCron.mockResolvedValue({ data: { claimedCount: 0 } });
+    ctrl.receiptsUpload.mockResolvedValue({ data: { path: "p-no-ct" } });
+
+    // L66:7 — runWithRequestSessionCache not a function
+    const sessionRecord = authSession as unknown as Record<string, unknown>;
+    const origRunCache = sessionRecord.runWithRequestSessionCache;
+    sessionRecord.runWithRequestSessionCache = undefined;
+    try {
+      const res = await app.request("/api/health");
+      expect(res.status).toBe(200);
+    } finally {
+      sessionRecord.runWithRequestSessionCache = origRunCache;
+    }
+
+    // L100:7 — resolveRateLimitActorKey not a function
+    const rlSpy = vi.spyOn(rateLimitModule, "checkRateLimit");
+    const origResolveActor = sessionRecord.resolveRateLimitActorKey;
+    sessionRecord.resolveRateLimitActorKey = undefined;
+    try {
+      rlSpy.mockClear();
+      const res = await app.request("/api/fx?from=USD&to=EUR");
+      expect(res.status).toBe(200);
+      expect(rlSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ key: "api:ip:anonymous" }),
+      );
+    } finally {
+      sessionRecord.resolveRateLimitActorKey = origResolveActor;
+    }
+
+    // L137-138 — GET and HEAD do not read JSON body even with application/json header
+    const getReq = new Request("http://localhost:3000/api/fx?from=USD&to=EUR", {
+      method: "GET",
+      headers: { "content-type": "application/json" },
+    });
+    vi.spyOn(getReq, "text").mockResolvedValue("{bad");
+    const getRes = await app.fetch(getReq);
+    expect(getRes.status).toBe(200);
+
+    const headReq = new Request("http://localhost:3000/api/fx?from=USD&to=EUR", {
+      method: "HEAD",
+      headers: { "content-type": "application/json" },
+    });
+    vi.spyOn(headReq, "text").mockResolvedValue("{bad");
+    const headRes = await app.fetch(headReq);
+    expect(headRes.status).toBe(200);
+
+    // L68:49 & L68:25 — raw Authorization header with leading/trailing spaces & newline
+    const cacheSpy = vi.spyOn(authSession, "runWithRequestSessionCache");
+    const makeReqWithRawHeaders = (
+      url: string,
+      method: string,
+      rawHeaders: Record<string, string>,
+    ): Request => {
+      const req = new Request(url, { method });
+      const origGet = req.headers.get.bind(req.headers);
+      vi.spyOn(req.headers, "get").mockImplementation((name: string) => {
+        const lower = name.toLowerCase();
+        if (lower in rawHeaders) return rawHeaders[lower];
+        return origGet(name);
+      });
+      return req;
+    };
+
+    cacheSpy.mockClear();
+    await app.fetch(
+      makeReqWithRawHeaders("http://localhost:3000/api/health", "GET", {
+        authorization: "   Bearer tok-raw-trim   ",
+      }),
+    );
+    expect(cacheSpy).toHaveBeenCalledWith(expect.any(Function), "tok-raw-trim");
+
+    cacheSpy.mockClear();
+    await app.fetch(
+      makeReqWithRawHeaders("http://localhost:3000/api/health", "GET", {
+        authorization: "Bearer tok-line1\nextra",
+      }),
+    );
+    expect(cacheSpy).toHaveBeenCalledWith(expect.any(Function), undefined);
+
+    // L94:7 — raw x-real-ip with untrimmed whitespace
+    rlSpy.mockClear();
+    await app.fetch(
+      makeReqWithRawHeaders("http://localhost:3000/api/fx", "GET", {
+        "x-real-ip": "  198.51.100.99  ",
+      }),
+    );
+    expect(rlSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ key: "api:ip:198.51.100.99" }),
+    );
+
+    // L457:23 & L457:47 — /api/cron/reports raw Authorization header edge cases
+    ctrl.reportOutboxRunCron.mockClear();
+    await app.fetch(
+      makeReqWithRawHeaders("http://localhost:3000/api/cron/reports", "POST", {
+        authorization: "  Bearer cron-trimmed  ",
+      }),
+    );
+    expect(ctrl.reportOutboxRunCron).toHaveBeenLastCalledWith({
+      bearerToken: "cron-trimmed",
+    });
+
+    ctrl.reportOutboxRunCron.mockClear();
+    await app.fetch(
+      makeReqWithRawHeaders("http://localhost:3000/api/cron/reports", "POST", {
+        authorization: "prefix Bearer cron-ignored",
+      }),
+    );
+    expect(ctrl.reportOutboxRunCron).toHaveBeenLastCalledWith({
+      bearerToken: "",
+    });
+
+    ctrl.reportOutboxRunCron.mockClear();
+    await app.fetch(
+      makeReqWithRawHeaders("http://localhost:3000/api/cron/reports", "POST", {
+        authorization: "Bearer cron-line1\nextra",
+      }),
+    );
+    expect(ctrl.reportOutboxRunCron).toHaveBeenLastCalledWith({
+      bearerToken: "",
+    });
+
+    // L424 — POST /api/receipts with no content-type header
+    const noCtReceipt = await app.request("/api/receipts", { method: "POST" });
+    expect(noCtReceipt.status).toBe(201);
   });
 });
