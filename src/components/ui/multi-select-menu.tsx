@@ -80,7 +80,7 @@ export function MultiSelectMenu({
         role="listbox"
         aria-multiselectable="true"
         aria-labelledby={label ? labelId : undefined}
-        aria-label={!label ? ariaLabel ?? placeholder : undefined}
+        aria-label={!label ? (ariaLabel ?? placeholder) : undefined}
         className="min-h-0 max-h-60 flex-1 overflow-y-auto"
       >
         {options.length === 0 ? (
@@ -126,7 +126,9 @@ export function MultiSelectMenu({
                       : "border-outline-variant bg-canvas",
                   )}
                 >
-                  {isSelected && <Check className="h-3 w-3" strokeWidth={2.5} />}
+                  {isSelected && (
+                    <Check className="h-3 w-3" strokeWidth={2.5} />
+                  )}
                 </span>
                 {option.icon && (
                   <span

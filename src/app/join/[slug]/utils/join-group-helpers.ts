@@ -21,7 +21,9 @@ export const GROUP_TYPE_LABEL: Record<
   RECURRING: { label: "Recurring Flat", tone: "neutral" },
 };
 
-export function getSplitModeMeta(mode: GroupInvitePreviewResource["splitMode"]): {
+export function getSplitModeMeta(
+  mode: GroupInvitePreviewResource["splitMode"],
+): {
   label: string;
   tone: NonNullable<BadgeProps["tone"]>;
   requiresRatioReview: boolean;

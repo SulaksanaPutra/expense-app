@@ -7,7 +7,11 @@ function formatCycleSlug(year: number, month: number): string {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
-function shiftCycleSlug(year: number, month: number, offsetMonths: number): string {
+function shiftCycleSlug(
+  year: number,
+  month: number,
+  offsetMonths: number,
+): string {
   const totalMonths = year * 12 + (month - 1) - offsetMonths;
   const targetYear = Math.floor(totalMonths / 12);
   const targetMonth = (totalMonths % 12) + 1;
@@ -42,7 +46,9 @@ export function resolveTimeWindowCycles(
   }
 
   if (timeWindow === REPORT_TIME_WINDOW.TRAILING_6_CYCLES) {
-    return [5, 4, 3, 2, 1, 0].map((offset) => shiftCycleSlug(year, month, offset));
+    return [5, 4, 3, 2, 1, 0].map((offset) =>
+      shiftCycleSlug(year, month, offset),
+    );
   }
 
   const ytdCycles: string[] = [];

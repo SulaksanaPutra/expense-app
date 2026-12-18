@@ -214,10 +214,7 @@ export function Dropdown({
       {items.map((item) => {
         if (item.separator) {
           return (
-            <hr
-              key={item.id}
-              className="my-1 border-t border-divider-soft"
-            />
+            <hr key={item.id} className="my-1 border-t border-divider-soft" />
           );
         }
 
@@ -253,7 +250,10 @@ export function Dropdown({
             )}
           >
             {item.icon && (
-              <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+              <span
+                className="inline-flex shrink-0 items-center"
+                aria-hidden="true"
+              >
                 {item.icon}
               </span>
             )}
@@ -297,7 +297,9 @@ export function Dropdown({
         {trigger ?? <MoreVertical className="h-4 w-4" aria-hidden="true" />}
       </button>
 
-      {portalTarget && menuNode ? createPortal(menuNode, portalTarget) : menuNode}
+      {portalTarget && menuNode
+        ? createPortal(menuNode, portalTarget)
+        : menuNode}
     </div>
   );
 }

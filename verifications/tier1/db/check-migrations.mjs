@@ -63,7 +63,8 @@ function isEscapeStringPrefix(sql, quoteIdx) {
 }
 
 function isDynamicExecuteContext(outSoFar, fullSql) {
-  if (/(?:\bEXECUTE\s+|\bEXECUTE\s+format\s*\(\s*)$/i.test(outSoFar)) return true;
+  if (/(?:\bEXECUTE\s+|\bEXECUTE\s+format\s*\(\s*)$/i.test(outSoFar))
+    return true;
   // If the migration contains dynamic EXECUTE, preserve PL/pgSQL variable-assigned SQL strings too
   if (/\bEXECUTE\b/i.test(fullSql) && /:=\s*$/.test(outSoFar)) return true;
   return false;
@@ -239,7 +240,8 @@ function stripCommentsAndSingleQuotedStrings(sql) {
 
 function extractDoBlockBodies(commentAndStringFreeSql) {
   const bodies = [];
-  const doStartRe = /\bDO\s+(?:LANGUAGE\s+[a-zA-Z_][a-zA-Z0-9_]*\s+)?(\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$)/gi;
+  const doStartRe =
+    /\bDO\s+(?:LANGUAGE\s+[a-zA-Z_][a-zA-Z0-9_]*\s+)?(\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$)/gi;
   let m;
   while ((m = doStartRe.exec(commentAndStringFreeSql)) !== null) {
     const tag = m[1];
@@ -515,7 +517,9 @@ export function auditMigrationSql(filename, sql, options = {}) {
 
   DROP_SCHEMA_CASCADE_RE.lastIndex = 0;
   let dropSchemaMatch;
-  while ((dropSchemaMatch = DROP_SCHEMA_CASCADE_RE.exec(commentFreeSql)) !== null) {
+  while (
+    (dropSchemaMatch = DROP_SCHEMA_CASCADE_RE.exec(commentFreeSql)) !== null
+  ) {
     findings.push({
       file: filename,
       line: lineNumberAt(commentFreeSql, dropSchemaMatch.index),
@@ -562,20 +566,27 @@ export function auditMigrationSql(filename, sql, options = {}) {
     /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?)\s*\.\s*)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\b([^;]*)/gi;
   const perDropColRe =
     /\bDROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
-  const setNotNullRe = /\bALTER\s+(?:COLUMN\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+SET\s+NOT\s+NULL\b/gi;
-  const alterTypeRe = /\bALTER\s+(?:COLUMN\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+(?:SET\s+DATA\s+)?TYPE\b/gi;
+  const setNotNullRe =
+    /\bALTER\s+(?:COLUMN\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+SET\s+NOT\s+NULL\b/gi;
+  const alterTypeRe =
+    /\bALTER\s+(?:COLUMN\s+)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+(?:SET\s+DATA\s+)?TYPE\b/gi;
 
   let alterMatch;
   while ((alterMatch = alterTableStmtRe.exec(stripped)) !== null) {
     const tableName = alterMatch[1];
     const alterBody = alterMatch[2];
-    const bodyOffset = alterMatch.index + alterMatch[0].length - alterBody.length;
+    const bodyOffset =
+      alterMatch.index + alterMatch[0].length - alterBody.length;
 
     perDropColRe.lastIndex = 0;
     let colMatch;
     while ((colMatch = perDropColRe.exec(alterBody)) !== null) {
       const colName = colMatch[1];
-      if (/^(?:CONSTRAINT|DEFAULT|NOT|IDENTITY|EXPRESSION|STORAGE)$/i.test(colName)) {
+      if (
+        /^(?:CONSTRAINT|DEFAULT|NOT|IDENTITY|EXPRESSION|STORAGE)$/i.test(
+          colName,
+        )
+      ) {
         continue;
       }
       if (!/^drop_/i.test(colName)) {
@@ -642,7 +653,10 @@ export function auditMigrationSql(filename, sql, options = {}) {
   let offsetAcc = 0;
   for (const stmt of topLevelStmts) {
     const trimmedStmt = stmt.trim();
-    if (UNBOUNDED_DML_START_RE.test(trimmedStmt) && !/\bWHERE\b/i.test(trimmedStmt)) {
+    if (
+      UNBOUNDED_DML_START_RE.test(trimmedStmt) &&
+      !/\bWHERE\b/i.test(trimmedStmt)
+    ) {
       findings.push({
         file: filename,
         line: lineNumberAt(stripped, offsetAcc),
@@ -659,7 +673,10 @@ export function auditMigrationSql(filename, sql, options = {}) {
     let innerOffset = offset;
     for (const rawInner of innerStmts) {
       const normalizedInner = rawInner
-        .replace(/^\s*(?:DECLARE\b[\s\S]*?\bBEGIN\b|BEGIN\b|LOOP\b|THEN\b|ELSE\b|EXECUTE\b)\s*/i, "")
+        .replace(
+          /^\s*(?:DECLARE\b[\s\S]*?\bBEGIN\b|BEGIN\b|LOOP\b|THEN\b|ELSE\b|EXECUTE\b)\s*/i,
+          "",
+        )
         .trim();
       if (
         UNBOUNDED_DML_START_RE.test(normalizedInner) &&
@@ -707,9 +724,8 @@ export function auditMigrationSql(filename, sql, options = {}) {
       continue;
     }
 
-    const hasEmptySearchPath = /\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(
-      fnStmt,
-    );
+    const hasEmptySearchPath =
+      /\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(fnStmt);
     if (!hasEmptySearchPath) {
       const hasAnySearchPath = /\bSET\s+search_path\b/i.test(fnStmt);
       findings.push({
@@ -745,9 +761,8 @@ export function auditMigrationSql(filename, sql, options = {}) {
     const fnStmt = altFnMatch[0];
     if (!/\bSECURITY\s+DEFINER\b/i.test(fnStmt)) continue;
     const fnLine = lineNumberAt(stripped, altFnMatch.index);
-    const hasEmptySearchPath = /\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(
-      fnStmt,
-    );
+    const hasEmptySearchPath =
+      /\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(fnStmt);
     if (!hasEmptySearchPath) {
       findings.push({
         file: filename,
@@ -775,7 +790,9 @@ export function auditMigrationSql(filename, sql, options = {}) {
   // 7. pg_trigger_depth() > 0 or < N (N > 1) / <= N (N >= 1) checks
   TRIGGER_DEPTH_BAD_RE.lastIndex = 0;
   let triggerDepthMatch;
-  while ((triggerDepthMatch = TRIGGER_DEPTH_BAD_RE.exec(commentFreeSql)) !== null) {
+  while (
+    (triggerDepthMatch = TRIGGER_DEPTH_BAD_RE.exec(commentFreeSql)) !== null
+  ) {
     findings.push({
       file: filename,
       line: lineNumberAt(commentFreeSql, triggerDepthMatch.index),
@@ -804,7 +821,14 @@ function getChangedMigrationFiles(dirPath, baseRef = null) {
     if (baseRef) {
       const baseDiffOutput = execFileSync(
         "git",
-        ["diff", "--name-only", "--diff-filter=AM", `${baseRef}...HEAD`, "--", relDir],
+        [
+          "diff",
+          "--name-only",
+          "--diff-filter=AM",
+          `${baseRef}...HEAD`,
+          "--",
+          relDir,
+        ],
         { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
       );
       for (const line of baseDiffOutput.split(/\r?\n/)) {
@@ -894,7 +918,10 @@ export function runMigrationAudit(dirPath, options = {}) {
     }
   }
 
-  const changedSet = getChangedMigrationFiles(resolvedDir, options.baseRef || null);
+  const changedSet = getChangedMigrationFiles(
+    resolvedDir,
+    options.baseRef || null,
+  );
 
   for (const name of sorted) {
     if (options.changedOnly && changedSet && !changedSet.has(name)) {
@@ -902,7 +929,9 @@ export function runMigrationAudit(dirPath, options = {}) {
     }
     const fullPath = path.join(resolvedDir, name);
     const sql = fs.readFileSync(fullPath, "utf8");
-    const isStrictFile = Boolean(options.strict || (changedSet && changedSet.has(name)));
+    const isStrictFile = Boolean(
+      options.strict || (changedSet && changedSet.has(name)),
+    );
     const result = auditMigrationSql(name, sql, { strict: isStrictFile });
     auditedFiles.push(name);
     findings.push(...result.findings);
@@ -940,7 +969,8 @@ function parseCliArgs(argv) {
     else if (arg === "--fail-on-violation") args.failOnViolation = true;
     else if (arg.startsWith("--dir=")) args.dir = arg.slice("--dir=".length);
     else if (arg.startsWith("--file=")) args.file = arg.slice("--file=".length);
-    else if (arg.startsWith("--base=")) args.baseRef = arg.slice("--base=".length);
+    else if (arg.startsWith("--base="))
+      args.baseRef = arg.slice("--base=".length);
   }
 
   return args;

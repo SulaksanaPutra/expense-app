@@ -24,7 +24,7 @@ rules:
       - pattern: escapeHtml(...)
     pattern-sinks:
       - patterns:
-          - pattern: 'dangerouslySetInnerHTML={{ __html: $SINK }}'
+          - pattern: "dangerouslySetInnerHTML={{ __html: $SINK }}"
           - focus-metavariable: $SINK
       - patterns:
           - pattern: $EL.innerHTML = $SINK

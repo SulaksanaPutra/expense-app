@@ -40,7 +40,14 @@ export function useExpensesRealtimeSync(params: {
 
   React.useEffect(() => {
     const handleRealtimeChange = (event: Event) => {
-      const detail = (event as CustomEvent<{ table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }>).detail;
+      const detail = (
+        event as CustomEvent<{
+          table?: string;
+          eventType?: string;
+          newRow?: Record<string, unknown> | null;
+          oldRow?: Record<string, unknown> | null;
+        }>
+      ).detail;
       if (!detail) return;
       if (detail.table === "expenses") {
         const expId =
@@ -56,7 +63,9 @@ export function useExpensesRealtimeSync(params: {
             setDeletedExpenseIds((prev) =>
               prev.includes(expId) ? prev : [...prev, expId],
             );
-            setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+            setAddedExpenses((prev) =>
+              prev.filter((item) => item.id !== expId),
+            );
             setEditedExpenses((prev) => {
               if (!(expId in prev)) return prev;
               const next = { ...prev };
@@ -71,7 +80,9 @@ export function useExpensesRealtimeSync(params: {
               return next;
             });
             if (initialExpenseIdsRef.current?.has(expId)) {
-              setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+              setAddedExpenses((prev) =>
+                prev.filter((item) => item.id !== expId),
+              );
             }
           }
         }

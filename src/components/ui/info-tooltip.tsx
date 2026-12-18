@@ -29,7 +29,9 @@ export function InfoTooltip({
   const wrapperRef = React.useRef<HTMLSpanElement>(null);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   const tooltipRef = React.useRef<HTMLDivElement>(null);
-  const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const openReasonRef = React.useRef<"hover" | "focus" | "click" | null>(null);
 
   const clearCloseTimer = React.useCallback(() => {

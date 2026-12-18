@@ -15,8 +15,10 @@ import {
   isAppError,
 } from "@/lib/errors";
 
-
-export const DOMAIN_ERROR_HTTP_MAP: Record<(typeof DOMAIN_ERROR_CODES)[keyof typeof DOMAIN_ERROR_CODES], { status: number; code: string; message: string }> = {
+export const DOMAIN_ERROR_HTTP_MAP: Record<
+  (typeof DOMAIN_ERROR_CODES)[keyof typeof DOMAIN_ERROR_CODES],
+  { status: number; code: string; message: string }
+> = {
   [DOMAIN_ERROR_CODES.SERVICE_NOT_CONFIGURED]: {
     status: 503,
     code: DOMAIN_ERROR_CODES.SERVICE_NOT_CONFIGURED,
@@ -70,7 +72,8 @@ export const DOMAIN_ERROR_HTTP_MAP: Record<(typeof DOMAIN_ERROR_CODES)[keyof typ
   [DOMAIN_ERROR_CODES.QUERY_TIMEOUT]: {
     status: 504,
     code: DOMAIN_ERROR_CODES.QUERY_TIMEOUT,
-    message: "This report query timed out. Try narrowing your date range or filters.",
+    message:
+      "This report query timed out. Try narrowing your date range or filters.",
   },
   [DOMAIN_ERROR_CODES.VALIDATION_ERROR]: {
     status: 400,
@@ -89,7 +92,10 @@ export const DOMAIN_ERROR_HTTP_MAP: Record<(typeof DOMAIN_ERROR_CODES)[keyof typ
   },
 };
 
-export const LEGACY_ERROR_HTTP_MAP: Record<string, { status: number; code: string; message: string }> = {
+export const LEGACY_ERROR_HTTP_MAP: Record<
+  string,
+  { status: number; code: string; message: string }
+> = {
   BAD_REQUEST: {
     status: 400,
     code: "BAD_REQUEST",
@@ -179,18 +185,33 @@ function buildRateLimitHeaders(
     err instanceof RateLimitError && err.retryAfterSeconds !== undefined
       ? err.retryAfterSeconds
       : err.details?.retryAfterSeconds;
-  if (typeof retryAfter === "number" && Number.isFinite(retryAfter) && retryAfter > 0) {
+  if (
+    typeof retryAfter === "number" &&
+    Number.isFinite(retryAfter) &&
+    retryAfter > 0
+  ) {
     return { "Retry-After": String(Math.ceil(retryAfter)) };
   }
   return undefined;
 }
 
-export function mapDomainErrorToHttp(err: unknown): { status: number; code: string; message: string; headers?: Record<string, string>; details?: Record<string, unknown> } {
+export function mapDomainErrorToHttp(err: unknown): {
+  status: number;
+  code: string;
+  message: string;
+  headers?: Record<string, string>;
+  details?: Record<string, unknown>;
+} {
   if (err instanceof DomainError) {
     if (Object.prototype.hasOwnProperty.call(DOMAIN_ERROR_HTTP_MAP, err.code)) {
-      const entry = DOMAIN_ERROR_HTTP_MAP[err.code as (typeof DOMAIN_ERROR_CODES)[keyof typeof DOMAIN_ERROR_CODES]];
+      const entry =
+        DOMAIN_ERROR_HTTP_MAP[
+          err.code as (typeof DOMAIN_ERROR_CODES)[keyof typeof DOMAIN_ERROR_CODES]
+        ];
       const isServerError = entry.status >= 500;
-      const headers = isRateLimitError(err) ? buildRateLimitHeaders(err) : undefined;
+      const headers = isRateLimitError(err)
+        ? buildRateLimitHeaders(err)
+        : undefined;
       return {
         status: entry.status,
         code: entry.code,
@@ -205,7 +226,9 @@ export function mapDomainErrorToHttp(err: unknown): { status: number; code: stri
     if (Object.prototype.hasOwnProperty.call(LEGACY_ERROR_HTTP_MAP, err.code)) {
       const entry = LEGACY_ERROR_HTTP_MAP[err.code];
       const isServerError = entry.status >= 500;
-      const headers = isRateLimitError(err) ? buildRateLimitHeaders(err) : undefined;
+      const headers = isRateLimitError(err)
+        ? buildRateLimitHeaders(err)
+        : undefined;
       return {
         status: entry.status,
         code: entry.code,
@@ -230,7 +253,8 @@ export function mapDomainErrorToHttp(err: unknown): { status: number; code: stri
                 ? 409
                 : err instanceof UnprocessableEntityError
                   ? 422
-                  : err instanceof RateLimitError || err instanceof TooManyRequestsError
+                  : err instanceof RateLimitError ||
+                      err instanceof TooManyRequestsError
                     ? 429
                     : err instanceof ServiceUnavailableError
                       ? 503
@@ -238,7 +262,9 @@ export function mapDomainErrorToHttp(err: unknown): { status: number; code: stri
 
     if (legacySubclassStatus !== undefined) {
       const isServerError = legacySubclassStatus >= 500;
-      const headers = isRateLimitError(err) ? buildRateLimitHeaders(err) : undefined;
+      const headers = isRateLimitError(err)
+        ? buildRateLimitHeaders(err)
+        : undefined;
       const message = Object.prototype.hasOwnProperty.call(
         STATUS_ERROR_MESSAGE_MAP,
         legacySubclassStatus,

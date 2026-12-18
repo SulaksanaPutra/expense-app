@@ -32,7 +32,9 @@ describe("Platform FX Service (ADR-0011)", () => {
 
       const fetchMock = stubFetch(
         vi.fn().mockResolvedValue(
-          new Response(JSON.stringify({ rates: { EUR: 0.921234 } }), { status: 200 }),
+          new Response(JSON.stringify({ rates: { EUR: 0.921234 } }), {
+            status: 200,
+          }),
         ),
       );
 

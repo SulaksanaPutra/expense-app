@@ -8,18 +8,18 @@ import {
 } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 
-const { getClientMock, getAdminClientMock, getUserIdMock } = vi.hoisted(
-  () => ({
-    getClientMock: vi.fn(),
-    getAdminClientMock: vi.fn(),
-    getUserIdMock: vi.fn(),
-  }),
-);
+const { getClientMock, getAdminClientMock, getUserIdMock } = vi.hoisted(() => ({
+  getClientMock: vi.fn(),
+  getAdminClientMock: vi.fn(),
+  getUserIdMock: vi.fn(),
+}));
 
 vi.mock("@/lib/auth/session", () => ({
   authSession: {
     getClient: getClientMock,
-    getAdminClient: vi.fn(async () => (await getAdminClientMock()) ?? (await getClientMock())),
+    getAdminClient: vi.fn(
+      async () => (await getAdminClientMock()) ?? (await getClientMock()),
+    ),
     getUserId: getUserIdMock,
   },
 }));
@@ -29,7 +29,12 @@ import { usersService } from "@/services/users.service";
 
 interface MockSupabaseResult {
   data: unknown;
-  error: { code?: string; message?: string; details?: string; hint?: string } | null;
+  error: {
+    code?: string;
+    message?: string;
+    details?: string;
+    hint?: string;
+  } | null;
   count?: number | null;
 }
 
@@ -214,9 +219,17 @@ describe("transactionsService", () => {
   });
 
   it("wraps all expense and settlement atomic RPCs", async () => {
-    const expenseRow = { id: EXPENSE_ID, group_id: GROUP_ID, amount_cents: 2500 };
+    const expenseRow = {
+      id: EXPENSE_ID,
+      group_id: GROUP_ID,
+      amount_cents: 2500,
+    };
     const adjustmentRow = { id: "adj-1", group_id: GROUP_ID, delta_cents: 500 };
-    const settlementRow = { id: SETTLEMENT_ID, group_id: GROUP_ID, amount_cents: 1200 };
+    const settlementRow = {
+      id: SETTLEMENT_ID,
+      group_id: GROUP_ID,
+      amount_cents: 1200,
+    };
 
     const { client, rawClient } = createWrappedMockClient([
       { data: expenseRow, error: null },

@@ -369,7 +369,14 @@ jobs:
     name: verification-gate-summary
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [tier1-self-test, tier1-gates, tier1-db-verify, tier1-mutation, tier1-semgrep]
+    needs:
+      [
+        tier1-self-test,
+        tier1-gates,
+        tier1-db-verify,
+        tier1-mutation,
+        tier1-semgrep,
+      ]
     if: always()
     steps:
       - name: Harden Runner

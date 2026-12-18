@@ -7,7 +7,10 @@ import { ArrowRight, Send, Sparkles } from "lucide-react";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FLOATING_PANEL_ANCHOR_CLASS, FloatingPanel } from "@/components/ui/floating-panel";
+import {
+  FLOATING_PANEL_ANCHOR_CLASS,
+  FloatingPanel,
+} from "@/components/ui/floating-panel";
 import { Input } from "@/components/ui/input";
 import type {
   HelperChatResource,
@@ -27,7 +30,8 @@ const MAX_SNAPSHOT_ENTITIES = 50;
 
 export function FloatingAiHelper() {
   const router = useRouter();
-  const { pathname, groups, activeGroupId, activeGroup, cycle, user } = useActiveGroup();
+  const { pathname, groups, activeGroupId, activeGroup, cycle, user } =
+    useActiveGroup();
   const { snapshot } = usePageSnapshot();
 
   const pageConfig = resolveAiHelperPageConfig(pathname);
@@ -35,10 +39,19 @@ export function FloatingAiHelper() {
 
   const [isOpen, setIsOpen] = React.useState(false);
   const [trackedContextKey, setTrackedContextKey] = React.useState(contextKey);
-  const [messages, setMessages] = React.useState<Array<{ id: string; role: "user"; content: string } | { id: string; role: "assistant"; resource: HelperChatResource }>>([]);
+  const [messages, setMessages] = React.useState<
+    Array<
+      | { id: string; role: "user"; content: string }
+      | { id: string; role: "assistant"; resource: HelperChatResource }
+    >
+  >([]);
   const [draft, setDraft] = React.useState("");
   const [isSending, setIsSending] = React.useState(false);
-  const [errorBanner, setErrorBanner] = React.useState<{ tone: "warning" | "error"; title: string; description: string } | null>(null);
+  const [errorBanner, setErrorBanner] = React.useState<{
+    tone: "warning" | "error";
+    title: string;
+    description: string;
+  } | null>(null);
   const requestSequenceRef = React.useRef(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -69,33 +82,57 @@ export function FloatingAiHelper() {
     [groups],
   );
 
-  const effectiveSnapshot = React.useMemo<HelperPageSnapshotRequest | null>(() => {
-    if (!pageConfig) return null;
-    if (snapshot && snapshot.pageId === pageConfig.pageId && snapshot.pathname === pageConfig.pathname) {
-      return snapshot.groups ? snapshot : { ...snapshot, groups: shellGroupSummaries };
-    }
-    const normalizedGroupId =
-      !activeGroupId || activeGroupId === ALL_GROUPS_VALUE ? null : activeGroupId;
-    return {
-      pageId: pageConfig.pageId,
-      pathname: pageConfig.pathname,
-      activeGroupId: normalizedGroupId,
-      activeGroupName: activeGroup?.name ?? null,
-      activeGroupStatus: activeGroup?.status ?? null,
-      currentUserRole: activeGroup?.currentUserRole ?? null,
-      cycleSlug: cycle || null,
-      currency: activeGroup?.baseCurrency ?? user?.displayCurrency ?? user?.baseCurrency ?? null,
-      isCycleLocked: false,
-      visibleKpis: [],
-      activeFilterSummary: null,
-      groups: shellGroupSummaries,
-    };
-  }, [activeGroup, activeGroupId, cycle, pageConfig, shellGroupSummaries, snapshot, user]);
+  const effectiveSnapshot =
+    React.useMemo<HelperPageSnapshotRequest | null>(() => {
+      if (!pageConfig) return null;
+      if (
+        snapshot &&
+        snapshot.pageId === pageConfig.pageId &&
+        snapshot.pathname === pageConfig.pathname
+      ) {
+        return snapshot.groups
+          ? snapshot
+          : { ...snapshot, groups: shellGroupSummaries };
+      }
+      const normalizedGroupId =
+        !activeGroupId || activeGroupId === ALL_GROUPS_VALUE
+          ? null
+          : activeGroupId;
+      return {
+        pageId: pageConfig.pageId,
+        pathname: pageConfig.pathname,
+        activeGroupId: normalizedGroupId,
+        activeGroupName: activeGroup?.name ?? null,
+        activeGroupStatus: activeGroup?.status ?? null,
+        currentUserRole: activeGroup?.currentUserRole ?? null,
+        cycleSlug: cycle || null,
+        currency:
+          activeGroup?.baseCurrency ??
+          user?.displayCurrency ??
+          user?.baseCurrency ??
+          null,
+        isCycleLocked: false,
+        visibleKpis: [],
+        activeFilterSummary: null,
+        groups: shellGroupSummaries,
+      };
+    }, [
+      activeGroup,
+      activeGroupId,
+      cycle,
+      pageConfig,
+      shellGroupSummaries,
+      snapshot,
+      user,
+    ]);
 
-  const handleEditProposal = React.useCallback((proposal: { title: string }) => {
-    setDraft(`Update details for ${proposal.title}: `);
-    inputRef.current?.focus();
-  }, []);
+  const handleEditProposal = React.useCallback(
+    (proposal: { title: string }) => {
+      setDraft(`Update details for ${proposal.title}: `);
+      inputRef.current?.focus();
+    },
+    [],
+  );
 
   const handleClose = React.useCallback(() => {
     requestSequenceRef.current += 1;
@@ -120,7 +157,10 @@ export function FloatingAiHelper() {
         )
         .slice(-MAX_HISTORY_TURNS);
 
-      setMessages((prev) => [...prev, { id: `user-${reqSeq}`, role: "user", content: trimmed }]);
+      setMessages((prev) => [
+        ...prev,
+        { id: `user-${reqSeq}`, role: "user", content: trimmed },
+      ]);
       setDraft("");
       setErrorBanner(null);
       setIsSending(true);
@@ -129,44 +169,80 @@ export function FloatingAiHelper() {
         const response = await fetch("/api/ai-helper/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: trimmed, pageSnapshot: effectiveSnapshot, history }),
+          body: JSON.stringify({
+            message: trimmed,
+            pageSnapshot: effectiveSnapshot,
+            history,
+          }),
         });
 
         if (reqSeq !== requestSequenceRef.current) return;
 
-        let rawPayload: (Partial<HelperChatResponse> & Partial<ApiErrorResponse>) | null = null;
+        let rawPayload:
+          (Partial<HelperChatResponse> & Partial<ApiErrorResponse>) | null =
+          null;
         try {
-          rawPayload = (await response.json()) as Partial<HelperChatResponse> & Partial<ApiErrorResponse>;
+          rawPayload = (await response.json()) as Partial<HelperChatResponse> &
+            Partial<ApiErrorResponse>;
         } catch (parseError) {
           console.warn("[FloatingAiHelper] Non-JSON response:", parseError);
           rawPayload = null;
         }
 
-        const errorCode = typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
-        const errorMessage = typeof rawPayload?.error === "string" ? rawPayload.error : undefined;
+        const errorCode =
+          typeof rawPayload?.code === "string" ? rawPayload.code : undefined;
+        const errorMessage =
+          typeof rawPayload?.error === "string" ? rawPayload.error : undefined;
 
         if (response.status === 429 || errorCode === "RATE_LIMIT_EXCEEDED") {
-          setErrorBanner({ tone: "warning", title: "Helper rate limit reached", description: errorMessage || "You have sent too many helper requests. Please wait a moment and try again." });
+          setErrorBanner({
+            tone: "warning",
+            title: "Helper rate limit reached",
+            description:
+              errorMessage ||
+              "You have sent too many helper requests. Please wait a moment and try again.",
+          });
           return;
         }
         if (response.status === 503 || errorCode === "AI_SERVICE_UNAVAILABLE") {
-          setErrorBanner({ tone: "warning", title: "Helper temporarily unavailable", description: errorMessage || "The AI helper is currently unavailable. You can keep using this page normally." });
+          setErrorBanner({
+            tone: "warning",
+            title: "Helper temporarily unavailable",
+            description:
+              errorMessage ||
+              "The AI helper is currently unavailable. You can keep using this page normally.",
+          });
           return;
         }
         if (!response.ok || !rawPayload?.data) {
-          setErrorBanner({ tone: "error", title: "Unable to get a response", description: errorMessage || "Something went wrong while contacting LedgerSplit Helper." });
+          setErrorBanner({
+            tone: "error",
+            title: "Unable to get a response",
+            description:
+              errorMessage ||
+              "Something went wrong while contacting LedgerSplit Helper.",
+          });
           return;
         }
 
         const assistantResource = rawPayload.data;
         setMessages((prev) => [
           ...prev,
-          { id: `assistant-${reqSeq}`, role: "assistant", resource: assistantResource },
+          {
+            id: `assistant-${reqSeq}`,
+            role: "assistant",
+            resource: assistantResource,
+          },
         ]);
       } catch (fetchError) {
         console.warn("[FloatingAiHelper] Chat request failed:", fetchError);
         if (reqSeq !== requestSequenceRef.current) return;
-        setErrorBanner({ tone: "error", title: "Connection error", description: "Could not reach LedgerSplit Helper. Check your connection and try again." });
+        setErrorBanner({
+          tone: "error",
+          title: "Connection error",
+          description:
+            "Could not reach LedgerSplit Helper. Check your connection and try again.",
+        });
       } finally {
         if (reqSeq === requestSequenceRef.current) {
           setIsSending(false);
@@ -243,7 +319,11 @@ export function FloatingAiHelper() {
         onClose={handleClose}
         title="LedgerSplit Helper"
         subtitle="Page guide & quick actions"
-        headerBadge={<Badge tone="neutral" size="sm">On: {pageConfig.displayName}</Badge>}
+        headerBadge={
+          <Badge tone="neutral" size="sm">
+            On: {pageConfig.displayName}
+          </Badge>
+        }
         headerIcon={
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
             <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -253,28 +333,48 @@ export function FloatingAiHelper() {
         id="floating-ai-helper-panel"
         testId="floating-ai-helper-panel"
       >
-        <div data-testid="floating-ai-helper-thread" className="flex flex-col gap-3 p-4">
+        <div
+          data-testid="floating-ai-helper-thread"
+          className="flex flex-col gap-3 p-4"
+        >
           {messages.length === 0 ? (
-            <div data-testid="floating-ai-helper-welcome" className="rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface-variant">
-              Ask LedgerSplit Helper to explain what you see or prepare quick actions on {pageConfig.displayName}.
+            <div
+              data-testid="floating-ai-helper-welcome"
+              className="rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface-variant"
+            >
+              Ask LedgerSplit Helper to explain what you see or prepare quick
+              actions on {pageConfig.displayName}.
             </div>
           ) : null}
 
           {messages.map((entry) =>
             entry.role === "user" ? (
-              <div key={entry.id} data-testid="floating-ai-helper-user-msg" className="flex justify-end">
+              <div
+                key={entry.id}
+                data-testid="floating-ai-helper-user-msg"
+                className="flex justify-end"
+              >
                 <div className="max-w-xs rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2 text-sm text-white">
                   {entry.content}
                 </div>
               </div>
             ) : (
-              <div key={entry.id} data-testid="floating-ai-helper-assistant-msg" className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-on-surface-variant">LedgerSplit Helper</span>
+              <div
+                key={entry.id}
+                data-testid="floating-ai-helper-assistant-msg"
+                className="flex flex-col gap-1.5"
+              >
+                <span className="text-xs font-semibold text-on-surface-variant">
+                  LedgerSplit Helper
+                </span>
                 <div className="space-y-3 rounded-2xl border border-hairline bg-canvas p-3.5 text-sm text-on-surface">
                   <p className="leading-relaxed">{entry.resource.message}</p>
 
                   {entry.resource.capabilities.length > 0 ? (
-                    <div data-testid="floating-ai-helper-capabilities" className="space-y-2 rounded-panel border border-hairline bg-surface-container-low p-3">
+                    <div
+                      data-testid="floating-ai-helper-capabilities"
+                      className="space-y-2 rounded-panel border border-hairline bg-surface-container-low p-3"
+                    >
                       <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
                         WHAT YOU CAN DO HERE
                       </p>
@@ -286,18 +386,27 @@ export function FloatingAiHelper() {
                     </div>
                   ) : null}
 
-                  {entry.resource.kind === "ACTION_PROPOSAL" && entry.resource.actionProposal ? (
+                  {entry.resource.kind === "ACTION_PROPOSAL" &&
+                  entry.resource.actionProposal ? (
                     <ActionPreviewCard
                       id={`floating-ai-helper-action-${entry.id}`}
-                      proposal={{ ...entry.resource.actionProposal, previewFields: entry.resource.actionPreviewFields }}
+                      proposal={{
+                        ...entry.resource.actionProposal,
+                        previewFields: entry.resource.actionPreviewFields,
+                      }}
                       onEditDetails={handleEditProposal}
                       onExecuted={() => router.refresh()}
                     />
                   ) : null}
 
                   {entry.resource.redirectProposal ? (
-                    <div data-testid="floating-ai-helper-redirect-card" className="space-y-2.5 rounded-panel border border-hairline bg-surface-container-low p-3">
-                      <p className="text-xs text-on-surface-variant">{entry.resource.redirectProposal.reason}</p>
+                    <div
+                      data-testid="floating-ai-helper-redirect-card"
+                      className="space-y-2.5 rounded-panel border border-hairline bg-surface-container-low p-3"
+                    >
+                      <p className="text-xs text-on-surface-variant">
+                        {entry.resource.redirectProposal.reason}
+                      </p>
                       <Link
                         id={`floating-ai-helper-redirect-${entry.id}`}
                         data-testid="floating-ai-helper-redirect-link"
@@ -306,13 +415,19 @@ export function FloatingAiHelper() {
                         className="inline-flex items-center gap-1.5 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-pearl motion-transition-interactive focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
                       >
                         <span>{entry.resource.redirectProposal.label}</span>
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <ArrowRight
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
                       </Link>
                     </div>
                   ) : null}
 
                   {entry.resource.followUpChips.length > 0 ? (
-                    <div data-testid="floating-ai-helper-followups" className="flex flex-wrap gap-1.5">
+                    <div
+                      data-testid="floating-ai-helper-followups"
+                      className="flex flex-wrap gap-1.5"
+                    >
                       {entry.resource.followUpChips.map((chip, chipIndex) => (
                         <Button
                           key={chip}
@@ -347,7 +462,18 @@ export function FloatingAiHelper() {
         </div>
       </FloatingPanel>
 
-      <Button id="floating-ai-helper-launcher" data-testid="floating-ai-helper-launcher" variant="primary" size="md" aria-label="Toggle LedgerSplit Helper" aria-expanded={isOpen} aria-controls="floating-ai-helper-panel" leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />} onClick={() => setIsOpen((prev) => !prev)} className="floating-panel-shadow">
+      <Button
+        id="floating-ai-helper-launcher"
+        data-testid="floating-ai-helper-launcher"
+        variant="primary"
+        size="md"
+        aria-label="Toggle LedgerSplit Helper"
+        aria-expanded={isOpen}
+        aria-controls="floating-ai-helper-panel"
+        leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
+        onClick={() => setIsOpen((prev) => !prev)}
+        className="floating-panel-shadow"
+      >
         Ask Helper
       </Button>
     </div>

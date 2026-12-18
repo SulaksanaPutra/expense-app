@@ -51,13 +51,10 @@ export function Switch({
     }
   };
 
-  const activeTrackClass =
-    tone === "primary" ? "bg-primary" : "bg-success";
+  const activeTrackClass = tone === "primary" ? "bg-primary" : "bg-success";
 
-  const trackDimensions =
-    size === "sm" ? "h-5 w-9" : "h-6 w-11";
-  const thumbDimensions =
-    size === "sm" ? "h-4 w-4" : "h-5 w-5";
+  const trackDimensions = size === "sm" ? "h-5 w-9" : "h-6 w-11";
+  const thumbDimensions = size === "sm" ? "h-4 w-4" : "h-5 w-5";
   const thumbTranslate =
     size === "sm"
       ? checked
@@ -75,7 +72,12 @@ export function Switch({
     .join(" ");
 
   return (
-    <div className={cn("inline-flex items-center justify-between gap-3", className)}>
+    <div
+      className={cn(
+        "inline-flex items-center justify-between gap-3",
+        className,
+      )}
+    >
       {(label || description) && (
         <div className="flex flex-col">
           {label && (

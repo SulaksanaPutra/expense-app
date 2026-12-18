@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
@@ -360,7 +366,9 @@ describe("Issue #113 / #163 — Security & Active Sessions, Passkey /login, and 
     expect(screen.getByText("Email & Magic Link")).toBeInTheDocument();
     expect(screen.queryByText("Google Workspace SSO")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Signed in as magic@example.com · Email & Passkey Auth/i),
+      screen.getByText(
+        /Signed in as magic@example.com · Email & Passkey Auth/i,
+      ),
     ).toBeInTheDocument();
   });
 });

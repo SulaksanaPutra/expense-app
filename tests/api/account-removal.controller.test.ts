@@ -1,15 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DomainConflictError, ValidationError } from "@/lib/errors";
 
-const {
-  getUserIdMock,
-  removeAccountMock,
-  deleteAccountAtomicMock,
-} = vi.hoisted(() => ({
-  getUserIdMock: vi.fn(),
-  removeAccountMock: vi.fn(),
-  deleteAccountAtomicMock: vi.fn(),
-}));
+const { getUserIdMock, removeAccountMock, deleteAccountAtomicMock } =
+  vi.hoisted(() => ({
+    getUserIdMock: vi.fn(),
+    removeAccountMock: vi.fn(),
+    deleteAccountAtomicMock: vi.fn(),
+  }));
 
 vi.mock("@/lib/auth/session", () => ({
   authSession: {
@@ -50,9 +47,9 @@ describe("accountController.remove", () => {
       new DomainConflictError({ code: "UNSETTLED_BALANCES" }),
     );
 
-    await expect(
-      accountController.remove({ confirm: true }),
-    ).rejects.toThrow(DomainConflictError);
+    await expect(accountController.remove({ confirm: true })).rejects.toThrow(
+      DomainConflictError,
+    );
 
     expect(deleteAccountAtomicMock).toHaveBeenCalledWith(USER_ID);
     expect(removeAccountMock).not.toHaveBeenCalled();
@@ -81,9 +78,9 @@ describe("accountController.remove", () => {
   });
 
   it("validates deleteAccount input with Zod", async () => {
-    await expect(
-      accountController.remove({ confirm: "yes" }),
-    ).rejects.toThrow(ValidationError);
+    await expect(accountController.remove({ confirm: "yes" })).rejects.toThrow(
+      ValidationError,
+    );
 
     expect(deleteAccountAtomicMock).not.toHaveBeenCalled();
     expect(removeAccountMock).not.toHaveBeenCalled();

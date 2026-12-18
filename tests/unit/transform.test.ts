@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BillingCycleResource, CloseBillingCycleResource } from "@/dto/billing-cycles";
+import {
+  BillingCycleResource,
+  CloseBillingCycleResource,
+} from "@/dto/billing-cycles";
 import { ExpenseResource } from "@/dto/expenses";
 import { EmailInviteResource } from "@/dto/group-invites";
 import { GroupMemberResource } from "@/dto/group-members";
@@ -110,9 +113,9 @@ describe("Strict Fail-Fast Transformer (src/lib/transform.ts)", () => {
     }
 
     const undefinedValueSource = { a: undefined as unknown as string };
-    expect(() => assertPresentKey("TestTarget", undefinedValueSource, "a")).toThrowError(
-      InternalServerError,
-    );
+    expect(() =>
+      assertPresentKey("TestTarget", undefinedValueSource, "a"),
+    ).toThrowError(InternalServerError);
   });
 
   it("fails fast in fromMany if any element is missing a required key", () => {
@@ -159,9 +162,12 @@ describe("Strict Fail-Fast Transformer (src/lib/transform.ts)", () => {
       active: "active",
     });
 
-    expect(
-      T.from({ note: null, count: 0, label: "", active: false }),
-    ).toEqual({ note: null, count: 0, label: "", active: false });
+    expect(T.from({ note: null, count: 0, label: "", active: false })).toEqual({
+      note: null,
+      count: 0,
+      label: "",
+      active: false,
+    });
     expect(T.fromMany([])).toEqual([]);
   });
 

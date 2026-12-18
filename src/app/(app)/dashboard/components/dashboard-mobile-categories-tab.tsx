@@ -56,7 +56,9 @@ export function DashboardMobileCategoriesTab({
                   )
                 : 0;
             const pctLabel =
-              cat.amountCents > 0 && kpi.totalGroupExpensesCents > 0 && pct === 0
+              cat.amountCents > 0 &&
+              kpi.totalGroupExpensesCents > 0 &&
+              pct === 0
                 ? "<1%"
                 : `${pct}%`;
             const baseHref = buildNavHref("/expenses");

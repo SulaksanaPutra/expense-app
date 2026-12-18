@@ -4,7 +4,9 @@ const args = process.argv.slice(2);
 const sepIndex = args.indexOf("--");
 
 if (sepIndex === -1 || sepIndex === args.length - 1) {
-  console.error("Usage: node scripts/run-with-env.mjs KEY=VAL [...] -- <command> [args...]");
+  console.error(
+    "Usage: node scripts/run-with-env.mjs KEY=VAL [...] -- <command> [args...]",
+  );
   process.exit(1);
 }
 

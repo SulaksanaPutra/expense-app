@@ -65,7 +65,10 @@ function sanitizeQuoted(value, fallback = "") {
  * }} verdictBundle
  */
 export function buildGraduationPlan(verdictBundle) {
-  const scenarioId = sanitizeQuoted(verdictBundle?.scenario_id, "tier3-unknown-scenario");
+  const scenarioId = sanitizeQuoted(
+    verdictBundle?.scenario_id,
+    "tier3-unknown-scenario",
+  );
   const gitSha = sanitizeQuoted(verdictBundle?.git_sha, "unknown");
   const criteria = Array.isArray(verdictBundle?.criteria_results)
     ? verdictBundle.criteria_results
@@ -130,9 +133,9 @@ export function buildGraduationPlan(verdictBundle) {
       item.observed_evidence || item.pre_verdict_reasoning,
       "Verify confirmed defect never regresses",
     );
-    const safeReproSteps = (Array.isArray(item.repro_steps) ? item.repro_steps : []).map(
-      (s) => sanitizeSingleLine(s),
-    );
+    const safeReproSteps = (
+      Array.isArray(item.repro_steps) ? item.repro_steps : []
+    ).map((s) => sanitizeSingleLine(s));
     const safeAmbiguityOrEvidence = sanitizeSingleLine(
       item.ambiguity_reason ?? item.observed_evidence,
       "n/a",
@@ -177,7 +180,10 @@ export function buildGraduationPlan(verdictBundle) {
 
     graduations.push({
       source_id: safeItemId,
-      status: item.answer === "NO" ? "CONFIRMED_DEFECT_CANDIDATE" : "SPEC_AMBIGUITY_TO_RESOLVE",
+      status:
+        item.answer === "NO"
+          ? "CONFIRMED_DEFECT_CANDIDATE"
+          : "SPEC_AMBIGUITY_TO_RESOLVE",
       target_checklist: targetChecklist,
       suggested_yaml_entry: yamlEntry,
       suggested_regression_stub: regressionStub,
@@ -190,9 +196,9 @@ export function buildGraduationPlan(verdictBundle) {
     const suggestedId = `GRAD-DEFECT-${idx + 1}`;
     const safeTitle = sanitizeQuoted(defect?.title, "unexpected defect");
     const safeArtifactRef = sanitizeQuoted(defect?.artifact_ref, "evidence");
-    const safeReproSteps = (Array.isArray(defect?.repro_steps) ? defect.repro_steps : []).map(
-      (s) => sanitizeSingleLine(s),
-    );
+    const safeReproSteps = (
+      Array.isArray(defect?.repro_steps) ? defect.repro_steps : []
+    ).map((s) => sanitizeSingleLine(s));
 
     const yamlEntry = [
       `  - id: ${suggestedId}`,
@@ -248,7 +254,8 @@ export function runGraduateRatchet(bundleDir) {
   if (!integrity.ok) {
     return {
       ok: false,
-      error: "SHA-256 manifest verification failed; refusing to graduate potentially tampered evidence.",
+      error:
+        "SHA-256 manifest verification failed; refusing to graduate potentially tampered evidence.",
       integrity,
     };
   }

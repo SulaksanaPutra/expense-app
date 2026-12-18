@@ -49,7 +49,8 @@ describe("report templates domain contracts and error mapping", () => {
     it("translates Postgres P0001 into DomainConflictError and maps to HTTP 409", () => {
       const domainError = translatePostgresError({
         code: "P0001",
-        message: "Report template quota exceeded (maximum 50 templates per user)",
+        message:
+          "Report template quota exceeded (maximum 50 templates per user)",
       });
 
       expect(domainError).toBeInstanceOf(DomainConflictError);

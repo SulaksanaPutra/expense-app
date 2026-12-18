@@ -177,7 +177,10 @@ async function listAllAuthUsers(supabase) {
         page,
         perPage,
       });
-      if (res.error && /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(res.error.message)) {
+      if (
+        res.error &&
+        /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(res.error.message)
+      ) {
         throw res.error;
       }
       return res;
@@ -194,7 +197,9 @@ async function listAllAuthUsers(supabase) {
 }
 
 async function resetDemoData(supabase) {
-  console.log("Resetting scoped demo data (demo-* groups and demo*@ledgersplit.test users)...");
+  console.log(
+    "Resetting scoped demo data (demo-* groups and demo*@ledgersplit.test users)...",
+  );
 
   // 1. Delete demo-* groups first (cascades to expenses, settlements, members, cycles, logs, notifications)
   const { data: existingGroups, error: groupFetchErr } = await supabase
@@ -247,16 +252,16 @@ async function resetDemoData(supabase) {
     }
     console.log(`  Deleted ${demoAuthUsers.length} demo user(s).`);
   } else {
-    console.log("  Kept demo user accounts referenced by locked demo group(s).");
+    console.log(
+      "  Kept demo user accounts referenced by locked demo group(s).",
+    );
   }
 }
 
 async function ensureDemoUsers(supabase) {
   const allUsers = await listAllAuthUsers(supabase);
   const byEmail = new Map(
-    allUsers
-      .filter((u) => u.email)
-      .map((u) => [u.email.toLowerCase(), u]),
+    allUsers.filter((u) => u.email).map((u) => [u.email.toLowerCase(), u]),
   );
 
   const userMap = new Map();
@@ -427,9 +432,7 @@ async function syncGroupExpenseReports(supabase, groupId) {
   );
 
   if (claimErr) {
-    throw new Error(
-      `Failed to claim report_outbox batch: ${claimErr.message}`,
-    );
+    throw new Error(`Failed to claim report_outbox batch: ${claimErr.message}`);
   }
 
   if (claimedEvents && claimedEvents.length > 0) {
@@ -495,11 +498,30 @@ async function main() {
       split_mode: "PERCENTAGE",
       operational_budget_cents: 450000,
       members: [
-        { user_id: jordanId, role: "ADMIN", share_percentage: 40.0, share_units: 1.0 },
-        { user_id: marcusId, role: "MEMBER", share_percentage: 35.0, share_units: 1.0 },
-        { user_id: sarahId, role: "MEMBER", share_percentage: 25.0, share_units: 1.0 },
+        {
+          user_id: jordanId,
+          role: "ADMIN",
+          share_percentage: 40.0,
+          share_units: 1.0,
+        },
+        {
+          user_id: marcusId,
+          role: "MEMBER",
+          share_percentage: 35.0,
+          share_units: 1.0,
+        },
+        {
+          user_id: sarahId,
+          role: "MEMBER",
+          share_percentage: 25.0,
+          share_units: 1.0,
+        },
       ],
-      billingCycle: { period_start: periodStart, period_end: periodEnd, status: "OPEN" },
+      billingCycle: {
+        period_start: periodStart,
+        period_end: periodEnd,
+        status: "OPEN",
+      },
       expenses: [
         {
           paid_by: jordanId,
@@ -595,10 +617,30 @@ async function main() {
       split_mode: "EQUAL",
       operational_budget_cents: 240000,
       members: [
-        { user_id: jordanId, role: "ADMIN", share_percentage: 25.0, share_units: 1.0 },
-        { user_id: marcusId, role: "MEMBER", share_percentage: 25.0, share_units: 1.0 },
-        { user_id: sarahId, role: "MEMBER", share_percentage: 25.0, share_units: 1.0 },
-        { user_id: alexId, role: "MEMBER", share_percentage: 25.0, share_units: 1.0 },
+        {
+          user_id: jordanId,
+          role: "ADMIN",
+          share_percentage: 25.0,
+          share_units: 1.0,
+        },
+        {
+          user_id: marcusId,
+          role: "MEMBER",
+          share_percentage: 25.0,
+          share_units: 1.0,
+        },
+        {
+          user_id: sarahId,
+          role: "MEMBER",
+          share_percentage: 25.0,
+          share_units: 1.0,
+        },
+        {
+          user_id: alexId,
+          role: "MEMBER",
+          share_percentage: 25.0,
+          share_units: 1.0,
+        },
       ],
       expenses: [
         {
@@ -658,9 +700,24 @@ async function main() {
       split_mode: "SHARES",
       operational_budget_cents: 600000,
       members: [
-        { user_id: jordanId, role: "ADMIN", share_percentage: 33.34, share_units: 2.0 },
-        { user_id: sarahId, role: "MEMBER", share_percentage: 33.33, share_units: 1.0 },
-        { user_id: alexId, role: "MEMBER", share_percentage: 33.33, share_units: 1.0 },
+        {
+          user_id: jordanId,
+          role: "ADMIN",
+          share_percentage: 33.34,
+          share_units: 2.0,
+        },
+        {
+          user_id: sarahId,
+          role: "MEMBER",
+          share_percentage: 33.33,
+          share_units: 1.0,
+        },
+        {
+          user_id: alexId,
+          role: "MEMBER",
+          share_percentage: 33.33,
+          share_units: 1.0,
+        },
       ],
       expenses: [
         {
@@ -717,9 +774,24 @@ async function main() {
       split_mode: "EQUAL",
       operational_budget_cents: 60000,
       members: [
-        { user_id: jordanId, role: "ADMIN", share_percentage: 33.34, share_units: 1.0 },
-        { user_id: marcusId, role: "MEMBER", share_percentage: 33.33, share_units: 1.0 },
-        { user_id: alexId, role: "MEMBER", share_percentage: 33.33, share_units: 1.0 },
+        {
+          user_id: jordanId,
+          role: "ADMIN",
+          share_percentage: 33.34,
+          share_units: 1.0,
+        },
+        {
+          user_id: marcusId,
+          role: "MEMBER",
+          share_percentage: 33.33,
+          share_units: 1.0,
+        },
+        {
+          user_id: alexId,
+          role: "MEMBER",
+          share_percentage: 33.33,
+          share_units: 1.0,
+        },
       ],
       expenses: [
         {
@@ -762,8 +834,18 @@ async function main() {
       split_mode: "EQUAL",
       operational_budget_cents: 150000,
       members: [
-        { user_id: jordanId, role: "ADMIN", share_percentage: 50.0, share_units: 1.0 },
-        { user_id: marcusId, role: "MEMBER", share_percentage: 50.0, share_units: 1.0 },
+        {
+          user_id: jordanId,
+          role: "ADMIN",
+          share_percentage: 50.0,
+          share_units: 1.0,
+        },
+        {
+          user_id: marcusId,
+          role: "MEMBER",
+          share_percentage: 50.0,
+          share_units: 1.0,
+        },
       ],
       expenses: [
         {
@@ -798,7 +880,9 @@ async function main() {
     .in("slug", DEMO_GROUP_SLUGS);
 
   if (existingGroupErr) {
-    throw new Error(`Failed to check existing demo groups: ${existingGroupErr.message}`);
+    throw new Error(
+      `Failed to check existing demo groups: ${existingGroupErr.message}`,
+    );
   }
 
   const existingBySlug = new Map(
@@ -921,7 +1005,8 @@ async function main() {
     }
 
     if (spec.revision) {
-      const targetExpenseId = expenseIdByDescription[spec.revision.targetDescription];
+      const targetExpenseId =
+        expenseIdByDescription[spec.revision.targetDescription];
       if (targetExpenseId) {
         const { error: revErr } = await supabase.rpc("update_expense_atomic", {
           p_group_id: groupId,
@@ -957,7 +1042,8 @@ async function main() {
     }
 
     if (spec.adjustment) {
-      const targetExpenseId = expenseIdByDescription[spec.adjustment.targetDescription];
+      const targetExpenseId =
+        expenseIdByDescription[spec.adjustment.targetDescription];
       if (targetExpenseId) {
         const { error: adjErr } = await supabase.rpc(
           "create_expense_adjustment_atomic",

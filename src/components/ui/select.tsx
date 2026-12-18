@@ -304,7 +304,7 @@ export function Select({
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
         aria-labelledby={label ? `${labelId} ${selectId}` : undefined}
-        aria-label={!label ? ariaLabel ?? placeholder : undefined}
+        aria-label={!label ? (ariaLabel ?? placeholder) : undefined}
         aria-describedby={describedBy || undefined}
         onClick={() => {
           if (disabled) return;
@@ -322,24 +322,25 @@ export function Select({
             ? "h-10 rounded-pill px-4"
             : "h-11 rounded-pill px-4",
           error ? "border-danger" : "border-hairline hover:bg-surface-pearl",
-          disabled ? "bg-surface-container-low opacity-60 cursor-not-allowed" : "cursor-pointer",
+          disabled
+            ? "bg-surface-container-low opacity-60 cursor-not-allowed"
+            : "cursor-pointer",
           shaking && "motion-input-shake",
           className,
         )}
       >
         <span className="flex min-w-0 items-center gap-2 truncate">
           {selectedOption?.icon && (
-            <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+            <span
+              className="inline-flex shrink-0 items-center"
+              aria-hidden="true"
+            >
               {selectedOption.icon}
             </span>
           )}
-          <span
-            className={cn(
-              "truncate",
-              !selectedOption && "text-outline",
-            )}
-          >
-            {selectedLabel ?? (selectedOption ? selectedOption.label : placeholder)}
+          <span className={cn("truncate", !selectedOption && "text-outline")}>
+            {selectedLabel ??
+              (selectedOption ? selectedOption.label : placeholder)}
           </span>
         </span>
         <ChevronDown
@@ -351,10 +352,16 @@ export function Select({
         />
       </button>
 
-      {portalTarget && menuNode ? createPortal(menuNode, portalTarget) : menuNode}
+      {portalTarget && menuNode
+        ? createPortal(menuNode, portalTarget)
+        : menuNode}
 
       {error && (
-        <p id={errorId} role="alert" className="text-xs font-medium text-danger">
+        <p
+          id={errorId}
+          role="alert"
+          className="text-xs font-medium text-danger"
+        >
           {error}
         </p>
       )}

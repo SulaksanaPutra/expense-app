@@ -10,13 +10,25 @@ import { useGroupsInvites } from "@/app/(app)/split-groups/hooks/use-groups-invi
 
 export interface SplitGroupEmailInvitesSectionProps {
   idPrefix: string;
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   inviteLinkUrl: string;
   canEdit: boolean;
   copiedGroupId: string | null;
   copyStatusText: string;
-  onCopyInviteLink: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+  onCopyInviteLink: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onNotify: (toast: {
+    tone: "success" | "error" | "info" | "warning";
+    title: string;
+    description: string;
+  }) => void;
 }
 
 export function SplitGroupEmailInvitesSection({
@@ -216,9 +228,7 @@ export function SplitGroupEmailInvitesSection({
                     size="sm"
                     loading={invites.revokingInviteId === inv.id}
                     aria-label={`Revoke invite for ${inv.invitedEmail}`}
-                    leftIcon={
-                      <Trash2 className="h-3 w-3" aria-hidden="true" />
-                    }
+                    leftIcon={<Trash2 className="h-3 w-3" aria-hidden="true" />}
                     onClick={() => void invites.handleRevokeInvite(inv)}
                     className="h-7 px-2 text-xs text-danger hover:bg-red-50"
                   >

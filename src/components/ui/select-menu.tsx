@@ -85,7 +85,10 @@ export function SelectMenu({
     >
       {isSearchable && (
         <div className="mb-1.5 flex shrink-0 items-center gap-2 rounded-pill border border-hairline bg-surface-container-low px-3 py-1.5">
-          <Search className="h-3.5 w-3.5 shrink-0 text-outline" aria-hidden="true" />
+          <Search
+            className="h-3.5 w-3.5 shrink-0 text-outline"
+            aria-hidden="true"
+          />
           <input
             ref={searchInputRef}
             id={`${selectId}-search`}
@@ -104,7 +107,7 @@ export function SelectMenu({
         id={listboxId}
         role="listbox"
         aria-labelledby={label ? labelId : undefined}
-        aria-label={!label ? ariaLabel ?? placeholder : undefined}
+        aria-label={!label ? (ariaLabel ?? placeholder) : undefined}
         aria-activedescendant={activeOptionId}
         className="min-h-0 flex-1 max-h-60 overflow-y-auto"
       >
@@ -141,7 +144,10 @@ export function SelectMenu({
               >
                 <span className="flex min-w-0 items-center gap-2">
                   {option.icon && (
-                    <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+                    <span
+                      className="inline-flex shrink-0 items-center"
+                      aria-hidden="true"
+                    >
                       {option.icon}
                     </span>
                   )}
@@ -155,7 +161,10 @@ export function SelectMenu({
                   </span>
                 </span>
                 {isSelected && (
-                  <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <Check
+                    className="h-4 w-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
                 )}
               </li>
             );

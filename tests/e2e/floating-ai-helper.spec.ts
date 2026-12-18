@@ -54,7 +54,11 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
     browser,
     baseURL,
   }) => {
-    const resolvedBaseUrl = baseURL || process.env.E2E_BASE_URL || process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:3000";
+    const resolvedBaseUrl =
+      baseURL ||
+      process.env.E2E_BASE_URL ||
+      process.env.PLAYWRIGHT_BASE_URL ||
+      "http://127.0.0.1:3000";
     await loginAsDemo(page);
     await suppressDemoOnboarding(page, userId);
 
@@ -65,18 +69,24 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
       "/settings",
     ]) {
       await page.goto(route, { waitUntil: "networkidle" });
-      await expect(page.getByTestId("floating-ai-helper-launcher")).toBeVisible();
+      await expect(
+        page.getByTestId("floating-ai-helper-launcher"),
+      ).toBeVisible();
     }
 
     await page.goto("/reports", { waitUntil: "networkidle" });
-    await expect(page.getByTestId("floating-ai-helper-launcher")).toHaveCount(0);
+    await expect(page.getByTestId("floating-ai-helper-launcher")).toHaveCount(
+      0,
+    );
 
     const anonContext = await browser.newContext();
     const anonPage = await anonContext.newPage();
     await stubExternalFonts(anonPage);
     const anonGuard = attachErrorGuard(anonPage);
     try {
-      await anonPage.goto(`${resolvedBaseUrl}/login`, { waitUntil: "networkidle" });
+      await anonPage.goto(`${resolvedBaseUrl}/login`, {
+        waitUntil: "networkidle",
+      });
       await expect(
         anonPage.getByTestId("floating-ai-helper-launcher"),
       ).toHaveCount(0);
@@ -213,7 +223,8 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
         body: JSON.stringify({
           data: {
             kind: "ACTION_PROPOSAL",
-            message: "Ready to create your split group. Please review and confirm.",
+            message:
+              "Ready to create your split group. Please review and confirm.",
             capabilities: [],
             followUpChips: [],
             actionProposal: {
@@ -274,7 +285,8 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
 
       const createResponsePromise = page.waitForResponse(
         (res) =>
-          res.url().includes("/api/groups") && res.request().method() === "POST",
+          res.url().includes("/api/groups") &&
+          res.request().method() === "POST",
       );
       await execCard.getByTestId("action-preview-card-confirm").click();
       const createResponse = await createResponsePromise;
@@ -290,9 +302,10 @@ test.describe("Floating AI Helper — Visibility, Ephemeral Chat, Redirects, Act
     } finally {
       const listRes = await page.request.get("/api/groups");
       if (listRes.ok()) {
-        const listJson = (await listRes.json().catch(() => null)) as
-          | { groups?: Array<{ id: string; name: string }>; data?: Array<{ id: string; name: string }> }
-          | null;
+        const listJson = (await listRes.json().catch(() => null)) as {
+          groups?: Array<{ id: string; name: string }>;
+          data?: Array<{ id: string; name: string }>;
+        } | null;
         const groups = listJson?.groups ?? listJson?.data ?? [];
         for (const g of groups) {
           if (g.name === createdGroupName) {

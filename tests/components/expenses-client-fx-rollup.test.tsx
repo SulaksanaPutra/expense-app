@@ -28,7 +28,9 @@ const CYCLE_SUMMARY_FIXTURE: GroupCycleSummaryResource[] = [
     totalExpensesCents: 10000,
     totalSettledCents: 0,
     transactionCount: 1,
-    categoryTotals: [{ category: "Food", amountCents: 10000, transactionCount: 1 }],
+    categoryTotals: [
+      { category: "Food", amountCents: 10000, transactionCount: 1 },
+    ],
     memberTotals: [{ userId: "user-1", paidCents: 10000, shareCents: 5000 }],
     updatedAt: "2026-11-15T00:00:00Z",
   },
@@ -81,7 +83,11 @@ function LedgerFxProbe({
     effectiveUserBaseCurrency: "USD",
   });
 
-  return <output data-testid="total-spend-cents">{kpi.totalGroupExpensesCents}</output>;
+  return (
+    <output data-testid="total-spend-cents">
+      {kpi.totalGroupExpensesCents}
+    </output>
+  );
 }
 
 describe("Issue #127: /expenses client-side live FX refresh", () => {
@@ -102,10 +108,10 @@ describe("Issue #127: /expenses client-side live FX refresh", () => {
         );
       }
       if (url.includes("cycle-summaries")) {
-        return new Response(
-          JSON.stringify({ data: CYCLE_SUMMARY_FIXTURE }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+        return new Response(JSON.stringify({ data: CYCLE_SUMMARY_FIXTURE }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
       }
       return new Response(JSON.stringify({ error: "Not mocked" }), {
         status: 404,

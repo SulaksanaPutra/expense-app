@@ -2,8 +2,7 @@ import * as React from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { cn } from "@/utils/cn";
 
-export interface TableHeadProps
-  extends React.ThHTMLAttributes<HTMLTableCellElement> {
+export interface TableHeadProps extends React.ThHTMLAttributes<HTMLTableCellElement> {
   sortable?: boolean;
   sortDirection?: "asc" | "desc" | null;
   onSort?: () => void;
@@ -45,9 +44,15 @@ export function TableHead({
           {sortDirection === "asc" ? (
             <ArrowUp className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           ) : sortDirection === "desc" ? (
-            <ArrowDown className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <ArrowDown
+              className="h-3.5 w-3.5 text-primary"
+              aria-hidden="true"
+            />
           ) : (
-            <ArrowUpDown className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
+            <ArrowUpDown
+              className="h-3.5 w-3.5 opacity-60"
+              aria-hidden="true"
+            />
           )}
         </button>
       ) : (

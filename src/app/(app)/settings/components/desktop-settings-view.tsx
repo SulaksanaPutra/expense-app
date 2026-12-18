@@ -255,10 +255,7 @@ export function DesktopSettingsView({
             </Card>
           </Card>
 
-          <SecuritySessionsCard
-            initialData={securityData}
-            onToast={onToast}
-          />
+          <SecuritySessionsCard initialData={securityData} onToast={onToast} />
         </div>
 
         <div className="flex flex-col gap-6 lg:col-span-5">

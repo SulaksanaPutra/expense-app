@@ -85,9 +85,7 @@ export function useExpenseInspectMeta(
         revisions: nextRevisions,
         adjustments: nextAdjustments,
         error:
-          errors.length > 0
-            ? `Unable to load ${errors.join(" and ")}.`
-            : null,
+          errors.length > 0 ? `Unable to load ${errors.join(" and ")}.` : null,
       });
     })();
 

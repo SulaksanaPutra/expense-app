@@ -2,7 +2,13 @@
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,8 +50,18 @@ import type { ExpensesClientProps } from "@/app/(app)/expenses/components/expens
 import type { computeExpensesKpiSummary } from "@/app/(app)/expenses/utils/expenses-rollup";
 
 const USERS: Record<string, UserResource> = {
-  "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
-  "u-elena": { id: "u-elena", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
+  "u-alex": {
+    id: "u-alex",
+    fullName: "Alex Rivera",
+    email: "alex@example.com",
+    avatarUrl: null,
+  },
+  "u-elena": {
+    id: "u-elena",
+    fullName: "Elena Rostova",
+    email: "elena@example.com",
+    avatarUrl: null,
+  },
 };
 
 function makeEmptyKpiSummary(
@@ -81,7 +97,18 @@ function makeEmptyKpiSummary(
   };
 }
 
-const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+})[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -98,7 +125,9 @@ const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { 
   },
 ];
 
-function makeExpenseGroup(role: "ADMIN" | "MEMBER"): ExpensesClientProps["initialGroups"][number][] {
+function makeExpenseGroup(
+  role: "ADMIN" | "MEMBER",
+): ExpensesClientProps["initialGroups"][number][] {
   return [
     {
       id: "grp-apt4b",
@@ -220,7 +249,11 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
       const user = userEvent.setup();
 
       render(
-        <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
+        <AppShell
+          groups={SHELL_GROUPS}
+          user={SHELL_USER}
+          initialCycle="2026-11"
+        >
           <ExpensesClient
             currentUserId="u-alex"
             userBaseCurrency="USD"
@@ -346,7 +379,9 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
             const currentExpenses = deleted
               ? SAMPLE_EXPENSES.filter((e) => e.id !== "exp-alex-unlocked")
               : edited
-                ? SAMPLE_EXPENSES.map((e) => (e.id === "exp-elena-unlocked" ? updatedElenaExpense : e))
+                ? SAMPLE_EXPENSES.map((e) =>
+                    e.id === "exp-elena-unlocked" ? updatedElenaExpense : e,
+                  )
                 : SAMPLE_EXPENSES;
             return new Response(
               JSON.stringify({
@@ -356,7 +391,10 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
               { status: 200, headers: { "Content-Type": "application/json" } },
             );
           }
-          if (url.includes("/cycle-summaries") && url.includes("cycleSlug=2026-11")) {
+          if (
+            url.includes("/cycle-summaries") &&
+            url.includes("cycleSlug=2026-11")
+          ) {
             const totalCents = deleted ? 14000 : edited ? 24000 : 20000;
             const txCount = deleted ? 2 : 3;
             return new Response(
@@ -371,8 +409,20 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
                     totalExpensesCents: totalCents,
                     totalSettledCents: 0,
                     transactionCount: txCount,
-                    categoryTotals: [{ category: "Utilities", amountCents: totalCents, transactionCount: txCount }],
-                    memberTotals: [{ userId: "u-alex", paidCents: 0, shareCents: Math.floor(totalCents / 2) }],
+                    categoryTotals: [
+                      {
+                        category: "Utilities",
+                        amountCents: totalCents,
+                        transactionCount: txCount,
+                      },
+                    ],
+                    memberTotals: [
+                      {
+                        userId: "u-alex",
+                        paidCents: 0,
+                        shareCents: Math.floor(totalCents / 2),
+                      },
+                    ],
                     updatedAt: "2026-11-28T12:00:00.000Z",
                   },
                 ],
@@ -380,11 +430,17 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
               { status: 200, headers: { "Content-Type": "application/json" } },
             );
           }
-          if (url.includes("/cycle-summaries") || url.includes("/balances") || url.includes("/debts") || url.startsWith("/api/settlements") || url.startsWith("/api/billing-cycles")) {
-            return new Response(
-              JSON.stringify({ data: [] }),
-              { status: 200, headers: { "Content-Type": "application/json" } },
-            );
+          if (
+            url.includes("/cycle-summaries") ||
+            url.includes("/balances") ||
+            url.includes("/debts") ||
+            url.startsWith("/api/settlements") ||
+            url.startsWith("/api/billing-cycles")
+          ) {
+            return new Response(JSON.stringify({ data: [] }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
           }
 
           return new Response(
@@ -394,7 +450,11 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         });
 
       render(
-        <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
+        <AppShell
+          groups={SHELL_GROUPS}
+          user={SHELL_USER}
+          initialCycle="2026-11"
+        >
           <ExpensesClient
             currentUserId="u-alex"
             userBaseCurrency="USD"
@@ -501,7 +561,9 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         }),
       );
 
-      const initialNotifications: NonNullable<AppShellProps["initialNotifications"]>[number][] = [
+      const initialNotifications: NonNullable<
+        AppShellProps["initialNotifications"]
+      >[number][] = [
         {
           id: "notif-rev-1",
           title: "Expense share updated",
@@ -529,8 +591,12 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
       await user.click(bellBtn);
 
       const region = screen.getByRole("region", { name: "Notifications" });
-      expect(within(region).getByText("Expense share updated")).toBeInTheDocument();
-      expect(within(region).getByText(/\$40\.00 to \$60\.00/)).toBeInTheDocument();
+      expect(
+        within(region).getByText("Expense share updated"),
+      ).toBeInTheDocument();
+      expect(
+        within(region).getByText(/\$40\.00 to \$60\.00/),
+      ).toBeInTheDocument();
 
       await user.click(
         within(region).getByRole("button", { name: "Mark all read" }),
@@ -580,7 +646,11 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         });
 
       render(
-        <AppShell groups={SHELL_GROUPS} user={SHELL_USER} initialCycle="2026-11">
+        <AppShell
+          groups={SHELL_GROUPS}
+          user={SHELL_USER}
+          initialCycle="2026-11"
+        >
           <ExpensesClient
             currentUserId="u-alex"
             userBaseCurrency="USD"
@@ -615,14 +685,18 @@ describe("Itemized Transactions Edit Mode (ExpenseRevision), Soft-Delete & Role 
         ).toBe(true);
         expect(
           fetchMock.mock.calls.some(([input]) =>
-            String(input).includes("/api/expenses/exp-alex-unlocked/adjustments"),
+            String(input).includes(
+              "/api/expenses/exp-alex-unlocked/adjustments",
+            ),
           ),
         ).toBe(true);
       });
       await waitFor(() => {
         expect(within(dialog).queryByText(/Loading/i)).not.toBeInTheDocument();
       });
-      expect(within(dialog).queryByText(/Unable to load/i)).not.toBeInTheDocument();
+      expect(
+        within(dialog).queryByText(/Unable to load/i),
+      ).not.toBeInTheDocument();
     },
   );
 });

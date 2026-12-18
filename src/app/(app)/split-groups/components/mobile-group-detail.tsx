@@ -21,11 +21,18 @@ import { buildInvitePath } from "@/app/(app)/split-groups/utils/group-ui-helpers
 
 export interface MobileGroupDetailProps {
   detailCardRef: React.RefObject<HTMLElement | null>;
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   spotlightTab: "members" | "rules";
   onSpotlightTabChange: (tab: "members" | "rules") => void;
   currentUserId?: string;
-  simplifiedTransfers: { payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number]; amountCents: number }[];
+  simplifiedTransfers: {
+    payer: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
+    recipient: ReturnType<typeof composeSplitGroupViewModel>["members"][number];
+    amountCents: number;
+  }[];
   sendingReminderKeys: Record<string, boolean>;
   getActiveCooldown: (
     groupId: string,
@@ -36,22 +43,56 @@ export interface MobileGroupDetailProps {
   onBackToAllGroups: () => void;
   onOpenEditRatios: () => void;
   onSendReminder: (
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onRemoveMember: (
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onOpenSettlementModal: (debtKey: string) => void;
-  onCopyInviteLink: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onArchiveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onLeaveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onRulesSaved: (
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
-    shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+  onCopyInviteLink: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
   ) => void;
-  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+  onArchiveGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onLeaveGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onRulesSaved: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+    shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        avatarUrl?: string | null;
+      }>;
+    },
+  ) => void;
+  onNotify: (toast: {
+    tone: "success" | "error" | "info" | "warning";
+    title: string;
+    description: string;
+  }) => void;
 }
 
 export function MobileGroupDetail({
@@ -76,7 +117,9 @@ export function MobileGroupDetail({
   onRulesSaved,
   onNotify,
 }: MobileGroupDetailProps) {
-  const detailTabOptions = React.useMemo<Array<SegmentedOptionProps<"members" | "rules">>>(
+  const detailTabOptions = React.useMemo<
+    Array<SegmentedOptionProps<"members" | "rules">>
+  >(
     () => [
       { value: "members", label: `Members (${group.members.length})` },
       { value: "rules", label: "Rules & Invite" },

@@ -22,7 +22,10 @@ export interface ProgressBarProps {
   className?: string;
 }
 
-function resolveToneColor(tone: NonNullable<ProgressBarProps["tone"]>, percent: number): string {
+function resolveToneColor(
+  tone: NonNullable<ProgressBarProps["tone"]>,
+  percent: number,
+): string {
   if (tone === "auto") {
     if (percent >= 90) return "bg-danger";
     if (percent >= 75) return "bg-warning";
@@ -131,7 +134,10 @@ export interface ProgressRingProps {
   className?: string;
 }
 
-function resolveRingStroke(tone: NonNullable<ProgressBarProps["tone"]>, percent: number): string {
+function resolveRingStroke(
+  tone: NonNullable<ProgressBarProps["tone"]>,
+  percent: number,
+): string {
   if (tone === "auto") {
     if (percent >= 90) return DESIGN_TOKENS.colors.danger;
     if (percent >= 75) return DESIGN_TOKENS.colors.warning;
@@ -179,7 +185,10 @@ export function ProgressRing({
       aria-valuemax={safeMax}
       aria-valuetext={valueText ?? `${percent}%`}
       style={{ width: size, height: size }}
-      className={cn("relative inline-flex shrink-0 items-center justify-center", className)}
+      className={cn(
+        "relative inline-flex shrink-0 items-center justify-center",
+        className,
+      )}
     >
       <svg
         width={size}

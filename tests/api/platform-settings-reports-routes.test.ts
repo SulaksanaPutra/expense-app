@@ -79,8 +79,20 @@ const mockUserSetting: UserSetting = {
 };
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createTableMockClient(tableRows: Record<string, unknown[]>) {
@@ -222,7 +234,11 @@ describe("Settings, Handles & Expense Reports Hono Routes", () => {
     const createHandleRes = await app.request("/api/settings/handles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ provider: "VENMO", handle: "@jordan", isDefault: true }),
+      body: JSON.stringify({
+        provider: "VENMO",
+        handle: "@jordan",
+        isDefault: true,
+      }),
     });
     expect(createHandleRes.status).toBe(201);
   });

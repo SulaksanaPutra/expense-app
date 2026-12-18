@@ -56,8 +56,22 @@ export function resolveGroupCategory(
 }
 
 export function toShellGroupSummary(
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
-): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  },
+): ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+} {
   return {
     id: group.id,
     name: group.name,
@@ -86,34 +100,48 @@ export function toShellGroupSummary(
 
 export function buildOptimisticGroupViewModel(
   group: GroupResource,
-  shellGroup?: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }),
+  shellGroup?: ReturnType<typeof composeShellState>["groups"][number] & {
+    allowAnyMemberAddExpense?: boolean;
+    requireReceiptOver100?: boolean;
+    members?: Array<{
+      id: string;
+      fullName: string;
+      email?: string;
+      avatarUrl?: string | null;
+      sharePercentage?: number;
+      shareUnits?: number;
+    }>;
+  },
   currentUserId?: string | null,
-): (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) {
-  const members: ReturnType<typeof composeSplitGroupViewModel>["members"][number][] = (shellGroup?.members ?? []).map(
-    (m, idx) => ({
-      groupId: group.id,
-      userId: m.id,
-      user: {
-        id: m.id,
-        fullName: m.fullName,
-        email: m.email ?? "",
-        avatarUrl: m.avatarUrl ?? null,
-      },
-      role:
-        idx === 0 || (currentUserId && m.id === currentUserId)
-          ? "ADMIN"
-          : "MEMBER",
-      status: "ACTIVE",
-      sharePercentage: m.sharePercentage ?? 100,
-      shareUnits: m.shareUnits ?? 1,
-      joinedAt: group.createdAt,
-      isCurrentUser: Boolean(currentUserId && m.id === currentUserId),
-      isGuest: false,
-      balanceCents: 0,
-      paidThisPeriodCents: 0,
-      shareThisPeriodCents: 0,
-    }),
-  );
+): ReturnType<typeof composeSplitGroupViewModel> & {
+  isCurrentCycleClosed?: boolean;
+  auditLogs?: GroupAuditLogResource[];
+} {
+  const members: ReturnType<
+    typeof composeSplitGroupViewModel
+  >["members"][number][] = (shellGroup?.members ?? []).map((m, idx) => ({
+    groupId: group.id,
+    userId: m.id,
+    user: {
+      id: m.id,
+      fullName: m.fullName,
+      email: m.email ?? "",
+      avatarUrl: m.avatarUrl ?? null,
+    },
+    role:
+      idx === 0 || (currentUserId && m.id === currentUserId)
+        ? "ADMIN"
+        : "MEMBER",
+    status: "ACTIVE",
+    sharePercentage: m.sharePercentage ?? 100,
+    shareUnits: m.shareUnits ?? 1,
+    joinedAt: group.createdAt,
+    isCurrentUser: Boolean(currentUserId && m.id === currentUserId),
+    isGuest: false,
+    balanceCents: 0,
+    paidThisPeriodCents: 0,
+    shareThisPeriodCents: 0,
+  }));
 
   return {
     ...group,

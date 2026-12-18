@@ -1,6 +1,10 @@
 import { assertPresentKey, createTransformer } from "@/lib/transform";
 import type { Expense, SplitMethod } from "@/types";
-import type { ApiResponse, PaginationRequest, PaginationResponse } from "./common";
+import type {
+  ApiResponse,
+  PaginationRequest,
+  PaginationResponse,
+} from "./common";
 import type { UserResource } from "./users";
 
 export interface SplitBreakdownOutput {
@@ -18,11 +22,7 @@ export interface ListExpensesRequest extends PaginationRequest {
   status?: "all" | "settled" | "pending";
   searchQuery?: string;
   sortBy?:
-    | "date-desc"
-    | "date-asc"
-    | "amount-desc"
-    | "amount-asc"
-    | "share-desc";
+    "date-desc" | "date-asc" | "amount-desc" | "amount-asc" | "share-desc";
 }
 
 export interface ExpenseSplitItemRequest {

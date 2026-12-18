@@ -21,22 +21,99 @@ export { SIDEBAR_COLLAPSED_STORAGE_KEY };
 
 const ActiveGroupContext = React.createContext<{
   pathname: string;
-  groups: Array<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  groups: Array<
+    ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    }
+  >;
   archivedGroupIds: string[];
   activeGroupCount: number;
   activeGroupId: string;
-  activeGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
+  activeGroup:
+    | (ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      })
+    | null;
   cycle: string;
-  user: (NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }) | null;
+  user:
+    | (NonNullable<ReturnType<typeof composeShellState>["user"]> & {
+        receiptStorageUsedBytes?: number;
+      })
+    | null;
   updateReceiptStorageUsedBytes: (usedBytes: number) => void;
-  updateUserPreferences: (patch: Partial<NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }>) => void;
-  updateGroupPreferences: (groupId: string, patch: Partial<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>) => void;
-  notifications: Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>;
+  updateUserPreferences: (
+    patch: Partial<
+      NonNullable<ReturnType<typeof composeShellState>["user"]> & {
+        receiptStorageUsedBytes?: number;
+      }
+    >,
+  ) => void;
+  updateGroupPreferences: (
+    groupId: string,
+    patch: Partial<
+      ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      }
+    >,
+  ) => void;
+  notifications: Array<
+    Pick<
+      NotificationResource,
+      "id" | "title" | "description" | "timestamp" | "unread"
+    > &
+      Partial<
+        Pick<
+          NotificationResource,
+          "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency"
+        >
+      >
+  >;
   unreadNotificationCount: number;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   setActiveGroup: (groupId: string) => void;
-  upsertGroup: (group: ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }, options?: { activate?: boolean }) => void;
+  upsertGroup: (
+    group: ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    },
+    options?: { activate?: boolean },
+  ) => void;
   setCycle: (cycle: string) => void;
   stepCycle: (deltaMonths: number) => void;
   buildNavHref: (
@@ -56,11 +133,39 @@ const ActiveGroupContext = React.createContext<{
 } | null>(null);
 
 export interface ActiveGroupProviderProps {
-  groups: Array<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
-  user?: (NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }) | null;
+  groups: Array<
+    ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    }
+  >;
+  user?:
+    | (NonNullable<ReturnType<typeof composeShellState>["user"]> & {
+        receiptStorageUsedBytes?: number;
+      })
+    | null;
   initialGroupId?: string;
   initialCycle?: string;
-  initialNotifications?: Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>;
+  initialNotifications?: Array<
+    Pick<
+      NotificationResource,
+      "id" | "title" | "description" | "timestamp" | "unread"
+    > &
+      Partial<
+        Pick<
+          NotificationResource,
+          "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency"
+        >
+      >
+  >;
   onAddExpense?: () => void;
   children: React.ReactNode;
 }
@@ -74,12 +179,56 @@ export function ActiveGroupProvider({
   onAddExpense,
   children,
 }: ActiveGroupProviderProps) {
-  const [localGroups, setLocalGroups] = React.useState<Array<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>>([]);
+  const [localGroups, setLocalGroups] = React.useState<
+    Array<
+      ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      }
+    >
+  >([]);
   const [groupOverrides, setGroupOverrides] = React.useState<
-    Record<string, Partial<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>>
+    Record<
+      string,
+      Partial<
+        ReturnType<typeof composeShellState>["groups"][number] & {
+          members?: Array<{
+            id: string;
+            fullName: string;
+            email?: string;
+            avatarUrl?: string | null;
+            sharePercentage?: number;
+            shareUnits?: number;
+          }>;
+          allowAnyMemberAddExpense?: boolean;
+          requireReceiptOver100?: boolean;
+        }
+      >
+    >
   >({});
   const [splitCountState, setSplitCountState] = React.useState<{
-    forGroups: Array<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+    forGroups: Array<
+      ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      }
+    >;
     deltas: Record<string, number>;
   }>({ forGroups: groups, deltas: {} });
 
@@ -91,7 +240,10 @@ export function ActiveGroupProvider({
   React.useEffect(() => {
     const handleExpenseCreated = (event: Event) => {
       const detail = (
-        event as CustomEvent<{ groupId?: string | null; group_id?: string | null }>
+        event as CustomEvent<{
+          groupId?: string | null;
+          group_id?: string | null;
+        }>
       ).detail;
       const gid = detail?.groupId ?? detail?.group_id;
       if (!gid) return;
@@ -103,32 +255,69 @@ export function ActiveGroupProvider({
         };
       });
     };
-    window.addEventListener("ledgersplit:expense-created", handleExpenseCreated);
-    return () => window.removeEventListener("ledgersplit:expense-created", handleExpenseCreated);
+    window.addEventListener(
+      "ledgersplit:expense-created",
+      handleExpenseCreated,
+    );
+    return () =>
+      window.removeEventListener(
+        "ledgersplit:expense-created",
+        handleExpenseCreated,
+      );
   }, [groups]);
 
   React.useEffect(() => {
     const handleGroupCreated = (event: Event) => {
-      const created = (event as CustomEvent<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>).detail;
+      const created = (
+        event as CustomEvent<
+          ReturnType<typeof composeShellState>["groups"][number] & {
+            members?: Array<{
+              id: string;
+              fullName: string;
+              email?: string;
+              avatarUrl?: string | null;
+              sharePercentage?: number;
+              shareUnits?: number;
+            }>;
+            allowAnyMemberAddExpense?: boolean;
+            requireReceiptOver100?: boolean;
+          }
+        >
+      ).detail;
       if (!created?.id) return;
       setLocalGroups((prev) =>
         prev.some((item) => item.id === created.id) ? prev : [...prev, created],
       );
     };
     window.addEventListener("ledgersplit:group-created", handleGroupCreated);
-    return () => window.removeEventListener("ledgersplit:group-created", handleGroupCreated);
+    return () =>
+      window.removeEventListener(
+        "ledgersplit:group-created",
+        handleGroupCreated,
+      );
   }, []);
 
   const archivedGroupIds = React.useMemo(
-    () =>
-      localGroups
-        .filter((g) => g.status === "ARCHIVED")
-        .map((g) => g.id),
+    () => localGroups.filter((g) => g.status === "ARCHIVED").map((g) => g.id),
     [localGroups],
   );
 
   const nonArchivedGroups = React.useMemo(() => {
-    const baseById = new Map<string, ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>();
+    const baseById = new Map<
+      string,
+      ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      }
+    >();
     for (const g of groups) {
       baseById.set(g.id, g);
     }
@@ -136,7 +325,20 @@ export function ActiveGroupProvider({
       const existing = baseById.get(g.id);
       baseById.set(g.id, existing ? { ...existing, ...g } : g);
     }
-    const result: Array<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }> = [];
+    const result: Array<
+      ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      }
+    > = [];
     for (const base of baseById.values()) {
       const override = groupOverrides[base.id];
       const merged = override ? { ...base, ...override } : base;
@@ -144,7 +346,10 @@ export function ActiveGroupProvider({
       const delta = splitCountDeltas[merged.id] ?? 0;
       result.push(
         delta !== 0
-          ? { ...merged, activeSplitCount: Math.max(0, merged.activeSplitCount + delta) }
+          ? {
+              ...merged,
+              activeSplitCount: Math.max(0, merged.activeSplitCount + delta),
+            }
           : merged,
       );
     }
@@ -156,15 +361,34 @@ export function ActiveGroupProvider({
     [nonArchivedGroups],
   );
 
-  const urlState = useShellUrlState({ availableIds, initialGroupId, initialCycle });
+  const urlState = useShellUrlState({
+    availableIds,
+    initialGroupId,
+    initialCycle,
+  });
 
   const activeGroup = React.useMemo(
-    () => nonArchivedGroups.find((g) => g.id === urlState.activeGroupId) ?? null,
+    () =>
+      nonArchivedGroups.find((g) => g.id === urlState.activeGroupId) ?? null,
     [nonArchivedGroups, urlState.activeGroupId],
   );
 
   const upsertGroup = React.useCallback(
-    (group: ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }, options?: { activate?: boolean }) => {
+    (
+      group: ReturnType<typeof composeShellState>["groups"][number] & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      },
+      options?: { activate?: boolean },
+    ) => {
       setLocalGroups((prev) => {
         const idx = prev.findIndex((item) => item.id === group.id);
         if (idx === -1) return [...prev, group];
@@ -184,7 +408,10 @@ export function ActiveGroupProvider({
     getSidebarCollapsedSnapshot,
     getSidebarCollapsedServerSnapshot,
   );
-  const setSidebarCollapsed = React.useCallback((next: boolean) => writeSidebarCollapsed(next), []);
+  const setSidebarCollapsed = React.useCallback(
+    (next: boolean) => writeSidebarCollapsed(next),
+    [],
+  );
   const toggleSidebarCollapsed = React.useCallback(
     () => writeSidebarCollapsed(!getSidebarCollapsedSnapshot()),
     [],
@@ -205,7 +432,11 @@ export function ActiveGroupProvider({
   } | null>(null);
   const [userPrefOverride, setUserPrefOverride] = React.useState<{
     userId: string;
-    patch: Partial<NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }>;
+    patch: Partial<
+      NonNullable<ReturnType<typeof composeShellState>["user"]> & {
+        receiptStorageUsedBytes?: number;
+      }
+    >;
   } | null>(null);
 
   const notifState = useShellNotifications(initialNotifications);
@@ -218,7 +449,12 @@ export function ActiveGroupProvider({
     onNotificationsSynced: notifState.setRealtimeAddedNotifications,
   });
 
-  const effectiveUser = React.useMemo<(NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }) | null>(() => {
+  const effectiveUser = React.useMemo<
+    | (NonNullable<ReturnType<typeof composeShellState>["user"]> & {
+        receiptStorageUsedBytes?: number;
+      })
+    | null
+  >(() => {
     if (!user) return null;
     let nextUser = user;
     if (userPrefOverride && userPrefOverride.userId === user.id) {
@@ -229,7 +465,10 @@ export function ActiveGroupProvider({
       userStorageOverride.userId === user.id &&
       userStorageOverride.baseBytes === user.receiptStorageUsedBytes
     ) {
-      nextUser = { ...nextUser, receiptStorageUsedBytes: userStorageOverride.overrideBytes };
+      nextUser = {
+        ...nextUser,
+        receiptStorageUsedBytes: userStorageOverride.overrideBytes,
+      };
     }
     return nextUser;
   }, [user, userPrefOverride, userStorageOverride]);
@@ -247,20 +486,46 @@ export function ActiveGroupProvider({
   );
 
   const updateUserPreferences = React.useCallback(
-    (patch: Partial<NonNullable<ReturnType<typeof composeShellState>["user"]> & { receiptStorageUsedBytes?: number }>) => {
+    (
+      patch: Partial<
+        NonNullable<ReturnType<typeof composeShellState>["user"]> & {
+          receiptStorageUsedBytes?: number;
+        }
+      >,
+    ) => {
       if (!user) return;
       setUserPrefOverride((prev) => ({
         userId: user.id,
-        patch: prev && prev.userId === user.id ? { ...prev.patch, ...patch } : patch,
+        patch:
+          prev && prev.userId === user.id ? { ...prev.patch, ...patch } : patch,
       }));
     },
     [user],
   );
 
   const updateGroupPreferences = React.useCallback(
-    (groupId: string, patch: Partial<ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>) => {
+    (
+      groupId: string,
+      patch: Partial<
+        ReturnType<typeof composeShellState>["groups"][number] & {
+          members?: Array<{
+            id: string;
+            fullName: string;
+            email?: string;
+            avatarUrl?: string | null;
+            sharePercentage?: number;
+            shareUnits?: number;
+          }>;
+          allowAnyMemberAddExpense?: boolean;
+          requireReceiptOver100?: boolean;
+        }
+      >,
+    ) => {
       if (!groupId) return;
-      setGroupOverrides((prev) => ({ ...prev, [groupId]: { ...(prev[groupId] ?? {}), ...patch } }));
+      setGroupOverrides((prev) => ({
+        ...prev,
+        [groupId]: { ...(prev[groupId] ?? {}), ...patch },
+      }));
     },
     [],
   );
@@ -308,11 +573,24 @@ export function ActiveGroupProvider({
       closeAddExpense,
     }),
     [
-      activeGroup, addExpenseOpen, archivedGroupIds, closeAddExpense, effectiveUser,
-      mobileDrawerOpen, nonArchivedGroups, notifState, openAddExpense,
-      searchOpen, setSidebarCollapsed, sidebarCollapsed, toggleSidebarCollapsed,
-      updateGroupPreferences, updateReceiptStorageUsedBytes,
-      updateUserPreferences, upsertGroup, urlState,
+      activeGroup,
+      addExpenseOpen,
+      archivedGroupIds,
+      closeAddExpense,
+      effectiveUser,
+      mobileDrawerOpen,
+      nonArchivedGroups,
+      notifState,
+      openAddExpense,
+      searchOpen,
+      setSidebarCollapsed,
+      sidebarCollapsed,
+      toggleSidebarCollapsed,
+      updateGroupPreferences,
+      updateReceiptStorageUsedBytes,
+      updateUserPreferences,
+      upsertGroup,
+      urlState,
     ],
   );
 

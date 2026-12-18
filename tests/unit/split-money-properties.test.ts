@@ -14,7 +14,6 @@ import {
   parseSignedCurrencyInputToMinorUnits,
 } from "@/utils/money";
 
-
 /**
  * Deterministic Mulberry32 seeded PRNG for reproducible spec-conditioned
  * property-based testing (zero flakiness across CI runs).
@@ -214,8 +213,12 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
       );
       const remainder = amountCents - floorAllocated;
       if (remainder > 0) {
-        const payerFloor = Math.floor((amountCents * weights[payerIdx]) / totalWeight);
-        expect(breakdown[payerIdx].share_cents).toBeGreaterThanOrEqual(payerFloor + 1);
+        const payerFloor = Math.floor(
+          (amountCents * weights[payerIdx]) / totalWeight,
+        );
+        expect(breakdown[payerIdx].share_cents).toBeGreaterThanOrEqual(
+          payerFloor + 1,
+        );
       }
     }
   });
@@ -224,7 +227,10 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 10_000_000 }),
-        fc.array(fc.integer({ min: 1, max: 100 }), { minLength: 1, maxLength: 15 }),
+        fc.array(fc.integer({ min: 1, max: 100 }), {
+          minLength: 1,
+          maxLength: 15,
+        }),
         fc.nat(),
         (totalCents, weights, payerSeed) => {
           const participantIds = weights.map((_, idx) => `fc-u-${idx}`);
@@ -235,7 +241,10 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
             paidBy,
             participantIds,
           });
-          const equalSum = equalBreakdown.reduce((acc, item) => acc + item.share_cents, 0);
+          const equalSum = equalBreakdown.reduce(
+            (acc, item) => acc + item.share_cents,
+            0,
+          );
           expect(equalSum).toBe(totalCents);
           for (const item of equalBreakdown) {
             expect(Number.isSafeInteger(item.share_cents)).toBe(true);
@@ -293,9 +302,9 @@ describe("Spec-Conditioned Property-Based Tests (docs/domain-model.md)", () => {
       expect(parsedSigned).toBe(signedAmount === 0 ? 0 : signedAmount);
 
       // Same-currency conversion must be exact identity
-      expect(convertMinorUnitsToCurrency(signedAmount, currency, currency)).toBe(
-        signedAmount === 0 ? 0 : signedAmount,
-      );
+      expect(
+        convertMinorUnitsToCurrency(signedAmount, currency, currency),
+      ).toBe(signedAmount === 0 ? 0 : signedAmount);
     }
   });
 });

@@ -20,7 +20,11 @@ export interface AlertBannerProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const TONE_STYLES: Record<
   NonNullable<AlertBannerProps["tone"]>,
-  { container: string; iconColor: string; Icon: React.ComponentType<{ className?: string }> }
+  {
+    container: string;
+    iconColor: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }
 > = {
   info: {
     container: "bg-primary/8 border-primary/25 text-on-surface",

@@ -18,7 +18,26 @@ import { getExpensePermissions } from "@/app/(app)/expenses/utils/expenses-rollu
 export interface ExpenseInspectModalProps {
   inspectExpense: ExpenseResource | null;
   onCloseInspect: () => void;
-  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
+  initialGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   currentUserId: string;
   isSettled: boolean;
   onEditExpense?: (exp: ExpenseResource) => void;

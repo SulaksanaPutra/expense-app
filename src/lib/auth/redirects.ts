@@ -1,7 +1,4 @@
-import {
-  DEFAULT_AUTH_REDIRECT,
-  sanitizeRedirectPath,
-} from "@/utils/url-state";
+import { DEFAULT_AUTH_REDIRECT, sanitizeRedirectPath } from "@/utils/url-state";
 
 export { DEFAULT_AUTH_REDIRECT, sanitizeRedirectPath };
 

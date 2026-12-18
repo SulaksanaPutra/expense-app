@@ -37,7 +37,9 @@ const {
 }));
 
 vi.mock("@/services/expenses.service", async (importOriginal) => {
-  const actual = await importOriginal<{ expensesService: Record<string, unknown> }>();
+  const actual = await importOriginal<{
+    expensesService: Record<string, unknown>;
+  }>();
   return {
     expensesService: {
       ...actual.expensesService,
@@ -75,8 +77,20 @@ import { expenseReportsController } from "@/controllers/expense-reports.controll
 import { expensesController } from "@/controllers/expenses.controller";
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createTableMockClient(tableRows: Record<string, unknown[]>) {
@@ -196,17 +210,48 @@ describe("Shared Ledger Expenses & Reports Controllers", () => {
         ],
         groups: [SAMPLE_GROUP],
         group_members: [
-          { group_id: GRP_1, user_id: U_ALEX, role: MEMBER_ROLE.ADMIN, status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS },
-          { group_id: GRP_1, user_id: U_ELENA, role: MEMBER_ROLE.MEMBER, status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS },
+          {
+            group_id: GRP_1,
+            user_id: U_ALEX,
+            role: MEMBER_ROLE.ADMIN,
+            status: MEMBER_STATUS.ACTIVE,
+            share_percentage: 50,
+            share_units: 1,
+            joined_at: TS,
+          },
+          {
+            group_id: GRP_1,
+            user_id: U_ELENA,
+            role: MEMBER_ROLE.MEMBER,
+            status: MEMBER_STATUS.ACTIVE,
+            share_percentage: 50,
+            share_units: 1,
+            joined_at: TS,
+          },
         ],
       }),
     );
-    listExpensesMock.mockResolvedValue({ expenses: [SAMPLE_EXPENSE], totalCount: 1 });
+    listExpensesMock.mockResolvedValue({
+      expenses: [SAMPLE_EXPENSE],
+      totalCount: 1,
+    });
     getExpenseByIdMock.mockResolvedValue(SAMPLE_EXPENSE);
-    listReportsMock.mockResolvedValue({ reports: [], totalCount: 0, truncated: false, limit: 1000, lastSyncedAt: null });
+    listReportsMock.mockResolvedValue({
+      reports: [],
+      totalCount: 0,
+      truncated: false,
+      limit: 1000,
+      lastSyncedAt: null,
+    });
     createExpenseAtomicMock.mockResolvedValue(SAMPLE_EXPENSE);
-    updateExpenseAtomicMock.mockResolvedValue({ ...SAMPLE_EXPENSE, description: "Updated Groceries" });
-    softDeleteExpenseAtomicMock.mockResolvedValue({ expenseId: EXP_1, deletedAt: TS });
+    updateExpenseAtomicMock.mockResolvedValue({
+      ...SAMPLE_EXPENSE,
+      description: "Updated Groceries",
+    });
+    softDeleteExpenseAtomicMock.mockResolvedValue({
+      expenseId: EXP_1,
+      deletedAt: TS,
+    });
   });
 
   afterEach(() => {

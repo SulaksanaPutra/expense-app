@@ -48,7 +48,12 @@ const BUILDER_METHODS = [
 function createWrappedMockClient(
   resultQueue: MockSupabaseResult[],
   authOverrides: {
-    user?: { id: string; email?: string; app_metadata?: Record<string, unknown>; identities?: Array<{ provider: string }> } | null;
+    user?: {
+      id: string;
+      email?: string;
+      app_metadata?: Record<string, unknown>;
+      identities?: Array<{ provider: string }>;
+    } | null;
     authError?: { message: string } | null;
     accessToken?: string | null;
     signOutError?: { message: string } | null;
@@ -83,12 +88,24 @@ function createWrappedMockClient(
     }),
     auth: {
       getUser: vi.fn(async () => ({
-        data: { user: authOverrides.user === undefined ? { id: USER_ID, email: "alice@example.com", app_metadata: { provider: "google" }, identities: [{ provider: "google" }] } : authOverrides.user },
+        data: {
+          user:
+            authOverrides.user === undefined
+              ? {
+                  id: USER_ID,
+                  email: "alice@example.com",
+                  app_metadata: { provider: "google" },
+                  identities: [{ provider: "google" }],
+                }
+              : authOverrides.user,
+        },
         error: authOverrides.authError ?? null,
       })),
       getSession: vi.fn(async () => ({
         data: {
-          session: authOverrides.accessToken ? { access_token: authOverrides.accessToken } : null,
+          session: authOverrides.accessToken
+            ? { access_token: authOverrides.accessToken }
+            : null,
         },
         error: null,
       })),

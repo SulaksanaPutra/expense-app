@@ -14,11 +14,25 @@ import { useActiveGroup } from "./active-group-context";
 import { getNotificationTypeLabel } from "./utils/notifications";
 import type { NotificationResource } from "@/dto/notifications";
 
-function getNotificationAvatarLabel(item: Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>): string | null {
+function getNotificationAvatarLabel(
+  item: Pick<
+    NotificationResource,
+    "id" | "title" | "description" | "timestamp" | "unread"
+  > &
+    Partial<
+      Pick<
+        NotificationResource,
+        "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency"
+      >
+    >,
+): string | null {
   if (item.type === "LEASE_ARCHIVE_PROMPT") return null;
   const source = `${item.title} ${item.description}`.trim();
   const match = source.match(/^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+/);
-  if (match && !["New", "Share", "Settlement", "Cycle", "You"].includes(match[1])) {
+  if (
+    match &&
+    !["New", "Share", "Settlement", "Cycle", "You"].includes(match[1])
+  ) {
     return match[1];
   }
   return item.title;
@@ -61,7 +75,10 @@ export function NotificationBell({
     }
 
     const handleOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
         onOpenChange(false);
       }
     };
@@ -103,7 +120,10 @@ export function NotificationBell({
             event.preventDefault();
             last.focus();
           }
-        } else if (activeEl === last || !popoverRef.current.contains(activeEl)) {
+        } else if (
+          activeEl === last ||
+          !popoverRef.current.contains(activeEl)
+        ) {
           event.preventDefault();
           first.focus();
         }
@@ -118,7 +138,9 @@ export function NotificationBell({
     };
   }, [onOpenChange, open]);
 
-  const filterOptions = React.useMemo<Array<SegmentedOptionProps<"all" | "unread">>>(
+  const filterOptions = React.useMemo<
+    Array<SegmentedOptionProps<"all" | "unread">>
+  >(
     () => [
       { value: "all", label: "All" },
       { value: "unread", label: `Unread (${unreadNotificationCount})` },
@@ -127,7 +149,10 @@ export function NotificationBell({
   );
 
   const visibleNotifications = React.useMemo(
-    () => (notifFilter === "unread" ? notifications.filter((item) => item.unread) : notifications),
+    () =>
+      notifFilter === "unread"
+        ? notifications.filter((item) => item.unread)
+        : notifications,
     [notifFilter, notifications],
   );
 
@@ -272,7 +297,9 @@ export function NotificationBell({
                             aria-hidden="true"
                             className={cn(
                               "mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary motion-transition-interactive",
-                              item.unread ? "scale-100 opacity-100" : "scale-0 opacity-0",
+                              item.unread
+                                ? "scale-100 opacity-100"
+                                : "scale-0 opacity-0",
                             )}
                           />
                         </div>

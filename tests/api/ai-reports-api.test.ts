@@ -98,7 +98,13 @@ describe("AI Reports API stacked rate limits & Hono routing (/api/ai/reports/*)"
         previewSummary: [],
         previewEntities: [],
       },
-      meta: { isMock: true, truncated: false, totalCount: 0, limit: 0, lastSyncedAt: null },
+      meta: {
+        isMock: true,
+        truncated: false,
+        totalCount: 0,
+        limit: 0,
+        lastSyncedAt: null,
+      },
     });
 
     const res = await postJson("/api/ai/reports/builder", {
@@ -151,7 +157,14 @@ describe("AI Reports API stacked rate limits & Hono routing (/api/ai/reports/*)"
         summary: [],
         entities: [],
       },
-      meta: { isMock: false, truncated: false, totalCount: 0, limit: 10, cycleSlug: "2026-12", lastSyncedAt: null },
+      meta: {
+        isMock: false,
+        truncated: false,
+        totalCount: 0,
+        limit: 10,
+        cycleSlug: "2026-12",
+        lastSyncedAt: null,
+      },
     });
 
     const res = await postJson("/api/ai/reports/quick-chat", {
@@ -186,7 +199,15 @@ describe("AI Reports API stacked rate limits & Hono routing (/api/ai/reports/*)"
   it("does not consume Gemini hourly or daily quota on SQL-only POST /api/ai/reports/preview", async () => {
     routeMocks.createLivePreview.mockResolvedValueOnce({
       data: { columns: [], rows: [], filters: [], summary: [], entities: [] },
-      meta: { isMock: false, truncated: false, totalCount: 0, limit: 25, groupId: GROUP_ID, cycleSlug: "2026-12", lastSyncedAt: null },
+      meta: {
+        isMock: false,
+        truncated: false,
+        totalCount: 0,
+        limit: 25,
+        groupId: GROUP_ID,
+        cycleSlug: "2026-12",
+        lastSyncedAt: null,
+      },
     });
 
     const res = await postJson("/api/ai/reports/preview", {
@@ -216,22 +237,24 @@ describe("AI Reports API stacked rate limits & Hono routing (/api/ai/reports/*)"
   });
 
   it("returns HTTP 429 with Retry-After header when hourly bucket is exceeded", async () => {
-    routeMocks.checkRateLimit.mockImplementation(async (params: { key: string }) => {
-      if (params.key.startsWith("ai-reports-hourly:")) {
+    routeMocks.checkRateLimit.mockImplementation(
+      async (params: { key: string }) => {
+        if (params.key.startsWith("ai-reports-hourly:")) {
+          return {
+            allowed: false,
+            remaining: 0,
+            retryAfterSeconds: 1845,
+            backend: "memory",
+          };
+        }
         return {
-          allowed: false,
-          remaining: 0,
-          retryAfterSeconds: 1845,
+          allowed: true,
+          remaining: 99,
+          retryAfterSeconds: 0,
           backend: "memory",
         };
-      }
-      return {
-        allowed: true,
-        remaining: 99,
-        retryAfterSeconds: 0,
-        backend: "memory",
-      };
-    });
+      },
+    );
 
     const res = await postJson("/api/ai/reports/quick-chat", {
       messages: [{ role: AI_CHAT_ROLE.USER, content: "Top spenders?" }],
@@ -245,22 +268,24 @@ describe("AI Reports API stacked rate limits & Hono routing (/api/ai/reports/*)"
   });
 
   it("returns HTTP 429 with Retry-After header when daily bucket is exceeded without consuming an hourly token", async () => {
-    routeMocks.checkRateLimit.mockImplementation(async (params: { key: string }) => {
-      if (params.key.startsWith("ai-reports-daily:")) {
+    routeMocks.checkRateLimit.mockImplementation(
+      async (params: { key: string }) => {
+        if (params.key.startsWith("ai-reports-daily:")) {
+          return {
+            allowed: false,
+            remaining: 0,
+            retryAfterSeconds: 43200,
+            backend: "memory",
+          };
+        }
         return {
-          allowed: false,
-          remaining: 0,
-          retryAfterSeconds: 43200,
+          allowed: true,
+          remaining: 15,
+          retryAfterSeconds: 0,
           backend: "memory",
         };
-      }
-      return {
-        allowed: true,
-        remaining: 15,
-        retryAfterSeconds: 0,
-        backend: "memory",
-      };
-    });
+      },
+    );
 
     const res = await postJson("/api/ai/reports/builder", {
       messages: [{ role: AI_CHAT_ROLE.USER, content: "Build report" }],
@@ -282,7 +307,9 @@ describe("AI Reports API stacked rate limits & Hono routing (/api/ai/reports/*)"
     routeMocks.quickChat.mockRejectedValueOnce(new AiServiceUnavailableError());
 
     const res = await postJson("/api/ai/reports/quick-chat", {
-      messages: [{ role: AI_CHAT_ROLE.USER, content: "Total spend this month" }],
+      messages: [
+        { role: AI_CHAT_ROLE.USER, content: "Total spend this month" },
+      ],
     });
 
     expect(res.status).toBe(503);

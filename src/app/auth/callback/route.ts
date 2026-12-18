@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authController } from "@/controllers/auth.controller";
-import { DEFAULT_AUTH_REDIRECT, sanitizeRedirectPath } from "@/lib/auth/redirects";
+import {
+  DEFAULT_AUTH_REDIRECT,
+  sanitizeRedirectPath,
+} from "@/lib/auth/redirects";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const requestUrl = new URL(request.url);

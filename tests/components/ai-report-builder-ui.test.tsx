@@ -27,8 +27,20 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/shell/active-group-context", () => ({
   useActiveGroup: () => ({
     activeGroupId: "grp-1",
-    activeGroup: { id: "grp-1", name: "Bali Villa", baseCurrency: "USD", status: "ACTIVE" },
-    groups: [{ id: "grp-1", name: "Bali Villa", baseCurrency: "USD", status: "ACTIVE" }],
+    activeGroup: {
+      id: "grp-1",
+      name: "Bali Villa",
+      baseCurrency: "USD",
+      status: "ACTIVE",
+    },
+    groups: [
+      {
+        id: "grp-1",
+        name: "Bali Villa",
+        baseCurrency: "USD",
+        status: "ACTIVE",
+      },
+    ],
     cycle: "2026-08",
     buildNavHref: (path: string) => `${path}?group=grp-1&cycle=2026-08`,
   }),
@@ -520,9 +532,9 @@ describe("AiReportBuilderModal", () => {
 
     fireEvent.click(screen.getByLabelText("Close dialog"));
     expect(onCloseWithDraft).not.toHaveBeenCalled();
-    expect(screen.getByTestId("ai-builder-discard-guard").textContent).toContain(
-      "Discard unsaved AI draft?",
-    );
+    expect(
+      screen.getByTestId("ai-builder-discard-guard").textContent,
+    ).toContain("Discard unsaved AI draft?");
 
     fireEvent.click(screen.getByTestId("ai-builder-keep-editing-btn"));
     expect(screen.queryByTestId("ai-builder-discard-guard")).toBeNull();

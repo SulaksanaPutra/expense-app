@@ -89,7 +89,10 @@ describe("groupsController.list with q search parameter", () => {
     const group = createSampleGroup();
     mockListGroups.mockResolvedValue({ groups: [group], totalCount: 1 });
 
-    const response = await groupsController.list({ q: "  Bali  ", pageSize: 6 });
+    const response = await groupsController.list({
+      q: "  Bali  ",
+      pageSize: 6,
+    });
 
     expect(mockListGroups).toHaveBeenCalledWith({ q: "Bali", pageSize: 6 });
     expect(response.data).toHaveLength(1);

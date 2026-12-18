@@ -128,11 +128,16 @@ describe("LoginForm", () => {
 
     render(<LoginForm />);
 
-    await user.type(screen.getByLabelText(/Email address/i), "alex@example.com");
+    await user.type(
+      screen.getByLabelText(/Email address/i),
+      "alex@example.com",
+    );
     await user.click(screen.getByRole("button", { name: "Send Magic Link" }));
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("Rate limit exceeded");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Rate limit exceeded",
+      );
     });
   });
 

@@ -51,7 +51,9 @@ function createMockSupabase(state: MockDbState) {
 
       const getSourceRows = (): Array<Record<string, unknown>> => {
         if (table === "reminder_logs") {
-          return state.reminderLogs as unknown as Array<Record<string, unknown>>;
+          return state.reminderLogs as unknown as Array<
+            Record<string, unknown>
+          >;
         }
         if (table === "group_debts") {
           return [
@@ -170,7 +172,11 @@ function createMockSupabase(state: MockDbState) {
           return { data: rows[0] ?? null, error: null };
         },
         then(
-          resolve: (val: { data: unknown[]; count: number; error: null }) => unknown,
+          resolve: (val: {
+            data: unknown[];
+            count: number;
+            error: null;
+          }) => unknown,
           reject?: (err: unknown) => unknown,
         ) {
           const { rows, count } = executeQuery();
@@ -179,7 +185,9 @@ function createMockSupabase(state: MockDbState) {
             reject,
           );
         },
-        insert(payload: Record<string, unknown> | Array<Record<string, unknown>>) {
+        insert(
+          payload: Record<string, unknown> | Array<Record<string, unknown>>,
+        ) {
           const items = Array.isArray(payload) ? payload : [payload];
           const inserted: Record<string, unknown>[] = [];
           for (const item of items) {
@@ -253,31 +261,65 @@ function createMockSupabase(state: MockDbState) {
         p_debtor_id?: string;
         p_channel?: string;
         p_sent_after?: string;
-        p_targets?: Array<{ group_id: string; debtor_id: string; channel?: string }>;
+        p_targets?: Array<{
+          group_id: string;
+          debtor_id: string;
+          channel?: string;
+        }>;
       },
     ) => {
       const allDebts = [
-        { group_id: GRP_APT4B, payer_id: U_ELENA, recipient_id: U_ALEX, amount_cents: 4000 },
-        { group_id: GRP_APT4B, payer_id: U_MARCUS, recipient_id: U_ALEX, amount_cents: 4000 },
-        { group_id: GRP_TAHOE, payer_id: U_ELENA, recipient_id: U_ALEX, amount_cents: 2500 },
+        {
+          group_id: GRP_APT4B,
+          payer_id: U_ELENA,
+          recipient_id: U_ALEX,
+          amount_cents: 4000,
+        },
+        {
+          group_id: GRP_APT4B,
+          payer_id: U_MARCUS,
+          recipient_id: U_ALEX,
+          amount_cents: 4000,
+        },
+        {
+          group_id: GRP_TAHOE,
+          payer_id: U_ELENA,
+          recipient_id: U_ALEX,
+          amount_cents: 2500,
+        },
       ];
       if (fnName === "create_reminder_atomic") {
         const groupId = args?.p_group_id ?? "";
         const creditorId = args?.p_creditor_id ?? "";
         const debtorId = args?.p_debtor_id ?? "";
-        const channel = (args?.p_channel ?? "PUSH") as InMemoryReminderRow["channel"];
+        const channel = (args?.p_channel ??
+          "PUSH") as InMemoryReminderRow["channel"];
         const sentAfter = args?.p_sent_after ?? "";
         const hasDebt = allDebts.some(
-          (d) => d.group_id === groupId && d.recipient_id === creditorId && d.payer_id === debtorId && d.amount_cents > 0,
+          (d) =>
+            d.group_id === groupId &&
+            d.recipient_id === creditorId &&
+            d.payer_id === debtorId &&
+            d.amount_cents > 0,
         );
         if (!hasDebt) {
-          return Promise.resolve({ data: null, error: { code: "P0001", message: "NO_POSITIVE_DEBT" } });
+          return Promise.resolve({
+            data: null,
+            error: { code: "P0001", message: "NO_POSITIVE_DEBT" },
+          });
         }
         const cooldown = state.reminderLogs.find(
-          (r) => r.group_id === groupId && r.creditor_id === creditorId && r.debtor_id === debtorId && r.sent_at >= sentAfter,
+          (r) =>
+            r.group_id === groupId &&
+            r.creditor_id === creditorId &&
+            r.debtor_id === debtorId &&
+            r.sent_at >= sentAfter,
         );
         if (cooldown) {
-          return Promise.resolve({ data: { rate_limited: true, cooldown_sent_at: cooldown.sent_at }, error: null });
+          return Promise.resolve({
+            data: { rate_limited: true, cooldown_sent_at: cooldown.sent_at },
+            error: null,
+          });
         }
         const created: InMemoryReminderRow = {
           id: crypto.randomUUID(),
@@ -288,14 +330,21 @@ function createMockSupabase(state: MockDbState) {
           sent_at: new Date().toISOString(),
         };
         state.reminderLogs.push(created);
-        return Promise.resolve({ data: { rate_limited: false, reminder: created }, error: null });
+        return Promise.resolve({
+          data: { rate_limited: false, reminder: created },
+          error: null,
+        });
       }
       if (fnName === "create_reminders_batch_atomic") {
         const creditorId = args?.p_creditor_id ?? "";
         const sentAfter = args?.p_sent_after ?? "";
         const sent: InMemoryReminderRow[] = [];
         const rate_limited: Array<{ group_id: string; debtor_id: string }> = [];
-        const failed: Array<{ group_id: string; debtor_id: string; reason: string }> = [];
+        const failed: Array<{
+          group_id: string;
+          debtor_id: string;
+          reason: string;
+        }> = [];
         for (const target of args?.p_targets ?? []) {
           const hasDebt = allDebts.some(
             (d) =>
@@ -305,9 +354,17 @@ function createMockSupabase(state: MockDbState) {
               d.amount_cents > 0,
           );
           if (creditorId === target.debtor_id) {
-            failed.push({ group_id: target.group_id, debtor_id: target.debtor_id, reason: "SELF_REMINDER_NOT_ALLOWED" });
+            failed.push({
+              group_id: target.group_id,
+              debtor_id: target.debtor_id,
+              reason: "SELF_REMINDER_NOT_ALLOWED",
+            });
           } else if (!hasDebt) {
-            failed.push({ group_id: target.group_id, debtor_id: target.debtor_id, reason: "DOMAIN_CONFLICT" });
+            failed.push({
+              group_id: target.group_id,
+              debtor_id: target.debtor_id,
+              reason: "DOMAIN_CONFLICT",
+            });
           } else if (
             state.reminderLogs.some(
               (r) =>
@@ -317,21 +374,28 @@ function createMockSupabase(state: MockDbState) {
                 r.sent_at >= sentAfter,
             )
           ) {
-            rate_limited.push({ group_id: target.group_id, debtor_id: target.debtor_id });
+            rate_limited.push({
+              group_id: target.group_id,
+              debtor_id: target.debtor_id,
+            });
           } else {
             const created: InMemoryReminderRow = {
               id: crypto.randomUUID(),
               group_id: target.group_id,
               creditor_id: creditorId,
               debtor_id: target.debtor_id,
-              channel: (target.channel ?? "PUSH") as InMemoryReminderRow["channel"],
+              channel: (target.channel ??
+                "PUSH") as InMemoryReminderRow["channel"],
               sent_at: new Date().toISOString(),
             };
             state.reminderLogs.push(created);
             sent.push(created);
           }
         }
-        return Promise.resolve({ data: { sent, rate_limited, failed }, error: null });
+        return Promise.resolve({
+          data: { sent, rate_limited, failed },
+          error: null,
+        });
       }
       return Promise.resolve({ data: null, error: null });
     },
@@ -412,17 +476,25 @@ describe("Settlement Reminders API (ADR-0011)", () => {
   });
 
   it("handles batch reminders and GET /api/reminders filtering by groupId", async () => {
-    const batchRes = await app.request("http://localhost:3000/api/reminders/batch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        targets: [
-          { groupId: GRP_APT4B, debtorId: U_ELENA, amountCents: 4000 },
-          { groupId: GRP_APT4B, debtorId: U_MARCUS, amountCents: 4000, channel: "SMS" },
-          { groupId: GRP_TAHOE, debtorId: U_ELENA, amountCents: 2500 },
-        ],
-      }),
-    });
+    const batchRes = await app.request(
+      "http://localhost:3000/api/reminders/batch",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targets: [
+            { groupId: GRP_APT4B, debtorId: U_ELENA, amountCents: 4000 },
+            {
+              groupId: GRP_APT4B,
+              debtorId: U_MARCUS,
+              amountCents: 4000,
+              channel: "SMS",
+            },
+            { groupId: GRP_TAHOE, debtorId: U_ELENA, amountCents: 2500 },
+          ],
+        }),
+      },
+    );
     expect(batchRes.status).toBe(200);
     const batchBody = (await batchRes.json()) as {
       data: { sent: Array<{ channel: string }>; rateLimited: unknown[] };

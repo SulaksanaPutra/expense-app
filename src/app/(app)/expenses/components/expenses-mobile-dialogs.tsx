@@ -90,7 +90,9 @@ export function ExpensesMobileDialogs({
               type="button"
               variant="ghost"
               size="sm"
-              leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+              leftIcon={
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              }
               onClick={onResetFilters}
             >
               Clear all filters
@@ -182,7 +184,9 @@ export function ExpensesMobileDialogs({
               variant="secondary"
               size="md"
               fullWidth
-              leftIcon={<Eye className="h-4 w-4 text-outline" aria-hidden="true" />}
+              leftIcon={
+                <Eye className="h-4 w-4 text-outline" aria-hidden="true" />
+              }
               onClick={() => {
                 const target = actionExpense;
                 onCloseActionDialog();
@@ -222,7 +226,10 @@ export function ExpensesMobileDialogs({
                 size="md"
                 fullWidth
                 leftIcon={
-                  <RefreshCw className="h-4 w-4 text-outline" aria-hidden="true" />
+                  <RefreshCw
+                    className="h-4 w-4 text-outline"
+                    aria-hidden="true"
+                  />
                 }
                 onClick={() => {
                   const target = actionExpense;

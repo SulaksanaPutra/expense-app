@@ -9,7 +9,9 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
 export interface EditRatiosMemberListProps {
-  activeMembers: ReturnType<typeof composeSplitGroupViewModel>["members"][number][];
+  activeMembers: ReturnType<
+    typeof composeSplitGroupViewModel
+  >["members"][number][];
   splitMode: GroupResource["splitMode"];
   isAdmin: boolean;
   equalShares: Map<string, number>;
@@ -39,8 +41,7 @@ export function EditRatiosMemberList({
   onRatioChange,
   onShareUnitChange,
 }: EditRatiosMemberListProps) {
-  const isPercentageMode =
-    splitMode === "PERCENTAGE" || splitMode === "CUSTOM";
+  const isPercentageMode = splitMode === "PERCENTAGE" || splitMode === "CUSTOM";
 
   return (
     <>

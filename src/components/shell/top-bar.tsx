@@ -189,7 +189,11 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   onClick={() => stepCycle(-1)}
                   className="h-9 w-8 min-h-9 min-w-8 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface sm:w-9 sm:min-w-9"
                 >
-                  <ChevronLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <ChevronLeft
+                    className="h-3.5 w-3.5 shrink-0"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
                 </Button>
                 <span
                   key={cycle}
@@ -206,7 +210,11 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                   onClick={() => stepCycle(1)}
                   className="h-9 w-8 min-h-9 min-w-8 shrink-0 px-0 py-0 text-outline hover:bg-surface-container-low hover:text-on-surface sm:w-9 sm:min-w-9"
                 >
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <ChevronRight
+                    className="h-3.5 w-3.5 shrink-0"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
                 </Button>
               </div>
             )}
@@ -232,7 +240,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                     onClick={() => stepCycle(-1)}
                     className="!h-7 !w-7 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:-translate-x-0.5"
                   >
-                    <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <ChevronLeft
+                      className="h-4 w-4 shrink-0"
+                      aria-hidden="true"
+                    />
                   </Button>
                   <Select
                     id="topbar-cycle-select"
@@ -241,7 +252,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                     options={cycleOptions}
                     value={cycle}
                     selectedLabel={
-                      <span key={cycle} className="motion-month-swap inline-flex items-center">
+                      <span
+                        key={cycle}
+                        className="motion-month-swap inline-flex items-center"
+                      >
                         <span>{formatCycleLabel(cycle, "long")}</span>
                       </span>
                     }
@@ -258,7 +272,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                     onClick={() => stepCycle(1)}
                     className="!h-7 !w-7 shrink-0 !px-0 text-on-surface-variant transition-transform duration-150 hover:bg-surface-container-low active:translate-x-0.5"
                   >
-                    <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0"
+                      aria-hidden="true"
+                    />
                   </Button>
                 </div>
               </div>
@@ -277,7 +294,10 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               className="!hidden h-9 w-64 justify-between border-outline-variant/60 bg-surface-container-low px-3 text-body-sm font-normal text-outline hover:border-outline/40 hover:bg-surface-container-lowest hover:text-on-surface lg:!inline-flex"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <Search className="h-4 w-4 shrink-0 text-outline" aria-hidden="true" />
+                <Search
+                  className="h-4 w-4 shrink-0 text-outline"
+                  aria-hidden="true"
+                />
                 <span className="truncate">Search transactions...</span>
               </span>
               <kbd className="rounded border border-outline-variant/60 bg-surface-container-lowest px-1.5 py-0.5 font-sans text-label-sm font-medium text-outline">
@@ -295,7 +315,11 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
               onClick={() => setSearchOpen(true)}
               className="h-9 w-9 min-h-9 min-w-9 px-0 py-0 border-hairline bg-surface-container-lowest text-on-surface-variant lg:hidden"
             >
-              <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <Search
+                className="h-4 w-4"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
             </Button>
 
             {routeTourScope && (
@@ -309,7 +333,11 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
                 onClick={() => startTour(routeTourScope)}
                 className="!hidden shrink-0 border-hairline bg-canvas text-outline hover:border-primary/40 hover-info-tint hover:text-primary lg:!inline-flex"
               >
-                <HelpCircle className="h-4.5 w-4.5" strokeWidth={1.75} aria-hidden="true" />
+                <HelpCircle
+                  className="h-4.5 w-4.5"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
               </Button>
             )}
 
@@ -363,7 +391,9 @@ export function TopBar({ mobileMenuButtonRef }: TopBarProps) {
           });
           if (typeof window !== "undefined") {
             window.dispatchEvent(
-              new CustomEvent("ledgersplit:expense-created", { detail: expense }),
+              new CustomEvent("ledgersplit:expense-created", {
+                detail: expense,
+              }),
             );
           }
           router.refresh();

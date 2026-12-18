@@ -4,10 +4,7 @@ function buildPayerFirstOrder(
 ): number[] {
   if (eligibleIndices.length === 0) return [];
   if (payerIndex >= 0 && eligibleIndices.includes(payerIndex)) {
-    return [
-      payerIndex,
-      ...eligibleIndices.filter((idx) => idx !== payerIndex),
-    ];
+    return [payerIndex, ...eligibleIndices.filter((idx) => idx !== payerIndex)];
   }
   return [...eligibleIndices];
 }
@@ -34,7 +31,16 @@ function dedupeParticipants<T extends { userId: string }>(
 function emptyPreview(
   method: "EQUAL" | "PERCENTAGE" | "SHARES" | "EXACT",
   totalCents: number,
-): { method: "EQUAL" | "PERCENTAGE" | "SHARES" | "EXACT"; totalCents: number; allocatedCents: number; remainingCents: number; totalPercentage: number; totalShares: number; isBalanced: boolean; lines: Array<{ userId: string; shareCents: number; percentage: number }> } {
+): {
+  method: "EQUAL" | "PERCENTAGE" | "SHARES" | "EXACT";
+  totalCents: number;
+  allocatedCents: number;
+  remainingCents: number;
+  totalPercentage: number;
+  totalShares: number;
+  isBalanced: boolean;
+  lines: Array<{ userId: string; shareCents: number; percentage: number }>;
+} {
   return {
     method,
     totalCents,
@@ -51,16 +57,36 @@ export function computeSplitPreview(params: {
   method: "EQUAL" | "PERCENTAGE" | "SHARES" | "EXACT";
   amountCents: number;
   paidBy?: string;
-  participants: ReadonlyArray<{ userId: string; percentage?: number; shares?: number; exactCents?: number }>;
-}): { method: "EQUAL" | "PERCENTAGE" | "SHARES" | "EXACT"; totalCents: number; allocatedCents: number; remainingCents: number; totalPercentage: number; totalShares: number; isBalanced: boolean; lines: Array<{ userId: string; shareCents: number; percentage: number }> } {
-  const safeTotal = Number.isFinite(params.amountCents) ? Math.trunc(params.amountCents) : 0;
+  participants: ReadonlyArray<{
+    userId: string;
+    percentage?: number;
+    shares?: number;
+    exactCents?: number;
+  }>;
+}): {
+  method: "EQUAL" | "PERCENTAGE" | "SHARES" | "EXACT";
+  totalCents: number;
+  allocatedCents: number;
+  remainingCents: number;
+  totalPercentage: number;
+  totalShares: number;
+  isBalanced: boolean;
+  lines: Array<{ userId: string; shareCents: number; percentage: number }>;
+} {
+  const safeTotal = Number.isFinite(params.amountCents)
+    ? Math.trunc(params.amountCents)
+    : 0;
 
   switch (params.method) {
     case "EQUAL": {
       const seenIds = new Set<string>();
       const uniqueIds: string[] = [];
       for (const p of params.participants) {
-        if (typeof p.userId === "string" && p.userId.length > 0 && !seenIds.has(p.userId)) {
+        if (
+          typeof p.userId === "string" &&
+          p.userId.length > 0 &&
+          !seenIds.has(p.userId)
+        ) {
           seenIds.add(p.userId);
           uniqueIds.push(p.userId);
         }
@@ -100,7 +126,11 @@ export function computeSplitPreview(params: {
         bpsCursor += 1;
       }
 
-      const lines: Array<{ userId: string; shareCents: number; percentage: number }> = uniqueIds.map((userId, idx) => ({
+      const lines: Array<{
+        userId: string;
+        shareCents: number;
+        percentage: number;
+      }> = uniqueIds.map((userId, idx) => ({
         userId,
         shareCents: shares[idx],
         percentage: bpsShares[idx] / 100,
@@ -126,7 +156,9 @@ export function computeSplitPreview(params: {
 
       const bpsList = clean.map((p) => {
         const pct =
-          typeof p.percentage === "number" && Number.isFinite(p.percentage) && p.percentage >= 0
+          typeof p.percentage === "number" &&
+          Number.isFinite(p.percentage) &&
+          p.percentage >= 0
             ? p.percentage
             : 0;
         return Math.round(pct * 100);
@@ -164,7 +196,11 @@ export function computeSplitPreview(params: {
       const allocatedCents = shares.reduce((acc, s) => acc + s, 0);
       const remainingCents = safeTotal - allocatedCents;
 
-      const lines: Array<{ userId: string; shareCents: number; percentage: number }> = clean.map((p, idx) => ({
+      const lines: Array<{
+        userId: string;
+        shareCents: number;
+        percentage: number;
+      }> = clean.map((p, idx) => ({
         userId: p.userId,
         shareCents: shares[idx],
         percentage: bpsList[idx] / 100,
@@ -177,7 +213,8 @@ export function computeSplitPreview(params: {
         remainingCents,
         totalPercentage,
         totalShares: 0,
-        isBalanced: safeTotal > 0 && totalBps === 10_000 && remainingCents === 0,
+        isBalanced:
+          safeTotal > 0 && totalBps === 10_000 && remainingCents === 0,
         lines,
       };
     }
@@ -189,7 +226,9 @@ export function computeSplitPreview(params: {
       }
 
       const weights = clean.map((p) =>
-        typeof p.shares === "number" && Number.isFinite(p.shares) && p.shares > 0
+        typeof p.shares === "number" &&
+        Number.isFinite(p.shares) &&
+        p.shares > 0
           ? p.shares
           : 0,
       );
@@ -258,10 +297,16 @@ export function computeSplitPreview(params: {
       }
 
       const allocatedCents = shares.reduce((acc, s) => acc + s, 0);
-      const lines: Array<{ userId: string; shareCents: number; percentage: number }> = clean.map((p, idx) => ({
+      const lines: Array<{
+        userId: string;
+        shareCents: number;
+        percentage: number;
+      }> = clean.map((p, idx) => ({
         userId: p.userId,
         shareCents: shares[idx],
-        percentage: Number(((scaledWeights[idx] / totalScaled) * 100).toFixed(2)),
+        percentage: Number(
+          ((scaledWeights[idx] / totalScaled) * 100).toFixed(2),
+        ),
       }));
 
       return {
@@ -290,7 +335,11 @@ export function computeSplitPreview(params: {
       const allocatedCents = shares.reduce((acc, s) => acc + s, 0);
       const remainingCents = safeTotal - allocatedCents;
 
-      const lines: Array<{ userId: string; shareCents: number; percentage: number }> = clean.map((p, idx) => ({
+      const lines: Array<{
+        userId: string;
+        shareCents: number;
+        percentage: number;
+      }> = clean.map((p, idx) => ({
         userId: p.userId,
         shareCents: shares[idx],
         percentage:

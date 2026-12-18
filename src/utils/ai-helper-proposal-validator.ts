@@ -58,19 +58,30 @@ interface ValidationCtx {
   out: Record<string, unknown>;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_CURRENCY_RE = /^[A-Za-z]{3}$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CYCLE_SLUG_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const PAYMENT_RAILS: readonly string[] = Object.freeze(Object.values(PAYMENT_RAIL));
-const REMINDER_CHANNELS: readonly string[] = Object.freeze(Object.values(REMINDER_CHANNEL));
-const SPLIT_METHODS: readonly string[] = Object.freeze(Object.values(SPLIT_METHOD));
-const GROUP_CATEGORIES: readonly string[] = Object.freeze(Object.values(GROUP_CATEGORY));
+const PAYMENT_RAILS: readonly string[] = Object.freeze(
+  Object.values(PAYMENT_RAIL),
+);
+const REMINDER_CHANNELS: readonly string[] = Object.freeze(
+  Object.values(REMINDER_CHANNEL),
+);
+const SPLIT_METHODS: readonly string[] = Object.freeze(
+  Object.values(SPLIT_METHOD),
+);
+const GROUP_CATEGORIES: readonly string[] = Object.freeze(
+  Object.values(GROUP_CATEGORY),
+);
 const GROUP_TYPES: readonly string[] = Object.freeze(Object.values(GROUP_TYPE));
 const SPLIT_MODES: readonly string[] = Object.freeze(Object.values(SPLIT_MODE));
-const HANDLE_PROVIDERS: readonly string[] = Object.freeze(Object.values(SETTLEMENT_HANDLE_PROVIDER));
+const HANDLE_PROVIDERS: readonly string[] = Object.freeze(
+  Object.values(SETTLEMENT_HANDLE_PROVIDER),
+);
 
 const NOTIFICATION_BOOL_KEYS = [
   "newExpenseAdded",
@@ -154,7 +165,13 @@ function readString(
 function readInt(
   raw: Record<string, unknown>,
   field: string,
-  opts: { required?: boolean; nullable?: boolean; min?: number; max?: number; nonZero?: boolean },
+  opts: {
+    required?: boolean;
+    nullable?: boolean;
+    min?: number;
+    max?: number;
+    nonZero?: boolean;
+  },
   ctx: ValidationCtx,
 ): void {
   const val = raw[field];
@@ -185,7 +202,11 @@ function readInt(
   ctx.out[field] = val;
 }
 
-function readBool(raw: Record<string, unknown>, field: string, ctx: ValidationCtx): void {
+function readBool(
+  raw: Record<string, unknown>,
+  field: string,
+  ctx: ValidationCtx,
+): void {
   const val = raw[field];
   if (val === undefined) return;
   if (typeof val !== "boolean") {
@@ -214,7 +235,10 @@ function readEnum(
   ctx.out[field] = val;
 }
 
-function readExpenseDate(raw: Record<string, unknown>, ctx: ValidationCtx): void {
+function readExpenseDate(
+  raw: Record<string, unknown>,
+  ctx: ValidationCtx,
+): void {
   const val = raw.expenseDate;
   if (val === undefined) return;
   if (typeof val !== "string" || !ISO_DATE_RE.test(val)) {
@@ -241,7 +265,10 @@ function readExpenseDate(raw: Record<string, unknown>, ctx: ValidationCtx): void
   ctx.out.expenseDate = val;
 }
 
-function readSplitBreakdown(raw: Record<string, unknown>, ctx: ValidationCtx): void {
+function readSplitBreakdown(
+  raw: Record<string, unknown>,
+  ctx: ValidationCtx,
+): void {
   const val = raw.splitBreakdown;
   if (val === undefined) return;
   if (!Array.isArray(val)) {
@@ -261,20 +288,34 @@ function readSplitBreakdown(raw: Record<string, unknown>, ctx: ValidationCtx): v
     } else {
       item.userId = entry.userId;
     }
-    if (typeof entry.shareCents !== "number" || !Number.isInteger(entry.shareCents)) {
+    if (
+      typeof entry.shareCents !== "number" ||
+      !Number.isInteger(entry.shareCents)
+    ) {
       ctx.issues.push(`splitBreakdown.${i}.shareCents: Expected integer`);
     } else {
       item.shareCents = entry.shareCents;
     }
     if (entry.percentage !== undefined) {
-      if (typeof entry.percentage !== "number" || !Number.isFinite(entry.percentage) || entry.percentage < 0 || entry.percentage > 100) {
-        ctx.issues.push(`splitBreakdown.${i}.percentage: Must be between 0 and 100`);
+      if (
+        typeof entry.percentage !== "number" ||
+        !Number.isFinite(entry.percentage) ||
+        entry.percentage < 0 ||
+        entry.percentage > 100
+      ) {
+        ctx.issues.push(
+          `splitBreakdown.${i}.percentage: Must be between 0 and 100`,
+        );
       } else {
         item.percentage = entry.percentage;
       }
     }
     if (entry.shares !== undefined) {
-      if (typeof entry.shares !== "number" || !Number.isFinite(entry.shares) || entry.shares < 0) {
+      if (
+        typeof entry.shares !== "number" ||
+        !Number.isFinite(entry.shares) ||
+        entry.shares < 0
+      ) {
         ctx.issues.push(`splitBreakdown.${i}.shares: Must be non-negative`);
       } else {
         item.shares = entry.shares;
@@ -285,9 +326,14 @@ function readSplitBreakdown(raw: Record<string, unknown>, ctx: ValidationCtx): v
   ctx.out.splitBreakdown = items;
 }
 
-type ActionValidator = (raw: Record<string, unknown>, ctx: ValidationCtx) => void;
+type ActionValidator = (
+  raw: Record<string, unknown>,
+  ctx: ValidationCtx,
+) => void;
 
-const ACTION_PAYLOAD_VALIDATORS: Readonly<Record<HelperActionType, ActionValidator>> = Object.freeze({
+const ACTION_PAYLOAD_VALIDATORS: Readonly<
+  Record<HelperActionType, ActionValidator>
+> = Object.freeze({
   [HELPER_ACTION_TYPE.RECORD_SETTLEMENT]: (raw, ctx): void => {
     readUuid(raw, "groupId", { required: true }, ctx);
     readUuid(raw, "payerId", { required: true }, ctx);
@@ -295,7 +341,10 @@ const ACTION_PAYLOAD_VALIDATORS: Readonly<Record<HelperActionType, ActionValidat
     readInt(raw, "amountCents", { required: true, min: 1 }, ctx);
     readEnum(raw, "paymentRail", PAYMENT_RAILS, false, ctx);
     readUuid(raw, "settlementHandleId", { nullable: true }, ctx);
-    if (typeof ctx.out.payerId === "string" && ctx.out.payerId === ctx.out.recipientId) {
+    if (
+      typeof ctx.out.payerId === "string" &&
+      ctx.out.payerId === ctx.out.recipientId
+    ) {
       ctx.issues.push("recipientId: payerId and recipientId must be different");
     }
   },
@@ -342,19 +391,50 @@ const ACTION_PAYLOAD_VALIDATORS: Readonly<Record<HelperActionType, ActionValidat
     readSplitBreakdown(raw, ctx);
   },
   [HELPER_ACTION_TYPE.CREATE_GROUP]: (raw, ctx): void => {
-    readString(raw, "name", { required: true, trim: true, min: 1, max: 120 }, ctx);
+    readString(
+      raw,
+      "name",
+      { required: true, trim: true, min: 1, max: 120 },
+      ctx,
+    );
     readEnum(raw, "category", GROUP_CATEGORIES, true, ctx);
     readEnum(raw, "groupType", GROUP_TYPES, false, ctx);
-    readString(raw, "baseCurrency", { required: true, trim: true, pattern: ISO_CURRENCY_RE, patternMessage: "Currency must be a 3-letter ISO code", upper: true }, ctx);
+    readString(
+      raw,
+      "baseCurrency",
+      {
+        required: true,
+        trim: true,
+        pattern: ISO_CURRENCY_RE,
+        patternMessage: "Currency must be a 3-letter ISO code",
+        upper: true,
+      },
+      ctx,
+    );
     readEnum(raw, "splitMode", SPLIT_MODES, true, ctx);
     readInt(raw, "operationalBudgetCents", { nullable: true, min: 0 }, ctx);
-    readInt(raw, "billingCycleAnchorDay", { required: true, min: 1, max: 28 }, ctx);
+    readInt(
+      raw,
+      "billingCycleAnchorDay",
+      { required: true, min: 1, max: 28 },
+      ctx,
+    );
   },
   [HELPER_ACTION_TYPE.UPDATE_GROUP]: (raw, ctx): void => {
     readUuid(raw, "groupId", { required: true }, ctx);
     readString(raw, "name", { trim: true, min: 1, max: 120 }, ctx);
     readEnum(raw, "category", GROUP_CATEGORIES, false, ctx);
-    readString(raw, "baseCurrency", { trim: true, pattern: ISO_CURRENCY_RE, patternMessage: "Currency must be a 3-letter ISO code", upper: true }, ctx);
+    readString(
+      raw,
+      "baseCurrency",
+      {
+        trim: true,
+        pattern: ISO_CURRENCY_RE,
+        patternMessage: "Currency must be a 3-letter ISO code",
+        upper: true,
+      },
+      ctx,
+    );
     readEnum(raw, "splitMode", SPLIT_MODES, false, ctx);
     readInt(raw, "cycleResetDay", { min: 1, max: 28 }, ctx);
   },
@@ -368,7 +448,17 @@ const ACTION_PAYLOAD_VALIDATORS: Readonly<Record<HelperActionType, ActionValidat
   },
   [HELPER_ACTION_TYPE.INVITE_GROUP_MEMBER]: (raw, ctx): void => {
     readUuid(raw, "groupId", { required: true }, ctx);
-    readString(raw, "email", { required: true, trim: true, pattern: EMAIL_RE, patternMessage: "Invalid email" }, ctx);
+    readString(
+      raw,
+      "email",
+      {
+        required: true,
+        trim: true,
+        pattern: EMAIL_RE,
+        patternMessage: "Invalid email",
+      },
+      ctx,
+    );
   },
   [HELPER_ACTION_TYPE.CLOSE_BILLING_CYCLE]: (raw, ctx): void => {
     readUuid(raw, "groupId", { required: true }, ctx);
@@ -385,7 +475,13 @@ const ACTION_PAYLOAD_VALIDATORS: Readonly<Record<HelperActionType, ActionValidat
       for (const key of NOTIFICATION_BOOL_KEYS) {
         readBool(raw.notificationPrefs, key, prefsCtx);
       }
-      readEnum(raw.notificationPrefs, "defaultSplitMethod", SPLIT_METHODS, false, prefsCtx);
+      readEnum(
+        raw.notificationPrefs,
+        "defaultSplitMethod",
+        SPLIT_METHODS,
+        false,
+        prefsCtx,
+      );
       for (const issue of prefsCtx.issues) {
         ctx.issues.push(`notificationPrefs.${issue}`);
       }
@@ -394,15 +490,30 @@ const ACTION_PAYLOAD_VALIDATORS: Readonly<Record<HelperActionType, ActionValidat
   },
   [HELPER_ACTION_TYPE.ADD_SETTLEMENT_HANDLE]: (raw, ctx): void => {
     readEnum(raw, "provider", HANDLE_PROVIDERS, true, ctx);
-    readString(raw, "handle", { required: true, trim: true, min: 1, max: 120 }, ctx);
-    readString(raw, "displayNote", { nullable: true, trim: true, max: 120 }, ctx);
+    readString(
+      raw,
+      "handle",
+      { required: true, trim: true, min: 1, max: 120 },
+      ctx,
+    );
+    readString(
+      raw,
+      "displayNote",
+      { nullable: true, trim: true, max: 120 },
+      ctx,
+    );
     readBool(raw, "isDefault", ctx);
   },
   [HELPER_ACTION_TYPE.UPDATE_SETTLEMENT_HANDLE]: (raw, ctx): void => {
     readUuid(raw, "handleId", { required: true }, ctx);
     readEnum(raw, "provider", HANDLE_PROVIDERS, false, ctx);
     readString(raw, "handle", { trim: true, min: 1, max: 120 }, ctx);
-    readString(raw, "displayNote", { nullable: true, trim: true, max: 120 }, ctx);
+    readString(
+      raw,
+      "displayNote",
+      { nullable: true, trim: true, max: 120 },
+      ctx,
+    );
     readBool(raw, "isDefault", ctx);
   },
   [HELPER_ACTION_TYPE.SET_DEFAULT_SETTLEMENT_HANDLE]: (raw, ctx): void => {

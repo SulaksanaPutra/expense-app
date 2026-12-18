@@ -37,21 +37,52 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell/app-shell";
 import { JoinGroupClient } from "@/app/join/[slug]/components/join-group-client";
-import {
-  SplitGroupsClient,
-} from "@/app/(app)/split-groups/components/split-groups-client";
+import { SplitGroupsClient } from "@/app/(app)/split-groups/components/split-groups-client";
 import type { UserResource } from "@/dto/users";
 import type { ShellUserResource } from "@/dto/shell";
 import type { SplitGroupsClientProps } from "@/app/(app)/split-groups/components/split-groups-client";
 
 const USERS: Record<string, UserResource> = {
-  "usr-1": { id: "usr-1", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
-  "usr-2": { id: "usr-2", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
-  "usr-3": { id: "usr-3", fullName: "Samira Patel", email: "samira@example.com", avatarUrl: null },
-  "usr-4": { id: "usr-4", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
+  "usr-1": {
+    id: "usr-1",
+    fullName: "Alex Rivera",
+    email: "alex@example.com",
+    avatarUrl: null,
+  },
+  "usr-2": {
+    id: "usr-2",
+    fullName: "Elena Rostova",
+    email: "elena@example.com",
+    avatarUrl: null,
+  },
+  "usr-3": {
+    id: "usr-3",
+    fullName: "Samira Patel",
+    email: "samira@example.com",
+    avatarUrl: null,
+  },
+  "usr-4": {
+    id: "usr-4",
+    fullName: "Marcus Vance",
+    email: "marcus@example.com",
+    avatarUrl: null,
+  },
 };
 
-function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+function toShellGroupSummary(
+  group: SplitGroupsClientProps["initialData"]["activeGroups"][number],
+): ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+} {
   return {
     id: group.id,
     name: group.name,
@@ -84,159 +115,162 @@ const CURRENT_USER: ShellUserResource = {
 
 const TS = "2026-10-01T00:00:00.000Z";
 
-const GROUPS_FIXTURE: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = [
-  {
-    id: "grp-apt-4b",
-    name: "Apt 4B Roommates",
-    slug: "apt-4b",
-    groupType: "RESIDENTIAL",
-    category: "HOME",
-    status: "NEEDS_RATIO_UPDATE",
-    baseCurrency: "USD",
-    splitMode: "PERCENTAGE",
-    operationalBudgetCents: 450000,
-    billingCycleAnchorDay: 1,
-    cycleResetDay: 1,
-    autoSettleOnReset: true,
-    allowAnyMemberAddExpense: true,
-    requireReceiptOver100: false,
-    sendCycleCloseReminders: true,
-    tripAutoArchiveEnabled: false,
-    tripAutoArchiveDays: 14,
-    residentialLeasePromptEnabled: true,
-    zeroBalanceSince: null,
-    leasePromptSnoozedUntil: null,
-    archivedAt: null,
-    archivedBy: null,
-    inviteToken: "signed-token-v1",
-    inviteTokenVersion: 1,
-    createdBy: "usr-1",
-    createdAt: TS,
-    updatedAt: TS,
-    cycleTurnoverCents: 384250,
-    totalSettledCents: 0,
-    userNetLedgerCents: 46250,
-    isFullySettled: false,
-    currentUserRole: "ADMIN",
-    debts: [],
-    members: [
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-1",
-        user: USERS["usr-1"],
-        role: "ADMIN",
-        status: "ACTIVE",
-        sharePercentage: 60,
-        shareUnits: 1,
-        joinedAt: TS,
-        paidThisPeriodCents: 238375,
-        shareThisPeriodCents: 192125,
-        balanceCents: 46250,
-        isCurrentUser: true,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-2",
-        user: USERS["usr-2"],
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 40,
-        shareUnits: 1,
-        joinedAt: TS,
-        paidThisPeriodCents: 145875,
-        shareThisPeriodCents: 192125,
-        balanceCents: -46250,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-3",
-        user: USERS["usr-3"],
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 0,
-        shareUnits: 1,
-        joinedAt: TS,
-        paidThisPeriodCents: 0,
-        shareThisPeriodCents: 0,
-        balanceCents: 0,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-    ],
-  },
-  {
-    id: "grp-tahoe",
-    name: "Tahoe Ski Cabin",
-    slug: "tahoe-ski",
-    groupType: "TRIP",
-    category: "TRIP",
-    status: "ACTIVE",
-    baseCurrency: "USD",
-    splitMode: "EQUAL",
-    operationalBudgetCents: null,
-    billingCycleAnchorDay: 1,
-    cycleResetDay: 1,
-    autoSettleOnReset: true,
-    allowAnyMemberAddExpense: true,
-    requireReceiptOver100: false,
-    sendCycleCloseReminders: true,
-    tripAutoArchiveEnabled: true,
-    tripAutoArchiveDays: 14,
-    residentialLeasePromptEnabled: false,
-    zeroBalanceSince: null,
-    leasePromptSnoozedUntil: null,
-    archivedAt: null,
-    archivedBy: null,
-    inviteToken: "tahoe-token-v1",
-    inviteTokenVersion: 1,
-    createdBy: "usr-4",
-    createdAt: TS,
-    updatedAt: TS,
-    cycleTurnoverCents: 120000,
-    totalSettledCents: 0,
-    userNetLedgerCents: 0,
-    isFullySettled: true,
-    currentUserRole: "MEMBER",
-    debts: [],
-    members: [
-      {
-        groupId: "grp-tahoe",
-        userId: "usr-1",
-        user: USERS["usr-1"],
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        paidThisPeriodCents: 60000,
-        shareThisPeriodCents: 60000,
-        balanceCents: 0,
-        isCurrentUser: true,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-tahoe",
-        userId: "usr-4",
-        user: USERS["usr-4"],
-        role: "ADMIN",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        paidThisPeriodCents: 60000,
-        shareThisPeriodCents: 60000,
-        balanceCents: 0,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-    ],
-  },
-];
+const GROUPS_FIXTURE: SplitGroupsClientProps["initialData"]["activeGroups"][number][] =
+  [
+    {
+      id: "grp-apt-4b",
+      name: "Apt 4B Roommates",
+      slug: "apt-4b",
+      groupType: "RESIDENTIAL",
+      category: "HOME",
+      status: "NEEDS_RATIO_UPDATE",
+      baseCurrency: "USD",
+      splitMode: "PERCENTAGE",
+      operationalBudgetCents: 450000,
+      billingCycleAnchorDay: 1,
+      cycleResetDay: 1,
+      autoSettleOnReset: true,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+      sendCycleCloseReminders: true,
+      tripAutoArchiveEnabled: false,
+      tripAutoArchiveDays: 14,
+      residentialLeasePromptEnabled: true,
+      zeroBalanceSince: null,
+      leasePromptSnoozedUntil: null,
+      archivedAt: null,
+      archivedBy: null,
+      inviteToken: "signed-token-v1",
+      inviteTokenVersion: 1,
+      createdBy: "usr-1",
+      createdAt: TS,
+      updatedAt: TS,
+      cycleTurnoverCents: 384250,
+      totalSettledCents: 0,
+      userNetLedgerCents: 46250,
+      isFullySettled: false,
+      currentUserRole: "ADMIN",
+      debts: [],
+      members: [
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-1",
+          user: USERS["usr-1"],
+          role: "ADMIN",
+          status: "ACTIVE",
+          sharePercentage: 60,
+          shareUnits: 1,
+          joinedAt: TS,
+          paidThisPeriodCents: 238375,
+          shareThisPeriodCents: 192125,
+          balanceCents: 46250,
+          isCurrentUser: true,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-2",
+          user: USERS["usr-2"],
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 40,
+          shareUnits: 1,
+          joinedAt: TS,
+          paidThisPeriodCents: 145875,
+          shareThisPeriodCents: 192125,
+          balanceCents: -46250,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-3",
+          user: USERS["usr-3"],
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 0,
+          shareUnits: 1,
+          joinedAt: TS,
+          paidThisPeriodCents: 0,
+          shareThisPeriodCents: 0,
+          balanceCents: 0,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+      ],
+    },
+    {
+      id: "grp-tahoe",
+      name: "Tahoe Ski Cabin",
+      slug: "tahoe-ski",
+      groupType: "TRIP",
+      category: "TRIP",
+      status: "ACTIVE",
+      baseCurrency: "USD",
+      splitMode: "EQUAL",
+      operationalBudgetCents: null,
+      billingCycleAnchorDay: 1,
+      cycleResetDay: 1,
+      autoSettleOnReset: true,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+      sendCycleCloseReminders: true,
+      tripAutoArchiveEnabled: true,
+      tripAutoArchiveDays: 14,
+      residentialLeasePromptEnabled: false,
+      zeroBalanceSince: null,
+      leasePromptSnoozedUntil: null,
+      archivedAt: null,
+      archivedBy: null,
+      inviteToken: "tahoe-token-v1",
+      inviteTokenVersion: 1,
+      createdBy: "usr-4",
+      createdAt: TS,
+      updatedAt: TS,
+      cycleTurnoverCents: 120000,
+      totalSettledCents: 0,
+      userNetLedgerCents: 0,
+      isFullySettled: true,
+      currentUserRole: "MEMBER",
+      debts: [],
+      members: [
+        {
+          groupId: "grp-tahoe",
+          userId: "usr-1",
+          user: USERS["usr-1"],
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          paidThisPeriodCents: 60000,
+          shareThisPeriodCents: 60000,
+          balanceCents: 0,
+          isCurrentUser: true,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-tahoe",
+          userId: "usr-4",
+          user: USERS["usr-4"],
+          role: "ADMIN",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          paidThisPeriodCents: 60000,
+          shareThisPeriodCents: 60000,
+          balanceCents: 0,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+      ],
+    },
+  ];
 
-function renderSplitGroups(groups: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE) {
+function renderSplitGroups(
+  groups: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = GROUPS_FIXTURE,
+) {
   const pageData: SplitGroupsClientProps["initialData"] = {
     activeGroups: groups,
     archivedGroups: [],
@@ -273,27 +307,29 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       configurable: true,
     });
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input);
-      if (url === "/api/group-invites/regenerate") {
-        return new Response(
-          JSON.stringify({
-            data: {
-              groupId: "grp-apt-4b",
-              slug: "apt-4b",
-              inviteToken: "signed-token-v2",
-              inviteTokenVersion: 2,
-              invitePath: "/join/apt-4b?token=signed-token-v2",
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      return new Response(JSON.stringify({ error: "ignored" }), {
-        status: 404,
-        headers: { "Content-Type": "application/json" },
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url === "/api/group-invites/regenerate") {
+          return new Response(
+            JSON.stringify({
+              data: {
+                groupId: "grp-apt-4b",
+                slug: "apt-4b",
+                inviteToken: "signed-token-v2",
+                inviteTokenVersion: 2,
+                invitePath: "/join/apt-4b?token=signed-token-v2",
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ error: "ignored" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
       });
-    });
 
     renderSplitGroups();
 
@@ -304,25 +340,36 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
       "http://localhost:3000/join/apt-4b?token=signed-token-v1",
     );
 
-    const copyButton = within(gateway).getByRole("button", { name: "Copy invite link" });
+    const copyButton = within(gateway).getByRole("button", {
+      name: "Copy invite link",
+    });
     expect(copyButton).toHaveTextContent("Copy Link");
     await user.click(copyButton);
     expect(writeTextMock).toHaveBeenCalledWith(
       "http://localhost:3000/join/apt-4b?token=signed-token-v1",
     );
-    const copiedButton = within(gateway).getByRole("button", { name: "Copy invite link" });
+    const copiedButton = within(gateway).getByRole("button", {
+      name: "Copy invite link",
+    });
     expect(copiedButton).toHaveTextContent("Copied");
     expect(copiedButton).not.toBeDisabled();
 
-    expect(fetchSpy).not.toHaveBeenCalledWith("/api/group-invites/regenerate", expect.anything());
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      "/api/group-invites/regenerate",
+      expect.anything(),
+    );
 
     await user.click(screen.getByTestId("group-card-grp-tahoe"));
     const tahoeGateway = screen.getByTestId("member-invitation-gateway");
     expect(
       within(tahoeGateway).queryByRole("button", { name: "Regenerate Link" }),
     ).not.toBeInTheDocument();
-    expect(within(tahoeGateway).getByText(/Member view · Copy only/i)).toBeInTheDocument();
-    const tahoeCopyButton = within(tahoeGateway).getByRole("button", { name: "Copy invite link" });
+    expect(
+      within(tahoeGateway).getByText(/Member view · Copy only/i),
+    ).toBeInTheDocument();
+    const tahoeCopyButton = within(tahoeGateway).getByRole("button", {
+      name: "Copy invite link",
+    });
     expect(tahoeCopyButton).toBeInTheDocument();
     expect(tahoeCopyButton).toHaveTextContent("Copy Link");
   });
@@ -330,25 +377,27 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
   it("displays NEEDS_RATIO_UPDATE warning AlertBanner and allows ADMIN to save valid 100% custom ratios", async () => {
     const user = userEvent.setup();
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input);
-      if (url === "/api/groups/grp-apt-4b") {
-        return new Response(
-          JSON.stringify({
-            data: {
-              id: "grp-apt-4b",
-              status: "ACTIVE",
-              splitMode: "PERCENTAGE",
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      return new Response(JSON.stringify({ error: "ignored" }), {
-        status: 404,
-        headers: { "Content-Type": "application/json" },
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url === "/api/groups/grp-apt-4b") {
+          return new Response(
+            JSON.stringify({
+              data: {
+                id: "grp-apt-4b",
+                status: "ACTIVE",
+                splitMode: "PERCENTAGE",
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ error: "ignored" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
       });
-    });
 
     renderSplitGroups();
 
@@ -365,9 +414,15 @@ describe("Member Invitation Gateway & NEEDS_RATIO_UPDATE UI", () => {
     const dialog = screen.getByRole("dialog", {
       name: "Edit Split Rules & Ratios",
     });
-    const alexInput = within(dialog).getByLabelText("Alex Rivera share percentage");
-    const elenaInput = within(dialog).getByLabelText("Elena Rostova share percentage");
-    const samiraInput = within(dialog).getByLabelText("Samira Patel share percentage");
+    const alexInput = within(dialog).getByLabelText(
+      "Alex Rivera share percentage",
+    );
+    const elenaInput = within(dialog).getByLabelText(
+      "Elena Rostova share percentage",
+    );
+    const samiraInput = within(dialog).getByLabelText(
+      "Samira Patel share percentage",
+    );
 
     await user.clear(alexInput);
     await user.type(alexInput, "50");

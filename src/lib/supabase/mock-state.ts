@@ -29,7 +29,11 @@ export function getMockDb(): MockDbState {
     ).getUTCDate();
     const periodEnd = `${yearStr}-${monthStr}-${String(lastDay).padStart(2, "0")}`;
 
-    const makeAuthUser = (id: string, email: string, fullName: string): User => ({
+    const makeAuthUser = (
+      id: string,
+      email: string,
+      fullName: string,
+    ): User => ({
       id,
       aud: "authenticated",
       role: "authenticated",
@@ -47,10 +51,30 @@ export function getMockDb(): MockDbState {
     });
 
     const authUsers = new Map<string, User>([
-      [DEMO_USER_ID, makeAuthUser(DEMO_USER_ID, "demo@ledgersplit.test", "Jordan Doe")],
-      [MARCUS_USER_ID, makeAuthUser(MARCUS_USER_ID, "demo-marcus@ledgersplit.test", "Marcus Kim")],
-      [SARAH_USER_ID, makeAuthUser(SARAH_USER_ID, "demo-sarah@ledgersplit.test", "Sarah Chen")],
-      [ALEX_USER_ID, makeAuthUser(ALEX_USER_ID, "demo-alex@ledgersplit.test", "Alex Lee")],
+      [
+        DEMO_USER_ID,
+        makeAuthUser(DEMO_USER_ID, "demo@ledgersplit.test", "Jordan Doe"),
+      ],
+      [
+        MARCUS_USER_ID,
+        makeAuthUser(
+          MARCUS_USER_ID,
+          "demo-marcus@ledgersplit.test",
+          "Marcus Kim",
+        ),
+      ],
+      [
+        SARAH_USER_ID,
+        makeAuthUser(
+          SARAH_USER_ID,
+          "demo-sarah@ledgersplit.test",
+          "Sarah Chen",
+        ),
+      ],
+      [
+        ALEX_USER_ID,
+        makeAuthUser(ALEX_USER_ID, "demo-alex@ledgersplit.test", "Alex Lee"),
+      ],
     ]);
 
     const tables: Record<string, Record<string, unknown>[]> = {

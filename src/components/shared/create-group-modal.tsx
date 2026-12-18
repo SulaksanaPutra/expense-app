@@ -34,11 +34,57 @@ export interface CreateGroupModalProps {
   defaultCurrency?: string;
   onCreated?: (result: {
     group: GroupResource;
-    shellGroup: (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
+    shellGroup: (Pick<
+      GroupResource,
+      "id" | "name" | "status" | "groupType" | "baseCurrency"
+    > &
+      Partial<
+        Pick<
+          GroupResource,
+          "slug" | "category" | "splitMode" | "currentUserRole"
+        >
+      > & {
+        currentUserStatus?: ShellMembershipResource["status"] | null;
+        activeSplitCount: number;
+      }) & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    };
   }) => void;
   onUpdated?: (result: {
     group: GroupResource;
-    shellGroup: (Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean };
+    shellGroup: (Pick<
+      GroupResource,
+      "id" | "name" | "status" | "groupType" | "baseCurrency"
+    > &
+      Partial<
+        Pick<
+          GroupResource,
+          "slug" | "category" | "splitMode" | "currentUserRole"
+        >
+      > & {
+        currentUserStatus?: ShellMembershipResource["status"] | null;
+        activeSplitCount: number;
+      }) & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    };
     invitedEmails: string[];
     removedMemberIds: string[];
   }) => void;
@@ -81,7 +127,8 @@ function CreateGroupModalInner({
     onUpdated,
   });
 
-  const modalTitle = isEdit && group ? `Edit Group · ${group.name}` : "Create Group";
+  const modalTitle =
+    isEdit && group ? `Edit Group · ${group.name}` : "Create Group";
 
   return (
     <Dialog
@@ -102,7 +149,11 @@ function CreateGroupModalInner({
         />
       }
       overlay={
-        <ModalSpotlightOverlay scope="create-group" open={open} replayEpoch={guideReplayEpoch} />
+        <ModalSpotlightOverlay
+          scope="create-group"
+          open={open}
+          replayEpoch={guideReplayEpoch}
+        />
       }
       footer={
         <>
@@ -156,21 +207,30 @@ function CreateGroupModalInner({
             value={state.name}
             onChange={(e) => {
               state.setName(e.target.value);
-              if (state.errors.name) state.setErrors((prev) => ({ ...prev, name: undefined }));
+              if (state.errors.name)
+                state.setErrors((prev) => ({ ...prev, name: undefined }));
             }}
             onBlur={() => {
               state.setTouched((prev) => ({ ...prev, name: true }));
-              state.setErrors((prev) => ({ ...prev, name: state.validateName(state.name) }));
+              state.setErrors((prev) => ({
+                ...prev,
+                name: state.validateName(state.name),
+              }));
             }}
             error={state.touched.name ? state.errors.name : undefined}
           />
-          <CreateGroupCategoryPicker value={state.category} onChange={state.setCategory} />
+          <CreateGroupCategoryPicker
+            value={state.category}
+            onChange={state.setCategory}
+          />
         </div>
 
         <div data-modal-tour="rules" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <span className="inline-flex items-center gap-1.5">
-              <span className="text-body-sm font-medium text-on-surface">Default Split Method</span>
+              <span className="text-body-sm font-medium text-on-surface">
+                Default Split Method
+              </span>
               <InfoTooltip
                 label="About Default Split Rule"
                 content="Pre-selects the split method for new expenses in this group. You can still override it on any individual expense."
@@ -218,7 +278,9 @@ function CreateGroupModalInner({
           }}
           onAddMemberEmail={state.handleAddMemberEmail}
           onRemoveAddedEmail={(email) =>
-            state.setAddedEmails((prev) => prev.filter((item) => item !== email))
+            state.setAddedEmails((prev) =>
+              prev.filter((item) => item !== email),
+            )
           }
           onGuestNameChange={state.setGuestNameInput}
           onAddGuestName={state.handleAddGuestName}
@@ -226,7 +288,9 @@ function CreateGroupModalInner({
             state.setAddedGuests((prev) => prev.filter((g) => g !== guestName))
           }
           onRemoveExistingMember={(userId) =>
-            state.setRemovedMemberIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]))
+            state.setRemovedMemberIds((prev) =>
+              prev.includes(userId) ? prev : [...prev, userId],
+            )
           }
         />
       </form>

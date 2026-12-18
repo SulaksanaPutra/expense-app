@@ -196,31 +196,55 @@ describe("money formatting, parsing, and FX conversion edge cases", () => {
 
   it("handles FX conversion rounding symmetrically for negative adjustments and cross-minor-digit currencies", () => {
     // Symmetric half-away-from-zero rounding (92.5 -> 93 and -92.5 -> -93)
-    expect(convertMinorUnitsToCurrency(100, "USD", "EUR", { USD: 0.925 })).toBe(93);
-    expect(convertMinorUnitsToCurrency(-100, "USD", "EUR", { USD: 0.925 })).toBe(-93);
+    expect(convertMinorUnitsToCurrency(100, "USD", "EUR", { USD: 0.925 })).toBe(
+      93,
+    );
+    expect(
+      convertMinorUnitsToCurrency(-100, "USD", "EUR", { USD: 0.925 }),
+    ).toBe(-93);
 
     // Cross-minor-digit: JPY (0 decimals) <-> USD (2 decimals)
-    expect(convertMinorUnitsToCurrency(1_500, "JPY", "USD", { JPY: 0.0067 })).toBe(1_005);
-    expect(convertMinorUnitsToCurrency(1_005, "USD", "JPY", { USD: 150 })).toBe(1_508);
-    expect(convertMinorUnitsToCurrency(-1_005, "USD", "JPY", { USD: 150 })).toBe(-1_508);
+    expect(
+      convertMinorUnitsToCurrency(1_500, "JPY", "USD", { JPY: 0.0067 }),
+    ).toBe(1_005);
+    expect(convertMinorUnitsToCurrency(1_005, "USD", "JPY", { USD: 150 })).toBe(
+      1_508,
+    );
+    expect(
+      convertMinorUnitsToCurrency(-1_005, "USD", "JPY", { USD: 150 }),
+    ).toBe(-1_508);
 
     // Tiny negative amount rounding to zero normalizes to +0 (never -0)
-    expect(convertMinorUnitsToCurrency(-1, "IDR", "USD", { IDR: 0.000063 })).toBe(0);
+    expect(
+      convertMinorUnitsToCurrency(-1, "IDR", "USD", { IDR: 0.000063 }),
+    ).toBe(0);
     expect(convertMinorUnitsToCurrency(-0.5, "USD", "USD")).toBe(0);
     expect(convertMinorUnitsToCurrency(1_234.9, " eur ", "EUR")).toBe(1_234);
   });
 
   it("guards non-finite amounts, invalid FX rates, and floating-point overflow", () => {
     expect(convertMinorUnitsToCurrency(Number.NaN, "USD", "EUR")).toBe(0);
-    expect(convertMinorUnitsToCurrency(Number.POSITIVE_INFINITY, "USD", "EUR")).toBe(0);
-    expect(convertMinorUnitsToCurrency(Number.NEGATIVE_INFINITY, "USD", "EUR")).toBe(0);
+    expect(
+      convertMinorUnitsToCurrency(Number.POSITIVE_INFINITY, "USD", "EUR"),
+    ).toBe(0);
+    expect(
+      convertMinorUnitsToCurrency(Number.NEGATIVE_INFINITY, "USD", "EUR"),
+    ).toBe(0);
 
     // Non-positive or non-finite custom rates fall back to DEFAULT_USD_PER_UNIT (EUR->USD = 1.085)
-    expect(convertMinorUnitsToCurrency(1_000, "EUR", "USD", { EUR: 0 })).toBe(1_085);
-    expect(convertMinorUnitsToCurrency(1_000, "EUR", "USD", { EUR: -2 })).toBe(1_085);
-    expect(convertMinorUnitsToCurrency(1_000, "EUR", "USD", { EUR: Number.NaN })).toBe(1_085);
+    expect(convertMinorUnitsToCurrency(1_000, "EUR", "USD", { EUR: 0 })).toBe(
+      1_085,
+    );
+    expect(convertMinorUnitsToCurrency(1_000, "EUR", "USD", { EUR: -2 })).toBe(
+      1_085,
+    );
     expect(
-      convertMinorUnitsToCurrency(1_000, "EUR", "USD", { EUR: Number.POSITIVE_INFINITY }),
+      convertMinorUnitsToCurrency(1_000, "EUR", "USD", { EUR: Number.NaN }),
+    ).toBe(1_085);
+    expect(
+      convertMinorUnitsToCurrency(1_000, "EUR", "USD", {
+        EUR: Number.POSITIVE_INFINITY,
+      }),
     ).toBe(1_085);
 
     // Overflowing conversion returns finite 0 instead of Infinity
@@ -231,16 +255,24 @@ describe("money formatting, parsing, and FX conversion edge cases", () => {
 
   it("formats minor units cleanly across signs, BigInt, whitespace-padded currencies, and non-finite inputs", () => {
     expect(formatMinorUnitsDecimal(0, "USD", { showPlus: true })).toBe("0.00");
-    expect(formatMinorUnitsDecimal(125, "USD", { showPlus: true })).toBe("+1.25");
+    expect(formatMinorUnitsDecimal(125, "USD", { showPlus: true })).toBe(
+      "+1.25",
+    );
     expect(formatMinorUnitsDecimal(-125, "USD")).toBe("-1.25");
-    expect(formatMinorUnitsDecimal(-125, "USD", { absolute: true })).toBe("1.25");
+    expect(formatMinorUnitsDecimal(-125, "USD", { absolute: true })).toBe(
+      "1.25",
+    );
     expect(formatMinorUnitsDecimal(500, " jpy ")).toBe("500");
     expect(formatMinorUnitsDecimal(Number.NaN, "USD")).toBe("0.00");
-    expect(formatMinorUnitsDecimal(Number.POSITIVE_INFINITY, "USD")).toBe("0.00");
+    expect(formatMinorUnitsDecimal(Number.POSITIVE_INFINITY, "USD")).toBe(
+      "0.00",
+    );
 
     expect(formatMinorUnits(500, " jpy ")).toBe("¥500");
     expect(formatMinorUnits(-1_500, "JPY")).toBe("-¥1,500");
-    expect(formatMinorUnits(1_234, " eur ", { showPlus: true })).toBe("+€12.34");
+    expect(formatMinorUnits(1_234, " eur ", { showPlus: true })).toBe(
+      "+€12.34",
+    );
     expect(formatMinorUnits(250, "BAD1")).toBe("$2.50");
     expect(formatMinorUnits(Number.NEGATIVE_INFINITY, "USD")).toBe("$0.00");
 
@@ -263,7 +295,9 @@ describe("money formatting, parsing, and FX conversion edge cases", () => {
     expect(parseCurrencyInputToMinorUnits("", "USD")).toBeNull();
     expect(parseCurrencyInputToMinorUnits("500", " jpy ")).toBe(500);
     expect(parseCurrencyInputToMinorUnits("500.5", "JPY")).toBeNull();
-    expect(parseCurrencyInputToMinorUnits("99999999999999999", "USD")).toBeNull();
+    expect(
+      parseCurrencyInputToMinorUnits("99999999999999999", "USD"),
+    ).toBeNull();
 
     expect(parseSignedCurrencyInputToMinorUnits("-12.50", "USD")).toBe(-1_250);
     expect(parseSignedCurrencyInputToMinorUnits("+12.50", "USD")).toBe(1_250);
@@ -343,9 +377,30 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
       scopedGroups: [groupUsd, groupEur],
       balances: [],
       debts: [
-        makeDebt({ id: "d1", groupId: "g1", payerId: "u1", recipientId: "u2", amountCents: 3_000, currency: "USD" }),
-        makeDebt({ id: "d2", groupId: "g2", payerId: "u2", recipientId: "u1", amountCents: 1_000, currency: "EUR" }),
-        makeDebt({ id: "d3", groupId: "g-out", payerId: "u1", recipientId: "u9", amountCents: 9_999, currency: "USD" }),
+        makeDebt({
+          id: "d1",
+          groupId: "g1",
+          payerId: "u1",
+          recipientId: "u2",
+          amountCents: 3_000,
+          currency: "USD",
+        }),
+        makeDebt({
+          id: "d2",
+          groupId: "g2",
+          payerId: "u2",
+          recipientId: "u1",
+          amountCents: 1_000,
+          currency: "EUR",
+        }),
+        makeDebt({
+          id: "d3",
+          groupId: "g-out",
+          payerId: "u1",
+          recipientId: "u9",
+          amountCents: 9_999,
+          currency: "USD",
+        }),
       ],
       cycleSummaries: [
         makeSummary({
@@ -354,7 +409,9 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
           currency: "USD",
           totalExpensesCents: 50_000,
           transactionCount: 3,
-          memberTotals: [{ userId: "u1", paidCents: 50_000, shareCents: 25_000 }],
+          memberTotals: [
+            { userId: "u1", paidCents: 50_000, shareCents: 25_000 },
+          ],
           categoryTotals: [
             { category: "Groceries", amountCents: 30_000, transactionCount: 2 },
             { category: "Dining", amountCents: 20_000, transactionCount: 1 },
@@ -380,8 +437,18 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
         }),
       ],
       prevCycleSummaries: [
-        makeSummary({ id: "p1", groupId: "g1", currency: "USD", totalExpensesCents: 40_000 }),
-        makeSummary({ id: "p2", groupId: "g2", currency: "EUR", totalExpensesCents: 10_000 }),
+        makeSummary({
+          id: "p1",
+          groupId: "g1",
+          currency: "USD",
+          totalExpensesCents: 40_000,
+        }),
+        makeSummary({
+          id: "p2",
+          groupId: "g2",
+          currency: "EUR",
+          totalExpensesCents: 10_000,
+        }),
       ],
       currentUserId: "u1",
       activeGroupId: "all",
@@ -405,7 +472,10 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
     expect(dash.personalShareOfTotalPercent).toBe(50);
     expect(dash.personalCapPercent).toBe(50);
     expect(dash.operationalBudgetCents).toBe(155_000);
-    expect(dash.budgetUtilizationPercent).toBeCloseTo((72_000 / 155_000) * 100, 6);
+    expect(dash.budgetUtilizationPercent).toBeCloseTo(
+      (72_000 / 155_000) * 100,
+      6,
+    );
     expect(dash.youOweCents).toBe(3_000);
     expect(dash.owedToYouCents).toBe(1_100);
     expect(dash.netSettlementCents).toBe(-1_900);
@@ -416,7 +486,10 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
     ]);
 
     // Dashboard preserves exact floating MoM delta; expenses rounds to nearest integer
-    expect(dash.momDeltaPercent).toBeCloseTo(((72_000 - 51_000) / 51_000) * 100, 6);
+    expect(dash.momDeltaPercent).toBeCloseTo(
+      ((72_000 - 51_000) / 51_000) * 100,
+      6,
+    );
     expect(exp.momDeltaPercent).toBe(41);
     expect(exp.totalGroupExpensesCents).toBe(72_000);
     expect(exp.operationalBudgetCents).toBe(155_000);
@@ -426,7 +499,14 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
     const group = makeGroup({ id: "g1", operationalBudgetCents: 0 });
     const params = {
       scopedGroups: [group],
-      balances: [makeBalance({ groupId: "g1", userId: "u1", balanceCents: 1_500, unsettledExpenseCount: 2 })],
+      balances: [
+        makeBalance({
+          groupId: "g1",
+          userId: "u1",
+          balanceCents: 1_500,
+          unsettledExpenseCount: 2,
+        }),
+      ],
       debts: [],
       cycleSummaries: [
         makeSummary({
@@ -464,7 +544,9 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
     // Net-negative previous cycle yields null MoM delta
     const negPrevDash = computeDashboardKpiSummary({
       ...params,
-      prevCycleSummaries: [makeSummary({ groupId: "g1", totalExpensesCents: -3_000 })],
+      prevCycleSummaries: [
+        makeSummary({ groupId: "g1", totalExpensesCents: -3_000 }),
+      ],
     });
     expect(negPrevDash.momDeltaPercent).toBeNull();
   });
@@ -487,10 +569,34 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
         }),
       ],
       debts: [
-        makeDebt({ id: "d-zero", groupId: "g1", payerId: "u1", recipientId: "u2", amountCents: 0 }),
-        makeDebt({ id: "d-neg", groupId: "g1", payerId: "u1", recipientId: "u3", amountCents: -500 }),
-        makeDebt({ id: "d-nan", groupId: "g1", payerId: "u2", recipientId: "u1", amountCents: Number.NaN }),
-        makeDebt({ id: "d-inf", groupId: "g1", payerId: "u2", recipientId: "u1", amountCents: Number.POSITIVE_INFINITY }),
+        makeDebt({
+          id: "d-zero",
+          groupId: "g1",
+          payerId: "u1",
+          recipientId: "u2",
+          amountCents: 0,
+        }),
+        makeDebt({
+          id: "d-neg",
+          groupId: "g1",
+          payerId: "u1",
+          recipientId: "u3",
+          amountCents: -500,
+        }),
+        makeDebt({
+          id: "d-nan",
+          groupId: "g1",
+          payerId: "u2",
+          recipientId: "u1",
+          amountCents: Number.NaN,
+        }),
+        makeDebt({
+          id: "d-inf",
+          groupId: "g1",
+          payerId: "u2",
+          recipientId: "u1",
+          amountCents: Number.POSITIVE_INFINITY,
+        }),
       ],
       cycleSummaries: [
         makeSummary({
@@ -499,12 +605,19 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
           transactionCount: Number.NaN,
           memberTotals: [{ userId: "u1", paidCents: 0, shareCents: -0.5 }],
           categoryTotals: [
-            { category: "Misc", amountCents: Number.NEGATIVE_INFINITY, transactionCount: Number.NaN },
+            {
+              category: "Misc",
+              amountCents: Number.NEGATIVE_INFINITY,
+              transactionCount: Number.NaN,
+            },
           ],
         }),
       ],
       prevCycleSummaries: [
-        makeSummary({ groupId: "g1", totalExpensesCents: Number.POSITIVE_INFINITY }),
+        makeSummary({
+          groupId: "g1",
+          totalExpensesCents: Number.POSITIVE_INFINITY,
+        }),
       ],
       currentUserId: "u1",
       activeGroupId: "g1",
@@ -514,8 +627,14 @@ describe("dashboard & expenses KPI rollups edge cases", () => {
     };
 
     for (const mode of ["g1", "all"] as const) {
-      const dash = computeDashboardKpiSummary({ ...corruptParams, activeGroupId: mode });
-      const exp = computeExpensesKpiSummary({ ...corruptParams, activeGroupId: mode });
+      const dash = computeDashboardKpiSummary({
+        ...corruptParams,
+        activeGroupId: mode,
+      });
+      const exp = computeExpensesKpiSummary({
+        ...corruptParams,
+        activeGroupId: mode,
+      });
 
       for (const res of [dash, exp]) {
         expect(res.totalGroupExpensesCents).toBe(0);
@@ -568,7 +687,9 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
     expect(stepDashboardCycleSlugSafe("2026-12", 1)).toBe("2027-01");
     expect(stepDashboardCycleSlugSafe("2026-01", -1)).toBe("2025-12");
     expect(stepDashboardCycleSlugSafe("2026-12", Number.NaN)).toBe("2026-12");
-    expect(stepExpensesCycleSlugSafe("2026-12", Number.POSITIVE_INFINITY)).toBe("2026-12");
+    expect(stepExpensesCycleSlugSafe("2026-12", Number.POSITIVE_INFINITY)).toBe(
+      "2026-12",
+    );
 
     expect(formatShortCycleLabel("2026-12")).toBe("Dec 2026");
     expect(formatShortCycleLabel("not-a-cycle")).toBe("not-a-cycle");
@@ -594,10 +715,23 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
       },
     ];
 
-    expect(isDashboardBillingCycleClosedForWindow("g1", "2026-12", 1, cycles)).toBe(true);
-    expect(isExpensesBillingCycleClosedForWindow("g1", "2026-12", Number.NaN, cycles)).toBe(true);
-    expect(isDashboardBillingCycleClosedForWindow("g2", "2026-12", 1, cycles)).toBe(false);
-    expect(isExpensesBillingCycleClosedForWindow("g1", "2026-11", 1, cycles)).toBe(false);
+    expect(
+      isDashboardBillingCycleClosedForWindow("g1", "2026-12", 1, cycles),
+    ).toBe(true);
+    expect(
+      isExpensesBillingCycleClosedForWindow(
+        "g1",
+        "2026-12",
+        Number.NaN,
+        cycles,
+      ),
+    ).toBe(true);
+    expect(
+      isDashboardBillingCycleClosedForWindow("g2", "2026-12", 1, cycles),
+    ).toBe(false);
+    expect(
+      isExpensesBillingCycleClosedForWindow("g1", "2026-11", 1, cycles),
+    ).toBe(false);
   });
 
   it("extracts user shares safely for negative adjustments, missing users, and non-finite inputs", () => {
@@ -618,45 +752,98 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
   });
 
   it("enforces expense permissions across roles, creator ownership, locks, archived groups, and membership states", () => {
-    const unlockedByBob = makeExpense({ createdBy: "u2", paidBy: "u1", isLocked: false });
-    const lockedByBob = makeExpense({ createdBy: "u2", paidBy: "u2", isLocked: true });
+    const unlockedByBob = makeExpense({
+      createdBy: "u2",
+      paidBy: "u1",
+      isLocked: false,
+    });
+    const lockedByBob = makeExpense({
+      createdBy: "u2",
+      paidBy: "u2",
+      isLocked: true,
+    });
 
     // Active ADMIN (non-creator) can edit/delete unlocked, log adjustment on locked
-    const adminGroup = makeGroup({ currentUserRole: "ADMIN", currentUserStatus: "ACTIVE" });
+    const adminGroup = makeGroup({
+      currentUserRole: "ADMIN",
+      currentUserStatus: "ACTIVE",
+    });
     expect(
-      getExpensePermissions({ expense: unlockedByBob, group: adminGroup, currentUserId: "u1" }),
+      getExpensePermissions({
+        expense: unlockedByBob,
+        group: adminGroup,
+        currentUserId: "u1",
+      }),
     ).toEqual({ canEdit: true, canDelete: true, canLogAdjustment: false });
     expect(
-      getExpensePermissions({ expense: lockedByBob, group: adminGroup, currentUserId: "u1" }),
+      getExpensePermissions({
+        expense: lockedByBob,
+        group: adminGroup,
+        currentUserId: "u1",
+      }),
     ).toEqual({ canEdit: false, canDelete: false, canLogAdjustment: true });
 
     // Active MEMBER who is creator can edit/delete unlocked
-    const memberGroup = makeGroup({ currentUserRole: "MEMBER", currentUserStatus: undefined });
+    const memberGroup = makeGroup({
+      currentUserRole: "MEMBER",
+      currentUserStatus: undefined,
+    });
     expect(
-      getExpensePermissions({ expense: unlockedByBob, group: memberGroup, currentUserId: "u2" }),
+      getExpensePermissions({
+        expense: unlockedByBob,
+        group: memberGroup,
+        currentUserId: "u2",
+      }),
     ).toEqual({ canEdit: true, canDelete: true, canLogAdjustment: false });
 
     // Active MEMBER who is NOT creator (even if payer) cannot edit/delete unlocked
     expect(
-      getExpensePermissions({ expense: unlockedByBob, group: memberGroup, currentUserId: "u1" }),
+      getExpensePermissions({
+        expense: unlockedByBob,
+        group: memberGroup,
+        currentUserId: "u1",
+      }),
     ).toEqual({ canEdit: false, canDelete: false, canLogAdjustment: false });
 
     // ARCHIVED group blocks all mutations and adjustments even for active ADMIN creator
-    const archivedGroup = makeGroup({ status: "ARCHIVED", currentUserRole: "ADMIN", currentUserStatus: "ACTIVE" });
+    const archivedGroup = makeGroup({
+      status: "ARCHIVED",
+      currentUserRole: "ADMIN",
+      currentUserStatus: "ACTIVE",
+    });
     expect(
-      getExpensePermissions({ expense: unlockedByBob, group: archivedGroup, currentUserId: "u2" }),
+      getExpensePermissions({
+        expense: unlockedByBob,
+        group: archivedGroup,
+        currentUserId: "u2",
+      }),
     ).toEqual({ canEdit: false, canDelete: false, canLogAdjustment: false });
     expect(
-      getExpensePermissions({ expense: lockedByBob, group: archivedGroup, currentUserId: "u2" }),
+      getExpensePermissions({
+        expense: lockedByBob,
+        group: archivedGroup,
+        currentUserId: "u2",
+      }),
     ).toEqual({ canEdit: false, canDelete: false, canLogAdjustment: false });
 
     // FORMER_MEMBER user or missing group blocks all actions
-    const formerMemberGroup = makeGroup({ currentUserRole: "ADMIN", currentUserStatus: "FORMER_MEMBER" });
+    const formerMemberGroup = makeGroup({
+      currentUserRole: "ADMIN",
+      currentUserStatus: "FORMER_MEMBER",
+    });
     expect(
-      getExpensePermissions({ expense: unlockedByBob, group: formerMemberGroup, currentUserId: "u2" }),
+      getExpensePermissions({
+        expense: unlockedByBob,
+        group: formerMemberGroup,
+        currentUserId: "u2",
+      }),
     ).toEqual({ canEdit: false, canDelete: false, canLogAdjustment: false });
     expect(
-      getExpensePermissions({ expense: lockedByBob, group: null, currentUserId: "u1" }),
+      getExpensePermissions({
+        expense: lockedByBob,
+        group: null,
+        currentUserId: "u1",
+      }),
     ).toEqual({ canEdit: false, canDelete: false, canLogAdjustment: false });
   });
 
@@ -665,7 +852,14 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
       isGroupSettledForUser(
         "g1",
         "u1",
-        [makeBalance({ groupId: "g1", userId: "u1", balanceCents: 0, unsettledExpenseCount: 0 })],
+        [
+          makeBalance({
+            groupId: "g1",
+            userId: "u1",
+            balanceCents: 0,
+            unsettledExpenseCount: 0,
+          }),
+        ],
         [],
       ),
     ).toBe(true);
@@ -673,7 +867,14 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
       isGroupSettledForUser(
         "g1",
         "u1",
-        [makeBalance({ groupId: "g1", userId: "u1", balanceCents: 0, unsettledExpenseCount: 1 })],
+        [
+          makeBalance({
+            groupId: "g1",
+            userId: "u1",
+            balanceCents: 0,
+            unsettledExpenseCount: 1,
+          }),
+        ],
         [],
       ),
     ).toBe(false);
@@ -682,7 +883,14 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
         "g1",
         "u1",
         [],
-        [makeDebt({ groupId: "g1", payerId: "u2", recipientId: "u1", amountCents: 500 })],
+        [
+          makeDebt({
+            groupId: "g1",
+            payerId: "u2",
+            recipientId: "u1",
+            amountCents: 500,
+          }),
+        ],
       ),
     ).toBe(false);
     expect(
@@ -690,7 +898,14 @@ describe("billing cycle helpers, member permissions, shares, and filter parsers"
         "g1",
         "u1",
         [],
-        [makeDebt({ groupId: "g1", payerId: "u2", recipientId: "u1", amountCents: 0 })],
+        [
+          makeDebt({
+            groupId: "g1",
+            payerId: "u2",
+            recipientId: "u1",
+            amountCents: 0,
+          }),
+        ],
       ),
     ).toBe(true);
 

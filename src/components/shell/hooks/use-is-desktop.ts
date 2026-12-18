@@ -5,7 +5,10 @@ import * as React from "react";
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
 
 function subscribe(callback: () => void): () => void {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
     return () => {};
   }
   const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
@@ -14,7 +17,10 @@ function subscribe(callback: () => void): () => void {
 }
 
 function getSnapshot(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
     return true;
   }
   return window.matchMedia(DESKTOP_MEDIA_QUERY).matches;

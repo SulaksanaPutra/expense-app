@@ -55,7 +55,9 @@ function matchRegexLiteral(text, constName, fallback) {
 
 function extractStringSet(text, constName) {
   if (!text) return [];
-  const re = new RegExp(`const\\s+${constName}\\s*=\\s*new\\s+Set\\s*\\(\\s*\\[([\\s\\S]*?)\\]\\s*\\)`);
+  const re = new RegExp(
+    `const\\s+${constName}\\s*=\\s*new\\s+Set\\s*\\(\\s*\\[([\\s\\S]*?)\\]\\s*\\)`,
+  );
   const m = text.match(re);
   if (!m) return [];
   return Array.from(m[1].matchAll(/["']([^"']+)["']/g), (hit) => hit[1]);
@@ -63,16 +65,23 @@ function extractStringSet(text, constName) {
 
 function extractGateOrder(runnerText) {
   if (!runnerText) return [];
-  const m = runnerText.match(/export\s+const\s+GATE_ORDER\s*=\s*\[([\s\S]*?)\];/);
+  const m = runnerText.match(
+    /export\s+const\s+GATE_ORDER\s*=\s*\[([\s\S]*?)\];/,
+  );
   if (!m) return [];
   return Array.from(m[1].matchAll(/["']([^"']+)["']/g), (hit) => hit[1]);
 }
 
 function extractAspects(runnerText) {
   if (!runnerText) return [];
-  const m = runnerText.match(/export\s+const\s+ASPECT_GATE_MAP\s*=\s*\{([\s\S]*?)\};/);
+  const m = runnerText.match(
+    /export\s+const\s+ASPECT_GATE_MAP\s*=\s*\{([\s\S]*?)\};/,
+  );
   if (!m) return [];
-  return Array.from(m[1].matchAll(/(?:["']([a-z0-9-]+)["']|([a-z0-9-]+))\s*:\s*\[/gi), (hit) => hit[1] || hit[2]);
+  return Array.from(
+    m[1].matchAll(/(?:["']([a-z0-9-]+)["']|([a-z0-9-]+))\s*:\s*\[/gi),
+    (hit) => hit[1] || hit[2],
+  );
 }
 
 function extractStrykerMinScore(strykerCheckText) {
@@ -90,8 +99,11 @@ function extractChecklistSummary(rootDir) {
     .sort();
   return entries.map((filename) => {
     const raw = fs.readFileSync(path.join(dir, filename), "utf8");
-    const aspect = (raw.match(/^aspect:\s*["']?([^\s"']+)["']?/m) || [])[1] || filename.replace(/\.ya?ml$/, "");
-    const specAnchor = (raw.match(/^spec_anchor:\s*["']?([^\s"']+)["']?/m) || [])[1] || "n/a";
+    const aspect =
+      (raw.match(/^aspect:\s*["']?([^\s"']+)["']?/m) || [])[1] ||
+      filename.replace(/\.ya?ml$/, "");
+    const specAnchor =
+      (raw.match(/^spec_anchor:\s*["']?([^\s"']+)["']?/m) || [])[1] || "n/a";
     const criteriaCount = (raw.match(/^\s*-\s+id:\s+/gm) || []).length;
     return { aspect, specAnchor, criteriaCount };
   });
@@ -110,30 +122,60 @@ function extractAuthGuardMethod(authGuardText) {
  */
 export function buildGeneratedSyncBlock(rootDir) {
   const resolvedRoot = path.resolve(rootDir);
-  const runnerText = readTextIfExists(path.join(resolvedRoot, "verifications/tier1/run-tier1-local.mjs"));
+  const runnerText = readTextIfExists(
+    path.join(resolvedRoot, "verifications/tier1/run-tier1-local.mjs"),
+  );
   const archPatternsText = readTextIfExists(
-    path.join(resolvedRoot, "verifications/tier1/arch/verify-architecture-patterns.mjs")
+    path.join(
+      resolvedRoot,
+      "verifications/tier1/arch/verify-architecture-patterns.mjs",
+    ),
   );
   const layerText = readTextIfExists(
-    path.join(resolvedRoot, "verifications/tier1/arch/verify-layer-boundaries.mjs")
+    path.join(
+      resolvedRoot,
+      "verifications/tier1/arch/verify-layer-boundaries.mjs",
+    ),
   );
   const strykerCheckText = readTextIfExists(
-    path.join(resolvedRoot, "verifications/tier1/business-logic/check-stryker-per-file.mjs")
+    path.join(
+      resolvedRoot,
+      "verifications/tier1/business-logic/check-stryker-per-file.mjs",
+    ),
   );
   const authGuardText = readTextIfExists(
-    path.join(resolvedRoot, "verifications/tier1/api/verify-controller-auth-guards.mjs")
+    path.join(
+      resolvedRoot,
+      "verifications/tier1/api/verify-controller-auth-guards.mjs",
+    ),
   );
 
   const gates = extractGateOrder(runnerText);
   const aspects = extractAspects(runnerText);
   const libCategories = extractStringSet(layerText, "ALLOWED_LIB_CATEGORIES");
-  const ctrlWarn = matchInt(archPatternsText, "MAX_CONTROLLER_OR_SERVICE_WARN_LINES", 350);
-  const ctrlMax = matchInt(archPatternsText, "MAX_CONTROLLER_OR_SERVICE_LINES", 600);
+  const ctrlWarn = matchInt(
+    archPatternsText,
+    "MAX_CONTROLLER_OR_SERVICE_WARN_LINES",
+    350,
+  );
+  const ctrlMax = matchInt(
+    archPatternsText,
+    "MAX_CONTROLLER_OR_SERVICE_LINES",
+    600,
+  );
   const compWarn = matchInt(archPatternsText, "MAX_COMPONENT_WARN_LINES", 300);
   const compMax = matchInt(archPatternsText, "MAX_COMPONENT_LINES", 450);
   const maxComps = matchInt(archPatternsText, "MAX_COMPONENTS_PER_FILE", 2);
-  const bannedVerbs = matchRegexLiteral(archPatternsText, "BANNED_VERB_PREFIX_RE", "/^(append|fetch|load|build)(?:[A-Z]|$)/i");
-  const dtoSuffix = matchRegexLiteral(archPatternsText, "ALLOWED_DTO_SUFFIX_RE", "/(?:Output|Request|Resource|Response)$/");
+  const bannedVerbs = matchRegexLiteral(
+    archPatternsText,
+    "BANNED_VERB_PREFIX_RE",
+    "/^(append|fetch|load|build)(?:[A-Z]|$)/i",
+  );
+  const dtoSuffix = matchRegexLiteral(
+    archPatternsText,
+    "ALLOWED_DTO_SUFFIX_RE",
+    "/(?:Output|Request|Resource|Response)$/",
+  );
   const strykerMin = extractStrykerMinScore(strykerCheckText);
   const authMethod = extractAuthGuardMethod(authGuardText);
   const checklists = extractChecklistSummary(resolvedRoot);
@@ -160,7 +202,9 @@ export function buildGeneratedSyncBlock(rootDir) {
     lines.push("| Checklist Aspect | Spec Anchor | Criteria |");
     lines.push("| :--- | :--- | :--- |");
     for (const c of checklists) {
-      lines.push(`| \`${c.aspect}\` | \`${c.specAnchor}\` | ${c.criteriaCount} |`);
+      lines.push(
+        `| \`${c.aspect}\` | \`${c.specAnchor}\` | ${c.criteriaCount} |`,
+      );
     }
     lines.push("");
   }
@@ -188,7 +232,9 @@ function extractFencedCodeBlocks(markdown) {
 export function auditAgentsMdDrift(rootDir, options = {}) {
   const resolvedRoot = path.resolve(rootDir);
   const agentsRel = options.agentsFile || "AGENTS.md";
-  const agentsPath = path.isAbsolute(agentsRel) ? agentsRel : path.join(resolvedRoot, agentsRel);
+  const agentsPath = path.isAbsolute(agentsRel)
+    ? agentsRel
+    : path.join(resolvedRoot, agentsRel);
   const violations = [];
 
   if (!fs.existsSync(agentsPath)) {
@@ -222,7 +268,9 @@ export function auditAgentsMdDrift(rootDir, options = {}) {
       detail: `Missing "${BEGIN_MARKER}" / "${END_MARKER}" markers. Run "node verifications/tier1/arch/check-agents-md-drift.mjs --write".`,
     });
   } else {
-    const actualBlock = content.slice(beginIdx, endIdx + END_MARKER.length).replace(/\r\n/g, "\n");
+    const actualBlock = content
+      .slice(beginIdx, endIdx + END_MARKER.length)
+      .replace(/\r\n/g, "\n");
     if (actualBlock !== expectedBlock) {
       violations.push({
         rule: "generated-block-in-sync",
@@ -234,9 +282,10 @@ export function auditAgentsMdDrift(rootDir, options = {}) {
 
   // 2. Verify all referenced `verifications/...` paths exist on disk
   const verifPathMatches = new Set(
-    Array.from(content.matchAll(/`(verifications\/[A-Za-z0-9_./-]+)`/g), (m) => m[1]).filter(
-      (p) => !p.includes("*") && !p.endsWith("/")
-    )
+    Array.from(
+      content.matchAll(/`(verifications\/[A-Za-z0-9_./-]+)`/g),
+      (m) => m[1],
+    ).filter((p) => !p.includes("*") && !p.endsWith("/")),
   );
   for (const relPath of verifPathMatches) {
     if (!fs.existsSync(path.join(resolvedRoot, relPath))) {
@@ -254,7 +303,11 @@ export function auditAgentsMdDrift(rootDir, options = {}) {
     if (!["ts", "tsx", "typescript"].includes(block.lang)) continue;
     const code = block.code;
 
-    if (/\b(?:eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck|nosemgrep)\b/.test(code)) {
+    if (
+      /\b(?:eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck|nosemgrep)\b/.test(
+        code,
+      )
+    ) {
       violations.push({
         rule: "snippet-no-suppressions",
         file: agentsRel,
@@ -272,7 +325,10 @@ export function auditAgentsMdDrift(rootDir, options = {}) {
       });
     }
 
-    if (/\bController\b/.test(code) && /\basync\s+[a-zA-Z0-9_]+\s*\(/.test(code)) {
+    if (
+      /\bController\b/.test(code) &&
+      /\basync\s+[a-zA-Z0-9_]+\s*\(/.test(code)
+    ) {
       if (!/\bawait\s+authSession\.getUserId\s*\(\s*\)/.test(code)) {
         violations.push({
           rule: "snippet-controller-requires-session-service",
@@ -291,7 +347,10 @@ export function auditAgentsMdDrift(rootDir, options = {}) {
       }
     }
 
-    if (/(?:^|[^\w.])fetch\s*\(/.test(code) && !/fetchJsonOr(?:EmptyList|Null)/.test(code)) {
+    if (
+      /(?:^|[^\w.])fetch\s*\(/.test(code) &&
+      !/fetchJsonOr(?:EmptyList|Null)/.test(code)
+    ) {
       violations.push({
         rule: "snippet-no-raw-fetch",
         file: agentsRel,
@@ -315,7 +374,9 @@ export function auditAgentsMdDrift(rootDir, options = {}) {
 export function syncAgentsMd(rootDir, options = {}) {
   const resolvedRoot = path.resolve(rootDir);
   const agentsRel = options.agentsFile || "AGENTS.md";
-  const agentsPath = path.isAbsolute(agentsRel) ? agentsRel : path.join(resolvedRoot, agentsRel);
+  const agentsPath = path.isAbsolute(agentsRel)
+    ? agentsRel
+    : path.join(resolvedRoot, agentsRel);
   const generatedBlock = buildGeneratedSyncBlock(resolvedRoot);
 
   if (!fs.existsSync(agentsPath)) {
@@ -328,7 +389,10 @@ export function syncAgentsMd(rootDir, options = {}) {
 
   let updated;
   if (beginIdx !== -1 && endIdx !== -1 && endIdx > beginIdx) {
-    updated = content.slice(0, beginIdx) + generatedBlock + content.slice(endIdx + END_MARKER.length);
+    updated =
+      content.slice(0, beginIdx) +
+      generatedBlock +
+      content.slice(endIdx + END_MARKER.length);
   } else {
     updated = `${content.trimEnd()}\n\n${generatedBlock}\n`;
   }
@@ -341,18 +405,26 @@ export function syncAgentsMd(rootDir, options = {}) {
 }
 
 function parseArgs(argv) {
-  const opts = { root: ".", agentsFile: "AGENTS.md", mode: "check", json: false };
+  const opts = {
+    root: ".",
+    agentsFile: "AGENTS.md",
+    mode: "check",
+    json: false,
+  };
   for (const arg of argv) {
     if (arg === "--write") opts.mode = "write";
     else if (arg === "--check") opts.mode = "check";
     else if (arg === "--json") opts.json = true;
     else if (arg.startsWith("--root=")) opts.root = arg.slice("--root=".length);
-    else if (arg.startsWith("--agents-file=")) opts.agentsFile = arg.slice("--agents-file=".length);
+    else if (arg.startsWith("--agents-file="))
+      opts.agentsFile = arg.slice("--agents-file=".length);
   }
   return opts;
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.mode === "write") {
@@ -360,7 +432,11 @@ if (isMain) {
     if (opts.json) {
       console.log(JSON.stringify({ ok: true, mode: "write", ...res }, null, 2));
     } else {
-      console.log(res.changed ? `Updated ${res.file} Tier 1 sync block.` : `${res.file} is already up to date.`);
+      console.log(
+        res.changed
+          ? `Updated ${res.file} Tier 1 sync block.`
+          : `${res.file} is already up to date.`,
+      );
     }
     process.exit(0);
   }
@@ -369,11 +445,17 @@ if (isMain) {
   if (opts.json) {
     console.log(JSON.stringify(report, null, 2));
   } else if (report.ok) {
-    console.log(`[PASS] ${report.file} is in sync with Tier 1 verifiers (${report.lineCount} lines).`);
+    console.log(
+      `[PASS] ${report.file} is in sync with Tier 1 verifiers (${report.lineCount} lines).`,
+    );
   } else {
-    console.error(`[FAIL] ${report.file} has ${report.violations.length} drift violation(s):`);
+    console.error(
+      `[FAIL] ${report.file} has ${report.violations.length} drift violation(s):`,
+    );
     for (const v of report.violations) {
-      console.error(`  - [${v.rule}] ${v.file}${v.line ? `:${v.line}` : ""}: ${v.detail}`);
+      console.error(
+        `  - [${v.rule}] ${v.file}${v.line ? `:${v.line}` : ""}: ${v.detail}`,
+      );
     }
   }
   process.exit(report.ok ? 0 : 1);

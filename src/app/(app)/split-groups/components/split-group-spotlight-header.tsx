@@ -11,13 +11,21 @@ import { formatMinorUnits } from "@/utils/money";
 import { formatSplitRuleLabel } from "@/app/(app)/split-groups/components/split-group-card";
 
 export interface SplitGroupSpotlightHeaderProps {
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   perMemberCents: number;
   spotlightTab: "members" | "rules";
   spotlightTabOptions: Array<SegmentedOptionProps<"members" | "rules">>;
   onSpotlightTabChange: (tab: "members" | "rules") => void;
   onOpenAuditLog: () => void;
-  onEditGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onEditGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
 }
 
 export function SplitGroupSpotlightHeader({
@@ -50,9 +58,8 @@ export function SplitGroupSpotlightHeader({
           )}
         </div>
         <p className="mt-1 text-body-sm text-outline tabular-nums">
-          {formatMinorUnits(group.cycleTurnoverCents, group.baseCurrency)}{" "}
-          total · {formatMinorUnits(perMemberCents, group.baseCurrency)} per
-          member
+          {formatMinorUnits(group.cycleTurnoverCents, group.baseCurrency)} total
+          · {formatMinorUnits(perMemberCents, group.baseCurrency)} per member
         </p>
       </div>
 

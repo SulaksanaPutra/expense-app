@@ -123,9 +123,7 @@ export function useSettingsHandles(
         const updated = payload.data;
         setSettlementHandles((prev) =>
           prev.map((entry) =>
-            entry.id === updated.id
-              ? updated
-              : { ...entry, isDefault: false },
+            entry.id === updated.id ? updated : { ...entry, isDefault: false },
           ),
         );
         pushToast({

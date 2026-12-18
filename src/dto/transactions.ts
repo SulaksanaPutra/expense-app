@@ -19,7 +19,8 @@ export interface CreateExpenseAtomicRequest {
   p_amount_cents: number;
   p_currency: string;
   p_split_method: string;
-  p_split_breakdown: Record<string, unknown> | unknown[] | string | number | boolean | null;
+  p_split_breakdown:
+    Record<string, unknown> | unknown[] | string | number | boolean | null;
   p_receipt_url?: string | null;
 }
 
@@ -34,7 +35,8 @@ export interface UpdateExpenseAtomicRequest {
   p_amount_cents?: number | null;
   p_currency?: string | null;
   p_split_method?: string | null;
-  p_split_breakdown?: Record<string, unknown> | unknown[] | string | number | boolean | null;
+  p_split_breakdown?:
+    Record<string, unknown> | unknown[] | string | number | boolean | null;
   p_receipt_url?: string | null;
   p_clear_receipt_url?: boolean;
 }
@@ -54,7 +56,8 @@ export interface CreateExpenseAdjustmentAtomicRequest {
   p_delta_cents: number;
   p_currency: string;
   p_split_method: string;
-  p_split_breakdown: Record<string, unknown> | unknown[] | string | number | boolean | null;
+  p_split_breakdown:
+    Record<string, unknown> | unknown[] | string | number | boolean | null;
   p_adjusted_at?: string | null;
 }
 

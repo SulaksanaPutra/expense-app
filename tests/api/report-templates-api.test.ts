@@ -50,7 +50,10 @@ function createInMemorySupabase(db: InMemoryDb) {
     nullsFirst: boolean;
   };
 
-  function filterRows(rows: ReportTemplate[], filters: Filter[]): ReportTemplate[] {
+  function filterRows(
+    rows: ReportTemplate[],
+    filters: Filter[],
+  ): ReportTemplate[] {
     return rows.filter((row) =>
       filters.every((f) => {
         if (f.op === "eq") {
@@ -67,7 +70,10 @@ function createInMemorySupabase(db: InMemoryDb) {
     );
   }
 
-  function sortRows(rows: ReportTemplate[], orders: OrderClause[]): ReportTemplate[] {
+  function sortRows(
+    rows: ReportTemplate[],
+    orders: OrderClause[],
+  ): ReportTemplate[] {
     const copy = [...rows];
     copy.sort((a, b) => {
       for (const ord of orders) {
@@ -77,7 +83,9 @@ function createInMemorySupabase(db: InMemoryDb) {
         if (av === null || av === undefined) return ord.nullsFirst ? -1 : 1;
         if (bv === null || bv === undefined) return ord.nullsFirst ? 1 : -1;
         if (typeof av === "boolean" && typeof bv === "boolean") {
-          return ord.ascending ? Number(av) - Number(bv) : Number(bv) - Number(av);
+          return ord.ascending
+            ? Number(av) - Number(bv)
+            : Number(bv) - Number(av);
         }
         if (typeof av === "number" && typeof bv === "number") {
           return ord.ascending ? av - bv : bv - av;
@@ -128,11 +136,20 @@ function createInMemorySupabase(db: InMemoryDb) {
             async single() {
               const matched = filterRows(rows, filters);
               if (!matched[0]) {
-                return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                return {
+                  data: null,
+                  error: { code: "PGRST116", message: "No rows" },
+                };
               }
               return { data: matched[0], error: null };
             },
-            then<TResult1 = { data: ReportTemplate[]; error: null; count?: number }>(
+            then<
+              TResult1 = {
+                data: ReportTemplate[];
+                error: null;
+                count?: number;
+              },
+            >(
               onfulfilled?:
                 | ((value: {
                     data: ReportTemplate[];
@@ -153,8 +170,12 @@ function createInMemorySupabase(db: InMemoryDb) {
           };
           return builder;
         },
-        insert(payload: Omit<ReportTemplate, "id" | "created_at" | "updated_at">) {
-          const userCount = rows.filter((r) => r.user_id === payload.user_id).length;
+        insert(
+          payload: Omit<ReportTemplate, "id" | "created_at" | "updated_at">,
+        ) {
+          const userCount = rows.filter(
+            (r) => r.user_id === payload.user_id,
+          ).length;
           if (userCount >= db.quotaLimit) {
             return {
               select() {
@@ -222,7 +243,10 @@ function createInMemorySupabase(db: InMemoryDb) {
                 async single() {
                   const matched = applyUpdate();
                   if (!matched[0]) {
-                    return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                    return {
+                      data: null,
+                      error: { code: "PGRST116", message: "No rows" },
+                    };
                   }
                   return { data: matched[0], error: null };
                 },
@@ -250,7 +274,10 @@ function createInMemorySupabase(db: InMemoryDb) {
                 async single() {
                   const matched = applyDelete();
                   if (!matched[0]) {
-                    return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                    return {
+                      data: null,
+                      error: { code: "PGRST116", message: "No rows" },
+                    };
                   }
                   return { data: matched[0], error: null };
                 },
@@ -345,7 +372,9 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
   it("rejects unauthenticated requests with 401 across endpoints", async () => {
     getUserMock.mockResolvedValue({ data: { user: null }, error: null });
 
-    const listRes = await app.request("http://localhost:3000/api/report-templates");
+    const listRes = await app.request(
+      "http://localhost:3000/api/report-templates",
+    );
     expect(listRes.status).toBe(401);
 
     const getRes = await app.request(
@@ -376,8 +405,15 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      data: Array<{ id: string; isPinned: boolean; spec: { filterCategories: string[] } }>;
-      meta: { totalCount: number; pagination: { page: number; totalItems: number } };
+      data: Array<{
+        id: string;
+        isPinned: boolean;
+        spec: { filterCategories: string[] };
+      }>;
+      meta: {
+        totalCount: number;
+        pagination: { page: number; totalItems: number };
+      };
     };
     expect(body.data).toHaveLength(2);
     expect(body.data.map((t) => t.id)).toEqual([TPL_FOOD, TPL_UTILITIES]);
@@ -388,21 +424,27 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
       "http://localhost:3000/api/report-templates?pinned=true",
     );
     expect(pinnedRes.status).toBe(200);
-    const pinnedBody = (await pinnedRes.json()) as { data: Array<{ id: string }> };
+    const pinnedBody = (await pinnedRes.json()) as {
+      data: Array<{ id: string }>;
+    };
     expect(pinnedBody.data.map((t) => t.id)).toEqual([TPL_FOOD]);
 
     const searchRes = await app.request(
       "http://localhost:3000/api/report-templates?search=electric",
     );
     expect(searchRes.status).toBe(200);
-    const searchBody = (await searchRes.json()) as { data: Array<{ id: string }> };
+    const searchBody = (await searchRes.json()) as {
+      data: Array<{ id: string }>;
+    };
     expect(searchBody.data.map((t) => t.id)).toEqual([TPL_UTILITIES]);
 
     const sortRowsRes = await app.request(
       "http://localhost:3000/api/report-templates?pinned=false&sort=rows",
     );
     expect(sortRowsRes.status).toBe(200);
-    const sortRowsBody = (await sortRowsRes.json()) as { data: Array<{ id: string }> };
+    const sortRowsBody = (await sortRowsRes.json()) as {
+      data: Array<{ id: string }>;
+    };
     expect(sortRowsBody.data.map((t) => t.id)).toEqual([TPL_UTILITIES]);
 
     const emptyRes = await app.request(
@@ -423,7 +465,9 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
       `http://localhost:3000/api/report-templates/${TPL_FOOD}`,
     );
     expect(ownedRes.status).toBe(200);
-    const ownedBody = (await ownedRes.json()) as { data: Record<string, unknown> };
+    const ownedBody = (await ownedRes.json()) as {
+      data: Record<string, unknown>;
+    };
     expect(ownedBody.data).toEqual({
       id: TPL_FOOD,
       userId: USER_JORDAN,
@@ -478,7 +522,12 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
     );
     expect(createRes.status).toBe(201);
     const createdBody = (await createRes.json()) as {
-      data: { name: string; description: string | null; isPinned: boolean; lastRunAt: string | null };
+      data: {
+        name: string;
+        description: string | null;
+        isPinned: boolean;
+        lastRunAt: string | null;
+      };
     };
     expect(createdBody.data.name).toBe("YTD Category Audit");
     expect(createdBody.data.description).toBe("Annual rollup");
@@ -506,7 +555,10 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
   });
 
   it("rejects invalid ReportSpec payloads with 400 VALIDATION_ERROR and accepts itemized metrics: [] and 200-char search", async () => {
-    const invalidCases: Array<{ label: string; spec: Record<string, unknown> }> = [
+    const invalidCases: Array<{
+      label: string;
+      spec: Record<string, unknown>;
+    }> = [
       {
         label: "groupBy.length > 3",
         spec: {
@@ -532,7 +584,13 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
         label: "metrics.length > 4",
         spec: {
           ...BASE_SPEC,
-          metrics: ["SUM_AMOUNT", "COUNT", "AVG_AMOUNT", "MAX_EXPENSE_DATE", "COUNT"],
+          metrics: [
+            "SUM_AMOUNT",
+            "COUNT",
+            "AVG_AMOUNT",
+            "MAX_EXPENSE_DATE",
+            "COUNT",
+          ],
         },
       },
       {
@@ -602,32 +660,38 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
     ];
 
     for (const testCase of invalidCases) {
-      const res = await app.request("http://localhost:3000/api/report-templates", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: `Invalid ${testCase.label}`,
-          spec: testCase.spec,
-        }),
-      });
+      const res = await app.request(
+        "http://localhost:3000/api/report-templates",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: `Invalid ${testCase.label}`,
+            spec: testCase.spec,
+          }),
+        },
+      );
       expect(res.status, testCase.label).toBe(400);
       const body = (await res.json()) as { code: string };
       expect(body.code, testCase.label).toBe("VALIDATION_ERROR");
     }
 
-    const itemizedRes = await app.request("http://localhost:3000/api/report-templates", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: "Itemized Empty Metrics",
-        spec: {
-          ...BASE_SPEC,
-          groupBy: [],
-          metrics: [],
-          filters: { search: "s".repeat(200) },
-        },
-      }),
-    });
+    const itemizedRes = await app.request(
+      "http://localhost:3000/api/report-templates",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Itemized Empty Metrics",
+          spec: {
+            ...BASE_SPEC,
+            groupBy: [],
+            metrics: [],
+            filters: { search: "s".repeat(200) },
+          },
+        }),
+      },
+    );
     expect(itemizedRes.status).toBe(201);
   });
 
@@ -646,7 +710,12 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
     );
     expect(patchRes.status).toBe(200);
     const patchBody = (await patchRes.json()) as {
-      data: { id: string; name: string; isPinned: boolean; spec: { timeWindow: string } };
+      data: {
+        id: string;
+        name: string;
+        isPinned: boolean;
+        spec: { timeWindow: string };
+      };
     };
     expect(patchBody.data.id).toBe(TPL_UTILITIES);
     expect(patchBody.data.name).toBe("Utilities 6-Month");
@@ -736,11 +805,13 @@ describe("Personal Report Templates CRUD & Duplicate API (/api/report-templates)
       { method: "DELETE" },
     );
     expect(delRes.status).toBe(200);
-    const delBody = (await delRes.json()) as { data: { deletedTemplateId: string } };
+    const delBody = (await delRes.json()) as {
+      data: { deletedTemplateId: string };
+    };
     expect(delBody.data.deletedTemplateId).toBe(TPL_UTILITIES);
-    expect(
-      activeDb.report_templates.some((t) => t.id === TPL_UTILITIES),
-    ).toBe(false);
+    expect(activeDb.report_templates.some((t) => t.id === TPL_UTILITIES)).toBe(
+      false,
+    );
 
     const repeatDelRes = await app.request(
       `http://localhost:3000/api/report-templates/${TPL_UTILITIES}`,

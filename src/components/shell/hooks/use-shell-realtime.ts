@@ -40,7 +40,20 @@ export function useShellRealtime({
   isOnline: boolean;
   userId?: string;
   onRefresh: () => void;
-  onNotificationsSynced: (items: Array<Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>>) => void;
+  onNotificationsSynced: (
+    items: Array<
+      Pick<
+        NotificationResource,
+        "id" | "title" | "description" | "timestamp" | "unread"
+      > &
+        Partial<
+          Pick<
+            NotificationResource,
+            "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency"
+          >
+        >
+    >,
+  ) => void;
 }): void {
   const needsCatchupRef = React.useRef(false);
   const pendingRefreshRef = React.useRef(false);
@@ -114,7 +127,25 @@ export function useShellRealtime({
         if (!active || !Array.isArray(payload.data)) return;
         const mapped = payload.data
           .map(normalizeRealtimeNotificationPayload)
-          .filter((item): item is (Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>) => item !== null);
+          .filter(
+            (
+              item,
+            ): item is Pick<
+              NotificationResource,
+              "id" | "title" | "description" | "timestamp" | "unread"
+            > &
+              Partial<
+                Pick<
+                  NotificationResource,
+                  | "createdAt"
+                  | "isRead"
+                  | "href"
+                  | "type"
+                  | "deltaCents"
+                  | "currency"
+                >
+              > => item !== null,
+          );
         onNotificationsSyncedRef.current(mapped);
       } catch (err) {
         if (!isAbortError(err)) {
@@ -126,17 +157,19 @@ export function useShellRealtime({
     const dispatchLedgerChange = (groupId: string | null) => {
       if (typeof window === "undefined") return;
       window.dispatchEvent(
-        new CustomEvent<{ table: string; eventType: "INSERT" | "UPDATE" | "DELETE"; newRow: Record<string, unknown> | null; oldRow: Record<string, unknown> | null }>(
-          REALTIME_LEDGER_CHANGE_EVENT,
-          {
-            detail: {
-              table: "expenses",
-              eventType: "UPDATE",
-              newRow: groupId ? { group_id: groupId } : null,
-              oldRow: null,
-            },
+        new CustomEvent<{
+          table: string;
+          eventType: "INSERT" | "UPDATE" | "DELETE";
+          newRow: Record<string, unknown> | null;
+          oldRow: Record<string, unknown> | null;
+        }>(REALTIME_LEDGER_CHANGE_EVENT, {
+          detail: {
+            table: "expenses",
+            eventType: "UPDATE",
+            newRow: groupId ? { group_id: groupId } : null,
+            oldRow: null,
           },
-        ),
+        }),
       );
     };
 
@@ -194,7 +227,25 @@ export function useShellRealtime({
           : [];
         const mapped = rawNotifications
           .map(normalizeRealtimeNotificationPayload)
-          .filter((item): item is (Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>) => item !== null);
+          .filter(
+            (
+              item,
+            ): item is Pick<
+              NotificationResource,
+              "id" | "title" | "description" | "timestamp" | "unread"
+            > &
+              Partial<
+                Pick<
+                  NotificationResource,
+                  | "createdAt"
+                  | "isRead"
+                  | "href"
+                  | "type"
+                  | "deltaCents"
+                  | "currency"
+                >
+              > => item !== null,
+          );
         onNotificationsSyncedRef.current(mapped);
 
         const firstNotif = rawNotifications[0];
@@ -244,8 +295,8 @@ export function useShellRealtime({
           Boolean(prevCursor && cursor !== prevCursor) || hasChanges;
         const ledgerChanged = Boolean(
           ledgerUpdatedAt &&
-            ledgerUpdatedAt !== prevLedgerAt &&
-            prevLedgerAt !== null,
+          ledgerUpdatedAt !== prevLedgerAt &&
+          prevLedgerAt !== null,
         );
 
         if (options?.forceCatchup || cursorChanged || ledgerChanged) {
@@ -319,7 +370,10 @@ export function useShellRealtime({
         window.removeEventListener("focus", handleFocus);
       }
       if (typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", handleVisibilityChange);
+        document.removeEventListener(
+          "visibilitychange",
+          handleVisibilityChange,
+        );
       }
     };
   }, [activeGroupId, isOnline, userId]);

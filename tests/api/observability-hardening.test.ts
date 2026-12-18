@@ -13,7 +13,9 @@ const mockObsClient = async () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(() => mockObsClient()),
-  createWrappedClient: vi.fn(async () => wrapSupabaseClient((await mockObsClient()) as never)),
+  createWrappedClient: vi.fn(async () =>
+    wrapSupabaseClient((await mockObsClient()) as never),
+  ),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -107,16 +109,22 @@ describe("Observability & Hardening", () => {
     getUserMock.mockResolvedValue({ data: { user: null }, error: null });
     getSessionMock.mockResolvedValue({ data: { session: null } });
 
-    const badJsonRes = await app.request("http://localhost:3000/api/settings/sessions/revoke", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{bad",
-    });
+    const badJsonRes = await app.request(
+      "http://localhost:3000/api/settings/sessions/revoke",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{bad",
+      },
+    );
     expect(badJsonRes.status).toBe(400);
 
-    const unauthRes = await app.request("http://localhost:3000/api/settings/sessions/revoke-others", {
-      method: "POST",
-    });
+    const unauthRes = await app.request(
+      "http://localhost:3000/api/settings/sessions/revoke-others",
+      {
+        method: "POST",
+      },
+    );
     expect(unauthRes.status).toBe(401);
   });
 });

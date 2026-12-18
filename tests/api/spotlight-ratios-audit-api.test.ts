@@ -97,7 +97,11 @@ function createInMemorySupabase(db: InMemoryDb) {
       if (table === "users") {
         return {
           select: () => {
-            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" }> = [];
+            const filters: Array<{
+              col: string;
+              val: unknown;
+              op: "eq" | "in";
+            }> = [];
             const execute = async () => ({
               data: filterRows(db.users, filters).map((u) => ({ ...u })),
               error: null,
@@ -119,8 +123,12 @@ function createInMemorySupabase(db: InMemoryDb) {
                 data: filterRows(db.users, filters)[0] ?? null,
                 error: null,
               }),
-              then: (onFulfilled: (val: { data: InMemoryUserRow[]; error: null }) => unknown) =>
-                execute().then(onFulfilled),
+              then: (
+                onFulfilled: (val: {
+                  data: InMemoryUserRow[];
+                  error: null;
+                }) => unknown,
+              ) => execute().then(onFulfilled),
             };
             return builder;
           },
@@ -130,7 +138,11 @@ function createInMemorySupabase(db: InMemoryDb) {
       if (table === "groups") {
         return {
           select: () => {
-            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" | "neq" }> = [];
+            const filters: Array<{
+              col: string;
+              val: unknown;
+              op: "eq" | "in" | "neq";
+            }> = [];
             const run = async () => ({
               data: filterRows(db.groups, filters).map((g) => ({ ...g })),
               error: null,
@@ -158,13 +170,18 @@ function createInMemorySupabase(db: InMemoryDb) {
                 const { data } = await run();
                 return { data: data[0] ?? null, error: null };
               },
-              then: (cb: (v: { data: InMemoryGroupRow[]; error: null }) => unknown) =>
-                run().then(cb),
+              then: (
+                cb: (v: { data: InMemoryGroupRow[]; error: null }) => unknown,
+              ) => run().then(cb),
             };
             return builder;
           },
           update: (patch: Partial<InMemoryGroupRow>) => {
-            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" }> = [];
+            const filters: Array<{
+              col: string;
+              val: unknown;
+              op: "eq" | "in";
+            }> = [];
             const apply = () => {
               const matched = filterRows(db.groups, filters);
               for (const row of matched) Object.assign(row, patch);
@@ -192,9 +209,15 @@ function createInMemorySupabase(db: InMemoryDb) {
       if (table === "group_members") {
         return {
           select: () => {
-            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" }> = [];
+            const filters: Array<{
+              col: string;
+              val: unknown;
+              op: "eq" | "in";
+            }> = [];
             const execute = async () => ({
-              data: filterRows(db.group_members, filters).map((r) => ({ ...r })),
+              data: filterRows(db.group_members, filters).map((r) => ({
+                ...r,
+              })),
               error: null,
             });
             const builder = {
@@ -209,26 +232,36 @@ function createInMemorySupabase(db: InMemoryDb) {
               order: () => builder,
               range: () => builder,
               maybeSingle: async () => {
-                const matched = filterRows(db.group_members, filters)[0] ?? null;
+                const matched =
+                  filterRows(db.group_members, filters)[0] ?? null;
                 return {
                   data: matched ? { ...matched } : null,
                   error: null,
                 };
               },
               single: async () => {
-                const matched = filterRows(db.group_members, filters)[0] ?? null;
+                const matched =
+                  filterRows(db.group_members, filters)[0] ?? null;
                 return {
                   data: matched ? { ...matched } : null,
                   error: null,
                 };
               },
-              then: (onFulfilled: (val: { data: InMemoryMemberRow[]; error: null }) => unknown) =>
-                execute().then(onFulfilled),
+              then: (
+                onFulfilled: (val: {
+                  data: InMemoryMemberRow[];
+                  error: null;
+                }) => unknown,
+              ) => execute().then(onFulfilled),
             };
             return builder;
           },
           update: (patch: Partial<InMemoryMemberRow>) => {
-            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" }> = [];
+            const filters: Array<{
+              col: string;
+              val: unknown;
+              op: "eq" | "in";
+            }> = [];
             const builder = {
               eq: (col: string, val: unknown) => {
                 filters.push({ col, val, op: "eq" });
@@ -249,7 +282,11 @@ function createInMemorySupabase(db: InMemoryDb) {
       if (table === "group_audit_logs") {
         return {
           select: () => {
-            const filters: Array<{ col: string; val: unknown; op: "eq" | "in" }> = [];
+            const filters: Array<{
+              col: string;
+              val: unknown;
+              op: "eq" | "in";
+            }> = [];
             const builder = {
               eq: (col: string, val: unknown) => {
                 filters.push({ col, val, op: "eq" });
@@ -257,9 +294,19 @@ function createInMemorySupabase(db: InMemoryDb) {
               },
               order: () => builder,
               range: () => builder,
-              then: (cb: (v: { data: InMemoryAuditLogRow[]; count: number; error: null }) => unknown) => {
+              then: (
+                cb: (v: {
+                  data: InMemoryAuditLogRow[];
+                  count: number;
+                  error: null;
+                }) => unknown,
+              ) => {
                 const data = filterRows(db.group_audit_logs, filters);
-                return Promise.resolve({ data, count: data.length, error: null }).then(cb);
+                return Promise.resolve({
+                  data,
+                  count: data.length,
+                  error: null,
+                }).then(cb);
               },
             };
             return builder;
@@ -325,7 +372,11 @@ describe("Ratios Update, Invite Regeneration & Audit Log APIs", () => {
     activeDb = {
       users: [
         { id: U_ADMIN, email: "alex@example.com", full_name: "Alex Rivera" },
-        { id: U_MEMBER, email: "elena@example.com", full_name: "Elena Rostova" },
+        {
+          id: U_MEMBER,
+          email: "elena@example.com",
+          full_name: "Elena Rostova",
+        },
         { id: U_NEW, email: "new@example.com", full_name: "New Member" },
       ],
       groups: [
@@ -356,9 +407,33 @@ describe("Ratios Update, Invite Regeneration & Audit Log APIs", () => {
         },
       ],
       group_members: [
-        { group_id: GRP_APT4B, user_id: U_ADMIN, role: "ADMIN", status: "ACTIVE", share_percentage: 60, share_units: 1, joined_at: "2026-10-01T00:00:00Z" },
-        { group_id: GRP_APT4B, user_id: U_MEMBER, role: "MEMBER", status: "ACTIVE", share_percentage: 40, share_units: 1, joined_at: "2026-10-02T00:00:00Z" },
-        { group_id: GRP_APT4B, user_id: U_NEW, role: "MEMBER", status: "ACTIVE", share_percentage: 0, share_units: 1, joined_at: "2026-10-03T00:00:00Z" },
+        {
+          group_id: GRP_APT4B,
+          user_id: U_ADMIN,
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 60,
+          share_units: 1,
+          joined_at: "2026-10-01T00:00:00Z",
+        },
+        {
+          group_id: GRP_APT4B,
+          user_id: U_MEMBER,
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 40,
+          share_units: 1,
+          joined_at: "2026-10-02T00:00:00Z",
+        },
+        {
+          group_id: GRP_APT4B,
+          user_id: U_NEW,
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 0,
+          share_units: 1,
+          joined_at: "2026-10-03T00:00:00Z",
+        },
       ],
       group_audit_logs: [],
     };

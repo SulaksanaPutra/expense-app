@@ -44,7 +44,18 @@ import { AppShell, type AppShellProps } from "@/components/shell/app-shell";
 import { REALTIME_LEDGER_CHANGE_EVENT } from "@/components/shell/utils/notifications";
 import type { ShellUserResource } from "@/dto/shell";
 
-const GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+})[] = [
   {
     id: "grp-apt-4b",
     name: "Apt 4B Roommates",
@@ -135,10 +146,10 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
             );
           }
           if (url === "/api/notifications" && init?.method === "PATCH") {
-            return new Response(
-              JSON.stringify({ data: { updatedCount: 1 } }),
-              { status: 200, headers: { "Content-Type": "application/json" } },
-            );
+            return new Response(JSON.stringify({ data: { updatedCount: 1 } }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
           }
           return new Response(
             JSON.stringify({
@@ -149,7 +160,9 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
           );
         });
 
-      const initialNotifications: NonNullable<AppShellProps["initialNotifications"]>[number][] = [
+      const initialNotifications: NonNullable<
+        AppShellProps["initialNotifications"]
+      >[number][] = [
         {
           id: "notif-initial-1",
           type: "REMINDER_NUDGE",
@@ -186,9 +199,15 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
 
       const popover = screen.getByRole("region", { name: "Notifications" });
       expect(within(popover).getByText("3 unread")).toBeInTheDocument();
-      expect(within(popover).getByText("New Expense Logged")).toBeInTheDocument();
-      expect(within(popover).getByText("Settlement confirmed")).toBeInTheDocument();
-      expect(within(popover).getByText("Settlement reminder")).toBeInTheDocument();
+      expect(
+        within(popover).getByText("New Expense Logged"),
+      ).toBeInTheDocument();
+      expect(
+        within(popover).getByText("Settlement confirmed"),
+      ).toBeInTheDocument();
+      expect(
+        within(popover).getByText("Settlement reminder"),
+      ).toBeInTheDocument();
 
       // Clicking a single notification marks it read and navigates to its href
       await user.click(
@@ -268,9 +287,23 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
       expect(expensesSyncCount).toBe(1);
     });
 
-    const receivedEvents: { table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }[] = [];
+    const receivedEvents: {
+      table?: string;
+      eventType?: string;
+      newRow?: Record<string, unknown> | null;
+      oldRow?: Record<string, unknown> | null;
+    }[] = [];
     const listener = (e: Event) => {
-      receivedEvents.push((e as CustomEvent<{ table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }>).detail);
+      receivedEvents.push(
+        (
+          e as CustomEvent<{
+            table?: string;
+            eventType?: string;
+            newRow?: Record<string, unknown> | null;
+            oldRow?: Record<string, unknown> | null;
+          }>
+        ).detail,
+      );
     };
     window.addEventListener(REALTIME_LEDGER_CHANGE_EVENT, listener);
 
@@ -325,14 +358,17 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
           );
         }
         return new Response(
-          JSON.stringify({ error: "No notifications", code: "RECORD_NOT_FOUND" }),
+          JSON.stringify({
+            error: "No notifications",
+            code: "RECORD_NOT_FOUND",
+          }),
           { status: 404, headers: { "Content-Type": "application/json" } },
         );
       }
-      return new Response(
-        JSON.stringify({ data: [] }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
     });
 
     render(
@@ -371,7 +407,10 @@ describe("BFF Live Sync Notifications & Ledger Refresh", () => {
         notifCallCount += 1;
         if (notifCallCount === 1) {
           return new Response(
-            JSON.stringify({ error: "No notifications", code: "RECORD_NOT_FOUND" }),
+            JSON.stringify({
+              error: "No notifications",
+              code: "RECORD_NOT_FOUND",
+            }),
             { status: 404, headers: { "Content-Type": "application/json" } },
           );
         }

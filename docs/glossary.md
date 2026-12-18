@@ -24,9 +24,9 @@ Canonical domain terminology for **LedgerSplit**, shared across architecture doc
 - **Pairwise Settlement Watermark (Micro Lock):** A timestamp boundary created when member A records a confirmed `SETTLEMENT` (`status = 'CONFIRMED'`) with member B in a Group. Any Expense prior to that timestamp involving that participant pair becomes **Locked** in full (`is_locked = TRUE`).
 - **Locked Expense:** An Expense frozen by either a Cycle Close or a Pairwise Settlement Watermark. Cannot be edited or soft-deleted; corrections require an Offsetting Adjustment.
 - **Group Policies (Automation & Policies):** Per-group toggles governing member behavior:
-  - *Allow any member to add expenses:* When `false`, only Group Owners/Admins can log new expenses.
-  - *Require receipt for expenses over $100:* Enforces a receipt attachment before saving an expense when `amount_cents > 10000` (in group base currency).
-  - *Send reminders when cycle closes:* Triggers an automated in-app notification 48 hours prior to the monthly cycle cut-off.
+  - _Allow any member to add expenses:_ When `false`, only Group Owners/Admins can log new expenses.
+  - _Require receipt for expenses over $100:_ Enforces a receipt attachment before saving an expense when `amount_cents > 10000` (in group base currency).
+  - _Send reminders when cycle closes:_ Triggers an automated in-app notification 48 hours prior to the monthly cycle cut-off.
 - **Archived Group:** A read-only Group (`ARCHIVED` status). No new Expenses or Settlements can be logged. Can be **Restored** back to `ACTIVE` by an Owner/Admin, or permanently **Deleted** once all member balances reach zero net balance (with confirmation).
 
 ## Money, Splits & Budgets

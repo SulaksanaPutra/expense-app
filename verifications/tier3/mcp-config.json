@@ -20,14 +20,9 @@
     }
   },
   "network": {
-    "allowedOrigins": [
-      "http://preview-web:3000"
-    ]
+    "allowedOrigins": ["http://preview-web:3000"]
   },
-  "capabilities": [
-    "testing",
-    "devtools"
-  ],
+  "capabilities": ["testing", "devtools"],
   "outputDir": "/artifacts/mcp",
   "snapshot": {
     "mode": "full"

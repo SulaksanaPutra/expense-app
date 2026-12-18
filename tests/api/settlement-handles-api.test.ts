@@ -60,8 +60,14 @@ function createInMemorySupabase(db: InMemoryDb) {
       },
     ) {
       if (fn === "set_default_settlement_handle") {
-        const target = db.settlement_handles.find((r) => r.id === args.p_handle_id && r.user_id === args.p_user_id);
-        if (!target) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        const target = db.settlement_handles.find(
+          (r) => r.id === args.p_handle_id && r.user_id === args.p_user_id,
+        );
+        if (!target)
+          return {
+            data: null,
+            error: { code: "PGRST116", message: "No rows" },
+          };
         for (const r of db.settlement_handles) {
           if (r.user_id === args.p_user_id) {
             r.is_default = r.id === target.id;
@@ -101,7 +107,10 @@ function createInMemorySupabase(db: InMemoryDb) {
           (r) => r.id === args.p_handle_id && r.user_id === args.p_user_id,
         );
         if (!target) {
-          return { data: null, error: { code: "PGRST116", message: "No rows" } };
+          return {
+            data: null,
+            error: { code: "PGRST116", message: "No rows" },
+          };
         }
         if (args.p_provider != null) {
           target.provider = args.p_provider;
@@ -127,7 +136,10 @@ function createInMemorySupabase(db: InMemoryDb) {
         return { data: { ...target }, error: null };
       }
 
-      return { data: null, error: { code: "PGRST202", message: `Unknown rpc ${fn}` } };
+      return {
+        data: null,
+        error: { code: "PGRST202", message: `Unknown rpc ${fn}` },
+      };
     },
     from(table: keyof InMemoryDb) {
       const rows = db[table];
@@ -152,7 +164,11 @@ function createInMemorySupabase(db: InMemoryDb) {
             },
             async single() {
               const matched = filterRows(rows, filters);
-              if (!matched[0]) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+              if (!matched[0])
+                return {
+                  data: null,
+                  error: { code: "PGRST116", message: "No rows" },
+                };
               return { data: matched[0], error: null };
             },
             then<TResult1 = { data: InMemoryHandleRow[]; error: null }>(
@@ -234,7 +250,11 @@ function createInMemorySupabase(db: InMemoryDb) {
                 },
                 async single() {
                   const matched = applyUpdate();
-                  if (!matched[0]) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                  if (!matched[0])
+                    return {
+                      data: null,
+                      error: { code: "PGRST116", message: "No rows" },
+                    };
                   return { data: matched[0], error: null };
                 },
               };
@@ -273,7 +293,11 @@ function createInMemorySupabase(db: InMemoryDb) {
               return {
                 async single() {
                   const matched = applyDelete();
-                  if (!matched[0]) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                  if (!matched[0])
+                    return {
+                      data: null,
+                      error: { code: "PGRST116", message: "No rows" },
+                    };
                   return { data: matched[0], error: null };
                 },
                 async maybeSingle() {
@@ -309,13 +333,15 @@ vi.mock("@/lib/auth/guards", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
-  createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
+  createWrappedClient: async () =>
+    wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => false,
   createAdminClient: () => createInMemorySupabase(activeDb),
-  createWrappedAdminClient: () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
+  createWrappedAdminClient: () =>
+    wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -375,16 +401,12 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
 
   it("rejects unauthenticated requests with 401", async () => {
     getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const res = await app.request(
-      "http://localhost:3000/api/settings/handles",
-    );
+    const res = await app.request("http://localhost:3000/api/settings/handles");
     expect(res.status).toBe(401);
   });
 
   it("lists only the authenticated user's handles with the default handle first", async () => {
-    const res = await app.request(
-      "http://localhost:3000/api/settings/handles",
-    );
+    const res = await app.request("http://localhost:3000/api/settings/handles");
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: Array<{ id: string; provider: string; isDefault: boolean }>;
@@ -518,12 +540,8 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
       isDefault: true,
     });
 
-    const venmoRow = activeDb.settlement_handles.find(
-      (h) => h.id === SH_VENMO,
-    );
-    const zelleRow = activeDb.settlement_handles.find(
-      (h) => h.id === SH_ZELLE,
-    );
+    const venmoRow = activeDb.settlement_handles.find((h) => h.id === SH_VENMO);
+    const zelleRow = activeDb.settlement_handles.find((h) => h.id === SH_ZELLE);
     expect(venmoRow?.is_default).toBe(false);
     expect(zelleRow?.is_default).toBe(true);
     expect(body.data.id).toBe(SH_ZELLE);
@@ -561,6 +579,10 @@ describe("Settlement Handles CRUD API & Single-Default Invariant", () => {
       };
     };
     expect(body.data.deletedHandleId).toBe(SH_ZELLE);
-    expect(activeDb.settlement_handles.filter((h) => h.user_id === "u-jordan").map((h) => h.id)).toEqual([SH_VENMO]);
+    expect(
+      activeDb.settlement_handles
+        .filter((h) => h.user_id === "u-jordan")
+        .map((h) => h.id),
+    ).toEqual([SH_VENMO]);
   });
 });

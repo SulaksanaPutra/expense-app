@@ -9,8 +9,40 @@ import { computeSplitPreview } from "@/utils/split-preview";
 
 export { computeTaxTipExactAllocation } from "./expense-tax-tip-calc";
 export function evaluateExpenseSplit(params: {
-  selectedGroup: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
-  groupMembers: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>;
+  selectedGroup:
+    | ((Pick<
+        GroupResource,
+        "id" | "name" | "status" | "groupType" | "baseCurrency"
+      > &
+        Partial<
+          Pick<
+            GroupResource,
+            "slug" | "category" | "splitMode" | "currentUserRole"
+          >
+        > & {
+          currentUserStatus?: ShellMembershipResource["status"] | null;
+          activeSplitCount: number;
+        }) & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      })
+    | null;
+  groupMembers: ReadonlyArray<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
   selectedMemberIds: readonly string[];
   effectiveBaseAmountCents: number | null;
   isAdjustmentMode: boolean;
@@ -58,7 +90,9 @@ export function evaluateExpenseSplit(params: {
   }
 
   const totalCents = effectiveBaseAmountCents ?? 0;
-  const hasValidNonZeroTotal = isAdjustmentMode ? totalCents !== 0 : totalCents > 0;
+  const hasValidNonZeroTotal = isAdjustmentMode
+    ? totalCents !== 0
+    : totalCents > 0;
   const amountErrorMsg = isAdjustmentMode
     ? "Enter a non-zero adjustment amount."
     : "Enter an expense amount greater than zero.";
@@ -78,7 +112,11 @@ export function evaluateExpenseSplit(params: {
           shareCents: line.shareCents,
           percentage: line.percentage,
         }))
-      : selectedMemberIds.map((id) => ({ userId: id, shareCents: 0, percentage: 0 }));
+      : selectedMemberIds.map((id) => ({
+          userId: id,
+          shareCents: 0,
+          percentage: 0,
+        }));
 
     if (!hasValidNonZeroTotal) {
       return {
@@ -153,7 +191,9 @@ export function evaluateExpenseSplit(params: {
       assignedCents: preview.allocatedCents,
       totalBps,
       totalShares: 0,
-      errorMessage: isValidPct ? null : "Percentages must total exactly 100.00%.",
+      errorMessage: isValidPct
+        ? null
+        : "Percentages must total exactly 100.00%.",
     };
   }
 
@@ -184,7 +224,9 @@ export function evaluateExpenseSplit(params: {
           shareCents: 0,
           shares: p.shares,
           percentage:
-            totalShares > 0 ? Math.round((p.shares / totalShares) * 10_000) / 100 : 0,
+            totalShares > 0
+              ? Math.round((p.shares / totalShares) * 10_000) / 100
+              : 0,
         })),
         assignedCents: 0,
         totalBps: totalShares > 0 && !hasInvalidShares ? 10_000 : 0,
@@ -203,7 +245,9 @@ export function evaluateExpenseSplit(params: {
       paidBy,
       participants,
     });
-    const sharesByUserId = new Map(participants.map((p) => [p.userId, p.shares]));
+    const sharesByUserId = new Map(
+      participants.map((p) => [p.userId, p.shares]),
+    );
     return {
       ok: true,
       breakdown: preview.lines.map((line) => ({
@@ -231,7 +275,8 @@ export function evaluateExpenseSplit(params: {
         : isAdjustmentMode
           ? parseSignedCurrencyInputToMinorUnits(raw, baseCurrency)
           : parseCurrencyInputToMinorUnits(raw, baseCurrency);
-    const invalidSign = parsed === null || (totalCents < 0 ? parsed > 0 : parsed < 0);
+    const invalidSign =
+      parsed === null || (totalCents < 0 ? parsed > 0 : parsed < 0);
     if (invalidSign) {
       hasInvalidExact = true;
       exactParticipants.push({ userId: id, exactCents: 0 });

@@ -211,7 +211,10 @@ export function Drawer({
         <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-4 border-b border-divider-soft bg-canvas px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-center gap-3">
             {headerIcon && (
-              <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+              <span
+                className="inline-flex shrink-0 items-center"
+                aria-hidden="true"
+              >
                 {headerIcon}
               </span>
             )}

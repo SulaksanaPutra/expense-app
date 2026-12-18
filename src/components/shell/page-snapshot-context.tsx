@@ -26,9 +26,8 @@ export interface PageSnapshotProviderProps {
 export function PageSnapshotProvider({ children }: PageSnapshotProviderProps) {
   const pathname = usePathname();
   const [trackedPathname, setTrackedPathname] = React.useState(pathname);
-  const [snapshot, setSnapshot] = React.useState<HelperPageSnapshotRequest | null>(
-    null,
-  );
+  const [snapshot, setSnapshot] =
+    React.useState<HelperPageSnapshotRequest | null>(null);
 
   if (trackedPathname !== pathname) {
     setTrackedPathname(pathname);
@@ -37,9 +36,12 @@ export function PageSnapshotProvider({ children }: PageSnapshotProviderProps) {
     }
   }
 
-  const publishSnapshot = React.useCallback((next: HelperPageSnapshotRequest) => {
-    setSnapshot(next);
-  }, []);
+  const publishSnapshot = React.useCallback(
+    (next: HelperPageSnapshotRequest) => {
+      setSnapshot(next);
+    },
+    [],
+  );
 
   const clearSnapshot = React.useCallback(
     (pageId?: HelperPageSnapshotRequest["pageId"]) => {
@@ -80,7 +82,9 @@ export function usePublishPageSnapshot(
 ): void {
   const { publishSnapshot, clearSnapshot } = usePageSnapshot();
   const lastSerializedRef = React.useRef<string | null>(null);
-  const lastPageIdRef = React.useRef<HelperPageSnapshotRequest["pageId"] | null>(null);
+  const lastPageIdRef = React.useRef<
+    HelperPageSnapshotRequest["pageId"] | null
+  >(null);
   const serialized = snapshot ? JSON.stringify(snapshot) : null;
 
   React.useEffect(() => {

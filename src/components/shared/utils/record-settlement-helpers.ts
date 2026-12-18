@@ -6,7 +6,10 @@ import { getCurrencyMinorDigits } from "@/utils/money";
 
 export const MANUAL_HANDLE_VALUE = "__manual__";
 
-export const PROVIDER_LABELS: Record<SettlementHandleResource["provider"], string> = {
+export const PROVIDER_LABELS: Record<
+  SettlementHandleResource["provider"],
+  string
+> = {
   VENMO: "Venmo",
   ZELLE: "Zelle",
   CASH_APP: "Cash App",
@@ -81,7 +84,12 @@ export function mapHandleProviderToPaymentRail(
 }
 
 export function getSortedRecipientHandles(
-  debt: (GroupDebtResource & { groupName?: string; recipientSettlementHandles?: SettlementHandleResource[] }) | null,
+  debt:
+    | (GroupDebtResource & {
+        groupName?: string;
+        recipientSettlementHandles?: SettlementHandleResource[];
+      })
+    | null,
 ): SettlementHandleResource[] {
   const handles = debt?.recipientSettlementHandles ?? [];
   if (handles.length === 0) return [];
@@ -104,7 +112,12 @@ export function getSettlementDebtKey(
 }
 
 export function buildPaymentDeepLink(params: {
-  selectedDebt: (GroupDebtResource & { groupName?: string; recipientSettlementHandles?: SettlementHandleResource[] }) | null;
+  selectedDebt:
+    | (GroupDebtResource & {
+        groupName?: string;
+        recipientSettlementHandles?: SettlementHandleResource[];
+      })
+    | null;
   isAmountValid: boolean;
   parsedAmountCents: number | null;
   currency: string;
@@ -119,7 +132,8 @@ export function buildPaymentDeepLink(params: {
     effectivePaymentRail,
     effectiveRecipientTag,
   } = params;
-  if (!selectedDebt || !isAmountValid || parsedAmountCents === null) return null;
+  if (!selectedDebt || !isAmountValid || parsedAmountCents === null)
+    return null;
   const majorAmount = formatMinorPlain(parsedAmountCents, currency);
 
   if (effectivePaymentRail === "VENMO") {

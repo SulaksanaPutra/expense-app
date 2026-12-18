@@ -70,8 +70,20 @@ vi.mock("@/lib/auth/session", () => ({
 import { app } from "@/app/api/[[...route]]/route";
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createTableMockClient(tableRows: Record<string, unknown[]>) {
@@ -195,12 +207,31 @@ describe("Ledger Settlements & Billing Cycles Hono Routes", () => {
         ],
         groups: [SAMPLE_GROUP],
         group_members: [
-          { group_id: GRP_1, user_id: U_ALEX, role: MEMBER_ROLE.ADMIN, status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS },
-          { group_id: GRP_1, user_id: U_ELENA, role: MEMBER_ROLE.MEMBER, status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS },
+          {
+            group_id: GRP_1,
+            user_id: U_ALEX,
+            role: MEMBER_ROLE.ADMIN,
+            status: MEMBER_STATUS.ACTIVE,
+            share_percentage: 50,
+            share_units: 1,
+            joined_at: TS,
+          },
+          {
+            group_id: GRP_1,
+            user_id: U_ELENA,
+            role: MEMBER_ROLE.MEMBER,
+            status: MEMBER_STATUS.ACTIVE,
+            share_percentage: 50,
+            share_units: 1,
+            joined_at: TS,
+          },
         ],
       }),
     );
-    listSettlementsMock.mockResolvedValue({ settlements: [SAMPLE_SETTLEMENT], totalCount: 1 });
+    listSettlementsMock.mockResolvedValue({
+      settlements: [SAMPLE_SETTLEMENT],
+      totalCount: 1,
+    });
     confirmSettlementAtomicMock.mockResolvedValue({
       ...SAMPLE_SETTLEMENT,
       status: SETTLEMENT_STATUS.CONFIRMED,
@@ -209,7 +240,10 @@ describe("Ledger Settlements & Billing Cycles Hono Routes", () => {
     });
     listBillingCyclesMock.mockResolvedValue([]);
     getBillingCycleByIdMock.mockResolvedValue(SAMPLE_CYCLE);
-    closeBillingCycleAtomicMock.mockResolvedValue({ billingCycleId: CYC_1, lockedExpenseCount: 1 });
+    closeBillingCycleAtomicMock.mockResolvedValue({
+      billingCycleId: CYC_1,
+      lockedExpenseCount: 1,
+    });
   });
 
   afterEach(() => {

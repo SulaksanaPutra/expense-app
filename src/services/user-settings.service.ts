@@ -18,13 +18,27 @@ function buildNotificationPrefs(
 ): NotificationPrefsRequest {
   return {
     ...(existingPrefs ?? {}),
-    ...(input.newExpenseAdded !== undefined ? { new_expense_added: input.newExpenseAdded } : {}),
-    ...(input.settlementRecorded !== undefined ? { settlement_recorded: input.settlementRecorded } : {}),
-    ...(input.cycleCloseReminder !== undefined ? { cycle_close_reminder: input.cycleCloseReminder } : {}),
-    ...(input.monthlySummaryDigest !== undefined ? { monthly_summary_digest: input.monthlySummaryDigest } : {}),
-    ...(input.smsNudgesOptIn !== undefined ? { sms_nudges_opt_in: input.smsNudgesOptIn } : {}),
-    ...(input.autoSettlementReminders !== undefined ? { auto_settlement_reminders: input.autoSettlementReminders } : {}),
-    ...(input.defaultSplitMethod !== undefined ? { default_split_method: input.defaultSplitMethod } : {}),
+    ...(input.newExpenseAdded !== undefined
+      ? { new_expense_added: input.newExpenseAdded }
+      : {}),
+    ...(input.settlementRecorded !== undefined
+      ? { settlement_recorded: input.settlementRecorded }
+      : {}),
+    ...(input.cycleCloseReminder !== undefined
+      ? { cycle_close_reminder: input.cycleCloseReminder }
+      : {}),
+    ...(input.monthlySummaryDigest !== undefined
+      ? { monthly_summary_digest: input.monthlySummaryDigest }
+      : {}),
+    ...(input.smsNudgesOptIn !== undefined
+      ? { sms_nudges_opt_in: input.smsNudgesOptIn }
+      : {}),
+    ...(input.autoSettlementReminders !== undefined
+      ? { auto_settlement_reminders: input.autoSettlementReminders }
+      : {}),
+    ...(input.defaultSplitMethod !== undefined
+      ? { default_split_method: input.defaultSplitMethod }
+      : {}),
   };
 }
 
@@ -49,7 +63,12 @@ async function upsert(
       ? { auto_include_in_expenses: request.autoIncludeInExpenses }
       : {}),
     ...(request.notificationPrefs !== undefined
-      ? { notification_prefs: buildNotificationPrefs(request.notificationPrefs, existingPrefs) }
+      ? {
+          notification_prefs: buildNotificationPrefs(
+            request.notificationPrefs,
+            existingPrefs,
+          ),
+        }
       : {}),
     updated_at: new Date().toISOString(),
   };
@@ -72,7 +91,12 @@ async function update(
       ? { auto_include_in_expenses: request.autoIncludeInExpenses }
       : {}),
     ...(request.notificationPrefs !== undefined
-      ? { notification_prefs: buildNotificationPrefs(request.notificationPrefs, existingPrefs) }
+      ? {
+          notification_prefs: buildNotificationPrefs(
+            request.notificationPrefs,
+            existingPrefs,
+          ),
+        }
       : {}),
     updated_at: new Date().toISOString(),
   };

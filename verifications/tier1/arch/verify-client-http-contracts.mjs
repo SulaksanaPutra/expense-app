@@ -211,7 +211,11 @@ function extractUrlSample(expr) {
       // (e.g. `/api/expenses${qs}`), treat it as an optional query suffix instead of gluing `__PARAM__` onto the segment.
       const prevChar = text[text.length - 1] ?? "";
       const placeholder =
-        prevChar && prevChar !== "/" && prevChar !== "?" && prevChar !== "=" && prevChar !== "&"
+        prevChar &&
+        prevChar !== "/" &&
+        prevChar !== "?" &&
+        prevChar !== "=" &&
+        prevChar !== "&"
           ? "?__QUERY__"
           : "__PARAM__";
       text += placeholder + span.literal.text;
@@ -230,12 +234,18 @@ function extractUrlSample(expr) {
   return null;
 }
 
-function isCollectionEndpointUrl(urlSample, patterns = DEFAULT_COLLECTION_ENDPOINT_PATTERNS) {
+function isCollectionEndpointUrl(
+  urlSample,
+  patterns = DEFAULT_COLLECTION_ENDPOINT_PATTERNS,
+) {
   if (!urlSample) return false;
   return patterns.some((re) => re.test(urlSample));
 }
 
-function isOptionalSingletonEndpointUrl(urlSample, patterns = DEFAULT_OPTIONAL_SINGLETON_ENDPOINT_PATTERNS) {
+function isOptionalSingletonEndpointUrl(
+  urlSample,
+  patterns = DEFAULT_OPTIONAL_SINGLETON_ENDPOINT_PATTERNS,
+) {
   if (!urlSample) return false;
   return patterns.some((re) => re.test(urlSample));
 }
@@ -251,7 +261,10 @@ function hasMutatingMethodOption(initArg) {
         : null;
     if (key !== "method") continue;
     const val = unwrapExpr(prop.initializer);
-    if (val && (ts.isStringLiteral(val) || ts.isNoSubstitutionTemplateLiteral(val))) {
+    if (
+      val &&
+      (ts.isStringLiteral(val) || ts.isNoSubstitutionTemplateLiteral(val))
+    ) {
       return MUTATING_METHODS.has(val.text.toUpperCase());
     }
   }
@@ -289,10 +302,16 @@ function isResJsonCall(expr) {
 function isNullishLiteral(expr) {
   const node = unwrapExpr(expr);
   if (!node) return false;
-  if (node.kind === ts.SyntaxKind.NullKeyword || node.kind === ts.SyntaxKind.FalseKeyword) return true;
+  if (
+    node.kind === ts.SyntaxKind.NullKeyword ||
+    node.kind === ts.SyntaxKind.FalseKeyword
+  )
+    return true;
   if (ts.isIdentifier(node) && node.text === "undefined") return true;
-  if (ts.isArrayLiteralExpression(node) && node.elements.length === 0) return true;
-  if (ts.isObjectLiteralExpression(node) && node.properties.length === 0) return true;
+  if (ts.isArrayLiteralExpression(node) && node.elements.length === 0)
+    return true;
+  if (ts.isObjectLiteralExpression(node) && node.properties.length === 0)
+    return true;
   return false;
 }
 
@@ -470,20 +489,29 @@ function inspectFile(sf, rel, add, endpointPatterns) {
       if (
         callee &&
         ts.isIdentifier(callee) &&
-        (callee.text === "fetchJson" || callee.text === "fetch" || fetchAliases.has(callee.text))
+        (callee.text === "fetchJson" ||
+          callee.text === "fetch" ||
+          fetchAliases.has(callee.text))
       ) {
         const urlArg = node.arguments[0];
         const initArg = node.arguments[1];
         if (urlArg && !hasMutatingMethodOption(initArg)) {
           const sample = resolveUrlSample(urlArg);
-          if (isCollectionEndpointUrl(sample, endpointPatterns.collectionPatterns)) {
+          if (
+            isCollectionEndpointUrl(sample, endpointPatterns.collectionPatterns)
+          ) {
             add(
               "no-collection-fetch-json",
               rel,
               getLine(sf, node),
               `Collection/report/search GET "${sample}" uses ${callee.text}() instead of fetchJsonOrEmptyList(); empty 404 RECORD_NOT_FOUND responses will surface error banners or mask failures.`,
             );
-          } else if (isOptionalSingletonEndpointUrl(sample, endpointPatterns.singletonPatterns)) {
+          } else if (
+            isOptionalSingletonEndpointUrl(
+              sample,
+              endpointPatterns.singletonPatterns,
+            )
+          ) {
             add(
               "no-raw-singleton-get-fetch",
               rel,
@@ -520,7 +548,8 @@ function inspectFile(sf, rel, add, endpointPatterns) {
       const rejectHandler = unwrapExpr(node.arguments[1]);
       if (
         rejectHandler &&
-        (ts.isArrowFunction(rejectHandler) || ts.isFunctionExpression(rejectHandler))
+        (ts.isArrowFunction(rejectHandler) ||
+          ts.isFunctionExpression(rejectHandler))
       ) {
         const isSilentHandler = ts.isBlock(rejectHandler.body)
           ? isSilentCatchBlock(rejectHandler.body)
@@ -569,7 +598,10 @@ function inspectFile(sf, rel, add, endpointPatterns) {
     const checkUtilsNetwork = (node) => {
       if (ts.isCallExpression(node)) {
         const callee = node.expression;
-        if (ts.isIdentifier(callee) && (callee.text === "fetch" || callee.text === "axios")) {
+        if (
+          ts.isIdentifier(callee) &&
+          (callee.text === "fetch" || callee.text === "axios")
+        ) {
           add(
             "no-network-io-outside-http-util",
             rel,
@@ -578,7 +610,8 @@ function inspectFile(sf, rel, add, endpointPatterns) {
           );
         } else if (
           ts.isPropertyAccessExpression(callee) &&
-          ((ts.isIdentifier(callee.expression) && callee.expression.text === "axios") ||
+          ((ts.isIdentifier(callee.expression) &&
+            callee.expression.text === "axios") ||
             callee.name.text === "fetch")
         ) {
           add(
@@ -589,8 +622,11 @@ function inspectFile(sf, rel, add, endpointPatterns) {
           );
         } else if (
           ts.isElementAccessExpression(callee) &&
-          (ts.isStringLiteral(callee.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(callee.argumentExpression)) &&
-          ["fetch", "axios", "sendBeacon"].includes(callee.argumentExpression.text)
+          (ts.isStringLiteral(callee.argumentExpression) ||
+            ts.isNoSubstitutionTemplateLiteral(callee.argumentExpression)) &&
+          ["fetch", "axios", "sendBeacon"].includes(
+            callee.argumentExpression.text,
+          )
         ) {
           add(
             "no-network-io-outside-http-util",
@@ -615,7 +651,8 @@ function inspectFile(sf, rel, add, endpointPatterns) {
       } else if (
         ts.isImportDeclaration(node) &&
         ts.isStringLiteral(node.moduleSpecifier) &&
-        (node.moduleSpecifier.text === "axios" || node.moduleSpecifier.text.startsWith("axios/"))
+        (node.moduleSpecifier.text === "axios" ||
+          node.moduleSpecifier.text.startsWith("axios/"))
       ) {
         add(
           "no-network-io-outside-http-util",

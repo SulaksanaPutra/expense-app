@@ -82,7 +82,9 @@ export function useJoinGroupActions({
         return;
       }
 
-      router.push(`/split-groups?group=${encodeURIComponent(joinData.groupId)}`);
+      router.push(
+        `/split-groups?group=${encodeURIComponent(joinData.groupId)}`,
+      );
       router.refresh();
     } catch (err) {
       console.warn("Failed to join group", err);
@@ -194,10 +196,7 @@ export function useJoinGroupActions({
     setJoinError(null);
     setPasskeyRegisteredNotice(null);
 
-    if (
-      typeof window === "undefined" ||
-      !("PublicKeyCredential" in window)
-    ) {
+    if (typeof window === "undefined" || !("PublicKeyCredential" in window)) {
       setJoinError(
         "Passkeys are not supported in this browser. Continue with Google or Email Magic Link instead.",
       );

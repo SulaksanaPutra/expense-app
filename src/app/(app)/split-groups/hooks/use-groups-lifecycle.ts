@@ -27,21 +27,63 @@ export function useGroupsLifecycle({
   setViewTab: React.Dispatch<React.SetStateAction<"active" | "archived">>;
   setDepartedGroupIds: React.Dispatch<React.SetStateAction<string[]>>;
   setGroupOverrides: React.Dispatch<
-    React.SetStateAction<Record<string, Partial<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })>>>
+    React.SetStateAction<
+      Record<
+        string,
+        Partial<
+          ReturnType<typeof composeSplitGroupViewModel> & {
+            isCurrentCycleClosed?: boolean;
+            auditLogs?: GroupAuditLogResource[];
+          }
+        >
+      >
+    >
   >;
-  archiveTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  archiveTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   setArchiveTargetGroup: React.Dispatch<
-    React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null>
+    React.SetStateAction<
+      | (ReturnType<typeof composeSplitGroupViewModel> & {
+          isCurrentCycleClosed?: boolean;
+          auditLogs?: GroupAuditLogResource[];
+        })
+      | null
+    >
   >;
-  deleteTargetGroup: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null;
+  deleteTargetGroup:
+    | (ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      })
+    | null;
   setDeleteTargetGroup: React.Dispatch<
-    React.SetStateAction<(ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }) | null>
+    React.SetStateAction<
+      | (ReturnType<typeof composeSplitGroupViewModel> & {
+          isCurrentCycleClosed?: boolean;
+          auditLogs?: GroupAuditLogResource[];
+        })
+      | null
+    >
   >;
   upsertGroup: (
-    group: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    group: ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        avatarUrl?: string | null;
+      }>;
+    },
     options?: { activate?: boolean },
   ) => void;
-  pushToast: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+  pushToast: (toast: {
+    tone: "success" | "error" | "info" | "warning";
+    title: string;
+    description: string;
+  }) => void;
 }) {
   const router = useRouter();
   const [lifecycleLoading, setLifecycleLoading] = React.useState(false);
@@ -127,7 +169,12 @@ export function useGroupsLifecycle({
   ]);
 
   const handleRestoreGroup = React.useCallback(
-    async (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => {
+    async (
+      group: ReturnType<typeof composeSplitGroupViewModel> & {
+        isCurrentCycleClosed?: boolean;
+        auditLogs?: GroupAuditLogResource[];
+      },
+    ) => {
       if (restoringLockRef.current) return;
       restoringLockRef.current = true;
       setRestoringGroupId(group.id);
@@ -149,7 +196,8 @@ export function useGroupsLifecycle({
           return;
         }
 
-        const nextStatus: GroupResource["status"] = payload.data.status ?? "ACTIVE";
+        const nextStatus: GroupResource["status"] =
+          payload.data.status ?? "ACTIVE";
         setGroupOverrides((prev) => ({
           ...prev,
           [group.id]: {

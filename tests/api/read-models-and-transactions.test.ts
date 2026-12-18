@@ -26,7 +26,12 @@ import { groupDebtsController } from "@/controllers/group-debts.controller";
 
 interface MockSupabaseResult {
   data: unknown;
-  error: { code?: string; message?: string; details?: string; hint?: string } | null;
+  error: {
+    code?: string;
+    message?: string;
+    details?: string;
+    hint?: string;
+  } | null;
   count?: number | null;
 }
 
@@ -190,7 +195,9 @@ describe("write-time read-model controllers", () => {
       ]);
       getClientMock.mockResolvedValue(client);
 
-      const response = await groupBalancesController.list({ groupId: GROUP_ID });
+      const response = await groupBalancesController.list({
+        groupId: GROUP_ID,
+      });
 
       expect(rawClient.from).toHaveBeenCalledTimes(3);
       expect(response.meta).toEqual({ groupId: GROUP_ID, totalCount: 2 });

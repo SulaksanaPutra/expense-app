@@ -15,7 +15,10 @@ export function useGroupsRatiosForm({
   onClose,
   onSaved,
 }: {
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   onClose: () => void;
   onSaved: (result: {
     groupId: string;
@@ -33,7 +36,9 @@ export function useGroupsRatiosForm({
     [group.members],
   );
 
-  const [splitMode, setSplitMode] = React.useState<GroupResource["splitMode"]>(group.splitMode);
+  const [splitMode, setSplitMode] = React.useState<GroupResource["splitMode"]>(
+    group.splitMode,
+  );
   const [ratioInputs, setRatioInputs] = React.useState<Record<string, string>>(
     () =>
       Object.fromEntries(
@@ -91,8 +96,7 @@ export function useGroupsRatiosForm({
     return { customTotalBps: sumBps, hasValidCustomPrecision: validPrecision };
   }, [activeMembers, ratioInputs]);
 
-  const isCustomBalanced =
-    hasValidCustomPrecision && customTotalBps === 10_000;
+  const isCustomBalanced = hasValidCustomPrecision && customTotalBps === 10_000;
 
   const totalShareUnits = React.useMemo(
     () =>
@@ -104,8 +108,7 @@ export function useGroupsRatiosForm({
   );
 
   const isSharesValid = totalShareUnits > 0;
-  const isPercentageMode =
-    splitMode === "PERCENTAGE" || splitMode === "CUSTOM";
+  const isPercentageMode = splitMode === "PERCENTAGE" || splitMode === "CUSTOM";
 
   const handleClose = () => {
     if (isSubmitting || submittingRef.current) return;
@@ -134,7 +137,10 @@ export function useGroupsRatiosForm({
       const check = validateShareUnits(
         activeMembers.map((member) => ({
           userId: member.userId,
-          shareUnits: Number.parseInt(shareUnitInputs[member.userId] ?? "0", 10),
+          shareUnits: Number.parseInt(
+            shareUnitInputs[member.userId] ?? "0",
+            10,
+          ),
         })),
         activeIds,
       );

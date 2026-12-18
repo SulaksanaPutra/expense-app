@@ -87,15 +87,26 @@ vi.mock("@/services/groups.service", () => ({
     getById: vi.fn(async () => mockGroup),
     getBySlug: vi.fn(async () => mockGroup),
     update: vi.fn(async () => mockGroup),
-    archive: vi.fn(async () => ({ ...mockGroup, status: GROUP_STATUS.ARCHIVED, archived_at: NOW_ISO })),
-    restore: vi.fn(async () => ({ ...mockGroup, status: GROUP_STATUS.ACTIVE, archived_at: null })),
+    archive: vi.fn(async () => ({
+      ...mockGroup,
+      status: GROUP_STATUS.ARCHIVED,
+      archived_at: NOW_ISO,
+    })),
+    restore: vi.fn(async () => ({
+      ...mockGroup,
+      status: GROUP_STATUS.ACTIVE,
+      archived_at: null,
+    })),
     remove: vi.fn(async () => ({ groupId: GROUP_ID })),
   },
 }));
 
 vi.mock("@/services/transactions.service", () => ({
   transactionsService: {
-    createGroupWithAdmin: vi.fn(async () => ({ groupId: GROUP_ID, slug: mockGroup.slug })),
+    createGroupWithAdmin: vi.fn(async () => ({
+      groupId: GROUP_ID,
+      slug: mockGroup.slug,
+    })),
     deleteGroupAtomic: vi.fn(async () => ({ groupId: GROUP_ID })),
   },
 }));
@@ -103,7 +114,10 @@ vi.mock("@/services/transactions.service", () => ({
 vi.mock("@/services/group-members.service", () => ({
   groupMembersService: {
     listByUser: vi.fn(async () => [mockMembership]),
-    listByGroup: vi.fn(async () => ({ members: [mockMembership], totalCount: 1 })),
+    listByGroup: vi.fn(async () => ({
+      members: [mockMembership],
+      totalCount: 1,
+    })),
     getByGroupAndUser: vi.fn(async () => mockMembership),
   },
 }));
@@ -118,7 +132,10 @@ describe("Groups Lifecycle Hono Routes", () => {
   it("serves /api/groups with cycleSlug query metadata", async () => {
     const res = await app.request("/api/groups?cycleSlug=2026-12");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: unknown[]; meta: { cycleSlug: string } };
+    const body = (await res.json()) as {
+      data: unknown[];
+      meta: { cycleSlug: string };
+    };
     expect(body.data).toHaveLength(1);
     expect(body.meta.cycleSlug).toBe("2026-12");
   });

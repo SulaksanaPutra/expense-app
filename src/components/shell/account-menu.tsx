@@ -40,8 +40,14 @@ export function AccountMenu({
 }: AccountMenuProps) {
   const router = useRouter();
   const { startTour } = useOnboarding();
-  const { activeGroupId, activeGroup, cycle, user, buildNavHref, setSearchOpen } =
-    useActiveGroup();
+  const {
+    activeGroupId,
+    activeGroup,
+    cycle,
+    user,
+    buildNavHref,
+    setSearchOpen,
+  } = useActiveGroup();
 
   const containerRef = React.useRef<HTMLDivElement>(null);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
@@ -59,7 +65,10 @@ export function AccountMenu({
     }
 
     const handleOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
         onOpenChange(false);
       }
     };
@@ -78,13 +87,17 @@ export function AccountMenu({
       const currentMenu = menuRef.current;
       if (!currentMenu) return;
       const items = Array.from(
-        currentMenu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'),
+        currentMenu.querySelectorAll<HTMLElement>(
+          '[role="menuitem"]:not([disabled])',
+        ),
       );
       if (items.length === 0) return;
       const currentIndex = items.indexOf(document.activeElement as HTMLElement);
       if (event.key === "ArrowDown") {
         event.preventDefault();
-        items[currentIndex === -1 ? 0 : (currentIndex + 1) % items.length]?.focus();
+        items[
+          currentIndex === -1 ? 0 : (currentIndex + 1) % items.length
+        ]?.focus();
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         items[currentIndex <= 0 ? items.length - 1 : currentIndex - 1]?.focus();
@@ -188,7 +201,13 @@ export function AccountMenu({
                 onOpenChange(false);
                 router.push(buildNavHref("/settings"));
               }}
-              leftIcon={<User className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />}
+              leftIcon={
+                <User
+                  className="h-4.5 w-4.5 shrink-0 text-outline"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              }
               className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
             >
               Account &amp; Profile
@@ -204,7 +223,13 @@ export function AccountMenu({
                 onOpenChange(false);
                 router.push(buildNavHref("/settings"));
               }}
-              leftIcon={<Settings className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />}
+              leftIcon={
+                <Settings
+                  className="h-4.5 w-4.5 shrink-0 text-outline"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              }
               className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
             >
               Settings
@@ -220,7 +245,13 @@ export function AccountMenu({
                 onOpenChange(false);
                 setSearchOpen(true);
               }}
-              leftIcon={<Keyboard className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />}
+              leftIcon={
+                <Keyboard
+                  className="h-4.5 w-4.5 shrink-0 text-outline"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              }
               rightIcon={
                 <kbd className="rounded-xs border border-hairline bg-surface-container-lowest px-1.5 py-0.5 font-mono text-label-sm font-medium text-outline">
                   ⌘K
@@ -249,7 +280,13 @@ export function AccountMenu({
                   onPushToast,
                 });
               }}
-              leftIcon={<Download className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />}
+              leftIcon={
+                <Download
+                  className="h-4.5 w-4.5 shrink-0 text-outline"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              }
               className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
             >
               Export Monthly Ledger
@@ -265,7 +302,13 @@ export function AccountMenu({
                 onOpenChange(false);
                 startTour(routeTourScope ?? "dashboard");
               }}
-              leftIcon={<Sparkles className="h-4.5 w-4.5 shrink-0 text-outline" strokeWidth={1.75} aria-hidden="true" />}
+              leftIcon={
+                <Sparkles
+                  className="h-4.5 w-4.5 shrink-0 text-outline"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              }
               className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-on-surface hover:bg-surface-pearl active:scale-100"
             >
               Page Guide
@@ -285,7 +328,13 @@ export function AccountMenu({
                 onOpenChange(false);
                 void signOutAccount(onPushToast);
               }}
-              leftIcon={<LogOut className="h-4.5 w-4.5 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />}
+              leftIcon={
+                <LogOut
+                  className="h-4.5 w-4.5 shrink-0 text-danger"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              }
               className="h-8 w-full justify-start rounded-sm px-2.5 text-xs font-medium text-danger hover:bg-red-50 hover:text-danger active:scale-100"
             >
               Sign Out

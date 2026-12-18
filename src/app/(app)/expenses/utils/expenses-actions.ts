@@ -3,7 +3,10 @@ import type {
   CloseBillingCycleResponse,
 } from "@/dto/billing-cycles";
 import type { ListExpenseReportsResponse } from "@/dto/expense-reports";
-import type { DeleteExpenseResponse, ListExpensesRequest } from "@/dto/expenses";
+import type {
+  DeleteExpenseResponse,
+  ListExpensesRequest,
+} from "@/dto/expenses";
 import { downloadExpensesReport, mapReportToExportRow } from "@/utils/export";
 import { fetchJsonOrEmptyList } from "@/utils/http";
 import { ALL_GROUPS_VALUE } from "@/utils/url-state";
@@ -73,8 +76,7 @@ export async function closeBillingCycleApi(
     if (!response.ok || !payload?.data?.billingCycle) {
       return {
         ok: false,
-        error:
-          payload?.error || "Unable to close and lock this billing cycle.",
+        error: payload?.error || "Unable to close and lock this billing cycle.",
       };
     }
     return {
@@ -83,7 +85,10 @@ export async function closeBillingCycleApi(
       lockedExpenseCount: payload.data.lockedExpenseCount ?? 0,
     };
   } catch (err) {
-    console.error("[expenses-actions] Close billing cycle request failed:", err);
+    console.error(
+      "[expenses-actions] Close billing cycle request failed:",
+      err,
+    );
     return { ok: false, error: "Network error while closing billing cycle." };
   }
 }

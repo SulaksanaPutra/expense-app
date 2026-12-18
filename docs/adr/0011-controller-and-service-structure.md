@@ -138,7 +138,8 @@ We amend [ADR-0010](./0010-domain-entities-in-src-types.md) with **29 mandatory 
         ARCHIVED: "ARCHIVED",
       } as const;
 
-      export type GroupStatus = (typeof GROUP_STATUS)[keyof typeof GROUP_STATUS];
+      export type GroupStatus =
+        (typeof GROUP_STATUS)[keyof typeof GROUP_STATUS];
       ```
     - Services and controllers reference these constants everywhere instead of raw magic strings (`GROUP_STATUS.ACTIVE`, `MEMBER_ROLE.ADMIN`, `SPLIT_METHOD.EQUAL`, `GROUP_AUDIT_EVENT_TYPE.MEMBER_JOINED`, etc.).
     - **Strict Client Isolation Preserved:** ADR-0010's `no-client-to-entities-or-controllers` rule remains **unchanged**. Client components (`src/components/**`, `src/app/**/components/**`) NEVER import `src/types/**`. Client-side UI option lists and option utilities are authored separately on the client side using the exact same canonical wire string values, type-checked against `src/dto/*` contracts.
@@ -173,6 +174,7 @@ npm run verify:tier1:all
 ```
 
 Enforced rule IDs:
+
 - `controller-namespace-export` (#1), `service-namespace-export` (#2, #23)
 - `no-session-null-boilerplate` (#3, #4, #21)
 - `no-raw-supabase-error-checks` (#5)
@@ -196,6 +198,7 @@ Enforced rule IDs:
 - `no-inline-errors-or-http-in-domain` (#28 — forbids `throw new Error(...)`, inline string/template message arguments on `throw new *Error(...)`, and HTTP status code definitions/imports inside `src/services/**`, `src/lib/supabase/**`, and business logic in `src/controllers/**`; all thrown errors must instantiate canonical domain error cases from `src/lib/errors.ts`, with HTTP status + message mapping confined to HTTP middleware / boundary error translation)
 
 Tier 1 boundary rule alignment (`verify-layer-boundaries.mjs` / `.dependency-cruiser.mjs`):
+
 - Update `no-types-to-runtime` to permit pure `as const` domain constant objects inside `src/types/<domain>.ts` and `src/types/common.ts` while continuing to forbid any runtime imports or function declarations inside `src/types/`.
 - Keep `no-client-to-entities-or-controllers` strictly blocking all client imports from `src/types/**`.
 - **Hard-cutover residue check (#29):** Add dropped legacy schema/DTO field names (`default_split_mode`, `defaultSplitMode`, `adjustment_for_expense_id`, `adjustmentForExpenseId`, `net_balance_cents`, `netBalanceCents`, `payerName`, `recipientName`, `actorName`) to the forbidden-field static audit in `verify-layer-boundaries.mjs` so no backward-compatibility residue can survive in `src/**`.

@@ -7,13 +7,15 @@ const { createServerClientMock } = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: createServerClientMock,
-  createWrappedClient: async () => wrapSupabaseClient((await createServerClientMock()) as never),
+  createWrappedClient: async () =>
+    wrapSupabaseClient((await createServerClientMock()) as never),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => false,
   createAdminClient: () => createServerClientMock(),
-  createWrappedAdminClient: async () => wrapSupabaseClient((await createServerClientMock()) as never),
+  createWrappedAdminClient: async () =>
+    wrapSupabaseClient((await createServerClientMock()) as never),
 }));
 
 vi.mock("@/lib/auth/guards", async () => {
@@ -133,10 +135,15 @@ function createMockSupabase(db: MockDb, activeUserId = U_ALEX) {
 
         return {
           select: () => ({
-            maybeSingle: async () => ({ data: inserted[0] ?? null, error: null }),
+            maybeSingle: async () => ({
+              data: inserted[0] ?? null,
+              error: null,
+            }),
             single: async () => ({ data: inserted[0] ?? null, error: null }),
             then: (onFulfilled: (val: { data: T[]; error: null }) => unknown) =>
-              Promise.resolve({ data: inserted, error: null }).then(onFulfilled),
+              Promise.resolve({ data: inserted, error: null }).then(
+                onFulfilled,
+              ),
           }),
           then: (onFulfilled: (val: { data: T[]; error: null }) => unknown) =>
             Promise.resolve({ data: inserted, error: null }).then(onFulfilled),
@@ -173,7 +180,9 @@ function createMockSupabase(db: MockDb, activeUserId = U_ALEX) {
   return {
     auth: {
       getUser: async () => ({
-        data: { user: { id: activeUserId, email: `${activeUserId}@example.com` } },
+        data: {
+          user: { id: activeUserId, email: `${activeUserId}@example.com` },
+        },
         error: null,
       }),
     },

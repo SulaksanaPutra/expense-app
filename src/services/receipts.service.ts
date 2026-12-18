@@ -1,4 +1,7 @@
-import { createReceiptSignedUrl, uploadReceiptObject } from "@/lib/supabase/storage";
+import {
+  createReceiptSignedUrl,
+  uploadReceiptObject,
+} from "@/lib/supabase/storage";
 import type {
   GetReceiptSignedUrlOutput,
   UploadReceiptOutput,

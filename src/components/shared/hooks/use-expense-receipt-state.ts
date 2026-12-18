@@ -6,12 +6,15 @@ export function useExpenseReceiptState(
   initialReceiptUrl: string | null,
   onClearServerError: () => void,
 ) {
-  const [existingReceiptUrl, setExistingReceiptUrl] = React.useState<string | null>(
-    initialReceiptUrl,
-  );
+  const [existingReceiptUrl, setExistingReceiptUrl] = React.useState<
+    string | null
+  >(initialReceiptUrl);
   const [attachedFile, setAttachedFile] = React.useState<File | null>(null);
   const [receiptError, setReceiptError] = React.useState<string | null>(null);
-  const uploadedReceiptRef = React.useRef<{ file: File; receiptUrl: string } | null>(null);
+  const uploadedReceiptRef = React.useRef<{
+    file: File;
+    receiptUrl: string;
+  } | null>(null);
 
   const handleSelectReceiptFile = (file: File | null) => {
     if (!file) return;
@@ -34,7 +37,9 @@ export function useExpenseReceiptState(
 
   const getCachedUpload = () => uploadedReceiptRef.current;
 
-  const setCachedUpload = (uploaded: { file: File; receiptUrl: string } | null) => {
+  const setCachedUpload = (
+    uploaded: { file: File; receiptUrl: string } | null,
+  ) => {
     uploadedReceiptRef.current = uploaded;
   };
 

@@ -30,7 +30,12 @@ export { getSettlementDebtKey };
 export interface RecordSettlementModalProps {
   open: boolean;
   onClose: () => void;
-  debts: Array<GroupDebtResource & { groupName?: string; recipientSettlementHandles?: SettlementHandleResource[] }>;
+  debts: Array<
+    GroupDebtResource & {
+      groupName?: string;
+      recipientSettlementHandles?: SettlementHandleResource[];
+    }
+  >;
   currentUserId: string;
   initialDebtKey?: string | null;
   defaultPaymentRail?: NonNullable<SettlementResource["paymentRail"]>;
@@ -42,7 +47,10 @@ export interface RecordSettlementModalProps {
 }
 
 export function RecordSettlementModal(props: RecordSettlementModalProps) {
-  const modalKey = useModalInstanceKey(props.open, props.initialDebtKey ?? "default");
+  const modalKey = useModalInstanceKey(
+    props.open,
+    props.initialDebtKey ?? "default",
+  );
   return <RecordSettlementModalInner key={modalKey} {...props} />;
 }
 
@@ -167,7 +175,11 @@ function RecordSettlementModalInner({
               label="Settlement Pair"
               aria-label="Settlement Pair"
               options={state.debtOptions}
-              value={state.selectedDebt ? getSettlementDebtKey(state.selectedDebt) : ""}
+              value={
+                state.selectedDebt
+                  ? getSettlementDebtKey(state.selectedDebt)
+                  : ""
+              }
               onChange={state.handleDebtChange}
             />
 
@@ -188,7 +200,10 @@ function RecordSettlementModalInner({
                 parsedAmountCents={state.parsedAmountCents}
                 onUseFullBalance={() => {
                   state.setAmountInput(
-                    formatMinorPlain(state.selectedDebt!.amountCents, state.currency),
+                    formatMinorPlain(
+                      state.selectedDebt!.amountCents,
+                      state.currency,
+                    ),
                   );
                   state.setErrorMessage(null);
                 }}
@@ -216,7 +231,9 @@ function RecordSettlementModalInner({
                     ? "Enter a valid positive amount."
                     : undefined
                 }
-                aria-describedby={state.settlementProgressHint ? amountHintId : undefined}
+                aria-describedby={
+                  state.settlementProgressHint ? amountHintId : undefined
+                }
                 className="text-lg font-semibold tabular-nums"
               />
               {state.settlementProgressHint && (
@@ -237,7 +254,11 @@ function RecordSettlementModalInner({
                   label="Recipient Settlement Handle"
                   aria-label="Settlement Handle"
                   options={state.handleOptions}
-                  value={state.activeHandle ? state.activeHandle.id : MANUAL_HANDLE_VALUE}
+                  value={
+                    state.activeHandle
+                      ? state.activeHandle.id
+                      : MANUAL_HANDLE_VALUE
+                  }
                   onChange={state.handleSwitcherChange}
                 />
                 {state.selectedHandleId === MANUAL_HANDLE_VALUE && (
@@ -247,11 +268,17 @@ function RecordSettlementModalInner({
                     aria-label="Payment Rail"
                     options={MANUAL_RAIL_OPTIONS}
                     value={
-                      MANUAL_RAIL_OPTIONS.some((o) => o.value === state.paymentRail)
+                      MANUAL_RAIL_OPTIONS.some(
+                        (o) => o.value === state.paymentRail,
+                      )
                         ? state.paymentRail
                         : "CASH"
                     }
-                    onChange={(val) => state.setPaymentRail(val as NonNullable<SettlementResource["paymentRail"]>)}
+                    onChange={(val) =>
+                      state.setPaymentRail(
+                        val as NonNullable<SettlementResource["paymentRail"]>,
+                      )
+                    }
                   />
                 )}
               </>
@@ -262,7 +289,11 @@ function RecordSettlementModalInner({
                 aria-label="Payment Rail"
                 options={PAYMENT_RAIL_OPTIONS}
                 value={state.paymentRail}
-                onChange={(val) => state.setPaymentRail(val as NonNullable<SettlementResource["paymentRail"]>)}
+                onChange={(val) =>
+                  state.setPaymentRail(
+                    val as NonNullable<SettlementResource["paymentRail"]>,
+                  )
+                }
               />
             )}
 
@@ -282,13 +313,15 @@ function RecordSettlementModalInner({
                 state.effectivePaymentRail === "BANK_SETTLEMENT" ||
                 state.effectivePaymentRail === "OTHER") && (
                 <p className="text-xs text-ink-muted-48">
-                  Records an immutable settlement event in {state.currency}. No funds move through LedgerSplit servers.
+                  Records an immutable settlement event in {state.currency}. No
+                  funds move through LedgerSplit servers.
                 </p>
               )}
 
             {state.selectedDebt && !state.canRecordSelectedDebt && (
               <InfoNote tone="info">
-                Only the creditor receiving payment or a group admin can confirm and record this settlement.
+                Only the creditor receiving payment or a group admin can confirm
+                and record this settlement.
               </InfoNote>
             )}
           </>

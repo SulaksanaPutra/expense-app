@@ -27,7 +27,10 @@ import {
 import type { ExpenseResource } from "@/dto/expenses";
 import { cn } from "@/utils/cn";
 import { formatMinorUnits } from "@/utils/money";
-import { formatDateParts, formatSplitLabel } from "@/app/(app)/dashboard/utils/dashboard-formatters";
+import {
+  formatDateParts,
+  formatSplitLabel,
+} from "@/app/(app)/dashboard/utils/dashboard-formatters";
 import { getUserShareCents } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
 export interface DashboardRecentTransactionsCardProps {
@@ -60,7 +63,11 @@ function getCategoryIconMeta(category: string) {
   ) {
     return { Icon: Utensils, iconColor: "text-amber-600" };
   }
-  if (lower.includes("travel") || lower.includes("fuel") || lower.includes("trip")) {
+  if (
+    lower.includes("travel") ||
+    lower.includes("fuel") ||
+    lower.includes("trip")
+  ) {
     return { Icon: Plane, iconColor: "text-violet-600" };
   }
   return { Icon: Tag, iconColor: "text-outline" };
@@ -148,7 +155,9 @@ export function DashboardRecentTransactionsCard({
                 variant="ghost"
                 size="sm"
                 aria-label={`Inspect ${exp.description}`}
-                data-testid={!isDesktop ? `dashboard-tx-row-${exp.id}` : undefined}
+                data-testid={
+                  !isDesktop ? `dashboard-tx-row-${exp.id}` : undefined
+                }
                 onClick={() => onInspectExpense(exp)}
                 className="flex h-auto w-full items-center justify-between gap-3 rounded-none px-0 py-2.5 text-left font-normal hover:bg-surface-pearl"
               >
@@ -230,7 +239,9 @@ export function DashboardRecentTransactionsCard({
                   <TableRow
                     key={exp.id}
                     aria-label={`Inspect ${exp.description}`}
-                    data-testid={isDesktop ? `dashboard-tx-row-${exp.id}` : undefined}
+                    data-testid={
+                      isDesktop ? `dashboard-tx-row-${exp.id}` : undefined
+                    }
                     onClick={() => onInspectExpense(exp)}
                   >
                     <TableCell className="whitespace-nowrap pl-3.5 pr-2 text-xs text-ink-muted-48 tabular-nums">

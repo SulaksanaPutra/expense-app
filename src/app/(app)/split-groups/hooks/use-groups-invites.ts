@@ -16,7 +16,11 @@ export function useGroupsInvites({
   groupId: string;
   groupSlug?: string;
   canEdit: boolean;
-  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+  onNotify: (toast: {
+    tone: "success" | "error" | "info" | "warning";
+    title: string;
+    description: string;
+  }) => void;
 }) {
   const [inviteEmail, setInviteEmail] = React.useState("");
   const [inviteError, setInviteError] = React.useState<string | null>(null);

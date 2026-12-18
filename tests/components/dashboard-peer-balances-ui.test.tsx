@@ -2,7 +2,13 @@
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCollectionResponse } from "../helpers/mock-api-response";
@@ -46,14 +52,50 @@ import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dash
 import type { computeDashboardKpiSummary } from "@/app/(app)/dashboard/utils/dashboard-rollup";
 
 const USERS: Record<string, UserResource> = {
-  "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
-  "u-elena": { id: "u-elena", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
-  "u-marcus": { id: "u-marcus", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
-  "u-sarah": { id: "u-sarah", fullName: "Sarah Longname-Tester", email: "sarah@example.com", avatarUrl: null },
-  "u-max": { id: "u-max", fullName: "Maximilian Von Longname", email: "max@example.com", avatarUrl: null },
+  "u-alex": {
+    id: "u-alex",
+    fullName: "Alex Rivera",
+    email: "alex@example.com",
+    avatarUrl: null,
+  },
+  "u-elena": {
+    id: "u-elena",
+    fullName: "Elena Rostova",
+    email: "elena@example.com",
+    avatarUrl: null,
+  },
+  "u-marcus": {
+    id: "u-marcus",
+    fullName: "Marcus Vance",
+    email: "marcus@example.com",
+    avatarUrl: null,
+  },
+  "u-sarah": {
+    id: "u-sarah",
+    fullName: "Sarah Longname-Tester",
+    email: "sarah@example.com",
+    avatarUrl: null,
+  },
+  "u-max": {
+    id: "u-max",
+    fullName: "Maximilian Von Longname",
+    email: "max@example.com",
+    avatarUrl: null,
+  },
 };
 
-const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+})[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -86,7 +128,9 @@ const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { 
   },
 ];
 
-function makeInitialGroups(roleForApt4b: "ADMIN" | "MEMBER" = "ADMIN"): NonNullable<DashboardClientProps["initialGroups"]>[number][] {
+function makeInitialGroups(
+  roleForApt4b: "ADMIN" | "MEMBER" = "ADMIN",
+): NonNullable<DashboardClientProps["initialGroups"]>[number][] {
   return [
     {
       id: "grp-apt4b",
@@ -252,7 +296,11 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={SAMPLE_EXPENSES}
@@ -265,10 +313,18 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     );
 
     const peerCard = screen.getByTestId("peer-balances-card");
-    expect(within(peerCard).queryByRole("switch", { name: /Simplify/i })).not.toBeInTheDocument();
-    expect(within(peerCard).getByTestId("peer-balance-amount-u-elena-u-alex")).toHaveTextContent("+$10.00");
-    expect(within(peerCard).getByTestId("peer-balance-amount-u-elena-u-marcus")).toHaveTextContent("$40.00");
-    expect(within(peerCard).queryByTestId("peer-balance-amount-u-alex-u-marcus")).not.toBeInTheDocument();
+    expect(
+      within(peerCard).queryByRole("switch", { name: /Simplify/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(peerCard).getByTestId("peer-balance-amount-u-elena-u-alex"),
+    ).toHaveTextContent("+$10.00");
+    expect(
+      within(peerCard).getByTestId("peer-balance-amount-u-elena-u-marcus"),
+    ).toHaveTextContent("$40.00");
+    expect(
+      within(peerCard).queryByTestId("peer-balance-amount-u-alex-u-marcus"),
+    ).not.toBeInTheDocument();
 
     const netFooter = screen.getByTestId("overall-net-settlement");
     expect(netFooter).toHaveTextContent("+$10.00 in your favor");
@@ -281,7 +337,11 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={SAMPLE_EXPENSES}
@@ -299,14 +359,26 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     const aptGroupBox = screen.getByTestId("peer-balance-group-grp-apt4b");
     const tahoeGroupBox = screen.getByTestId("peer-balance-group-grp-tahoe");
 
-    expect(within(aptGroupBox).getByTestId("peer-balance-amount-u-elena-u-alex")).toHaveTextContent("+$10.00");
-    expect(within(aptGroupBox).getByRole("button", { name: /Remind/i })).toBeInTheDocument();
-    expect(within(aptGroupBox).queryByRole("button", { name: "Settle now" })).not.toBeInTheDocument();
+    expect(
+      within(aptGroupBox).getByTestId("peer-balance-amount-u-elena-u-alex"),
+    ).toHaveTextContent("+$10.00");
+    expect(
+      within(aptGroupBox).getByRole("button", { name: /Remind/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(aptGroupBox).queryByRole("button", { name: "Settle now" }),
+    ).not.toBeInTheDocument();
 
-    expect(within(tahoeGroupBox).getByTestId("peer-balance-amount-u-alex-u-elena")).toHaveTextContent("-$20.00");
-    expect(within(tahoeGroupBox).getByRole("button", { name: "Settle now" })).toBeInTheDocument();
+    expect(
+      within(tahoeGroupBox).getByTestId("peer-balance-amount-u-alex-u-elena"),
+    ).toHaveTextContent("-$20.00");
+    expect(
+      within(tahoeGroupBox).getByRole("button", { name: "Settle now" }),
+    ).toBeInTheDocument();
 
-    expect(screen.getByTestId("overall-net-settlement")).toHaveTextContent("-$10.00 net you owe");
+    expect(screen.getByTestId("overall-net-settlement")).toHaveTextContent(
+      "-$10.00 net you owe",
+    );
   });
 
   it("opens RecordSettlementModal from Peer Balances and updates balances immediately on settlement", async () => {
@@ -332,21 +404,40 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
 
     let settled = false;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
       const path = new URL(url, "http://localhost").pathname;
       const method = (init?.method ?? "GET").toUpperCase();
       if (path === "/api/realtime/events") {
         return new Response(
-          JSON.stringify({ data: { cursor: "2026-11-16T12:00:00.000Z", notifications: [], unreadCount: 0, ledgerUpdatedAt: null, hasChanges: false } }),
+          JSON.stringify({
+            data: {
+              cursor: "2026-11-16T12:00:00.000Z",
+              notifications: [],
+              unreadCount: 0,
+              ledgerUpdatedAt: null,
+              hasChanges: false,
+            },
+          }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
       if (path === "/api/settlements") {
         if (method === "POST") {
           settled = true;
-          return new Response(JSON.stringify({ data: newSettlement }), { status: 201, headers: { "Content-Type": "application/json" } });
+          return new Response(JSON.stringify({ data: newSettlement }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          });
         }
-        return new Response(JSON.stringify({ data: settled ? [newSettlement] : [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response(
+          JSON.stringify({ data: settled ? [newSettlement] : [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
       }
       if (path.endsWith("/debts")) {
         return new Response(
@@ -360,7 +451,11 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={SAMPLE_EXPENSES}
@@ -373,30 +468,50 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     );
 
     const peerCard = screen.getByTestId("peer-balances-card");
-    await user.click(within(peerCard).getByRole("button", { name: "Settle now" }));
+    await user.click(
+      within(peerCard).getByRole("button", { name: "Settle now" }),
+    );
 
     const dialog = screen.getByRole("dialog", { name: "Record Settlement" });
-    await user.click(within(dialog).getByRole("button", { name: /Mark as Settled/i }));
+    await user.click(
+      within(dialog).getByRole("button", { name: /Mark as Settled/i }),
+    );
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Record Settlement" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("dialog", { name: "Record Settlement" }),
+      ).not.toBeInTheDocument();
     });
 
     await waitFor(() => {
-      expect(peerCard).toHaveTextContent("No open peer transfers in Tahoe Ski Trip.");
+      expect(peerCard).toHaveTextContent(
+        "No open peer transfers in Tahoe Ski Trip.",
+      );
     });
-    expect(screen.getByTestId("overall-net-settlement")).toHaveTextContent("$0.00 net balance");
+    expect(screen.getByTestId("overall-net-settlement")).toHaveTextContent(
+      "$0.00 net balance",
+    );
   });
 
   it("renders third-party peer transfers with arrow and min-w-0 truncate on both sides", () => {
     mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
-    const thirdPartyGroups: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
+    const thirdPartyGroups: NonNullable<
+      DashboardClientProps["initialGroups"]
+    >[number][] = [
       {
         ...makeInitialGroups("ADMIN")[0],
         members: [
           { userId: "u-alex", fullName: "Alex Rivera", status: "ACTIVE" },
-          { userId: "u-sarah", fullName: "Sarah Longname-Tester", status: "ACTIVE" },
-          { userId: "u-max", fullName: "Maximilian Von Longname", status: "ACTIVE" },
+          {
+            userId: "u-sarah",
+            fullName: "Sarah Longname-Tester",
+            status: "ACTIVE",
+          },
+          {
+            userId: "u-max",
+            fullName: "Maximilian Von Longname",
+            status: "ACTIVE",
+          },
         ],
       },
     ];
@@ -417,7 +532,11 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     render(
       <AppShell
         groups={[SHELL_GROUPS[0]]}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={[]}
@@ -464,7 +583,11 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={SAMPLE_EXPENSES}
@@ -477,38 +600,76 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
       </AppShell>,
     );
 
-    const owedRow = screen.getByTestId("peer-balance-row-grp-apt4b-u-elena-u-alex");
+    const owedRow = screen.getByTestId(
+      "peer-balance-row-grp-apt4b-u-elena-u-alex",
+    );
     expect(owedRow).toHaveClass("flex-col", "sm:flex-row");
 
-    const owedAmount = within(owedRow).getByTestId("peer-balance-amount-u-elena-u-alex");
+    const owedAmount = within(owedRow).getByTestId(
+      "peer-balance-amount-u-elena-u-alex",
+    );
     expect(owedAmount).toHaveTextContent("+$10.00");
-    expect(owedAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(owedAmount).toHaveClass(
+      "tabular-nums",
+      "whitespace-nowrap",
+      "shrink-0",
+    );
     expect(owedAmount).not.toHaveClass("truncate", "text-ellipsis");
-    expect(owedAmount.parentElement).not.toHaveClass("truncate", "text-ellipsis");
+    expect(owedAmount.parentElement).not.toHaveClass(
+      "truncate",
+      "text-ellipsis",
+    );
 
-    const remindBtn = within(owedRow).getByRole("button", { name: /Remind Elena Rostova/i });
+    const remindBtn = within(owedRow).getByRole("button", {
+      name: /Remind Elena Rostova/i,
+    });
     const settleBtn = within(owedRow).getByRole("button", { name: "Settle" });
     expect(remindBtn).toHaveClass("h-9", "sm:h-8", "whitespace-nowrap");
     expect(settleBtn).toHaveClass("h-9", "sm:h-8", "whitespace-nowrap");
 
-    const oweRow = screen.getByTestId("peer-balance-row-grp-tahoe-u-alex-u-elena");
+    const oweRow = screen.getByTestId(
+      "peer-balance-row-grp-tahoe-u-alex-u-elena",
+    );
     expect(oweRow).toHaveClass("flex-col", "sm:flex-row");
-    const oweAmount = within(oweRow).getByTestId("peer-balance-amount-u-alex-u-elena");
+    const oweAmount = within(oweRow).getByTestId(
+      "peer-balance-amount-u-alex-u-elena",
+    );
     expect(oweAmount).toHaveTextContent("-$20.00");
-    expect(oweAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(oweAmount).toHaveClass(
+      "tabular-nums",
+      "whitespace-nowrap",
+      "shrink-0",
+    );
     expect(oweAmount).not.toHaveClass("truncate", "text-ellipsis");
 
-    const pendingRow = screen.getByTestId("pending-settlement-row-set-pending-1");
+    const pendingRow = screen.getByTestId(
+      "pending-settlement-row-set-pending-1",
+    );
     expect(pendingRow).toHaveClass("flex-col", "sm:flex-row");
     const pendingAmount = within(pendingRow).getByText("$25.00");
-    expect(pendingAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(pendingAmount).toHaveClass(
+      "tabular-nums",
+      "whitespace-nowrap",
+      "shrink-0",
+    );
     expect(pendingAmount).not.toHaveClass("truncate", "text-ellipsis");
-    expect(pendingAmount.parentElement).not.toHaveClass("truncate", "text-ellipsis");
+    expect(pendingAmount.parentElement).not.toHaveClass(
+      "truncate",
+      "text-ellipsis",
+    );
   });
 
   it("renders DashboardMobileInsightsCard on 375x812 with unobstructed tabular-nums amounts, h-9 action buttons, and both mobile tour targets", () => {
-    Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 375 });
-    Object.defineProperty(window, "innerHeight", { writable: true, configurable: true, value: 812 });
+    Object.defineProperty(window, "innerWidth", {
+      writable: true,
+      configurable: true,
+      value: 375,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      writable: true,
+      configurable: true,
+      value: 812,
+    });
 
     const groups = makeInitialGroups("ADMIN");
     const kpi: ReturnType<typeof computeDashboardKpiSummary> = {
@@ -538,7 +699,11 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
       nextSettlementDateIso: "2026-12-01T00:00:00.000Z",
       nextSettlementDateLabel: "Dec 1, 2026",
       categoryTotals: [
-        { category: "Groceries & Food", amountCents: 6000, transactionCount: 1 },
+        {
+          category: "Groceries & Food",
+          amountCents: 6000,
+          transactionCount: 1,
+        },
       ],
     };
 
@@ -616,33 +781,66 @@ describe("Dashboard Peer Balances (Always-On Per-Group Simplification)", () => {
     const categoriesTab = screen.getByRole("tab", { name: /Categories/i });
     expect(categoriesTab).toHaveAttribute("data-tour", "category-breakdown");
 
-    const owedRow = screen.getByTestId("mobile-peer-balance-row-grp-apt4b-u-elena-u-alex");
+    const owedRow = screen.getByTestId(
+      "mobile-peer-balance-row-grp-apt4b-u-elena-u-alex",
+    );
     expect(owedRow).toHaveClass("flex-col");
 
-    const owedAmount = within(owedRow).getByTestId("mobile-peer-balance-amount-u-elena-u-alex");
+    const owedAmount = within(owedRow).getByTestId(
+      "mobile-peer-balance-amount-u-elena-u-alex",
+    );
     expect(owedAmount).toHaveTextContent("+$1,234.56");
-    expect(owedAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(owedAmount).toHaveClass(
+      "tabular-nums",
+      "whitespace-nowrap",
+      "shrink-0",
+    );
     expect(owedAmount).not.toHaveClass("truncate", "text-ellipsis");
-    expect(owedAmount.parentElement).not.toHaveClass("truncate", "text-ellipsis");
+    expect(owedAmount.parentElement).not.toHaveClass(
+      "truncate",
+      "text-ellipsis",
+    );
 
-    const remindBtn = within(owedRow).getByRole("button", { name: /Remind Elena Rostova/i });
+    const remindBtn = within(owedRow).getByRole("button", {
+      name: /Remind Elena Rostova/i,
+    });
     const recordBtn = within(owedRow).getByRole("button", { name: /Record/i });
     expect(remindBtn).toHaveClass("h-9", "whitespace-nowrap");
     expect(recordBtn).toHaveClass("h-9", "whitespace-nowrap");
 
-    const oweRow = screen.getByTestId("mobile-peer-balance-row-grp-tahoe-u-alex-u-elena");
+    const oweRow = screen.getByTestId(
+      "mobile-peer-balance-row-grp-tahoe-u-alex-u-elena",
+    );
     expect(oweRow).toHaveClass("flex-col");
-    const oweAmount = within(oweRow).getByTestId("mobile-peer-balance-amount-u-alex-u-elena");
+    const oweAmount = within(oweRow).getByTestId(
+      "mobile-peer-balance-amount-u-alex-u-elena",
+    );
     expect(oweAmount).toHaveTextContent("-$20.00");
-    expect(oweAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(oweAmount).toHaveClass(
+      "tabular-nums",
+      "whitespace-nowrap",
+      "shrink-0",
+    );
     expect(oweAmount).not.toHaveClass("truncate", "text-ellipsis");
-    expect(within(oweRow).getByRole("button", { name: /Settle/i })).toHaveClass("h-9", "whitespace-nowrap");
+    expect(within(oweRow).getByRole("button", { name: /Settle/i })).toHaveClass(
+      "h-9",
+      "whitespace-nowrap",
+    );
 
-    const pendingRow = screen.getByTestId("mobile-pending-settlement-row-set-mobile-pending-1");
+    const pendingRow = screen.getByTestId(
+      "mobile-pending-settlement-row-set-mobile-pending-1",
+    );
     expect(pendingRow).toHaveClass("flex-col");
     const pendingAmount = within(pendingRow).getByText("$25.00");
-    expect(pendingAmount).toHaveClass("tabular-nums", "whitespace-nowrap", "shrink-0");
+    expect(pendingAmount).toHaveClass(
+      "tabular-nums",
+      "whitespace-nowrap",
+      "shrink-0",
+    );
     expect(pendingAmount).not.toHaveClass("truncate", "text-ellipsis");
-    expect(pendingAmount.parentElement).not.toHaveClass("truncate", "text-ellipsis");
+    expect(pendingAmount.parentElement).not.toHaveClass(
+      "truncate",
+      "text-ellipsis",
+    );
   });
 });

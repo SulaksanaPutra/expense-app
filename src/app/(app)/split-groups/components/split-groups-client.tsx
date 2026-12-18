@@ -57,8 +57,9 @@ export function SplitGroupsClient({
   } = useActiveGroup();
 
   const [viewTab, setViewTab] = React.useState<"active" | "archived">("active");
-  const [spotlightTab, setSpotlightTab] =
-    React.useState<"members" | "rules">("members");
+  const [spotlightTab, setSpotlightTab] = React.useState<"members" | "rules">(
+    "members",
+  );
   const [inspectedArchivedId, setInspectedArchivedId] = React.useState<
     string | null
   >(null);
@@ -74,14 +75,18 @@ export function SplitGroupsClient({
   const [settlementModalDebtKey, setSettlementModalDebtKey] = React.useState<
     string | null
   >(null);
-  const [leaveTargetGroup, setLeaveTargetGroup] =
-    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
-  const [closeCycleTargetGroup, setCloseCycleTargetGroup] =
-    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
-  const [archiveTargetGroup, setArchiveTargetGroup] =
-    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
-  const [deleteTargetGroup, setDeleteTargetGroup] =
-    React.useState<SplitGroupsClientProps["initialData"]["activeGroups"][number] | null>(null);
+  const [leaveTargetGroup, setLeaveTargetGroup] = React.useState<
+    SplitGroupsClientProps["initialData"]["activeGroups"][number] | null
+  >(null);
+  const [closeCycleTargetGroup, setCloseCycleTargetGroup] = React.useState<
+    SplitGroupsClientProps["initialData"]["activeGroups"][number] | null
+  >(null);
+  const [archiveTargetGroup, setArchiveTargetGroup] = React.useState<
+    SplitGroupsClientProps["initialData"]["activeGroups"][number] | null
+  >(null);
+  const [deleteTargetGroup, setDeleteTargetGroup] = React.useState<
+    SplitGroupsClientProps["initialData"]["activeGroups"][number] | null
+  >(null);
   const [removeTarget, setRemoveTarget] = React.useState<{
     group: SplitGroupsClientProps["initialData"]["activeGroups"][number];
     member: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number];
@@ -159,7 +164,9 @@ export function SplitGroupsClient({
     [setActiveGroup],
   );
 
-  const viewOptions = React.useMemo<Array<SegmentedOptionProps<"active" | "archived">>>(
+  const viewOptions = React.useMemo<
+    Array<SegmentedOptionProps<"active" | "archived">>
+  >(
     () => [
       { value: "active", label: `Active (${state.activeGroups.length})` },
       { value: "archived", label: `Archived (${state.archivedGroups.length})` },
@@ -277,23 +284,31 @@ export function SplitGroupsClient({
     onArchiveGroup: setArchiveTargetGroup,
     onOpenEditRatios: () => setEditRatiosModalOpen(true),
     inspectedArchivedId,
-    onViewFinalLedger: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number]) => setInspectedArchivedId(g.id),
+    onViewFinalLedger: (
+      g: SplitGroupsClientProps["initialData"]["activeGroups"][number],
+    ) => setInspectedArchivedId(g.id),
     restoringGroupId: actions.restoringGroupId,
-    onRestoreGroup: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number]) =>
-      void actions.handleRestoreGroup(g),
+    onRestoreGroup: (
+      g: SplitGroupsClientProps["initialData"]["activeGroups"][number],
+    ) => void actions.handleRestoreGroup(g),
     onDeleteGroup: setDeleteTargetGroup,
     simplifiedTransfers: state.simplifiedTransfers,
     sendingReminderKeys: actions.sendingReminderKeys,
     getActiveCooldown: actions.getActiveCooldown,
-    onSendReminder: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number], m: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number]) =>
-      void actions.handleSendMemberReminder(g, m),
-    onRemoveMember: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number], m: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number]) =>
-      setRemoveTarget({ group: g, member: m }),
+    onSendReminder: (
+      g: SplitGroupsClientProps["initialData"]["activeGroups"][number],
+      m: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number],
+    ) => void actions.handleSendMemberReminder(g, m),
+    onRemoveMember: (
+      g: SplitGroupsClientProps["initialData"]["activeGroups"][number],
+      m: SplitGroupsClientProps["initialData"]["activeGroups"][number]["members"][number],
+    ) => setRemoveTarget({ group: g, member: m }),
     onOpenSettlementModal: setSettlementModalDebtKey,
     copiedGroupId: actions.copiedGroupId,
     copyStatusText: actions.copyStatusText,
-    onCopyInviteLink: (g: SplitGroupsClientProps["initialData"]["activeGroups"][number]) =>
-      void actions.handleCopyInviteLink(g),
+    onCopyInviteLink: (
+      g: SplitGroupsClientProps["initialData"]["activeGroups"][number],
+    ) => void actions.handleCopyInviteLink(g),
     onLeaveGroup: setLeaveTargetGroup,
     onRulesSaved: actions.handleRulesSaved,
     onNotify: actions.pushToast,

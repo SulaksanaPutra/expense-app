@@ -30,7 +30,9 @@ vi.mock("@/lib/supabase/server", () => ({
 import { app } from "@/app/api/[[...route]]/route";
 
 function makeJwtWithSessionId(sessionId: string): string {
-  const header = Buffer.from(JSON.stringify({ alg: "HS256" })).toString("base64url");
+  const header = Buffer.from(JSON.stringify({ alg: "HS256" })).toString(
+    "base64url",
+  );
   const payload = Buffer.from(
     JSON.stringify({ sub: "usr-1", session_id: sessionId }),
   ).toString("base64url");
@@ -83,19 +85,26 @@ describe("Issue #113 — Active Devices Session Revocation & Passkey APIs", () =
     });
     signOutMock.mockResolvedValue({ error: null });
 
-    const getRes = await app.request("http://localhost:3000/api/settings/sessions", {
-      headers: {
-        "user-agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
-        "x-forwarded-for": "73.189.24.12",
+    const getRes = await app.request(
+      "http://localhost:3000/api/settings/sessions",
+      {
+        headers: {
+          "user-agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
+          "x-forwarded-for": "73.189.24.12",
+        },
       },
-    });
+    );
     expect(getRes.status).toBe(200);
     const getBody = (await getRes.json()) as {
       data: {
         sso: { googleConnected: boolean; statusLabel: string };
         passkeys: unknown[];
-        sessions: Array<{ id: string; isCurrent: boolean; deviceLabel: string }>;
+        sessions: Array<{
+          id: string;
+          isCurrent: boolean;
+          deviceLabel: string;
+        }>;
       };
     };
     expect(getBody.data.sso.googleConnected).toBe(true);
@@ -236,16 +245,21 @@ describe("Issue #113 — Active Devices Session Revocation & Passkey APIs", () =
     }));
     getSessionMock.mockResolvedValue({ data: { session: null } });
 
-    const getRes = await app.request("http://localhost:3000/api/settings/sessions");
+    const getRes = await app.request(
+      "http://localhost:3000/api/settings/sessions",
+    );
     expect(getRes.status).toBe(200);
     const getBody = (await getRes.json()) as {
       data: { passkeys: unknown[] };
     };
     expect(getBody.data.passkeys).toEqual([]);
 
-    const postRes = await app.request("http://localhost:3000/api/auth/passkey", {
-      method: "POST",
-    });
+    const postRes = await app.request(
+      "http://localhost:3000/api/auth/passkey",
+      {
+        method: "POST",
+      },
+    );
     expect(postRes.status).toBe(409);
     expect(await postRes.json()).toEqual({
       error: "Operation conflicts with current domain state.",

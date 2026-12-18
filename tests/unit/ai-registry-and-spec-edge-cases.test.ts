@@ -124,7 +124,9 @@ describe("AI Helper Registry — Integrity & Danger-Zone Matching", () => {
   it("keeps HELPER_ACTION_REGISTRY and HELPER_PAGE_REGISTRY in strict 1:1 sync", () => {
     const allActionTypes = Object.values(HELPER_ACTION_TYPE);
 
-    expect(Object.keys(HELPER_ACTION_REGISTRY).sort()).toEqual([...allActionTypes].sort());
+    expect(Object.keys(HELPER_ACTION_REGISTRY).sort()).toEqual(
+      [...allActionTypes].sort(),
+    );
 
     const pageAllowlisted = new Set<HelperActionType>();
     for (const page of Object.values(HELPER_PAGE_REGISTRY)) {
@@ -136,21 +138,29 @@ describe("AI Helper Registry — Integrity & Danger-Zone Matching", () => {
       for (const actionType of page.allowlistedActionTypes) {
         expect(pageAllowlisted.has(actionType)).toBe(false);
         pageAllowlisted.add(actionType);
-        expect(HELPER_ACTION_REGISTRY[actionType].owningPageId).toBe(page.pageId);
+        expect(HELPER_ACTION_REGISTRY[actionType].owningPageId).toBe(
+          page.pageId,
+        );
       }
     }
 
     expect(pageAllowlisted.size).toBe(allActionTypes.length);
 
     for (const entry of Object.values(HELPER_ACTION_REGISTRY)) {
-      expect([HELPER_HTTP_METHOD.POST, HELPER_HTTP_METHOD.PATCH]).toContain(entry.targetMethod);
+      expect([HELPER_HTTP_METHOD.POST, HELPER_HTTP_METHOD.PATCH]).toContain(
+        entry.targetMethod,
+      );
       expect(isDangerZoneAction(entry.actionType)).toBe(false);
-      expect(isDangerZoneAction(`${entry.targetMethod} ${entry.endpointTemplate}`)).toBe(false);
+      expect(
+        isDangerZoneAction(`${entry.targetMethod} ${entry.endpointTemplate}`),
+      ).toBe(false);
     }
   });
 
   it("rejects unknown, whitespace-padded, and Object.prototype keys in isAllowlistedHelperActionType", () => {
-    expect(isAllowlistedHelperActionType(HELPER_ACTION_TYPE.CREATE_EXPENSE)).toBe(true);
+    expect(
+      isAllowlistedHelperActionType(HELPER_ACTION_TYPE.CREATE_EXPENSE),
+    ).toBe(true);
     expect(isAllowlistedHelperActionType(" CREATE_EXPENSE ")).toBe(false);
     expect(isAllowlistedHelperActionType("create_expense")).toBe(false);
     expect(isAllowlistedHelperActionType("DELETE_EXPENSE")).toBe(false);
@@ -161,7 +171,9 @@ describe("AI Helper Registry — Integrity & Danger-Zone Matching", () => {
 
   it("matches all danger-zone endpoints and action variants including query strings and REVOKE_ALL_SESSIONS", () => {
     for (const template of DANGER_ZONE_EXCLUDED_ENDPOINTS) {
-      const concrete = template.replace(":id", UUID_A).replace(":userId", UUID_B);
+      const concrete = template
+        .replace(":id", UUID_A)
+        .replace(":userId", UUID_B);
       expect(isDangerZoneAction(concrete)).toBe(true);
       expect(isDangerZoneAction(`  ${concrete.toLowerCase()}  `)).toBe(true);
     }
@@ -318,7 +330,12 @@ describe("AI Helper Registry — Payload Boundary Validation", () => {
       }).ok,
     ).toBe(true);
 
-    for (const invalidDate of ["2026-02-29", "2026-04-31", "2026-13-01", "2026-00-10"]) {
+    for (const invalidDate of [
+      "2026-02-29",
+      "2026-04-31",
+      "2026-13-01",
+      "2026-00-10",
+    ]) {
       expect(
         validateHelperActionProposal({
           currentPageId: HELPER_PAGE_ID.EXPENSES,
@@ -357,7 +374,9 @@ describe("AI Helper Registry — Payload Boundary Validation", () => {
           description: "Dinner",
           category: "Dining",
           amountCents: 5000,
-          splitBreakdown: [{ userId: UUID_B, shareCents: 5000, percentage: 101 }],
+          splitBreakdown: [
+            { userId: UUID_B, shareCents: 5000, percentage: 101 },
+          ],
         },
         previewFields: samplePreview,
       }).ok,
@@ -372,7 +391,9 @@ describe("AI Helper Registry — Payload Boundary Validation", () => {
           description: "Dinner",
           category: "Dining",
           amountCents: 5000,
-          splitBreakdown: [{ userId: UUID_B, shareCents: 5000, percentage: -1 }],
+          splitBreakdown: [
+            { userId: UUID_B, shareCents: 5000, percentage: -1 },
+          ],
         },
         previewFields: samplePreview,
       }).ok,
@@ -402,7 +423,9 @@ describe("AI Helper Registry — Payload Boundary Validation", () => {
           expenseId: UUID_B,
           reason: "Refund credit",
           deltaCents: -500,
-          splitBreakdown: [{ userId: UUID_C, shareCents: -500, percentage: 100, shares: 0 }],
+          splitBreakdown: [
+            { userId: UUID_C, shareCents: -500, percentage: 100, shares: 0 },
+          ],
         },
         previewFields: samplePreview,
       }).ok,
@@ -440,7 +463,10 @@ describe("AI Helper Registry — Payload Boundary Validation", () => {
     });
     expect(parsedGroup.ok).toBe(true);
     if (parsedGroup.ok) {
-      const body = JSON.parse(parsedGroup.proposal.payloadJson) as Record<string, unknown>;
+      const body = JSON.parse(parsedGroup.proposal.payloadJson) as Record<
+        string,
+        unknown
+      >;
       expect(body.name).toBe("Bali Villa");
       expect(body.baseCurrency).toBe("IDR");
     }
@@ -586,8 +612,13 @@ describe("AI Helper Registry — Payload Boundary Validation", () => {
       cycleSlug: "2026-12",
     });
     expect(offPage.ok).toBe(false);
-    if (!offPage.ok && offPage.reason === HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
-      expect(offPage.redirectProposal.targetPageId).toBe(HELPER_PAGE_ID.EXPENSES);
+    if (
+      !offPage.ok &&
+      offPage.reason === HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE
+    ) {
+      expect(offPage.redirectProposal.targetPageId).toBe(
+        HELPER_PAGE_ID.EXPENSES,
+      );
       expect(offPage.redirectProposal.targetPath).toBe(
         `${HELPER_PAGE_PATH.EXPENSES}?group=${UUID_A}&cycle=2026-12`,
       );
@@ -604,7 +635,9 @@ describe("AI Helper Registry — Payload Boundary Validation", () => {
     });
     expect(badPreview.ok).toBe(false);
     if (!badPreview.ok) {
-      expect(badPreview.reason).toBe(HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD);
+      expect(badPreview.reason).toBe(
+        HELPER_PROPOSAL_REJECT_REASON.INVALID_PAYLOAD,
+      );
     }
 
     const validUpdate = validateHelperActionProposal({
@@ -621,7 +654,9 @@ describe("AI Helper Registry — Payload Boundary Validation", () => {
     expect(validUpdate.ok).toBe(true);
     if (validUpdate.ok) {
       expect(validUpdate.proposal.targetMethod).toBe(HELPER_HTTP_METHOD.PATCH);
-      expect(validUpdate.proposal.targetEndpoint).toBe(`/api/expenses/${UUID_B}`);
+      expect(validUpdate.proposal.targetEndpoint).toBe(
+        `/api/expenses/${UUID_B}`,
+      );
       expect(JSON.parse(validUpdate.proposal.payloadJson)).toEqual({
         groupId: UUID_A,
         description: "Updated Lunch",
@@ -632,12 +667,12 @@ describe("AI Helper Registry — Payload Boundary Validation", () => {
 
 describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", () => {
   it("throws explicitly for unknown or prototype dataset keys in getDatasetDefinition", () => {
-    expect(getDatasetDefinition(REPORT_DATASET.EXPENSE_REPORTS).executionRpc).toBe(
-      "run_expense_report_query",
-    );
-    expect(() => getDatasetDefinition("UNKNOWN_DATASET" as ReportDataset)).toThrow(
-      /Unknown report dataset/,
-    );
+    expect(
+      getDatasetDefinition(REPORT_DATASET.EXPENSE_REPORTS).executionRpc,
+    ).toBe("run_expense_report_query");
+    expect(() =>
+      getDatasetDefinition("UNKNOWN_DATASET" as ReportDataset),
+    ).toThrow(/Unknown report dataset/);
     expect(() => getDatasetDefinition("toString" as ReportDataset)).toThrow(
       /Unknown report dataset/,
     );
@@ -646,7 +681,9 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
   it("derives itemized, grouped, default-metric, and IS_LOCKED-grouped columns accurately", () => {
     const itemized = deriveReportColumns(makeBaseReportSpec({ groupBy: [] }));
     expect(itemized.map((c) => c.key)).toEqual(
-      REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS].columns.map((c) => c.key),
+      REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS].columns.map(
+        (c) => c.key,
+      ),
     );
 
     const groupedWithDefaultMetrics = deriveReportColumns(
@@ -669,7 +706,11 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
         metrics: [REPORT_METRIC.COUNT],
       }),
     );
-    expect(groupedByIsLocked.map((c) => c.key)).toEqual(["isLocked", "currency", "count"]);
+    expect(groupedByIsLocked.map((c) => c.key)).toEqual([
+      "isLocked",
+      "currency",
+      "count",
+    ]);
   });
 
   it("deduplicates and ignores invalid or prototype groupBy/metric keys in deriveReportColumns", () => {
@@ -703,7 +744,9 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
       }),
     );
     expect(allInvalidGroupBy.map((c) => c.key)).toEqual(
-      REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS].columns.map((c) => c.key),
+      REPORT_DATASET_REGISTRY[REPORT_DATASET.EXPENSE_REPORTS].columns.map(
+        (c) => c.key,
+      ),
     );
 
     const allInvalidMetrics = deriveReportColumns(
@@ -733,11 +776,21 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
         },
       }),
     );
-    expect(blankFilters.find((f) => f.key === "categories")?.activeValue).toBeNull();
-    expect(blankFilters.find((f) => f.key === "paidByIds")?.activeValue).toBeNull();
-    expect(blankFilters.find((f) => f.key === "splitMethods")?.activeValue).toBeNull();
-    expect(blankFilters.find((f) => f.key === "isLocked")?.activeBoolean).toBe(false);
-    expect(blankFilters.find((f) => f.key === "search")?.activeValue).toBeNull();
+    expect(
+      blankFilters.find((f) => f.key === "categories")?.activeValue,
+    ).toBeNull();
+    expect(
+      blankFilters.find((f) => f.key === "paidByIds")?.activeValue,
+    ).toBeNull();
+    expect(
+      blankFilters.find((f) => f.key === "splitMethods")?.activeValue,
+    ).toBeNull();
+    expect(blankFilters.find((f) => f.key === "isLocked")?.activeBoolean).toBe(
+      false,
+    );
+    expect(
+      blankFilters.find((f) => f.key === "search")?.activeValue,
+    ).toBeNull();
 
     const populated = deriveReportFilters(
       makeBaseReportSpec({
@@ -750,11 +803,21 @@ describe("Reports Dataset Registry — Columns, Filters, and Runtime Guards", ()
         },
       }),
     );
-    expect(populated.find((f) => f.key === "categories")?.activeValue).toBe("Groceries, Dining");
-    expect(populated.find((f) => f.key === "paidByIds")?.activeValue).toBe(UUID_A);
-    expect(populated.find((f) => f.key === "splitMethods")?.activeValue).toBe(SPLIT_METHOD.EQUAL);
-    expect(populated.find((f) => f.key === "isLocked")?.activeBoolean).toBe(true);
-    expect(populated.find((f) => f.key === "search")?.activeValue).toBe("coffee");
+    expect(populated.find((f) => f.key === "categories")?.activeValue).toBe(
+      "Groceries, Dining",
+    );
+    expect(populated.find((f) => f.key === "paidByIds")?.activeValue).toBe(
+      UUID_A,
+    );
+    expect(populated.find((f) => f.key === "splitMethods")?.activeValue).toBe(
+      SPLIT_METHOD.EQUAL,
+    );
+    expect(populated.find((f) => f.key === "isLocked")?.activeBoolean).toBe(
+      true,
+    );
+    expect(populated.find((f) => f.key === "search")?.activeValue).toBe(
+      "coffee",
+    );
   });
 });
 
@@ -782,9 +845,21 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
       "{not-json",
       "[]",
       JSON.stringify({ status: "INVALID", assistantMessage: "hi" }),
-      JSON.stringify({ status: AI_CHAT_STATUS.READY, assistantMessage: "   ", spec: {} }),
-      JSON.stringify({ status: AI_CHAT_STATUS.READY, assistantMessage: "ok", spec: [] }),
-      JSON.stringify({ status: AI_CHAT_STATUS.READY, assistantMessage: "ok", spec: null }),
+      JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "   ",
+        spec: {},
+      }),
+      JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "ok",
+        spec: [],
+      }),
+      JSON.stringify({
+        status: AI_CHAT_STATUS.READY,
+        assistantMessage: "ok",
+        spec: null,
+      }),
     ];
 
     for (const rawText of invalidPayloads) {
@@ -856,7 +931,12 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
     ]);
 
     const result = await aiReportsService.interpretBuilderPrompt({
-      messages: [{ role: AI_CHAT_ROLE.USER, content: "Count expenses paid by Alice by category" }],
+      messages: [
+        {
+          role: AI_CHAT_ROLE.USER,
+          content: "Count expenses paid by Alice by category",
+        },
+      ],
       resolveEntities: async () => [{ id: UUID_A, name: "Alice" }],
     });
 
@@ -869,7 +949,9 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
     ]);
     expect(result.spec).not.toBeNull();
     expect(result.spec?.timeWindow).toBe(REPORT_TIME_WINDOW.SINGLE_CYCLE);
-    expect(result.spec?.groupBy).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS);
+    expect(result.spec?.groupBy).toHaveLength(
+      REPORT_TEMPLATE_LIMITS.MAX_GROUP_BY_DIMENSIONS,
+    );
     expect(result.spec?.metrics).toEqual([REPORT_METRIC.COUNT]);
     expect(result.spec?.sort).toEqual({
       field: REPORT_SORT_FIELD.COUNT,
@@ -881,8 +963,12 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
     ]);
     expect(result.spec?.filters.splitMethods).toEqual([SPLIT_METHOD.EXACT]);
     expect(result.spec?.filters.isLocked).toBeNull();
-    expect(result.spec?.filters.search).toHaveLength(AI_REPORT_LIMITS.MAX_SEARCH_LENGTH);
-    expect(result.spec?.kpis).toHaveLength(REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS);
+    expect(result.spec?.filters.search).toHaveLength(
+      AI_REPORT_LIMITS.MAX_SEARCH_LENGTH,
+    );
+    expect(result.spec?.kpis).toHaveLength(
+      REPORT_TEMPLATE_LIMITS.MAX_KPI_CARDS,
+    );
   });
 
   it("rejects non-grouped dimensions as grouped sort fields while allowing active grouped dimensions and currency", async () => {
@@ -894,7 +980,10 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
           spec: {
             groupBy: [REPORT_GROUP_BY.CATEGORY],
             metrics: [REPORT_METRIC.COUNT],
-            sort: { field: REPORT_SORT_FIELD.SPLIT_METHOD, direction: REPORT_SORT_DIRECTION.ASC },
+            sort: {
+              field: REPORT_SORT_FIELD.SPLIT_METHOD,
+              direction: REPORT_SORT_DIRECTION.ASC,
+            },
           },
         }),
       ),
@@ -916,7 +1005,10 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
           spec: {
             groupBy: [REPORT_GROUP_BY.CATEGORY],
             metrics: [REPORT_METRIC.COUNT],
-            sort: { field: REPORT_SORT_FIELD.CATEGORY, direction: REPORT_SORT_DIRECTION.ASC },
+            sort: {
+              field: REPORT_SORT_FIELD.CATEGORY,
+              direction: REPORT_SORT_DIRECTION.ASC,
+            },
           },
         }),
       ),
@@ -985,11 +1077,14 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
         }),
       ),
     ]);
-    const validQuickChatOverride = await aiReportsService.interpretQuickChatPrompt({
-      messages: [{ role: AI_CHAT_ROLE.USER, content: "Show December expenses" }],
-      activeGroupId: UUID_C,
-      resolveEntities: async () => [],
-    });
+    const validQuickChatOverride =
+      await aiReportsService.interpretQuickChatPrompt({
+        messages: [
+          { role: AI_CHAT_ROLE.USER, content: "Show December expenses" },
+        ],
+        activeGroupId: UUID_C,
+        resolveEntities: async () => [],
+      });
     expect(validQuickChatOverride.scopeOverride).toEqual({
       groupId: UUID_C,
       cycleSlug: "2026-12",
@@ -1005,11 +1100,12 @@ describe("Reports AI Interpreter — Prompt & Spec Normalization", () => {
         }),
       ),
     ]);
-    const invalidQuickChatOverride = await aiReportsService.interpretQuickChatPrompt({
-      messages: [{ role: AI_CHAT_ROLE.USER, content: "Show invalid scope" }],
-      activeGroupId: UUID_C,
-      resolveEntities: async () => [],
-    });
+    const invalidQuickChatOverride =
+      await aiReportsService.interpretQuickChatPrompt({
+        messages: [{ role: AI_CHAT_ROLE.USER, content: "Show invalid scope" }],
+        activeGroupId: UUID_C,
+        resolveEntities: async () => [],
+      });
     expect(invalidQuickChatOverride.scopeOverride).toBeNull();
   });
 });

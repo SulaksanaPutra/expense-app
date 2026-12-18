@@ -215,7 +215,9 @@ describe("Notifications mapper & domain service", () => {
     const mockClient = createMockSupabase((step, filters) => {
       if (step.table === "notifications" && step.op === "update") {
         const idsFilter = filters.find((f) => f.op === "in");
-        const ids = Array.isArray(idsFilter?.val) ? idsFilter.val : ["n-1", "n-2"];
+        const ids = Array.isArray(idsFilter?.val)
+          ? idsFilter.val
+          : ["n-1", "n-2"];
         return {
           data: ids.map((id) => ({ id })),
           error: null,

@@ -20,7 +20,11 @@ const { getClientMock, getUserIdMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/session", () => ({
-  authSession: { getClient: getClientMock, getAdminClient: getClientMock, getUserId: getUserIdMock },
+  authSession: {
+    getClient: getClientMock,
+    getAdminClient: getClientMock,
+    getUserId: getUserIdMock,
+  },
 }));
 
 import { billingCyclesController } from "@/controllers/billing-cycles.controller";
@@ -34,14 +38,31 @@ interface MockSupabaseResult {
 type CallLog = Array<{ method: string; args: unknown[] }>;
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "delete", "eq", "neq", "in", "is",
-  "gte", "lt", "lte", "ilike", "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "gte",
+  "lt",
+  "lte",
+  "ilike",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createWrappedMockClient(resultQueue: MockSupabaseResult[]) {
   const calls: CallLog = [];
   const nextResult = () =>
-    resultQueue.length > 0 ? (resultQueue.shift() as MockSupabaseResult) : { data: null, error: null };
+    resultQueue.length > 0
+      ? (resultQueue.shift() as MockSupabaseResult)
+      : { data: null, error: null };
   const builder: Record<string, unknown> = {};
   for (const method of BUILDER_METHODS) {
     builder[method] = vi.fn((...args: unknown[]) => {
@@ -49,8 +70,10 @@ function createWrappedMockClient(resultQueue: MockSupabaseResult[]) {
       return builder;
     });
   }
-  builder.then = (onFulfilled?: (v: unknown) => unknown, onRejected?: (r: unknown) => unknown) =>
-    Promise.resolve(nextResult()).then(onFulfilled, onRejected);
+  builder.then = (
+    onFulfilled?: (v: unknown) => unknown,
+    onRejected?: (r: unknown) => unknown,
+  ) => Promise.resolve(nextResult()).then(onFulfilled, onRejected);
 
   const rawClient = {
     from: vi.fn((table: string) => {
@@ -66,7 +89,9 @@ function createWrappedMockClient(resultQueue: MockSupabaseResult[]) {
 }
 
 const hasCall = (calls: CallLog, method: string, ...args: unknown[]) =>
-  calls.some((c) => c.method === method && args.every((a, i) => c.args[i] === a));
+  calls.some(
+    (c) => c.method === method && args.every((a, i) => c.args[i] === a),
+  );
 
 const GROUP_ID = "11111111-1111-4111-8111-111111111111";
 const PAYER_ID = "22222222-2222-4222-8222-222222222222";
@@ -76,10 +101,19 @@ const CYCLE_ID = "55555555-5555-4555-8555-555555555555";
 const TS = "2026-12-01T00:00:00.000Z";
 
 const makeUser = (id: string, email: string, full_name: string): User => ({
-  id, email, full_name, phone_number: null, phone_verified: false,
-  timezone: "UTC", base_currency: "USD", display_currency: "USD",
-  personal_share_cap_cents: null, is_guest: false, guest_created_by: null,
-  created_at: TS, updated_at: TS,
+  id,
+  email,
+  full_name,
+  phone_number: null,
+  phone_verified: false,
+  timezone: "UTC",
+  base_currency: "USD",
+  display_currency: "USD",
+  personal_share_cap_cents: null,
+  is_guest: false,
+  guest_created_by: null,
+  created_at: TS,
+  updated_at: TS,
 });
 
 const MOCK_USERS: User[] = [
@@ -88,16 +122,29 @@ const MOCK_USERS: User[] = [
 ];
 
 const MOCK_SETTLEMENT: Settlement = {
-  id: SETTLEMENT_ID, group_id: GROUP_ID, payer_id: PAYER_ID, recipient_id: RECIPIENT_ID,
-  amount_cents: 4500, currency: "USD", payment_rail: PAYMENT_RAIL.VENMO,
-  settlement_handle_id: null, status: SETTLEMENT_STATUS.PENDING_CONFIRMATION,
-  confirmed_by: null, confirmed_at: null, settled_at: "2026-12-05T12:00:00.000Z",
+  id: SETTLEMENT_ID,
+  group_id: GROUP_ID,
+  payer_id: PAYER_ID,
+  recipient_id: RECIPIENT_ID,
+  amount_cents: 4500,
+  currency: "USD",
+  payment_rail: PAYMENT_RAIL.VENMO,
+  settlement_handle_id: null,
+  status: SETTLEMENT_STATUS.PENDING_CONFIRMATION,
+  confirmed_by: null,
+  confirmed_at: null,
+  settled_at: "2026-12-05T12:00:00.000Z",
 };
 
 const MOCK_CYCLE: BillingCycle = {
-  id: CYCLE_ID, group_id: GROUP_ID, period_start: "2026-12-01", period_end: "2026-12-31",
-  status: BILLING_CYCLE_STATUS.CLOSED, closed_by: PAYER_ID,
-  closed_at: "2026-12-08T10:00:00.000Z", created_at: TS,
+  id: CYCLE_ID,
+  group_id: GROUP_ID,
+  period_start: "2026-12-01",
+  period_end: "2026-12-31",
+  status: BILLING_CYCLE_STATUS.CLOSED,
+  closed_by: PAYER_ID,
+  closed_at: "2026-12-08T10:00:00.000Z",
+  created_at: TS,
 };
 
 const MOCK_ADMIN_MEMBER: GroupMember = {
@@ -137,7 +184,9 @@ describe("settlementsController", () => {
       { data: MOCK_ADMIN_MEMBER, error: null },
       { data: null, error: { code: "42P01", message: "relation missing" } },
     ]);
-    await expect(settlementsController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(DatabaseOperationError);
+    await expect(
+      settlementsController.list({ groupId: GROUP_ID }),
+    ).rejects.toBeInstanceOf(DatabaseOperationError);
   });
 
   it("batch-hydrates payer and recipient UserResource in a single users query on list", async () => {
@@ -146,12 +195,28 @@ describe("settlementsController", () => {
       { data: [MOCK_SETTLEMENT], error: null, count: 1 },
       { data: MOCK_USERS, error: null },
     ]);
-    const response = await settlementsController.list({ groupId: GROUP_ID, page: 1, pageSize: 20 });
+    const response = await settlementsController.list({
+      groupId: GROUP_ID,
+      page: 1,
+      pageSize: 20,
+    });
 
     expect(response.data).toHaveLength(1);
-    expect(response.data[0].payer).toEqual({ id: PAYER_ID, fullName: "Alice Doe", email: "alice@example.com", avatarUrl: null });
-    expect(response.data[0].recipient).toEqual({ id: RECIPIENT_ID, fullName: "Bob Smith", email: "bob@example.com", avatarUrl: null });
-    expect(calls.filter((c) => c.method === "from" && c.args[0] === "users")).toHaveLength(1);
+    expect(response.data[0].payer).toEqual({
+      id: PAYER_ID,
+      fullName: "Alice Doe",
+      email: "alice@example.com",
+      avatarUrl: null,
+    });
+    expect(response.data[0].recipient).toEqual({
+      id: RECIPIENT_ID,
+      fullName: "Bob Smith",
+      email: "bob@example.com",
+      avatarUrl: null,
+    });
+    expect(
+      calls.filter((c) => c.method === "from" && c.args[0] === "users"),
+    ).toHaveLength(1);
   });
 
   it("delegates create to create_settlement_atomic with validated currency and hydrates users", async () => {
@@ -162,14 +227,21 @@ describe("settlementsController", () => {
       { data: MOCK_USERS, error: null },
     ]);
     const response = await settlementsController.create({
-      groupId: GROUP_ID, payerId: PAYER_ID, recipientId: RECIPIENT_ID, amountCents: 4500, currency: "eur", paymentRail: PAYMENT_RAIL.VENMO,
+      groupId: GROUP_ID,
+      payerId: PAYER_ID,
+      recipientId: RECIPIENT_ID,
+      amountCents: 4500,
+      currency: "eur",
+      paymentRail: PAYMENT_RAIL.VENMO,
     });
 
     expect(response.data.id).toBe(SETTLEMENT_ID);
     expect(response.data.currency).toBe("EUR");
     expect(response.data.payer.fullName).toBe("Alice Doe");
     expect(response.data.recipient.fullName).toBe("Bob Smith");
-    const rpcCall = calls.find((c) => c.method === "rpc" && c.args[0] === "create_settlement_atomic");
+    const rpcCall = calls.find(
+      (c) => c.method === "rpc" && c.args[0] === "create_settlement_atomic",
+    );
     expect(rpcCall?.args[1]).toMatchObject({ p_currency: "EUR" });
   });
 
@@ -180,23 +252,37 @@ describe("settlementsController", () => {
       { data: MOCK_USERS, error: null },
     ]);
     await settlementsController.create({
-      groupId: GROUP_ID, payerId: PAYER_ID, recipientId: RECIPIENT_ID, amountCents: 4500, paymentRail: PAYMENT_RAIL.VENMO,
+      groupId: GROUP_ID,
+      payerId: PAYER_ID,
+      recipientId: RECIPIENT_ID,
+      amountCents: 4500,
+      paymentRail: PAYMENT_RAIL.VENMO,
     });
 
-    const rpcCall = calls.find((c) => c.method === "rpc" && c.args[0] === "create_settlement_atomic");
-    expect(rpcCall?.args[1]).toMatchObject({ p_currency: COMMON_DEFAULT.CURRENCY });
+    const rpcCall = calls.find(
+      (c) => c.method === "rpc" && c.args[0] === "create_settlement_atomic",
+    );
+    expect(rpcCall?.args[1]).toMatchObject({
+      p_currency: COMMON_DEFAULT.CURRENCY,
+    });
   });
 
   it("delegates confirm to confirm_settlement_atomic and hydrates users", async () => {
     const confirmed: Settlement = {
-      ...MOCK_SETTLEMENT, status: SETTLEMENT_STATUS.CONFIRMED, confirmed_by: RECIPIENT_ID, confirmed_at: "2026-12-06T08:00:00.000Z",
+      ...MOCK_SETTLEMENT,
+      status: SETTLEMENT_STATUS.CONFIRMED,
+      confirmed_by: RECIPIENT_ID,
+      confirmed_at: "2026-12-06T08:00:00.000Z",
     };
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
       { data: confirmed, error: null },
       { data: MOCK_USERS, error: null },
     ]);
-    const response = await settlementsController.confirm({ groupId: GROUP_ID, settlementId: SETTLEMENT_ID });
+    const response = await settlementsController.confirm({
+      groupId: GROUP_ID,
+      settlementId: SETTLEMENT_ID,
+    });
 
     expect(response.data.status).toBe(SETTLEMENT_STATUS.CONFIRMED);
     expect(response.data.confirmedBy).toBe(RECIPIENT_ID);
@@ -208,7 +294,10 @@ describe("settlementsController", () => {
       { data: MOCK_ADMIN_MEMBER, error: null },
       { data: MOCK_SETTLEMENT, error: null },
     ]);
-    const response = await settlementsController.remove({ groupId: GROUP_ID, settlementId: SETTLEMENT_ID });
+    const response = await settlementsController.remove({
+      groupId: GROUP_ID,
+      settlementId: SETTLEMENT_ID,
+    });
 
     expect(response.data.settlementId).toBe(SETTLEMENT_ID);
     expect(typeof response.data.deletedAt).toBe("string");
@@ -228,9 +317,9 @@ describe("billingCyclesController", () => {
     expect(first.data).toHaveLength(1);
     expect(first.data[0].id).toBe(CYCLE_ID);
 
-    await expect(billingCyclesController.list({ groupId: GROUP_ID })).rejects.toBeInstanceOf(
-      RecordNotFoundError,
-    );
+    await expect(
+      billingCyclesController.list({ groupId: GROUP_ID }),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
   });
 
   it("delegates close to close_billing_cycle_atomic using billingCycleAnchorDay and returns CloseBillingCycleResource", async () => {
@@ -241,7 +330,14 @@ describe("billingCyclesController", () => {
     };
     const calls = mockClientWith([
       { data: MOCK_ADMIN_MEMBER, error: null },
-      { data: { billing_cycle_id: CYCLE_ID, auto_settlements_created: 1, locked_expense_count: 4 }, error: null },
+      {
+        data: {
+          billing_cycle_id: CYCLE_ID,
+          auto_settlements_created: 1,
+          locked_expense_count: 4,
+        },
+        error: null,
+      },
       { data: anchoredCycle, error: null },
     ]);
     const response = await billingCyclesController.close({
@@ -252,7 +348,9 @@ describe("billingCyclesController", () => {
 
     expect(response.data.billingCycle.id).toBe(CYCLE_ID);
     expect(response.data.lockedExpenseCount).toBe(4);
-    const rpcCall = calls.find((c) => c.method === "rpc" && c.args[0] === "close_billing_cycle_atomic");
+    const rpcCall = calls.find(
+      (c) => c.method === "rpc" && c.args[0] === "close_billing_cycle_atomic",
+    );
     expect(rpcCall?.args[1]).toMatchObject({
       p_group_id: GROUP_ID,
       p_period_start: "2026-12-15",
@@ -265,8 +363,11 @@ describe("billingCyclesController", () => {
       { data: MOCK_ADMIN_MEMBER, error: null },
       { data: null, error: { code: "PGRST116", message: "No rows" } },
     ]);
-    await expect(billingCyclesController.close({ groupId: GROUP_ID, cycleSlug: "2026-12" })).rejects.toBeInstanceOf(
-      RecordNotFoundError,
-    );
+    await expect(
+      billingCyclesController.close({
+        groupId: GROUP_ID,
+        cycleSlug: "2026-12",
+      }),
+    ).rejects.toBeInstanceOf(RecordNotFoundError);
   });
 });

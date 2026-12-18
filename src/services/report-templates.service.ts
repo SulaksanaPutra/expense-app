@@ -104,7 +104,10 @@ async function list(
   }
 }
 
-async function get(templateId: string, userId: string): Promise<ReportTemplate> {
+async function get(
+  templateId: string,
+  userId: string,
+): Promise<ReportTemplate> {
   const supabase = await authSession.getClient();
   return supabase
     .from(REPORT_TEMPLATE_TABLE.REPORT_TEMPLATES)
@@ -152,9 +155,7 @@ async function update(
     ...(request.description !== undefined
       ? { description: request.description?.trim() || null }
       : {}),
-    ...(request.isPinned !== undefined
-      ? { is_pinned: request.isPinned }
-      : {}),
+    ...(request.isPinned !== undefined ? { is_pinned: request.isPinned } : {}),
     ...(request.spec !== undefined
       ? {
           dataset: request.spec.dataset,

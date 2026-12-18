@@ -145,7 +145,8 @@ function unwrapServiceContainer(expr) {
       ts.isPropertyAccessExpression(cur.expression) &&
       ts.isIdentifier(cur.expression.expression) &&
       cur.expression.expression.text === "Object" &&
-      (cur.expression.name.text === "freeze" || cur.expression.name.text === "seal") &&
+      (cur.expression.name.text === "freeze" ||
+        cur.expression.name.text === "seal") &&
       cur.arguments.length >= 1
     ) {
       cur = cur.arguments[0];
@@ -162,9 +163,14 @@ function collectQueryBuilderHelperNames(localFunctions) {
     let returnsFrom = false;
     walkAst(fnNode, (n) => {
       if (returnsFrom) return;
-      if (ts.isCallExpression(n) && getCallMethodName(n.expression)?.methodName === "from") {
+      if (
+        ts.isCallExpression(n) &&
+        getCallMethodName(n.expression)?.methodName === "from"
+      ) {
         const recv = n.expression.expression;
-        if (!(ts.isIdentifier(recv) && NON_SUPABASE_FROM_RECEIVERS.has(recv.text))) {
+        if (!(
+          ts.isIdentifier(recv) && NON_SUPABASE_FROM_RECEIVERS.has(recv.text)
+        )) {
           returnsFrom = true;
         }
       }
@@ -191,7 +197,12 @@ function collectExportedMethods(
   };
 
   for (const stmt of sourceFile.statements) {
-    if (ts.isFunctionDeclaration(stmt) && hasExportModifier(stmt) && stmt.name && stmt.body) {
+    if (
+      ts.isFunctionDeclaration(stmt) &&
+      hasExportModifier(stmt) &&
+      stmt.name &&
+      stmt.body
+    ) {
       addMethod(fallbackNamespace, stmt.name.text, stmt);
       continue;
     }
@@ -200,18 +211,29 @@ function collectExportedMethods(
       const clsName = stmt.name?.text ?? fallbackNamespace;
       for (const member of stmt.members) {
         if (ts.isMethodDeclaration(member) && member.name && member.body) {
-          const mName = ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
-            ? member.name.text
-            : null;
+          const mName =
+            ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
+              ? member.name.text
+              : null;
           if (mName && mName !== "constructor") {
             addMethod(clsName, mName, member);
           }
-        } else if (ts.isPropertyDeclaration(member) && member.name && member.initializer) {
-          const mName = ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
-            ? member.name.text
-            : null;
+        } else if (
+          ts.isPropertyDeclaration(member) &&
+          member.name &&
+          member.initializer
+        ) {
+          const mName =
+            ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
+              ? member.name.text
+              : null;
           const unwrappedProp = unwrapServiceContainer(member.initializer);
-          if (mName && unwrappedProp && (ts.isArrowFunction(unwrappedProp) || ts.isFunctionExpression(unwrappedProp))) {
+          if (
+            mName &&
+            unwrappedProp &&
+            (ts.isArrowFunction(unwrappedProp) ||
+              ts.isFunctionExpression(unwrappedProp))
+          ) {
             addMethod(clsName, mName, unwrappedProp);
           }
         }
@@ -219,21 +241,38 @@ function collectExportedMethods(
       continue;
     }
 
-    if (ts.isExportAssignment(stmt) && !stmt.isExportEquals && stmt.expression) {
+    if (
+      ts.isExportAssignment(stmt) &&
+      !stmt.isExportEquals &&
+      stmt.expression
+    ) {
       const expr = unwrapServiceContainer(stmt.expression);
       if (ts.isObjectLiteralExpression(expr)) {
         for (const prop of expr.properties) {
           if (ts.isShorthandPropertyAssignment(prop)) {
             const fnNode = localFunctions.get(prop.name.text);
             if (fnNode) addMethod(fallbackNamespace, prop.name.text, fnNode);
-          } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+          } else if (
+            ts.isPropertyAssignment(prop) &&
+            ts.isIdentifier(prop.name)
+          ) {
             const init = prop.initializer;
             if (ts.isIdentifier(init) && localFunctions.has(init.text)) {
-              addMethod(fallbackNamespace, prop.name.text, localFunctions.get(init.text));
-            } else if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+              addMethod(
+                fallbackNamespace,
+                prop.name.text,
+                localFunctions.get(init.text),
+              );
+            } else if (
+              ts.isArrowFunction(init) ||
+              ts.isFunctionExpression(init)
+            ) {
               addMethod(fallbackNamespace, prop.name.text, init);
             }
-          } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
+          } else if (
+            ts.isMethodDeclaration(prop) &&
+            ts.isIdentifier(prop.name)
+          ) {
             addMethod(fallbackNamespace, prop.name.text, prop);
           }
         }
@@ -250,17 +289,17 @@ function collectExportedMethods(
       const exportName = decl.name.text;
 
       const unwrappedInit = unwrapServiceContainer(decl.initializer);
-      if (
-        unwrappedInit &&
-        ts.isObjectLiteralExpression(unwrappedInit)
-      ) {
+      if (unwrappedInit && ts.isObjectLiteralExpression(unwrappedInit)) {
         for (const prop of unwrappedInit.properties) {
           if (ts.isShorthandPropertyAssignment(prop)) {
             const fnNode = localFunctions.get(prop.name.text);
             if (fnNode) {
               addMethod(exportName, prop.name.text, fnNode);
             }
-          } else if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+          } else if (
+            ts.isPropertyAssignment(prop) &&
+            ts.isIdentifier(prop.name)
+          ) {
             const init = prop.initializer;
             if (ts.isIdentifier(init)) {
               const fnNode = localFunctions.get(init.text);
@@ -273,13 +312,17 @@ function collectExportedMethods(
             ) {
               addMethod(exportName, prop.name.text, init);
             }
-          } else if (ts.isMethodDeclaration(prop) && ts.isIdentifier(prop.name)) {
+          } else if (
+            ts.isMethodDeclaration(prop) &&
+            ts.isIdentifier(prop.name)
+          ) {
             addMethod(exportName, prop.name.text, prop);
           }
         }
       } else if (
         unwrappedInit &&
-        (ts.isArrowFunction(unwrappedInit) || ts.isFunctionExpression(unwrappedInit))
+        (ts.isArrowFunction(unwrappedInit) ||
+          ts.isFunctionExpression(unwrappedInit))
       ) {
         addMethod(fallbackNamespace, exportName, unwrappedInit);
       }
@@ -298,10 +341,19 @@ function collectExportedMethods(
  * @param {Set<string>} fromBuilderVars
  * @returns {boolean}
  */
-function isSupabaseFromChain(expr, fromBuilderVars, queryBuilderHelpers = new Set()) {
+function isSupabaseFromChain(
+  expr,
+  fromBuilderVars,
+  queryBuilderHelpers = new Set(),
+) {
   let cur = expr;
   while (cur) {
-    if (ts.isParenthesizedExpression(cur) || ts.isAwaitExpression(cur) || ts.isAsExpression(cur) || ts.isNonNullExpression(cur)) {
+    if (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isAwaitExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isNonNullExpression(cur)
+    ) {
       cur = cur.expression;
       continue;
     }
@@ -312,12 +364,16 @@ function isSupabaseFromChain(expr, fromBuilderVars, queryBuilderHelpers = new Se
 
     if (
       ts.isCallExpression(cur) &&
-      (ts.isPropertyAccessExpression(cur.expression) || ts.isElementAccessExpression(cur.expression))
+      (ts.isPropertyAccessExpression(cur.expression) ||
+        ts.isElementAccessExpression(cur.expression))
     ) {
       const propName = getCallMethodName(cur.expression)?.methodName;
       const receiver = cur.expression.expression;
       if (propName === "from") {
-        if (ts.isIdentifier(receiver) && NON_SUPABASE_FROM_RECEIVERS.has(receiver.text)) {
+        if (
+          ts.isIdentifier(receiver) &&
+          NON_SUPABASE_FROM_RECEIVERS.has(receiver.text)
+        ) {
           return false;
         }
         return true;
@@ -389,7 +445,10 @@ function getCallMethodName(expr) {
     (ts.isStringLiteral(expr.argumentExpression) ||
       ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression))
   ) {
-    return { methodName: expr.argumentExpression.text, receiver: expr.expression };
+    return {
+      methodName: expr.argumentExpression.text,
+      receiver: expr.expression,
+    };
   }
   return null;
 }
@@ -457,7 +516,7 @@ function collectServiceMutations(
         if (
           selfObjName &&
           selfMethodMap &&
-          (ts.isIdentifier(receiver) && receiver.text === selfObjName ||
+          ((ts.isIdentifier(receiver) && receiver.text === selfObjName) ||
             receiver.kind === ts.SyntaxKind.ThisKeyword)
         ) {
           const selfTarget = selfMethodMap.get(methodName);
@@ -766,9 +825,7 @@ function parseAllowlistData(rawObj, sourceLabel) {
 
     const id = typeof item.id === "string" ? item.id.trim() : "";
     const file =
-      typeof item.file === "string"
-        ? item.file.replace(/\\/g, "/").trim()
-        : "";
+      typeof item.file === "string" ? item.file.replace(/\\/g, "/").trim() : "";
     const layer = typeof item.layer === "string" ? item.layer.trim() : "";
     const mutationCount = item.mutationCount;
     const reason = typeof item.reason === "string" ? item.reason.trim() : "";
@@ -1039,7 +1096,10 @@ export function auditLedgerAtomicity(rootDir = process.cwd(), options = {}) {
       for (const stmt of sourceFile.statements) {
         if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
           for (const decl of stmt.declarationList.declarations) {
-            if (ts.isIdentifier(decl.name) && decl.name.text.endsWith("Service")) {
+            if (
+              ts.isIdentifier(decl.name) &&
+              decl.name.text.endsWith("Service")
+            ) {
               const svcName = decl.name.text;
               if (!extractedObjNames.has(svcName)) {
                 violations.push({
@@ -1095,7 +1155,12 @@ export function auditLedgerAtomicity(rootDir = process.cwd(), options = {}) {
       for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
         const full = path.join(d, ent.name);
         if (ent.isDirectory()) walkLib(full);
-        else if (ent.isFile() && ent.name.endsWith(".ts") && !ent.name.endsWith(".d.ts")) libFiles.push(full);
+        else if (
+          ent.isFile() &&
+          ent.name.endsWith(".ts") &&
+          !ent.name.endsWith(".d.ts")
+        )
+          libFiles.push(full);
       }
     };
     walkLib(libDir);
@@ -1105,13 +1170,29 @@ export function auditLedgerAtomicity(rootDir = process.cwd(), options = {}) {
       const relPath = toPosixRel(root, absPath);
       const slug = path.basename(absPath, ".ts");
       const defaultObjName = `${kebabToCamel(slug)}Lib`;
-      const sourceFile = ts.createSourceFile(absPath, content, ts.ScriptTarget.Latest, true);
+      const sourceFile = ts.createSourceFile(
+        absPath,
+        content,
+        ts.ScriptTarget.Latest,
+        true,
+      );
       const localFunctions = collectLocalFunctions(sourceFile);
-      const methods = collectExportedMethods(sourceFile, localFunctions, "Service", defaultObjName);
+      const methods = collectExportedMethods(
+        sourceFile,
+        localFunctions,
+        "Service",
+        defaultObjName,
+      );
       // Also inspect exported functions even if not suffixed with Service
       const methodMap = new Map(methods.map((m) => [m.methodName, m.node]));
       for (const m of methods) {
-        const mutations = collectServiceMutations(sourceFile, m.node, localFunctions, m.objName, methodMap);
+        const mutations = collectServiceMutations(
+          sourceFile,
+          m.node,
+          localFunctions,
+          m.objName,
+          methodMap,
+        );
         if (mutations.length > 1) {
           findings.push({
             id: m.id,
@@ -1345,7 +1426,8 @@ function main() {
 
 const isDirectExecution =
   process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  path.resolve(process.argv[1]) ===
+    path.resolve(fileURLToPath(import.meta.url));
 
 if (isDirectExecution) {
   main();

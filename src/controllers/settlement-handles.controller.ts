@@ -27,7 +27,16 @@ async function create(
 ): Promise<CreateSettlementHandleResponse> {
   const request = parseInput(
     z.object({
-      provider: z.enum([SETTLEMENT_HANDLE_PROVIDER.VENMO, SETTLEMENT_HANDLE_PROVIDER.ZELLE, SETTLEMENT_HANDLE_PROVIDER.CASH_APP, SETTLEMENT_HANDLE_PROVIDER.PAYPAL, SETTLEMENT_HANDLE_PROVIDER.WISE, SETTLEMENT_HANDLE_PROVIDER.REVOLUT, SETTLEMENT_HANDLE_PROVIDER.BANK_TRANSFER, SETTLEMENT_HANDLE_PROVIDER.CUSTOM]),
+      provider: z.enum([
+        SETTLEMENT_HANDLE_PROVIDER.VENMO,
+        SETTLEMENT_HANDLE_PROVIDER.ZELLE,
+        SETTLEMENT_HANDLE_PROVIDER.CASH_APP,
+        SETTLEMENT_HANDLE_PROVIDER.PAYPAL,
+        SETTLEMENT_HANDLE_PROVIDER.WISE,
+        SETTLEMENT_HANDLE_PROVIDER.REVOLUT,
+        SETTLEMENT_HANDLE_PROVIDER.BANK_TRANSFER,
+        SETTLEMENT_HANDLE_PROVIDER.CUSTOM,
+      ]),
       handle: z.string().trim().min(1).max(120),
       displayNote: z.string().trim().max(120).nullable().optional(),
       isDefault: z.boolean().optional(),
@@ -55,7 +64,18 @@ async function update(
   const request = parseInput(
     z.object({
       handleId: z.uuid(),
-      provider: z.enum([SETTLEMENT_HANDLE_PROVIDER.VENMO, SETTLEMENT_HANDLE_PROVIDER.ZELLE, SETTLEMENT_HANDLE_PROVIDER.CASH_APP, SETTLEMENT_HANDLE_PROVIDER.PAYPAL, SETTLEMENT_HANDLE_PROVIDER.WISE, SETTLEMENT_HANDLE_PROVIDER.REVOLUT, SETTLEMENT_HANDLE_PROVIDER.BANK_TRANSFER, SETTLEMENT_HANDLE_PROVIDER.CUSTOM]).optional(),
+      provider: z
+        .enum([
+          SETTLEMENT_HANDLE_PROVIDER.VENMO,
+          SETTLEMENT_HANDLE_PROVIDER.ZELLE,
+          SETTLEMENT_HANDLE_PROVIDER.CASH_APP,
+          SETTLEMENT_HANDLE_PROVIDER.PAYPAL,
+          SETTLEMENT_HANDLE_PROVIDER.WISE,
+          SETTLEMENT_HANDLE_PROVIDER.REVOLUT,
+          SETTLEMENT_HANDLE_PROVIDER.BANK_TRANSFER,
+          SETTLEMENT_HANDLE_PROVIDER.CUSTOM,
+        ])
+        .optional(),
       handle: z.string().trim().min(1).max(120).optional(),
       displayNote: z.string().trim().max(120).nullable().optional(),
       isDefault: z.boolean().optional(),
@@ -82,10 +102,7 @@ async function update(
 async function remove(
   rawInput: unknown,
 ): Promise<DeleteSettlementHandleResponse> {
-  const request = parseInput(
-    z.object({ handleId: z.uuid() }),
-    rawInput,
-  );
+  const request = parseInput(z.object({ handleId: z.uuid() }), rawInput);
 
   const userId = await authSession.getUserId();
   const deleted = await settlementHandlesService.remove(
@@ -103,10 +120,7 @@ async function remove(
 async function setDefault(
   rawInput: unknown,
 ): Promise<UpdateSettlementHandleResponse> {
-  const request = parseInput(
-    z.object({ handleId: z.uuid() }),
-    rawInput,
-  );
+  const request = parseInput(z.object({ handleId: z.uuid() }), rawInput);
 
   const userId = await authSession.getUserId();
   await settlementHandlesService.getById(request.handleId, userId);

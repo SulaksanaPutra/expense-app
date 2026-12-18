@@ -1,18 +1,68 @@
-export const SUPPORTED_CURRENCIES: Array<{ code: string; label: string; symbol: string; minorDigits: number }> = [
+export const SUPPORTED_CURRENCIES: Array<{
+  code: string;
+  label: string;
+  symbol: string;
+  minorDigits: number;
+}> = [
   { code: "USD", label: "USD — US Dollar ($)", symbol: "$", minorDigits: 2 },
   { code: "EUR", label: "EUR — Euro (€)", symbol: "€", minorDigits: 2 },
-  { code: "GBP", label: "GBP — British Pound (£)", symbol: "£", minorDigits: 2 },
-  { code: "CAD", label: "CAD — Canadian Dollar (CA$)", symbol: "CA$", minorDigits: 2 },
-  { code: "AUD", label: "AUD — Australian Dollar (A$)", symbol: "A$", minorDigits: 2 },
-  { code: "CHF", label: "CHF — Swiss Franc (CHF)", symbol: "CHF", minorDigits: 2 },
+  {
+    code: "GBP",
+    label: "GBP — British Pound (£)",
+    symbol: "£",
+    minorDigits: 2,
+  },
+  {
+    code: "CAD",
+    label: "CAD — Canadian Dollar (CA$)",
+    symbol: "CA$",
+    minorDigits: 2,
+  },
+  {
+    code: "AUD",
+    label: "AUD — Australian Dollar (A$)",
+    symbol: "A$",
+    minorDigits: 2,
+  },
+  {
+    code: "CHF",
+    label: "CHF — Swiss Franc (CHF)",
+    symbol: "CHF",
+    minorDigits: 2,
+  },
   { code: "JPY", label: "JPY — Japanese Yen (¥)", symbol: "¥", minorDigits: 0 },
-  { code: "IDR", label: "IDR — Indonesian Rupiah (Rp)", symbol: "Rp", minorDigits: 2 },
-  { code: "SGD", label: "SGD — Singapore Dollar (S$)", symbol: "S$", minorDigits: 2 },
+  {
+    code: "IDR",
+    label: "IDR — Indonesian Rupiah (Rp)",
+    symbol: "Rp",
+    minorDigits: 2,
+  },
+  {
+    code: "SGD",
+    label: "SGD — Singapore Dollar (S$)",
+    symbol: "S$",
+    minorDigits: 2,
+  },
   { code: "THB", label: "THB — Thai Baht (฿)", symbol: "฿", minorDigits: 2 },
-  { code: "MYR", label: "MYR — Malaysian Ringgit (RM)", symbol: "RM", minorDigits: 2 },
-  { code: "KRW", label: "KRW — South Korean Won (₩)", symbol: "₩", minorDigits: 0 },
+  {
+    code: "MYR",
+    label: "MYR — Malaysian Ringgit (RM)",
+    symbol: "RM",
+    minorDigits: 2,
+  },
+  {
+    code: "KRW",
+    label: "KRW — South Korean Won (₩)",
+    symbol: "₩",
+    minorDigits: 0,
+  },
   { code: "INR", label: "INR — Indian Rupee (₹)", symbol: "₹", minorDigits: 2 },
-  { code: "MXN", label: "MXN — Mexican Peso (MX$)", symbol: "MX$", minorDigits: 2 },
+  {
+    code: "MXN",
+    label: "MXN — Mexican Peso (MX$)",
+    symbol: "MX$",
+    minorDigits: 2,
+  },
 ];
 
 const DEFAULT_USD_PER_UNIT: Record<string, number> = {
@@ -32,7 +82,11 @@ const DEFAULT_USD_PER_UNIT: Record<string, number> = {
   MXN: 0.05,
 };
 
-function getCurrencyMeta(code: string): { code: string; label: string; symbol: string; minorDigits: number } | undefined {
+function getCurrencyMeta(
+  code: string,
+):
+  | { code: string; label: string; symbol: string; minorDigits: number }
+  | undefined {
   return SUPPORTED_CURRENCIES.find((c) => c.code === code);
 }
 
@@ -99,7 +153,10 @@ export function convertMinorUnitsToCurrency(
       ? fxRatesToTarget[normFrom]
       : undefined;
   const fallbackRate = Number(
-    ((DEFAULT_USD_PER_UNIT[normFrom] ?? 1) / (DEFAULT_USD_PER_UNIT[normTo] ?? 1)).toFixed(6),
+    (
+      (DEFAULT_USD_PER_UNIT[normFrom] ?? 1) /
+      (DEFAULT_USD_PER_UNIT[normTo] ?? 1)
+    ).toFixed(6),
   );
   const rate =
     typeof suppliedRate === "number" &&
@@ -179,9 +236,13 @@ export function formatMinorUnits(
     : "USD";
   const digits = getCurrencyMinorDigits(normalizedCurrency);
   const isNegative = safeUnits < zero && !options.absolute;
-  const unsignedDecimal = formatMinorUnitsDecimal(safeUnits, normalizedCurrency, {
-    absolute: true,
-  });
+  const unsignedDecimal = formatMinorUnitsDecimal(
+    safeUnits,
+    normalizedCurrency,
+    {
+      absolute: true,
+    },
+  );
 
   let formatted: string;
   try {
@@ -244,7 +305,8 @@ export function parseSignedCurrencyInputToMinorUnits(
   if (!cleaned) return null;
 
   const isNegative = cleaned.startsWith("-");
-  const unsigned = isNegative || cleaned.startsWith("+") ? cleaned.slice(1) : cleaned;
+  const unsigned =
+    isNegative || cleaned.startsWith("+") ? cleaned.slice(1) : cleaned;
   const minor = parseCurrencyInputToMinorUnits(unsigned, currency);
   if (minor === null) return null;
   if (minor === 0) return 0;

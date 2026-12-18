@@ -19,7 +19,10 @@ async function listByUser(userId: string): Promise<SettlementHandle[]> {
     .order("created_at", { ascending: true });
 }
 
-async function getById(handleId: string, userId: string): Promise<SettlementHandle> {
+async function getById(
+  handleId: string,
+  userId: string,
+): Promise<SettlementHandle> {
   const supabase = await authSession.getClient();
   return supabase
     .from("settlement_handles")
@@ -39,7 +42,9 @@ async function create(
     provider: request.provider,
     handle: request.handle.trim(),
     display_note:
-      request.displayNote !== undefined ? request.displayNote?.trim() || null : null,
+      request.displayNote !== undefined
+        ? request.displayNote?.trim() || null
+        : null,
     is_default: Boolean(request.isDefault),
   };
 
@@ -62,7 +67,9 @@ async function update(
     ...(request.displayNote !== undefined
       ? { display_note: request.displayNote?.trim() || null }
       : {}),
-    ...(request.isDefault !== undefined ? { is_default: request.isDefault } : {}),
+    ...(request.isDefault !== undefined
+      ? { is_default: request.isDefault }
+      : {}),
     updated_at: new Date().toISOString(),
   };
 
@@ -75,7 +82,10 @@ async function update(
     .single();
 }
 
-async function remove(handleId: string, userId: string): Promise<SettlementHandle> {
+async function remove(
+  handleId: string,
+  userId: string,
+): Promise<SettlementHandle> {
   const supabase = await authSession.getClient();
   return supabase
     .from("settlement_handles")

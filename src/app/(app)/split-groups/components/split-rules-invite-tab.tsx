@@ -10,23 +10,57 @@ import { SplitInviteAccessColumn } from "@/app/(app)/split-groups/components/spl
 import { SplitRulesFormColumn } from "@/app/(app)/split-groups/components/split-rules-form-column";
 
 export interface SplitRulesInviteTabProps {
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
   inviteLinkUrl: string;
   copiedGroupId: string | null;
   copyStatusText: string;
-  onCopyInviteLink: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onArchiveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
-  onLeaveGroup: (group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] })) => void;
+  onCopyInviteLink: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onArchiveGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
+  onLeaveGroup: (
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+  ) => void;
   onRemoveMember: (
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
     member: ReturnType<typeof composeSplitGroupViewModel>["members"][number],
   ) => void;
   onRulesSaved: (
-    group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] }),
-    shellGroup: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> }),
+    group: ReturnType<typeof composeSplitGroupViewModel> & {
+      isCurrentCycleClosed?: boolean;
+      auditLogs?: GroupAuditLogResource[];
+    },
+    shellGroup: ReturnType<typeof composeShellState>["groups"][number] & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        avatarUrl?: string | null;
+      }>;
+    },
   ) => void;
   onSavingChange?: (saving: boolean) => void;
-  onNotify: (toast: { tone: "success" | "error" | "info" | "warning"; title: string; description: string }) => void;
+  onNotify: (toast: {
+    tone: "success" | "error" | "info" | "warning";
+    title: string;
+    description: string;
+  }) => void;
 }
 
 export function SplitRulesInviteTab({
@@ -47,11 +81,17 @@ export function SplitRulesInviteTab({
 
   React.useEffect(() => {
     if (!hydrated || isTourOpen || hasSeenScope("split-rules")) return;
-    if (typeof document !== "undefined" && document.querySelector("dialog[open]")) {
+    if (
+      typeof document !== "undefined" &&
+      document.querySelector("dialog[open]")
+    ) {
       return;
     }
     const timer = window.setTimeout(() => {
-      if (typeof document !== "undefined" && document.querySelector("dialog[open]")) {
+      if (
+        typeof document !== "undefined" &&
+        document.querySelector("dialog[open]")
+      ) {
         return;
       }
       const target = document.querySelector<HTMLElement>(

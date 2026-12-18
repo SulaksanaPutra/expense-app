@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  DatabaseOperationError,
-  ValidationError,
-} from "@/lib/errors";
+import { DatabaseOperationError, ValidationError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   MEMBER_ROLE,
@@ -11,15 +8,13 @@ import {
   type User,
 } from "@/types";
 
-const {
-  getUserIdMock,
-  getOptionalUserIdMock,
-  getClientMock,
-} = vi.hoisted(() => ({
-  getUserIdMock: vi.fn(),
-  getOptionalUserIdMock: vi.fn(),
-  getClientMock: vi.fn(),
-}));
+const { getUserIdMock, getOptionalUserIdMock, getClientMock } = vi.hoisted(
+  () => ({
+    getUserIdMock: vi.fn(),
+    getOptionalUserIdMock: vi.fn(),
+    getClientMock: vi.fn(),
+  }),
+);
 
 vi.mock("@/lib/auth/session", () => ({
   authSession: {
@@ -32,8 +27,20 @@ vi.mock("@/lib/auth/session", () => ({
 import { shellController } from "@/controllers/shell.controller";
 
 const BUILDER_METHODS = [
-  "select", "insert", "update", "upsert", "delete", "eq", "neq", "in", "is",
-  "order", "limit", "range", "single", "maybeSingle",
+  "select",
+  "insert",
+  "update",
+  "upsert",
+  "delete",
+  "eq",
+  "neq",
+  "in",
+  "is",
+  "order",
+  "limit",
+  "range",
+  "single",
+  "maybeSingle",
 ] as const;
 
 function createTableMockClient(
@@ -89,15 +96,29 @@ const RATIO_GROUP_ID = "55555555-5555-4555-8555-555555555555";
 const TS = "2026-12-05T10:00:00.000Z";
 
 const MOCK_USER: User = {
-  id: USER_ID, email: "alex@example.com", full_name: "Alex Rivera",
-  phone_number: null, phone_verified: false, timezone: "UTC",
-  base_currency: "USD", display_currency: "USD", personal_share_cap_cents: null,
-  is_guest: false, guest_created_by: null, created_at: TS, updated_at: TS,
+  id: USER_ID,
+  email: "alex@example.com",
+  full_name: "Alex Rivera",
+  phone_number: null,
+  phone_verified: false,
+  timezone: "UTC",
+  base_currency: "USD",
+  display_currency: "USD",
+  personal_share_cap_cents: null,
+  is_guest: false,
+  guest_created_by: null,
+  created_at: TS,
+  updated_at: TS,
 };
 
 const MOCK_MEMBERSHIP: GroupMember = {
-  group_id: GROUP_ID, user_id: USER_ID, role: MEMBER_ROLE.ADMIN,
-  status: MEMBER_STATUS.ACTIVE, share_percentage: 50, share_units: 1, joined_at: TS,
+  group_id: GROUP_ID,
+  user_id: USER_ID,
+  role: MEMBER_ROLE.ADMIN,
+  status: MEMBER_STATUS.ACTIVE,
+  share_percentage: 50,
+  share_units: 1,
+  joined_at: TS,
 };
 
 const MOCK_FORMER_MEMBERSHIP: GroupMember = {
@@ -203,9 +224,9 @@ describe("shellController", () => {
   });
 
   it("rejects non-object input with ValidationError", async () => {
-    await expect(
-      shellController.getContext("invalid"),
-    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(shellController.getContext("invalid")).rejects.toBeInstanceOf(
+      ValidationError,
+    );
   });
 
   it("propagates non-RecordNotFoundError database failures from user profile lookup", async () => {

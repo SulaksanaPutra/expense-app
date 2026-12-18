@@ -8,11 +8,11 @@ import {
   type SendGroupInviteResponse,
 } from "@/dto/group-invites";
 import type { GroupInviteContextOutput } from "@/dto/transactions";
-import { assertActiveGroupAdmin, assertActiveGroupMember } from "@/lib/auth/guards";
 import {
-  RecordNotFoundError,
-  ValidationDomainError,
-} from "@/lib/errors";
+  assertActiveGroupAdmin,
+  assertActiveGroupMember,
+} from "@/lib/auth/guards";
+import { RecordNotFoundError, ValidationDomainError } from "@/lib/errors";
 import { loadOptionalRecord } from "@/lib/errors/optional-record";
 import { parseInput } from "@/lib/validation";
 import { groupInvitesService } from "@/services/group-invites.service";
@@ -128,20 +128,30 @@ async function preview(
     );
   }
 
-  const { members } = await groupMembersService.listByGroup(group.id, { page: 1, pageSize: 100 });
-  const activeMembers = members.filter((m) => m.status === MEMBER_STATUS.ACTIVE);
+  const { members } = await groupMembersService.listByGroup(group.id, {
+    page: 1,
+    pageSize: 100,
+  });
+  const activeMembers = members.filter(
+    (m) => m.status === MEMBER_STATUS.ACTIVE,
+  );
   const activeMemberCount = activeMembers.length;
   const resolvedMember =
-    existingMember ?? (currentUserId ? activeMembers.find((m) => m.user_id === currentUserId) : undefined);
+    existingMember ??
+    (currentUserId
+      ? activeMembers.find((m) => m.user_id === currentUserId)
+      : undefined);
   const alreadyMember = Boolean(resolvedMember);
 
   let projectedSharePercentage = 0;
   if (alreadyMember && resolvedMember) {
     projectedSharePercentage = resolvedMember.share_percentage;
   } else if (group.splitMode === SPLIT_MODE.EQUAL) {
-    projectedSharePercentage = Math.round((100 / (activeMemberCount + 1)) * 100) / 100;
+    projectedSharePercentage =
+      Math.round((100 / (activeMemberCount + 1)) * 100) / 100;
   } else if (group.splitMode === SPLIT_MODE.SHARES) {
-    const totalShares = activeMembers.reduce((sum, m) => sum + (m.share_units || 1), 0) + 1;
+    const totalShares =
+      activeMembers.reduce((sum, m) => sum + (m.share_units || 1), 0) + 1;
     projectedSharePercentage = Math.round((100 / totalShares) * 100) / 100;
   }
 
@@ -169,7 +179,9 @@ async function preview(
 
 async function list(
   rawInput: unknown,
-): Promise<ApiResponse<EmailInviteResource[], { groupId?: string; totalCount?: number }>> {
+): Promise<
+  ApiResponse<EmailInviteResource[], { groupId?: string; totalCount?: number }>
+> {
   const request = parseInput(
     z.object({
       groupId: z.uuid(),
@@ -183,7 +195,10 @@ async function list(
     () => authSession.getUserId(),
     (userId) => groupMembersService.getByGroupAndUser(request.groupId, userId),
   );
-  const output = await groupInvitesService.listByGroup(request.groupId, request);
+  const output = await groupInvitesService.listByGroup(
+    request.groupId,
+    request,
+  );
 
   return {
     data: EmailInviteResource.fromMany(output.invites),
@@ -219,7 +234,9 @@ async function create(rawInput: unknown): Promise<SendGroupInviteResponse> {
   };
 }
 
-async function revoke(rawInput: unknown): Promise<ApiResponse<EmailInviteResource>> {
+async function revoke(
+  rawInput: unknown,
+): Promise<ApiResponse<EmailInviteResource>> {
   const request = parseInput(
     z.object({ groupId: z.uuid(), inviteId: z.uuid() }),
     rawInput,
@@ -231,7 +248,10 @@ async function revoke(rawInput: unknown): Promise<ApiResponse<EmailInviteResourc
     GROUP_MEMBER_ERROR_CODES.GROUP_ADMIN_REQUIRED,
   );
 
-  const revoked = await groupInvitesService.revoke(request.groupId, request.inviteId);
+  const revoked = await groupInvitesService.revoke(
+    request.groupId,
+    request.inviteId,
+  );
 
   return {
     data: EmailInviteResource.from(revoked),
@@ -240,7 +260,10 @@ async function revoke(rawInput: unknown): Promise<ApiResponse<EmailInviteResourc
 
 async function accept(rawInput: unknown): Promise<JoinGroupResponse> {
   const request = parseInput(
-    z.object({ slug: z.string().trim().min(1), token: z.string().trim().min(1) }),
+    z.object({
+      slug: z.string().trim().min(1),
+      token: z.string().trim().min(1),
+    }),
     rawInput,
   );
 

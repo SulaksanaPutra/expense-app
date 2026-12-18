@@ -28,12 +28,18 @@ export async function uploadReceiptFile(
       body: formData,
     });
     const rawText = await res.text();
-    let payload: (Partial<UploadReceiptResponse> & { error?: string }) | null = null;
+    let payload: (Partial<UploadReceiptResponse> & { error?: string }) | null =
+      null;
     if (rawText) {
       try {
-        payload = JSON.parse(rawText) as Partial<UploadReceiptResponse> & { error?: string };
+        payload = JSON.parse(rawText) as Partial<UploadReceiptResponse> & {
+          error?: string;
+        };
       } catch (parseErr) {
-        console.warn("[expense-modal-submit] Receipt response was not JSON:", parseErr);
+        console.warn(
+          "[expense-modal-submit] Receipt response was not JSON:",
+          parseErr,
+        );
       }
     }
     const receiptUrl = payload?.data?.receiptUrl;
@@ -42,7 +48,8 @@ export async function uploadReceiptFile(
     }
     return {
       ok: false,
-      error: payload?.error || "Unable to upload receipt file. Please try again.",
+      error:
+        payload?.error || "Unable to upload receipt file. Please try again.",
     };
   } catch (err) {
     console.error("[expense-modal-submit] Receipt upload failed:", err);
@@ -88,9 +95,10 @@ export async function submitExpenseAdjustment(params: {
       body: JSON.stringify(body),
     },
   );
-  const payload = (await response.json()) as Partial<CreateExpenseAdjustmentResponse> & {
-    error?: string;
-  };
+  const payload =
+    (await response.json()) as Partial<CreateExpenseAdjustmentResponse> & {
+      error?: string;
+    };
   if (!response.ok || !payload.data) {
     return {
       ok: false,
@@ -212,7 +220,11 @@ export async function executeExpenseModalSubmit(params: {
   idempotencyKey: string;
 }): Promise<
   | { kind: "receipt-error"; error: string }
-  | { kind: "server-error"; error: string; uploaded?: { file: File; receiptUrl: string } }
+  | {
+      kind: "server-error";
+      error: string;
+      uploaded?: { file: File; receiptUrl: string };
+    }
   | { kind: "adjustment-saved"; adjustment: ExpenseAdjustmentResource }
   | {
       kind: "expense-saved";
@@ -228,7 +240,10 @@ export async function executeExpenseModalSubmit(params: {
     if (params.cachedUpload?.file === params.attachedFile) {
       receiptUrl = params.cachedUpload.receiptUrl;
     } else {
-      const uploadResult = await uploadReceiptFile(params.attachedFile, params.groupId);
+      const uploadResult = await uploadReceiptFile(
+        params.attachedFile,
+        params.groupId,
+      );
       if (!uploadResult.ok) {
         return { kind: "receipt-error", error: uploadResult.error };
       }
@@ -241,7 +256,10 @@ export async function executeExpenseModalSubmit(params: {
     params.isForeignEntry &&
     params.parsedInputAmountCents &&
     params.parsedInputAmountCents > 0
-      ? `${params.trimmedDescription} (Paid ${formatMinorUnits(params.parsedInputAmountCents, params.effectiveEntryCurrency)})`.slice(0, 200)
+      ? `${params.trimmedDescription} (Paid ${formatMinorUnits(params.parsedInputAmountCents, params.effectiveEntryCurrency)})`.slice(
+          0,
+          200,
+        )
       : params.trimmedDescription;
 
   if (params.isAdjustmentMode && params.expense) {

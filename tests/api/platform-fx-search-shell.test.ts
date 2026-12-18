@@ -35,18 +35,28 @@ describe("Platform FX & Health Controllers (ADR-0011)", () => {
     it("returns rate 1 for identical currencies and caches upstream live rates", async () => {
       const same = await fxController.getRate({ from: "usd", to: "USD" });
       expect(same.data).toEqual({
-        from: "USD", to: "USD", rate: 1, source: FX_RATE_SOURCE.API, isFallback: false,
+        from: "USD",
+        to: "USD",
+        rate: 1,
+        source: FX_RATE_SOURCE.API,
+        isFallback: false,
       });
 
       const fetchMock = stubFetch(
         vi.fn().mockResolvedValue(
-          new Response(JSON.stringify({ rates: { EUR: 0.921234 } }), { status: 200 }),
+          new Response(JSON.stringify({ rates: { EUR: 0.921234 } }), {
+            status: 200,
+          }),
         ),
       );
 
       const live = await fxController.getRate({ from: "USD", to: "EUR" });
       expect(live.data).toEqual({
-        from: "USD", to: "EUR", rate: 0.921234, source: FX_RATE_SOURCE.API, isFallback: false,
+        from: "USD",
+        to: "EUR",
+        rate: 0.921234,
+        source: FX_RATE_SOURCE.API,
+        isFallback: false,
       });
 
       const cached = await fxController.getRate({ from: "USD", to: "EUR" });
@@ -70,7 +80,9 @@ describe("Platform FX & Health Controllers (ADR-0011)", () => {
       hasSupabaseEnvMock.mockReturnValueOnce(false);
       const missingEnv = await healthController.getReady();
       expect(missingEnv).toEqual({
-        ok: false, status: "degraded", checks: { env: "missing", supabase: "skipped" },
+        ok: false,
+        status: "degraded",
+        checks: { env: "missing", supabase: "skipped" },
       });
 
       vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
@@ -81,7 +93,9 @@ describe("Platform FX & Health Controllers (ADR-0011)", () => {
 
       const ready = await healthController.getReady();
       expect(ready).toEqual({
-        ok: true, status: "ready", checks: { env: "ok", supabase: "ok" },
+        ok: true,
+        status: "ready",
+        checks: { env: "ok", supabase: "ok" },
       });
 
       const readyCached = await healthController.getReady();

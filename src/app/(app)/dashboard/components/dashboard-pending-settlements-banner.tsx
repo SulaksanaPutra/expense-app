@@ -11,7 +11,25 @@ import { formatMinorUnits } from "@/utils/money";
 export interface DashboardPendingSettlementsBannerProps {
   variant: "desktop" | "mobile";
   currentUserId: string;
-  scopedGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
+  scopedGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupMemberResource["role"] | null;
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   pendingSettlements: SettlementResource[];
   pendingActionIds: Record<string, boolean>;
   onAction: (

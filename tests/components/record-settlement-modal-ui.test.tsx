@@ -44,7 +44,10 @@ vi.mock("next/link", () => ({
 
 import { AppShell } from "@/components/shell/app-shell";
 import { ExpensesClient } from "@/app/(app)/expenses/components/expenses-client";
-import { RecordSettlementModal, type RecordSettlementModalProps } from "@/components/shared/record-settlement-modal";
+import {
+  RecordSettlementModal,
+  type RecordSettlementModalProps,
+} from "@/components/shared/record-settlement-modal";
 import type { ExpenseResource } from "@/dto/expenses";
 import type { SettlementResource } from "@/dto/settlements";
 import type { ShellUserResource } from "@/dto/shell";
@@ -188,11 +191,11 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         />,
       );
 
-      const debtorDialog = screen.getByRole("dialog", { name: "Record Settlement" });
+      const debtorDialog = screen.getByRole("dialog", {
+        name: "Record Settlement",
+      });
       expect(
-        within(debtorDialog).getByText(
-          "Recipient confirmation required",
-        ),
+        within(debtorDialog).getByText("Recipient confirmation required"),
       ).toBeInTheDocument();
       expect(
         within(debtorDialog).getByRole("button", {
@@ -306,7 +309,20 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
     async () => {
       const user = userEvent.setup();
 
-      const shellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+      const shellGroups: (ReturnType<
+        typeof composeShellState
+      >["groups"][number] & {
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+      })[] = [
         {
           id: "grp-apt4b",
           name: "Apt 4B Roommates",
@@ -413,7 +429,11 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         nextSettlementDateIso: "2026-12-01T00:00:00.000Z",
         nextSettlementDateLabel: "Dec 1, 2026",
         categoryTotals: [
-          { category: "Rent & Housing", amountCents: 30000, transactionCount: 1 },
+          {
+            category: "Rent & Housing",
+            amountCents: 30000,
+            transactionCount: 1,
+          },
         ],
       };
 
@@ -510,10 +530,10 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
             settledAt: TS,
           };
           recordedSettlements.push(newSettlement);
-          return new Response(
-            JSON.stringify({ data: newSettlement }),
-            { status: 201, headers: { "Content-Type": "application/json" } },
-          );
+          return new Response(JSON.stringify({ data: newSettlement }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          });
         }
         if (url.startsWith("/api/expenses")) {
           const isSettled = recordedSettlements.length > 0;
@@ -584,7 +604,9 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       expect(
         within(addDialog).getByRole("button", { name: /Add Expense/i }),
       ).toBeDisabled();
-      await user.click(within(addDialog).getByRole("button", { name: "Cancel" }));
+      await user.click(
+        within(addDialog).getByRole("button", { name: "Cancel" }),
+      );
 
       // Open RecordSettlementModal via Settle now
       const unsettledCard = screen.getByTestId("kpi-unsettled-pending");
@@ -605,7 +627,9 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       );
       const pairOptions = within(settleDialog).getAllByRole("option");
       expect(pairOptions).toHaveLength(1);
-      expect(pairOptions[0]).toHaveTextContent(/You → Alex Rivera \(\$100\.00\)/i);
+      expect(pairOptions[0]).toHaveTextContent(
+        /You → Alex Rivera \(\$100\.00\)/i,
+      );
       await user.click(pairOptions[0]);
 
       // Non-admin FORMER_MEMBER debtor sees payout link and InfoNote, but cannot unilaterally submit
@@ -613,16 +637,16 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
         within(settleDialog).getByRole("link", { name: /Open Venmo/i }),
       ).toBeInTheDocument();
       expect(
-        within(settleDialog).getByText(
-          "Recipient confirmation required",
-        ),
+        within(settleDialog).getByText("Recipient confirmation required"),
       ).toBeInTheDocument();
       expect(
         within(settleDialog).getByRole("button", {
           name: /Mark as Paid \(Pending Confirmation\)/i,
         }),
       ).toBeEnabled();
-      await user.click(within(settleDialog).getByRole("button", { name: "Cancel" }));
+      await user.click(
+        within(settleDialog).getByRole("button", { name: "Cancel" }),
+      );
 
       // Creditor / ADMIN Alex records the $40.00 partial settlement on /expenses
       cleanup();
@@ -636,7 +660,11 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       render(
         <AppShell
           groups={shellGroups}
-          user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+          user={{
+            id: "u-alex",
+            fullName: "Alex Rivera",
+            email: "alex@example.com",
+          }}
           initialCycle="2026-11"
         >
           <ExpensesClient
@@ -662,18 +690,24 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       const adminUnsettledCard = screen.getByTestId("kpi-unsettled-pending");
       await waitFor(() => {
         expect(
-          within(adminUnsettledCard).getByRole("button", { name: /Settle now/i }),
+          within(adminUnsettledCard).getByRole("button", {
+            name: /Settle now/i,
+          }),
         ).toBeEnabled();
       });
       await user.click(
         within(adminUnsettledCard).getByRole("button", { name: /Settle now/i }),
       );
-      const adminDialog = screen.getByRole("dialog", { name: "Record Settlement" });
+      const adminDialog = screen.getByRole("dialog", {
+        name: "Record Settlement",
+      });
       await user.click(
         within(adminDialog).getByRole("button", { name: /Settlement Pair/i }),
       );
       await user.click(
-        within(adminDialog).getByRole("option", { name: /Marcus Vance → You/i }),
+        within(adminDialog).getByRole("option", {
+          name: /Marcus Vance → You/i,
+        }),
       );
       const amountInput = within(adminDialog).getByLabelText(
         /Settlement Amount \(USD\)/i,
@@ -688,7 +722,9 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       // Expense becomes LOCKED by watermark after creditor/admin records settlement
       await waitFor(() => {
         expect(
-          within(screen.getByRole("table", { name: "Expenses Ledger" })).getByText("LOCKED"),
+          within(
+            screen.getByRole("table", { name: "Expenses Ledger" }),
+          ).getByText("LOCKED"),
         ).toBeInTheDocument();
       });
     },
@@ -805,27 +841,30 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       const dialog = screen.getByRole("dialog", { name: "Record Settlement" });
 
       // Default handle (Venmo @sarah-chen) is pre-selected even though Cash App was first in array
-      expect(within(dialog).getByTestId("recipient-settlement-tag")).toHaveTextContent(
-        "@sarah-chen",
-      );
+      expect(
+        within(dialog).getByTestId("recipient-settlement-tag"),
+      ).toHaveTextContent("@sarah-chen");
       expect(within(dialog).getByText("Primary Venmo")).toBeInTheDocument();
-      expect(within(dialog).getByRole("link", { name: /Open Venmo/i })).toHaveAttribute(
+      expect(
+        within(dialog).getByRole("link", { name: /Open Venmo/i }),
+      ).toHaveAttribute(
         "href",
         expect.stringContaining("recipients=sarah-chen&amount=215.40"),
       );
 
       // Switch to Cash App handle via Settlement Handle switcher
-      await user.click(within(dialog).getByRole("button", { name: /Settlement Handle/i }));
+      await user.click(
+        within(dialog).getByRole("button", { name: /Settlement Handle/i }),
+      );
       await user.click(
         within(dialog).getByRole("option", { name: /Cash App · \$sarahchen/i }),
       );
-      expect(within(dialog).getByTestId("recipient-settlement-tag")).toHaveTextContent(
-        "$sarahchen",
-      );
-      expect(within(dialog).getByRole("link", { name: /Open Cash App/i })).toHaveAttribute(
-        "href",
-        "https://cash.app/$sarahchen/215.40",
-      );
+      expect(
+        within(dialog).getByTestId("recipient-settlement-tag"),
+      ).toHaveTextContent("$sarahchen");
+      expect(
+        within(dialog).getByRole("link", { name: /Open Cash App/i }),
+      ).toHaveAttribute("href", "https://cash.app/$sarahchen/215.40");
 
       // Partial payment validation: 0 disables submit, $100.00 shows remaining $115.40
       const amountInput = within(dialog).getByLabelText(
@@ -910,7 +949,13 @@ describe("RecordSettlementModal & ExpensesClient FORMER_MEMBER settlement UI", (
       "Summer Mediterranean Villa & Yacht Charter 2026 Extended",
     );
     expect(badge).toHaveClass("max-w-50", "truncate", "shrink-0");
-    expect(within(dialog).getByTitle("Sarah Johnson")).toHaveClass("min-w-0", "truncate");
-    expect(within(dialog).getByTitle("Maximilian Vance")).toHaveClass("min-w-0", "truncate");
+    expect(within(dialog).getByTitle("Sarah Johnson")).toHaveClass(
+      "min-w-0",
+      "truncate",
+    );
+    expect(within(dialog).getByTitle("Maximilian Vance")).toHaveClass(
+      "min-w-0",
+      "truncate",
+    );
   });
 });

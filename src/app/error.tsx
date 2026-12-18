@@ -19,7 +19,11 @@ export default function RootError({ error, reset }: RootErrorProps) {
 
   return (
     <main className="flex min-h-dvh w-full items-center justify-center bg-surface px-4 py-8 text-on-surface sm:px-6">
-      <Card variant="section" padding="lg" className="w-full max-w-md shadow-none">
+      <Card
+        variant="section"
+        padding="lg"
+        className="w-full max-w-md shadow-none"
+      >
         <div className="mb-6 flex items-center gap-2.5">
           <span
             aria-hidden="true"

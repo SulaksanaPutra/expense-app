@@ -51,30 +51,42 @@ export default [
       "no-restricted-imports": [
         "error",
         {
-          "paths": [
-            { "name": "@playwright/test", "message": "Import from ./helpers/error-guard in tests/e2e/ only." },
-            { "name": "axios", "message": "Use src/lib/api/http-client.ts instead of axios." }
-          ]
-        }
+          paths: [
+            {
+              name: "@playwright/test",
+              message: "Import from ./helpers/error-guard in tests/e2e/ only.",
+            },
+            {
+              name: "axios",
+              message: "Use src/lib/api/http-client.ts instead of axios.",
+            },
+          ],
+        },
       ],
       "no-restricted-syntax": [
         "error",
         {
           selector: "JSXAttribute[name.name='style']",
-          message: "Inline JSX style props are forbidden; use semantic design-token classes.",
+          message:
+            "Inline JSX style props are forbidden; use semantic design-token classes.",
         },
       ],
       "no-restricted-globals": [
         "error",
         {
           name: "fetch",
-          message: "In client components, use the typed API client wrapper instead of raw fetch().",
+          message:
+            "In client components, use the typed API client wrapper instead of raw fetch().",
         },
       ],
     },
   },
   {
-    files: ["tests/**/*.{ts,tsx}", "src/**/*.test.{ts,tsx}", "src/**/*.spec.{ts,tsx}"],
+    files: [
+      "tests/**/*.{ts,tsx}",
+      "src/**/*.test.{ts,tsx}",
+      "src/**/*.spec.{ts,tsx}",
+    ],
     plugins: {
       vitest,
     },

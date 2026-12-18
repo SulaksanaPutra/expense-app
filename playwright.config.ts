@@ -11,7 +11,10 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   reporter: process.env.CI
-    ? [["list"], ["html", { outputFolder: "playwright-report/e2e", open: "never" }]]
+    ? [
+        ["list"],
+        ["html", { outputFolder: "playwright-report/e2e", open: "never" }],
+      ]
     : "list",
   timeout: 60_000,
   use: {

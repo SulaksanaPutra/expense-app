@@ -35,7 +35,9 @@ const mockSession = vi.hoisted(() => ({
 vi.mock("@/lib/auth/session", () => ({
   authSession: {
     getClient: vi.fn(async () => mockSession.supabase),
-    getAdminClient: vi.fn(async () => mockSession.adminClient ?? mockSession.supabase),
+    getAdminClient: vi.fn(
+      async () => mockSession.adminClient ?? mockSession.supabase,
+    ),
     getUserId: vi.fn(async () => {
       if (!mockSession.userId) {
         const err = new Error("Authentication required.") as Error & {
@@ -169,7 +171,8 @@ class MockQueryBuilder {
     return this;
   }
   then<TResult1 = QueryResult, TResult2 = never>(
-    onfulfilled?: ((value: QueryResult) => TResult1 | PromiseLike<TResult1>) | null,
+    onfulfilled?:
+      ((value: QueryResult) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): Promise<TResult1 | TResult2> {
     return Promise.resolve(this.result).then(onfulfilled, onrejected);
@@ -187,13 +190,20 @@ function createTableMock(
   return wrapSupabaseClient({
     from: vi.fn((table: string) => {
       const handler = tableHandlers[table];
-      return new MockQueryBuilder(handler ? handler() : { data: [], error: null });
+      return new MockQueryBuilder(
+        handler ? handler() : { data: [], error: null },
+      );
     }),
     auth: overrides.auth ?? {
       getUser: vi.fn(async () => ({
         data: {
           user: mockSession.userId
-            ? { id: mockSession.userId, email: "alex@example.com", app_metadata: {}, identities: [] }
+            ? {
+                id: mockSession.userId,
+                email: "alex@example.com",
+                app_metadata: {},
+                identities: [],
+              }
             : null,
         },
         error: null,
@@ -353,7 +363,9 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
       const countRes = await notificationsService.getUnreadCount(USER_ID);
       expect(countRes.unreadCount).toBe(1);
 
-      const markRes = await notificationsService.markRead(USER_ID, { ids: ["n1"] });
+      const markRes = await notificationsService.markRead(USER_ID, {
+        ids: ["n1"],
+      });
       expect(markRes.updatedCount).toBe(1);
 
       const insertRes = await notificationsService.insertMany([
@@ -370,7 +382,9 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
 
   describe("receiptsService", () => {
     it("creates signed URLs and validates magic bytes on upload", async () => {
-      const signed = await receiptsService.getSignedUrl(`${USER_ID}/${GROUP_ID}/receipt.png`);
+      const signed = await receiptsService.getSignedUrl(
+        `${USER_ID}/${GROUP_ID}/receipt.png`,
+      );
       expect(signed.signedUrl).toBe("https://storage.example/signed-receipt");
       expect(signed.expiresInSeconds).toBe(60);
 
@@ -387,7 +401,11 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
       ]);
       const okRes = await receiptsService.upload(
         USER_ID,
-        { fileName: "receipt.png", mimeType: "image/png", sizeBytes: pngHeader.length },
+        {
+          fileName: "receipt.png",
+          mimeType: "image/png",
+          sizeBytes: pngHeader.length,
+        },
         pngHeader,
       );
       expect(okRes.receiptUrl.startsWith("receipts://")).toBe(true);
@@ -438,12 +456,19 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
       mockSession.supabase = createTableMock({
         settlement_handles: () => ({ data: handleRow, error: null }),
       });
-      const updatedHandle = await settlementHandlesService.update("h1", USER_ID, {
-        handle: "@alex-new",
-      });
+      const updatedHandle = await settlementHandlesService.update(
+        "h1",
+        USER_ID,
+        {
+          handle: "@alex-new",
+        },
+      );
       expect(updatedHandle.id).toBe("h1");
 
-      const deletedHandle = await settlementHandlesService.remove("h1", USER_ID);
+      const deletedHandle = await settlementHandlesService.remove(
+        "h1",
+        USER_ID,
+      );
       expect(deletedHandle.id).toBe("h1");
 
       mockSession.adminClient = createTableMock(
@@ -487,7 +512,10 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
       );
 
       await expect(
-        authService.sendMagicLink({ email: "not-an-email" }, "https://ledgersplit.app"),
+        authService.sendMagicLink(
+          { email: "not-an-email" },
+          "https://ledgersplit.app",
+        ),
       ).rejects.toThrow(ValidationDomainError);
 
       const magicRes = await authService.sendMagicLink(
@@ -509,7 +537,9 @@ describe("ADR-0011 Namespaced Platform & Support Services", () => {
       });
       expect(cbRes.redirectUrl).toBe("https://ledgersplit.app/expenses");
 
-      const signoutRes = await authService.signOut({ origin: "https://ledgersplit.app" });
+      const signoutRes = await authService.signOut({
+        origin: "https://ledgersplit.app",
+      });
       expect(signoutRes.redirectUrl).toBe("https://ledgersplit.app/login");
     });
 

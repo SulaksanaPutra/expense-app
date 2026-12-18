@@ -1,12 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  CheckCircle2,
-  PlusSquare,
-  Settings,
-  UserPlus,
-} from "lucide-react";
+import { CheckCircle2, PlusSquare, Settings, UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { BadgeProps } from "@/components/ui/badge";
 import type { GroupAuditLogResource } from "@/dto/audit-logs";

@@ -162,8 +162,18 @@ describe("POST /api/groups & GET /api/groups Integration", () => {
               range: () => chain,
               maybeSingle: async () => ({ data: activeGroup, error: null }),
               single: async () => ({ data: activeGroup, error: null }),
-              then: (cb: (v: { data: unknown[]; count: number; error: null }) => unknown) =>
-                Promise.resolve({ data: [activeGroup], count: 1, error: null }).then(cb),
+              then: (
+                cb: (v: {
+                  data: unknown[];
+                  count: number;
+                  error: null;
+                }) => unknown,
+              ) =>
+                Promise.resolve({
+                  data: [activeGroup],
+                  count: 1,
+                  error: null,
+                }).then(cb),
             };
             return chain;
           },
@@ -180,7 +190,15 @@ describe("POST /api/groups & GET /api/groups Integration", () => {
               then: (cb: (v: { data: unknown[]; error: null }) => unknown) =>
                 Promise.resolve({
                   data: [
-                    { group_id: "g-active", user_id: "u1", role: "ADMIN", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: "2026-10-01T00:00:00Z" },
+                    {
+                      group_id: "g-active",
+                      user_id: "u1",
+                      role: "ADMIN",
+                      status: "ACTIVE",
+                      share_percentage: 50,
+                      share_units: 1,
+                      joined_at: "2026-10-01T00:00:00Z",
+                    },
                   ],
                   error: null,
                 }).then(cb),
@@ -209,7 +227,9 @@ describe("POST /api/groups & GET /api/groups Integration", () => {
     });
 
     const cycleSlug = getCurrentCycleSlug();
-    const res = await app.request(`http://localhost:3000/api/groups?cycleSlug=${cycleSlug}`);
+    const res = await app.request(
+      `http://localhost:3000/api/groups?cycleSlug=${cycleSlug}`,
+    );
     expect(res.status).toBe(200);
     const payload = (await res.json()) as {
       data: Array<{ id: string }>;

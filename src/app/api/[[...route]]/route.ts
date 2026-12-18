@@ -34,7 +34,10 @@ import type { ApiErrorResponse } from "@/dto/common";
 import { RateLimitExceededError, ValidationDomainError } from "@/lib/errors";
 import { mapDomainErrorToHttp } from "@/lib/errors/http";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { DEFAULT_AUTH_REDIRECT, sanitizeRedirectPath } from "@/lib/auth/redirects";
+import {
+  DEFAULT_AUTH_REDIRECT,
+  sanitizeRedirectPath,
+} from "@/lib/auth/redirects";
 import { authSession } from "@/lib/auth/session";
 
 export const app = new Hono().basePath("/api");
@@ -71,7 +74,11 @@ app.use("*", async (c, next) => {
 
 const RATE_LIMIT_EXEMPT_PATHS = new Set<string>(["/api/health", "/api/ready"]);
 
-function rateLimit(bucket: string, limit: number, windowSeconds: number): (c: Context, next: () => Promise<void>) => Promise<void> {
+function rateLimit(
+  bucket: string,
+  limit: number,
+  windowSeconds: number,
+): (c: Context, next: () => Promise<void>) => Promise<void> {
   return async (c: Context, next: () => Promise<void>): Promise<void> => {
     const path = c.req.path;
     if (
@@ -93,7 +100,8 @@ function rateLimit(bucket: string, limit: number, windowSeconds: number): (c: Co
       typeof authSession.resolveRateLimitActorKey === "function"
         ? await authSession.resolveRateLimitActorKey()
         : "anonymous";
-    const resolvedKey = actorKey !== "anonymous" ? actorKey : `ip:${fallbackIp}`;
+    const resolvedKey =
+      actorKey !== "anonymous" ? actorKey : `ip:${fallbackIp}`;
 
     const result = await checkRateLimit({
       key: `${bucket}:${resolvedKey}`,
@@ -160,8 +168,10 @@ function extractDeviceMeta(c: Context): {
 } {
   return {
     userAgent: c.req.header("user-agent") ?? null,
-    ipAddress: c.req.header("x-forwarded-for") || c.req.header("x-real-ip") || null,
-    location: c.req.header("x-vercel-ip-city") || c.req.header("cf-ipcity") || null,
+    ipAddress:
+      c.req.header("x-forwarded-for") || c.req.header("x-real-ip") || null,
+    location:
+      c.req.header("x-vercel-ip-city") || c.req.header("cf-ipcity") || null,
   };
 }
 
@@ -182,7 +192,10 @@ function dispatchWithOrigin<T>(
 ): (c: Context) => Promise<Response> {
   return async (c: Context): Promise<Response> => {
     const rawInput = await extractRawInput(c);
-    const result = await controllerFn({ ...rawInput, origin: new URL(c.req.url).origin });
+    const result = await controllerFn({
+      ...rawInput,
+      origin: new URL(c.req.url).origin,
+    });
     return c.json(result, successStatus);
   };
 }
@@ -222,11 +235,16 @@ app.get("/dev/demo-login", async (c) => {
     `${parsed.pathname}${parsed.search}${parsed.hash}`,
     DEFAULT_AUTH_REDIRECT,
   );
-  return c.newResponse(null, 302, { Location: new URL(safePath, origin).toString() });
+  return c.newResponse(null, 302, {
+    Location: new URL(safePath, origin).toString(),
+  });
 });
 
 app.post("/auth/magic-link", dispatchWithOrigin(authController.sendMagicLink));
-app.post("/auth/oauth/google", dispatchWithOrigin(authController.initiateGoogleOAuth));
+app.post(
+  "/auth/oauth/google",
+  dispatchWithOrigin(authController.initiateGoogleOAuth),
+);
 app.get("/auth/callback", dispatchWithOrigin(authController.handleCallback));
 app.post("/auth/sign-out", dispatchWithOrigin(authController.signOut));
 app.get("/auth/passkey", dispatch(authController.handlePasskeyProxy));
@@ -236,44 +254,101 @@ app.post("/auth/passkey/:action", dispatch(authController.handlePasskeyProxy));
 app.get("/shell", dispatch(shellController.getContext));
 app.delete("/account", dispatch(accountController.remove));
 
-app.get("/settings/user", dispatch(() => userSettingsController.get()));
+app.get(
+  "/settings/user",
+  dispatch(() => userSettingsController.get()),
+);
 app.patch("/settings/user", dispatch(userSettingsController.update));
-app.get("/settings/handles", dispatch(() => settlementHandlesController.list()));
-app.post("/settings/handles", dispatch(settlementHandlesController.create, 201));
-app.patch("/settings/handles/:handleId", dispatch(settlementHandlesController.update));
-app.delete("/settings/handles/:handleId", dispatch(settlementHandlesController.remove));
-app.post("/settings/handles/:handleId/default", dispatch(settlementHandlesController.setDefault));
-app.get("/settings/sessions", dispatchWithDeviceMeta(securitySessionsController.list));
-app.post("/settings/sessions/revoke", dispatchWithDeviceMeta(securitySessionsController.revoke, true));
-app.post("/settings/sessions/revoke-others", dispatchWithDeviceMeta(securitySessionsController.revokeOthers));
+app.get(
+  "/settings/handles",
+  dispatch(() => settlementHandlesController.list()),
+);
+app.post(
+  "/settings/handles",
+  dispatch(settlementHandlesController.create, 201),
+);
+app.patch(
+  "/settings/handles/:handleId",
+  dispatch(settlementHandlesController.update),
+);
+app.delete(
+  "/settings/handles/:handleId",
+  dispatch(settlementHandlesController.remove),
+);
+app.post(
+  "/settings/handles/:handleId/default",
+  dispatch(settlementHandlesController.setDefault),
+);
+app.get(
+  "/settings/sessions",
+  dispatchWithDeviceMeta(securitySessionsController.list),
+);
+app.post(
+  "/settings/sessions/revoke",
+  dispatchWithDeviceMeta(securitySessionsController.revoke, true),
+);
+app.post(
+  "/settings/sessions/revoke-others",
+  dispatchWithDeviceMeta(securitySessionsController.revokeOthers),
+);
 
 app.get("/expenses", dispatch(expensesController.list));
 app.get("/expenses/report", dispatch(expenseReportsController.list));
 app.post("/expenses", dispatch(expensesController.create, 201));
 app.patch("/expenses/:expenseId", dispatch(expensesController.update));
 app.delete("/expenses/:expenseId", dispatch(expensesController.remove));
-app.get("/expenses/:expenseId/revisions", dispatch(expenseRevisionsController.list));
-app.get("/expenses/:expenseId/adjustments", dispatch(expenseAdjustmentsController.list));
-app.post("/expenses/:expenseId/adjustments", dispatch(expenseAdjustmentsController.create, 201));
+app.get(
+  "/expenses/:expenseId/revisions",
+  dispatch(expenseRevisionsController.list),
+);
+app.get(
+  "/expenses/:expenseId/adjustments",
+  dispatch(expenseAdjustmentsController.list),
+);
+app.post(
+  "/expenses/:expenseId/adjustments",
+  dispatch(expenseAdjustmentsController.create, 201),
+);
 
 app.post("/reports/preview", dispatch(reportsController.preview));
 app.post("/reports/execute", dispatch(reportsController.executeUnsaved));
 
 app.post("/ai/reports/builder", dispatch(aiReportsController.createChatTurn));
-app.post("/ai/reports/preview", dispatch(aiReportsController.createLivePreview));
+app.post(
+  "/ai/reports/preview",
+  dispatch(aiReportsController.createLivePreview),
+);
 app.post("/ai/reports/quick-chat", dispatch(aiReportsController.quickChat));
 
 app.get("/report-templates", dispatch(reportTemplatesController.list));
-app.get("/report-templates/:templateId", dispatch(reportTemplatesController.get));
+app.get(
+  "/report-templates/:templateId",
+  dispatch(reportTemplatesController.get),
+);
 app.post("/report-templates", dispatch(reportTemplatesController.create, 201));
-app.patch("/report-templates/:templateId", dispatch(reportTemplatesController.update));
-app.post("/report-templates/:templateId/duplicate", dispatch(reportTemplatesController.duplicate, 201));
-app.delete("/report-templates/:templateId", dispatch(reportTemplatesController.remove));
+app.patch(
+  "/report-templates/:templateId",
+  dispatch(reportTemplatesController.update),
+);
+app.post(
+  "/report-templates/:templateId/duplicate",
+  dispatch(reportTemplatesController.duplicate, 201),
+);
+app.delete(
+  "/report-templates/:templateId",
+  dispatch(reportTemplatesController.remove),
+);
 
 app.get("/settlements", dispatch(settlementsController.list));
 app.post("/settlements", dispatch(settlementsController.create, 201));
-app.post("/settlements/:settlementId/confirm", dispatch(settlementsController.confirm));
-app.delete("/settlements/:settlementId", dispatch(settlementsController.remove));
+app.post(
+  "/settlements/:settlementId/confirm",
+  dispatch(settlementsController.confirm),
+);
+app.delete(
+  "/settlements/:settlementId",
+  dispatch(settlementsController.remove),
+);
 
 app.get("/billing-cycles", dispatch(billingCyclesController.list));
 app.post("/billing-cycles/close", dispatch(billingCyclesController.close));
@@ -286,16 +361,28 @@ app.delete("/groups/:groupId", dispatch(groupsController.remove));
 app.post("/groups/:groupId/archive", dispatch(groupsController.archive));
 app.post("/groups/:groupId/restore", dispatch(groupsController.restore));
 app.get("/groups/:groupId/settings", dispatch(groupSettingsController.get));
-app.patch("/groups/:groupId/settings", dispatch(groupSettingsController.update));
+app.patch(
+  "/groups/:groupId/settings",
+  dispatch(groupSettingsController.update),
+);
 app.get("/groups/:groupId/balances", dispatch(groupBalancesController.list));
 app.get("/groups/:groupId/debts", dispatch(groupDebtsController.list));
-app.get("/groups/:groupId/cycle-summaries", dispatch(groupCycleSummariesController.list));
+app.get(
+  "/groups/:groupId/cycle-summaries",
+  dispatch(groupCycleSummariesController.list),
+);
 
-app.get("/group-balances", dispatch(() => groupBalancesController.listByUser()));
+app.get(
+  "/group-balances",
+  dispatch(() => groupBalancesController.listByUser()),
+);
 
 app.get("/group-members", dispatch(groupMembersController.list));
 app.post("/group-members", dispatch(groupMembersController.add, 201));
-app.patch("/group-members/:userId", dispatch(groupMembersController.updateRole));
+app.patch(
+  "/group-members/:userId",
+  dispatch(groupMembersController.updateRole),
+);
 app.delete("/group-members/:userId", dispatch(groupMembersController.remove));
 
 app.get("/group-invites", dispatch(groupInvitesController.list));
@@ -320,8 +407,13 @@ app.get("/receipts", async (c) => {
   if (query.format === "redirect") {
     const signedUrl = result.data.signedUrl;
     const parsedSignedUrl = new URL(signedUrl, new URL(c.req.url).origin);
-    if (parsedSignedUrl.protocol !== "https:" && parsedSignedUrl.protocol !== "http:") {
-      throw new ValidationDomainError({ message: "Invalid receipt redirect URL." });
+    if (
+      parsedSignedUrl.protocol !== "https:" &&
+      parsedSignedUrl.protocol !== "http:"
+    ) {
+      throw new ValidationDomainError({
+        message: "Invalid receipt redirect URL.",
+      });
     }
     return c.newResponse(null, 302, { Location: signedUrl });
   }
@@ -335,7 +427,9 @@ app.post("/receipts", async (c) => {
     const fileEntry = formData.get("file");
     const groupIdEntry = formData.get("groupId");
     const file = fileEntry instanceof File ? fileEntry : null;
-    const fileBytes = file ? new Uint8Array(await file.arrayBuffer()) : undefined;
+    const fileBytes = file
+      ? new Uint8Array(await file.arrayBuffer())
+      : undefined;
     const result = await receiptsController.upload(
       {
         groupId:
@@ -362,13 +456,28 @@ app.post("/cron/reports", async (c) => {
   const authHeader = c.req.header("authorization") ?? "";
   const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
   const bearerToken = bearerMatch ? bearerMatch[1].trim() : "";
-  const result = await reportOutboxController.runCron({ ...rawInput, bearerToken });
+  const result = await reportOutboxController.runCron({
+    ...rawInput,
+    bearerToken,
+  });
   return c.json(result, 200);
 });
 
-export async function GET(request: Request): Promise<Response> { return app.fetch(request); }
-export async function POST(request: Request): Promise<Response> { return app.fetch(request); }
-export async function PATCH(request: Request): Promise<Response> { return app.fetch(request); }
-export async function PUT(request: Request): Promise<Response> { return app.fetch(request); }
-export async function DELETE(request: Request): Promise<Response> { return app.fetch(request); }
-export async function OPTIONS(request: Request): Promise<Response> { return app.fetch(request); }
+export async function GET(request: Request): Promise<Response> {
+  return app.fetch(request);
+}
+export async function POST(request: Request): Promise<Response> {
+  return app.fetch(request);
+}
+export async function PATCH(request: Request): Promise<Response> {
+  return app.fetch(request);
+}
+export async function PUT(request: Request): Promise<Response> {
+  return app.fetch(request);
+}
+export async function DELETE(request: Request): Promise<Response> {
+  return app.fetch(request);
+}
+export async function OPTIONS(request: Request): Promise<Response> {
+  return app.fetch(request);
+}

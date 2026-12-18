@@ -191,7 +191,12 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     ]);
 
     generateReplyMock.mockImplementationOnce(
-      async (_input: unknown, resolveEntities: (q: HelperEntityLookupRequest) => Promise<HelperEntityLookupOutput>) => {
+      async (
+        _input: unknown,
+        resolveEntities: (
+          q: HelperEntityLookupRequest,
+        ) => Promise<HelperEntityLookupOutput>,
+      ) => {
         const lookup = await resolveEntities({
           entityKind: HELPER_ENTITY_KIND.MEMBERS,
           groupId: GROUP_ID,
@@ -244,7 +249,12 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
 
   it("resolves groups, expenses, settlements, and settlementHandles from pageSnapshot without cross-domain service calls", async () => {
     generateReplyMock.mockImplementationOnce(
-      async (_input: unknown, resolveEntities: (q: HelperEntityLookupRequest) => Promise<HelperEntityLookupOutput>) => {
+      async (
+        _input: unknown,
+        resolveEntities: (
+          q: HelperEntityLookupRequest,
+        ) => Promise<HelperEntityLookupOutput>,
+      ) => {
         const groupsRes = await resolveEntities({
           entityKind: HELPER_ENTITY_KIND.GROUPS,
           search: "apartment",
@@ -383,6 +393,10 @@ describe("aiHelperController — membership guard, proactive pre-checks & entity
     ).rejects.toBeInstanceOf(RecordNotFoundError);
 
     expect(getByGroupAndUserMock).toHaveBeenNthCalledWith(1, GROUP_ID, USER_ID);
-    expect(getByGroupAndUserMock).toHaveBeenNthCalledWith(2, OTHER_GROUP_ID, USER_ID);
+    expect(getByGroupAndUserMock).toHaveBeenNthCalledWith(
+      2,
+      OTHER_GROUP_ID,
+      USER_ID,
+    );
   });
 });

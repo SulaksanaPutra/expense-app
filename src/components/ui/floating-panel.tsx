@@ -79,10 +79,14 @@ export function FloatingPanel({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="truncate text-headline-sm text-ink">{title}</h2>
-              {headerBadge ? <span className="shrink-0">{headerBadge}</span> : null}
+              {headerBadge ? (
+                <span className="shrink-0">{headerBadge}</span>
+              ) : null}
             </div>
             {subtitle ? (
-              <p className="truncate text-body-sm text-ink-muted-48">{subtitle}</p>
+              <p className="truncate text-body-sm text-ink-muted-48">
+                {subtitle}
+              </p>
             ) : null}
           </div>
         </div>

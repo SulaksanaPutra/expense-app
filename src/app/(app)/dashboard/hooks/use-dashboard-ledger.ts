@@ -34,7 +34,25 @@ export function useDashboardLedgerState(params: {
   initialBillingCycles: BillingCycleResource[];
   initialReminderCooldowns?: ReminderCooldownResource[];
   initialFxRates?: Record<string, number>;
-  scopedGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay: number; autoSettleOnReset?: boolean; currentUserRole?: GroupMemberResource["role"] | null; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; status: GroupMemberResource["status"] }> }[];
+  scopedGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupMemberResource["role"] | null;
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   currentUserId: string;
   personalShareCapCents?: number | null;
   activeGroupId: string;
@@ -71,15 +89,20 @@ export function useDashboardLedgerState(params: {
   const scopeKey = `${activeGroupId}|${cycle}|${scopedGroupIdsKey}`;
   const [initialScopeKey] = React.useState(() => scopeKey);
 
-  const [addedExpenses, setAddedExpenses] = React.useState<ExpenseResource[]>([]);
+  const [addedExpenses, setAddedExpenses] = React.useState<ExpenseResource[]>(
+    [],
+  );
   const [editedExpenses, setEditedExpenses] = React.useState<
     Record<string, ExpenseResource>
   >({});
-  const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>([]);
+  const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>(
+    [],
+  );
   const [snapshot, setSnapshot] = React.useState<
-    (Awaited<ReturnType<typeof fetchDashboardFlatSnapshot>> & {
-      scopeKey: string;
-    }) | null
+    | (Awaited<ReturnType<typeof fetchDashboardFlatSnapshot>> & {
+        scopeKey: string;
+      })
+    | null
   >(null);
   const [syncErrorState, setSyncErrorState] = React.useState<{
     scopeKey: string;
@@ -110,7 +133,9 @@ export function useDashboardLedgerState(params: {
     scopedGroups,
   );
 
-  const mergedFxRates = React.useMemo<Record<string, number> | undefined>(() => {
+  const mergedFxRates = React.useMemo<
+    Record<string, number> | undefined
+  >(() => {
     if (!initialFxRates && !liveFxRates) return undefined;
     return { ...(initialFxRates ?? {}), ...(liveFxRates ?? {}) };
   }, [initialFxRates, liveFxRates]);
@@ -348,7 +373,14 @@ export function useDashboardLedgerState(params: {
 
   React.useEffect(() => {
     const handleRealtimeChange = (event: Event) => {
-      const detail = (event as CustomEvent<{ table?: string; eventType?: string; newRow?: Record<string, unknown> | null; oldRow?: Record<string, unknown> | null }>).detail;
+      const detail = (
+        event as CustomEvent<{
+          table?: string;
+          eventType?: string;
+          newRow?: Record<string, unknown> | null;
+          oldRow?: Record<string, unknown> | null;
+        }>
+      ).detail;
       if (!detail) return;
       if (detail.table === "expenses") {
         const expId =
@@ -364,7 +396,9 @@ export function useDashboardLedgerState(params: {
             setDeletedExpenseIds((prev) =>
               prev.includes(expId) ? prev : [...prev, expId],
             );
-            setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+            setAddedExpenses((prev) =>
+              prev.filter((item) => item.id !== expId),
+            );
             setEditedExpenses((prev) => {
               if (!(expId in prev)) return prev;
               const next = { ...prev };
@@ -379,7 +413,9 @@ export function useDashboardLedgerState(params: {
               return next;
             });
             if (initialExpenseIdsRef.current.has(expId)) {
-              setAddedExpenses((prev) => prev.filter((item) => item.id !== expId));
+              setAddedExpenses((prev) =>
+                prev.filter((item) => item.id !== expId),
+              );
             }
           }
         }

@@ -31,24 +31,28 @@ const getCachedShellContext = React.cache(
     ReturnType<typeof composeShellState>
   > {
     try {
-      const [shellRes, groups, userSettings, notifications] = await Promise.all([
-        shellController.getContext({}),
-        resolveOptionalList(() => groupsController.list({})),
-        (async (): Promise<UserSettingResource | null> => {
-          try {
-            return (await userSettingsController.get()).data;
-          } catch (err) {
-            if (
-              err instanceof RecordNotFoundError ||
-              err instanceof UnauthenticatedError
-            ) {
-              return null;
+      const [shellRes, groups, userSettings, notifications] = await Promise.all(
+        [
+          shellController.getContext({}),
+          resolveOptionalList(() => groupsController.list({})),
+          (async (): Promise<UserSettingResource | null> => {
+            try {
+              return (await userSettingsController.get()).data;
+            } catch (err) {
+              if (
+                err instanceof RecordNotFoundError ||
+                err instanceof UnauthenticatedError
+              ) {
+                return null;
+              }
+              throw err;
             }
-            throw err;
-          }
-        })(),
-        resolveOptionalList(() => notificationsController.list({ limit: 25 })),
-      ]);
+          })(),
+          resolveOptionalList(() =>
+            notificationsController.list({ limit: 25 }),
+          ),
+        ],
+      );
 
       return composeShellState({
         shell: shellRes.data,
@@ -73,7 +77,11 @@ export default async function AuthenticatedAppLayout({
     <React.Suspense
       fallback={<div className="min-h-screen w-full bg-surface" />}
     >
-      <AppShell groups={groups} user={user} initialNotifications={notifications}>
+      <AppShell
+        groups={groups}
+        user={user}
+        initialNotifications={notifications}
+      >
         {children}
       </AppShell>
     </React.Suspense>

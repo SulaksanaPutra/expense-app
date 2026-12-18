@@ -23,7 +23,11 @@ function expectValidationCode(fn: () => unknown, expectedCode: string): void {
 describe("computeEqualSplit", () => {
   it("distributes positive and negative remainders payer-first", () => {
     expect(
-      computeEqualSplit({ amountCents: 100, paidBy: "u2", participantIds: ["u1", "u2", "u3"] }),
+      computeEqualSplit({
+        amountCents: 100,
+        paidBy: "u2",
+        participantIds: ["u1", "u2", "u3"],
+      }),
     ).toEqual([
       { user_id: "u1", share_cents: 33, percentage: 33.33 },
       { user_id: "u2", share_cents: 34, percentage: 33.34 },
@@ -50,16 +54,42 @@ describe("computeEqualSplit", () => {
 
   it("deduplicates IDs, filters empty strings, and guards non-finite amounts or non-arrays", () => {
     expect(
-      computeEqualSplit({ amountCents: 100, paidBy: "u1", participantIds: ["u1", "", "u1", "u2"] }),
+      computeEqualSplit({
+        amountCents: 100,
+        paidBy: "u1",
+        participantIds: ["u1", "", "u1", "u2"],
+      }),
     ).toEqual([
       { user_id: "u1", share_cents: 50, percentage: 50 },
       { user_id: "u2", share_cents: 50, percentage: 50 },
     ]);
-    expect(computeEqualSplit({ amountCents: Number.NaN, paidBy: "u1", participantIds: ["u1"] })).toEqual([]);
-    expect(computeEqualSplit({ amountCents: Number.POSITIVE_INFINITY, paidBy: "u1", participantIds: ["u1"] })).toEqual([]);
-    expect(computeEqualSplit({ amountCents: 100, paidBy: "u1", participantIds: ["", ""] })).toEqual([]);
     expect(
-      computeEqualSplit({ amountCents: 100, paidBy: "u1", participantIds: null as unknown as string[] }),
+      computeEqualSplit({
+        amountCents: Number.NaN,
+        paidBy: "u1",
+        participantIds: ["u1"],
+      }),
+    ).toEqual([]);
+    expect(
+      computeEqualSplit({
+        amountCents: Number.POSITIVE_INFINITY,
+        paidBy: "u1",
+        participantIds: ["u1"],
+      }),
+    ).toEqual([]);
+    expect(
+      computeEqualSplit({
+        amountCents: 100,
+        paidBy: "u1",
+        participantIds: ["", ""],
+      }),
+    ).toEqual([]);
+    expect(
+      computeEqualSplit({
+        amountCents: 100,
+        paidBy: "u1",
+        participantIds: null as unknown as string[],
+      }),
     ).toEqual([]);
   });
 
@@ -70,12 +100,14 @@ describe("computeEqualSplit", () => {
       participantIds: ["u1", "u2", "u3"],
     });
     expect(maxSplit.map((r) => r.share_cents)).toEqual([
-      3002399751580331,
-      3002399751580330,
-      3002399751580330,
+      3002399751580331, 3002399751580330, 3002399751580330,
     ]);
 
-    const zeroSplit = computeEqualSplit({ amountCents: -0, paidBy: "u1", participantIds: ["u1", "u2"] });
+    const zeroSplit = computeEqualSplit({
+      amountCents: -0,
+      paidBy: "u1",
+      participantIds: ["u1", "u2"],
+    });
     expect(Object.is(zeroSplit[0].share_cents, 0)).toBe(true);
     expect(Object.is(zeroSplit[1].share_cents, 0)).toBe(true);
   });
@@ -119,15 +151,30 @@ describe("computePercentageSplit", () => {
 
   it("rejects invalid amounts, duplicates, non-finite/out-of-range percentages, precision > 2dp, and sum mismatch", () => {
     expectValidationCode(
-      () => computePercentageSplit({ amountCents: 0, paidBy: "u1", participants: [{ userId: "u1", percentage: 100 }] }),
+      () =>
+        computePercentageSplit({
+          amountCents: 0,
+          paidBy: "u1",
+          participants: [{ userId: "u1", percentage: 100 }],
+        }),
       "INVALID_AMOUNT",
     );
     expectValidationCode(
-      () => computePercentageSplit({ amountCents: -100, paidBy: "u1", participants: [{ userId: "u1", percentage: 100 }] }),
+      () =>
+        computePercentageSplit({
+          amountCents: -100,
+          paidBy: "u1",
+          participants: [{ userId: "u1", percentage: 100 }],
+        }),
       "INVALID_AMOUNT",
     );
     expectValidationCode(
-      () => computePercentageSplit({ amountCents: Number.NaN, paidBy: "u1", participants: [{ userId: "u1", percentage: 100 }] }),
+      () =>
+        computePercentageSplit({
+          amountCents: Number.NaN,
+          paidBy: "u1",
+          participants: [{ userId: "u1", percentage: 100 }],
+        }),
       "INVALID_AMOUNT",
     );
     expectValidationCode(
@@ -143,7 +190,12 @@ describe("computePercentageSplit", () => {
       "DUPLICATE_PARTICIPANT",
     );
     expectValidationCode(
-      () => computePercentageSplit({ amountCents: 100, paidBy: "u1", participants: [{ userId: "u1", percentage: Number.NaN }] }),
+      () =>
+        computePercentageSplit({
+          amountCents: 100,
+          paidBy: "u1",
+          participants: [{ userId: "u1", percentage: Number.NaN }],
+        }),
       "INVALID_PERCENTAGE",
     );
     expectValidationCode(
@@ -159,7 +211,12 @@ describe("computePercentageSplit", () => {
       "INVALID_PERCENTAGE_PRECISION",
     );
     expectValidationCode(
-      () => computePercentageSplit({ amountCents: 100, paidBy: "u1", participants: [{ userId: "u1", percentage: 99.99 }] }),
+      () =>
+        computePercentageSplit({
+          amountCents: 100,
+          paidBy: "u1",
+          participants: [{ userId: "u1", percentage: 99.99 }],
+        }),
       "PERCENTAGE_SUM_MISMATCH",
     );
   });
@@ -177,27 +234,54 @@ describe("computeSharesSplit", () => {
         { userId: "u4", shares: 1.5 },
       ],
     });
-    expect(res[2]).toEqual({ user_id: "u3", share_cents: 0, shares: 0, percentage: 0 });
+    expect(res[2]).toEqual({
+      user_id: "u3",
+      share_cents: 0,
+      shares: 0,
+      percentage: 0,
+    });
     expect(res[1].share_cents).toBe(34);
     expect(res.reduce((sum, r) => sum + r.share_cents, 0)).toBe(100);
-    expect(Math.round(res.reduce((sum, r) => sum + (r.percentage ?? 0), 0) * 100)).toBe(10_000);
+    expect(
+      Math.round(res.reduce((sum, r) => sum + (r.percentage ?? 0), 0) * 100),
+    ).toBe(10_000);
   });
 
   it("rejects all-zero, negative, non-finite, and over-precise shares", () => {
     expectValidationCode(
-      () => computeSharesSplit({ amountCents: 100, paidBy: "u1", participants: [{ userId: "u1", shares: 0 }] }),
+      () =>
+        computeSharesSplit({
+          amountCents: 100,
+          paidBy: "u1",
+          participants: [{ userId: "u1", shares: 0 }],
+        }),
       "INVALID_SHARES",
     );
     expectValidationCode(
-      () => computeSharesSplit({ amountCents: 100, paidBy: "u1", participants: [{ userId: "u1", shares: -1 }] }),
+      () =>
+        computeSharesSplit({
+          amountCents: 100,
+          paidBy: "u1",
+          participants: [{ userId: "u1", shares: -1 }],
+        }),
       "INVALID_SHARES",
     );
     expectValidationCode(
-      () => computeSharesSplit({ amountCents: 100, paidBy: "u1", participants: [{ userId: "u1", shares: Number.POSITIVE_INFINITY }] }),
+      () =>
+        computeSharesSplit({
+          amountCents: 100,
+          paidBy: "u1",
+          participants: [{ userId: "u1", shares: Number.POSITIVE_INFINITY }],
+        }),
       "INVALID_SHARES",
     );
     expectValidationCode(
-      () => computeSharesSplit({ amountCents: 100, paidBy: "u1", participants: [{ userId: "u1", shares: 1.00004 }] }),
+      () =>
+        computeSharesSplit({
+          amountCents: 100,
+          paidBy: "u1",
+          participants: [{ userId: "u1", shares: 1.00004 }],
+        }),
       "INVALID_SHARES_PRECISION",
     );
   });
@@ -241,7 +325,9 @@ describe("resolveSplitBreakdown", () => {
           amountCents: 1000,
           splitMethod: SPLIT_METHOD.EXACT,
           activeMemberIds: ["u1"],
-          splitBreakdown: [{ user_id: "u1", share_cents: 1000, percentage: Number.NaN }],
+          splitBreakdown: [
+            { user_id: "u1", share_cents: 1000, percentage: Number.NaN },
+          ],
         }),
       "INVALID_PERCENTAGE",
     );
@@ -251,7 +337,13 @@ describe("resolveSplitBreakdown", () => {
           amountCents: 1000,
           splitMethod: SPLIT_METHOD.EXACT,
           activeMemberIds: ["u1"],
-          splitBreakdown: [{ user_id: "u1", share_cents: 1000, shares: Number.POSITIVE_INFINITY }],
+          splitBreakdown: [
+            {
+              user_id: "u1",
+              share_cents: 1000,
+              shares: Number.POSITIVE_INFINITY,
+            },
+          ],
         }),
       "INVALID_SHARES",
     );

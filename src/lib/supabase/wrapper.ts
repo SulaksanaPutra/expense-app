@@ -11,7 +11,6 @@ import {
 } from "@/lib/errors";
 import type { Database } from "@/types/database";
 
-
 declare class WrappedFilterBuilder<
   TRow,
   TResult = TRow[],
@@ -41,11 +40,7 @@ declare class WrappedFilterBuilder<
     },
   ): this;
   limit(count: number, options?: { referencedTable?: string }): this;
-  range(
-    from: number,
-    to: number,
-    options?: { referencedTable?: string },
-  ): this;
+  range(from: number, to: number, options?: { referencedTable?: string }): this;
   select<
     Opts extends
       | {
@@ -111,10 +106,17 @@ declare class WrappedTableBuilder<TRow, TInsert, TUpdate> {
     values: TUpdate,
     options?: Record<string, unknown>,
   ): WrappedFilterBuilder<TRow, null, false>;
-  delete(options?: Record<string, unknown>): WrappedFilterBuilder<TRow, null, false>;
+  delete(
+    options?: Record<string, unknown>,
+  ): WrappedFilterBuilder<TRow, null, false>;
 }
 
-export function translatePostgresError(error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null }): DomainError {
+export function translatePostgresError(error: {
+  code?: string | null;
+  message?: string | null;
+  details?: string | null;
+  hint?: string | null;
+}): DomainError {
   const details: Record<string, unknown> = {};
   if (error.code) {
     details.code = error.code;
@@ -157,7 +159,16 @@ function unwrapSupabaseResult(
     return result;
   }
 
-  const response = result as { data: unknown; error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null; count?: number | null };
+  const response = result as {
+    data: unknown;
+    error: {
+      code?: string | null;
+      message?: string | null;
+      details?: string | null;
+      hint?: string | null;
+    } | null;
+    count?: number | null;
+  };
   if (response.error) {
     throw translatePostgresError(response.error);
   }
@@ -244,11 +255,14 @@ function wrapQueryBuilder<T extends object>(
       if (prop === "select") {
         return (...args: unknown[]) => {
           const options = args[1] as
-            | { count?: unknown; head?: boolean }
-            | undefined;
+            { count?: unknown; head?: boolean } | undefined;
           const isHead = Boolean(options && options.head === true);
           const hasCount = Boolean(options && options.count !== undefined);
-          const nextState: { expectsData: boolean; hasCountOption: boolean; isRpc: boolean } = {
+          const nextState: {
+            expectsData: boolean;
+            hasCountOption: boolean;
+            isRpc: boolean;
+          } = {
             ...state,
             expectsData: isHead ? false : true,
             hasCountOption: state.hasCountOption || hasCount,
@@ -262,7 +276,11 @@ function wrapQueryBuilder<T extends object>(
 
       if (prop === "single" || prop === "maybeSingle" || prop === "csv") {
         return (...args: unknown[]) => {
-          const nextState: { expectsData: boolean; hasCountOption: boolean; isRpc: boolean } = {
+          const nextState: {
+            expectsData: boolean;
+            hasCountOption: boolean;
+            isRpc: boolean;
+          } = {
             ...state,
             expectsData: true,
           };
@@ -324,7 +342,10 @@ export function wrapSupabaseClient<
         rpc<TFn extends keyof Database["public"]["Functions"]>(
           fn: TFn,
           args?: Database["public"]["Functions"][TFn]["Args"],
-          options?: { count?: "exact" | "planned" | "estimated"; head?: boolean },
+          options?: {
+            count?: "exact" | "planned" | "estimated";
+            head?: boolean;
+          },
         ): WrappedFilterBuilder<
           Database["public"]["Functions"][TFn]["Returns"],
           Database["public"]["Functions"][TFn]["Returns"],
@@ -342,7 +363,10 @@ export function wrapSupabaseClient<
         rpc(
           fn: string,
           args?: Record<string, unknown>,
-          options?: { count?: "exact" | "planned" | "estimated"; head?: boolean },
+          options?: {
+            count?: "exact" | "planned" | "estimated";
+            head?: boolean;
+          },
         ): WrappedFilterBuilder<unknown, unknown, false>;
       }) {
   return new Proxy(client, {

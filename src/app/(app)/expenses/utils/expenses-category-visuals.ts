@@ -10,10 +10,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { SelectOptionProps } from "@/components/ui/select";
-import type {
-  ExpenseResource,
-  ExpenseSplitItemResource,
-} from "@/dto/expenses";
+import type { ExpenseResource, ExpenseSplitItemResource } from "@/dto/expenses";
 
 export const QUICK_FILTER_CATEGORIES = [
   {

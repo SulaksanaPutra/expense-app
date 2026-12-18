@@ -92,13 +92,15 @@ function createPreviewSupabase(db: PreviewDb) {
       single: async () => {
         const { data } = await run();
         if (!data[0]) {
-          return { data: null, error: { code: "PGRST116", message: "No rows" } };
+          return {
+            data: null,
+            error: { code: "PGRST116", message: "No rows" },
+          };
         }
         return { data: data[0], error: null };
       },
-      then: (
-        cb: (v: { data: T[]; error: null; count: number }) => unknown,
-      ) => run().then(cb),
+      then: (cb: (v: { data: T[]; error: null; count: number }) => unknown) =>
+        run().then(cb),
     };
     return builder;
   }
@@ -108,16 +110,27 @@ function createPreviewSupabase(db: PreviewDb) {
       getUser: getUserMock,
     },
     from: (table: keyof PreviewDb) => {
-      if (table === "users") return { select: () => makeSelectBuilder(db.users) };
-      if (table === "groups") return { select: () => makeSelectBuilder(db.groups) };
-      if (table === "group_members") return { select: () => makeSelectBuilder(db.group_members) };
-      if (table === "group_invites") return { select: () => makeSelectBuilder(db.group_invites) };
+      if (table === "users")
+        return { select: () => makeSelectBuilder(db.users) };
+      if (table === "groups")
+        return { select: () => makeSelectBuilder(db.groups) };
+      if (table === "group_members")
+        return { select: () => makeSelectBuilder(db.group_members) };
+      if (table === "group_invites")
+        return { select: () => makeSelectBuilder(db.group_invites) };
       return { select: () => makeSelectBuilder<Record<string, unknown>>([]) };
     },
-    rpc: async (fnName: string, args?: { p_slug?: string; p_group_id?: string }) => {
+    rpc: async (
+      fnName: string,
+      args?: { p_slug?: string; p_group_id?: string },
+    ) => {
       if (fnName === "get_group_invite_context_by_slug" && args?.p_slug) {
         const g = db.groups.find((row) => row.slug === args.p_slug);
-        if (!g) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        if (!g)
+          return {
+            data: null,
+            error: { code: "PGRST116", message: "No rows" },
+          };
         return {
           data: {
             id: g.id,
@@ -132,7 +145,10 @@ function createPreviewSupabase(db: PreviewDb) {
           error: null,
         };
       }
-      return { data: null, error: { code: "PGRST202", message: `Unknown rpc ${fnName}` } };
+      return {
+        data: null,
+        error: { code: "PGRST202", message: `Unknown rpc ${fnName}` },
+      };
     },
   };
 }
@@ -167,7 +183,9 @@ import { groupInvitesController } from "@/controllers/group-invites.controller";
 describe("groupInvitesController.preview boundary cases", () => {
   const TS = "2026-10-01T00:00:00.000Z";
 
-  function makeGroup(overrides: Partial<PreviewGroupRow> = {}): PreviewGroupRow {
+  function makeGroup(
+    overrides: Partial<PreviewGroupRow> = {},
+  ): PreviewGroupRow {
     return {
       id: GRP_REV,
       name: "Tahoe Cabin",
@@ -209,10 +227,22 @@ describe("groupInvitesController.preview boundary cases", () => {
       users: [{ id: U2, email: "u2@example.com", full_name: "Elena" }],
       groups: [
         makeGroup({ id: GRP_REV, slug: "tahoe-rev", invite_token_version: 2 }),
-        makeGroup({ id: GRP_CUSTOM, slug: "archived-trip", status: "ARCHIVED" }),
+        makeGroup({
+          id: GRP_CUSTOM,
+          slug: "archived-trip",
+          status: "ARCHIVED",
+        }),
       ],
       group_members: [
-        { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 100, share_units: 1, joined_at: TS },
+        {
+          group_id: GRP_REV,
+          user_id: U1,
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 100,
+          share_units: 1,
+          joined_at: TS,
+        },
       ],
       group_invites: [],
     };
@@ -328,13 +358,49 @@ describe("groupInvitesController.preview boundary cases", () => {
       ],
       groups: [
         makeGroup({ id: GRP_REV, slug: "equal-group", split_mode: "EQUAL" }),
-        makeGroup({ id: GRP_CUSTOM, slug: "shares-group", split_mode: "SHARES" }),
+        makeGroup({
+          id: GRP_CUSTOM,
+          slug: "shares-group",
+          split_mode: "SHARES",
+        }),
       ],
       group_members: [
-        { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: TS },
-        { group_id: GRP_REV, user_id: U3, role: "MEMBER", status: "ACTIVE", share_percentage: 50, share_units: 1, joined_at: TS },
-        { group_id: GRP_REV, user_id: U2, role: "MEMBER", status: "FORMER_MEMBER", share_percentage: 0, share_units: 1, joined_at: TS },
-        { group_id: GRP_CUSTOM, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 75, share_units: 3, joined_at: TS },
+        {
+          group_id: GRP_REV,
+          user_id: U1,
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 50,
+          share_units: 1,
+          joined_at: TS,
+        },
+        {
+          group_id: GRP_REV,
+          user_id: U3,
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 50,
+          share_units: 1,
+          joined_at: TS,
+        },
+        {
+          group_id: GRP_REV,
+          user_id: U2,
+          role: "MEMBER",
+          status: "FORMER_MEMBER",
+          share_percentage: 0,
+          share_units: 1,
+          joined_at: TS,
+        },
+        {
+          group_id: GRP_CUSTOM,
+          user_id: U1,
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 75,
+          share_units: 3,
+          joined_at: TS,
+        },
       ],
       group_invites: [],
     };

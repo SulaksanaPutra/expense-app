@@ -62,10 +62,7 @@ export function sanitizeRedirectPath(
       return fallback;
     }
 
-    if (
-      parsed.pathname === "/login" ||
-      parsed.pathname.startsWith("/auth/")
-    ) {
+    if (parsed.pathname === "/login" || parsed.pathname.startsWith("/auth/")) {
       return fallback;
     }
 

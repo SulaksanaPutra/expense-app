@@ -42,9 +42,14 @@ export function computePopoverPosition(
       Math.min(y, vh - POPOVER_EST_HEIGHT - VIEWPORT_MARGIN),
     );
 
-  const candidates: Array<{ fits: boolean; pos: { top: number; left: number } }> = [
+  const candidates: Array<{
+    fits: boolean;
+    pos: { top: number; left: number };
+  }> = [
     {
-      fits: rect.top + rect.height + gap + POPOVER_EST_HEIGHT + VIEWPORT_MARGIN <= vh,
+      fits:
+        rect.top + rect.height + gap + POPOVER_EST_HEIGHT + VIEWPORT_MARGIN <=
+        vh,
       pos: {
         top: rect.top + rect.height + gap,
         left: clampX(rect.left + rect.width / 2 - cardWidth / 2),

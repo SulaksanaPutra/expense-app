@@ -1,93 +1,93 @@
 ---
 name: LedgerSplit
 colors:
-  surface: '#f9f9fb'
-  surface-dim: '#d9dadc'
-  surface-bright: '#f9f9fb'
-  surface-container-lowest: '#ffffff'
-  surface-container-low: '#f3f3f5'
-  surface-container: '#edeef0'
-  surface-container-high: '#e8e8ea'
-  surface-container-highest: '#e2e2e4'
-  on-surface: '#1a1c1d'
-  on-surface-variant: '#414753'
-  inverse-surface: '#2f3132'
-  inverse-on-surface: '#f0f0f2'
-  outline: '#5c616d'
-  outline-variant: '#c1c6d5'
-  surface-tint: '#205daf'
-  primary: '#0066cc'
-  on-primary: '#ffffff'
-  primary-container: '#0066cc'
-  on-primary-container: '#dfe8ff'
-  inverse-primary: '#aac7ff'
-  secondary: '#075cb9'
-  on-secondary: '#ffffff'
-  secondary-container: '#639dfe'
-  on-secondary-container: '#00346e'
-  tertiary: '#883700'
-  on-tertiary: '#ffffff'
-  tertiary-container: '#a84e19'
-  on-tertiary-container: '#ffe2d6'
-  error: '#ba1a1a'
-  on-error: '#ffffff'
-  error-container: '#ffdad6'
-  on-error-container: '#93000a'
-  primary-fixed: '#d7e3ff'
-  primary-fixed-dim: '#aac7ff'
-  on-primary-fixed: '#001b3e'
-  on-primary-fixed-variant: '#00458e'
-  secondary-fixed: '#d7e3ff'
-  secondary-fixed-dim: '#abc7ff'
-  on-secondary-fixed: '#001b3f'
-  on-secondary-fixed-variant: '#00458f'
-  tertiary-fixed: '#ffdbcb'
-  tertiary-fixed-dim: '#ffb692'
-  on-tertiary-fixed: '#341100'
-  on-tertiary-fixed-variant: '#793000'
-  background: '#f9f9fb'
-  on-background: '#1a1c1d'
-  surface-variant: '#e2e2e4'
+  surface: "#f9f9fb"
+  surface-dim: "#d9dadc"
+  surface-bright: "#f9f9fb"
+  surface-container-lowest: "#ffffff"
+  surface-container-low: "#f3f3f5"
+  surface-container: "#edeef0"
+  surface-container-high: "#e8e8ea"
+  surface-container-highest: "#e2e2e4"
+  on-surface: "#1a1c1d"
+  on-surface-variant: "#414753"
+  inverse-surface: "#2f3132"
+  inverse-on-surface: "#f0f0f2"
+  outline: "#5c616d"
+  outline-variant: "#c1c6d5"
+  surface-tint: "#205daf"
+  primary: "#0066cc"
+  on-primary: "#ffffff"
+  primary-container: "#0066cc"
+  on-primary-container: "#dfe8ff"
+  inverse-primary: "#aac7ff"
+  secondary: "#075cb9"
+  on-secondary: "#ffffff"
+  secondary-container: "#639dfe"
+  on-secondary-container: "#00346e"
+  tertiary: "#883700"
+  on-tertiary: "#ffffff"
+  tertiary-container: "#a84e19"
+  on-tertiary-container: "#ffe2d6"
+  error: "#ba1a1a"
+  on-error: "#ffffff"
+  error-container: "#ffdad6"
+  on-error-container: "#93000a"
+  primary-fixed: "#d7e3ff"
+  primary-fixed-dim: "#aac7ff"
+  on-primary-fixed: "#001b3e"
+  on-primary-fixed-variant: "#00458e"
+  secondary-fixed: "#d7e3ff"
+  secondary-fixed-dim: "#abc7ff"
+  on-secondary-fixed: "#001b3f"
+  on-secondary-fixed-variant: "#00458f"
+  tertiary-fixed: "#ffdbcb"
+  tertiary-fixed-dim: "#ffb692"
+  on-tertiary-fixed: "#341100"
+  on-tertiary-fixed-variant: "#793000"
+  background: "#f9f9fb"
+  on-background: "#1a1c1d"
+  surface-variant: "#e2e2e4"
 typography:
   headline-xl:
     fontFamily: Inter
     fontSize: 30px
-    fontWeight: '600'
+    fontWeight: "600"
     lineHeight: 38px
   headline-lg:
     fontFamily: Inter
     fontSize: 24px
-    fontWeight: '600'
+    fontWeight: "600"
     lineHeight: 32px
   headline-md:
     fontFamily: Inter
     fontSize: 17px
-    fontWeight: '600'
+    fontWeight: "600"
     lineHeight: 24px
   headline-sm:
     fontFamily: Inter
     fontSize: 15px
-    fontWeight: '600'
+    fontWeight: "600"
     lineHeight: 20px
   body-md:
     fontFamily: Inter
     fontSize: 14px
-    fontWeight: '400'
+    fontWeight: "400"
     lineHeight: 20px
   body-sm:
     fontFamily: Inter
     fontSize: 13px
-    fontWeight: '400'
+    fontWeight: "400"
     lineHeight: 18px
   label-md:
     fontFamily: Inter
     fontSize: 12px
-    fontWeight: '600'
+    fontWeight: "600"
     lineHeight: 16px
   label-sm:
     fontFamily: Inter
     fontSize: 11px
-    fontWeight: '600'
+    fontWeight: "600"
     lineHeight: 14px
 rounded:
   sm: 0.25rem
@@ -109,6 +109,7 @@ spacing:
 # LedgerSplit Design System & 1:1 Live App UI Contract
 
 ## 1. Color & Surface Tokens
+
 - **Canvas & Surfaces:**
   - App background (`canvas-parchment` / `surface`): `#f9f9fb` / `#f5f5f7`
   - Outer cards / shell (`Sidebar`, `TopBar`, `surface-container-lowest`): `#ffffff`
@@ -126,6 +127,7 @@ spacing:
   - Error / Danger: `#ba1a1a` / `#dc2626`
 
 ## 2. Typography Scale & Rules
+
 - **Font Families:** `Inter` (`SF Pro Display` / `SF Pro Text` fallback).
 - **Iconography:** Material Symbols Outlined (`material-symbols-outlined`) for all shell, navigation, and toolbar icons.
 - **Hierarchy:**
@@ -139,6 +141,7 @@ spacing:
 - **Numeric Rule:** All currency amounts, counts, and percentages must use `tabular-nums`.
 
 ## 3. Mandatory App Shell & Page Anatomy (Canonical Lock — Match `LedgerSplit Dashboard Overview` 1:1)
+
 Every `(app)` screen MUST render the exact static App Shell below without adding, removing, resizing, or reordering items:
 
 - **Fixed Left Sidebar (`w-[248px]`, `h-screen fixed left-0 top-0`, `bg-surface-container-lowest` `#ffffff`, `border-r border-outline-variant/60`, `p-4 flex flex-col justify-between z-30`):**
@@ -148,7 +151,7 @@ Every `(app)` screen MUST render the exact static App Shell below without adding
     2. `receipt_long` (`20px`) + `"Expenses"`
     3. `group` (`20px`) + `"Split Groups"` + right-aligned count pill `"4"` (`bg-surface-container-low text-on-surface-variant text-[11px] px-2 py-0.5 rounded-full border border-outline-variant/60`)
     4. `settings` (`20px`) + `"Settings"`
-    - *Active state:* `bg-primary-container text-on-primary font-headline-sm`; *Inactive:* `text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-body-md`.
+    - _Active state:_ `bg-primary-container text-on-primary font-headline-sm`; _Inactive:_ `text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-body-md`.
   - **Sidebar Footer (`flex flex-col`):**
     - **`ACTIVE GROUP` Sub-Card (`bg-surface-container-low border border-outline-variant/60 rounded-[14px] p-3 mb-2`):**
       - Row 1: `"ACTIVE GROUP"` (`label-sm uppercase text-outline tracking-wider mb-2`)
@@ -169,6 +172,7 @@ Every `(app)` screen MUST render the exact static App Shell below without adding
   - Right: Page-specific `Select`, `SegmentedControl`, and `Button` actions (`whitespace-nowrap`)
 
 ## 4. Standardized UI Components & Variants
+
 - **`Button` (`rounded-full` pill):**
   - Variants: `primary` (`#0066cc` fill, `#ffffff` text), `secondary` (`#ffffff` fill, `1px #e0e0e0`, `#1d1d1f` text), `danger-soft` (`#fef2f2` fill, `#b91c1c` text, `1px #fecaca`), `danger` (`#dc2626` fill, `#ffffff`), `ghost`, `icon-circle` (`36px`/`40px`/`44px`)
   - Sizes: `sm` (`h-8`, header/card actions), `md` (`h-10`, modal/form submit CTAs), `lg` (`h-11`)
@@ -196,11 +200,13 @@ Every `(app)` screen MUST render the exact static App Shell below without adding
   - All modals, confirmations, and inline alerts must use these primitives
 
 ## 5. Enforcement Rules
+
 1. Zero raw `<button>`, `<input>`, `<select>`, or `<dialog>` elements in `(app)` pages or modals.
 2. Replace ad-hoc inline hexes (`#248a3d`, `#ff3b30`, `#22c55e`) with `Badge` tones or semantic Tailwind classes; keep `#0066cc` for primary accent.
 3. All `LiveSyncPill` and `<h1>` headers must follow the unified `<PageHeader />` contract.
 
 ## 6. Contextual Onboarding & Modal Top-Layer Spotlight System
+
 - **Per-Page First-Visit Auto-Trigger:** Each primary `(app)` view automatically launches its contextual onboarding tour once on first visit, persisted per page so returning users are never interrupted.
 - **Spotlight Card Anatomy (`TourSpotlightOverlay` / `ModalSpotlightOverlay`):** Compact `#ffffff` `18px` (`rounded-card`) card with `1px solid #e0e0e0` hairline and `shadow-overlay`, `#0066cc` uppercase eyebrow (`PAGE · N OF M`), `#f0f7ff` / `#d0e5fc` icon tile, progress dots, and `Skip` + `Next →` pill buttons. **Zero** confetti, pulsing rings, or animated glow effects.
 - **Modal Top-Layer Integration:** `ModalSpotlightOverlay` renders inside `Dialog`'s `overlay` slot so spotlights sit cleanly in the top layer above modal backdrops without z-index collisions.
@@ -208,10 +214,12 @@ Every `(app)` screen MUST render the exact static App Shell below without adding
 - **`Split Rules & Invite` Dedicated Tour:** Group split configuration and member invitation flows use their own dedicated modal spotlight tour rather than crowding the main page tour.
 
 ## 7. Micro-Help Guidelines (`InfoTooltip` vs. `InfoNote`)
+
 - **`InfoTooltip` (Hover Popover):** Use for on-demand definitions, calculation rules (e.g., rounding remainder assignment), or secondary field context. Renders a compact `#ffffff` popover with `1px solid #e0e0e0` hairline and `shadow-overlay`—keeps dense forms and tables uncluttered.
 - **`InfoNote` (Persistent Banner):** Use sparsely for high-impact, always-visible rules or scope caveats (e.g., changes applying to future expenses only). Renders `#f0f7ff` background, `1px solid #d0e5fc` border, and a `#0066cc` info icon.
 
 ## 8. Unified Motion System & Zero-Arbitrary-Class Rule
+
 - **Tailwind v4 Transition Coverage:** Transition utilities must explicitly include standalone `translate`, `scale`, and `rotate` properties alongside color/opacity transitions so Tailwind v4 transform utilities animate smoothly.
 - **Two-Tier Kinetic Tokens:**
   - **Spring-Glide Controls (`260ms cubic-bezier(0.34, 1.32–1.56, 0.64, 1)`):** Tactile selection controls (`Switch`, `SegmentedControl`, `Sidebar` sliding pill, Selection pills).

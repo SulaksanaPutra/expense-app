@@ -352,9 +352,9 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     const topSpenderCard = screen.getByTestId("report-kpi-top-spender");
     expect(topSpenderCard).toHaveTextContent("Budi Santoso");
     expect(topSpenderCard).toHaveTextContent("$642.80");
-    expect(
-      screen.getByTestId("report-kpi-other-currencies"),
-    ).toHaveTextContent("+ 1 other currency");
+    expect(screen.getByTestId("report-kpi-other-currencies")).toHaveTextContent(
+      "+ 1 other currency",
+    );
 
     const lockCard = screen.getByTestId("report-kpi-lock-coverage");
     expect(lockCard).toHaveTextContent("75%");
@@ -428,9 +428,7 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     expect(
       within(filterBar).getByTestId("report-filter-description"),
     ).toBeInTheDocument();
-    expect(
-      within(filterBar).getByTestId("report-filter-reset"),
-    ).toBeDisabled();
+    expect(within(filterBar).getByTestId("report-filter-reset")).toBeDisabled();
 
     expect(
       within(filterBar).queryByLabelText(/group/i),
@@ -460,14 +458,18 @@ describe("Saved Report Viewer UI (#242 & #244)", () => {
     await user.click(screen.getByRole("option", { name: "Unlocked Only" }));
     await waitFor(() => {
       const payloads = getExecutePayloads(fetchMock);
-      expect(payloads[payloads.length - 1]?.spec?.filters?.isLocked).toBe(false);
+      expect(payloads[payloads.length - 1]?.spec?.filters?.isLocked).toBe(
+        false,
+      );
     });
 
     const searchInput = screen.getByTestId("report-filter-description");
     fireEvent.change(searchInput, { target: { value: "coffee" } });
     await waitFor(() => {
       const payloads = getExecutePayloads(fetchMock);
-      expect(payloads[payloads.length - 1]?.spec?.filters?.search).toBe("coffee");
+      expect(payloads[payloads.length - 1]?.spec?.filters?.search).toBe(
+        "coffee",
+      );
     });
 
     const resetBtn = screen.getByTestId("report-filter-reset");

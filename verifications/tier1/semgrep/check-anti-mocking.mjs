@@ -25,8 +25,10 @@ const BENCHMARK_HUMAN_MOCK_RATIO = 0.26;
 const BENCHMARK_AGENT_MOCK_RATIO = 0.36;
 
 const FOCUSED_TEST_RE = /(?:\.only(?:\.\w+)?|\b(?:fit|fdescribe))\s*\(/g;
-const SKIPPED_TEST_RE = /\b(?:(?:describe|it|test)\.(?:skip|fixme|todo)|(?:describe|it|test)\.skipIf\s*\(\s*true\s*\)|xit|xdescribe|xtest)\s*\(/g;
-const TEST_BLOCK_RE = /\b(?:it|test)(?:\.(?:each|concurrent|sequential|for))?\s*\(/g;
+const SKIPPED_TEST_RE =
+  /\b(?:(?:describe|it|test)\.(?:skip|fixme|todo)|(?:describe|it|test)\.skipIf\s*\(\s*true\s*\)|xit|xdescribe|xtest)\s*\(/g;
+const TEST_BLOCK_RE =
+  /\b(?:it|test)(?:\.(?:each|concurrent|sequential|for))?\s*\(/g;
 const ASSERTION_CALL_RE = /\b(?:expect|assert|expectTypeOf)\w*\s*\(/;
 const MOCK_CALL_RE =
   /\b(?:vi\.(?:mock|doMock|spyOn|stubGlobal)|jest\.(?:mock|doMock|spyOn)|(?:page|context)\.route|setupServer|(?:http|rest)\.(?:get|post|put|patch|delete))\s*\(/g;
@@ -36,7 +38,8 @@ const STATUS_200_RE = /\bstatus\s*:\s*200\b/;
 const API_URL_IN_TEST_RE = /\/api\/[a-z0-9/_-]+/i;
 const HANDLES_404_CONTRACT_RE =
   /\bRECORD_NOT_FOUND\b|\bstatus\s*:\s*404\b|\bemptyCollectionResponse\b/;
-const E2E_ERROR_GUARD_SPEC_RE = /^(?:\.\/|\.\.\/)+helpers\/error-guard(?:\.ts)?$/;
+const E2E_ERROR_GUARD_SPEC_RE =
+  /^(?:\.\/|\.\.\/)+helpers\/error-guard(?:\.ts)?$/;
 const TAUTOLOGY_RE =
   /\bexpect\s*\(\s*(?:(true|false|null|undefined|-?\d+(?:\.\d+)?|[A-Za-z_$][A-Za-z0-9_$]*)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)|true\s*\)\s*\.\s*toBeTruthy\s*\(\s*\)|false\s*\)\s*\.\s*toBeFalsy\s*\(\s*\)|null\s*\)\s*\.\s*toBeNull\s*\(\s*\)|undefined\s*\)\s*\.\s*toBeUndefined\s*\(\s*\))/g;
 const DISABLED_VERIFICATION_RE =
@@ -121,10 +124,11 @@ function lineNumberAt(text, index) {
 export function analyzeTestFile(filePath, content, options = {}) {
   const strict = Boolean(options?.strict);
   const raw = typeof content === "string" ? content : "";
-  const { sourceFile, codeNoComments, codeMasked: code } = scanTestSource(
-    filePath,
-    raw,
-  );
+  const {
+    sourceFile,
+    codeNoComments,
+    codeMasked: code,
+  } = scanTestSource(filePath, raw);
   const violations = [];
   const warnings = [];
 
@@ -168,7 +172,9 @@ export function analyzeTestFile(filePath, content, options = {}) {
       const lhs = node.expression.expression.arguments[0];
       const rhs = node.arguments[0];
       if (
-        (matcher === "toBe" || matcher === "toEqual" || matcher === "toStrictEqual") &&
+        (matcher === "toBe" ||
+          matcher === "toEqual" ||
+          matcher === "toStrictEqual") &&
         (ts.isStringLiteral(lhs) || ts.isNoSubstitutionTemplateLiteral(lhs)) &&
         (ts.isStringLiteral(rhs) || ts.isNoSubstitutionTemplateLiteral(rhs)) &&
         lhs.text === rhs.text
@@ -222,8 +228,10 @@ export function analyzeTestFile(filePath, content, options = {}) {
       ts.isCallExpression(expr) &&
       ts.isPropertyAccessExpression(expr.expression) &&
       ts.isIdentifier(expr.expression.expression) &&
-      (expr.expression.expression.text === "it" || expr.expression.expression.text === "test") &&
-      (expr.expression.name.text === "each" || expr.expression.name.text === "for")
+      (expr.expression.expression.text === "it" ||
+        expr.expression.expression.text === "test") &&
+      (expr.expression.name.text === "each" ||
+        expr.expression.name.text === "for")
     ) {
       return true;
     }
@@ -236,7 +244,10 @@ export function analyzeTestFile(filePath, content, options = {}) {
   function blockHasUnconditionalAssertion(bodyNode) {
     if (!bodyNode) return false;
     if (!ts.isBlock(bodyNode)) {
-      const exprSlice = code.slice(bodyNode.getStart(sourceFile), bodyNode.getEnd());
+      const exprSlice = code.slice(
+        bodyNode.getStart(sourceFile),
+        bodyNode.getEnd(),
+      );
       return ASSERTION_CALL_RE.test(exprSlice);
     }
     let seenEarlyReturn = false;
@@ -298,15 +309,17 @@ export function analyzeTestFile(filePath, content, options = {}) {
           perTestEmptyCount += 1;
           if (perTestEmptyCount === 1) {
             firstEmptyTestLine =
-              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-                .line + 1;
+              sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(sourceFile),
+              ).line + 1;
           }
         } else if (!blockHasUnconditionalAssertion(cb.body)) {
           conditionalOnlyAssertionCount += 1;
           if (conditionalOnlyAssertionCount === 1) {
             firstConditionalAssertionLine =
-              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-                .line + 1;
+              sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(sourceFile),
+              ).line + 1;
           }
         }
       }
@@ -362,7 +375,9 @@ export function analyzeTestFile(filePath, content, options = {}) {
     else warnings.push(entry);
   }
 
-  const isSetupFile = /(?:^|\/)tests\/setup(?:\/|[^/]*\.)/i.test(String(filePath).replace(/\\/g, "/"));
+  const isSetupFile = /(?:^|\/)tests\/setup(?:\/|[^/]*\.)/i.test(
+    String(filePath).replace(/\\/g, "/"),
+  );
   if (isSetupFile && mockMatches.length > 0) {
     violations.push({
       file: filePath,
@@ -390,14 +405,16 @@ export function analyzeTestFile(filePath, content, options = {}) {
       line: lineNumberAt(code, tm.index ?? 0),
       rule: "no-tautological-assertion",
       severity: "error",
-      message: "Tautological negated literal assertion (e.g. expect(true).not.toBe(false)) proves nothing.",
+      message:
+        "Tautological negated literal assertion (e.g. expect(true).not.toBe(false)) proves nothing.",
     });
   }
 
   // 6. Hard violation: E2E specs must import the shared error-guard fixture (AST-verified, immune to comments)
   const normalizedPath = String(filePath).replace(/\\/g, "/");
   const isE2ESpec =
-    normalizedPath.startsWith("tests/e2e/") && /\.spec\.ts$/.test(normalizedPath);
+    normalizedPath.startsWith("tests/e2e/") &&
+    /\.spec\.ts$/.test(normalizedPath);
   let hasErrorGuardImport = false;
   if (isE2ESpec) {
     for (const stmt of sourceFile.statements) {
@@ -428,17 +445,19 @@ export function analyzeTestFile(filePath, content, options = {}) {
   const isUiTest = /\.test\.tsx$/.test(normalizedPath);
   const EMPTY_404_GET_API_URL_RE =
     /\/api\/(?:expenses|groups|settlements|reminders|notifications|audit-logs|billing-cycles|search|realtime\/events|fx|report-templates|settings\/(?:handles|sessions|user)|group-members|group-invites|receipts|account\/status|shell)\b/i;
-  const hasMutatingMethodMock = /\bmethod\s*:\s*["'](?:POST|PUT|PATCH|DELETE)["']/i.test(
-    codeNoComments,
-  );
+  const hasMutatingMethodMock =
+    /\bmethod\s*:\s*["'](?:POST|PUT|PATCH|DELETE)["']/i.test(codeNoComments);
   const hasExplicitGetMock = /\bmethod\s*:\s*["']GET["']/i.test(codeNoComments);
-  const references404GetEndpoint = EMPTY_404_GET_API_URL_RE.test(codeNoComments);
+  const references404GetEndpoint =
+    EMPTY_404_GET_API_URL_RE.test(codeNoComments);
   if (
     isUiTest &&
     FETCH_MOCK_RE.test(codeNoComments) &&
     API_URL_IN_TEST_RE.test(codeNoComments) &&
     STATUS_200_RE.test(codeNoComments) &&
-    (!hasMutatingMethodMock || hasExplicitGetMock || references404GetEndpoint) &&
+    (!hasMutatingMethodMock ||
+      hasExplicitGetMock ||
+      references404GetEndpoint) &&
     !HANDLES_404_CONTRACT_RE.test(codeNoComments)
   ) {
     violations.push({
@@ -464,9 +483,13 @@ export function analyzeTestFile(filePath, content, options = {}) {
       node.arguments.length >= 1
     ) {
       const matcher = node.expression.name.text;
-      const subjectText = node.expression.expression.arguments[0].getText(sourceFile);
+      const subjectText =
+        node.expression.expression.arguments[0].getText(sourceFile);
       const expectedArg = node.arguments[0];
-      if (WHITELIST_PROP_RE.test(subjectText) && ts.isNumericLiteral(expectedArg)) {
+      if (
+        WHITELIST_PROP_RE.test(subjectText) &&
+        ts.isNumericLiteral(expectedArg)
+      ) {
         const expectedNum = Number(expectedArg.text);
         const requiresNonZero =
           ((matcher === "toBe" ||
@@ -480,8 +503,9 @@ export function analyzeTestFile(filePath, content, options = {}) {
           violations.push({
             file: filePath,
             line:
-              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-                .line + 1,
+              sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(sourceFile),
+              ).line + 1,
             rule: "no-whitelist-assertion-in-test",
             severity: "error",
             message: `Test asserts non-zero whitelist/allowlist/baseline count ("expect(${subjectText}).${matcher}(${expectedArg.text})"); whitelists are forbidden in Tier 1.`,
@@ -537,7 +561,9 @@ export function auditTestSuite(rootDir = process.cwd(), options = {}) {
   const setupFiles = fs.existsSync(testsDir)
     ? fs
         .readdirSync(testsDir, { withFileTypes: true })
-        .filter((e) => e.isFile() && /^setup.*\.(?:ts|tsx|mts|mjs|js)$/.test(e.name))
+        .filter(
+          (e) => e.isFile() && /^setup.*\.(?:ts|tsx|mts|mjs|js)$/.test(e.name),
+        )
         .map((e) => path.join(testsDir, e.name))
     : [];
   const testFiles = Array.from(
@@ -573,7 +599,8 @@ export function auditTestSuite(rootDir = process.cwd(), options = {}) {
   }
 
   const totalFiles = testFiles.length;
-  const mockFileRatio = totalFiles > 0 ? Number((filesWithMocks / totalFiles).toFixed(4)) : 0;
+  const mockFileRatio =
+    totalFiles > 0 ? Number((filesWithMocks / totalFiles).toFixed(4)) : 0;
 
   if (totalFiles > 0 && mockFileRatio > BENCHMARK_AGENT_MOCK_RATIO) {
     allWarnings.push({

@@ -4,8 +4,10 @@ import * as React from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "@/utils/cn";
 
-export interface InputProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "prefix"> {
+export interface InputProps extends Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  "prefix"
+> {
   label?: string;
   error?: string;
   hint?: string;
@@ -81,7 +83,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             error
               ? "border-danger field-focus-ring-error"
               : "border-hairline field-focus-ring",
-            disabled && "bg-surface-container-low opacity-65 cursor-not-allowed",
+            disabled &&
+              "bg-surface-container-low opacity-65 cursor-not-allowed",
             shaking && "motion-input-shake",
           )}
         >
@@ -115,7 +118,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           </p>
         )}
         {error && (
-          <p id={errorId} role="alert" className="text-xs font-medium text-danger">
+          <p
+            id={errorId}
+            role="alert"
+            className="text-xs font-medium text-danger"
+          >
             {error}
           </p>
         )}
@@ -124,8 +131,10 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   },
 );
 
-export interface SearchInputProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "size"> {
+export interface SearchInputProps extends Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  "type" | "size"
+> {
   label?: string;
   shortcut?: string;
   size?: "sm" | "md";
@@ -200,7 +209,9 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
             onKeyDown={handleKeyDown}
             disabled={disabled}
             placeholder={placeholder}
-            aria-label={props["aria-label"] ?? (label ? undefined : placeholder)}
+            aria-label={
+              props["aria-label"] ?? (label ? undefined : placeholder)
+            }
             className={cn(
               "w-full min-w-0 bg-transparent text-body-sm text-on-surface placeholder:text-outline focus:outline-none disabled:cursor-not-allowed [&::-webkit-search-cancel-button]:appearance-none",
               className,

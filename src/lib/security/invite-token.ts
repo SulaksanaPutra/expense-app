@@ -19,16 +19,16 @@ function getInviteSigningSecret(explicitSecret?: string): string {
   }
 
   if (process.env.NODE_ENV === "production") {
-    throw new ServiceNotConfiguredError({ code: "INVITE_TOKEN_SECRET_MISSING" });
+    throw new ServiceNotConfiguredError({
+      code: "INVITE_TOKEN_SECRET_MISSING",
+    });
   }
 
   return DEV_FALLBACK_SECRET;
 }
 
 function signPayloadEncoded(payloadB64: string, secret: string): string {
-  return createHmac("sha256", secret)
-    .update(payloadB64)
-    .digest("base64url");
+  return createHmac("sha256", secret).update(payloadB64).digest("base64url");
 }
 
 export function createSignedInviteToken(params: {
@@ -124,7 +124,8 @@ export function verifySignedInviteToken(params: {
     return {
       ok: false,
       code: "INVALID_SIGNATURE",
-      message: "This invite link has an invalid signature or was tampered with.",
+      message:
+        "This invite link has an invalid signature or was tampered with.",
     };
   }
 
@@ -209,7 +210,8 @@ export function verifySignedInviteToken(params: {
     return {
       ok: false,
       code: GROUP_INVITE_STATUS.EXPIRED,
-      message: "This invite link has expired. Ask a group admin for a new link.",
+      message:
+        "This invite link has expired. Ask a group admin for a new link.",
     };
   }
 

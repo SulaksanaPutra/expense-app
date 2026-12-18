@@ -35,7 +35,14 @@ interface InMemorySettlementRow {
   recipient_id: string;
   amount_cents: number;
   currency: string;
-  payment_rail: "VENMO" | "ZELLE" | "CASH_APP" | "BANK_SETTLEMENT" | "APPLE_CARD" | "CASH" | "OTHER";
+  payment_rail:
+    | "VENMO"
+    | "ZELLE"
+    | "CASH_APP"
+    | "BANK_SETTLEMENT"
+    | "APPLE_CARD"
+    | "CASH"
+    | "OTHER";
   settlement_handle_id?: string | null;
   status: "PENDING_CONFIRMATION" | "CONFIRMED";
   confirmed_by?: string | null;
@@ -124,8 +131,13 @@ function createInMemorySupabase(db: InMemoryDb) {
             const { data } = await run();
             return { data: data[0] ?? null, error: null };
           },
-          then: (onFulfilled: (val: { data: T[]; count: number; error: null }) => unknown) =>
-            run().then(onFulfilled),
+          then: (
+            onFulfilled: (val: {
+              data: T[];
+              count: number;
+              error: null;
+            }) => unknown,
+          ) => run().then(onFulfilled),
         };
         return builder;
       },
@@ -153,7 +165,9 @@ function createInMemorySupabase(db: InMemoryDb) {
       getUser: getUserMock,
     },
     rpc: (fn: string, args: Record<string, unknown>) => ({
-      then: async (onFulfilled: (val: { data: unknown; error: null }) => unknown) => {
+      then: async (
+        onFulfilled: (val: { data: unknown; error: null }) => unknown,
+      ) => {
         if (fn === "create_settlement_atomic") {
           const newSettlement: InMemorySettlementRow = {
             id: `set-${db.settlements.length + 1}`,
@@ -162,8 +176,10 @@ function createInMemorySupabase(db: InMemoryDb) {
             recipient_id: String(args.p_recipient_id),
             amount_cents: Number(args.p_amount_cents),
             currency: String(args.p_currency ?? "USD"),
-            payment_rail: (args.p_payment_rail ?? "OTHER") as InMemorySettlementRow["payment_rail"],
-            settlement_handle_id: (args.p_settlement_handle_id as string | null) ?? null,
+            payment_rail: (args.p_payment_rail ??
+              "OTHER") as InMemorySettlementRow["payment_rail"],
+            settlement_handle_id:
+              (args.p_settlement_handle_id as string | null) ?? null,
             status:
               args.p_actor_id === args.p_recipient_id
                 ? "CONFIRMED"
@@ -238,9 +254,21 @@ describe("Issue #82 — Settlement API, currency hydration & status", () => {
     activeDb = {
       users: [
         { id: "u-alex", email: "alex@example.com", full_name: "Alex Rivera" },
-        { id: "u-elena", email: "elena@example.com", full_name: "Elena Rostova" },
-        { id: "u-marcus", email: "marcus@example.com", full_name: "Marcus Vance" },
-        { id: "u-outsider", email: "outsider@example.com", full_name: "Outsider" },
+        {
+          id: "u-elena",
+          email: "elena@example.com",
+          full_name: "Elena Rostova",
+        },
+        {
+          id: "u-marcus",
+          email: "marcus@example.com",
+          full_name: "Marcus Vance",
+        },
+        {
+          id: "u-outsider",
+          email: "outsider@example.com",
+          full_name: "Outsider",
+        },
       ],
       groups: [
         {
@@ -278,11 +306,46 @@ describe("Issue #82 — Settlement API, currency hydration & status", () => {
         },
       ],
       group_members: [
-        { group_id: GRP_USD, user_id: "u-alex", role: "ADMIN", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-01T00:00:00Z" },
-        { group_id: GRP_USD, user_id: "u-elena", role: "MEMBER", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-02T00:00:00Z" },
-        { group_id: GRP_USD, user_id: "u-marcus", role: "MEMBER", status: "FORMER_MEMBER", share_percentage: 0, joined_at: "2026-10-03T00:00:00Z" },
-        { group_id: GRP_JPY, user_id: "u-alex", role: "ADMIN", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-01T00:00:00Z" },
-        { group_id: GRP_JPY, user_id: "u-outsider", role: "MEMBER", status: "ACTIVE", share_percentage: 50, joined_at: "2026-10-02T00:00:00Z" },
+        {
+          group_id: GRP_USD,
+          user_id: "u-alex",
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 50,
+          joined_at: "2026-10-01T00:00:00Z",
+        },
+        {
+          group_id: GRP_USD,
+          user_id: "u-elena",
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 50,
+          joined_at: "2026-10-02T00:00:00Z",
+        },
+        {
+          group_id: GRP_USD,
+          user_id: "u-marcus",
+          role: "MEMBER",
+          status: "FORMER_MEMBER",
+          share_percentage: 0,
+          joined_at: "2026-10-03T00:00:00Z",
+        },
+        {
+          group_id: GRP_JPY,
+          user_id: "u-alex",
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 50,
+          joined_at: "2026-10-01T00:00:00Z",
+        },
+        {
+          group_id: GRP_JPY,
+          user_id: "u-outsider",
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 50,
+          joined_at: "2026-10-02T00:00:00Z",
+        },
       ],
       settlements: [],
     };
@@ -341,37 +404,31 @@ describe("Issue #82 — Settlement API, currency hydration & status", () => {
     );
     expect(floatRes.status).toBe(400);
 
-    const railRes = await app.request(
-      "http://localhost:3000/api/settlements",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          groupId: GRP_USD,
-          payerId: "u-elena",
-          recipientId: "u-alex",
-          amountCents: 1000,
-          paymentRail: "CRYPTO",
-        }),
-      },
-    );
+    const railRes = await app.request("http://localhost:3000/api/settlements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: GRP_USD,
+        payerId: "u-elena",
+        recipientId: "u-alex",
+        amountCents: 1000,
+        paymentRail: "CRYPTO",
+      }),
+    });
     expect(railRes.status).toBe(400);
 
-    const jpyRes = await app.request(
-      "http://localhost:3000/api/settlements",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          groupId: GRP_JPY,
-          payerId: "u-outsider",
-          recipientId: "u-alex",
-          amountCents: 4500,
-          currency: "JPY",
-          paymentRail: "CASH",
-        }),
-      },
-    );
+    const jpyRes = await app.request("http://localhost:3000/api/settlements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: GRP_JPY,
+        payerId: "u-outsider",
+        recipientId: "u-alex",
+        amountCents: 4500,
+        currency: "JPY",
+        paymentRail: "CASH",
+      }),
+    });
     expect(jpyRes.status).toBe(201);
     const jpyJson = (await jpyRes.json()) as {
       data: { currency: string; amountCents: number };
@@ -402,28 +459,26 @@ describe("Issue #82 — Settlement API, currency hydration & status", () => {
     );
     expect(debtorPendingRes.status).toBe(201);
     expect(
-      ((await debtorPendingRes.json()) as { data: { status: string } }).data.status,
+      ((await debtorPendingRes.json()) as { data: { status: string } }).data
+        .status,
     ).toBe("PENDING_CONFIRMATION");
 
     getUserMock.mockResolvedValue({
       data: { user: { id: "u-alex", email: "alex@example.com" } },
       error: null,
     });
-    const okRes = await app.request(
-      "http://localhost:3000/api/settlements",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          groupId: GRP_USD,
-          payerId: "u-elena",
-          recipientId: "u-alex",
-          amountCents: 5000,
-          paymentRail: "ZELLE",
-          settlementHandleId: "hdl-alex-zelle",
-        }),
-      },
-    );
+    const okRes = await app.request("http://localhost:3000/api/settlements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId: GRP_USD,
+        payerId: "u-elena",
+        recipientId: "u-alex",
+        amountCents: 5000,
+        paymentRail: "ZELLE",
+        settlementHandleId: "hdl-alex-zelle",
+      }),
+    });
     expect(okRes.status).toBe(201);
     const okJson = (await okRes.json()) as {
       data: { paymentRail: string; settlementHandleId: string };

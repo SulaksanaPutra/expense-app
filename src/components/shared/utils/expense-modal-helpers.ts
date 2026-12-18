@@ -16,17 +16,37 @@ export const EXPENSE_CATEGORIES = [
   "General",
 ] as const;
 
-export const SPLIT_METHOD_OPTIONS: Array<SegmentedOptionProps<ExpenseResource["splitMethod"]>> = [
-  { value: "EQUAL", label: "Equal", panelId: "expense-modal-split-panel-EQUAL" },
-  { value: "PERCENTAGE", label: "Percentage", panelId: "expense-modal-split-panel-PERCENTAGE" },
-  { value: "EXACT", label: "Exact", panelId: "expense-modal-split-panel-EXACT" },
-  { value: "SHARES", label: "Shares", panelId: "expense-modal-split-panel-SHARES" },
+export const SPLIT_METHOD_OPTIONS: Array<
+  SegmentedOptionProps<ExpenseResource["splitMethod"]>
+> = [
+  {
+    value: "EQUAL",
+    label: "Equal",
+    panelId: "expense-modal-split-panel-EQUAL",
+  },
+  {
+    value: "PERCENTAGE",
+    label: "Percentage",
+    panelId: "expense-modal-split-panel-PERCENTAGE",
+  },
+  {
+    value: "EXACT",
+    label: "Exact",
+    panelId: "expense-modal-split-panel-EXACT",
+  },
+  {
+    value: "SHARES",
+    label: "Shares",
+    panelId: "expense-modal-split-panel-SHARES",
+  },
 ];
 
-export const CATEGORY_OPTIONS: SelectOptionProps[] = EXPENSE_CATEGORIES.map((cat) => ({
-  value: cat,
-  label: cat,
-}));
+export const CATEGORY_OPTIONS: SelectOptionProps[] = EXPENSE_CATEGORIES.map(
+  (cat) => ({
+    value: cat,
+    label: cat,
+  }),
+);
 
 export const RECEIPT_POLICY_THRESHOLD_CENTS = 10_000;
 
@@ -76,7 +96,10 @@ export function isValidIsoDateInput(value: string): boolean {
   );
 }
 
-export function formatMinorUnitsPlain(minorUnits: number, currency: string): string {
+export function formatMinorUnitsPlain(
+  minorUnits: number,
+  currency: string,
+): string {
   const digits = getCurrencyMinorDigits(currency);
   const divisor = 10 ** digits;
   return (minorUnits / divisor).toFixed(digits);
@@ -89,9 +112,47 @@ export function formatFileSize(bytes: number): string {
 }
 
 export function buildInitialGroupState(
-  group: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null,
-  members: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>,
-  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number; defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"] }) | null,
+  group:
+    | ((Pick<
+        GroupResource,
+        "id" | "name" | "status" | "groupType" | "baseCurrency"
+      > &
+        Partial<
+          Pick<
+            GroupResource,
+            "slug" | "category" | "splitMode" | "currentUserRole"
+          >
+        > & {
+          currentUserStatus?: ShellMembershipResource["status"] | null;
+          activeSplitCount: number;
+        }) & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      })
+    | null,
+  members: ReadonlyArray<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>,
+  currentUser:
+    | (ShellUserResource & {
+        autoIncludeInExpenses?: boolean;
+        receiptStorageUsedBytes?: number;
+        defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"];
+      })
+    | null,
 ) {
   if (!group) {
     return {
@@ -170,10 +231,48 @@ export function buildInitialGroupState(
 }
 
 export function buildInitialEditState(
-  group: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null,
-  members: ReadonlyArray<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>,
+  group:
+    | ((Pick<
+        GroupResource,
+        "id" | "name" | "status" | "groupType" | "baseCurrency"
+      > &
+        Partial<
+          Pick<
+            GroupResource,
+            "slug" | "category" | "splitMode" | "currentUserRole"
+          >
+        > & {
+          currentUserStatus?: ShellMembershipResource["status"] | null;
+          activeSplitCount: number;
+        }) & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      })
+    | null,
+  members: ReadonlyArray<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>,
   expense: ExpenseResource,
-  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number; defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"] }) | null,
+  currentUser:
+    | (ShellUserResource & {
+        autoIncludeInExpenses?: boolean;
+        receiptStorageUsedBytes?: number;
+        defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"];
+      })
+    | null,
 ) {
   const baseDefaults = buildInitialGroupState(group, members, currentUser);
   const activeMemberSet = new Set(members.map((m) => m.id));
@@ -203,7 +302,8 @@ export function buildInitialEditState(
         entry.percentage !== undefined
           ? entry.percentage
           : expense.amountCents > 0
-            ? Math.round((entry.shareCents / expense.amountCents) * 10_000) / 100
+            ? Math.round((entry.shareCents / expense.amountCents) * 10_000) /
+              100
             : (equalMap.get(m.id) ?? 0);
       percentageInputs[m.id] = String(derivedPct);
       exactInputs[m.id] = formatMinorUnitsPlain(entry.shareCents, baseCurrency);

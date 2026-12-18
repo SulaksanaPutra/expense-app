@@ -22,8 +22,33 @@ import { useExpensesRealtimeSync } from "./use-expenses-realtime";
 
 export function useExpensesLedgerState(params: {
   currentUserId: string;
-  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
-  shellGroups?: (ReturnType<typeof composeShellState>["groups"][number] & { members?: Array<{ id: string; fullName: string; avatarUrl?: string | null }> })[];
+  initialGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
+  shellGroups?: (ReturnType<typeof composeShellState>["groups"][number] & {
+    members?: Array<{
+      id: string;
+      fullName: string;
+      avatarUrl?: string | null;
+    }>;
+  })[];
   archivedGroupIds?: readonly string[];
   initialExpenses: ExpenseResource[];
   initialBalances?: GroupBalanceResource[];
@@ -106,7 +131,9 @@ export function useExpensesLedgerState(params: {
   const [editedExpenses, setEditedExpenses] = React.useState<
     Record<string, ExpenseResource>
   >({});
-  const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>([]);
+  const [deletedExpenseIds, setDeletedExpenseIds] = React.useState<string[]>(
+    [],
+  );
   const [highlightedExpenseId, setHighlightedExpenseId] = React.useState<
     string | null
   >(null);
@@ -123,10 +150,53 @@ export function useExpensesLedgerState(params: {
     setRefreshTick((t) => t + 1);
   }, []);
 
-  const mergedGroups = React.useMemo<{ id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[]>(() => {
+  const mergedGroups = React.useMemo<
+    {
+      id: string;
+      name: string;
+      slug: string;
+      status: GroupResource["status"];
+      baseCurrency: string;
+      splitMode: GroupResource["splitMode"];
+      operationalBudgetCents: number | null;
+      billingCycleAnchorDay: number;
+      cycleResetDay?: number;
+      autoSettleOnReset?: boolean;
+      currentUserRole?: GroupResource["currentUserRole"];
+      currentUserStatus?: GroupMemberResource["status"] | null;
+      members: Array<{
+        userId: string;
+        fullName: string;
+        avatarUrl?: string | null;
+        status: GroupMemberResource["status"];
+      }>;
+    }[]
+  >(() => {
     const archivedIdSet = new Set(archivedGroupIds ?? []);
     const shellById = new Map((shellGroups ?? []).map((sg) => [sg.id, sg]));
-    const byId = new Map<string, { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }>();
+    const byId = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        slug: string;
+        status: GroupResource["status"];
+        baseCurrency: string;
+        splitMode: GroupResource["splitMode"];
+        operationalBudgetCents: number | null;
+        billingCycleAnchorDay: number;
+        cycleResetDay?: number;
+        autoSettleOnReset?: boolean;
+        currentUserRole?: GroupResource["currentUserRole"];
+        currentUserStatus?: GroupMemberResource["status"] | null;
+        members: Array<{
+          userId: string;
+          fullName: string;
+          avatarUrl?: string | null;
+          status: GroupMemberResource["status"];
+        }>;
+      }
+    >();
     for (const g of initialGroups) {
       const sg = shellById.get(g.id);
       byId.set(g.id, {
@@ -197,7 +267,11 @@ export function useExpensesLedgerState(params: {
   });
 
   const scopedGroupIdsKey = React.useMemo(
-    () => scopedGroups.map((g) => g.id).sort().join(","),
+    () =>
+      scopedGroups
+        .map((g) => g.id)
+        .sort()
+        .join(","),
     [scopedGroups],
   );
   const {
@@ -309,7 +383,9 @@ export function useExpensesLedgerState(params: {
     scopedGroups,
   );
 
-  const mergedFxRates = React.useMemo<Record<string, number> | undefined>(() => {
+  const mergedFxRates = React.useMemo<
+    Record<string, number> | undefined
+  >(() => {
     if (!initialFxRates && !liveFxRates) return undefined;
     return { ...(initialFxRates ?? {}), ...(liveFxRates ?? {}) };
   }, [initialFxRates, liveFxRates]);

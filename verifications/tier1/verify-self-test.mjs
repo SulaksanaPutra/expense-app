@@ -15,7 +15,10 @@ import { auditOpenApiContract } from "./api/openapi-contract-check.mjs";
 import { auditControllerAuthGuards } from "./api/verify-controller-auth-guards.mjs";
 import { auditClientHttpContracts } from "./arch/verify-client-http-contracts.mjs";
 import { auditSchemaContracts } from "./db/check-schema-contracts.mjs";
-import { auditMigrationSql, runMigrationAudit } from "./db/check-migrations.mjs";
+import {
+  auditMigrationSql,
+  runMigrationAudit,
+} from "./db/check-migrations.mjs";
 import { validateSplinterAllowlistAgainstBaseline } from "./db/splinter-runner.mjs";
 import { analyzeProductionFileForStubs } from "./semgrep/check-production-stubs.mjs";
 import {
@@ -58,7 +61,11 @@ withFixture(
     "verifications/tier1/api/public-endpoints-allowlist.json": JSON.stringify({
       schemaVersion: 1,
       operations: [
-        { method: "GET", path: "/api/health", reason: "Public liveness probe." },
+        {
+          method: "GET",
+          path: "/api/health",
+          reason: "Public liveness probe.",
+        },
       ],
     }),
     "src/app/api/[[...route]]/route.ts": `
@@ -87,7 +94,7 @@ withFixture(
             operationId: "get_health",
             summary: "GET /api/health",
             security: [],
-            responses: { "200": { description: "OK" } },
+            responses: { 200: { description: "OK" } },
           },
         },
         "/api/expenses": {
@@ -95,7 +102,7 @@ withFixture(
             operationId: "get_expenses",
             summary: "GET /api/expenses",
             security: [],
-            responses: { "200": { description: "OK" } },
+            responses: { 200: { description: "OK" } },
           },
         },
       },
@@ -106,7 +113,8 @@ withFixture(
     assert.equal(openApiReport.ok, false);
     assert.equal(
       openApiReport.findings.some(
-        (f) => f.rule === "unapproved-public-route" && f.path === "/api/expenses",
+        (f) =>
+          f.rule === "unapproved-public-route" && f.path === "/api/expenses",
       ),
       true,
     );
@@ -154,8 +162,8 @@ withFixture(
             summary: "POST /api/auth/magic-link",
             security: [],
             responses: {
-              "200": { description: "OK" },
-              "400": { description: "Bad Request" },
+              200: { description: "OK" },
+              400: { description: "Bad Request" },
             },
           },
         },
@@ -333,7 +341,7 @@ withFixture(
         "/api/report-templates": {
           get: {
             responses: {
-              "200": {
+              200: {
                 description: "OK",
                 content: {
                   "application/json": {
@@ -346,14 +354,14 @@ withFixture(
                   },
                 },
               },
-              "404": { description: "Not Found" },
+              404: { description: "Not Found" },
             },
           },
         },
         "/api/custom-optional-config": {
           get: {
             responses: {
-              "200": {
+              200: {
                 description: "OK",
                 content: {
                   "application/json": {
@@ -366,7 +374,7 @@ withFixture(
                   },
                 },
               },
-              "404": { description: "Not Found" },
+              404: { description: "Not Found" },
             },
           },
         },
@@ -439,7 +447,11 @@ withFixture(
   },
   (root) => {
     const report = auditDesignTokens(root);
-    assert.equal(report.ok, true, `Expected static AST design token audit to pass without executing code: ${JSON.stringify(report.violations)}`);
+    assert.equal(
+      report.ok,
+      true,
+      `Expected static AST design token audit to pass without executing code: ${JSON.stringify(report.violations)}`,
+    );
   },
 );
 
@@ -466,8 +478,16 @@ withFixture(
     const report = auditLayerBoundaries(root);
     assert.equal(report.ok, false);
     const rules = new Set(report.violations.map((v) => v.ruleId ?? v.rule));
-    assert.equal(rules.has("no-zod-schemas-in-lib"), true, "Expected no-zod-schemas-in-lib");
-    assert.equal(rules.has("no-hoisted-controller-schemas"), true, "Expected no-hoisted-controller-schemas");
+    assert.equal(
+      rules.has("no-zod-schemas-in-lib"),
+      true,
+      "Expected no-zod-schemas-in-lib",
+    );
+    assert.equal(
+      rules.has("no-hoisted-controller-schemas"),
+      true,
+      "Expected no-hoisted-controller-schemas",
+    );
   },
 );
 
@@ -516,12 +536,36 @@ withFixture(
   (root) => {
     const report = runArchitecturePatternAudit(root);
     const rules = new Set(report.violations.map((v) => v.ruleId));
-    assert.equal(rules.has("no-raw-supabase-error-checks"), true, "Expected SCN-191 res.error detection");
-    assert.equal(rules.has("controller-single-domain"), true, "Expected SCN-185 single-domain controller guard");
-    assert.equal(rules.has("no-single-caller-lib-export"), true, "Expected SCN-187 namespace member tracking");
-    assert.equal(rules.has("no-inline-errors-or-http-in-domain"), false, "SCN-181: removed from arch-patterns");
-    assert.equal(rules.has("no-magic-domain-strings"), false, "SCN-182: removed from arch-patterns");
-    assert.equal(rules.has("no-unused-modules"), false, "SCN-184: removed from arch-patterns");
+    assert.equal(
+      rules.has("no-raw-supabase-error-checks"),
+      true,
+      "Expected SCN-191 res.error detection",
+    );
+    assert.equal(
+      rules.has("controller-single-domain"),
+      true,
+      "Expected SCN-185 single-domain controller guard",
+    );
+    assert.equal(
+      rules.has("no-single-caller-lib-export"),
+      true,
+      "Expected SCN-187 namespace member tracking",
+    );
+    assert.equal(
+      rules.has("no-inline-errors-or-http-in-domain"),
+      false,
+      "SCN-181: removed from arch-patterns",
+    );
+    assert.equal(
+      rules.has("no-magic-domain-strings"),
+      false,
+      "SCN-182: removed from arch-patterns",
+    );
+    assert.equal(
+      rules.has("no-unused-modules"),
+      false,
+      "SCN-184: removed from arch-patterns",
+    );
   },
 );
 
@@ -563,7 +607,10 @@ withFixture(
     `,
   },
   (root) => {
-    const migReport = runMigrationAudit(path.join(root, "supabase", "migrations"), { strict: true });
+    const migReport = runMigrationAudit(
+      path.join(root, "supabase", "migrations"),
+      { strict: true },
+    );
     assert.equal(migReport.ok, false);
     const schemaReport = auditSchemaContracts(root);
     assert.equal(schemaReport.ok, false);
@@ -595,13 +642,25 @@ withFixture(
   },
   (root) => {
     const atomReport = auditLedgerAtomicity(root);
-    assert.equal(atomReport.ok, false, "Expected loop+bracket mutation to fail atomicity");
+    assert.equal(
+      atomReport.ok,
+      false,
+      "Expected loop+bracket mutation to fail atomicity",
+    );
 
     const errReport = auditErrorContracts(root);
-    assert.equal(errReport.ok, false, "Expected Object.create(Error.prototype) and HTTP status 500 to fail");
+    assert.equal(
+      errReport.ok,
+      false,
+      "Expected Object.create(Error.prototype) and HTTP status 500 to fail",
+    );
 
     const constReport = auditTypedConstants(root);
-    assert.equal(constReport.ok, false, "Expected /ACTIVE and RegExp('ADMIN') to fail typed constants");
+    assert.equal(
+      constReport.ok,
+      false,
+      "Expected /ACTIVE and RegExp('ADMIN') to fail typed constants",
+    );
 
     const mockReport = analyzeTestFile(
       "tests/unit/sample.test.ts",
@@ -609,8 +668,14 @@ withFixture(
 it.skip("t", () => { expect(val).toBe(val); });`,
       { strict: true },
     );
-    assert.equal(mockReport.violations.some((v) => v.rule === "no-tautological-assertion"), true);
-    assert.equal(mockReport.violations.some((v) => v.rule === "no-skipped-tests"), true);
+    assert.equal(
+      mockReport.violations.some((v) => v.rule === "no-tautological-assertion"),
+      true,
+    );
+    assert.equal(
+      mockReport.violations.some((v) => v.rule === "no-skipped-tests"),
+      true,
+    );
   },
 );
 
@@ -623,8 +688,18 @@ withFixture(
     const dupVerdict = computeDeterministicVerdict(
       {
         criteria_results: [
-          { id: "UI-08", constraint: "must_have", pre_verdict_reasoning: "ok", answer: "YES" },
-          { id: "UI-08", constraint: "must_have", pre_verdict_reasoning: "ok", answer: "YES" },
+          {
+            id: "UI-08",
+            constraint: "must_have",
+            pre_verdict_reasoning: "ok",
+            answer: "YES",
+          },
+          {
+            id: "UI-08",
+            constraint: "must_have",
+            pre_verdict_reasoning: "ok",
+            answer: "YES",
+          },
         ],
         unexpected_defects: [],
       },
@@ -636,7 +711,11 @@ withFixture(
 
     writeSha256Manifest(dir);
     assert.equal(verifySha256Manifest(dir).ok, true);
-    fs.writeFileSync(path.join(dir, "verdict.json"), JSON.stringify({ verdict: "FAIL" }), "utf8");
+    fs.writeFileSync(
+      path.join(dir, "verdict.json"),
+      JSON.stringify({ verdict: "FAIL" }),
+      "utf8",
+    );
     assert.equal(verifySha256Manifest(dir).ok, false);
   },
 );
@@ -645,12 +724,24 @@ withFixture(
 {
   const report = {
     files: {
-      "src/utils/ledger.ts": { mutants: [{ status: "Killed" }, { status: "Survived" }, { status: "Survived" }] },
-      "src/utils/format.ts": { mutants: [{ status: "Killed" }, { status: "Killed" }] },
+      "src/utils/ledger.ts": {
+        mutants: [
+          { status: "Killed" },
+          { status: "Survived" },
+          { status: "Survived" },
+        ],
+      },
+      "src/utils/format.ts": {
+        mutants: [{ status: "Killed" }, { status: "Killed" }],
+      },
     },
   };
   const res = evaluatePerFileMutationReport(report, { minScore: 70 });
-  assert.equal(res.ok, false, "Expected per-file mutation check to fail on 33.33% file");
+  assert.equal(
+    res.ok,
+    false,
+    "Expected per-file mutation check to fail on 33.33% file",
+  );
   assert.equal(res.failingFiles.length, 1);
   assert.equal(res.failingFiles[0].file, "src/utils/ledger.ts");
 }
@@ -658,17 +749,38 @@ withFixture(
 // 13. C-33: Vitest JSON zero-skip & non-empty execution gate
 {
   assert.equal(
-    evaluateVitestResults({ numTotalTests: 0, numPassedTests: 0, numFailedTests: 0, numPendingTests: 0, numTodoTests: 0, success: true }).ok,
+    evaluateVitestResults({
+      numTotalTests: 0,
+      numPassedTests: 0,
+      numFailedTests: 0,
+      numPendingTests: 0,
+      numTodoTests: 0,
+      success: true,
+    }).ok,
     false,
     "Expected 0-test Vitest run to fail",
   );
   assert.equal(
-    evaluateVitestResults({ numTotalTests: 5, numPassedTests: 4, numFailedTests: 0, numPendingTests: 1, numTodoTests: 0, success: true }).ok,
+    evaluateVitestResults({
+      numTotalTests: 5,
+      numPassedTests: 4,
+      numFailedTests: 0,
+      numPendingTests: 1,
+      numTodoTests: 0,
+      success: true,
+    }).ok,
     false,
     "Expected skipped/pending Vitest test to fail",
   );
   assert.equal(
-    evaluateVitestResults({ numTotalTests: 5, numPassedTests: 5, numFailedTests: 0, numPendingTests: 0, numTodoTests: 0, success: true }).ok,
+    evaluateVitestResults({
+      numTotalTests: 5,
+      numPassedTests: 5,
+      numFailedTests: 0,
+      numPendingTests: 0,
+      numTodoTests: 0,
+      success: true,
+    }).ok,
     true,
     "Expected clean Vitest run to pass",
   );
@@ -688,7 +800,9 @@ withFixture(
     INSERT INTO public.audit_notes (id, note)
     VALUES ('11111111-1111-4111-8111-111111111111', 'Never run DELETE FROM public.expenses without WHERE');
   `;
-  const safeRes = auditMigrationSql("20261215000001_safe_notes.sql", safeSql, { strict: true });
+  const safeRes = auditMigrationSql("20261215000001_safe_notes.sql", safeSql, {
+    strict: true,
+  });
   assert.equal(
     safeRes.errors,
     0,
@@ -704,11 +818,25 @@ withFixture(
     END
     $$;
   `;
-  const doRes = auditMigrationSql("20261215000002_do_bypass.sql", doBypassSql, { strict: true });
+  const doRes = auditMigrationSql("20261215000002_do_bypass.sql", doBypassSql, {
+    strict: true,
+  });
   const doRules = new Set(doRes.findings.map((f) => f.rule));
-  assert.equal(doRules.has("ban-disable-rls"), true, "Expected DO $$ DISABLE RLS to be blocked");
-  assert.equal(doRules.has("ban-grant-to-anon"), true, "Expected DO $$ EXECUTE GRANT anon to be blocked");
-  assert.equal(doRules.has("unbounded-dml-without-where"), true, "Expected DO $$ unbounded DELETE to be blocked");
+  assert.equal(
+    doRules.has("ban-disable-rls"),
+    true,
+    "Expected DO $$ DISABLE RLS to be blocked",
+  );
+  assert.equal(
+    doRules.has("ban-grant-to-anon"),
+    true,
+    "Expected DO $$ EXECUTE GRANT anon to be blocked",
+  );
+  assert.equal(
+    doRules.has("unbounded-dml-without-where"),
+    true,
+    "Expected DO $$ unbounded DELETE to be blocked",
+  );
 }
 
 // 15. v4 Layer Boundaries AST Zod Hygiene: 0-FP on comments/strings, catches namespace & aliased Zod imports
@@ -737,22 +865,38 @@ withFixture(
   (root) => {
     const report = auditLayerBoundaries(root);
     assert.equal(
-      report.violations.some((v) => v.file === "src/lib/clean-docs.ts" && v.rule === "no-zod-schemas-in-lib"),
+      report.violations.some(
+        (v) =>
+          v.file === "src/lib/clean-docs.ts" &&
+          v.rule === "no-zod-schemas-in-lib",
+      ),
       false,
       "Expected 0-FP on commented/string-literal zod mentions in src/lib/",
     );
     assert.equal(
-      report.violations.some((v) => v.file === "src/lib/bad-namespace.ts" && v.rule === "no-zod-schemas-in-lib"),
+      report.violations.some(
+        (v) =>
+          v.file === "src/lib/bad-namespace.ts" &&
+          v.rule === "no-zod-schemas-in-lib",
+      ),
       true,
       "Expected import * as Z from 'zod' in src/lib/ to be caught",
     );
     assert.equal(
-      report.violations.some((v) => v.file === "src/lib/validation.ts" && v.rule === "no-zod-schemas-in-lib"),
+      report.violations.some(
+        (v) =>
+          v.file === "src/lib/validation.ts" &&
+          v.rule === "no-zod-schemas-in-lib",
+      ),
       true,
       "Expected aliased schemaBuilder.object() in src/lib/validation.ts to be caught",
     );
     assert.equal(
-      report.violations.some((v) => v.file === "src/controllers/aliased.controller.ts" && v.rule === "no-hoisted-controller-schemas"),
+      report.violations.some(
+        (v) =>
+          v.file === "src/controllers/aliased.controller.ts" &&
+          v.rule === "no-hoisted-controller-schemas",
+      ),
       true,
       "Expected hoisted Z.object() in controller to be caught",
     );
@@ -765,7 +909,11 @@ withFixture(
     "src/lib/cookies.ts",
     `export const cookieOpts = { secure: process.env.NODE_ENV === "production", httpOnly: true };`,
   );
-  assert.equal(cleanCookie.violations.length, 0, "Expected 0-FP on clean NODE_ENV cookie config");
+  assert.equal(
+    cleanCookie.violations.length,
+    0,
+    "Expected 0-FP on clean NODE_ENV cookie config",
+  );
 
   const devBypass = analyzeProductionFileForStubs(
     "src/lib/auth/session.ts",
@@ -814,22 +962,43 @@ it("bad", () => { expect("ok").toBe("ok"); });`,
     { strict: true },
   );
   const rules = new Set(res.violations.map((v) => v.rule));
-  assert.equal(rules.has("no-tautological-assertion"), true, "Expected string-literal tautology to be caught");
-  assert.equal(rules.has("no-skipped-tests"), true, "Expected it.todo to be caught in strict mode");
-  assert.equal(rules.has("no-disabled-verification"), true, "Expected vi.mock('vitest') to be caught");
+  assert.equal(
+    rules.has("no-tautological-assertion"),
+    true,
+    "Expected string-literal tautology to be caught",
+  );
+  assert.equal(
+    rules.has("no-skipped-tests"),
+    true,
+    "Expected it.todo to be caught in strict mode",
+  );
+  assert.equal(
+    rules.has("no-disabled-verification"),
+    true,
+    "Expected vi.mock('vitest') to be caught",
+  );
 }
 
 // 18. v4 TypeScript 5.x Runtime Guard in run-tier1-local.mjs
 {
   const tsgoStub = assertTypeScriptCompilerApi({ version: "7.0.0-tsgo" });
-  assert.equal(tsgoStub.ok, false, "Expected missing ScriptTarget (TS 7 tsgo) to fail fast");
   assert.equal(
-    /TypeScript 5\.x/i.test(tsgoStub.error || "") && /ScriptTarget/.test(tsgoStub.error || ""),
+    tsgoStub.ok,
+    false,
+    "Expected missing ScriptTarget (TS 7 tsgo) to fail fast",
+  );
+  assert.equal(
+    /TypeScript 5\.x/i.test(tsgoStub.error || "") &&
+      /ScriptTarget/.test(tsgoStub.error || ""),
     true,
     `Expected actionable error message, got: ${tsgoStub.error}`,
   );
   const realTs = checkTypeScriptCompilerRuntime(process.cwd());
-  assert.equal(realTs.ok, true, `Expected installed TypeScript 5.x runtime to pass: ${realTs.error || ""}`);
+  assert.equal(
+    realTs.ok,
+    true,
+    `Expected installed TypeScript 5.x runtime to pass: ${realTs.error || ""}`,
+  );
 }
 
 // 19. v5 Tiered src/lib/ category allowlist + src/components/ depth-2 + single-route shared component
@@ -837,16 +1006,23 @@ withFixture(
   {
     "src/lib/helper.ts": "export const x = 1;\n",
     "src/lib/billing/invoice.ts": "export const inv = 1;\n",
-    "src/components/shared/groups/GroupHeader.tsx": "export function GroupHeader() { return <div />; }\n",
-    "src/components/ui/hooks/useBadge.ts": "export function useBadge() { return 1; }\n",
-    "src/components/shared/hooks/useShared.ts": "export function useShared() { return 1; }\n",
-    "src/components/shared/hooks/nested/useNested.ts": "export function useNested() { return 1; }\n",
+    "src/components/shared/groups/GroupHeader.tsx":
+      "export function GroupHeader() { return <div />; }\n",
+    "src/components/ui/hooks/useBadge.ts":
+      "export function useBadge() { return 1; }\n",
+    "src/components/shared/hooks/useShared.ts":
+      "export function useShared() { return 1; }\n",
+    "src/components/shared/hooks/nested/useNested.ts":
+      "export function useNested() { return 1; }\n",
     "src/components/shared/utils/nested/helper.ts": "export const h = 1;\n",
     "src/components/ui/utils/cn.ts": "export const cn = () => '';\n",
     "src/components/ui/utils/nested/format.ts": "export const f = 1;\n",
-    "src/components/shell/hooks/nested/useShell.ts": "export function useShell() { return 1; }\n",
-    "src/components/shared/OnlyGroups.tsx": "export function OnlyGroups() { return <div />; }\n",
-    "src/components/shared/MultiRoute.tsx": "export function MultiRoute() { return <div />; }\n",
+    "src/components/shell/hooks/nested/useShell.ts":
+      "export function useShell() { return 1; }\n",
+    "src/components/shared/OnlyGroups.tsx":
+      "export function OnlyGroups() { return <div />; }\n",
+    "src/components/shared/MultiRoute.tsx":
+      "export function MultiRoute() { return <div />; }\n",
     "src/app/groups/page.tsx": `import { OnlyGroups } from "@/components/shared/OnlyGroups";
 import { MultiRoute } from "@/components/shared/MultiRoute";
 export default function Page() { return <><OnlyGroups /><MultiRoute /></>; }`,
@@ -856,21 +1032,109 @@ export default function Page() { return <MultiRoute />; }`,
   (dir) => {
     const lb = auditLayerBoundaries(dir);
     const lbRules = lb.violations.map((v) => `${v.rule}:${v.file}`);
-    assert.equal(lbRules.some((r) => r.startsWith("no-root-files-in-lib:src/lib/helper.ts")), true, "Expected root src/lib file to fail");
-    assert.equal(lbRules.some((r) => r.startsWith("no-root-files-in-lib:src/lib/billing/invoice.ts")), true, "Expected non-allowlisted src/lib category to fail");
-    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shared/groups")), true, "Expected depth-2 shared feature folder to fail");
-    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/ui/hooks")), true, "Expected ui/hooks to fail");
-    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shared/hooks/nested")), true, "Expected nested dir inside shared/hooks to fail");
-    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shared/utils/nested")), true, "Expected nested dir inside shared/utils to fail");
-    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/ui/utils/nested")), true, "Expected nested dir inside ui/utils to fail");
-    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shell/hooks/nested")), true, "Expected nested dir inside shell/hooks to fail");
-    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/shared/hooks/useShared.ts")), false, "Expected flat file inside shared/hooks to pass");
-    assert.equal(lbRules.some((r) => r.startsWith("components-colocation-boundary:src/components/ui/utils/cn.ts")), false, "Expected flat file inside ui/utils to pass");
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith("no-root-files-in-lib:src/lib/helper.ts"),
+      ),
+      true,
+      "Expected root src/lib file to fail",
+    );
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith("no-root-files-in-lib:src/lib/billing/invoice.ts"),
+      ),
+      true,
+      "Expected non-allowlisted src/lib category to fail",
+    );
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith(
+          "components-colocation-boundary:src/components/shared/groups",
+        ),
+      ),
+      true,
+      "Expected depth-2 shared feature folder to fail",
+    );
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith("components-colocation-boundary:src/components/ui/hooks"),
+      ),
+      true,
+      "Expected ui/hooks to fail",
+    );
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith(
+          "components-colocation-boundary:src/components/shared/hooks/nested",
+        ),
+      ),
+      true,
+      "Expected nested dir inside shared/hooks to fail",
+    );
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith(
+          "components-colocation-boundary:src/components/shared/utils/nested",
+        ),
+      ),
+      true,
+      "Expected nested dir inside shared/utils to fail",
+    );
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith(
+          "components-colocation-boundary:src/components/ui/utils/nested",
+        ),
+      ),
+      true,
+      "Expected nested dir inside ui/utils to fail",
+    );
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith(
+          "components-colocation-boundary:src/components/shell/hooks/nested",
+        ),
+      ),
+      true,
+      "Expected nested dir inside shell/hooks to fail",
+    );
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith(
+          "components-colocation-boundary:src/components/shared/hooks/useShared.ts",
+        ),
+      ),
+      false,
+      "Expected flat file inside shared/hooks to pass",
+    );
+    assert.equal(
+      lbRules.some((r) =>
+        r.startsWith(
+          "components-colocation-boundary:src/components/ui/utils/cn.ts",
+        ),
+      ),
+      false,
+      "Expected flat file inside ui/utils to pass",
+    );
 
     const arch = runArchitecturePatternAudit(dir);
-    const singleRoute = arch.violations.filter((v) => v.ruleId === "no-single-route-shared-component");
-    assert.equal(singleRoute.some((v) => v.file === "src/components/shared/OnlyGroups.tsx"), true, "Expected single-route shared component to fail");
-    assert.equal(singleRoute.some((v) => v.file === "src/components/shared/MultiRoute.tsx"), false, "Expected multi-route shared component to pass");
+    const singleRoute = arch.violations.filter(
+      (v) => v.ruleId === "no-single-route-shared-component",
+    );
+    assert.equal(
+      singleRoute.some(
+        (v) => v.file === "src/components/shared/OnlyGroups.tsx",
+      ),
+      true,
+      "Expected single-route shared component to fail",
+    );
+    assert.equal(
+      singleRoute.some(
+        (v) => v.file === "src/components/shared/MultiRoute.tsx",
+      ),
+      false,
+      "Expected multi-route shared component to pass",
+    );
   },
 );
 
@@ -881,7 +1145,11 @@ withFixture(
   },
   (dir) => {
     const res = auditSuppressions(dir);
-    assert.equal(res.violations.length > 0, true, "Expected @ts-ignore after regex literal to be caught");
+    assert.equal(
+      res.violations.length > 0,
+      true,
+      "Expected @ts-ignore after regex literal to be caught",
+    );
   },
 );
 
@@ -899,8 +1167,16 @@ withFixture(
     }`,
   );
   const sRules = new Set(compound.violations.map((v) => v.rule));
-  assert.equal(sRules.has("stub-dev-auth-bypass"), true, "Expected compound/aliased NODE_ENV auth bypass in src/proxy.ts to be caught");
-  assert.equal(sRules.has("stub-auth-bypass-flag"), true, "Expected bracket BYPASS_AUTH to be caught");
+  assert.equal(
+    sRules.has("stub-dev-auth-bypass"),
+    true,
+    "Expected compound/aliased NODE_ENV auth bypass in src/proxy.ts to be caught",
+  );
+  assert.equal(
+    sRules.has("stub-auth-bypass-flag"),
+    true,
+    "Expected bracket BYPASS_AUTH to be caught",
+  );
 
   const condTest = analyzeTestFile(
     "tests/unit/cond.test.ts",
@@ -913,7 +1189,9 @@ it("conditional only", () => {
     { strict: true },
   );
   assert.equal(
-    condTest.violations.some((v) => v.rule === "no-conditional-only-assertions"),
+    condTest.violations.some(
+      (v) => v.rule === "no-conditional-only-assertions",
+    ),
     true,
     "Expected conditional-only assertion test to be caught",
   );
@@ -934,7 +1212,9 @@ export const expensesService = Object.freeze({
   (dir) => {
     const res = auditLedgerAtomicity(dir);
     assert.equal(
-      res.violations.some((v) => (v.rule || v.ruleId) === "service-multi-mutation"),
+      res.violations.some(
+        (v) => (v.rule || v.ruleId) === "service-multi-mutation",
+      ),
       true,
       `Expected Object.freeze + as const + fromTable doubleWrite to fail atomicity: ${JSON.stringify(res.violations)}`,
     );
@@ -971,7 +1251,11 @@ ALTER POLICY "Users can read own expenses" ON public.expenses TO public USING (t
   },
   (dir) => {
     const res = auditSchemaContracts(dir);
-    assert.equal(res.violations.length > 0, true, "Expected ALTER POLICY relaxing RLS to TO public / USING (true) to be caught");
+    assert.equal(
+      res.violations.length > 0,
+      true,
+      "Expected ALTER POLICY relaxing RLS to TO public / USING (true) to be caught",
+    );
   },
 );
 
@@ -993,7 +1277,11 @@ ALTER POLICY "Users can read own expenses" ON public.expenses TO public USING (t
     permanent_authenticated_0029_exceptions: [{ cache_key: "new_exception" }],
   };
   const diffs = validateSplinterAllowlistAgainstBaseline(tampered, base);
-  assert.equal(diffs.length >= 4, true, `Expected all 4 allowlist tampering vectors to be caught, got: ${JSON.stringify(diffs)}`);
+  assert.equal(
+    diffs.length >= 4,
+    true,
+    `Expected all 4 allowlist tampering vectors to be caught, got: ${JSON.stringify(diffs)}`,
+  );
 }
 
 // 26. v5 Sim 5: Object-literal member single-caller tracking inside shared lib export
@@ -1011,12 +1299,20 @@ export const b = () => objBag.sharedFn(3);`,
   (dir) => {
     const res = runArchitecturePatternAudit(dir);
     assert.equal(
-      res.violations.some((v) => v.ruleId === "no-single-caller-lib-export" && v.message.includes("objBag.onlyOnce")),
+      res.violations.some(
+        (v) =>
+          v.ruleId === "no-single-caller-lib-export" &&
+          v.message.includes("objBag.onlyOnce"),
+      ),
       true,
       `Expected objBag.onlyOnce to be caught by no-single-caller-lib-export, got: ${JSON.stringify(res.violations)}`,
     );
     assert.equal(
-      res.violations.some((v) => v.ruleId === "no-single-caller-lib-export" && v.message.includes("objBag.sharedFn")),
+      res.violations.some(
+        (v) =>
+          v.ruleId === "no-single-caller-lib-export" &&
+          v.message.includes("objBag.sharedFn"),
+      ),
       false,
       "Expected 2-caller objBag.sharedFn to pass cleanly",
     );
@@ -1026,7 +1322,10 @@ export const b = () => objBag.sharedFn(3);`,
 // 27. v5 Sim 19: Per-export service-export-unanalyzable even alongside a valid service export
 withFixture(
   {
-    "verifications/tier1/arch/ledger-atomicity-allowlist.json": JSON.stringify({ maxTotalCount: 0, entries: [] }),
+    "verifications/tier1/arch/ledger-atomicity-allowlist.json": JSON.stringify({
+      maxTotalCount: 0,
+      entries: [],
+    }),
     "src/services/mixed.service.ts": `export const goodService = {
   async ping(sb: any) { return sb.from("expenses").select("*"); },
 };
@@ -1035,11 +1334,17 @@ export const unanalyzableService = getDynamicService();`,
   (dir) => {
     const res = auditLedgerAtomicity(dir);
     assert.equal(
-      res.violations.some((v) => v.ruleId === "service-export-unanalyzable" && v.id === "unanalyzableService.*"),
+      res.violations.some(
+        (v) =>
+          v.ruleId === "service-export-unanalyzable" &&
+          v.id === "unanalyzableService.*",
+      ),
       true,
       `Expected unanalyzableService.* to fail closed alongside goodService, got: ${JSON.stringify(res.violations)}`,
     );
   },
 );
 
-console.log("[tier1:self-test] PASS — all 27 blind contract-anchor & upgrade self-tests passed.");
+console.log(
+  "[tier1:self-test] PASS — all 27 blind contract-anchor & upgrade self-tests passed.",
+);

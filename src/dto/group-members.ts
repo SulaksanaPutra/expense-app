@@ -1,9 +1,5 @@
 import { createTransformer } from "@/lib/transform";
-import type {
-  GroupMember,
-  MemberRole,
-  MemberStatus,
-} from "@/types";
+import type { GroupMember, MemberRole, MemberStatus } from "@/types";
 import type { ApiResponse } from "./common";
 import type { UserResource } from "./users";
 

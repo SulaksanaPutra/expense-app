@@ -87,7 +87,10 @@ function getReturnedRootJsxElements(fnNode) {
     } else if (ts.isConditionalExpression(u)) {
       collectFromExpr(u.whenTrue);
       collectFromExpr(u.whenFalse);
-    } else if (ts.isBinaryExpression(u) && u.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+    } else if (
+      ts.isBinaryExpression(u) &&
+      u.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    ) {
       collectFromExpr(u.right);
     }
   }
@@ -190,7 +193,9 @@ function discoverUiInteractivePrimitives(rootDir) {
             for (const el of stmt.exportClause.elements) {
               if (el.isTypeOnly) continue;
               const exportedName = el.name.text;
-              const localName = el.propertyName ? el.propertyName.text : el.name.text;
+              const localName = el.propertyName
+                ? el.propertyName.text
+                : el.name.text;
               exportedNames.add(exportedName);
               if (localDecls.has(localName) && !localDecls.has(exportedName)) {
                 localDecls.set(exportedName, localDecls.get(localName));
@@ -253,10 +258,21 @@ function walk(dir, rootDir) {
  * never corrupt JSX tag boundaries.
  */
 function extractAstAttrValue(attr) {
-  if (!attr.initializer) return { present: true, isStatic: false, staticValue: null, isEmpty: false };
+  if (!attr.initializer)
+    return {
+      present: true,
+      isStatic: false,
+      staticValue: null,
+      isEmpty: false,
+    };
   if (ts.isStringLiteral(attr.initializer)) {
     const val = attr.initializer.text;
-    return { present: true, isStatic: true, staticValue: val, isEmpty: val.trim().length === 0 };
+    return {
+      present: true,
+      isStatic: true,
+      staticValue: val,
+      isEmpty: val.trim().length === 0,
+    };
   }
   if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
     let expr = attr.initializer.expression;
@@ -278,9 +294,19 @@ function extractAstAttrValue(attr) {
     }
     if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
       const val = expr.text;
-      return { present: true, isStatic: true, staticValue: val, isEmpty: val.trim().length === 0 };
+      return {
+        present: true,
+        isStatic: true,
+        staticValue: val,
+        isEmpty: val.trim().length === 0,
+      };
     }
-    return { present: true, isStatic: false, staticValue: null, isEmpty: false };
+    return {
+      present: true,
+      isStatic: false,
+      staticValue: null,
+      isEmpty: false,
+    };
   }
   return { present: true, isStatic: false, staticValue: null, isEmpty: false };
 }
@@ -306,16 +332,27 @@ function jsxElementHasRealVisibleText(jsxElement) {
         }
       }
       if (ts.isJsxElement(child)) {
-        const isAriaHidden = child.openingElement.attributes.properties.some((p) => {
-          if (!ts.isJsxAttribute(p) || !ts.isIdentifier(p.name) || p.name.text !== "aria-hidden") return false;
-          if (!p.initializer) return true;
-          if (ts.isStringLiteral(p.initializer)) return p.initializer.text === "true";
-          if (ts.isJsxExpression(p.initializer) && p.initializer.expression) {
-            return p.initializer.expression.kind === ts.SyntaxKind.TrueKeyword ||
-              (ts.isStringLiteral(p.initializer.expression) && p.initializer.expression.text === "true");
-          }
-          return false;
-        });
+        const isAriaHidden = child.openingElement.attributes.properties.some(
+          (p) => {
+            if (
+              !ts.isJsxAttribute(p) ||
+              !ts.isIdentifier(p.name) ||
+              p.name.text !== "aria-hidden"
+            )
+              return false;
+            if (!p.initializer) return true;
+            if (ts.isStringLiteral(p.initializer))
+              return p.initializer.text === "true";
+            if (ts.isJsxExpression(p.initializer) && p.initializer.expression) {
+              return (
+                p.initializer.expression.kind === ts.SyntaxKind.TrueKeyword ||
+                (ts.isStringLiteral(p.initializer.expression) &&
+                  p.initializer.expression.text === "true")
+              );
+            }
+            return false;
+          },
+        );
         if (!isAriaHidden) walkChildren(child.children);
       } else if (ts.isJsxFragment(child)) {
         walkChildren(child.children);
@@ -326,7 +363,11 @@ function jsxElementHasRealVisibleText(jsxElement) {
   return found;
 }
 
-function findJsxOpeningTags(source, filePath = "component.tsx", uiPrimitives = null) {
+function findJsxOpeningTags(
+  source,
+  filePath = "component.tsx",
+  uiPrimitives = null,
+) {
   const tags = [];
   const staticIdLines = new Map();
   const sf = ts.createSourceFile(
@@ -341,8 +382,7 @@ function findJsxOpeningTags(source, filePath = "component.tsx", uiPrimitives = n
     if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
       const tagName = node.tagName.getText(sf);
       const attrs = node.attributes.getText(sf);
-      const line =
-        sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
       const attrMap = new Map();
       let hasSpreadProps = false;
@@ -353,7 +393,12 @@ function findJsxOpeningTags(source, filePath = "component.tsx", uiPrimitives = n
           const pName = prop.name.getText(sf);
           const info = extractAstAttrValue(prop);
           attrMap.set(pName, info);
-          if (pName === "id" && info.isStatic && info.staticValue && !info.isEmpty) {
+          if (
+            pName === "id" &&
+            info.isStatic &&
+            info.staticValue &&
+            !info.isEmpty
+          ) {
             const lines = staticIdLines.get(info.staticValue) ?? [];
             lines.push(line);
             staticIdLines.set(info.staticValue, lines);
@@ -391,14 +436,17 @@ function hasProp(attrs, propName) {
 }
 
 function getStaticPropValue(attrs, propName) {
-  const re = new RegExp(`(?:^|[\\s{])${propName}\\s*=\\s*(?:"([^"]+)"|'([^']+)'|\\{\\s*["'\`]([^"'\`]+)["'\`]\\s*\\})`);
+  const re = new RegExp(
+    `(?:^|[\\s{])${propName}\\s*=\\s*(?:"([^"]+)"|'([^']+)'|\\{\\s*["'\`]([^"'\`]+)["'\`]\\s*\\})`,
+  );
   const match = attrs.match(re);
   return match ? match[1] || match[2] || match[3] || null : null;
 }
 
 function collectLabelHtmlForIds(source) {
   const ids = new Set();
-  const re = /<(?:label|Label)\b[^>]*\bhtmlFor\s*=\s*(?:"([^"]+)"|'([^']+)'|\{\s*["'`]([^"'`]+)["'`]\s*\})/g;
+  const re =
+    /<(?:label|Label)\b[^>]*\bhtmlFor\s*=\s*(?:"([^"]+)"|'([^']+)'|\{\s*["'`]([^"'`]+)["'`]\s*\})/g;
   let m;
   while ((m = re.exec(source)) !== null) {
     const val = m[1] || m[2] || m[3];
@@ -433,7 +481,11 @@ export function auditA11yDomIds(rootDir = process.cwd()) {
   for (const absPath of files) {
     const relPath = path.relative(root, absPath).split(path.sep).join("/");
     const source = fs.readFileSync(absPath, "utf8");
-    const { tags, staticIdLines } = findJsxOpeningTags(source, absPath, uiPrimitives);
+    const { tags, staticIdLines } = findJsxOpeningTags(
+      source,
+      absPath,
+      uiPrimitives,
+    );
     const labelHtmlForIds = collectLabelHtmlForIds(source);
     const isUiPrimitiveFile = relPath.startsWith("src/components/ui/");
 
@@ -443,7 +495,9 @@ export function auditA11yDomIds(rootDir = process.cwd()) {
           file: relPath,
           line: lines[1],
           tag: "duplicate-id",
-          missing: [`duplicate static id="${idVal}" (lines ${lines.join(", ")})`],
+          missing: [
+            `duplicate static id="${idVal}" (lines ${lines.join(", ")})`,
+          ],
         });
       }
     }
@@ -468,11 +522,15 @@ export function auditA11yDomIds(rootDir = process.cwd()) {
       const hasId =
         hasNonEmptyAttr(attrMap, "id") ||
         hasNonEmptyAttr(attrMap, "data-testid") ||
-        (tagName === "SegmentedControl" && hasNonEmptyAttr(attrMap, "idPrefix"));
+        (tagName === "SegmentedControl" &&
+          hasNonEmptyAttr(attrMap, "idPrefix"));
 
       const isFormField = FORM_FIELD_TAG_RE.test(tagName);
       const idInfo = attrMap.get("id");
-      const staticId = idInfo && idInfo.isStatic && !idInfo.isEmpty ? idInfo.staticValue : null;
+      const staticId =
+        idInfo && idInfo.isStatic && !idInfo.isEmpty
+          ? idInfo.staticValue
+          : null;
 
       let hasAccessibleName =
         hasNonEmptyAttr(attrMap, "aria-label") ||
@@ -522,7 +580,8 @@ function main() {
   const args = process.argv.slice(2);
   let rootDir = process.cwd();
   const asJson = args.includes("--json");
-  const failOnViolation = args.includes("--fail-on-violation") || process.env.CI === "true";
+  const failOnViolation =
+    args.includes("--fail-on-violation") || process.env.CI === "true";
   for (const arg of args) {
     if (arg.startsWith("--root=")) rootDir = arg.slice("--root=".length);
   }
@@ -550,7 +609,8 @@ function main() {
 
 const isDirectExecution =
   process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  path.resolve(process.argv[1]) ===
+    path.resolve(fileURLToPath(import.meta.url));
 
 if (isDirectExecution) {
   main();

@@ -206,7 +206,11 @@ function lineAt(text, index) {
 }
 
 export function auditSchemaContracts(rootDir = process.cwd()) {
-  const migrationsDir = path.join(path.resolve(rootDir), "supabase", "migrations");
+  const migrationsDir = path.join(
+    path.resolve(rootDir),
+    "supabase",
+    "migrations",
+  );
   const violations = [];
   const add = (rule, file, line, detail) =>
     violations.push({ rule, file, line, detail });
@@ -589,7 +593,13 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       /^\s*\(*\s*(?:\(\s*SELECT\s+)?auth\.uid\s*\(\s*\)\s*\)*\s+IS\s+NOT\s+NULL\s*\)*\s*$/i.test(
         expr,
       );
-    const validatePolicyBody = (rawPolicyName, tblName, policyBody, pLine, stmtKind) => {
+    const validatePolicyBody = (
+      rawPolicyName,
+      tblName,
+      policyBody,
+      pLine,
+      stmtKind,
+    ) => {
       if (stmtKind === "RLS policy" && !/\bTO\s+/i.test(policyBody)) {
         add(
           "no-permissive-rls-policy",
@@ -601,7 +611,10 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       const toRoleClauseMatch = policyBody.match(
         /\bTO\s+((?:(?!\b(?:USING|WITH\s+CHECK)\b)[^;])*)/i,
       );
-      if (toRoleClauseMatch && /\b(?:anon|public)\b/i.test(toRoleClauseMatch[1])) {
+      if (
+        toRoleClauseMatch &&
+        /\b(?:anon|public)\b/i.test(toRoleClauseMatch[1])
+      ) {
         add(
           "no-permissive-rls-policy",
           rel,
@@ -609,7 +622,11 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
           `${stmtKind} "${rawPolicyName}" on "public.${tblName}" grants access TO anon or public; restrict policies TO authenticated.`,
         );
       }
-      if (/\b(?:USING|WITH\s+CHECK)\s*\(\s*(?:true|1\s*=\s*1)\s*\)/i.test(policyBody)) {
+      if (
+        /\b(?:USING|WITH\s+CHECK)\s*\(\s*(?:true|1\s*=\s*1)\s*\)/i.test(
+          policyBody,
+        )
+      ) {
         add(
           "no-permissive-rls-policy",
           rel,
@@ -638,7 +655,10 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
             pLine,
             `${stmtKind} "${rawPolicyName}" on "public.${tblName}" USING (${usingExpr}) contains a tautological OR predicate.`,
           );
-        } else if (isBareAuthUidNotNull(usingExpr) || !hasTenantScopeRef(usingExpr)) {
+        } else if (
+          isBareAuthUidNotNull(usingExpr) ||
+          !hasTenantScopeRef(usingExpr)
+        ) {
           add(
             "no-permissive-rls-policy",
             rel,
@@ -647,7 +667,10 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
           );
         }
       }
-      const withCheckExpr = extractBalancedClause(policyBody, /\bWITH\s+CHECK\b/i);
+      const withCheckExpr = extractBalancedClause(
+        policyBody,
+        /\bWITH\s+CHECK\b/i,
+      );
       if (withCheckExpr !== null) {
         if (hasTautologyDisjunction(withCheckExpr)) {
           add(
@@ -656,7 +679,10 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
             pLine,
             `${stmtKind} "${rawPolicyName}" on "public.${tblName}" WITH CHECK (${withCheckExpr}) contains a tautological OR predicate.`,
           );
-        } else if (isBareAuthUidNotNull(withCheckExpr) || !hasTenantScopeRef(withCheckExpr)) {
+        } else if (
+          isBareAuthUidNotNull(withCheckExpr) ||
+          !hasTenantScopeRef(withCheckExpr)
+        ) {
           add(
             "no-permissive-rls-policy",
             rel,
@@ -716,16 +742,29 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         if (!tablesEverHadPolicy.has(ev.tblName)) {
           tablesEverHadPolicy.set(ev.tblName, { file: rel, line: ev.pLine });
         }
-        validatePolicyBody(ev.rawName, ev.tblName, ev.policyBody, ev.pLine, "RLS policy");
+        validatePolicyBody(
+          ev.rawName,
+          ev.tblName,
+          ev.policyBody,
+          ev.pLine,
+          "RLS policy",
+        );
       } else if (ev.type === "alter") {
-        validatePolicyBody(ev.rawName, ev.tblName, ev.policyBody, ev.pLine, "ALTER POLICY");
+        validatePolicyBody(
+          ev.rawName,
+          ev.tblName,
+          ev.policyBody,
+          ev.pLine,
+          "ALTER POLICY",
+        );
       } else if (ev.type === "drop") {
         activePoliciesByTable.get(ev.tblName)?.delete(ev.policyName);
       }
     }
 
     // 5. Zero CREATE VIEW statements (including inside DO $$ blocks)
-    const createViewRe = /\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+)?VIEW\b/gi;
+    const createViewRe =
+      /\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+)?VIEW\b/gi;
     while ((m = createViewRe.exec(commentFreeSql)) !== null) {
       add(
         "no-sql-views",
@@ -736,7 +775,8 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
     }
 
     // 6. Zero TRUNCATE statements (including inside DO $$ blocks)
-    const truncateRe = /(?<!\b(?:BEFORE|AFTER|OR)\s+)\bTRUNCATE\s+(?:TABLE\s+)?(?!ON\b|EXECUTE\b)/gi;
+    const truncateRe =
+      /(?<!\b(?:BEFORE|AFTER|OR)\s+)\bTRUNCATE\s+(?:TABLE\s+)?(?!ON\b|EXECUTE\b)/gi;
     while ((m = truncateRe.exec(commentFreeSql)) !== null) {
       add(
         "no-truncate-in-migrations",
@@ -747,7 +787,8 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
     }
 
     // Collect DO $$ ... $$ blocks for ledger sync inspection
-    const doBlockRe = /\bDO\s+(?:LANGUAGE\s+[a-z0-9_]+\s+)?(\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$)([\s\S]*?)\1/gi;
+    const doBlockRe =
+      /\bDO\s+(?:LANGUAGE\s+[a-z0-9_]+\s+)?(\$(?:[a-zA-Z_][a-zA-Z0-9_]*)?\$)([\s\S]*?)\1/gi;
     while ((m = doBlockRe.exec(commentFreeSql)) !== null) {
       doBlocks.push({
         file: rel,
@@ -770,17 +811,24 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
         const closeBodyIdx = rest.indexOf(tag, dollarMatch.index + tag.length);
         if (closeBodyIdx !== -1) {
           const semiAfterBody = rest.indexOf(";", closeBodyIdx + tag.length);
-          stmtEndOffset = semiAfterBody !== -1 ? semiAfterBody + 1 : rest.length;
+          stmtEndOffset =
+            semiAfterBody !== -1 ? semiAfterBody + 1 : rest.length;
         }
       }
       const fnStmt = stmtEndOffset > 0 ? rest.slice(0, stmtEndOffset) : rest;
-      const rawFnStmt = commentFreeSql.slice(startIdx, startIdx + fnStmt.length);
+      const rawFnStmt = commentFreeSql.slice(
+        startIdx,
+        startIdx + fnStmt.length,
+      );
       let fnSignature = fnStmt;
       let rawFnSignature = rawFnStmt;
       let fnBody = "";
       if (dollarMatch && dollarMatch.index !== undefined) {
         const tag = dollarMatch[0];
-        const closeBodyIdx = fnStmt.indexOf(tag, dollarMatch.index + tag.length);
+        const closeBodyIdx = fnStmt.indexOf(
+          tag,
+          dollarMatch.index + tag.length,
+        );
         if (closeBodyIdx !== -1) {
           fnBody = fnStmt.slice(dollarMatch.index + tag.length, closeBodyIdx);
           fnSignature =
@@ -822,7 +870,9 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
       const rawAlterStmt = commentFreeSql.slice(m.index, m.index + stmt.length);
       if (
         /\bSECURITY\s+DEFINER\b/i.test(rawAlterStmt) &&
-        !/\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(rawAlterStmt)
+        !/\bSET\s+search_path\s*(?:=|TO)\s*(?:''|"")(?=\s|$|;|,|\$)/i.test(
+          rawAlterStmt,
+        )
       ) {
         add(
           "security-definer-search-path",
@@ -859,7 +909,9 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
   }
 
   // 8b. Active non-trigger SQL RPC & DO $$ block invariants
-  const hasReadModelRecomputeFn = activeFunctions.has("recompute_group_read_models");
+  const hasReadModelRecomputeFn = activeFunctions.has(
+    "recompute_group_read_models",
+  );
   const recomputeFnBody =
     activeFunctions.get("recompute_group_read_models")?.body ?? "";
   const ledgerSourceTables = new Set();
@@ -897,7 +949,9 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
 
   for (const [fnName, info] of activeFunctions.entries()) {
     if (/\bRETURNS\s+TRIGGER\b/i.test(info.header)) continue;
-    const callsRecompute = /\brecompute_group_read_models\s*\(/i.test(info.body);
+    const callsRecompute = /\brecompute_group_read_models\s*\(/i.test(
+      info.body,
+    );
 
     if (
       hasReadModelRecomputeFn &&
@@ -915,7 +969,8 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
     }
 
     if (/\bDELETE\s+FROM\s+(?:public\.)?users\b/i.test(info.body)) {
-      const recomputeBody = activeFunctions.get("recompute_group_read_models")?.body ?? "";
+      const recomputeBody =
+        activeFunctions.get("recompute_group_read_models")?.body ?? "";
       const missingFkTables = Array.from(nonCascadingUserFkTables)
         .filter((tbl) => activeTables.has(tbl))
         .filter((tbl) => {
@@ -969,7 +1024,11 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
 
     const entityInterfaces = new Map();
     for (const entry of fs.readdirSync(typesDir)) {
-      if (!entry.endsWith(".ts") || entry === "database.ts" || entry === "index.ts") {
+      if (
+        !entry.endsWith(".ts") ||
+        entry === "database.ts" ||
+        entry === "index.ts"
+      ) {
         continue;
       }
       const fPath = path.join(typesDir, entry);
@@ -993,9 +1052,10 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
           const props = new Map();
           for (const member of members) {
             if (ts.isPropertySignature(member) && member.name) {
-              const propName = ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
-                ? member.name.text
-                : member.name.getText(sf);
+              const propName =
+                ts.isIdentifier(member.name) || ts.isStringLiteral(member.name)
+                  ? member.name.text
+                  : member.name.getText(sf);
               const propLine =
                 sf.getLineAndCharacterOfPosition(member.getStart(sf)).line + 1;
               props.set(propName, {
@@ -1038,7 +1098,9 @@ export function auditSchemaContracts(rootDir = process.cwd()) {
                 sub.type
               ) {
                 const rowText = sub.type.getText(dbSf).trim();
-                const asRowMatch = rowText.match(/\bAsRow<\s*([A-Za-z0-9_]+)\s*>/);
+                const asRowMatch = rowText.match(
+                  /\bAsRow<\s*([A-Za-z0-9_]+)\s*>/,
+                );
                 const directMatch = rowText.match(/^([A-Z][A-Za-z0-9_]+)$/);
                 const entityName = asRowMatch?.[1] ?? directMatch?.[1];
                 if (entityName) {
@@ -1138,7 +1200,9 @@ function main() {
       `[tier1:schema-contracts] FAIL — ${result.totalViolations} violation(s):\n`,
     );
     for (const v of result.violations) {
-      process.stdout.write(`  - [${v.rule}] ${v.file}:${v.line} — ${v.detail}\n`);
+      process.stdout.write(
+        `  - [${v.rule}] ${v.file}:${v.line} — ${v.detail}\n`,
+      );
     }
   }
   process.exit(result.ok ? 0 : 1);
@@ -1146,7 +1210,8 @@ function main() {
 
 const isDirectExecution =
   process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  path.resolve(process.argv[1]) ===
+    path.resolve(fileURLToPath(import.meta.url));
 
 if (isDirectExecution) {
   main();

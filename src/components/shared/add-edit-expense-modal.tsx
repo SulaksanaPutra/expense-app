@@ -30,9 +30,40 @@ export interface AddEditExpenseModalProps {
   mode?: "create" | "edit" | "adjustment";
   expense?: ExpenseResource | null;
   onSwitchToAdjustment?: () => void;
-  groups: Array<(Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }>;
+  groups: Array<
+    (Pick<
+      GroupResource,
+      "id" | "name" | "status" | "groupType" | "baseCurrency"
+    > &
+      Partial<
+        Pick<
+          GroupResource,
+          "slug" | "category" | "splitMode" | "currentUserRole"
+        >
+      > & {
+        currentUserStatus?: ShellMembershipResource["status"] | null;
+        activeSplitCount: number;
+      }) & {
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+    }
+  >;
   activeGroupId: string;
-  currentUser: (ShellUserResource & { autoIncludeInExpenses?: boolean; receiptStorageUsedBytes?: number; defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"] }) | null;
+  currentUser:
+    | (ShellUserResource & {
+        autoIncludeInExpenses?: boolean;
+        receiptStorageUsedBytes?: number;
+        defaultSplitMethod?: UserSettingResource["notificationPrefs"]["defaultSplitMethod"];
+      })
+    | null;
   cycle?: string;
   onReceiptStorageUsedBytesChange?: (usedBytes: number) => void;
   onCreated?: (expense: ExpenseResource) => void;
@@ -46,7 +77,8 @@ export interface AddEditExpenseModalProps {
 
 export function AddEditExpenseModal(props: AddEditExpenseModalProps) {
   const isEditMode = props.mode === "edit" && Boolean(props.expense);
-  const isAdjustmentMode = props.mode === "adjustment" && Boolean(props.expense);
+  const isAdjustmentMode =
+    props.mode === "adjustment" && Boolean(props.expense);
   const activeKey =
     isEditMode && props.expense
       ? `edit-${props.expense.id}`
@@ -129,8 +161,16 @@ function AddEditExpenseModalInner({
       <Dialog
         id="add-edit-expense-dialog"
         open={open}
-        onClose={() => { if (!state.isSubmitting) onClose(); }}
-        title={state.isAdjustmentMode ? "Log Offsetting Adjustment" : state.isEditMode ? "Edit Expense" : "Add Expense"}
+        onClose={() => {
+          if (!state.isSubmitting) onClose();
+        }}
+        title={
+          state.isAdjustmentMode
+            ? "Log Offsetting Adjustment"
+            : state.isEditMode
+              ? "Edit Expense"
+              : "Add Expense"
+        }
         description={
           state.isAdjustmentMode && expense
             ? `Creating an offsetting adjustment for "${expense.description}" (${formatMinorUnits(expense.amountCents, expense.currency)})`
@@ -151,7 +191,13 @@ function AddEditExpenseModalInner({
             onClick={() => setGuideReplayEpoch((n) => n + 1)}
           />
         }
-        overlay={<ModalSpotlightOverlay scope="add-expense" open={open} replayEpoch={guideReplayEpoch} />}
+        overlay={
+          <ModalSpotlightOverlay
+            scope="add-expense"
+            open={open}
+            replayEpoch={guideReplayEpoch}
+          />
+        }
         footer={
           <ExpenseModalFooter
             formId={formId}
@@ -170,9 +216,15 @@ function AddEditExpenseModalInner({
             onRemoveAttachedFile={state.handleRemoveAttachedFile}
             onRemoveExistingReceipt={() => state.setExistingReceiptUrl(null)}
             isSubmitting={state.isSubmitting}
-            isDisabled={state.isSubmitting || state.isReadOnly || state.isFormerMemberInSelectedGroup}
+            isDisabled={
+              state.isSubmitting ||
+              state.isReadOnly ||
+              state.isFormerMemberInSelectedGroup
+            }
             saveLabel={saveLabel}
-            onClose={() => { if (!state.isSubmitting) onClose(); }}
+            onClose={() => {
+              if (!state.isSubmitting) onClose();
+            }}
           />
         }
       >
@@ -188,7 +240,9 @@ function AddEditExpenseModalInner({
             isAdjustmentMode={state.isAdjustmentMode}
             isLockedExpense={state.isLockedExpense}
             isFormerMemberInSelectedGroup={state.isFormerMemberInSelectedGroup}
-            isExpenseCreationBlockedByPolicy={state.isExpenseCreationBlockedByPolicy}
+            isExpenseCreationBlockedByPolicy={
+              state.isExpenseCreationBlockedByPolicy
+            }
             isReadOnly={state.isReadOnly}
             expense={expense}
             selectedGroup={state.selectedGroup}
@@ -215,13 +269,28 @@ function AddEditExpenseModalInner({
             memberOptions={state.memberOptions}
             onSwitchToAdjustment={onSwitchToAdjustment}
             onOpenCreateGroup={() => state.setCreateGroupOpen(true)}
-            onDescriptionChange={(val) => { state.setDescription(val); state.setServerError(null); }}
-            onDescriptionBlur={() => state.setTouched((prev) => ({ ...prev, description: true }))}
-            onAmountChange={(val) => { state.setAmountInput(val); state.setServerError(null); }}
-            onAmountBlur={() => state.setTouched((prev) => ({ ...prev, amount: true }))}
-            onCurrencyChange={(val) => { state.setEntryCurrency(val); state.setServerError(null); }}
+            onDescriptionChange={(val) => {
+              state.setDescription(val);
+              state.setServerError(null);
+            }}
+            onDescriptionBlur={() =>
+              state.setTouched((prev) => ({ ...prev, description: true }))
+            }
+            onAmountChange={(val) => {
+              state.setAmountInput(val);
+              state.setServerError(null);
+            }}
+            onAmountBlur={() =>
+              state.setTouched((prev) => ({ ...prev, amount: true }))
+            }
+            onCurrencyChange={(val) => {
+              state.setEntryCurrency(val);
+              state.setServerError(null);
+            }}
             onDateChange={state.setExpenseDate}
-            onDateBlur={() => state.setTouched((prev) => ({ ...prev, date: true }))}
+            onDateBlur={() =>
+              state.setTouched((prev) => ({ ...prev, date: true }))
+            }
             onGroupChange={state.handleGroupChange}
             onCategoryChange={state.setCategory}
             onPaidByChange={state.setPaidBy}
@@ -242,13 +311,17 @@ function AddEditExpenseModalInner({
           <div data-modal-tour="split-method" className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-on-surface-variant">Split Method</span>
+                <span className="text-xs font-semibold text-on-surface-variant">
+                  Split Method
+                </span>
                 <InfoTooltip
                   label="About Split Methods"
                   content="Choose Equal, Percentage, Exact amounts, or Shares. Any leftover pennies are assigned automatically using deterministic rounding."
                 />
               </span>
-              <span className="text-label-sm font-semibold text-primary tabular-nums">{distributionSummary}</span>
+              <span className="text-label-sm font-semibold text-primary tabular-nums">
+                {distributionSummary}
+              </span>
             </div>
             <SegmentedControl
               id="expense-modal-split-method"
@@ -256,7 +329,10 @@ function AddEditExpenseModalInner({
               ariaLabel="Split Method"
               variant="split-method"
               fullWidth
-              options={SPLIT_METHOD_OPTIONS.map((opt) => ({ ...opt, disabled: state.isReadOnly }))}
+              options={SPLIT_METHOD_OPTIONS.map((opt) => ({
+                ...opt,
+                disabled: state.isReadOnly,
+              }))}
               value={state.splitMethod}
               onChange={state.handleSplitMethodChange}
             />
@@ -288,15 +364,21 @@ function AddEditExpenseModalInner({
             tipMode={state.tipMode}
             onToggleMember={(memberId) =>
               state.setIncludedMemberIds((prev) =>
-                prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId],
+                prev.includes(memberId)
+                  ? prev.filter((id) => id !== memberId)
+                  : [...prev, memberId],
               )
             }
             onDistributeEvenly={state.handleDistributeEvenly}
             onToggleTaxTip={() => state.setTaxTipOpen((prev) => !prev)}
             onTaxInputChange={state.setTaxInput}
-            onToggleTaxMode={() => state.setTaxMode((m) => (m === "percent" ? "amount" : "percent"))}
+            onToggleTaxMode={() =>
+              state.setTaxMode((m) => (m === "percent" ? "amount" : "percent"))
+            }
             onTipInputChange={state.setTipInput}
-            onToggleTipMode={() => state.setTipMode((m) => (m === "percent" ? "amount" : "percent"))}
+            onToggleTipMode={() =>
+              state.setTipMode((m) => (m === "percent" ? "amount" : "percent"))
+            }
             onTaxTipApplied={(nextExact, newTotalFormatted) => {
               state.setExactInputs(nextExact);
               state.setEntryCurrency(state.baseCurrency);
@@ -306,8 +388,12 @@ function AddEditExpenseModalInner({
             }}
             onTaxTipError={state.setServerError}
             onPercentageChange={state.handlePercentageChange}
-            onExactChange={(memberId, val) => state.setExactInputs((prev) => ({ ...prev, [memberId]: val }))}
-            onShareChange={(memberId, val) => state.setShareInputs((prev) => ({ ...prev, [memberId]: val }))}
+            onExactChange={(memberId, val) =>
+              state.setExactInputs((prev) => ({ ...prev, [memberId]: val }))
+            }
+            onShareChange={(memberId, val) =>
+              state.setShareInputs((prev) => ({ ...prev, [memberId]: val }))
+            }
           />
         </form>
       </Dialog>

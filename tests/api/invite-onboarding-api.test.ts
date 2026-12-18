@@ -123,7 +123,11 @@ function createInMemorySupabase(db: InMemoryDb) {
       if (table === "groups") {
         return {
           select: () => {
-            const filters: Array<{ col: string; val: unknown; op?: "eq" | "in" | "neq" }> = [];
+            const filters: Array<{
+              col: string;
+              val: unknown;
+              op?: "eq" | "in" | "neq";
+            }> = [];
             const run = async () => ({
               data: filterRows(db.groups, filters).map((g) => ({ ...g })),
               error: null,
@@ -150,8 +154,9 @@ function createInMemorySupabase(db: InMemoryDb) {
                 const { data } = await run();
                 return { data: data[0] ?? null, error: null };
               },
-              then: (cb: (v: { data: InMemoryGroupRow[]; error: null }) => unknown) =>
-                run().then(cb),
+              then: (
+                cb: (v: { data: InMemoryGroupRow[]; error: null }) => unknown,
+              ) => run().then(cb),
             };
             return builder;
           },
@@ -184,9 +189,15 @@ function createInMemorySupabase(db: InMemoryDb) {
       if (table === "group_members") {
         return {
           select: () => {
-            const filters: Array<{ col: string; val: unknown; op?: "eq" | "in" }> = [];
+            const filters: Array<{
+              col: string;
+              val: unknown;
+              op?: "eq" | "in";
+            }> = [];
             const run = async () => {
-              const rows = filterRows(db.group_members, filters).map((m) => ({ ...m }));
+              const rows = filterRows(db.group_members, filters).map((m) => ({
+                ...m,
+              }));
               return {
                 data: rows,
                 error: null,
@@ -211,12 +222,19 @@ function createInMemorySupabase(db: InMemoryDb) {
               single: async () => {
                 const { data } = await run();
                 if (!data[0]) {
-                  return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                  return {
+                    data: null,
+                    error: { code: "PGRST116", message: "No rows" },
+                  };
                 }
                 return { data: data[0], error: null };
               },
               then: (
-                cb: (v: { data: InMemoryMemberRow[]; error: null; count: number }) => unknown,
+                cb: (v: {
+                  data: InMemoryMemberRow[];
+                  error: null;
+                  count: number;
+                }) => unknown,
               ) => run().then(cb),
             };
             return builder;
@@ -227,8 +245,9 @@ function createInMemorySupabase(db: InMemoryDb) {
               select: () => ({
                 single: async () => ({ data: row, error: null }),
               }),
-              then: (cb: (v: { data: InMemoryMemberRow; error: null }) => unknown) =>
-                Promise.resolve({ data: row, error: null }).then(cb),
+              then: (
+                cb: (v: { data: InMemoryMemberRow; error: null }) => unknown,
+              ) => Promise.resolve({ data: row, error: null }).then(cb),
             };
           },
           update: (patch: Partial<InMemoryMemberRow>) => {
@@ -260,7 +279,11 @@ function createInMemorySupabase(db: InMemoryDb) {
       if (table === "group_invites") {
         return {
           select: () => {
-            const filters: Array<{ col: string; val: unknown; op?: "eq" | "in" }> = [];
+            const filters: Array<{
+              col: string;
+              val: unknown;
+              op?: "eq" | "in";
+            }> = [];
             const run = async () => ({
               data: filterRows(db.group_invites, filters),
               error: null,
@@ -277,12 +300,19 @@ function createInMemorySupabase(db: InMemoryDb) {
               single: async () => {
                 const { data } = await run();
                 if (!data[0]) {
-                  return { data: null, error: { code: "PGRST116", message: "No rows" } };
+                  return {
+                    data: null,
+                    error: { code: "PGRST116", message: "No rows" },
+                  };
                 }
                 return { data: data[0], error: null };
               },
-              then: (cb: (v: { data: Array<Record<string, unknown>>; error: null }) => unknown) =>
-                run().then(cb),
+              then: (
+                cb: (v: {
+                  data: Array<Record<string, unknown>>;
+                  error: null;
+                }) => unknown,
+              ) => run().then(cb),
             };
             return builder;
           },
@@ -371,14 +401,27 @@ function createInMemorySupabase(db: InMemoryDb) {
         p_slug?: string;
       },
     ) => {
-      if (fnName === "create_group_invite_atomic" && args?.p_group_id && args?.p_user_id) {
+      if (
+        fnName === "create_group_invite_atomic" &&
+        args?.p_group_id &&
+        args?.p_user_id
+      ) {
         const g = db.groups.find((row) => row.id === args.p_group_id);
-        if (!g) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        if (!g)
+          return {
+            data: null,
+            error: { code: "PGRST116", message: "No rows" },
+          };
         if (g.status === "ARCHIVED") {
-          return { data: null, error: { code: "P0001", message: "GROUP_ARCHIVED" } };
+          return {
+            data: null,
+            error: { code: "P0001", message: "GROUP_ARCHIVED" },
+          };
         }
         const nowMs = Date.now();
-        const expiresAt = args.p_expires_at ?? new Date(nowMs + 14 * 24 * 60 * 60 * 1000).toISOString();
+        const expiresAt =
+          args.p_expires_at ??
+          new Date(nowMs + 14 * 24 * 60 * 60 * 1000).toISOString();
         const token =
           args.p_token ??
           createSignedInviteToken({
@@ -403,7 +446,11 @@ function createInMemorySupabase(db: InMemoryDb) {
       }
       if (fnName === "get_group_invite_context_by_slug" && args?.p_slug) {
         const g = db.groups.find((row) => row.slug === args.p_slug);
-        if (!g) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        if (!g)
+          return {
+            data: null,
+            error: { code: "PGRST116", message: "No rows" },
+          };
         return {
           data: {
             id: g.id,
@@ -418,18 +465,35 @@ function createInMemorySupabase(db: InMemoryDb) {
           error: null,
         };
       }
-      if (fnName === "accept_group_invite_atomic" && args?.p_slug && args?.p_user_id) {
+      if (
+        fnName === "accept_group_invite_atomic" &&
+        args?.p_slug &&
+        args?.p_user_id
+      ) {
         const g = db.groups.find((row) => row.slug === args.p_slug);
-        if (!g) return { data: null, error: { code: "PGRST116", message: "No rows" } };
+        if (!g)
+          return {
+            data: null,
+            error: { code: "PGRST116", message: "No rows" },
+          };
         if (g.status === "ARCHIVED") {
-          return { data: null, error: { code: "P0001", message: "GROUP_ARCHIVED" } };
+          return {
+            data: null,
+            error: { code: "P0001", message: "GROUP_ARCHIVED" },
+          };
         }
-        if (typeof args.p_token_version === "number" && g.invite_token_version !== args.p_token_version) {
+        if (
+          typeof args.p_token_version === "number" &&
+          g.invite_token_version !== args.p_token_version
+        ) {
           return { data: { rejected_code: "REVOKED" }, error: null };
         }
         const inv = db.group_invites.find((i) => i.token === args.p_token);
         if (inv && inv.status !== "PENDING") {
-          return { data: null, error: { code: "P0001", message: "INVITE_NOT_PENDING" } };
+          return {
+            data: null,
+            error: { code: "P0001", message: "INVITE_NOT_PENDING" },
+          };
         }
         let member = db.group_members.find(
           (m) => m.group_id === g.id && m.user_id === args.p_user_id,
@@ -461,7 +525,10 @@ function createInMemorySupabase(db: InMemoryDb) {
           error: null,
         };
       }
-      return { data: null, error: { code: "PGRST202", message: `Unknown rpc ${fnName}` } };
+      return {
+        data: null,
+        error: { code: "PGRST202", message: `Unknown rpc ${fnName}` },
+      };
     },
   };
 }
@@ -481,13 +548,15 @@ vi.mock("@/lib/auth/guards", async () => {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => createInMemorySupabase(activeDb),
-  createWrappedClient: async () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
+  createWrappedClient: async () =>
+    wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   hasSupabaseAdminEnv: () => false,
   createAdminClient: () => createInMemorySupabase(activeDb),
-  createWrappedAdminClient: () => wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
+  createWrappedAdminClient: () =>
+    wrapSupabaseClient(createInMemorySupabase(activeDb) as never),
 }));
 
 import { app } from "@/app/api/[[...route]]/route";
@@ -495,7 +564,9 @@ import { app } from "@/app/api/[[...route]]/route";
 describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", () => {
   const TS = "2026-10-01T00:00:00.000Z";
 
-  function makeGroup(overrides: Partial<InMemoryGroupRow> = {}): InMemoryGroupRow {
+  function makeGroup(
+    overrides: Partial<InMemoryGroupRow> = {},
+  ): InMemoryGroupRow {
     return {
       id: GRP_REV,
       name: "Tahoe Cabin",
@@ -562,11 +633,51 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
         }),
       ],
       group_members: [
-        { group_id: GRP_CUSTOM, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 40, share_units: 1, joined_at: TS },
-        { group_id: GRP_CUSTOM, user_id: U2, role: "MEMBER", status: "ACTIVE", share_percentage: 30, share_units: 1, joined_at: TS },
-        { group_id: GRP_CUSTOM, user_id: U3, role: "MEMBER", status: "ACTIVE", share_percentage: 20, share_units: 1, joined_at: TS },
-        { group_id: GRP_CUSTOM, user_id: U4, role: "MEMBER", status: "ACTIVE", share_percentage: 10, share_units: 1, joined_at: TS },
-        { group_id: GRP_CUSTOM, user_id: U5, role: "MEMBER", status: "ACTIVE", share_percentage: 0, share_units: 1, joined_at: TS },
+        {
+          group_id: GRP_CUSTOM,
+          user_id: U1,
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 40,
+          share_units: 1,
+          joined_at: TS,
+        },
+        {
+          group_id: GRP_CUSTOM,
+          user_id: U2,
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 30,
+          share_units: 1,
+          joined_at: TS,
+        },
+        {
+          group_id: GRP_CUSTOM,
+          user_id: U3,
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 20,
+          share_units: 1,
+          joined_at: TS,
+        },
+        {
+          group_id: GRP_CUSTOM,
+          user_id: U4,
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 10,
+          share_units: 1,
+          joined_at: TS,
+        },
+        {
+          group_id: GRP_CUSTOM,
+          user_id: U5,
+          role: "MEMBER",
+          status: "ACTIVE",
+          share_percentage: 0,
+          share_units: 1,
+          joined_at: TS,
+        },
       ],
       expenses: [
         {
@@ -624,7 +735,15 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
       ],
       groups: [makeGroup()],
       group_members: [
-        { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 100, share_units: 1, joined_at: TS },
+        {
+          group_id: GRP_REV,
+          user_id: U1,
+          role: "ADMIN",
+          status: "ACTIVE",
+          share_percentage: 100,
+          share_units: 1,
+          joined_at: TS,
+        },
       ],
       expenses: [],
       group_invites: [],
@@ -647,7 +766,10 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
     const createdJson = (await createRes.json()) as {
       data: { id: string; invitePath: string };
     };
-    const token = new URL(createdJson.data.invitePath, "http://localhost").searchParams.get("token")!;
+    const token = new URL(
+      createdJson.data.invitePath,
+      "http://localhost",
+    ).searchParams.get("token")!;
 
     getUserMock.mockResolvedValue({
       data: { user: { id: U2, email: "u2@example.com" } },
@@ -677,11 +799,27 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
           { id: U2, email: "u2@example.com", full_name: "Elena" },
         ],
         groups: [
-          makeGroup({ id: GRP_REV, slug: "tahoe-rev", invite_token_version: 2 }),
-          makeGroup({ id: GRP_CUSTOM, slug: "archived-trip", status: "ARCHIVED" }),
+          makeGroup({
+            id: GRP_REV,
+            slug: "tahoe-rev",
+            invite_token_version: 2,
+          }),
+          makeGroup({
+            id: GRP_CUSTOM,
+            slug: "archived-trip",
+            status: "ARCHIVED",
+          }),
         ],
         group_members: [
-          { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 100, share_units: 1, joined_at: TS },
+          {
+            group_id: GRP_REV,
+            user_id: U1,
+            role: "ADMIN",
+            status: "ACTIVE",
+            share_percentage: 100,
+            share_units: 1,
+            joined_at: TS,
+          },
         ],
         expenses: [],
         group_invites: [],
@@ -705,11 +843,14 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
       });
 
       getUserMock.mockResolvedValue({ data: { user: null }, error: null });
-      const unauthRes = await app.request("http://localhost:3000/api/group-invites/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: "tahoe-rev", token: validToken }),
-      });
+      const unauthRes = await app.request(
+        "http://localhost:3000/api/group-invites/accept",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: "tahoe-rev", token: validToken }),
+        },
+      );
       expect(unauthRes.status).toBe(401);
 
       getUserMock.mockResolvedValue({
@@ -717,25 +858,34 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
         error: null,
       });
 
-      const emptyTokenRes = await app.request("http://localhost:3000/api/group-invites/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: "tahoe-rev", token: "   " }),
-      });
+      const emptyTokenRes = await app.request(
+        "http://localhost:3000/api/group-invites/accept",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: "tahoe-rev", token: "   " }),
+        },
+      );
       expect(emptyTokenRes.status).toBe(400);
 
-      const archivedRes = await app.request("http://localhost:3000/api/group-invites/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: "archived-trip", token: archivedToken }),
-      });
+      const archivedRes = await app.request(
+        "http://localhost:3000/api/group-invites/accept",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: "archived-trip", token: archivedToken }),
+        },
+      );
       expect(archivedRes.status).toBe(409);
 
-      const staleRes = await app.request("http://localhost:3000/api/group-invites/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: "tahoe-rev", token: staleVersionToken }),
-      });
+      const staleRes = await app.request(
+        "http://localhost:3000/api/group-invites/accept",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: "tahoe-rev", token: staleVersionToken }),
+        },
+      );
       expect(staleRes.status).toBe(400);
 
       activeDb.group_invites.push({
@@ -748,11 +898,14 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
         expires_at: TS,
         created_at: TS,
       });
-      const nonPendingRes = await app.request("http://localhost:3000/api/group-invites/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: "tahoe-rev", token: validToken }),
-      });
+      const nonPendingRes = await app.request(
+        "http://localhost:3000/api/group-invites/accept",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: "tahoe-rev", token: validToken }),
+        },
+      );
       expect(nonPendingRes.status).toBe(409);
       expect(activeDb.group_members).toHaveLength(1);
     });
@@ -763,9 +916,23 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
           { id: U1, email: "u1@example.com", full_name: "Alex" },
           { id: U2, email: "u2@example.com", full_name: "Elena" },
         ],
-        groups: [makeGroup({ id: GRP_REV, slug: "tahoe-rev", invite_token_version: 1 })],
+        groups: [
+          makeGroup({
+            id: GRP_REV,
+            slug: "tahoe-rev",
+            invite_token_version: 1,
+          }),
+        ],
         group_members: [
-          { group_id: GRP_REV, user_id: U1, role: "ADMIN", status: "ACTIVE", share_percentage: 60, share_units: 1, joined_at: TS },
+          {
+            group_id: GRP_REV,
+            user_id: U1,
+            role: "ADMIN",
+            status: "ACTIVE",
+            share_percentage: 60,
+            share_units: 1,
+            joined_at: TS,
+          },
         ],
         expenses: [],
         group_invites: [],
@@ -782,11 +949,14 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
         data: { user: { id: U2, email: "u2@example.com" } },
         error: null,
       });
-      const firstJoinRes = await app.request("http://localhost:3000/api/group-invites/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: "tahoe-rev", token: shareableToken }),
-      });
+      const firstJoinRes = await app.request(
+        "http://localhost:3000/api/group-invites/accept",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: "tahoe-rev", token: shareableToken }),
+        },
+      );
       expect(firstJoinRes.status).toBe(200);
       expect(activeDb.group_members).toHaveLength(2);
 
@@ -794,11 +964,14 @@ describe("Signed Invite Links, Join Onboarding & Custom Ratios (API Routes)", ()
         data: { user: { id: U1, email: "u1@example.com" } },
         error: null,
       });
-      const existingMemberRes = await app.request("http://localhost:3000/api/group-invites/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: "tahoe-rev", token: shareableToken }),
-      });
+      const existingMemberRes = await app.request(
+        "http://localhost:3000/api/group-invites/accept",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: "tahoe-rev", token: shareableToken }),
+        },
+      );
       expect(existingMemberRes.status).toBe(200);
       const existingJson = (await existingMemberRes.json()) as {
         data: { groupId: string; joinedSharePercentage: number };

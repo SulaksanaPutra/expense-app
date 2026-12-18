@@ -7,7 +7,13 @@
  */
 
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useShellNotifications } from "@/components/shell/hooks/use-shell-notifications";
 
@@ -32,8 +38,11 @@ function NotificationsProbe() {
     [],
   );
 
-  const { unreadNotificationCount, markNotificationRead, markAllNotificationsRead } =
-    useShellNotifications(initial);
+  const {
+    unreadNotificationCount,
+    markNotificationRead,
+    markAllNotificationsRead,
+  } = useShellNotifications(initial);
 
   return (
     <div>
@@ -55,7 +64,12 @@ describe("Issue #137: useShellNotifications optimistic rollback", () => {
   });
 
   it("rolls back markNotificationRead when PATCH /api/notifications returns HTTP 500", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: "Server error" }), { status: 500 }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: "Server error" }), {
+          status: 500,
+        }),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     render(<NotificationsProbe />);

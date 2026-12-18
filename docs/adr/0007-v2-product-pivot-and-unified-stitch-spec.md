@@ -36,6 +36,7 @@ The `.stitch/` design package has been replaced by a unified 21-directory specif
 ## Clean Removal Mandate (Zero Backward Compatibility)
 
 Per product direction, **no backward-compatibility shims, deprecated tables, or leftover flows** may remain when implementing v2. Any feature absent from the new `.stitch/ledgersplit*/` UI/UX is explicitly removed:
+
 - **Drop Tables / Columns:** `recurring_rules` table; `expenses.original_amount_cents`, `expenses.original_currency`, `expenses.exchange_rate`, `expenses.exchange_rate_source`, `expenses.is_recurring_generated`, `expenses.recurring_rule_id`; `users.receipt_storage_used_bytes`, `users.instant_settlement_tag`; `groups.simplify_debts`, `groups.lease_end_date`.
 - **Remove API Routes & Cron:** `/api/groups/[groupId]/recurring-rules`, `/api/cron/recurring-expenses`, `/api/groups/[groupId]/archive-rules`, `/api/groups/archive-check`, `/api/groups/[groupId]/simplify` (simplification is always-on), and `/api/settings/phone-verify` (if not in new Settings UI).
 - **Remove UI Surfaces:** `Recurring` tab in Expenses, `500 MB` receipt quota ring in Settings, `LiveSyncPill`, Dashboard `Simplify` switch, `Archive Rules` modal, and per-expense FX rate override UI.

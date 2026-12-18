@@ -160,8 +160,12 @@ test.describe("LedgerSplit Mobile UI — 4 Screens, Navigation & Visual Parity (
     await expect(
       page.getByRole("heading", { name: "Split Groups", exact: true }),
     ).toBeVisible();
-    await expect(page.getByTestId(`mobile-group-card-${aptGroupId}`)).toBeVisible();
-    await expect(page.getByTestId(`mobile-group-card-${baliGroupId}`)).toBeVisible();
+    await expect(
+      page.getByTestId(`mobile-group-card-${aptGroupId}`),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId(`mobile-group-card-${baliGroupId}`),
+    ).toBeVisible();
 
     await page.screenshot({
       path: path.join(screenshotDir, "mobile-split-groups-live.png"),

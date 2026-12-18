@@ -8,7 +8,18 @@ const SIDEBAR_STORAGE_EVENT = "ledgersplit:sidebar-collapsed-change";
 
 export function normalizeRealtimeNotificationPayload(
   raw: Record<string, unknown>,
-): (Pick<NotificationResource, "id" | "title" | "description" | "timestamp" | "unread"> & Partial<Pick<NotificationResource, "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency">>) | null {
+):
+  | (Pick<
+      NotificationResource,
+      "id" | "title" | "description" | "timestamp" | "unread"
+    > &
+      Partial<
+        Pick<
+          NotificationResource,
+          "createdAt" | "isRead" | "href" | "type" | "deltaCents" | "currency"
+        >
+      >)
+  | null {
   const id = typeof raw.id === "string" ? raw.id : "";
   if (!id) return null;
   const createdAt =
@@ -58,7 +69,8 @@ export function getSidebarCollapsedSnapshot(): boolean {
   if (typeof window === "undefined") return false;
   let collapsed = false;
   try {
-    collapsed = window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+    collapsed =
+      window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
   } catch (err) {
     console.warn("[shell-storage] Unable to read sidebar preference:", err);
   }

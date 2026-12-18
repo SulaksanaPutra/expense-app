@@ -316,7 +316,11 @@ function isUrlPathOrSearchParamKey(node, sf) {
     const recv = p.expression.expression.getText(sf);
     if (
       /searchParams\b/.test(recv) &&
-      (m === "set" || m === "get" || m === "delete" || m === "has" || m === "append") &&
+      (m === "set" ||
+        m === "get" ||
+        m === "delete" ||
+        m === "has" ||
+        m === "append") &&
       p.arguments[0] === node
     ) {
       return true;
@@ -327,13 +331,11 @@ function isUrlPathOrSearchParamKey(node, sf) {
 
 function isRegExpArg(node) {
   const p = node.parent;
-  if (
-    !(
-      (ts.isNewExpression(p) || ts.isCallExpression(p)) &&
-      ts.isIdentifier(p.expression) &&
-      p.expression.text === "RegExp"
-    )
-  ) {
+  if (!(
+    (ts.isNewExpression(p) || ts.isCallExpression(p)) &&
+    ts.isIdentifier(p.expression) &&
+    p.expression.text === "RegExp"
+  )) {
     return false;
   }
   if (p.arguments?.[1] === node) {
@@ -439,7 +441,10 @@ function checkCommonTypesContract(rootDir, add) {
   const sf = parseSourceFile(commonPath);
 
   for (const stmt of sf.statements) {
-    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+    if (
+      ts.isImportDeclaration(stmt) &&
+      ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
       const spec = stmt.moduleSpecifier.text;
       const isSiblingType =
         (spec.startsWith("./") && !spec.startsWith("./database")) ||
@@ -654,7 +659,8 @@ function main() {
 
 const isEntrypoint =
   process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  path.resolve(process.argv[1]) ===
+    path.resolve(fileURLToPath(import.meta.url));
 
 if (isEntrypoint) {
   main();

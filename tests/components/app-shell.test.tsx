@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,7 +53,18 @@ import {
   stepCycleSlug,
 } from "@/utils/url-state";
 
-const TEST_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const TEST_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+})[] = [
   {
     id: "grp-apt-4b",
     name: "Apt 4B Roommates",
@@ -94,7 +111,9 @@ const TEST_USER: ShellUserResource = {
   displayCurrency: "USD",
 };
 
-const TEST_NOTIFICATIONS: NonNullable<AppShellProps["initialNotifications"]>[number][] = [
+const TEST_NOTIFICATIONS: NonNullable<
+  AppShellProps["initialNotifications"]
+>[number][] = [
   {
     id: "notif-1",
     type: "NEW_EXPENSE",
@@ -115,7 +134,9 @@ const TEST_NOTIFICATIONS: NonNullable<AppShellProps["initialNotifications"]>[num
   },
 ];
 
-function renderShell(overrides?: Partial<React.ComponentProps<typeof AppShell>>) {
+function renderShell(
+  overrides?: Partial<React.ComponentProps<typeof AppShell>>,
+) {
   return render(
     <AppShell
       groups={TEST_GROUPS}
@@ -217,7 +238,9 @@ describe("AppShell v2", () => {
 
       const nav = screen.getByRole("navigation", { name: "Primary" });
       const reportsLink = within(nav).getByRole("link", { name: /Reports/i });
-      const dashboardLink = within(nav).getByRole("link", { name: /Dashboard/i });
+      const dashboardLink = within(nav).getByRole("link", {
+        name: /Dashboard/i,
+      });
       const expensesLink = within(nav).getByRole("link", { name: /Expenses/i });
       const splitGroupsLink = within(nav).getByRole("link", {
         name: /Split Groups/i,
@@ -254,9 +277,9 @@ describe("AppShell v2", () => {
     await user.click(collapseBtn);
 
     expect(sidebar).toHaveAttribute("data-collapsed", "true");
-    expect(
-      window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY),
-    ).toBe("true");
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
+      "true",
+    );
 
     const nav = screen.getByRole("navigation", { name: "Primary" });
     const reportsLink = within(nav).getByRole("link", { name: "Reports" });
@@ -269,9 +292,9 @@ describe("AppShell v2", () => {
 
     await user.click(expandBtn);
     expect(sidebar).toHaveAttribute("data-collapsed", "false");
-    expect(
-      window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY),
-    ).toBe("false");
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe(
+      "false",
+    );
   });
 
   it("hydrates collapsed sidebar state from localStorage on mount with accessible labels and titles", () => {
@@ -348,9 +371,7 @@ describe("AppShell v2", () => {
     mockSearchParams = new URLSearchParams("group=grp-apt-4b&cycle=2026-11");
     renderShell();
 
-    await user.click(
-      screen.getByRole("button", { name: /Open navigation/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /Open navigation/i }));
 
     const drawer = screen.getByRole("dialog", { name: "Mobile navigation" });
     const mobileNav = within(drawer).getByRole("navigation", {
@@ -464,7 +485,9 @@ describe("AppShell v2", () => {
 
       if (route === "/settings") {
         expect(
-          within(header!).queryByRole("group", { name: "Billing cycle picker" }),
+          within(header!).queryByRole("group", {
+            name: "Billing cycle picker",
+          }),
         ).not.toBeInTheDocument();
       } else {
         expect(
@@ -504,9 +527,7 @@ describe("AppShell v2", () => {
     // Switch Active Group in Sidebar
     const groupTrigger = screen.getByRole("button", { name: /Active Group/i });
     await user.click(groupTrigger);
-    await user.click(
-      screen.getByRole("option", { name: /Apt 4B Roommates/i }),
-    );
+    await user.click(screen.getByRole("option", { name: /Apt 4B Roommates/i }));
 
     expect(replaceMock).toHaveBeenCalledWith(
       "/dashboard?cycle=2024-10&q=groceries&group=grp-apt-4b",
@@ -543,14 +564,12 @@ describe("AppShell v2", () => {
 
     // Verify all 5 navigation links preserve both ?group= and ?cycle=
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(within(nav).getByRole("link", { name: /Dashboard/i })).toHaveAttribute(
-      "href",
-      "/dashboard?group=grp-apt-4b&cycle=2024-09",
-    );
-    expect(within(nav).getByRole("link", { name: /Expenses/i })).toHaveAttribute(
-      "href",
-      "/expenses?group=grp-apt-4b&cycle=2024-09",
-    );
+    expect(
+      within(nav).getByRole("link", { name: /Dashboard/i }),
+    ).toHaveAttribute("href", "/dashboard?group=grp-apt-4b&cycle=2024-09");
+    expect(
+      within(nav).getByRole("link", { name: /Expenses/i }),
+    ).toHaveAttribute("href", "/expenses?group=grp-apt-4b&cycle=2024-09");
     expect(
       within(nav).getByRole("link", { name: /Split Groups/i }),
     ).toHaveAttribute("href", "/split-groups?group=grp-apt-4b&cycle=2024-09");
@@ -558,10 +577,9 @@ describe("AppShell v2", () => {
       "href",
       "/reports?group=grp-apt-4b&cycle=2024-09",
     );
-    expect(within(nav).getByRole("link", { name: /Settings/i })).toHaveAttribute(
-      "href",
-      "/settings?group=grp-apt-4b&cycle=2024-09",
-    );
+    expect(
+      within(nav).getByRole("link", { name: /Settings/i }),
+    ).toHaveAttribute("href", "/settings?group=grp-apt-4b&cycle=2024-09");
 
     // Also switch cycle via Select dropdown
     const cycleSelect = screen.getByRole("button", {
@@ -587,9 +605,7 @@ describe("AppShell v2", () => {
 
       // Switch Active Group -> updates URL on current Reports route
       await user.click(screen.getByRole("button", { name: /Active Group/i }));
-      await user.click(
-        screen.getByRole("option", { name: /Tahoe Ski Trip/i }),
-      );
+      await user.click(screen.getByRole("option", { name: /Tahoe Ski Trip/i }));
       expect(replaceMock).toHaveBeenLastCalledWith(
         `${route}?cycle=2026-11&group=grp-tahoe`,
         { scroll: false },
@@ -627,59 +643,57 @@ describe("AppShell v2", () => {
 
   it("supports Notifications popover All | Unread filtering and Mark all read", async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(JSON.stringify({ data: { updated: 1 } }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
-    try {
-    renderShell();
-
-    const bellBtn = screen.getByRole("button", {
-      name: "Notifications (1 unread)",
-    });
-    expect(screen.getByTestId("notification-unread-dot")).toBeInTheDocument();
-
-    await user.click(bellBtn);
-    const popover = screen.getByRole("region", { name: "Notifications" });
-
-    // Both read and unread items visible under "All"
-    expect(within(popover).getByText("1 unread")).toBeInTheDocument();
-    expect(
-      within(popover).getByText(/Marcus Kim added "ConEdison Electric"/i),
-    ).toBeInTheDocument();
-    expect(
-      within(popover).getByText(/Alex Lee marked \$120\.00 as settled/i),
-    ).toBeInTheDocument();
-
-    // Filter to "Unread (1)" -> only unread item visible
-    const unreadTab = within(popover).getByRole("tab", {
-      name: "Unread (1)",
-    });
-    await user.click(unreadTab);
-    expect(
-      within(popover).getByText(/Marcus Kim added "ConEdison Electric"/i),
-    ).toBeInTheDocument();
-    expect(
-      within(popover).queryByText(/Alex Lee marked \$120\.00 as settled/i),
-    ).not.toBeInTheDocument();
-
-    // Mark all read clears unread count, removes dot, and shows empty unread state
-    await user.click(
-      within(popover).getByRole("button", { name: "Mark all read" }),
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ data: { updated: 1 } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
     );
-    expect(
-      screen.getByRole("button", { name: "Notifications" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("notification-unread-dot"),
-    ).not.toBeInTheDocument();
-    expect(
-      within(popover).getByText("No unread notifications."),
-    ).toBeInTheDocument();
+    try {
+      renderShell();
+
+      const bellBtn = screen.getByRole("button", {
+        name: "Notifications (1 unread)",
+      });
+      expect(screen.getByTestId("notification-unread-dot")).toBeInTheDocument();
+
+      await user.click(bellBtn);
+      const popover = screen.getByRole("region", { name: "Notifications" });
+
+      // Both read and unread items visible under "All"
+      expect(within(popover).getByText("1 unread")).toBeInTheDocument();
+      expect(
+        within(popover).getByText(/Marcus Kim added "ConEdison Electric"/i),
+      ).toBeInTheDocument();
+      expect(
+        within(popover).getByText(/Alex Lee marked \$120\.00 as settled/i),
+      ).toBeInTheDocument();
+
+      // Filter to "Unread (1)" -> only unread item visible
+      const unreadTab = within(popover).getByRole("tab", {
+        name: "Unread (1)",
+      });
+      await user.click(unreadTab);
+      expect(
+        within(popover).getByText(/Marcus Kim added "ConEdison Electric"/i),
+      ).toBeInTheDocument();
+      expect(
+        within(popover).queryByText(/Alex Lee marked \$120\.00 as settled/i),
+      ).not.toBeInTheDocument();
+
+      // Mark all read clears unread count, removes dot, and shows empty unread state
+      await user.click(
+        within(popover).getByRole("button", { name: "Mark all read" }),
+      );
+      expect(
+        screen.getByRole("button", { name: "Notifications" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("notification-unread-dot"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(popover).getByText("No unread notifications."),
+      ).toBeInTheDocument();
     } finally {
       fetchSpy.mockRestore();
     }

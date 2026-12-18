@@ -1,4 +1,7 @@
-import type { ListSettlementsOutput, ListSettlementsRequest } from "@/dto/settlements";
+import type {
+  ListSettlementsOutput,
+  ListSettlementsRequest,
+} from "@/dto/settlements";
 import { getPaginationRange } from "@/lib/api/pagination";
 import { authSession } from "@/lib/auth/session";
 import type { Settlement } from "@/types";
@@ -20,8 +23,12 @@ async function list(
     const [yearStr, monthStr] = request.cycleSlug.split("-");
     const year = Number.parseInt(yearStr, 10);
     const monthIdx = Number.parseInt(monthStr, 10) - 1;
-    const startIso = new Date(Date.UTC(year, monthIdx, 1, 0, 0, 0, 0)).toISOString();
-    const endIso = new Date(Date.UTC(year, monthIdx + 1, 1, 0, 0, 0, 0)).toISOString();
+    const startIso = new Date(
+      Date.UTC(year, monthIdx, 1, 0, 0, 0, 0),
+    ).toISOString();
+    const endIso = new Date(
+      Date.UTC(year, monthIdx + 1, 1, 0, 0, 0, 0),
+    ).toISOString();
     query = query.gte("settled_at", startIso).lt("settled_at", endIso);
   }
 

@@ -96,10 +96,15 @@ export function Toast({
       className={cn(
         exiting ? "motion-toast-out" : "motion-toast-in",
         "pointer-events-auto flex w-full max-w-sm items-start gap-3 border border-hairline bg-canvas text-on-surface shadow-lg",
-        description ? "rounded-card p-4" : "rounded-pill px-4 py-2.5 items-center",
+        description
+          ? "rounded-card p-4"
+          : "rounded-pill px-4 py-2.5 items-center",
       )}
     >
-      <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", accent)} aria-hidden="true" />
+      <Icon
+        className={cn("mt-0.5 h-4 w-4 shrink-0", accent)}
+        aria-hidden="true"
+      />
       <div className="min-w-0 flex-1">
         <p className="text-body-sm font-semibold leading-snug text-on-surface">
           {title}

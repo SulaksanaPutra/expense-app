@@ -28,9 +28,15 @@ export default async function SettingsPage(): Promise<ReactNode> {
   };
 
   let userSettings: UserSettingResource | null;
-  let handlesResponse: Awaited<ReturnType<typeof settlementHandlesController.list>>;
-  let securityResponse: Awaited<ReturnType<typeof securitySessionsController.list>>;
-  let balancesResponse: Awaited<ReturnType<typeof groupBalancesController.listByUser>>;
+  let handlesResponse: Awaited<
+    ReturnType<typeof settlementHandlesController.list>
+  >;
+  let securityResponse: Awaited<
+    ReturnType<typeof securitySessionsController.list>
+  >;
+  let balancesResponse: Awaited<
+    ReturnType<typeof groupBalancesController.listByUser>
+  >;
   let groupsResponse: Awaited<ReturnType<typeof groupsController.list>>;
   let shellResponse: Awaited<ReturnType<typeof shellController.getContext>>;
 

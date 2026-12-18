@@ -5,7 +5,11 @@ import { Card } from "@/components/ui/card";
 export default function NotFound() {
   return (
     <main className="flex min-h-dvh w-full items-center justify-center bg-surface px-4 py-8 text-on-surface sm:px-6">
-      <Card variant="section" padding="lg" className="w-full max-w-md shadow-none">
+      <Card
+        variant="section"
+        padding="lg"
+        className="w-full max-w-md shadow-none"
+      >
         <div className="mb-6 flex items-center gap-2.5">
           <span
             aria-hidden="true"
@@ -25,7 +29,8 @@ export default function NotFound() {
           Page not found
         </h1>
         <p className="mt-2 text-body-sm leading-relaxed text-on-surface-variant">
-          The page you&apos;re looking for doesn&apos;t exist or may have been moved.
+          The page you&apos;re looking for doesn&apos;t exist or may have been
+          moved.
         </p>
 
         <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:items-center">

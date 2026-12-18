@@ -88,7 +88,9 @@ function buildCurrentDeviceSession(
   },
   currentSessionId: string | null,
 ): ActiveDeviceSessionOutput {
-  const id = currentSessionId?.trim() || COMMON_SESSION_ID.CURRENT_PREFIX + userId.slice(0, 8);
+  const id =
+    currentSessionId?.trim() ||
+    COMMON_SESSION_ID.CURRENT_PREFIX + userId.slice(0, 8);
   const nowIso = new Date().toISOString();
   const ua = (meta.userAgent ?? "").trim();
 
@@ -219,10 +221,10 @@ async function revoke(
   if (!request.scope && !trimmedSessionId) {
     throw new ValidationDomainError();
   }
-  const currentFallbackId = COMMON_SESSION_ID.CURRENT_PREFIX + userId.slice(0, 8);
+  const currentFallbackId =
+    COMMON_SESSION_ID.CURRENT_PREFIX + userId.slice(0, 8);
   const resolvedScope:
-    | typeof SESSION_REVOKE_SCOPE.OTHERS
-    | typeof SESSION_REVOKE_SCOPE.LOCAL =
+    typeof SESSION_REVOKE_SCOPE.OTHERS | typeof SESSION_REVOKE_SCOPE.LOCAL =
     request.scope ??
     (trimmedSessionId === (currentSessionId || currentFallbackId)
       ? SESSION_REVOKE_SCOPE.LOCAL

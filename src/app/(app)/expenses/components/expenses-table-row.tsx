@@ -32,7 +32,26 @@ import {
 
 export interface ExpensesTableRowProps {
   expense: ExpenseResource;
-  group?: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> };
+  group?: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  };
   currentUserId: string;
   isSettled: boolean;
   isHighlighted: boolean;
@@ -171,7 +190,10 @@ export function ExpensesTableRow({
           size="sm"
           className="bg-surface-pearl text-on-surface-variant"
         >
-          <Icon className={`h-3 w-3 shrink-0 ${iconColor}`} aria-hidden={true} />
+          <Icon
+            className={`h-3 w-3 shrink-0 ${iconColor}`}
+            aria-hidden={true}
+          />
           <span>{exp.category}</span>
         </Badge>
       </TableCell>

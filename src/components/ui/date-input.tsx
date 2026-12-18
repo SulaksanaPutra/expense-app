@@ -6,11 +6,10 @@ import { cn } from "@/utils/cn";
 import { DateInputCalendarPopover } from "./date-input-popover";
 import { computeFloatingMenuPosition } from "./utils/select-utils";
 
-export interface DateInputProps
-  extends Omit<
-    React.InputHTMLAttributes<HTMLInputElement>,
-    "type" | "value" | "onChange"
-  > {
+export interface DateInputProps extends Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  "type" | "value" | "onChange"
+> {
   label?: string;
   error?: string;
   hint?: string;
@@ -80,42 +79,41 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
     const [shaking, setShaking] = React.useState(false);
     const prevErrorRef = React.useRef<string | undefined>(error);
 
-    const computePopoverPosition = React.useCallback(():
-      | React.CSSProperties
-      | null => {
-      const pos = computeFloatingMenuPosition(triggerRef.current, {
-        placement: "bottom",
-        minWidth: 288,
-        minSpaceBelow: 320,
-        zIndex: 60,
-        offset: 8,
-      });
-      if (!pos || typeof window === "undefined") return pos;
-      const viewportWidth = window.innerWidth || 1280;
-      const viewportHeight = window.innerHeight || 800;
-      const maxViewportWidth = Math.max(240, viewportWidth - 16);
-      const desiredWidth =
-        typeof pos.width === "number"
-          ? Math.min(pos.width, maxViewportWidth)
-          : Math.min(288, maxViewportWidth);
-      const clampedLeft = Math.min(
-        typeof pos.left === "number" ? Math.max(8, pos.left) : 8,
-        Math.max(8, viewportWidth - desiredWidth - 8),
-      );
-      const maxHeight =
-        typeof pos.top === "number"
-          ? Math.max(200, viewportHeight - pos.top - 8)
-          : typeof pos.bottom === "number"
-            ? Math.max(200, viewportHeight - pos.bottom - 8)
-            : viewportHeight - 16;
-      return {
-        ...pos,
-        width: desiredWidth,
-        maxWidth: maxViewportWidth,
-        maxHeight,
-        left: clampedLeft,
-      };
-    }, []);
+    const computePopoverPosition =
+      React.useCallback((): React.CSSProperties | null => {
+        const pos = computeFloatingMenuPosition(triggerRef.current, {
+          placement: "bottom",
+          minWidth: 288,
+          minSpaceBelow: 320,
+          zIndex: 60,
+          offset: 8,
+        });
+        if (!pos || typeof window === "undefined") return pos;
+        const viewportWidth = window.innerWidth || 1280;
+        const viewportHeight = window.innerHeight || 800;
+        const maxViewportWidth = Math.max(240, viewportWidth - 16);
+        const desiredWidth =
+          typeof pos.width === "number"
+            ? Math.min(pos.width, maxViewportWidth)
+            : Math.min(288, maxViewportWidth);
+        const clampedLeft = Math.min(
+          typeof pos.left === "number" ? Math.max(8, pos.left) : 8,
+          Math.max(8, viewportWidth - desiredWidth - 8),
+        );
+        const maxHeight =
+          typeof pos.top === "number"
+            ? Math.max(200, viewportHeight - pos.top - 8)
+            : typeof pos.bottom === "number"
+              ? Math.max(200, viewportHeight - pos.bottom - 8)
+              : viewportHeight - 16;
+        return {
+          ...pos,
+          width: desiredWidth,
+          maxWidth: maxViewportWidth,
+          maxHeight,
+          left: clampedLeft,
+        };
+      }, []);
 
     const closePopover = React.useCallback((restoreFocus = false) => {
       setOpen(false);
@@ -265,7 +263,8 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
             error
               ? "border-danger field-focus-ring-error"
               : "border-hairline field-focus-ring",
-            disabled && "cursor-not-allowed bg-surface-container-low opacity-65",
+            disabled &&
+              "cursor-not-allowed bg-surface-container-low opacity-65",
             shaking && "motion-input-shake",
           )}
         >
@@ -353,7 +352,11 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
           </p>
         )}
         {error && (
-          <p id={errorId} role="alert" className="text-xs font-medium text-danger">
+          <p
+            id={errorId}
+            role="alert"
+            className="text-xs font-medium text-danger"
+          >
             {error}
           </p>
         )}

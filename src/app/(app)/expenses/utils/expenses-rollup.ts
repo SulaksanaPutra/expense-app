@@ -70,12 +70,35 @@ export function createEmptyKpiSummary(
     isFxRolledUp: false,
     nextSettlementDateIso: next.iso,
     nextSettlementDateLabel: next.label,
-    categoryTotals: [] as Array<{ category: string; amountCents: number; transactionCount: number }>,
+    categoryTotals: [] as Array<{
+      category: string;
+      amountCents: number;
+      transactionCount: number;
+    }>,
   };
 }
 
 export function computeExpensesKpiSummary(params: {
-  scopedGroups: readonly { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
+  scopedGroups: readonly {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   balances: readonly GroupBalanceResource[];
   debts: readonly GroupDebtResource[];
   cycleSummaries: readonly GroupCycleSummaryResource[];
@@ -135,7 +158,10 @@ export function computeExpensesKpiSummary(params: {
   let totalGroupExpensesCents = 0;
   let transactionCount = 0;
   let personalShareCents = 0;
-  const categoryMap = new Map<string, { category: string; amountCents: number; transactionCount: number }>();
+  const categoryMap = new Map<
+    string,
+    { category: string; amountCents: number; transactionCount: number }
+  >();
 
   for (const summary of cycleSummaries) {
     if (!scopedGroupIds.has(summary.groupId)) continue;
@@ -144,7 +170,9 @@ export function computeExpensesKpiSummary(params: {
       summary.currency,
     );
     transactionCount += safeInt(summary.transactionCount);
-    const myTotal = summary.memberTotals.find((m) => m.userId === currentUserId);
+    const myTotal = summary.memberTotals.find(
+      (m) => m.userId === currentUserId,
+    );
     if (myTotal) {
       personalShareCents += convert(myTotal.shareCents, summary.currency);
     }
@@ -168,7 +196,10 @@ export function computeExpensesKpiSummary(params: {
   let previousCycleExpensesCents = 0;
   for (const prev of prevCycleSummaries) {
     if (!scopedGroupIds.has(prev.groupId)) continue;
-    previousCycleExpensesCents += convert(prev.totalExpensesCents, prev.currency);
+    previousCycleExpensesCents += convert(
+      prev.totalExpensesCents,
+      prev.currency,
+    );
   }
 
   const momDeltaPercent =
@@ -204,7 +235,10 @@ export function computeExpensesKpiSummary(params: {
   );
   const netSettlementCents =
     myBalances.length > 0
-      ? myBalances.reduce((sum, b) => sum + convert(b.balanceCents, b.currency), 0)
+      ? myBalances.reduce(
+          (sum, b) => sum + convert(b.balanceCents, b.currency),
+          0,
+        )
       : owedToYouCents - youOweCents;
   const pendingItemsCount = myBalances.reduce(
     (sum, b) => sum + safeInt(b.unsettledExpenseCount),

@@ -78,8 +78,13 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
               GROUP_STATUS.ARCHIVED,
             ])
             .nullable(),
-          currentUserRole: z.enum([MEMBER_ROLE.ADMIN, MEMBER_ROLE.MEMBER]).nullable(),
-          cycleSlug: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullable(),
+          currentUserRole: z
+            .enum([MEMBER_ROLE.ADMIN, MEMBER_ROLE.MEMBER])
+            .nullable(),
+          cycleSlug: z
+            .string()
+            .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+            .nullable(),
           currency: z
             .string()
             .trim()
@@ -198,7 +203,10 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     HELPER_REGEX_FLAGS.CASE_INSENSITIVE,
   );
   if (isDangerZoneAction(message) || dangerPattern.test(message)) {
-    return buildExplanationResponse(pageEntry, HELPER_MESSAGES.DANGER_ZONE_DECLINE);
+    return buildExplanationResponse(
+      pageEntry,
+      HELPER_MESSAGES.DANGER_ZONE_DECLINE,
+    );
   }
 
   const reportPattern = new RegExp(
@@ -217,7 +225,10 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
         redirectProposal: buildHelperRedirectProposal(
           HELPER_PAGE_ID.REPORTS,
           HELPER_MESSAGES.REPORTS_REDIRECT_REASON,
-          { activeGroupId: snapshot.activeGroupId, cycleSlug: snapshot.cycleSlug },
+          {
+            activeGroupId: snapshot.activeGroupId,
+            cycleSlug: snapshot.cycleSlug,
+          },
         ),
       }),
     };
@@ -227,8 +238,14 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     HELPER_INTENT_PATTERN_SOURCE.ADMIN_ACTION,
     HELPER_REGEX_FLAGS.CASE_INSENSITIVE,
   );
-  if (snapshot.currentUserRole === MEMBER_ROLE.MEMBER && adminPattern.test(message)) {
-    return buildExplanationResponse(pageEntry, HELPER_MESSAGES.ADMIN_ROLE_DECLINE);
+  if (
+    snapshot.currentUserRole === MEMBER_ROLE.MEMBER &&
+    adminPattern.test(message)
+  ) {
+    return buildExplanationResponse(
+      pageEntry,
+      HELPER_MESSAGES.ADMIN_ROLE_DECLINE,
+    );
   }
 
   const mutationPattern = new RegExp(
@@ -240,7 +257,10 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     snapshot.pageId !== HELPER_PAGE_ID.SETTINGS &&
     mutationPattern.test(message)
   ) {
-    return buildExplanationResponse(pageEntry, HELPER_MESSAGES.ARCHIVED_GROUP_DECLINE);
+    return buildExplanationResponse(
+      pageEntry,
+      HELPER_MESSAGES.ARCHIVED_GROUP_DECLINE,
+    );
   }
 
   const expenseEditPattern = new RegExp(
@@ -257,21 +277,26 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
     expenseEditPattern.test(message) &&
     !expenseAdjustmentPattern.test(message)
   ) {
-    return buildExplanationResponse(pageEntry, HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE, [
-      HELPER_MESSAGES.LOCKED_CHIP_ADJUST,
-      HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN,
-    ]);
+    return buildExplanationResponse(
+      pageEntry,
+      HELPER_MESSAGES.LOCKED_EXPENSE_DECLINE,
+      [HELPER_MESSAGES.LOCKED_CHIP_ADJUST, HELPER_MESSAGES.LOCKED_CHIP_EXPLAIN],
+    );
   }
 
   const output = await aiHelperService.generateReply(
     { request },
-    async (query: HelperEntityLookupRequest): Promise<HelperEntityLookupOutput> => {
+    async (
+      query: HelperEntityLookupRequest,
+    ): Promise<HelperEntityLookupOutput> => {
       if (query.entityKind === HELPER_ENTITY_KIND.GROUPS) {
         const searchTerm = query.search?.trim().toLowerCase() ?? "";
         const groups = snapshot.groups ?? [];
         const filtered =
           searchTerm.length > 0
-            ? groups.filter((group) => group.name.toLowerCase().includes(searchTerm))
+            ? groups.filter((group) =>
+                group.name.toLowerCase().includes(searchTerm),
+              )
             : groups;
         return {
           entityKind: query.entityKind,
@@ -300,7 +325,8 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
         });
         const limited = result.members.slice(0, HELPER_LIMITS.ENTITY_LIMIT);
         const userIds = limited.map((member) => member.user_id);
-        const users = userIds.length > 0 ? await usersService.listByIds(userIds) : [];
+        const users =
+          userIds.length > 0 ? await usersService.listByIds(userIds) : [];
         const userById = new Map(users.map((user) => [user.id, user]));
         return {
           entityKind: query.entityKind,
@@ -308,7 +334,12 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
             const profile = userById.get(member.user_id);
             const fullName = profile?.full_name?.trim() ?? "";
             const email = profile?.email?.trim() ?? "";
-            const label = fullName.length > 0 ? fullName : email.length > 0 ? email : member.user_id;
+            const label =
+              fullName.length > 0
+                ? fullName
+                : email.length > 0
+                  ? email
+                  : member.user_id;
             return {
               id: member.user_id,
               label,
@@ -331,18 +362,23 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
           ) {
             return false;
           }
-          if (searchTerm.length > 0 && !expense.description.toLowerCase().includes(searchTerm)) {
+          if (
+            searchTerm.length > 0 &&
+            !expense.description.toLowerCase().includes(searchTerm)
+          ) {
             return false;
           }
           return true;
         });
         return {
           entityKind: query.entityKind,
-          items: filtered.slice(0, HELPER_LIMITS.ENTITY_LIMIT).map((expense) => ({
-            id: expense.id,
-            label: expense.description,
-            detail: String(expense.amountCents),
-          })),
+          items: filtered
+            .slice(0, HELPER_LIMITS.ENTITY_LIMIT)
+            .map((expense) => ({
+              id: expense.id,
+              label: expense.description,
+              detail: String(expense.amountCents),
+            })),
         };
       }
 
@@ -353,15 +389,18 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
         }
         const settlements = snapshot.settlements ?? [];
         const filtered = settlements.filter(
-          (settlement) => !settlement.groupId || settlement.groupId === targetGroupId,
+          (settlement) =>
+            !settlement.groupId || settlement.groupId === targetGroupId,
         );
         return {
           entityKind: query.entityKind,
-          items: filtered.slice(0, HELPER_LIMITS.ENTITY_LIMIT).map((settlement) => ({
-            id: settlement.id,
-            label: settlement.status,
-            detail: String(settlement.amountCents),
-          })),
+          items: filtered
+            .slice(0, HELPER_LIMITS.ENTITY_LIMIT)
+            .map((settlement) => ({
+              id: settlement.id,
+              label: settlement.status,
+              detail: String(settlement.amountCents),
+            })),
         };
       }
 
@@ -377,16 +416,21 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
           : handles;
       return {
         entityKind: query.entityKind,
-        items: filteredHandles.slice(0, HELPER_LIMITS.ENTITY_LIMIT).map((handle) => ({
-          id: handle.id,
-          label: handle.handle,
-          detail: handle.provider,
-        })),
+        items: filteredHandles
+          .slice(0, HELPER_LIMITS.ENTITY_LIMIT)
+          .map((handle) => ({
+            id: handle.id,
+            label: handle.handle,
+            detail: handle.provider,
+          })),
       };
     },
   );
 
-  if (output.kind === HELPER_RESPONSE_KIND.ACTION_PROPOSAL && output.actionProposal) {
+  if (
+    output.kind === HELPER_RESPONSE_KIND.ACTION_PROPOSAL &&
+    output.actionProposal
+  ) {
     let parsedPayload: unknown = {};
     try {
       parsedPayload = JSON.parse(output.actionProposal.payloadJson);
@@ -415,9 +459,13 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
           (uid) => groupMembersService.getByGroupAndUser(proposedGroupId, uid),
         );
       }
-      const validatedProposal: HelperActionProposalResource = guardCheck.proposal;
+      const validatedProposal: HelperActionProposalResource =
+        guardCheck.proposal;
       return {
-        data: HelperChatResource.from({ ...output, actionPreviewFields: validatedProposal.previewFields }),
+        data: HelperChatResource.from({
+          ...output,
+          actionPreviewFields: validatedProposal.previewFields,
+        }),
       };
     }
     if (guardCheck.reason === HELPER_PROPOSAL_REJECT_REASON.OFF_PAGE) {
@@ -437,7 +485,10 @@ async function chat(rawInput: unknown): Promise<HelperChatResponse> {
       guardCheck.reason === HELPER_PROPOSAL_REJECT_REASON.DANGER_ZONE ||
       guardCheck.reason === HELPER_PROPOSAL_REJECT_REASON.UNKNOWN_ACTION
     ) {
-      return buildExplanationResponse(pageEntry, HELPER_MESSAGES.DANGER_ZONE_DECLINE);
+      return buildExplanationResponse(
+        pageEntry,
+        HELPER_MESSAGES.DANGER_ZONE_DECLINE,
+      );
     }
   }
 

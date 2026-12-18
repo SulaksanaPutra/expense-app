@@ -4,8 +4,7 @@ export const FX_RATE_SOURCE = {
   CACHE: "CACHE",
 } as const;
 
-export type FxRateSource =
-  (typeof FX_RATE_SOURCE)[keyof typeof FX_RATE_SOURCE];
+export type FxRateSource = (typeof FX_RATE_SOURCE)[keyof typeof FX_RATE_SOURCE];
 
 export const FX_CONSTANTS = {
   DEFAULT_CURRENCY: "USD",

@@ -28,7 +28,9 @@ export function formatShortDate(isoDate: string, fallback?: string): string {
   }
 
   const naiveMatch = NAIVE_ISO_DATETIME_REGEX.exec(trimmed);
-  const normalized = naiveMatch ? `${naiveMatch[1]}T${naiveMatch[2]}Z` : trimmed;
+  const normalized = naiveMatch
+    ? `${naiveMatch[1]}T${naiveMatch[2]}Z`
+    : trimmed;
   const parsed = new Date(normalized);
   if (Number.isNaN(parsed.getTime())) {
     return fallback ?? isoDate;

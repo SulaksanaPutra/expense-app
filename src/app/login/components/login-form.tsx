@@ -9,10 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { isPasskeyDisabledError } from "@/utils/auth-errors";
 import { parseJsonSafe } from "@/utils/http";
-import {
-  DEFAULT_AUTH_REDIRECT,
-  sanitizeRedirectPath,
-} from "@/utils/url-state";
+import { DEFAULT_AUTH_REDIRECT, sanitizeRedirectPath } from "@/utils/url-state";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSKEY_DISABLED_SIGNIN_MESSAGE =
@@ -190,10 +187,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     setAuthError(undefined);
     setMagicLinkSentTo(undefined);
 
-    if (
-      typeof window === "undefined" ||
-      !("PublicKeyCredential" in window)
-    ) {
+    if (typeof window === "undefined" || !("PublicKeyCredential" in window)) {
       setAuthError(
         "Passkeys are not supported in this browser. Sign in with Magic Link or Google instead.",
       );
@@ -334,7 +328,9 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           loading={isSendingMagicLink}
           disabled={isSendingGoogle || isSigningInPasskey}
           leftIcon={<Mail className="h-4 w-4" aria-hidden="true" />}
-          aria-label={isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"}
+          aria-label={
+            isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"
+          }
         >
           {isSendingMagicLink ? "Sending Magic Link..." : "Send Magic Link"}
         </Button>
@@ -363,7 +359,9 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           disabled={isSendingMagicLink || isSigningInPasskey}
           onClick={handleGoogleSignIn}
           leftIcon={<GoogleMark />}
-          aria-label={isSendingGoogle ? "Connecting to Google..." : "Continue with Google"}
+          aria-label={
+            isSendingGoogle ? "Connecting to Google..." : "Continue with Google"
+          }
         >
           {isSendingGoogle ? "Connecting to Google..." : "Continue with Google"}
         </Button>
@@ -377,8 +375,12 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           loading={isSigningInPasskey}
           disabled={isSendingMagicLink || isSendingGoogle}
           onClick={handlePasskeySignIn}
-          leftIcon={<KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />}
-          aria-label={isSigningInPasskey ? "Verifying Passkey..." : "Sign in with Passkey"}
+          leftIcon={
+            <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
+          }
+          aria-label={
+            isSigningInPasskey ? "Verifying Passkey..." : "Sign in with Passkey"
+          }
         >
           {isSigningInPasskey ? "Verifying Passkey..." : "Sign in with Passkey"}
         </Button>

@@ -29,7 +29,11 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(function Card(
   return (
     <div
       ref={ref}
-      className={cn(VARIANT_CLASSES[variant], PADDING_CLASSES[padding], className)}
+      className={cn(
+        VARIANT_CLASSES[variant],
+        PADDING_CLASSES[padding],
+        className,
+      )}
       {...props}
     >
       {children}

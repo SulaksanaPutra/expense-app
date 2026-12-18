@@ -51,10 +51,7 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
     };
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(
-    /\/+$/,
-    "",
-  );
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/\/+$/, "");
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
   const cacheKey = `${supabaseUrl}:${supabaseAnonKey}`;
   const now = Date.now();
@@ -69,51 +66,82 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
 
   let currentInFlight = inFlightProbe;
   if (!currentInFlight || currentInFlight.cacheKey !== cacheKey) {
-    const promise: Promise<ReadinessProbeOutput> = (async (): Promise<ReadinessProbeOutput> => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(
-        () => controller.abort(),
-        READY_PROBE_TIMEOUT_MS,
-      );
+    const promise: Promise<ReadinessProbeOutput> =
+      (async (): Promise<ReadinessProbeOutput> => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(
+          () => controller.abort(),
+          READY_PROBE_TIMEOUT_MS,
+        );
 
-      const restHeaders: Record<string, string> = {
-        apikey: supabaseAnonKey,
-        ...(supabaseAnonKey.split(".").length === 3
-          ? {
-              Authorization:
-                COMMON_HEALTH_PROBE.BEARER_PREFIX + supabaseAnonKey,
-            }
-          : {}),
-      };
+        const restHeaders: Record<string, string> = {
+          apikey: supabaseAnonKey,
+          ...(supabaseAnonKey.split(".").length === 3
+            ? {
+                Authorization:
+                  COMMON_HEALTH_PROBE.BEARER_PREFIX + supabaseAnonKey,
+              }
+            : {}),
+        };
 
-      try {
-        const [authRes, restRes] = await Promise.all([
-          fetch(supabaseUrl + COMMON_HEALTH_PROBE.AUTH_HEALTH_PATH, {
-            method: COMMON_HTTP_METHOD.GET,
-            headers: {
-              apikey: supabaseAnonKey,
+        try {
+          const [authRes, restRes] = await Promise.all([
+            fetch(supabaseUrl + COMMON_HEALTH_PROBE.AUTH_HEALTH_PATH, {
+              method: COMMON_HTTP_METHOD.GET,
+              headers: {
+                apikey: supabaseAnonKey,
+              },
+              cache: COMMON_FETCH_CACHE.NO_STORE,
+              signal: controller.signal,
+            }),
+            fetch(supabaseUrl + COMMON_HEALTH_PROBE.REST_ROOT_PATH, {
+              method: COMMON_HTTP_METHOD.HEAD,
+              headers: restHeaders,
+              cache: COMMON_FETCH_CACHE.NO_STORE,
+              signal: controller.signal,
+            }),
+          ]);
+
+          await Promise.all([
+            cancelBodySafely(authRes),
+            cancelBodySafely(restRes),
+          ]);
+
+          const isRestReachable =
+            restRes.ok ||
+            restRes.status === 401 ||
+            restRes.status === 403 ||
+            restRes.status === 404 ||
+            restRes.status === 405;
+
+          if (!authRes.ok || !isRestReachable) {
+            return {
+              ready: false,
+              dbReachable: false,
+              timestamp: new Date().toISOString(),
+              checks: {
+                env: HEALTH_STATUS.OK,
+                supabase: HEALTH_STATUS.ERROR,
+              },
+            };
+          }
+
+          return {
+            ready: true,
+            dbReachable: true,
+            timestamp: new Date().toISOString(),
+            checks: {
+              env: HEALTH_STATUS.OK,
+              supabase: HEALTH_STATUS.OK,
             },
-            cache: COMMON_FETCH_CACHE.NO_STORE,
-            signal: controller.signal,
-          }),
-          fetch(supabaseUrl + COMMON_HEALTH_PROBE.REST_ROOT_PATH, {
-            method: COMMON_HTTP_METHOD.HEAD,
-            headers: restHeaders,
-            cache: COMMON_FETCH_CACHE.NO_STORE,
-            signal: controller.signal,
-          }),
-        ]);
-
-        await Promise.all([cancelBodySafely(authRes), cancelBodySafely(restRes)]);
-
-        const isRestReachable =
-          restRes.ok ||
-          restRes.status === 401 ||
-          restRes.status === 403 ||
-          restRes.status === 404 ||
-          restRes.status === 405;
-
-        if (!authRes.ok || !isRestReachable) {
+          };
+        } catch (err) {
+          process.stderr.write(
+            JSON.stringify({
+              event: COMMON_HEALTH_LOG_EVENT.PROBE_FAILED,
+              error: err instanceof Error ? err.message : String(err),
+            }) + "\n",
+          );
           return {
             ready: false,
             dbReachable: false,
@@ -123,50 +151,23 @@ async function checkReadiness(): Promise<ReadinessProbeOutput> {
               supabase: HEALTH_STATUS.ERROR,
             },
           };
+        } finally {
+          clearTimeout(timeoutId);
         }
-
-        return {
-          ready: true,
-          dbReachable: true,
-          timestamp: new Date().toISOString(),
-          checks: {
-            env: HEALTH_STATUS.OK,
-            supabase: HEALTH_STATUS.OK,
-          },
-        };
-      } catch (err) {
-        process.stderr.write(
-          JSON.stringify({
-            event: COMMON_HEALTH_LOG_EVENT.PROBE_FAILED,
-            error: err instanceof Error ? err.message : String(err),
-          }) + "\n",
-        );
-        return {
-          ready: false,
-          dbReachable: false,
-          timestamp: new Date().toISOString(),
-          checks: {
-            env: HEALTH_STATUS.OK,
-            supabase: HEALTH_STATUS.ERROR,
-          },
-        };
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    })()
-      .then((result) => {
-        cachedProbe = {
-          cacheKey,
-          result,
-          expiresAt: Date.now() + READY_CACHE_TTL_MS,
-        };
-        return result;
-      })
-      .finally(() => {
-        if (inFlightProbe?.promise === promise) {
-          inFlightProbe = null;
-        }
-      });
+      })()
+        .then((result) => {
+          cachedProbe = {
+            cacheKey,
+            result,
+            expiresAt: Date.now() + READY_CACHE_TTL_MS,
+          };
+          return result;
+        })
+        .finally(() => {
+          if (inFlightProbe?.promise === promise) {
+            inFlightProbe = null;
+          }
+        });
 
     currentInFlight = { cacheKey, promise };
     inFlightProbe = currentInFlight;

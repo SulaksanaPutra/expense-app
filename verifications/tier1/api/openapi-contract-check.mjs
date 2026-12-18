@@ -75,7 +75,10 @@ function resolveImportFile(root, fromFile, spec) {
 function collectImportsAst(sourceFile) {
   const imports = new Map();
   for (const stmt of sourceFile.statements) {
-    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) {
+    if (
+      !ts.isImportDeclaration(stmt) ||
+      !ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
       continue;
     }
     const spec = stmt.moduleSpecifier.text;
@@ -93,7 +96,10 @@ function collectImportsAst(sourceFile) {
           });
         }
       } else if (ts.isNamespaceImport(clause.namedBindings)) {
-        imports.set(clause.namedBindings.name.text, { spec, importedName: "*" });
+        imports.set(clause.namedBindings.name.text, {
+          spec,
+          importedName: "*",
+        });
       }
     }
   }
@@ -134,7 +140,10 @@ function getRootReceiverIdentifier(expr) {
     if (ts.isIdentifier(cur)) return cur.text;
     if (ts.isCallExpression(cur)) {
       cur = cur.expression;
-    } else if (ts.isPropertyAccessExpression(cur) || ts.isElementAccessExpression(cur)) {
+    } else if (
+      ts.isPropertyAccessExpression(cur) ||
+      ts.isElementAccessExpression(cur)
+    ) {
       cur = cur.expression;
     } else if (ts.isParenthesizedExpression(cur)) {
       cur = cur.expression;
@@ -158,9 +167,11 @@ function collectChainedBasePaths(expr, constStrings) {
         const bp = resolveStringExpr(cur.arguments[0], constStrings);
         if (bp) paths.unshift(bp);
       }
-      cur = ts.isPropertyAccessExpression(cur.expression) || ts.isElementAccessExpression(cur.expression)
-        ? cur.expression.expression
-        : null;
+      cur =
+        ts.isPropertyAccessExpression(cur.expression) ||
+        ts.isElementAccessExpression(cur.expression)
+          ? cur.expression.expression
+          : null;
     } else if (ts.isParenthesizedExpression(cur)) {
       cur = cur.expression;
     } else {
@@ -173,11 +184,18 @@ function collectChainedBasePaths(expr, constStrings) {
 function isNewHonoExpr(expr, honoCtors = new Set(["Hono"])) {
   let cur = expr;
   while (cur) {
-    if (ts.isNewExpression(cur) && ts.isIdentifier(cur.expression) && honoCtors.has(cur.expression.text)) {
+    if (
+      ts.isNewExpression(cur) &&
+      ts.isIdentifier(cur.expression) &&
+      honoCtors.has(cur.expression.text)
+    ) {
       return true;
     }
     if (ts.isCallExpression(cur)) {
-      if (ts.isPropertyAccessExpression(cur.expression) || ts.isElementAccessExpression(cur.expression)) {
+      if (
+        ts.isPropertyAccessExpression(cur.expression) ||
+        ts.isElementAccessExpression(cur.expression)
+      ) {
         cur = cur.expression.expression;
         continue;
       }
@@ -245,7 +263,11 @@ function extractHonoRoutesFromFile(
     if (ts.isFunctionDeclaration(node) && node.name && node.body) {
       localFunctions.set(node.name.text, node);
     }
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer
+    ) {
       const name = node.name.text;
       if (
         ts.isArrowFunction(node.initializer) ||
@@ -259,7 +281,11 @@ function extractHonoRoutesFromFile(
       }
       const honoCtors = new Set(["Hono"]);
       for (const imp of imports) {
-        if (imp.spec === "hono" && imp.importedName === "Hono" && imp.localName) {
+        if (
+          imp.spec === "hono" &&
+          imp.importedName === "Hono" &&
+          imp.localName
+        ) {
           honoCtors.add(imp.localName);
         }
       }
@@ -276,7 +302,9 @@ function extractHonoRoutesFromFile(
         ts.isPropertyAccessExpression(node.initializer.expression) &&
         node.initializer.expression.name.text === "basePath"
       ) {
-        const rootVar = getRootReceiverIdentifier(node.initializer.expression.expression);
+        const rootVar = getRootReceiverIdentifier(
+          node.initializer.expression.expression,
+        );
         const parentBase =
           (rootVar && routerBasePaths.get(rootVar)) || inheritedBasePath;
         const bps = collectChainedBasePaths(node.initializer, constStrings);
@@ -286,9 +314,15 @@ function extractHonoRoutesFromFile(
         }
         localRouterVars.add(name);
         routerBasePaths.set(name, scoped);
-      } else if (ts.isIdentifier(node.initializer) && localRouterVars.has(node.initializer.text)) {
+      } else if (
+        ts.isIdentifier(node.initializer) &&
+        localRouterVars.has(node.initializer.text)
+      ) {
         localRouterVars.add(name);
-        routerBasePaths.set(name, routerBasePaths.get(node.initializer.text) ?? inheritedBasePath);
+        routerBasePaths.set(
+          name,
+          routerBasePaths.get(node.initializer.text) ?? inheritedBasePath,
+        );
       }
     }
   });
@@ -304,7 +338,8 @@ function extractHonoRoutesFromFile(
   function getScopedBasePathForCall(callNode) {
     const callee = callNode.expression;
     const recv =
-      ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)
+      ts.isPropertyAccessExpression(callee) ||
+      ts.isElementAccessExpression(callee)
         ? callee.expression
         : null;
     if (!recv) return inheritedBasePath;
@@ -348,27 +383,37 @@ function extractHonoRoutesFromFile(
         methodName = callee.name.text;
       } else if (ts.isElementAccessExpression(callee)) {
         const recvVar = getRootReceiverIdentifier(callee.expression);
-        const resolvedProp = resolveStringExpr(callee.argumentExpression, constStrings);
+        const resolvedProp = resolveStringExpr(
+          callee.argumentExpression,
+          constStrings,
+        );
         if (resolvedProp) {
           methodName = resolvedProp;
-        } else if (recvVar && localRouterVars.has(recvVar) && node.arguments.length >= 2) {
+        } else if (
+          recvVar &&
+          localRouterVars.has(recvVar) &&
+          node.arguments.length >= 2
+        ) {
           isDynamicMethod = true;
         }
       }
 
       const recvVar =
-        ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)
+        ts.isPropertyAccessExpression(callee) ||
+        ts.isElementAccessExpression(callee)
           ? getRootReceiverIdentifier(callee.expression)
           : null;
       const isKnownRouter =
         (recvVar && localRouterVars.has(recvVar)) ||
-        (ts.isPropertyAccessExpression(callee) && isNewHonoExpr(callee.expression));
+        (ts.isPropertyAccessExpression(callee) &&
+          isNewHonoExpr(callee.expression));
 
       const base = overrideBasePath ?? getScopedBasePathForCall(node);
 
       if (isDynamicMethod) {
         const line =
-          sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+          sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+            .line + 1;
         extractionFindings.push({
           severity: "error",
           rule: "no-dynamic-route-registration",
@@ -383,7 +428,10 @@ function extractHonoRoutesFromFile(
       const lowerMethod = methodName.toLowerCase();
 
       // Standard `.get/post/put/patch/delete(path, ...handlers)`
-      if (HTTP_METHOD_SET.has(methodName.toUpperCase()) && node.arguments.length >= 2) {
+      if (
+        HTTP_METHOD_SET.has(methodName.toUpperCase()) &&
+        node.arguments.length >= 2
+      ) {
         const pathArg = node.arguments[0];
         const rawPath = resolveStringExpr(pathArg, constStrings);
         if (rawPath !== null) {
@@ -408,7 +456,9 @@ function extractHonoRoutesFromFile(
                 ts.isIdentifier(handlerArg);
               if (!delegatesToController) {
                 const line =
-                  sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+                  sourceFile.getLineAndCharacterOfPosition(
+                    node.getStart(sourceFile),
+                  ).line + 1;
                 extractionFindings.push({
                   severity: "error",
                   rule: "no-inline-non-controller-route-handler",
@@ -421,7 +471,9 @@ function extractHonoRoutesFromFile(
             }
           } else if (isKnownRouter) {
             const line =
-              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+              sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(sourceFile),
+              ).line + 1;
             extractionFindings.push({
               severity: "error",
               rule: "no-relative-route-path",
@@ -433,7 +485,8 @@ function extractHonoRoutesFromFile(
           }
         } else if (isKnownRouter) {
           const line =
-            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+              .line + 1;
           extractionFindings.push({
             severity: "error",
             rule: "no-dynamic-route-path",
@@ -447,7 +500,11 @@ function extractHonoRoutesFromFile(
       }
 
       // `.all(path, ...handlers)`
-      if (lowerMethod === "all" && isKnownRouter && node.arguments.length >= 2) {
+      if (
+        lowerMethod === "all" &&
+        isKnownRouter &&
+        node.arguments.length >= 2
+      ) {
         const rawPath = resolveStringExpr(node.arguments[0], constStrings);
         if (rawPath && rawPath.startsWith("/")) {
           for (const m of HTTP_METHODS) {
@@ -459,7 +516,8 @@ function extractHonoRoutesFromFile(
           }
         } else {
           const line =
-            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+              .line + 1;
           extractionFindings.push({
             severity: "error",
             rule: "no-dynamic-route-path",
@@ -475,9 +533,15 @@ function extractHonoRoutesFromFile(
       if (lowerMethod === "on" && isKnownRouter && node.arguments.length >= 3) {
         const methods = extractMethodsFromOnArg(node.arguments[0]);
         const rawPath = resolveStringExpr(node.arguments[1], constStrings);
-        if (!methods || methods.length === 0 || !rawPath || !rawPath.startsWith("/")) {
+        if (
+          !methods ||
+          methods.length === 0 ||
+          !rawPath ||
+          !rawPath.startsWith("/")
+        ) {
           const line =
-            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+              .line + 1;
           extractionFindings.push({
             severity: "error",
             rule: "no-dynamic-route-registration",
@@ -503,7 +567,9 @@ function extractHonoRoutesFromFile(
         if (!prefixStr || !prefixStr.startsWith("/")) {
           if (isKnownRouter) {
             const line =
-              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+              sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(sourceFile),
+              ).line + 1;
             extractionFindings.push({
               severity: "error",
               rule: "no-dynamic-route-path",
@@ -540,7 +606,10 @@ function extractHonoRoutesFromFile(
             inspectedLocalRouters.add(`${targetArg.text}::${mountPrefix}`);
             routerBasePaths.set(targetArg.text, mountPrefix);
           }
-        } else if (ts.isCallExpression(targetArg) && ts.isIdentifier(targetArg.expression)) {
+        } else if (
+          ts.isCallExpression(targetArg) &&
+          ts.isIdentifier(targetArg.expression)
+        ) {
           // Factory sub-router: `.route("/p", createSubRouter())`
           const factoryName = targetArg.expression.text;
           const imp = imports.get(factoryName);
@@ -562,7 +631,9 @@ function extractHonoRoutesFromFile(
             scanNode(localFunctions.get(factoryName), mountPrefix);
           } else if (isKnownRouter) {
             const line =
-              sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+              sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(sourceFile),
+              ).line + 1;
             extractionFindings.push({
               severity: "error",
               rule: "no-unresolvable-subrouter-mount",
@@ -575,7 +646,8 @@ function extractHonoRoutesFromFile(
           scanNode(targetArg, mountPrefix);
         } else if (isKnownRouter) {
           const line =
-            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+            sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+              .line + 1;
           extractionFindings.push({
             severity: "error",
             rule: "no-unresolvable-subrouter-mount",
@@ -629,7 +701,10 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
         const full = path.join(dir, ent.name);
         if (ent.isDirectory()) {
           findSiblingRoutes(full);
-        } else if (ent.isFile() && /^route\.(?:ts|tsx|mts|js)$/.test(ent.name)) {
+        } else if (
+          ent.isFile() &&
+          /^route\.(?:ts|tsx|mts|js)$/.test(ent.name)
+        ) {
           const relApi = path.relative(root, full).split(path.sep).join("/");
           if (relApi !== "src/app/api/[[...route]]/route.ts") {
             findings.push({
@@ -650,7 +725,8 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       severity: "error",
       rule: "openapi-spec-exists",
       path: "docs/architecture/openapi.json",
-      message: "OpenAPI specification file docs/architecture/openapi.json is missing.",
+      message:
+        "OpenAPI specification file docs/architecture/openapi.json is missing.",
     });
     return {
       ok: false,
@@ -669,7 +745,8 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       severity: "error",
       rule: "catchall-route-exists",
       path: "src/app/api/[[...route]]/route.ts",
-      message: "Missing Hono catch-all entrypoint src/app/api/[[...route]]/route.ts.",
+      message:
+        "Missing Hono catch-all entrypoint src/app/api/[[...route]]/route.ts.",
     });
     return {
       ok: false,
@@ -717,7 +794,8 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       severity: "error",
       rule: "openapi-valid-structure",
       path: "docs/architecture/openapi.json",
-      message: "OpenAPI document must define a 3.x `openapi` version string and a `paths` object.",
+      message:
+        "OpenAPI document must define a 3.x `openapi` version string and a `paths` object.",
     });
     return {
       ok: false,
@@ -783,7 +861,9 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
     });
   } else {
     try {
-      const rawAllowlist = JSON.parse(fs.readFileSync(publicAllowlistPath, "utf8"));
+      const rawAllowlist = JSON.parse(
+        fs.readFileSync(publicAllowlistPath, "utf8"),
+      );
       const entries = Array.isArray(rawAllowlist?.operations)
         ? rawAllowlist.operations
         : null;
@@ -796,9 +876,11 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
         });
       } else {
         for (const entry of entries) {
-          const m = typeof entry?.method === "string" ? entry.method.toUpperCase() : "";
+          const m =
+            typeof entry?.method === "string" ? entry.method.toUpperCase() : "";
           const p = typeof entry?.path === "string" ? entry.path : "";
-          const r = typeof entry?.reason === "string" ? entry.reason.trim() : "";
+          const r =
+            typeof entry?.reason === "string" ? entry.reason.trim() : "";
           if (
             !HTTP_METHODS.includes(m) ||
             !p.startsWith("/api/") ||
@@ -833,8 +915,12 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
   for (const [routePath, pathItem] of Object.entries(spec.paths)) {
     if (!pathItem || typeof pathItem !== "object") continue;
 
-    const pathLevelParams = Array.isArray(pathItem.parameters) ? pathItem.parameters : [];
-    const requiredPathParams = [...routePath.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
+    const pathLevelParams = Array.isArray(pathItem.parameters)
+      ? pathItem.parameters
+      : [];
+    const requiredPathParams = [...routePath.matchAll(/\{([^}]+)\}/g)].map(
+      (m) => m[1],
+    );
 
     for (const method of HTTP_METHODS) {
       const op = pathItem[method.toLowerCase()];
@@ -852,7 +938,9 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       }
       const responses = op.responses;
       const statusCodes =
-        responses && typeof responses === "object" ? Object.keys(responses) : [];
+        responses && typeof responses === "object"
+          ? Object.keys(responses)
+          : [];
 
       if (statusCodes.length === 0) {
         findings.push({
@@ -883,7 +971,9 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       }
 
       if (MUTATING_METHODS.has(method)) {
-        const hasStandard4xx = statusCodes.some((code) => STANDARD_4XX_CODES.has(code));
+        const hasStandard4xx = statusCodes.some((code) =>
+          STANDARD_4XX_CODES.has(code),
+        );
         if (!hasStandard4xx) {
           findings.push({
             severity: "error",
@@ -897,7 +987,9 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
 
       // Authenticated operations (including GET) must document 401 or 403
       if (!isPublicInSpec) {
-        const hasAuthError = statusCodes.some((code) => AUTH_ERROR_CODES.has(code));
+        const hasAuthError = statusCodes.some((code) =>
+          AUTH_ERROR_CODES.has(code),
+        );
         if (!hasAuthError) {
           findings.push({
             severity: "error",
@@ -913,7 +1005,8 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
       if (method === "POST" || method === "PUT" || method === "PATCH") {
         const rb = op.requestBody;
         if (rb && typeof rb === "object") {
-          const content = rb.content && typeof rb.content === "object" ? rb.content : {};
+          const content =
+            rb.content && typeof rb.content === "object" ? rb.content : {};
           const mediaEntries = Object.values(content);
           const hasSchema = mediaEntries.some(
             (m) =>
@@ -966,7 +1059,13 @@ export function auditOpenApiContract(rootDir = process.cwd(), options = {}) {
         const opParams = Array.isArray(op.parameters) ? op.parameters : [];
         const declaredPathParams = new Set(
           [...pathLevelParams, ...opParams]
-            .filter((p) => p && typeof p === "object" && p.in === "path" && typeof p.name === "string")
+            .filter(
+              (p) =>
+                p &&
+                typeof p === "object" &&
+                p.in === "path" &&
+                typeof p.name === "string",
+            )
             .map((p) => p.name),
         );
         for (const paramName of requiredPathParams) {

@@ -22,11 +22,7 @@ export default function AppSegmentError({
 
   return (
     <div className="flex min-h-96 w-full items-center justify-center px-4 py-8 sm:px-6">
-      <Card
-        variant="section"
-        padding="lg"
-        className="w-full max-w-md"
-      >
+      <Card variant="section" padding="lg" className="w-full max-w-md">
         <div className="mb-6 flex items-center gap-2.5">
           <span
             aria-hidden="true"

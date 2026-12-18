@@ -2,7 +2,13 @@
 import type { composeShellState } from "@/components/shell/utils/shell-bootstrap";
 import * as React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,12 +53,38 @@ import type { UserResource } from "@/dto/users";
 import type { DashboardClientProps } from "@/app/(app)/dashboard/components/dashboard-client";
 
 const USERS: Record<string, UserResource> = {
-  "u-alex": { id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", avatarUrl: null },
-  "u-elena": { id: "u-elena", fullName: "Elena Rostova", email: "elena@example.com", avatarUrl: null },
-  "u-marcus": { id: "u-marcus", fullName: "Marcus Vance", email: "marcus@example.com", avatarUrl: null },
+  "u-alex": {
+    id: "u-alex",
+    fullName: "Alex Rivera",
+    email: "alex@example.com",
+    avatarUrl: null,
+  },
+  "u-elena": {
+    id: "u-elena",
+    fullName: "Elena Rostova",
+    email: "elena@example.com",
+    avatarUrl: null,
+  },
+  "u-marcus": {
+    id: "u-marcus",
+    fullName: "Marcus Vance",
+    email: "marcus@example.com",
+    avatarUrl: null,
+  },
 };
 
-const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+})[] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -84,7 +116,9 @@ const SHELL_GROUPS: (ReturnType<typeof composeShellState>["groups"][number] & { 
   },
 ];
 
-const INITIAL_GROUPS: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
+const INITIAL_GROUPS: NonNullable<
+  DashboardClientProps["initialGroups"]
+>[number][] = [
   {
     id: "grp-apt4b",
     name: "Apt 4B Roommates",
@@ -255,10 +289,42 @@ const BILLING_CYCLES: BillingCycleResource[] = [
 ];
 
 const INITIAL_BALANCES: GroupBalanceResource[] = [
-  { groupId: "grp-apt4b", userId: "u-alex", user: USERS["u-alex"], currency: "USD", balanceCents: 9000, unsettledExpenseCount: 3, updatedAt: "2026-11-16T10:00:00.000Z" },
-  { groupId: "grp-apt4b", userId: "u-elena", user: USERS["u-elena"], currency: "USD", balanceCents: -9000, unsettledExpenseCount: 3, updatedAt: "2026-11-16T10:00:00.000Z" },
-  { groupId: "grp-tahoe", userId: "u-alex", user: USERS["u-alex"], currency: "USD", balanceCents: -5000, unsettledExpenseCount: 2, updatedAt: "2026-11-16T10:00:00.000Z" },
-  { groupId: "grp-tahoe", userId: "u-elena", user: USERS["u-elena"], currency: "USD", balanceCents: 5000, unsettledExpenseCount: 2, updatedAt: "2026-11-16T10:00:00.000Z" },
+  {
+    groupId: "grp-apt4b",
+    userId: "u-alex",
+    user: USERS["u-alex"],
+    currency: "USD",
+    balanceCents: 9000,
+    unsettledExpenseCount: 3,
+    updatedAt: "2026-11-16T10:00:00.000Z",
+  },
+  {
+    groupId: "grp-apt4b",
+    userId: "u-elena",
+    user: USERS["u-elena"],
+    currency: "USD",
+    balanceCents: -9000,
+    unsettledExpenseCount: 3,
+    updatedAt: "2026-11-16T10:00:00.000Z",
+  },
+  {
+    groupId: "grp-tahoe",
+    userId: "u-alex",
+    user: USERS["u-alex"],
+    currency: "USD",
+    balanceCents: -5000,
+    unsettledExpenseCount: 2,
+    updatedAt: "2026-11-16T10:00:00.000Z",
+  },
+  {
+    groupId: "grp-tahoe",
+    userId: "u-elena",
+    user: USERS["u-elena"],
+    currency: "USD",
+    balanceCents: 5000,
+    unsettledExpenseCount: 2,
+    updatedAt: "2026-11-16T10:00:00.000Z",
+  },
 ];
 
 const INITIAL_DEBTS: GroupDebtResource[] = [
@@ -337,7 +403,9 @@ const CYCLE_SUMMARIES_OCT: GroupCycleSummaryResource[] = [
     totalExpensesCents: 12000,
     totalSettledCents: 0,
     transactionCount: 1,
-    categoryTotals: [{ category: "Utilities", amountCents: 12000, transactionCount: 1 }],
+    categoryTotals: [
+      { category: "Utilities", amountCents: 12000, transactionCount: 1 },
+    ],
     memberTotals: [
       { userId: "u-alex", paidCents: 12000, shareCents: 4000 },
       { userId: "u-elena", paidCents: 0, shareCents: 4000 },
@@ -354,7 +422,9 @@ const CYCLE_SUMMARIES_OCT: GroupCycleSummaryResource[] = [
     totalExpensesCents: 6000,
     totalSettledCents: 0,
     transactionCount: 1,
-    categoryTotals: [{ category: "Transit & Travel", amountCents: 6000, transactionCount: 1 }],
+    categoryTotals: [
+      { category: "Transit & Travel", amountCents: 6000, transactionCount: 1 },
+    ],
     memberTotals: [
       { userId: "u-alex", paidCents: 0, shareCents: 3000 },
       { userId: "u-elena", paidCents: 6000, shareCents: 3000 },
@@ -389,19 +459,35 @@ function mockFlatDashboardFetch(params: {
     expenses,
     balances = INITIAL_BALANCES,
     debts = INITIAL_DEBTS,
-    summariesByCycle = { "2026-11": CYCLE_SUMMARIES_NOV, "2026-10": CYCLE_SUMMARIES_OCT },
+    summariesByCycle = {
+      "2026-11": CYCLE_SUMMARIES_NOV,
+      "2026-10": CYCLE_SUMMARIES_OCT,
+    },
     settlements = SETTLEMENTS,
     billingCycles = BILLING_CYCLES,
   } = params;
 
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const parsed = new URL(url, "http://localhost");
     const path = parsed.pathname;
 
     if (path === "/api/realtime/events") {
       return new Response(
-        JSON.stringify({ data: { cursor: "2026-11-16T12:00:00.000Z", notifications: [], unreadCount: 0, ledgerUpdatedAt: null, hasChanges: false } }),
+        JSON.stringify({
+          data: {
+            cursor: "2026-11-16T12:00:00.000Z",
+            notifications: [],
+            unreadCount: 0,
+            ledgerUpdatedAt: null,
+            hasChanges: false,
+          },
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
@@ -420,17 +506,24 @@ function mockFlatDashboardFetch(params: {
           (!groupId || groupId === "all" || e.groupId === groupId),
       );
       return new Response(
-        JSON.stringify({ data: filtered, meta: { totalCount: filtered.length, cycleSlug } }),
+        JSON.stringify({
+          data: filtered,
+          meta: { totalCount: filtered.length, cycleSlug },
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
     if (path === "/api/reminders") {
-      return new Response(JSON.stringify({ data: [], meta: { totalCount: 0 } }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ data: [], meta: { totalCount: 0 } }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
     }
-    const groupMatch = /^\/api\/groups\/([^/]+)\/(balances|debts|cycle-summaries)$/.exec(path);
+    const groupMatch =
+      /^\/api\/groups\/([^/]+)\/(balances|debts|cycle-summaries)$/.exec(path);
     if (groupMatch) {
       const [, gId, kind] = groupMatch;
       if (kind === "balances") {
@@ -447,7 +540,9 @@ function mockFlatDashboardFetch(params: {
       }
       if (kind === "cycle-summaries") {
         const cycleSlug = parsed.searchParams.get("cycleSlug") || "2026-11";
-        const list = (summariesByCycle[cycleSlug] ?? []).filter((s) => s.groupId === gId);
+        const list = (summariesByCycle[cycleSlug] ?? []).filter(
+          (s) => s.groupId === gId,
+        );
         return new Response(JSON.stringify({ data: list }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -457,14 +552,18 @@ function mockFlatDashboardFetch(params: {
     if (path === "/api/settlements") {
       const gId = parsed.searchParams.get("groupId");
       return new Response(
-        JSON.stringify({ data: settlements.filter((s) => !gId || s.groupId === gId) }),
+        JSON.stringify({
+          data: settlements.filter((s) => !gId || s.groupId === gId),
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
     if (path === "/api/billing-cycles") {
       const gId = parsed.searchParams.get("groupId");
       return new Response(
-        JSON.stringify({ data: billingCycles.filter((bc) => !gId || bc.groupId === gId) }),
+        JSON.stringify({
+          data: billingCycles.filter((bc) => !gId || bc.groupId === gId),
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
@@ -476,12 +575,18 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
   it("updates Total Spent, Category Breakdown, Recent Shared Transactions & Closed Period badge on ?cycle= switch while Peer Balances remain cumulative", async () => {
     const user = userEvent.setup();
     mockFlatDashboardFetch({ expenses: EXPENSES });
-    const novExpenses = EXPENSES.filter((e) => e.expenseDate.startsWith("2026-11"));
+    const novExpenses = EXPENSES.filter((e) =>
+      e.expenseDate.startsWith("2026-11"),
+    );
 
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={novExpenses}
@@ -499,9 +604,15 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
       </AppShell>,
     );
 
-    expect(screen.queryByTestId("settled-closed-period-badge")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Filter dashboard by group")).not.toBeInTheDocument();
-    expect(screen.queryByRole("switch", { name: /Simplify/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("settled-closed-period-badge"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Filter dashboard by group"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: /Simplify/i }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/Live Sync/i)).not.toBeInTheDocument();
 
     const totalCard = screen.getByTestId("kpi-total-spent");
@@ -514,8 +625,12 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     expect(totalCard).toHaveTextContent("BUDGET UTILIZATION: 4.8%");
 
     const catCard = screen.getByTestId("category-breakdown-card");
-    expect(catCard).toHaveTextContent("$190.00 spent of $4,000.00 Nov 2026 target (4.8%)");
-    expect(screen.getByTestId("category-cycle-pill")).toHaveTextContent("Cycle: Nov 1-30");
+    expect(catCard).toHaveTextContent(
+      "$190.00 spent of $4,000.00 Nov 2026 target (4.8%)",
+    );
+    expect(screen.getByTestId("category-cycle-pill")).toHaveTextContent(
+      "Cycle: Nov 1-30",
+    );
     expect(catCard).toHaveTextContent("Groceries & Food");
     expect(catCard).toHaveTextContent("Dining Out");
     expect(catCard).toHaveTextContent("Entertainment");
@@ -525,7 +640,9 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     expect(netCard).toHaveTextContent("NET SETTLEMENT BALANCE");
     expect(netCard).toHaveTextContent("+$40.00");
     expect(netCard).toHaveTextContent("You are owed $90.00 · You owe $50.00");
-    expect(netCard).toHaveTextContent("All settlements verified across 2 groups");
+    expect(netCard).toHaveTextContent(
+      "All settlements verified across 2 groups",
+    );
 
     const oweCard = screen.getByTestId("kpi-you-owe");
     expect(oweCard).toHaveTextContent("$50.00");
@@ -547,21 +664,37 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     ).toHaveTextContent("-$50.00");
 
     const txCard = screen.getByTestId("recent-shared-transactions-card");
-    const txTable = within(txCard).getByRole("table", { name: "Recent Shared Transactions" });
-    expect(within(txTable).getByText("November Trader Joe's")).toBeInTheDocument();
-    expect(within(txTable).getByText("November House Pizza")).toBeInTheDocument();
-    expect(within(txTable).getByText("November Gondola Tickets")).toBeInTheDocument();
-    expect(within(txTable).queryByText("October ConEd Power")).not.toBeInTheDocument();
-    expect(within(txCard).getByTestId("dashboard-tx-mobile-list")).toBeInTheDocument();
+    const txTable = within(txCard).getByRole("table", {
+      name: "Recent Shared Transactions",
+    });
+    expect(
+      within(txTable).getByText("November Trader Joe's"),
+    ).toBeInTheDocument();
+    expect(
+      within(txTable).getByText("November House Pizza"),
+    ).toBeInTheDocument();
+    expect(
+      within(txTable).getByText("November Gondola Tickets"),
+    ).toBeInTheDocument();
+    expect(
+      within(txTable).queryByText("October ConEd Power"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(txCard).getByTestId("dashboard-tx-mobile-list"),
+    ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Previous billing cycle" }));
+    await user.click(
+      screen.getByRole("button", { name: "Previous billing cycle" }),
+    );
     expect(replaceMock).toHaveBeenCalledWith(
       "/dashboard?group=all&cycle=2026-10",
       { scroll: false },
     );
 
     await waitFor(() =>
-      expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$180.00"),
+      expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent(
+        "$180.00",
+      ),
     );
     expect(screen.getByTestId("settled-closed-period-badge")).toHaveTextContent(
       "Settled / Closed Period",
@@ -574,17 +707,29 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     ).getByRole("table", { name: "Recent Shared Transactions" });
     expect(octTotalCard).toHaveTextContent("TOTAL SPENT (OCT 2026)");
     expect(octTotalCard).toHaveTextContent("2 expenses");
-    expect(octCatCard).toHaveTextContent("$180.00 spent of $4,000.00 Oct 2026 target (4.5%)");
-    expect(screen.getByTestId("category-cycle-pill")).toHaveTextContent("Cycle: Oct 1-31");
+    expect(octCatCard).toHaveTextContent(
+      "$180.00 spent of $4,000.00 Oct 2026 target (4.5%)",
+    );
+    expect(screen.getByTestId("category-cycle-pill")).toHaveTextContent(
+      "Cycle: Oct 1-31",
+    );
     expect(octCatCard).toHaveTextContent("Utilities");
     expect(octCatCard).toHaveTextContent("Transit & Travel");
     expect(octCatCard).not.toHaveTextContent("Groceries & Food");
 
-    expect(within(octTxTable).getByText("October ConEd Power")).toBeInTheDocument();
-    expect(within(octTxTable).getByText("October Rental Car")).toBeInTheDocument();
-    expect(within(octTxTable).queryByText("November Trader Joe's")).not.toBeInTheDocument();
+    expect(
+      within(octTxTable).getByText("October ConEd Power"),
+    ).toBeInTheDocument();
+    expect(
+      within(octTxTable).getByText("October Rental Car"),
+    ).toBeInTheDocument();
+    expect(
+      within(octTxTable).queryByText("November Trader Joe's"),
+    ).not.toBeInTheDocument();
 
-    expect(screen.getByTestId("kpi-net-settlement-balance")).toHaveTextContent("+$40.00");
+    expect(screen.getByTestId("kpi-net-settlement-balance")).toHaveTextContent(
+      "+$40.00",
+    );
     expect(screen.getByTestId("kpi-you-owe")).toHaveTextContent("$50.00");
     expect(screen.getByTestId("overall-net-settlement")).toHaveTextContent(
       "+$40.00 in your favor",
@@ -594,12 +739,18 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
   it("opens split details on Recent Shared Transactions row click, preserves group & cycle on View all N in Expenses, and enforces locked vs unlocked actions", async () => {
     const user = userEvent.setup();
     mockFlatDashboardFetch({ expenses: EXPENSES });
-    const novExpenses = EXPENSES.filter((e) => e.expenseDate.startsWith("2026-11"));
+    const novExpenses = EXPENSES.filter((e) =>
+      e.expenseDate.startsWith("2026-11"),
+    );
 
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={novExpenses}
@@ -620,37 +771,79 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     const txCard = screen.getByTestId("recent-shared-transactions-card");
     const viewAllLink = within(txCard).getByTestId("view-all-expenses-link");
     expect(viewAllLink).toHaveTextContent("View all 3 in Expenses");
-    expect(viewAllLink).toHaveAttribute("href", "/expenses?group=all&cycle=2026-11");
+    expect(viewAllLink).toHaveAttribute(
+      "href",
+      "/expenses?group=all&cycle=2026-11",
+    );
 
     await user.click(within(txCard).getByTestId("dashboard-tx-row-exp-nov-2"));
-    const unlockedDialog = screen.getByRole("dialog", { name: "November House Pizza" });
-    expect(within(unlockedDialog).getByText("Point-in-Time Split Snapshot (EQUAL)")).toBeInTheDocument();
-    expect(within(unlockedDialog).getByRole("button", { name: "Edit Expense" })).toBeInTheDocument();
-    expect(within(unlockedDialog).getByRole("button", { name: "Delete Expense" })).toBeInTheDocument();
-    await user.click(within(unlockedDialog).getByRole("button", { name: "Close" }));
+    const unlockedDialog = screen.getByRole("dialog", {
+      name: "November House Pizza",
+    });
+    expect(
+      within(unlockedDialog).getByText("Point-in-Time Split Snapshot (EQUAL)"),
+    ).toBeInTheDocument();
+    expect(
+      within(unlockedDialog).getByRole("button", { name: "Edit Expense" }),
+    ).toBeInTheDocument();
+    expect(
+      within(unlockedDialog).getByRole("button", { name: "Delete Expense" }),
+    ).toBeInTheDocument();
+    await user.click(
+      within(unlockedDialog).getByRole("button", { name: "Close" }),
+    );
 
-    await user.click(screen.getByRole("button", { name: "Previous billing cycle" }));
+    await user.click(
+      screen.getByRole("button", { name: "Previous billing cycle" }),
+    );
     await waitFor(() =>
       expect(
-        within(screen.getByTestId("recent-shared-transactions-card")).getByTestId(
-          "view-all-expenses-link",
-        ),
+        within(
+          screen.getByTestId("recent-shared-transactions-card"),
+        ).getByTestId("view-all-expenses-link"),
       ).toHaveAttribute("href", "/expenses?group=all&cycle=2026-10"),
     );
 
     const octTxCard = screen.getByTestId("recent-shared-transactions-card");
-    await waitFor(() => expect(within(octTxCard).getByTestId("dashboard-tx-row-exp-oct-1")).toBeInTheDocument());
-    await user.click(within(octTxCard).getByTestId("dashboard-tx-row-exp-oct-1"));
-    const lockedDialog = screen.getByRole("dialog", { name: "October ConEd Power" });
-    await waitFor(() => {
-      expect(within(lockedDialog).getByRole("button", { name: "Log Adjustment" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(octTxCard).getByTestId("dashboard-tx-row-exp-oct-1"),
+      ).toBeInTheDocument(),
+    );
+    await user.click(
+      within(octTxCard).getByTestId("dashboard-tx-row-exp-oct-1"),
+    );
+    const lockedDialog = screen.getByRole("dialog", {
+      name: "October ConEd Power",
     });
-    expect(within(lockedDialog).queryByRole("button", { name: "Edit Expense" })).not.toBeInTheDocument();
-    expect(within(lockedDialog).queryByRole("button", { name: "Delete Expense" })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        within(lockedDialog).getByRole("button", { name: "Log Adjustment" }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      within(lockedDialog).queryByRole("button", { name: "Edit Expense" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(lockedDialog).queryByRole("button", { name: "Delete Expense" }),
+    ).not.toBeInTheDocument();
   });
 
   it("rolls up All Groups KPIs & Category Breakdown into User.display_currency and keeps single-group strictly in Group.base_currency", async () => {
-    const eurShellGroups: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[] = [
+    const eurShellGroups: (ReturnType<
+      typeof composeShellState
+    >["groups"][number] & {
+      allowAnyMemberAddExpense?: boolean;
+      requireReceiptOver100?: boolean;
+      members?: Array<{
+        id: string;
+        fullName: string;
+        email?: string;
+        avatarUrl?: string | null;
+        sharePercentage?: number;
+        shareUnits?: number;
+      }>;
+    })[] = [
       SHELL_GROUPS[0],
       {
         ...SHELL_GROUPS[1],
@@ -660,7 +853,9 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         baseCurrency: "EUR",
       },
     ];
-    const eurGroups: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
+    const eurGroups: NonNullable<
+      DashboardClientProps["initialGroups"]
+    >[number][] = [
       INITIAL_GROUPS[0],
       {
         ...INITIAL_GROUPS[1],
@@ -696,7 +891,13 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         totalExpensesCents: 9000,
         totalSettledCents: 0,
         transactionCount: 1,
-        categoryTotals: [{ category: "Groceries & Food", amountCents: 9000, transactionCount: 1 }],
+        categoryTotals: [
+          {
+            category: "Groceries & Food",
+            amountCents: 9000,
+            transactionCount: 1,
+          },
+        ],
         memberTotals: [{ userId: "u-alex", paidCents: 0, shareCents: 3000 }],
         updatedAt: "2026-11-16T10:00:00.000Z",
       },
@@ -709,7 +910,13 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         totalExpensesCents: 10000,
         totalSettledCents: 0,
         transactionCount: 1,
-        categoryTotals: [{ category: "Travel & Fuel", amountCents: 10000, transactionCount: 1 }],
+        categoryTotals: [
+          {
+            category: "Travel & Fuel",
+            amountCents: 10000,
+            transactionCount: 1,
+          },
+        ],
         memberTotals: [{ userId: "u-alex", paidCents: 0, shareCents: 5000 }],
         updatedAt: "2026-11-16T10:00:00.000Z",
       },
@@ -738,7 +945,12 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     const { unmount } = render(
       <AppShell
         groups={eurShellGroups}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", displayCurrency: "USD" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+          displayCurrency: "USD",
+        }}
       >
         <DashboardClient
           initialExpenses={mixedExpenses}
@@ -754,15 +966,24 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     );
 
     expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$198.50");
-    expect(screen.getByTestId("category-breakdown-card")).toHaveTextContent("$108.50");
-    expect(screen.getByTestId("category-breakdown-card")).toHaveTextContent("$90.00");
+    expect(screen.getByTestId("category-breakdown-card")).toHaveTextContent(
+      "$108.50",
+    );
+    expect(screen.getByTestId("category-breakdown-card")).toHaveTextContent(
+      "$90.00",
+    );
     unmount();
 
     mockSearchParams = new URLSearchParams("group=grp-lisbon&cycle=2026-11");
     render(
       <AppShell
         groups={eurShellGroups}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com", displayCurrency: "USD" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+          displayCurrency: "USD",
+        }}
       >
         <DashboardClient
           initialExpenses={[mixedExpenses[1]]}
@@ -778,14 +999,18 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
 
     expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("€100.00");
     expect(screen.getByTestId("kpi-you-owe")).toHaveTextContent("€50.00");
-    expect(screen.getByTestId("kpi-net-settlement-balance")).toHaveTextContent("-€50.00");
-    expect(screen.getByTestId("category-breakdown-card")).toHaveTextContent("€100.00 spent of €1,000.00");
+    expect(screen.getByTestId("kpi-net-settlement-balance")).toHaveTextContent(
+      "-€50.00",
+    );
+    expect(screen.getByTestId("category-breakdown-card")).toHaveTextContent(
+      "€100.00 spent of €1,000.00",
+    );
   });
 
   it("styles over-budget progress bar danger (>100%), formats <1% for tiny non-zero categories, and truncates long PAID BY names", () => {
-    const overBudgetGroups: NonNullable<DashboardClientProps["initialGroups"]>[number][] = [
-      { ...INITIAL_GROUPS[0], operationalBudgetCents: 10000 },
-    ];
+    const overBudgetGroups: NonNullable<
+      DashboardClientProps["initialGroups"]
+    >[number][] = [{ ...INITIAL_GROUPS[0], operationalBudgetCents: 10000 }];
     const longPayerName = "Alexandria-Maximilian-Supercalifragilistic-LongName";
     const overBudgetExpenses: ExpenseResource[] = [
       {
@@ -821,7 +1046,11 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
         totalSettledCents: 0,
         transactionCount: 2,
         categoryTotals: [
-          { category: "Groceries & Food", amountCents: 22480, transactionCount: 1 },
+          {
+            category: "Groceries & Food",
+            amountCents: 22480,
+            transactionCount: 1,
+          },
           { category: "Supplies & Misc", amountCents: 50, transactionCount: 1 },
         ],
         memberTotals: [{ userId: "u-alex", paidCents: 50, shareCents: 11265 }],
@@ -833,7 +1062,11 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     render(
       <AppShell
         groups={[SHELL_GROUPS[0]]}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <DashboardClient
           initialExpenses={overBudgetExpenses}
@@ -851,12 +1084,13 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
       name: "Monthly category spending breakdown",
     });
     expect(progressBar.firstElementChild).toHaveClass("bg-danger");
-    expect(within(catCard).getByTestId("category-row-1")).toHaveTextContent("<1%");
-
-    const txTable = within(screen.getByTestId("recent-shared-transactions-card")).getByRole(
-      "table",
-      { name: "Recent Shared Transactions" },
+    expect(within(catCard).getByTestId("category-row-1")).toHaveTextContent(
+      "<1%",
     );
+
+    const txTable = within(
+      screen.getByTestId("recent-shared-transactions-card"),
+    ).getByRole("table", { name: "Recent Shared Transactions" });
     const payerCell = within(txTable).getByText(longPayerName);
     expect(payerCell).toHaveAttribute("title", longPayerName);
     expect(payerCell).toHaveClass("max-w-40", "truncate");
@@ -866,70 +1100,102 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     const user = userEvent.setup();
     mockSearchParams = new URLSearchParams("group=grp-apt4b&cycle=2026-11");
 
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const parsed = new URL(url, "http://localhost");
-      const path = parsed.pathname;
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const parsed = new URL(url, "http://localhost");
+        const path = parsed.pathname;
 
-      if (path === "/api/realtime/events") {
-        return new Response(
-          JSON.stringify({ data: { cursor: "2026-11-16T12:00:00.000Z", notifications: [], unreadCount: 0, ledgerUpdatedAt: null, hasChanges: false } }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (path === "/api/expenses") {
-        const groupId = parsed.searchParams.get("groupId");
-        if (groupId === "grp-new-active") {
-          return new Response(JSON.stringify({ error: "No expenses found" }), {
+        if (path === "/api/realtime/events") {
+          return new Response(
+            JSON.stringify({
+              data: {
+                cursor: "2026-11-16T12:00:00.000Z",
+                notifications: [],
+                unreadCount: 0,
+                ledgerUpdatedAt: null,
+                hasChanges: false,
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (path === "/api/expenses") {
+          const groupId = parsed.searchParams.get("groupId");
+          if (groupId === "grp-new-active") {
+            return new Response(
+              JSON.stringify({ error: "No expenses found" }),
+              {
+                status: 404,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
+          }
+          const filtered = EXPENSES.filter(
+            (e) =>
+              e.expenseDate.startsWith("2026-11") && e.groupId === "grp-apt4b",
+          );
+          return new Response(
+            JSON.stringify({
+              data: filtered,
+              meta: { totalCount: filtered.length, cycleSlug: "2026-11" },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (path === "/api/reminders") {
+          return new Response(JSON.stringify({ error: "Not found" }), {
             status: 404,
             headers: { "Content-Type": "application/json" },
           });
         }
-        const filtered = EXPENSES.filter(
-          (e) => e.expenseDate.startsWith("2026-11") && e.groupId === "grp-apt4b",
-        );
-        return new Response(
-          JSON.stringify({ data: filtered, meta: { totalCount: filtered.length, cycleSlug: "2026-11" } }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (path === "/api/reminders") {
-        return new Response(JSON.stringify({ error: "Not found" }), {
-          status: 404,
+        if (
+          path.includes("grp-new-active") ||
+          parsed.searchParams.get("groupId") === "grp-new-active"
+        ) {
+          return new Response(JSON.stringify({ error: "Not found" }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (path === "/api/groups/grp-apt4b/balances") {
+          return new Response(
+            JSON.stringify({
+              data: INITIAL_BALANCES.filter((b) => b.groupId === "grp-apt4b"),
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (path === "/api/groups/grp-apt4b/debts") {
+          return new Response(
+            JSON.stringify({
+              data: INITIAL_DEBTS.filter((d) => d.groupId === "grp-apt4b"),
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (path === "/api/groups/grp-apt4b/cycle-summaries") {
+          const cycleSlug = parsed.searchParams.get("cycleSlug") || "2026-11";
+          const source =
+            cycleSlug === "2026-11" ? CYCLE_SUMMARIES_NOV : CYCLE_SUMMARIES_OCT;
+          return new Response(
+            JSON.stringify({
+              data: source.filter((s) => s.groupId === "grp-apt4b"),
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
           headers: { "Content-Type": "application/json" },
         });
-      }
-      if (path.includes("grp-new-active") || parsed.searchParams.get("groupId") === "grp-new-active") {
-        return new Response(JSON.stringify({ error: "Not found" }), {
-          status: 404,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      if (path === "/api/groups/grp-apt4b/balances") {
-        return new Response(
-          JSON.stringify({ data: INITIAL_BALANCES.filter((b) => b.groupId === "grp-apt4b") }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (path === "/api/groups/grp-apt4b/debts") {
-        return new Response(
-          JSON.stringify({ data: INITIAL_DEBTS.filter((d) => d.groupId === "grp-apt4b") }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (path === "/api/groups/grp-apt4b/cycle-summaries") {
-        const cycleSlug = parsed.searchParams.get("cycleSlug") || "2026-11";
-        const source = cycleSlug === "2026-11" ? CYCLE_SUMMARIES_NOV : CYCLE_SUMMARIES_OCT;
-        return new Response(
-          JSON.stringify({ data: source.filter((s) => s.groupId === "grp-apt4b") }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      return new Response(JSON.stringify({ data: [] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
       });
-    });
 
     function AddGroupTrigger() {
       const { upsertGroup } = useActiveGroup();
@@ -968,7 +1234,11 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     render(
       <AppShell
         groups={[SHELL_GROUPS[0]]}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <AddGroupTrigger />
         <DashboardClient
@@ -977,7 +1247,9 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
           currentUserId="u-alex"
           userBaseCurrency="USD"
           initialGroups={[INITIAL_GROUPS[0]]}
-          initialBalances={INITIAL_BALANCES.filter((b) => b.groupId === "grp-apt4b")}
+          initialBalances={INITIAL_BALANCES.filter(
+            (b) => b.groupId === "grp-apt4b",
+          )}
           initialDebts={INITIAL_DEBTS.filter((d) => d.groupId === "grp-apt4b")}
           initialCycleSummaries={[CYCLE_SUMMARIES_NOV[0]]}
           initialPrevCycleSummaries={[CYCLE_SUMMARIES_OCT[0]]}
@@ -988,15 +1260,21 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     );
 
     expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$150.00");
-    expect(screen.getAllByText("November Trader Joe's").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("November Trader Joe's").length).toBeGreaterThan(
+      0,
+    );
 
-    await user.click(screen.getByRole("button", { name: "Activate Kyoto Trip" }));
+    await user.click(
+      screen.getByRole("button", { name: "Activate Kyoto Trip" }),
+    );
 
     await waitFor(() => {
       expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$0.00");
     });
     expect(screen.queryByText("November Trader Joe's")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Unable to refresh dashboard data/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Unable to refresh dashboard data/i),
+    ).not.toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(([input]) =>
         String(input).includes("/api/groups/grp-new-active/balances"),
@@ -1014,18 +1292,34 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     });
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
       const parsed = new URL(url, "http://localhost");
       const path = parsed.pathname;
 
       if (path === "/api/realtime/events") {
         return new Response(
-          JSON.stringify({ data: { cursor: "2026-11-16T12:00:00.000Z", notifications: [], unreadCount: 0, ledgerUpdatedAt: null, hasChanges: false } }),
+          JSON.stringify({
+            data: {
+              cursor: "2026-11-16T12:00:00.000Z",
+              notifications: [],
+              unreadCount: 0,
+              ledgerUpdatedAt: null,
+              hasChanges: false,
+            },
+          }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
 
-      if (path.includes("grp-tahoe") || parsed.searchParams.get("groupId") === "grp-tahoe") {
+      if (
+        path.includes("grp-tahoe") ||
+        parsed.searchParams.get("groupId") === "grp-tahoe"
+      ) {
         await tahoeGate;
       }
 
@@ -1037,34 +1331,46 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
             (!groupId || groupId === "all" || e.groupId === groupId),
         );
         return new Response(
-          JSON.stringify({ data: filtered, meta: { totalCount: filtered.length, cycleSlug: "2026-11" } }),
+          JSON.stringify({
+            data: filtered,
+            meta: { totalCount: filtered.length, cycleSlug: "2026-11" },
+          }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
       if (path === "/api/reminders") {
-        return new Response(JSON.stringify({ data: [], meta: { totalCount: 0 } }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ data: [], meta: { totalCount: 0 } }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
       }
-      const groupMatch = /^\/api\/groups\/([^/]+)\/(balances|debts|cycle-summaries)$/.exec(path);
+      const groupMatch =
+        /^\/api\/groups\/([^/]+)\/(balances|debts|cycle-summaries)$/.exec(path);
       if (groupMatch) {
         const [, gId, kind] = groupMatch;
         if (kind === "balances") {
           return new Response(
-            JSON.stringify({ data: INITIAL_BALANCES.filter((b) => b.groupId === gId) }),
+            JSON.stringify({
+              data: INITIAL_BALANCES.filter((b) => b.groupId === gId),
+            }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
         if (kind === "debts") {
           return new Response(
-            JSON.stringify({ data: INITIAL_DEBTS.filter((d) => d.groupId === gId) }),
+            JSON.stringify({
+              data: INITIAL_DEBTS.filter((d) => d.groupId === gId),
+            }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
         if (kind === "cycle-summaries") {
           const cycleSlug = parsed.searchParams.get("cycleSlug") || "2026-11";
-          const source = cycleSlug === "2026-11" ? CYCLE_SUMMARIES_NOV : CYCLE_SUMMARIES_OCT;
+          const source =
+            cycleSlug === "2026-11" ? CYCLE_SUMMARIES_NOV : CYCLE_SUMMARIES_OCT;
           return new Response(
             JSON.stringify({ data: source.filter((s) => s.groupId === gId) }),
             { status: 200, headers: { "Content-Type": "application/json" } },
@@ -1097,7 +1403,11 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
     render(
       <AppShell
         groups={SHELL_GROUPS}
-        user={{ id: "u-alex", fullName: "Alex Rivera", email: "alex@example.com" }}
+        user={{
+          id: "u-alex",
+          fullName: "Alex Rivera",
+          email: "alex@example.com",
+        }}
       >
         <SwitchToTahoeTrigger />
         <DashboardClient
@@ -1106,7 +1416,9 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
           currentUserId="u-alex"
           userBaseCurrency="USD"
           initialGroups={INITIAL_GROUPS}
-          initialBalances={INITIAL_BALANCES.filter((b) => b.groupId === "grp-apt4b")}
+          initialBalances={INITIAL_BALANCES.filter(
+            (b) => b.groupId === "grp-apt4b",
+          )}
           initialDebts={INITIAL_DEBTS.filter((d) => d.groupId === "grp-apt4b")}
           initialCycleSummaries={[CYCLE_SUMMARIES_NOV[0]]}
           initialPrevCycleSummaries={[CYCLE_SUMMARIES_OCT[0]]}
@@ -1122,15 +1434,21 @@ describe("Issue #84 — Dashboard overview: cycle-scoped spend vs cumulative bal
 
     const loadingRegion = screen.getByTestId("dashboard-group-loading");
     expect(loadingRegion).toHaveAttribute("role", "status");
-    expect(screen.queryByText(/No recent transactions/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/No recent transactions/i),
+    ).not.toBeInTheDocument();
     expect(screen.queryByTestId("kpi-total-spent")).not.toBeInTheDocument();
 
     tahoeDeferred.resolve?.();
 
     await waitFor(() => {
-      expect(screen.queryByTestId("dashboard-group-loading")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("dashboard-group-loading"),
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId("kpi-total-spent")).toHaveTextContent("$40.00");
     });
-    expect(screen.getAllByText("November Gondola Tickets").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("November Gondola Tickets").length,
+    ).toBeGreaterThan(0);
   });
 });

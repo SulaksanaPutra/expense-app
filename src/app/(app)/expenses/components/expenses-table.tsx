@@ -21,11 +21,29 @@ import type { GroupDebtResource } from "@/dto/group-debts";
 import { isGroupSettledForUser } from "@/app/(app)/expenses/utils/expenses-rollup";
 import { ExpensesTableRow } from "@/app/(app)/expenses/components/expenses-table-row";
 
-
 export interface ExpensesTableProps {
   isLoading?: boolean;
   paginatedExpenses: ExpenseResource[];
-  initialGroups: { id: string; name: string; slug: string; status: GroupResource["status"]; baseCurrency: string; splitMode: GroupResource["splitMode"]; operationalBudgetCents: number | null; billingCycleAnchorDay: number; cycleResetDay?: number; autoSettleOnReset?: boolean; currentUserRole?: GroupResource["currentUserRole"]; currentUserStatus?: GroupMemberResource["status"] | null; members: Array<{ userId: string; fullName: string; avatarUrl?: string | null; status: GroupMemberResource["status"] }> }[];
+  initialGroups: {
+    id: string;
+    name: string;
+    slug: string;
+    status: GroupResource["status"];
+    baseCurrency: string;
+    splitMode: GroupResource["splitMode"];
+    operationalBudgetCents: number | null;
+    billingCycleAnchorDay: number;
+    cycleResetDay?: number;
+    autoSettleOnReset?: boolean;
+    currentUserRole?: GroupResource["currentUserRole"];
+    currentUserStatus?: GroupMemberResource["status"] | null;
+    members: Array<{
+      userId: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      status: GroupMemberResource["status"];
+    }>;
+  }[];
   balances: GroupBalanceResource[];
   currentUserId: string;
   sortBy: NonNullable<ListExpensesRequest["sortBy"]>;
@@ -79,7 +97,11 @@ export function ExpensesTable({
 
   return (
     <div className="hidden md:block">
-      <Table id="expenses-ledger-table" aria-label="Expenses Ledger" bordered={false}>
+      <Table
+        id="expenses-ledger-table"
+        aria-label="Expenses Ledger"
+        bordered={false}
+      >
         <caption className="sr-only">
           Expenses ledger for {activeGroupName ?? "all active groups"} in{" "}
           {cycleLabel}

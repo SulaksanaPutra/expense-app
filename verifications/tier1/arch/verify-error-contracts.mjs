@@ -28,7 +28,9 @@ import ts from "typescript";
 
 const CODE_EXTENSIONS = new Set([".ts", ".tsx"]);
 
-const HTTP_STATUS_CODES = new Set([400, 401, 403, 404, 409, 422, 429, 500, 503]);
+const HTTP_STATUS_CODES = new Set([
+  400, 401, 403, 404, 409, 422, 429, 500, 503,
+]);
 
 const ERROR_TEXT_PROPERTY_NAMES = new Set([
   "message",
@@ -50,7 +52,12 @@ const URL_ERROR_PARAM_NAMES = new Set([
   "err",
 ]);
 
-const ERROR_STATUS_LITERALS = new Set(["invalid", "error", "failed", "failure"]);
+const ERROR_STATUS_LITERALS = new Set([
+  "invalid",
+  "error",
+  "failed",
+  "failure",
+]);
 
 const ERROR_VAR_NAME_RE =
   /(?:^|_)(?:ERR|ERROR)_(?:MSG|MESSAGE|MESSAGES|TEXT|TEXTS|MAP)(?:$|_)|(?:Error|Err)(?:Message|Messages|Text|Texts|Copy|Label|Labels|Map)$|^(?:SAFE|GENERIC|DEFAULT|FALLBACK|AUTH|OAUTH|API|CLIENT|USER)_[A-Z0-9_]*ERROR[A-Z0-9_]*$/;
@@ -198,7 +205,9 @@ function isProseText(text) {
   const trimmed = text.trim();
   if (!trimmed) return false;
   if (SCREAMING_CODE_RE.test(trimmed)) return false;
-  return /\s/.test(trimmed) || /[.!?:;,]/.test(trimmed) || /[a-z]{3,}/.test(trimmed);
+  return (
+    /\s/.test(trimmed) || /[.!?:;,]/.test(trimmed) || /[a-z]{3,}/.test(trimmed)
+  );
 }
 
 /**
@@ -261,7 +270,10 @@ function collectErrorLibImports(sf) {
   const importedFromHttpMapper = [];
 
   for (const stmt of sf.statements) {
-    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) {
+    if (
+      !ts.isImportDeclaration(stmt) ||
+      !ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
       continue;
     }
     const spec = stmt.moduleSpecifier.text;
@@ -288,7 +300,11 @@ function collectLocalProseVars(sf) {
   const proseMaps = new Set();
 
   function visit(node) {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer
+    ) {
       const name = node.name.text;
       const init = unwrapExpr(node.initializer);
       if (!init) return;
@@ -341,7 +357,10 @@ function exprReferencesProse(expr, proseVars, proseMaps) {
   if (ts.isIdentifier(node)) {
     return proseVars.has(node.text);
   }
-  if (ts.isElementAccessExpression(node) || ts.isPropertyAccessExpression(node)) {
+  if (
+    ts.isElementAccessExpression(node) ||
+    ts.isPropertyAccessExpression(node)
+  ) {
     const base = unwrapExpr(node.expression);
     if (base && ts.isIdentifier(base) && proseMaps.has(base.text)) {
       return true;
@@ -402,7 +421,11 @@ function checkServiceOrControllerFile(sf, rel, add) {
 
   function visit(node, inCatchBlock = false) {
     // 1. Custom error class definitions belong strictly in src/lib/errors/index.ts
-    if (ts.isClassDeclaration(node) && node.name && node.name.text.endsWith("Error")) {
+    if (
+      ts.isClassDeclaration(node) &&
+      node.name &&
+      node.name.text.endsWith("Error")
+    ) {
       reportOnce(
         "error-definition-only-in-error-lib",
         node,
@@ -412,7 +435,10 @@ function checkServiceOrControllerFile(sf, rel, add) {
 
     // 2. Throwing raw string/template literals or local prose error variables
     if (ts.isThrowStatement(node) && node.expression) {
-      if (extractInlineStringInfo(node.expression) || isErrorProseExpr(node.expression)) {
+      if (
+        extractInlineStringInfo(node.expression) ||
+        isErrorProseExpr(node.expression)
+      ) {
         reportOnce(
           "no-error-text-in-service-or-controller",
           node.expression,
@@ -439,15 +465,14 @@ function checkServiceOrControllerFile(sf, rel, add) {
     }
 
     // 2c. HTTP status codes in controllers/services (canonical owner per SCN-181)
-    if (
-      ts.isNumericLiteral(node) &&
-      HTTP_STATUS_CODES.has(Number(node.text))
-    ) {
+    if (ts.isNumericLiteral(node) && HTTP_STATUS_CODES.has(Number(node.text))) {
       const parent = node.parent;
       const isStatusProp =
         (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) &&
         parent.initializer === node &&
-        ["status", "statusCode", "httpStatus"].includes(parent.name.getText(sf));
+        ["status", "statusCode", "httpStatus"].includes(
+          parent.name.getText(sf),
+        );
       const isStatusAssign =
         ts.isBinaryExpression(parent) &&
         parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
@@ -458,7 +483,9 @@ function checkServiceOrControllerFile(sf, rel, add) {
         (ts.isNewExpression(parent) || ts.isCallExpression(parent)) &&
         Boolean(parent.arguments?.includes(node)) &&
         (parent.expression.kind === ts.SyntaxKind.SuperKeyword ||
-          /(?:Error|Response|json|status)$/i.test(parent.expression.getText(sf)));
+          /(?:Error|Response|json|status)$/i.test(
+            parent.expression.getText(sf),
+          ));
 
       if (isStatusProp || isStatusAssign || isErrorOrResponseCtorArg) {
         reportOnce(
@@ -479,7 +506,10 @@ function checkServiceOrControllerFile(sf, rel, add) {
           `Direct "new Error(...)" is forbidden in ${rel}; throw a canonical app error imported from @/lib/errors.`,
         );
       } else if (exprText.endsWith("Error")) {
-        if (ts.isIdentifier(node.expression) && !importedFromErrorLib.has(exprText)) {
+        if (
+          ts.isIdentifier(node.expression) &&
+          !importedFromErrorLib.has(exprText)
+        ) {
           reportOnce(
             "error-definition-only-in-error-lib",
             node,
@@ -557,7 +587,10 @@ function checkServiceOrControllerFile(sf, rel, add) {
         );
       } else if (init && ts.isObjectLiteralExpression(init)) {
         for (const prop of init.properties) {
-          if (ts.isPropertyAssignment(prop) && isProseExpression(prop.initializer)) {
+          if (
+            ts.isPropertyAssignment(prop) &&
+            isProseExpression(prop.initializer)
+          ) {
             reportOnce(
               "no-error-text-in-service-or-controller",
               prop.initializer,
@@ -664,7 +697,10 @@ function checkServiceOrControllerFile(sf, rel, add) {
             hasErrorStatusMarker = true;
           }
         }
-        if (key === "ok" && unwrapExpr(prop.initializer)?.kind === ts.SyntaxKind.FalseKeyword) {
+        if (
+          key === "ok" &&
+          unwrapExpr(prop.initializer)?.kind === ts.SyntaxKind.FalseKeyword
+        ) {
           hasErrorStatusMarker = true;
         }
         if (key === "message") {
@@ -740,12 +776,20 @@ function checkServiceOrControllerFile(sf, rel, add) {
               const key = getPropNameText(prop.name);
               const isZodCallbackProse = (initNode) => {
                 const fn = unwrapExpr(initNode);
-                if (!fn || (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn))) return false;
+                if (
+                  !fn ||
+                  (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn))
+                )
+                  return false;
                 if (!ts.isBlock(fn.body)) return isErrorProseExpr(fn.body);
                 let foundProse = false;
                 const scan = (n) => {
                   if (foundProse) return;
-                  if (ts.isReturnStatement(n) && n.expression && isErrorProseExpr(n.expression)) {
+                  if (
+                    ts.isReturnStatement(n) &&
+                    n.expression &&
+                    isErrorProseExpr(n.expression)
+                  ) {
                     foundProse = true;
                     return;
                   }
@@ -757,7 +801,8 @@ function checkServiceOrControllerFile(sf, rel, add) {
               if (
                 key &&
                 ZOD_OBJECT_MESSAGE_KEYS.has(key) &&
-                (isErrorProseExpr(prop.initializer) || isZodCallbackProse(prop.initializer))
+                (isErrorProseExpr(prop.initializer) ||
+                  isZodCallbackProse(prop.initializer))
               ) {
                 reportOnce(
                   "no-error-text-in-service-or-controller",
@@ -780,7 +825,11 @@ function checkServiceOrControllerFile(sf, rel, add) {
 
 function checkOtherLibFilesForErrorClasses(sf, rel, add) {
   function visit(node) {
-    if (ts.isClassDeclaration(node) && node.name && node.name.text.endsWith("Error")) {
+    if (
+      ts.isClassDeclaration(node) &&
+      node.name &&
+      node.name.text.endsWith("Error")
+    ) {
       add(
         "error-definition-only-in-error-lib",
         rel,
@@ -797,7 +846,10 @@ function checkErrorLibAppErrorOnly(sf, rel, add) {
   const domainCodes = new Set();
 
   for (const stmt of sf.statements) {
-    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+    if (
+      ts.isImportDeclaration(stmt) &&
+      ts.isStringLiteral(stmt.moduleSpecifier)
+    ) {
       const spec = stmt.moduleSpecifier.text;
       if (
         FORBIDDEN_ERROR_LIB_IMPORTS.has(spec) ||
@@ -838,15 +890,14 @@ function checkErrorLibAppErrorOnly(sf, rel, add) {
     }
 
     // Forbid HTTP status numeric literals in status properties/assignments/constructor args
-    if (
-      ts.isNumericLiteral(node) &&
-      HTTP_STATUS_CODES.has(Number(node.text))
-    ) {
+    if (ts.isNumericLiteral(node) && HTTP_STATUS_CODES.has(Number(node.text))) {
       const parent = node.parent;
       const isStatusProp =
         (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) &&
         parent.initializer === node &&
-        ["status", "statusCode", "httpStatus"].includes(parent.name.getText(sf));
+        ["status", "statusCode", "httpStatus"].includes(
+          parent.name.getText(sf),
+        );
       const isStatusAssign =
         ts.isBinaryExpression(parent) &&
         parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
@@ -857,7 +908,9 @@ function checkErrorLibAppErrorOnly(sf, rel, add) {
         (ts.isNewExpression(parent) || ts.isCallExpression(parent)) &&
         Boolean(parent.arguments?.includes(node)) &&
         (parent.expression.kind === ts.SyntaxKind.SuperKeyword ||
-          /(?:Error|Response|json|status)$/i.test(parent.expression.getText(sf)));
+          /(?:Error|Response|json|status)$/i.test(
+            parent.expression.getText(sf),
+          ));
 
       if (isStatusProp || isStatusAssign || isErrorOrResponseCtorArg) {
         add(
@@ -940,7 +993,9 @@ function checkErrorLibAppErrorOnly(sf, rel, add) {
     }
     if (
       ts.isStringLiteral(node) &&
-      /^(?:Retry-After|Content-Type|Cache-Control|WWW-Authenticate)$/i.test(node.text)
+      /^(?:Retry-After|Content-Type|Cache-Control|WWW-Authenticate)$/i.test(
+        node.text,
+      )
     ) {
       add(
         "error-lib-app-error-only",
@@ -967,23 +1022,30 @@ function isErrMessageOrStackAccess(node, taintedVars = new Set()) {
     target = unwrapExpr(expr.expression);
   } else if (
     ts.isElementAccessExpression(expr) &&
-    (ts.isStringLiteral(expr.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression))
+    (ts.isStringLiteral(expr.argumentExpression) ||
+      ts.isNoSubstitutionTemplateLiteral(expr.argumentExpression))
   ) {
     propName = expr.argumentExpression.text;
     target = unwrapExpr(expr.expression);
   } else {
     return false;
   }
-  if (propName !== "message" && propName !== "stack" && propName !== "cause") return false;
+  if (propName !== "message" && propName !== "stack" && propName !== "cause")
+    return false;
   return (
     Boolean(target) &&
     ts.isIdentifier(target) &&
-    (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(target.text) ||
+    (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(
+      target.text,
+    ) ||
       taintedVars.has(target.text))
   );
 }
 
-function expressionContainsErrMessagePassthrough(expr, taintedVars = new Set()) {
+function expressionContainsErrMessagePassthrough(
+  expr,
+  taintedVars = new Set(),
+) {
   let found = null;
   function walk(node) {
     if (found) return;
@@ -1013,7 +1075,9 @@ function expressionContainsErrMessagePassthrough(expr, taintedVars = new Set()) 
         if (
           arg0 &&
           ts.isIdentifier(arg0) &&
-          (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(arg0.text) ||
+          (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(
+            arg0.text,
+          ) ||
             taintedVars.has(arg0.text))
         ) {
           found = unwrapped;
@@ -1031,7 +1095,9 @@ function expressionContainsErrMessagePassthrough(expr, taintedVars = new Set()) 
         if (
           arg0 &&
           ((ts.isIdentifier(arg0) &&
-            (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(arg0.text) ||
+            (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(
+              arg0.text,
+            ) ||
               taintedVars.has(arg0.text))) ||
             expressionContainsErrMessagePassthrough(arg0, taintedVars))
         ) {
@@ -1051,7 +1117,9 @@ function expressionContainsErrMessagePassthrough(expr, taintedVars = new Set()) 
           if (
             uArg &&
             ((ts.isIdentifier(uArg) &&
-              (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(uArg.text) ||
+              (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(
+                uArg.text,
+              ) ||
                 taintedVars.has(uArg.text))) ||
               expressionContainsErrMessagePassthrough(uArg, taintedVars))
           ) {
@@ -1068,7 +1136,9 @@ function expressionContainsErrMessagePassthrough(expr, taintedVars = new Set()) 
         if (
           recv &&
           ts.isIdentifier(recv) &&
-          (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(recv.text) ||
+          (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(
+            recv.text,
+          ) ||
             taintedVars.has(recv.text))
         ) {
           found = unwrapped;
@@ -1104,7 +1174,13 @@ function expressionContainsErrMessagePassthrough(expr, taintedVars = new Set()) 
   return found;
 }
 
-const LEAK_RESPONSE_KEYS = new Set(["error", "message", "stack", "detail", "cause"]);
+const LEAK_RESPONSE_KEYS = new Set([
+  "error",
+  "message",
+  "stack",
+  "detail",
+  "cause",
+]);
 
 function seedErrorHandlerParams(fnNode, taintedVars) {
   if (!fnNode || !Array.isArray(fnNode.parameters)) return;
@@ -1113,9 +1189,16 @@ function seedErrorHandlerParams(fnNode, taintedVars) {
     if (ts.isIdentifier(param.name)) {
       const name = param.name.text;
       // First parameter of error mapper / onError is the error object (unless explicitly a context/request/status param)
-      if (i === 0 && !/^(?:c|ctx|context|req|request|res|response|status|code)$/i.test(name)) {
+      if (
+        i === 0 &&
+        !/^(?:c|ctx|context|req|request|res|response|status|code)$/i.test(name)
+      ) {
         taintedVars.add(name);
-      } else if (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason|failure|fault)$/i.test(name)) {
+      } else if (
+        /^(?:err|error|e|ex|exception|cause|caught|thrown|reason|failure|fault)$/i.test(
+          name,
+        )
+      ) {
         taintedVars.add(name);
       }
     }
@@ -1133,7 +1216,11 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
       seedErrorHandlerParams(stmt, taintedVars);
     } else if (ts.isVariableStatement(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
-        if (decl.initializer && (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer))) {
+        if (
+          decl.initializer &&
+          (ts.isArrowFunction(decl.initializer) ||
+            ts.isFunctionExpression(decl.initializer))
+        ) {
           seedErrorHandlerParams(decl.initializer, taintedVars);
         }
       }
@@ -1215,12 +1302,24 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
       if (
         init &&
         ts.isIdentifier(init) &&
-        (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(init.text) ||
+        (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason)$/i.test(
+          init.text,
+        ) ||
           taintedVars.has(init.text))
       ) {
         for (const el of node.name.elements) {
-          const prop = el.propertyName ? getPropNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
-          if ((prop === "message" || prop === "stack" || prop === "cause" || prop === "detail") && ts.isIdentifier(el.name)) {
+          const prop = el.propertyName
+            ? getPropNameText(el.propertyName)
+            : ts.isIdentifier(el.name)
+              ? el.name.text
+              : null;
+          if (
+            (prop === "message" ||
+              prop === "stack" ||
+              prop === "cause" ||
+              prop === "detail") &&
+            ts.isIdentifier(el.name)
+          ) {
             taintedVars.add(el.name.text);
           }
         }
@@ -1235,7 +1334,10 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
       node.arguments &&
       node.arguments.length >= 1
     ) {
-      const leak = expressionContainsErrMessagePassthrough(node.arguments[0], taintedVars);
+      const leak = expressionContainsErrMessagePassthrough(
+        node.arguments[0],
+        taintedVars,
+      );
       if (leak && !reportedLeaks.has(leak)) {
         reportedLeaks.add(leak);
         add(
@@ -1249,10 +1351,14 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
     if (
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
-      (node.expression.name.text === "text" || node.expression.name.text === "html") &&
+      (node.expression.name.text === "text" ||
+        node.expression.name.text === "html") &&
       node.arguments.length >= 1
     ) {
-      const leak = expressionContainsErrMessagePassthrough(node.arguments[0], taintedVars);
+      const leak = expressionContainsErrMessagePassthrough(
+        node.arguments[0],
+        taintedVars,
+      );
       if (leak && !reportedLeaks.has(leak)) {
         reportedLeaks.add(leak);
         add(
@@ -1265,8 +1371,15 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
     }
 
     // 2. Track local aliases of `err.message` / `err.stack` and forbid forwarding into client-facing `message` / `error`
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-      const leak = expressionContainsErrMessagePassthrough(node.initializer, taintedVars);
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer
+    ) {
+      const leak = expressionContainsErrMessagePassthrough(
+        node.initializer,
+        taintedVars,
+      );
       if (leak) {
         if (node.name.text === "message" || node.name.text === "errorMessage") {
           if (!reportedLeaks.has(leak)) {
@@ -1287,7 +1400,10 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
     if (ts.isPropertyAssignment(node)) {
       const key = getPropNameText(node.name);
       if (LEAK_RESPONSE_KEYS.has(key) || rel === "src/lib/errors/http.ts") {
-        const leak = expressionContainsErrMessagePassthrough(node.initializer, taintedVars);
+        const leak = expressionContainsErrMessagePassthrough(
+          node.initializer,
+          taintedVars,
+        );
         if (leak && !reportedLeaks.has(leak)) {
           reportedLeaks.add(leak);
           add(
@@ -1312,7 +1428,10 @@ function checkHttpErrorMapper(sf, rel, domainCodes, add) {
         }
       }
     } else if (ts.isSpreadAssignment(node)) {
-      const leak = expressionContainsErrMessagePassthrough(node.expression, taintedVars);
+      const leak = expressionContainsErrMessagePassthrough(
+        node.expression,
+        taintedVars,
+      );
       if (leak && !reportedLeaks.has(leak)) {
         reportedLeaks.add(leak);
         add(
@@ -1347,7 +1466,11 @@ function checkApiMiddlewareErrorHandler(sf, rel, add) {
 
   function inspectOnErrorCallback(cbNode) {
     const taintedVars = new Set();
-    if (ts.isArrowFunction(cbNode) || ts.isFunctionExpression(cbNode) || ts.isFunctionDeclaration(cbNode)) {
+    if (
+      ts.isArrowFunction(cbNode) ||
+      ts.isFunctionExpression(cbNode) ||
+      ts.isFunctionDeclaration(cbNode)
+    ) {
       seedErrorHandlerParams(cbNode, taintedVars);
     }
     function walk(node) {
@@ -1359,25 +1482,47 @@ function checkApiMiddlewareErrorHandler(sf, rel, add) {
         callsMapperInOnError = true;
       }
 
-      if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer) {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isObjectBindingPattern(node.name) &&
+        node.initializer
+      ) {
         const init = unwrapExpr(node.initializer);
         if (
           init &&
           ts.isIdentifier(init) &&
-          (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason|failure|fault)$/i.test(init.text) ||
+          (/^(?:err|error|e|ex|exception|cause|caught|thrown|reason|failure|fault)$/i.test(
+            init.text,
+          ) ||
             taintedVars.has(init.text))
         ) {
           for (const el of node.name.elements) {
-            const prop = el.propertyName ? getPropNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
-            if ((prop === "message" || prop === "stack" || prop === "cause" || prop === "detail") && ts.isIdentifier(el.name)) {
+            const prop = el.propertyName
+              ? getPropNameText(el.propertyName)
+              : ts.isIdentifier(el.name)
+                ? el.name.text
+                : null;
+            if (
+              (prop === "message" ||
+                prop === "stack" ||
+                prop === "cause" ||
+                prop === "detail") &&
+              ts.isIdentifier(el.name)
+            ) {
               taintedVars.add(el.name.text);
             }
           }
         }
       }
 
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-        if (expressionContainsErrMessagePassthrough(node.initializer, taintedVars)) {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer
+      ) {
+        if (
+          expressionContainsErrMessagePassthrough(node.initializer, taintedVars)
+        ) {
           taintedVars.add(node.name.text);
         }
       }
@@ -1385,7 +1530,10 @@ function checkApiMiddlewareErrorHandler(sf, rel, add) {
       if (ts.isPropertyAssignment(node)) {
         const key = getPropNameText(node.name);
         if (LEAK_RESPONSE_KEYS.has(key)) {
-          const leak = expressionContainsErrMessagePassthrough(node.initializer, taintedVars);
+          const leak = expressionContainsErrMessagePassthrough(
+            node.initializer,
+            taintedVars,
+          );
           if (leak) {
             add(
               "middleware-owns-client-error-mapping",
@@ -1406,7 +1554,10 @@ function checkApiMiddlewareErrorHandler(sf, rel, add) {
           );
         }
       } else if (ts.isSpreadAssignment(node)) {
-        const leak = expressionContainsErrMessagePassthrough(node.expression, taintedVars);
+        const leak = expressionContainsErrMessagePassthrough(
+          node.expression,
+          taintedVars,
+        );
         if (leak) {
           add(
             "middleware-owns-client-error-mapping",
@@ -1486,10 +1637,18 @@ export function auditErrorContracts(rootDir = process.cwd(), options = {}) {
   // 2. Audit src/lib/** (error lib vs other lib modules)
   const libDir = path.join(srcDir, "lib");
   const canonicalErrorLibCandidates = [
-    { full: path.join(libDir, "errors", "index.ts"), rel: "src/lib/errors/index.ts" },
-    { full: path.join(libDir, "errors", "app-errors.ts"), rel: "src/lib/errors/app-errors.ts" },
+    {
+      full: path.join(libDir, "errors", "index.ts"),
+      rel: "src/lib/errors/index.ts",
+    },
+    {
+      full: path.join(libDir, "errors", "app-errors.ts"),
+      rel: "src/lib/errors/app-errors.ts",
+    },
   ];
-  const canonicalErrorLibSet = new Set(canonicalErrorLibCandidates.map((c) => c.rel));
+  const canonicalErrorLibSet = new Set(
+    canonicalErrorLibCandidates.map((c) => c.rel),
+  );
   const httpMapperPath = path.join(libDir, "errors", "http.ts");
   const domainCodes = new Set();
 
@@ -1557,17 +1716,30 @@ export function auditErrorContracts(rootDir = process.cwd(), options = {}) {
       const scanCatchLeaks = (node, inCatch, tainted) => {
         if (ts.isCatchClause(node)) {
           const nextTainted = new Set(tainted);
-          if (node.variableDeclaration && ts.isIdentifier(node.variableDeclaration.name)) {
+          if (
+            node.variableDeclaration &&
+            ts.isIdentifier(node.variableDeclaration.name)
+          ) {
             nextTainted.add(node.variableDeclaration.name.text);
           }
-          ts.forEachChild(node.block, (c) => scanCatchLeaks(c, true, nextTainted));
+          ts.forEachChild(node.block, (c) =>
+            scanCatchLeaks(c, true, nextTainted),
+          );
           return;
         }
         if (inCatch) {
           if (ts.isPropertyAssignment(node)) {
             const key = getPropNameText(node.name);
-            if (key === "error" || key === "message" || key === "stack" || key === "detail") {
-              const leak = expressionContainsErrMessagePassthrough(node.initializer, tainted);
+            if (
+              key === "error" ||
+              key === "message" ||
+              key === "stack" ||
+              key === "detail"
+            ) {
+              const leak = expressionContainsErrMessagePassthrough(
+                node.initializer,
+                tainted,
+              );
               if (leak) {
                 add(
                   "middleware-owns-client-error-mapping",
@@ -1680,7 +1852,8 @@ function main() {
 
 const isEntrypoint =
   process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  path.resolve(process.argv[1]) ===
+    path.resolve(fileURLToPath(import.meta.url));
 
 if (isEntrypoint) {
   main();

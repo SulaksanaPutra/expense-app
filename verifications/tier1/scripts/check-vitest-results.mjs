@@ -29,7 +29,14 @@ export function evaluateVitestResults(report) {
     return {
       ok: false,
       errors: ["Vitest JSON report must be a valid JSON object."],
-      summary: { total: 0, passed: 0, failed: 0, pending: 0, todo: 0, success: false },
+      summary: {
+        total: 0,
+        passed: 0,
+        failed: 0,
+        pending: 0,
+        todo: 0,
+        success: false,
+      },
     };
   }
 
@@ -44,7 +51,9 @@ export function evaluateVitestResults(report) {
     errors.push("Zero tests were executed (numTotalTests === 0).");
   }
   if (!success || failed > 0) {
-    errors.push(`Vitest reported ${failed} failed test(s) (success=${success}).`);
+    errors.push(
+      `Vitest reported ${failed} failed test(s) (success=${success}).`,
+    );
   }
   if (pending > 0) {
     errors.push(
@@ -52,9 +61,7 @@ export function evaluateVitestResults(report) {
     );
   }
   if (todo > 0) {
-    errors.push(
-      `Todo tests are forbidden in CI (${todo} todo test(s) found).`,
-    );
+    errors.push(`Todo tests are forbidden in CI (${todo} todo test(s) found).`);
   }
 
   return {
@@ -82,7 +89,9 @@ if (
 ) {
   const opts = parseCliArgs(process.argv.slice(2));
   if (!fs.existsSync(opts.results)) {
-    console.error(`[check-vitest-results] Results file not found: ${opts.results}`);
+    console.error(
+      `[check-vitest-results] Results file not found: ${opts.results}`,
+    );
     process.exit(1);
   }
   const parsed = JSON.parse(fs.readFileSync(opts.results, "utf8"));

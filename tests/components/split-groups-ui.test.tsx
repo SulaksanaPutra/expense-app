@@ -52,7 +52,20 @@ import { useGroupsData } from "@/app/(app)/split-groups/hooks/use-groups-data";
 
 const TS = "2026-11-01T00:00:00.000Z";
 
-function toShellGroupSummary(group: SplitGroupsClientProps["initialData"]["activeGroups"][number]): (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> }) {
+function toShellGroupSummary(
+  group: SplitGroupsClientProps["initialData"]["activeGroups"][number],
+): ReturnType<typeof composeShellState>["groups"][number] & {
+  allowAnyMemberAddExpense?: boolean;
+  requireReceiptOver100?: boolean;
+  members?: Array<{
+    id: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string | null;
+    sharePercentage?: number;
+    shareUnits?: number;
+  }>;
+} {
   return {
     id: group.id,
     name: group.name,
@@ -116,228 +129,275 @@ const CURRENT_USER: ShellUserResource = {
   email: "jordan@example.com",
 };
 
-const INITIAL_ACTIVE_GROUPS: SplitGroupsClientProps["initialData"]["activeGroups"][number][] = [
-  {
-    id: "grp-apt-4b",
-    name: "Apartment 4B Shared",
-    slug: "apt-4b",
-    groupType: "RESIDENTIAL",
-    category: "HOME",
-    status: "ACTIVE",
-    baseCurrency: "USD",
-    splitMode: "EQUAL",
-    operationalBudgetCents: 450000,
-    billingCycleAnchorDay: 1,
-    cycleResetDay: 1,
-    autoSettleOnReset: true,
-    allowAnyMemberAddExpense: true,
-    requireReceiptOver100: false,
-    sendCycleCloseReminders: true,
-    tripAutoArchiveEnabled: false,
-    tripAutoArchiveDays: 14,
-    residentialLeasePromptEnabled: true,
-    zeroBalanceSince: null,
-    leasePromptSnoozedUntil: null,
-    archivedAt: null,
-    archivedBy: null,
-    inviteToken: "token-apt4b",
-    inviteTokenVersion: 1,
-    createdBy: "usr-1",
-    createdAt: TS,
-    updatedAt: TS,
-    cycleTurnoverCents: 283770,
-    totalSettledCents: 0,
-    userNetLedgerCents: 58000,
-    isFullySettled: false,
-    currentUserRole: "ADMIN",
-    debts: [],
-    members: [
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-1",
-        user: { id: "usr-1", fullName: "Jordan Doe", email: "jordan@example.com", avatarUrl: null },
-        role: "ADMIN",
-        status: "ACTIVE",
-        sharePercentage: 33.33,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 58000,
-        paidThisPeriodCents: 152590,
-        shareThisPeriodCents: 94590,
-        isCurrentUser: true,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-2",
-        user: { id: "usr-2", fullName: "Marcus Kim", email: "marcus@example.com", avatarUrl: null },
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 33.33,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: -29000,
-        paidThisPeriodCents: 65590,
-        shareThisPeriodCents: 94590,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-apt-4b",
-        userId: "usr-3",
-        user: { id: "usr-3", fullName: "Alex Lee", email: "alex@example.com", avatarUrl: null },
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 33.34,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: -29000,
-        paidThisPeriodCents: 65590,
-        shareThisPeriodCents: 94590,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-    ],
-  },
-  {
-    id: "grp-cabin",
-    name: "Weekend Cabin Crew",
-    slug: "weekend-cabin",
-    groupType: "TRIP",
-    category: "TRIP",
-    status: "ACTIVE",
-    baseCurrency: "USD",
-    splitMode: "CUSTOM",
-    operationalBudgetCents: null,
-    billingCycleAnchorDay: 1,
-    cycleResetDay: 1,
-    autoSettleOnReset: true,
-    allowAnyMemberAddExpense: true,
-    requireReceiptOver100: false,
-    sendCycleCloseReminders: true,
-    tripAutoArchiveEnabled: false,
-    tripAutoArchiveDays: 14,
-    residentialLeasePromptEnabled: true,
-    zeroBalanceSince: null,
-    leasePromptSnoozedUntil: null,
-    archivedAt: null,
-    archivedBy: null,
-    inviteToken: "token-cabin",
-    inviteTokenVersion: 1,
-    createdBy: "usr-2",
-    createdAt: TS,
-    updatedAt: TS,
-    cycleTurnoverCents: 124000,
-    totalSettledCents: 0,
-    userNetLedgerCents: -14540,
-    isFullySettled: false,
-    currentUserRole: "MEMBER",
-    debts: [],
-    members: [
-      {
-        groupId: "grp-cabin",
-        userId: "usr-1",
-        user: { id: "usr-1", fullName: "Jordan Doe", email: "jordan@example.com", avatarUrl: null },
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: -14540,
-        paidThisPeriodCents: 47460,
-        shareThisPeriodCents: 62000,
-        isCurrentUser: true,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-cabin",
-        userId: "usr-2",
-        user: { id: "usr-2", fullName: "Marcus Kim", email: "marcus@example.com", avatarUrl: null },
-        role: "ADMIN",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 14540,
-        paidThisPeriodCents: 76540,
-        shareThisPeriodCents: 62000,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-    ],
-  },
-  {
-    id: "grp-lunch",
-    name: "Friday Lunch Club",
-    slug: "friday-lunch",
-    groupType: "RECURRING",
-    category: "DINING",
-    status: "ACTIVE",
-    baseCurrency: "USD",
-    splitMode: "EQUAL",
-    operationalBudgetCents: null,
-    billingCycleAnchorDay: 1,
-    cycleResetDay: 1,
-    autoSettleOnReset: true,
-    allowAnyMemberAddExpense: true,
-    requireReceiptOver100: false,
-    sendCycleCloseReminders: true,
-    tripAutoArchiveEnabled: false,
-    tripAutoArchiveDays: 14,
-    residentialLeasePromptEnabled: true,
-    zeroBalanceSince: null,
-    leasePromptSnoozedUntil: null,
-    archivedAt: null,
-    archivedBy: null,
-    inviteToken: "token-lunch",
-    inviteTokenVersion: 1,
-    createdBy: "usr-1",
-    createdAt: TS,
-    updatedAt: TS,
-    cycleTurnoverCents: 34000,
-    totalSettledCents: 0,
-    userNetLedgerCents: 0,
-    isFullySettled: true,
-    currentUserRole: "ADMIN",
-    debts: [],
-    members: [
-      {
-        groupId: "grp-lunch",
-        userId: "usr-1",
-        user: { id: "usr-1", fullName: "Jordan Doe", email: "jordan@example.com", avatarUrl: null },
-        role: "ADMIN",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 0,
-        paidThisPeriodCents: 17000,
-        shareThisPeriodCents: 17000,
-        isCurrentUser: true,
-        isGuest: false,
-      },
-      {
-        groupId: "grp-lunch",
-        userId: "usr-2",
-        user: { id: "usr-2", fullName: "Marcus Kim", email: "marcus@example.com", avatarUrl: null },
-        role: "MEMBER",
-        status: "ACTIVE",
-        sharePercentage: 50,
-        shareUnits: 1,
-        joinedAt: TS,
-        balanceCents: 0,
-        paidThisPeriodCents: 17000,
-        shareThisPeriodCents: 17000,
-        isCurrentUser: false,
-        isGuest: false,
-      },
-    ],
-  },
-];
+const INITIAL_ACTIVE_GROUPS: SplitGroupsClientProps["initialData"]["activeGroups"][number][] =
+  [
+    {
+      id: "grp-apt-4b",
+      name: "Apartment 4B Shared",
+      slug: "apt-4b",
+      groupType: "RESIDENTIAL",
+      category: "HOME",
+      status: "ACTIVE",
+      baseCurrency: "USD",
+      splitMode: "EQUAL",
+      operationalBudgetCents: 450000,
+      billingCycleAnchorDay: 1,
+      cycleResetDay: 1,
+      autoSettleOnReset: true,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+      sendCycleCloseReminders: true,
+      tripAutoArchiveEnabled: false,
+      tripAutoArchiveDays: 14,
+      residentialLeasePromptEnabled: true,
+      zeroBalanceSince: null,
+      leasePromptSnoozedUntil: null,
+      archivedAt: null,
+      archivedBy: null,
+      inviteToken: "token-apt4b",
+      inviteTokenVersion: 1,
+      createdBy: "usr-1",
+      createdAt: TS,
+      updatedAt: TS,
+      cycleTurnoverCents: 283770,
+      totalSettledCents: 0,
+      userNetLedgerCents: 58000,
+      isFullySettled: false,
+      currentUserRole: "ADMIN",
+      debts: [],
+      members: [
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-1",
+          user: {
+            id: "usr-1",
+            fullName: "Jordan Doe",
+            email: "jordan@example.com",
+            avatarUrl: null,
+          },
+          role: "ADMIN",
+          status: "ACTIVE",
+          sharePercentage: 33.33,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 58000,
+          paidThisPeriodCents: 152590,
+          shareThisPeriodCents: 94590,
+          isCurrentUser: true,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-2",
+          user: {
+            id: "usr-2",
+            fullName: "Marcus Kim",
+            email: "marcus@example.com",
+            avatarUrl: null,
+          },
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 33.33,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: -29000,
+          paidThisPeriodCents: 65590,
+          shareThisPeriodCents: 94590,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-apt-4b",
+          userId: "usr-3",
+          user: {
+            id: "usr-3",
+            fullName: "Alex Lee",
+            email: "alex@example.com",
+            avatarUrl: null,
+          },
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 33.34,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: -29000,
+          paidThisPeriodCents: 65590,
+          shareThisPeriodCents: 94590,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+      ],
+    },
+    {
+      id: "grp-cabin",
+      name: "Weekend Cabin Crew",
+      slug: "weekend-cabin",
+      groupType: "TRIP",
+      category: "TRIP",
+      status: "ACTIVE",
+      baseCurrency: "USD",
+      splitMode: "CUSTOM",
+      operationalBudgetCents: null,
+      billingCycleAnchorDay: 1,
+      cycleResetDay: 1,
+      autoSettleOnReset: true,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+      sendCycleCloseReminders: true,
+      tripAutoArchiveEnabled: false,
+      tripAutoArchiveDays: 14,
+      residentialLeasePromptEnabled: true,
+      zeroBalanceSince: null,
+      leasePromptSnoozedUntil: null,
+      archivedAt: null,
+      archivedBy: null,
+      inviteToken: "token-cabin",
+      inviteTokenVersion: 1,
+      createdBy: "usr-2",
+      createdAt: TS,
+      updatedAt: TS,
+      cycleTurnoverCents: 124000,
+      totalSettledCents: 0,
+      userNetLedgerCents: -14540,
+      isFullySettled: false,
+      currentUserRole: "MEMBER",
+      debts: [],
+      members: [
+        {
+          groupId: "grp-cabin",
+          userId: "usr-1",
+          user: {
+            id: "usr-1",
+            fullName: "Jordan Doe",
+            email: "jordan@example.com",
+            avatarUrl: null,
+          },
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: -14540,
+          paidThisPeriodCents: 47460,
+          shareThisPeriodCents: 62000,
+          isCurrentUser: true,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-cabin",
+          userId: "usr-2",
+          user: {
+            id: "usr-2",
+            fullName: "Marcus Kim",
+            email: "marcus@example.com",
+            avatarUrl: null,
+          },
+          role: "ADMIN",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 14540,
+          paidThisPeriodCents: 76540,
+          shareThisPeriodCents: 62000,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+      ],
+    },
+    {
+      id: "grp-lunch",
+      name: "Friday Lunch Club",
+      slug: "friday-lunch",
+      groupType: "RECURRING",
+      category: "DINING",
+      status: "ACTIVE",
+      baseCurrency: "USD",
+      splitMode: "EQUAL",
+      operationalBudgetCents: null,
+      billingCycleAnchorDay: 1,
+      cycleResetDay: 1,
+      autoSettleOnReset: true,
+      allowAnyMemberAddExpense: true,
+      requireReceiptOver100: false,
+      sendCycleCloseReminders: true,
+      tripAutoArchiveEnabled: false,
+      tripAutoArchiveDays: 14,
+      residentialLeasePromptEnabled: true,
+      zeroBalanceSince: null,
+      leasePromptSnoozedUntil: null,
+      archivedAt: null,
+      archivedBy: null,
+      inviteToken: "token-lunch",
+      inviteTokenVersion: 1,
+      createdBy: "usr-1",
+      createdAt: TS,
+      updatedAt: TS,
+      cycleTurnoverCents: 34000,
+      totalSettledCents: 0,
+      userNetLedgerCents: 0,
+      isFullySettled: true,
+      currentUserRole: "ADMIN",
+      debts: [],
+      members: [
+        {
+          groupId: "grp-lunch",
+          userId: "usr-1",
+          user: {
+            id: "usr-1",
+            fullName: "Jordan Doe",
+            email: "jordan@example.com",
+            avatarUrl: null,
+          },
+          role: "ADMIN",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 0,
+          paidThisPeriodCents: 17000,
+          shareThisPeriodCents: 17000,
+          isCurrentUser: true,
+          isGuest: false,
+        },
+        {
+          groupId: "grp-lunch",
+          userId: "usr-2",
+          user: {
+            id: "usr-2",
+            fullName: "Marcus Kim",
+            email: "marcus@example.com",
+            avatarUrl: null,
+          },
+          role: "MEMBER",
+          status: "ACTIVE",
+          sharePercentage: 50,
+          shareUnits: 1,
+          joinedAt: TS,
+          balanceCents: 0,
+          paidThisPeriodCents: 17000,
+          shareThisPeriodCents: 17000,
+          isCurrentUser: false,
+          isGuest: false,
+        },
+      ],
+    },
+  ];
 
 function renderSplitGroupsPage(
   dataOverrides?: Partial<SplitGroupsClientProps["initialData"]>,
-  shellGroups?: (ReturnType<typeof composeShellState>["groups"][number] & { allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean; members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }> })[],
+  shellGroups?: (ReturnType<typeof composeShellState>["groups"][number] & {
+    allowAnyMemberAddExpense?: boolean;
+    requireReceiptOver100?: boolean;
+    members?: Array<{
+      id: string;
+      fullName: string;
+      email?: string;
+      avatarUrl?: string | null;
+      sharePercentage?: number;
+      shareUnits?: number;
+    }>;
+  })[],
 ) {
   const pageData: SplitGroupsClientProps["initialData"] = {
     activeGroups: INITIAL_ACTIVE_GROUPS,
@@ -381,8 +441,12 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
 
     const aptCard = screen.getByTestId("group-card-grp-apt-4b");
     expect(within(aptCard).getByText("Home")).toBeInTheDocument();
-    expect(within(aptCard).getByText("Apartment 4B Shared")).toBeInTheDocument();
-    expect(within(aptCard).getByText("3-Way Equal (33.3%)")).toBeInTheDocument();
+    expect(
+      within(aptCard).getByText("Apartment 4B Shared"),
+    ).toBeInTheDocument();
+    expect(
+      within(aptCard).getByText("3-Way Equal (33.3%)"),
+    ).toBeInTheDocument();
     expect(
       within(aptCard).getByRole("group", {
         name: /Members: Jordan Doe, Marcus Kim, Alex Lee/i,
@@ -405,30 +469,36 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
 
     const spotlight = screen.getByTestId("spotlight-partition");
     expect(within(spotlight).getByText("Owed to you")).toBeInTheDocument();
-    expect(within(spotlight).queryByText("Owed by group")).not.toBeInTheDocument();
+    expect(
+      within(spotlight).queryByText("Owed by group"),
+    ).not.toBeInTheDocument();
   });
 
   it("formats huge >= $1M Cycle Spend and Your Net in compact notation with full title and shows Owed by group for other positive members", async () => {
     const user = userEvent.setup({ delay: null });
-    const hugeGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] = {
-      ...INITIAL_ACTIVE_GROUPS[0],
-      id: "grp-huge",
-      name: "Mega Venture",
-      cycleTurnoverCents: 11_239_000_000,
-      userNetLedgerCents: -4_560_000_000,
-      members: [
-        {
-          ...INITIAL_ACTIVE_GROUPS[0].members[0],
-          balanceCents: -4_560_000_000,
-        },
-        {
-          ...INITIAL_ACTIVE_GROUPS[0].members[1],
-          user: { ...INITIAL_ACTIVE_GROUPS[0].members[1].user, fullName: "Maximilian" },
-          balanceCents: 6_600_000_000,
-          isCurrentUser: false,
-        },
-      ],
-    };
+    const hugeGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] =
+      {
+        ...INITIAL_ACTIVE_GROUPS[0],
+        id: "grp-huge",
+        name: "Mega Venture",
+        cycleTurnoverCents: 11_239_000_000,
+        userNetLedgerCents: -4_560_000_000,
+        members: [
+          {
+            ...INITIAL_ACTIVE_GROUPS[0].members[0],
+            balanceCents: -4_560_000_000,
+          },
+          {
+            ...INITIAL_ACTIVE_GROUPS[0].members[1],
+            user: {
+              ...INITIAL_ACTIVE_GROUPS[0].members[1].user,
+              fullName: "Maximilian",
+            },
+            balanceCents: 6_600_000_000,
+            isCurrentUser: false,
+          },
+        ],
+      };
 
     renderSplitGroupsPage({ activeGroups: [hugeGroup] });
 
@@ -440,7 +510,9 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
 
     const spotlight = screen.getByTestId("spotlight-partition");
     expect(within(spotlight).getByText("Owed by group")).toBeInTheDocument();
-    expect(within(spotlight).queryByText("Owed to you")).not.toBeInTheDocument();
+    expect(
+      within(spotlight).queryByText("Owed to you"),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Create Group" }));
     const createDialog = screen.getByRole("dialog", { name: "Create Group" });
@@ -493,11 +565,15 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       screen.getByRole("button", { name: "Actions for Apartment 4B Shared" }),
     );
 
-    expect(screen.getByRole("menuitem", { name: "Edit Group" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Edit Group" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "Split Rules & Invite" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Audit Log" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Audit Log" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "Archive Group" }),
     ).toBeInTheDocument();
@@ -506,72 +582,77 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     await user.click(
       screen.getByRole("menuitem", { name: "Split Rules & Invite" }),
     );
-    expect(
-      screen.getByTestId("member-invitation-gateway"),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("member-invitation-gateway")).toBeInTheDocument();
   });
 
   it("creates a new group and edits an existing group via Create / Edit Group modal with v2 categories", async () => {
     const user = userEvent.setup({ delay: null });
-    const createdGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] = {
-      id: "grp-utilities",
-      name: "Shared Utilities",
-      slug: "shared-utilities-abc123",
-      groupType: "RECURRING",
-      category: "UTILITIES",
-      status: "ACTIVE",
-      baseCurrency: "EUR",
-      splitMode: "PERCENTAGE",
-      operationalBudgetCents: null,
-      billingCycleAnchorDay: 1,
-      cycleResetDay: 1,
-      autoSettleOnReset: true,
-      allowAnyMemberAddExpense: true,
-      requireReceiptOver100: false,
-      sendCycleCloseReminders: true,
-      tripAutoArchiveEnabled: false,
-      tripAutoArchiveDays: 14,
-      residentialLeasePromptEnabled: true,
-      zeroBalanceSince: null,
-      leasePromptSnoozedUntil: null,
-      archivedAt: null,
-      archivedBy: null,
-      inviteToken: "tok-util",
-      inviteTokenVersion: 1,
-      createdBy: "usr-1",
-      createdAt: TS,
-      updatedAt: TS,
-      cycleTurnoverCents: 0,
-      totalSettledCents: 0,
-      userNetLedgerCents: 0,
-      isFullySettled: true,
-      currentUserRole: "ADMIN",
-      debts: [],
-      members: [
-        {
-          groupId: "grp-utilities",
-          userId: "usr-1",
-          user: { id: "usr-1", fullName: "Jordan Doe", email: "jordan@example.com", avatarUrl: null },
-          role: "ADMIN",
-          status: "ACTIVE",
-          sharePercentage: 100,
-          shareUnits: 1,
-          joinedAt: TS,
-          balanceCents: 0,
-          paidThisPeriodCents: 0,
-          shareThisPeriodCents: 0,
-          isCurrentUser: true,
-          isGuest: false,
-        },
-      ],
-    };
+    const createdGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] =
+      {
+        id: "grp-utilities",
+        name: "Shared Utilities",
+        slug: "shared-utilities-abc123",
+        groupType: "RECURRING",
+        category: "UTILITIES",
+        status: "ACTIVE",
+        baseCurrency: "EUR",
+        splitMode: "PERCENTAGE",
+        operationalBudgetCents: null,
+        billingCycleAnchorDay: 1,
+        cycleResetDay: 1,
+        autoSettleOnReset: true,
+        allowAnyMemberAddExpense: true,
+        requireReceiptOver100: false,
+        sendCycleCloseReminders: true,
+        tripAutoArchiveEnabled: false,
+        tripAutoArchiveDays: 14,
+        residentialLeasePromptEnabled: true,
+        zeroBalanceSince: null,
+        leasePromptSnoozedUntil: null,
+        archivedAt: null,
+        archivedBy: null,
+        inviteToken: "tok-util",
+        inviteTokenVersion: 1,
+        createdBy: "usr-1",
+        createdAt: TS,
+        updatedAt: TS,
+        cycleTurnoverCents: 0,
+        totalSettledCents: 0,
+        userNetLedgerCents: 0,
+        isFullySettled: true,
+        currentUserRole: "ADMIN",
+        debts: [],
+        members: [
+          {
+            groupId: "grp-utilities",
+            userId: "usr-1",
+            user: {
+              id: "usr-1",
+              fullName: "Jordan Doe",
+              email: "jordan@example.com",
+              avatarUrl: null,
+            },
+            role: "ADMIN",
+            status: "ACTIVE",
+            sharePercentage: 100,
+            shareUnits: 1,
+            joinedAt: TS,
+            balanceCents: 0,
+            paidThisPeriodCents: 0,
+            shareThisPeriodCents: 0,
+            isCurrentUser: true,
+            isGuest: false,
+          },
+        ],
+      };
 
-    const updatedGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] = {
-      ...createdGroup,
-      name: "Utilities & Fiber",
-      category: "OTHER",
-      splitMode: "CUSTOM",
-    };
+    const updatedGroup: SplitGroupsClientProps["initialData"]["activeGroups"][number] =
+      {
+        ...createdGroup,
+        name: "Utilities & Fiber",
+        category: "OTHER",
+        splitMode: "CUSTOM",
+      };
 
     const fetchStub = stubFetch(
       new Response(
@@ -644,14 +725,18 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     await user.click(
       within(createDialog).getByRole("button", { name: /Currency/i }),
     );
-    await user.click(within(createDialog).getByRole("option", { name: /EUR/i }));
+    await user.click(
+      within(createDialog).getByRole("option", { name: /EUR/i }),
+    );
 
     await user.type(
       within(createDialog).getByLabelText("Add member by email"),
       "alex@example.com",
     );
     await user.click(within(createDialog).getByRole("button", { name: "Add" }));
-    expect(within(createDialog).getByText("alex@example.com")).toBeInTheDocument();
+    expect(
+      within(createDialog).getByText("alex@example.com"),
+    ).toBeInTheDocument();
 
     await user.click(
       within(createDialog).getByRole("button", { name: "Create Group" }),
@@ -659,8 +744,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
 
     const postCalls = fetchStub.mock.calls.filter(
       ([u, init]) =>
-        String(u) === "/api/groups" &&
-        (init?.method ?? "GET") === "POST",
+        String(u) === "/api/groups" && (init?.method ?? "GET") === "POST",
     );
     expect(postCalls).toHaveLength(1);
     expect(JSON.parse(String(postCalls[0][1]?.body))).toEqual({
@@ -713,9 +797,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
     const user = userEvent.setup({ delay: null });
 
     renderSplitGroupsPage({ activeGroups: [], loadError: null }, []);
-    expect(
-      screen.getByText("No active split groups yet"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No active split groups yet")).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: "Create Group" }).length,
     ).toBeGreaterThanOrEqual(1);
@@ -726,9 +808,7 @@ describe("Split Groups v2 Active View, 4-Column Cards, Create/Edit Modal & Card 
       { activeGroups: [], loadError: "Database connection timed out." },
       [],
     );
-    expect(
-      screen.getByText("Could not load split groups"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Could not load split groups")).toBeInTheDocument();
     expect(
       screen.getByText("Database connection timed out."),
     ).toBeInTheDocument();

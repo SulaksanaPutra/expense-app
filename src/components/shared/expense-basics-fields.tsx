@@ -27,7 +27,32 @@ export interface ExpenseBasicsFieldsProps {
   isExpenseCreationBlockedByPolicy: boolean;
   isReadOnly: boolean;
   expense: ExpenseResource | null;
-  selectedGroup: ((Pick<GroupResource, "id" | "name" | "status" | "groupType" | "baseCurrency"> & Partial<Pick<GroupResource, "slug" | "category" | "splitMode" | "currentUserRole">> & { currentUserStatus?: ShellMembershipResource["status"] | null; activeSplitCount: number }) & { members?: Array<{ id: string; fullName: string; email?: string; avatarUrl?: string | null; sharePercentage?: number; shareUnits?: number }>; allowAnyMemberAddExpense?: boolean; requireReceiptOver100?: boolean }) | null;
+  selectedGroup:
+    | ((Pick<
+        GroupResource,
+        "id" | "name" | "status" | "groupType" | "baseCurrency"
+      > &
+        Partial<
+          Pick<
+            GroupResource,
+            "slug" | "category" | "splitMode" | "currentUserRole"
+          >
+        > & {
+          currentUserStatus?: ShellMembershipResource["status"] | null;
+          activeSplitCount: number;
+        }) & {
+        members?: Array<{
+          id: string;
+          fullName: string;
+          email?: string;
+          avatarUrl?: string | null;
+          sharePercentage?: number;
+          shareUnits?: number;
+        }>;
+        allowAnyMemberAddExpense?: boolean;
+        requireReceiptOver100?: boolean;
+      })
+    | null;
   nonArchivedGroupCount: number;
   serverError: string | null;
   description: string;
@@ -187,7 +212,8 @@ export function ExpenseBasicsFields({
       )}
       {isEditMode && (
         <InfoNote tone="info" className="mb-3">
-          Saving changes recalculates member balances and records a revision in the group&apos;s Audit Log.
+          Saving changes recalculates member balances and records a revision in
+          the group&apos;s Audit Log.
         </InfoNote>
       )}
 
@@ -222,7 +248,11 @@ export function ExpenseBasicsFields({
                   required
                   prefix={getCurrencySymbol(effectiveEntryCurrency)}
                   suffix={isAdjustmentMode ? baseCurrency : undefined}
-                  placeholder={getCurrencyMinorDigits(effectiveEntryCurrency) === 0 ? "0" : "0.00"}
+                  placeholder={
+                    getCurrencyMinorDigits(effectiveEntryCurrency) === 0
+                      ? "0"
+                      : "0.00"
+                  }
                   value={amountInput}
                   onChange={(e) => onAmountChange(e.target.value)}
                   onBlur={onAmountBlur}
@@ -273,7 +303,10 @@ export function ExpenseBasicsFields({
               <span className="text-outline">
                 Converted to group currency ({baseCurrency}):{" "}
                 <span className="font-semibold text-on-surface tabular-nums">
-                  {formatMinorUnits(effectiveBaseAmountCents ?? 0, baseCurrency)}
+                  {formatMinorUnits(
+                    effectiveBaseAmountCents ?? 0,
+                    baseCurrency,
+                  )}
                 </span>
               </span>
               <span className="font-mono text-label-sm text-outline tabular-nums">
@@ -294,8 +327,14 @@ export function ExpenseBasicsFields({
             options={groupOptions}
             value={selectedGroupId}
             onChange={onGroupChange}
-            disabled={isEditMode || isAdjustmentMode || nonArchivedGroupCount === 0}
-            error={groupTouched && !selectedGroup ? "Select a split group." : undefined}
+            disabled={
+              isEditMode || isAdjustmentMode || nonArchivedGroupCount === 0
+            }
+            error={
+              groupTouched && !selectedGroup
+                ? "Select a split group."
+                : undefined
+            }
           />
           <Select
             id="expense-modal-category-select"

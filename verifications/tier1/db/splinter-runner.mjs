@@ -121,7 +121,8 @@ const NAME_TO_LINT_ID = new Map([
 
 const WILDCARD_RE = /[*?%[\]{}]/;
 const DB_SCHEMAS_SAFE_RE = /^[a-zA-Z0-9_,\s]+$/;
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+const ISO_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 
 function hasSecurityCategory(finding) {
   const cats = finding?.categories;
@@ -140,7 +141,9 @@ function hasSecurityCategory(finding) {
  */
 export function extractLintId(finding) {
   if (typeof finding?.remediation === "string") {
-    const queryMatch = finding.remediation.match(/[?&]lint=(\d{4}_[a-z0-9_]+)/i);
+    const queryMatch = finding.remediation.match(
+      /[?&]lint=(\d{4}_[a-z0-9_]+)/i,
+    );
     if (queryMatch) {
       return queryMatch[1];
     }
@@ -167,7 +170,10 @@ export function extractLintCode(finding) {
  * Fails closed on ALL SECURITY findings regardless of severity level.
  */
 export function isBlockingFinding(finding) {
-  const level = typeof finding?.level === "string" ? finding.level.trim().toUpperCase() : "";
+  const level =
+    typeof finding?.level === "string"
+      ? finding.level.trim().toUpperCase()
+      : "";
   const code = extractLintCode(finding);
 
   // Fail closed on ANY SECURITY category finding (INFO, WARN, ERROR, CRITICAL, or unknown)
@@ -191,7 +197,8 @@ export function isBlockingFinding(finding) {
 }
 
 function getForbiddenCodeReason(entry) {
-  const cacheKey = typeof entry?.cache_key === "string" ? entry.cache_key.trim() : "";
+  const cacheKey =
+    typeof entry?.cache_key === "string" ? entry.cache_key.trim() : "";
   const lint = typeof entry?.lint === "string" ? entry.lint.trim() : "";
 
   for (const code of FORBIDDEN_ALLOWLIST_CODES) {
@@ -278,14 +285,19 @@ export function validateAllowlist(allowlist, nowDate = new Date()) {
       }
       if (section.requireExpiry) {
         const expiresAt = item.expires_at;
-        if (typeof expiresAt !== "string" || !ISO_DATE_RE.test(expiresAt.trim())) {
+        if (
+          typeof expiresAt !== "string" ||
+          !ISO_DATE_RE.test(expiresAt.trim())
+        ) {
           errors.push(
             `${prefix}.expires_at must be a valid ISO-8601 date string (YYYY-MM-DD).`,
           );
         } else {
           const expMs = Date.parse(expiresAt.trim());
           if (Number.isNaN(expMs)) {
-            errors.push(`${prefix}.expires_at is not a parseable date: '${expiresAt}'.`);
+            errors.push(
+              `${prefix}.expires_at is not a parseable date: '${expiresAt}'.`,
+            );
           } else if (expMs < nowMs) {
             errors.push(
               `${prefix}.expires_at ('${expiresAt}') has expired; fix the underlying finding or renew via security review.`,
@@ -306,7 +318,11 @@ export function validateAllowlist(allowlist, nowDate = new Date()) {
   return errors;
 }
 
-export function evaluateSplinterFindings(findings, allowlist, nowDate = new Date()) {
+export function evaluateSplinterFindings(
+  findings,
+  allowlist,
+  nowDate = new Date(),
+) {
   const allowlistErrors = validateAllowlist(allowlist, nowDate);
   if (allowlistErrors.length > 0) {
     return {
@@ -462,8 +478,12 @@ export function validateSplinterAllowlistAgainstBaseline(
   baselineLabel = "baseline allowlist",
 ) {
   const errors = [];
-  const prSha = String(prAllowlist?.splinterSha256 ?? "").trim().toLowerCase();
-  const baseSha = String(baselineAllowlist?.splinterSha256 ?? "").trim().toLowerCase();
+  const prSha = String(prAllowlist?.splinterSha256 ?? "")
+    .trim()
+    .toLowerCase();
+  const baseSha = String(baselineAllowlist?.splinterSha256 ?? "")
+    .trim()
+    .toLowerCase();
   if (!baseSha || !prSha || prSha !== baseSha) {
     errors.push(
       `splinterSha256 mismatch against baseline (${baselineLabel}): PR has "${prSha || "<missing>"}", baseline requires "${baseSha || "<missing>"}".`,
@@ -479,7 +499,8 @@ export function validateSplinterAllowlistAgainstBaseline(
     ]) {
       if (Array.isArray(obj?.[field])) {
         for (const item of obj[field]) {
-          if (item && typeof item === "object") out.push({ ...item, _section: field });
+          if (item && typeof item === "object")
+            out.push({ ...item, _section: field });
         }
       }
     }
@@ -578,7 +599,9 @@ function runSplinterCheck(options = {}) {
         `Baseline allowlist file not found: ${options.baselineAllowlistPath} (fail-closed).`,
       );
     }
-    const baselineRaw = JSON.parse(fs.readFileSync(options.baselineAllowlistPath, "utf8"));
+    const baselineRaw = JSON.parse(
+      fs.readFileSync(options.baselineAllowlistPath, "utf8"),
+    );
     const baselineErrors = validateSplinterAllowlistAgainstBaseline(
       allowlist,
       baselineRaw,

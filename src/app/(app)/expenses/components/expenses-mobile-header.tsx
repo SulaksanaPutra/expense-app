@@ -51,7 +51,10 @@ export function ExpensesMobileHeader({
           </p>
           <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-headline-sm font-semibold text-ink tabular-nums">
             <span>
-              {formatMinorUnits(kpi.totalGroupExpensesCents, kpi.displayCurrency)}
+              {formatMinorUnits(
+                kpi.totalGroupExpensesCents,
+                kpi.displayCurrency,
+              )}
             </span>
             <span className={netColorClass}>({netDisplay})</span>
           </p>

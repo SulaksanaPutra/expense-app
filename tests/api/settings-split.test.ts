@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  DatabaseOperationError,
-  RecordNotFoundError,
-} from "@/lib/errors";
+import { DatabaseOperationError, RecordNotFoundError } from "@/lib/errors";
 import { wrapSupabaseClient } from "@/lib/supabase/wrapper";
 import {
   SETTLEMENT_HANDLE_PROVIDER,
@@ -69,7 +66,12 @@ const BUILDER_METHODS = [
 function createWrappedMockClient(
   resultQueue: MockSupabaseResult[],
   authOverrides: {
-    user?: { id: string; email?: string; app_metadata?: Record<string, unknown>; identities?: Array<{ provider: string }> } | null;
+    user?: {
+      id: string;
+      email?: string;
+      app_metadata?: Record<string, unknown>;
+      identities?: Array<{ provider: string }>;
+    } | null;
     authError?: { message: string } | null;
     accessToken?: string | null;
     signOutError?: { message: string } | null;
@@ -104,12 +106,24 @@ function createWrappedMockClient(
     }),
     auth: {
       getUser: vi.fn(async () => ({
-        data: { user: authOverrides.user === undefined ? { id: USER_ID, email: "alice@example.com", app_metadata: { provider: "google" }, identities: [{ provider: "google" }] } : authOverrides.user },
+        data: {
+          user:
+            authOverrides.user === undefined
+              ? {
+                  id: USER_ID,
+                  email: "alice@example.com",
+                  app_metadata: { provider: "google" },
+                  identities: [{ provider: "google" }],
+                }
+              : authOverrides.user,
+        },
         error: authOverrides.authError ?? null,
       })),
       getSession: vi.fn(async () => ({
         data: {
-          session: authOverrides.accessToken ? { access_token: authOverrides.accessToken } : null,
+          session: authOverrides.accessToken
+            ? { access_token: authOverrides.accessToken }
+            : null,
         },
         error: null,
       })),
@@ -231,12 +245,16 @@ describe("userSettingsController", () => {
 
 describe("settlementHandlesController", () => {
   it("propagates RecordNotFoundError and re-throws unexpected errors on list", async () => {
-    mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);
+    mockClientWith([
+      { data: null, error: { code: "PGRST116", message: "No rows" } },
+    ]);
     await expect(settlementHandlesController.list()).rejects.toBeInstanceOf(
       RecordNotFoundError,
     );
 
-    mockClientWith([{ data: null, error: { code: "42P01", message: "relation missing" } }]);
+    mockClientWith([
+      { data: null, error: { code: "42P01", message: "relation missing" } },
+    ]);
     await expect(settlementHandlesController.list()).rejects.toBeInstanceOf(
       DatabaseOperationError,
     );
@@ -277,12 +295,16 @@ describe("settlementHandlesController", () => {
     });
     expect(updated.data.id).toBe(HANDLE_ID);
 
-    mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);
+    mockClientWith([
+      { data: null, error: { code: "PGRST116", message: "No rows" } },
+    ]);
     await expect(
       settlementHandlesController.remove({ handleId: HANDLE_ID }),
     ).rejects.toBeInstanceOf(RecordNotFoundError);
 
-    mockClientWith([{ data: null, error: { code: "PGRST116", message: "No rows" } }]);
+    mockClientWith([
+      { data: null, error: { code: "PGRST116", message: "No rows" } },
+    ]);
     await expect(
       settlementHandlesController.setDefault({ handleId: HANDLE_ID }),
     ).rejects.toBeInstanceOf(RecordNotFoundError);
@@ -292,7 +314,9 @@ describe("settlementHandlesController", () => {
 
 describe("securitySessionsController", () => {
   it("lists current session and SSO status, and maps RecordNotFoundError to empty sessions", async () => {
-    const tokenPayload = Buffer.from(JSON.stringify({ session_id: "sess-123" })).toString("base64url");
+    const tokenPayload = Buffer.from(
+      JSON.stringify({ session_id: "sess-123" }),
+    ).toString("base64url");
     mockClientWith([], { accessToken: `hdr.${tokenPayload}.sig` });
 
     const response = await securitySessionsController.list({
@@ -320,7 +344,9 @@ describe("securitySessionsController", () => {
     expect(revokeOthersRes.data.signedOutLocal).toBe(false);
 
     const localCalls = mockClientWith([]);
-    const revokeLocalRes = await securitySessionsController.revoke({ scope: "local" });
+    const revokeLocalRes = await securitySessionsController.revoke({
+      scope: "local",
+    });
     expect(hasCall(localCalls, "signOut", { scope: "local" })).toBe(true);
     expect(revokeLocalRes.data.signedOutLocal).toBe(true);
     expect(revokeLocalRes.data.sessions).toEqual([]);

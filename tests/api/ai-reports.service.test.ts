@@ -180,7 +180,10 @@ describe("aiReportsService (#239)", () => {
 
     const result = await aiReportsService.interpretQuickChatPrompt({
       messages: [
-        { role: "user", content: "What did Alice pay in Apt 4B last 3 months?" },
+        {
+          role: "user",
+          content: "What did Alice pay in Apt 4B last 3 months?",
+        },
       ],
       resolveEntities,
     });
@@ -348,7 +351,10 @@ describe("aiReportsService (#239)", () => {
           groupBy: ["category"],
           metrics: ["SUM_AMOUNT"],
           filters: {
-            categories: Array.from({ length: 60 }, (_, i) => `Cat-${i}-${"x".repeat(120)}`),
+            categories: Array.from(
+              { length: 60 },
+              (_, i) => `Cat-${i}-${"x".repeat(120)}`,
+            ),
             search: "s".repeat(250),
           },
           sort: { field: "expense_date", direction: "DESC" },
@@ -430,14 +436,19 @@ describe("aiReportsService (#239)", () => {
 
     mockGenerateContent.mockResolvedValueOnce({
       functionCalls: [
-        { name: "resolve_entities", args: { entityType: "USER", query: "Alice" } },
+        {
+          name: "resolve_entities",
+          args: { entityType: "USER", query: "Alice" },
+        },
       ],
     });
 
     await expect(
       aiReportsService.interpretBuilderPrompt({
         messages: [{ role: "user", content: "Find Alice" }],
-        resolveEntities: vi.fn().mockRejectedValueOnce(new Error("db exploded")),
+        resolveEntities: vi
+          .fn()
+          .mockRejectedValueOnce(new Error("db exploded")),
       }),
     ).rejects.toThrow(AiServiceUnavailableError);
   });
@@ -579,7 +590,9 @@ describe("aiReportsService (#239)", () => {
       resolveEntities: vi.fn(),
     });
 
-    const assertion = expect(pending).rejects.toThrow(AiServiceUnavailableError);
+    const assertion = expect(pending).rejects.toThrow(
+      AiServiceUnavailableError,
+    );
     await vi.advanceTimersByTimeAsync(15_000);
     await assertion;
     expect(capturedSignal?.aborted).toBe(true);

@@ -115,8 +115,7 @@ export const HELPER_PAGE_REGISTRY: Readonly<
     displayName: "Reports",
     basePath: HELPER_PAGE_PATH.REPORTS,
     isOperationalPage: false,
-    purpose:
-      "Review and export printable billing cycle reports and summaries.",
+    purpose: "Review and export printable billing cycle reports and summaries.",
     capabilities: ["View and export group billing cycle reports"],
     quickChips: [],
     allowlistedActionTypes: [],

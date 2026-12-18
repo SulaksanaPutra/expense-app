@@ -311,7 +311,7 @@ export function MultiSelect({
         aria-controls={open ? listboxId : undefined}
         aria-activedescendant={open ? activeOptionId : undefined}
         aria-labelledby={label ? `${labelId} ${selectId}` : undefined}
-        aria-label={!label ? ariaLabel ?? placeholder : undefined}
+        aria-label={!label ? (ariaLabel ?? placeholder) : undefined}
         aria-describedby={describedBy || undefined}
         onClick={() => {
           if (disabled) return;
@@ -393,7 +393,11 @@ export function MultiSelect({
       )}
 
       {error && (
-        <p id={errorId} role="alert" className="text-xs font-medium text-danger">
+        <p
+          id={errorId}
+          role="alert"
+          className="text-xs font-medium text-danger"
+        >
           {error}
         </p>
       )}

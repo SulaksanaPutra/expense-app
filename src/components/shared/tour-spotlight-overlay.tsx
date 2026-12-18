@@ -4,7 +4,10 @@ import * as React from "react";
 import { usePathname } from "next/navigation";
 import { getVisibleFocusableElements } from "@/utils/dom";
 import { useOnboarding } from "@/components/shared/onboarding-context";
-import { PAGE_TOURS, getRouteTourScope } from "@/components/shared/utils/tour-steps";
+import {
+  PAGE_TOURS,
+  getRouteTourScope,
+} from "@/components/shared/utils/tour-steps";
 import {
   AUTO_TRIGGER_DELAY_MS,
   MOBILE_BOTTOM_NAV_CLEARANCE,
@@ -62,7 +65,10 @@ export function TourSpotlightOverlay() {
 
   React.useEffect(() => {
     if (!hydrated || isTourOpen) return;
-    if (typeof document !== "undefined" && document.querySelector("dialog[open]")) {
+    if (
+      typeof document !== "undefined" &&
+      document.querySelector("dialog[open]")
+    ) {
       return;
     }
     const scope = getRouteTourScope(pathname ?? "");

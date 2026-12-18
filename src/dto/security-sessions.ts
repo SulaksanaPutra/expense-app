@@ -147,7 +147,6 @@ export const RevokeSessionsResource = createTransformer<
   sessions: (src) => SecuritySessionDeviceResource.fromMany(src.sessions),
 });
 
-export type GetSecuritySessionsResponse =
-  ApiResponse<SecuritySessionsResource>;
+export type GetSecuritySessionsResponse = ApiResponse<SecuritySessionsResource>;
 
 export type RevokeSessionsResponse = ApiResponse<RevokeSessionsResource>;

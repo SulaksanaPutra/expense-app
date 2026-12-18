@@ -6,6 +6,7 @@
 ## Context
 
 LedgerSplit handles integer minor-unit financial splits, debt simplification, hybrid expense locking, and multi-tenant Supabase RLS boundaries across a Next.js 16 / React 19 / PostgreSQL 17 stack. Standard unit tests (`tests/`) and E2E tests (`e2e/`) are necessary but insufficient on their own:
+
 - Feature PRs—whether human- or AI-authored—routinely edit `src/`, `tests/`, and `package.json` in the same branch, creating a self-grading risk where assertions, mocks, or lint checks can be weakened to force a green build.
 - Mock-heavy unit tests do not prove assertion strength or uncover subtle edge cases across random financial inputs, SQL migration locks, client/server secret leaks, visual mobile clipping, or query-plan regressions.
 - Running slow, secret-dependent, or AI-based checks on every PR would inflate CI latency, expose API keys to untrusted PR branches, and introduce non-deterministic merge blocks.

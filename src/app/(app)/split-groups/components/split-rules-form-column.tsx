@@ -16,7 +16,9 @@ import { InfoNote } from "@/components/ui/info-note";
 import { cn } from "@/utils/cn";
 import { SplitRulesPoliciesSection } from "@/app/(app)/split-groups/components/split-rules-policies-section";
 
-const SPLIT_METHOD_OPTIONS: Array<SegmentedOptionProps<GroupResource["splitMode"]>> = [
+const SPLIT_METHOD_OPTIONS: Array<
+  SegmentedOptionProps<GroupResource["splitMode"]>
+> = [
   { value: "EQUAL", label: "Equal" },
   { value: "PERCENTAGE", label: "Percentage" },
   { value: "CUSTOM", label: "Exact" },
@@ -25,8 +27,13 @@ const SPLIT_METHOD_OPTIONS: Array<SegmentedOptionProps<GroupResource["splitMode"
 
 export interface SplitRulesFormColumnProps {
   idPrefix: string;
-  group: (ReturnType<typeof composeSplitGroupViewModel> & { isCurrentCycleClosed?: boolean; auditLogs?: GroupAuditLogResource[] });
-  activeMembers: ReturnType<typeof composeSplitGroupViewModel>["members"][number][];
+  group: ReturnType<typeof composeSplitGroupViewModel> & {
+    isCurrentCycleClosed?: boolean;
+    auditLogs?: GroupAuditLogResource[];
+  };
+  activeMembers: ReturnType<
+    typeof composeSplitGroupViewModel
+  >["members"][number][];
   canEdit: boolean;
   saving: boolean;
   validationError: string | null;

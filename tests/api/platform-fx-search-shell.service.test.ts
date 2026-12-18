@@ -4,8 +4,8 @@ import { fxService } from "@/services/fx.service";
 
 describe("fxService", () => {
   it("enforces validation errors for malformed currency codes", async () => {
-    await expect(
-      fxService.getRate({ from: "U1D", to: "EUR" }),
-    ).rejects.toThrow(ValidationDomainError);
+    await expect(fxService.getRate({ from: "U1D", to: "EUR" })).rejects.toThrow(
+      ValidationDomainError,
+    );
   });
 });

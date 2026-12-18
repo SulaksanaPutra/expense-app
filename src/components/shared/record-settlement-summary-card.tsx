@@ -11,7 +11,10 @@ import type { SettlementHandleResource } from "@/dto/settlement-handles";
 import { formatMinorUnits } from "@/utils/money";
 
 export interface RecordSettlementSummaryCardProps {
-  selectedDebt: GroupDebtResource & { groupName?: string; recipientSettlementHandles?: SettlementHandleResource[] };
+  selectedDebt: GroupDebtResource & {
+    groupName?: string;
+    recipientSettlementHandles?: SettlementHandleResource[];
+  };
   currentUserId: string;
   currency: string;
   parsedAmountCents: number | null;
@@ -26,7 +29,9 @@ export function RecordSettlementSummaryCard({
   onUseFullBalance,
 }: RecordSettlementSummaryCardProps) {
   const payerLabel =
-    selectedDebt.payerId === currentUserId ? "You" : selectedDebt.payer.fullName;
+    selectedDebt.payerId === currentUserId
+      ? "You"
+      : selectedDebt.payer.fullName;
   const recipientLabel =
     selectedDebt.recipientId === currentUserId
       ? "You"
@@ -46,7 +51,10 @@ export function RecordSettlementSummaryCard({
           >
             {payerLabel}
           </span>
-          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-muted-48" aria-hidden="true" />
+          <ArrowRight
+            className="h-3.5 w-3.5 shrink-0 text-ink-muted-48"
+            aria-hidden="true"
+          />
           <span className="min-w-0 truncate" title={recipientLabel}>
             {recipientLabel}
           </span>
@@ -151,7 +159,9 @@ export function SettlementLogAndLinkBox({
           href={paymentDeepLink.href}
           aria-label={paymentDeepLink.label}
           rel="noopener noreferrer"
-          target={paymentDeepLink.href.startsWith("https://") ? "_blank" : undefined}
+          target={
+            paymentDeepLink.href.startsWith("https://") ? "_blank" : undefined
+          }
           className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-pill border border-hairline bg-canvas px-3 py-1.5 text-xs font-medium text-primary hover:bg-canvas-parchment focus-visible:outline-2 focus-visible:outline-primary-focus focus-visible:outline-offset-2"
         >
           <span>{paymentDeepLink.label}</span>

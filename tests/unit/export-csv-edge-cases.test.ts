@@ -41,7 +41,7 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
         id: "exp-nul-1",
         description: "\0=SUM(A1:A2)",
         groupName: "\0\0+cmd|'/C calc'!A0",
-        payer: { fullName: "\0  @HYPERLINK(\"https://evil.test\")" },
+        payer: { fullName: '\0  @HYPERLINK("https://evil.test")' },
       }),
       makeExpenseRow({
         id: "exp-nul-2",
@@ -55,7 +55,7 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
     expect(csv).not.toContain("\0");
     const lines = csv.trimEnd().split("\n");
     expect(lines[1]).toBe(
-      "exp-nul-1,'+cmd|'/C calc'!A0,2026-12-15,'=SUM(A1:A2),GROCERIES,\"'  @HYPERLINK(\"\"https://evil.test\"\")\",12.50,USD,EQUAL,No",
+      'exp-nul-1,\'+cmd|\'/C calc\'!A0,2026-12-15,\'=SUM(A1:A2),GROCERIES,"\'  @HYPERLINK(""https://evil.test"")",12.50,USD,EQUAL,No',
     );
     expect(lines[2]).toBe(
       "exp-nul-2,'-1+1,2026-12-15,CoffeeShop,GROCERIES,'|calc,12.50,USD,EQUAL,No",
@@ -68,7 +68,7 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
         id: "exp-crlf",
         description: 'Line 1, "quoted"\r\nLine 2',
         groupName: "\r\n=1+1",
-        payer: { fullName: "  =HYPERLINK(\"http://a\",\"b,c\")" },
+        payer: { fullName: '  =HYPERLINK("http://a","b,c")' },
         amountCents: 4500,
         currency: "JPY",
         isLocked: true,
@@ -77,7 +77,7 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
 
     const expectedRow = [
       "exp-crlf",
-      "\"'\r\n=1+1\"",
+      '"\'\r\n=1+1"',
       "2026-12-15",
       '"Line 1, ""quoted""\r\nLine 2"',
       "GROCERIES",
@@ -162,7 +162,7 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
       {
         entityType: "GROUP",
         id: "shared-id",
-        label: "Group \"A\"\r\nB",
+        label: 'Group "A"\r\nB',
         secondaryLabel: null,
         avatarUrl: null,
       },
@@ -194,8 +194,8 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
     expect(csv).not.toContain("\0");
 
     const expected = [
-      "'=HEADER(),\"Group, Name\",Total,Count,Date,Locked",
-      "'=USER_FORMULA(),\"Group \"\"A\"\"\r\nB\",,,,",
+      '\'=HEADER(),"Group, Name",Total,Count,Date,Locked',
+      '\'=USER_FORMULA(),"Group ""A""\r\nB",,,,',
       "Unknown Member,Unknown Group,19.99 EUR,0,Q4 2026,No",
     ].join("\n");
     expect(csv).toBe(`${expected}\n`);
@@ -223,7 +223,10 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
       syncedAt: "2026-12-15T00:00:00.000Z",
     };
 
-    const mapped = mapReportToExportRow(resource, new Map([["grp-1", "Bali Trip"]]));
+    const mapped = mapReportToExportRow(
+      resource,
+      new Map([["grp-1", "Bali Trip"]]),
+    );
     expect(mapped).toEqual({
       id: "exp-42",
       groupName: "Bali Trip",
@@ -255,12 +258,16 @@ describe("export.ts CSV serialization edge cases (wave27)", () => {
     expect(getDynamicReportCellValue(dynamicRow, "expense_id")).toBe("exp-42");
     expect(getDynamicReportCellValue(dynamicRow, "group_id")).toBe("grp-1");
     expect(getDynamicReportCellValue(dynamicRow, "cycle_slug")).toBe("2026-12");
-    expect(getDynamicReportCellValue(dynamicRow, "expense_date")).toBe("2026-12-15");
+    expect(getDynamicReportCellValue(dynamicRow, "expense_date")).toBe(
+      "2026-12-15",
+    );
     expect(getDynamicReportCellValue(dynamicRow, "split_method")).toBe("EXACT");
     expect(getDynamicReportCellValue(dynamicRow, "is_locked")).toBe(true);
     expect(getDynamicReportCellValue(dynamicRow, "amount_cents")).toBe(500000);
     expect(getDynamicReportCellValue(dynamicRow, "AVG_AMOUNT")).toBe(250000);
     expect(getDynamicReportCellValue(dynamicRow, "COUNT")).toBe(2);
-    expect(getDynamicReportCellValue(dynamicRow, "MAX_EXPENSE_DATE")).toBe("2026-12-15");
+    expect(getDynamicReportCellValue(dynamicRow, "MAX_EXPENSE_DATE")).toBe(
+      "2026-12-15",
+    );
   });
 });

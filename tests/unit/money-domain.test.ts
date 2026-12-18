@@ -15,20 +15,85 @@ describe("money domain module", () => {
   describe("SUPPORTED_CURRENCIES", () => {
     it("defines every supported currency with exact code, non-empty label, symbol, and minorDigits", () => {
       const expected = [
-        { code: "USD", label: "USD — US Dollar ($)", symbol: "$", minorDigits: 2 },
+        {
+          code: "USD",
+          label: "USD — US Dollar ($)",
+          symbol: "$",
+          minorDigits: 2,
+        },
         { code: "EUR", label: "EUR — Euro (€)", symbol: "€", minorDigits: 2 },
-        { code: "GBP", label: "GBP — British Pound (£)", symbol: "£", minorDigits: 2 },
-        { code: "CAD", label: "CAD — Canadian Dollar (CA$)", symbol: "CA$", minorDigits: 2 },
-        { code: "AUD", label: "AUD — Australian Dollar (A$)", symbol: "A$", minorDigits: 2 },
-        { code: "CHF", label: "CHF — Swiss Franc (CHF)", symbol: "CHF", minorDigits: 2 },
-        { code: "JPY", label: "JPY — Japanese Yen (¥)", symbol: "¥", minorDigits: 0 },
-        { code: "IDR", label: "IDR — Indonesian Rupiah (Rp)", symbol: "Rp", minorDigits: 2 },
-        { code: "SGD", label: "SGD — Singapore Dollar (S$)", symbol: "S$", minorDigits: 2 },
-        { code: "THB", label: "THB — Thai Baht (฿)", symbol: "฿", minorDigits: 2 },
-        { code: "MYR", label: "MYR — Malaysian Ringgit (RM)", symbol: "RM", minorDigits: 2 },
-        { code: "KRW", label: "KRW — South Korean Won (₩)", symbol: "₩", minorDigits: 0 },
-        { code: "INR", label: "INR — Indian Rupee (₹)", symbol: "₹", minorDigits: 2 },
-        { code: "MXN", label: "MXN — Mexican Peso (MX$)", symbol: "MX$", minorDigits: 2 },
+        {
+          code: "GBP",
+          label: "GBP — British Pound (£)",
+          symbol: "£",
+          minorDigits: 2,
+        },
+        {
+          code: "CAD",
+          label: "CAD — Canadian Dollar (CA$)",
+          symbol: "CA$",
+          minorDigits: 2,
+        },
+        {
+          code: "AUD",
+          label: "AUD — Australian Dollar (A$)",
+          symbol: "A$",
+          minorDigits: 2,
+        },
+        {
+          code: "CHF",
+          label: "CHF — Swiss Franc (CHF)",
+          symbol: "CHF",
+          minorDigits: 2,
+        },
+        {
+          code: "JPY",
+          label: "JPY — Japanese Yen (¥)",
+          symbol: "¥",
+          minorDigits: 0,
+        },
+        {
+          code: "IDR",
+          label: "IDR — Indonesian Rupiah (Rp)",
+          symbol: "Rp",
+          minorDigits: 2,
+        },
+        {
+          code: "SGD",
+          label: "SGD — Singapore Dollar (S$)",
+          symbol: "S$",
+          minorDigits: 2,
+        },
+        {
+          code: "THB",
+          label: "THB — Thai Baht (฿)",
+          symbol: "฿",
+          minorDigits: 2,
+        },
+        {
+          code: "MYR",
+          label: "MYR — Malaysian Ringgit (RM)",
+          symbol: "RM",
+          minorDigits: 2,
+        },
+        {
+          code: "KRW",
+          label: "KRW — South Korean Won (₩)",
+          symbol: "₩",
+          minorDigits: 0,
+        },
+        {
+          code: "INR",
+          label: "INR — Indian Rupee (₹)",
+          symbol: "₹",
+          minorDigits: 2,
+        },
+        {
+          code: "MXN",
+          label: "MXN — Mexican Peso (MX$)",
+          symbol: "MX$",
+          minorDigits: 2,
+        },
       ];
 
       expect(SUPPORTED_CURRENCIES).toHaveLength(expected.length);
@@ -108,35 +173,61 @@ describe("money domain module", () => {
   describe("convertMinorUnitsToCurrency", () => {
     it("handles non-finite, zero, fractional truncation, and identity currency conversions", () => {
       expect(convertMinorUnitsToCurrency(Number.NaN, "EUR", "USD")).toBe(0);
-      expect(convertMinorUnitsToCurrency(Number.POSITIVE_INFINITY, "EUR", "USD")).toBe(0);
-      expect(convertMinorUnitsToCurrency(Number.NEGATIVE_INFINITY, "EUR", "USD")).toBe(0);
-      expect(Object.is(convertMinorUnitsToCurrency(-0, "EUR", "USD"), 0)).toBe(true);
+      expect(
+        convertMinorUnitsToCurrency(Number.POSITIVE_INFINITY, "EUR", "USD"),
+      ).toBe(0);
+      expect(
+        convertMinorUnitsToCurrency(Number.NEGATIVE_INFINITY, "EUR", "USD"),
+      ).toBe(0);
+      expect(Object.is(convertMinorUnitsToCurrency(-0, "EUR", "USD"), 0)).toBe(
+        true,
+      );
       expect(convertMinorUnitsToCurrency(0, "EUR", "USD")).toBe(0);
       expect(convertMinorUnitsToCurrency(1234, " usd ", "USD")).toBe(1234);
       expect(convertMinorUnitsToCurrency(1234.9, "USD", "USD")).toBe(1234);
     });
 
     it("uses valid positive supplied FX rates and falls back when rate is missing or <= 0", () => {
-      expect(convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: 1.1 })).toBe(1100);
-      expect(convertMinorUnitsToCurrency(1000, " eur ", "usd", { EUR: 1.1 })).toBe(1100);
-      expect(convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: 0 })).toBe(1085);
-      expect(convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: -1.5 })).toBe(1085);
-      expect(convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: Number.NaN })).toBe(1085);
       expect(
-        convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: Number.POSITIVE_INFINITY }),
+        convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: 1.1 }),
+      ).toBe(1100);
+      expect(
+        convertMinorUnitsToCurrency(1000, " eur ", "usd", { EUR: 1.1 }),
+      ).toBe(1100);
+      expect(convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: 0 })).toBe(
+        1085,
+      );
+      expect(
+        convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: -1.5 }),
+      ).toBe(1085);
+      expect(
+        convertMinorUnitsToCurrency(1000, "EUR", "USD", { EUR: Number.NaN }),
+      ).toBe(1085);
+      expect(
+        convertMinorUnitsToCurrency(1000, "EUR", "USD", {
+          EUR: Number.POSITIVE_INFINITY,
+        }),
       ).toBe(1085);
       expect(convertMinorUnitsToCurrency(1000, "EUR", "USD", {})).toBe(1085);
     });
 
     it("converts accurately between 2-digit and 0-digit currencies and preserves sign", () => {
       // $10.00 USD -> 1500 JPY at 150 JPY/USD
-      expect(convertMinorUnitsToCurrency(1000, "USD", "JPY", { USD: 150 })).toBe(1500);
+      expect(
+        convertMinorUnitsToCurrency(1000, "USD", "JPY", { USD: 150 }),
+      ).toBe(1500);
       // 1500 JPY -> $10.00 USD at 0.006667 USD/JPY (1500 * 0.006667 * 100 = 1000.05 -> 1000)
-      expect(convertMinorUnitsToCurrency(1500, "JPY", "USD", { JPY: 0.006667 })).toBe(1000);
+      expect(
+        convertMinorUnitsToCurrency(1500, "JPY", "USD", { JPY: 0.006667 }),
+      ).toBe(1000);
       // Negative amount
-      expect(convertMinorUnitsToCurrency(-1000, "EUR", "USD", { EUR: 1.1 })).toBe(-1100);
+      expect(
+        convertMinorUnitsToCurrency(-1000, "EUR", "USD", { EUR: 1.1 }),
+      ).toBe(-1100);
       // Negative rounding to 0 returns +0 (never -0)
-      const roundedToZero = convertMinorUnitsToCurrency(-1, "IDR", "USD", { IDR: 0.0001 });
+      const roundedToZero = convertMinorUnitsToCurrency(-1, "IDR", "USD", {
+        IDR: 0.0001,
+      });
       expect(Object.is(roundedToZero, 0)).toBe(true);
     });
   });
@@ -161,15 +252,22 @@ describe("money domain module", () => {
       expect(formatMinorUnitsDecimal(18250, "USD", plusOpts)).toBe("+182.50");
       expect(formatMinorUnitsDecimal(0, "USD", plusOpts)).toBe("0.00");
       expect(formatMinorUnitsDecimal(-18250, "USD", plusOpts)).toBe("-182.50");
-      expect(formatMinorUnitsDecimal(-18250, "USD", { absolute: true })).toBe("182.50");
+      expect(formatMinorUnitsDecimal(-18250, "USD", { absolute: true })).toBe(
+        "182.50",
+      );
       expect(
-        formatMinorUnitsDecimal(-18250, "USD", { absolute: true, showPlus: true }),
+        formatMinorUnitsDecimal(-18250, "USD", {
+          absolute: true,
+          showPlus: true,
+        }),
       ).toBe("182.50");
       expect(formatMinorUnitsDecimal(BigInt("900719925474099312"), "USD")).toBe(
         "9007199254740993.12",
       );
       expect(formatMinorUnitsDecimal(Number.NaN, "USD")).toBe("0.00");
-      expect(formatMinorUnitsDecimal(Number.POSITIVE_INFINITY, "USD")).toBe("0.00");
+      expect(formatMinorUnitsDecimal(Number.POSITIVE_INFINITY, "USD")).toBe(
+        "0.00",
+      );
       expect(formatMinorUnitsDecimal(18250.9, "USD")).toBe("182.50");
       expect(formatMinorUnitsDecimal(1500, "INVALID")).toBe("15.00");
     });
@@ -181,9 +279,13 @@ describe("money domain module", () => {
       expect(formatMinorUnits(123456789, "USD")).toBe("$1,234,567.89");
       expect(formatMinorUnits(0, "USD")).toBe("$0.00");
       expect(formatMinorUnits(-18250, "USD")).toBe("-$182.50");
-      expect(formatMinorUnits(18250, "USD", { showPlus: true })).toBe("+$182.50");
+      expect(formatMinorUnits(18250, "USD", { showPlus: true })).toBe(
+        "+$182.50",
+      );
       expect(formatMinorUnits(0, "USD", { showPlus: true })).toBe("$0.00");
-      expect(formatMinorUnits(-18250, "USD", { absolute: true })).toBe("$182.50");
+      expect(formatMinorUnits(-18250, "USD", { absolute: true })).toBe(
+        "$182.50",
+      );
 
       expect(formatMinorUnits(1250, "EUR")).toBe("€12.50");
       expect(formatMinorUnits(1250, "eur")).toBe("€12.50");
@@ -232,7 +334,9 @@ describe("money domain module", () => {
       expect(parseCurrencyInputToMinorUnits("10.123", "USD")).toBeNull();
       expect(parseCurrencyInputToMinorUnits("1500.5", "JPY")).toBeNull();
       expect(parseCurrencyInputToMinorUnits("1500.0", "JPY")).toBeNull();
-      expect(parseCurrencyInputToMinorUnits("9999999999999999", "USD")).toBeNull();
+      expect(
+        parseCurrencyInputToMinorUnits("9999999999999999", "USD"),
+      ).toBeNull();
     });
   });
 
@@ -241,11 +345,19 @@ describe("money domain module", () => {
       expect(parseSignedCurrencyInputToMinorUnits("25.50")).toBe(2550);
       expect(parseSignedCurrencyInputToMinorUnits("+25.50", "USD")).toBe(2550);
       expect(parseSignedCurrencyInputToMinorUnits("-25.50", "USD")).toBe(-2550);
-      expect(parseSignedCurrencyInputToMinorUnits(" -1,200.05 ", "USD")).toBe(-120005);
+      expect(parseSignedCurrencyInputToMinorUnits(" -1,200.05 ", "USD")).toBe(
+        -120005,
+      );
       expect(parseSignedCurrencyInputToMinorUnits("-1500", "JPY")).toBe(-1500);
-      expect(Object.is(parseSignedCurrencyInputToMinorUnits("-0", "USD"), 0)).toBe(true);
-      expect(Object.is(parseSignedCurrencyInputToMinorUnits("-0.00", "USD"), 0)).toBe(true);
-      expect(Object.is(parseSignedCurrencyInputToMinorUnits("+0.00", "USD"), 0)).toBe(true);
+      expect(
+        Object.is(parseSignedCurrencyInputToMinorUnits("-0", "USD"), 0),
+      ).toBe(true);
+      expect(
+        Object.is(parseSignedCurrencyInputToMinorUnits("-0.00", "USD"), 0),
+      ).toBe(true);
+      expect(
+        Object.is(parseSignedCurrencyInputToMinorUnits("+0.00", "USD"), 0),
+      ).toBe(true);
     });
 
     it("returns null for empty, malformed, or over-precision signed inputs", () => {

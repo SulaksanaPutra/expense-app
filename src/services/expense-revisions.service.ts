@@ -10,9 +10,7 @@ async function listByExpense(expenseId: string): Promise<ExpenseRevision[]> {
     .order("created_at", { ascending: false });
 }
 
-async function getLatestByExpense(
-  expenseId: string,
-): Promise<ExpenseRevision> {
+async function getLatestByExpense(expenseId: string): Promise<ExpenseRevision> {
   const supabase = await authSession.getClient();
   return supabase
     .from(EXPENSE_REVISION_TABLE.EXPENSE_REVISIONS)
